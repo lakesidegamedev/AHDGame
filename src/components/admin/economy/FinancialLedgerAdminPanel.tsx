@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { ALL_TX_TYPES, TX_TYPE_LABELS } from "@/lib/financialTxLog/types-extended";
 import { LocalTime } from "@/components/time/LocalTime";
+import { formatCount, formatScore } from "@/lib/ui/numbers";
 import type { FinancialTxType } from "@/lib/db/types/financialTxLog";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -92,11 +93,11 @@ const FLAG_TYPE_LABEL: Record<string, string> = {
 };
 
 const INPUT_CLS =
-  "min-h-[36px] rounded border border-card-border bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary";
+  "min-h-[36px] rounded border border-card-border bg-background px-3 py-1.5 text-body focus:outline-none focus:ring-1 focus:ring-primary";
 
-function fmtAmount(amount: number, currency: string) {
-  const sign = amount >= 0 ? "+" : "";
-  return `${sign}${amount.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ${currency}`;
+function fmtAmount(amount: number) {
+  const sign = amount >= 0.005 && Number.isFinite(amount) ? "+" : "";
+  return `${sign}${formatScore(amount, 2).replace(/\.00$|(\.\d)0$/, "$1")}`;
 }
 
 const LEDGER_TIME_OPTS: Intl.DateTimeFormatOptions = {
@@ -159,9 +160,7 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
     turnMax: "",
   });
   // Default window: 168 turns. Resolved against current turn at apply time.
-  // The /financial-logs endpoint embeds currentTurn in its response so we
-  // never need a separate fetch — see route.ts. Initial value is null until
-  // the first list-fetch returns.
+  // The first list response supplies the current turn for the window filter.
   const [windowTurns, setWindowTurns] = useState<number>(168);
   const [currentTurn, setCurrentTurn] = useState<number | null>(null);
   const [entries, setEntries] = useState<TxEntry[]>([]);
@@ -208,10 +207,7 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
         }
         setNextCursor(data.nextCursor);
         setHasMore(data.hasMore);
-        // currentTurn is embedded in the response (Phase 5) so the window
-        // preset dropdown can resolve "Last 168 turns" → turnMin without an
-        // extra fetch. We only set it once — turn ticks during a session
-        // are fine to ignore for filter purposes.
+        // Keep the relative filter window stable as turns advance.
         if (typeof data.currentTurn === "number" && currentTurn === null) {
           setCurrentTurn(data.currentTurn);
         }
@@ -292,7 +288,7 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
           className={INPUT_CLS}
           value={String(windowTurns)}
           onChange={(e) => setWindowTurns(parseInt(e.target.value, 10))}
-          title="Quick window — overrides Turn ≥ when set"
+          title="Quick window (overrides Turn ≥ when set)"
         >
           {WINDOW_PRESETS.map((p) => (
             <option key={p.label} value={p.turns}>
@@ -314,7 +310,7 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
           onChange={(e) => setFilters((f) => ({ ...f, turnMax: e.target.value }))}
         />
 
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2 text-body">
           <input
             type="checkbox"
             checked={filters.flaggedOnly}
@@ -327,7 +323,7 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
         <button
           onClick={() => load()}
           disabled={loading}
-          className="min-h-[36px] rounded border border-primary bg-primary/10 px-3 py-1.5 text-sm font-medium text-primary hover:bg-primary/20 disabled:opacity-50"
+          className="min-h-[36px] rounded border border-primary bg-primary/10 px-3 py-1.5 text-body font-medium text-primary hover:bg-primary/20 disabled:opacity-50"
         >
           {loading ? "Loading…" : "Apply"}
         </button>
@@ -350,7 +346,7 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
               if (filters.turnMax) p.set("turnMax", filters.turnMax);
               return p.toString();
             })()}`}
-            className="min-h-[36px] inline-flex items-center rounded border border-card-border bg-card px-3 py-1.5 text-sm font-medium text-foreground hover:bg-card/60"
+            className="min-h-[36px] inline-flex items-center rounded border border-card-border bg-card px-3 py-1.5 text-body font-medium text-foreground hover:bg-card/60"
             title="Export current filter as CSV (max 50,000 rows)"
           >
             Export CSV
@@ -360,9 +356,9 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
 
       {/* Table */}
       <div className="overflow-x-auto rounded border border-card-border">
-        <table className="w-full text-sm">
+        <table className="w-full text-body">
           <thead className="bg-card">
-            <tr className="text-left text-xs font-medium text-muted">
+            <tr className="text-left text-body-sm font-medium text-muted">
               <th className="px-3 py-2">Turn</th>
               <th className="px-3 py-2">Time</th>
               <th className="px-3 py-2">Subject</th>
@@ -392,8 +388,8 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
                       entry.flagged ? "border-l-2 border-l-red-500" : ""
                     }`}
                   >
-                    <td className="px-3 py-2 font-mono text-xs">{entry.turn}</td>
-                    <td className="px-3 py-2 text-xs text-muted whitespace-nowrap">
+                    <td className="px-3 py-2 font-mono text-body-sm">{entry.turn}</td>
+                    <td className="px-3 py-2 text-body-sm text-muted whitespace-nowrap">
                       <LocalTime value={entry.createdAt} options={LEDGER_TIME_OPTS} />
                     </td>
                     <td className="px-3 py-2">
@@ -409,33 +405,33 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
                       >
                         {entry.subjectName}
                         {entry.subjectDeletedAt && (
-                          <span className="ml-1 rounded bg-muted/20 px-1 py-0.5 text-[10px] font-semibold uppercase text-muted">
+                          <span className="ml-1 rounded bg-muted/20 px-1 py-0.5 text-body-sm font-semibold uppercase text-muted">
                             deleted
                           </span>
                         )}
                         {entry.subjectSequentialId !== undefined && (
-                          <span className="ml-1 text-[10px] text-muted">
+                          <span className="ml-1 text-body-sm text-muted">
                             #{entry.subjectSequentialId}
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-muted">{entry.subjectType}</div>
+                      <div className="text-body-sm text-muted">{entry.subjectType}</div>
                     </td>
                     <td
-                      className="px-3 py-2 font-mono text-xs"
+                      className="px-3 py-2 font-mono text-body-sm"
                       title={TX_TYPE_LABELS[entry.type as FinancialTxType] ?? entry.type}
                     >
                       {TX_TYPE_LABELS[entry.type as FinancialTxType] ?? entry.type}
                     </td>
                     <td
-                      className={`px-3 py-2 text-right font-mono text-xs ${
+                      className={`px-3 py-2 text-right font-mono text-body-sm ${
                         entry.amount >= 0 ? "text-green-400" : "text-red-400"
                       }`}
                     >
-                      {fmtAmount(entry.amount, "")}
+                      {fmtAmount(entry.amount)}
                     </td>
-                    <td className="px-3 py-2 text-xs">{entry.currencyCode}</td>
-                    <td className="px-3 py-2 text-xs text-muted">
+                    <td className="px-3 py-2 text-body-sm">{entry.currencyCode}</td>
+                    <td className="px-3 py-2 text-body-sm text-muted">
                       <span
                         className={entry.counterpartyDeletedAt ? "line-through" : ""}
                         title={
@@ -447,7 +443,7 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
                         {entry.counterpartyName ?? "—"}
                       </span>
                       {entry.counterpartyDeletedAt && (
-                        <span className="ml-1 rounded bg-muted/20 px-1 py-0.5 text-[10px] font-semibold uppercase text-muted">
+                        <span className="ml-1 rounded bg-muted/20 px-1 py-0.5 text-body-sm font-semibold uppercase text-muted">
                           deleted
                         </span>
                       )}
@@ -458,14 +454,14 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
                           {activeFlags.map((f, i) => (
                             <span
                               key={i}
-                              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${SEVERITY_COLOR[f.severity]}`}
+                              className={`rounded px-1.5 py-0.5 text-body-sm font-semibold ${SEVERITY_COLOR[f.severity]}`}
                             >
                               {f.type}
                             </span>
                           ))}
                         </div>
                       ) : (
-                        <span className="text-xs text-muted">—</span>
+                        <span className="text-body-sm text-muted">—</span>
                       )}
                     </td>
                   </tr>
@@ -481,7 +477,7 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
                               <div className="mb-1 text-body-sm font-medium text-muted">Meta</div>
                               <dl className="space-y-0.5">
                                 {Object.entries(entry.meta).map(([k, v]) => (
-                                  <div key={k} className="flex gap-2 text-xs">
+                                  <div key={k} className="flex gap-2 text-body-sm">
                                     <dt className="text-muted min-w-[120px]">{k}</dt>
                                     <dd className="font-mono text-foreground break-all">
                                       {String(v)}
@@ -517,14 +513,14 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
                                               : SEVERITY_DOT[flag.severity]
                                           }`}
                                         />
-                                        <span className="text-xs font-semibold">
+                                        <span className="text-body-sm font-semibold">
                                           {flag.type}
                                           {flag.dismissed && (
                                             <span className="ml-1 text-muted">(dismissed)</span>
                                           )}
                                         </span>
                                       </div>
-                                      <p className="text-xs text-muted">{flag.detail}</p>
+                                      <p className="text-body-sm text-muted">{flag.detail}</p>
                                     </div>
                                     <button
                                       onClick={(e) => {
@@ -532,7 +528,7 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
                                         dismissFlag(entry._id, idx, !flag.dismissed);
                                       }}
                                       disabled={dismissing === `${entry._id}:${idx}`}
-                                      className="shrink-0 rounded border border-card-border bg-background px-2 py-1 text-xs hover:bg-card disabled:opacity-50"
+                                      className="shrink-0 rounded border border-card-border bg-background px-2 py-1 text-body-sm hover:bg-card disabled:opacity-50"
                                     >
                                       {flag.dismissed ? "Un-dismiss" : "Dismiss"}
                                     </button>
@@ -543,12 +539,10 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
                           )}
 
                           {entry.balanceAfter !== undefined && (
-                            <div className="text-xs">
+                            <div className="text-body-sm">
                               <span className="text-muted">Balance after: </span>
                               <span className="font-mono">
-                                {entry.balanceAfter.toLocaleString("en-US", {
-                                  minimumFractionDigits: 2,
-                                })}{" "}
+                                {formatScore(entry.balanceAfter, 3).replace(/(\.\d{2})0$/, "$1")}{" "}
                                 {entry.currencyCode}
                               </span>
                             </div>
@@ -568,7 +562,7 @@ function TransactionTimeline({ apiBase, prefilterSubjectId, prefilterSubjectName
         <button
           onClick={() => load(nextCursor ?? undefined)}
           disabled={loading}
-          className="w-full rounded border border-card-border py-2 text-sm text-muted hover:bg-card disabled:opacity-50"
+          className="w-full rounded border border-card-border py-2 text-body text-muted hover:bg-card disabled:opacity-50"
         >
           {loading ? "Loading…" : "Load more"}
         </button>
@@ -662,7 +656,7 @@ function SuspectAlerts({ apiBase, onDrillIn }: AlertsProps) {
 
   return (
     <div className="space-y-4">
-      <div className="text-sm text-muted">
+      <div className="text-body text-muted">
         {total} entity group{total !== 1 ? "s" : ""} with active flags
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -681,13 +675,13 @@ function SuspectAlerts({ apiBase, onDrillIn }: AlertsProps) {
                 className="flex items-start justify-between gap-2 text-left"
               >
                 <div>
-                  <div className="font-medium text-sm">{group.subjectName}</div>
-                  <div className="text-xs text-muted capitalize">{group.subjectType}</div>
+                  <div className="font-medium text-body">{group.subjectName}</div>
+                  <div className="text-body-sm text-muted capitalize">{group.subjectType}</div>
                 </div>
                 <div className="flex items-center gap-1">
                   <span className={`h-2 w-2 rounded-full ${SEVERITY_DOT[group.highestSeverity]}`} />
                   <span
-                    className={`text-xs font-semibold ${SEVERITY_COLOR[group.highestSeverity]}`}
+                    className={`text-body-sm font-semibold ${SEVERITY_COLOR[group.highestSeverity]}`}
                   >
                     {group.highestSeverity}
                   </span>
@@ -697,13 +691,13 @@ function SuspectAlerts({ apiBase, onDrillIn }: AlertsProps) {
                 {group.flagTypes.map((ft) => (
                   <span
                     key={ft}
-                    className="rounded bg-card-border px-1.5 py-0.5 text-[10px] font-medium text-muted"
+                    className="rounded bg-card-border px-1.5 py-0.5 text-body-sm font-medium text-muted"
                   >
                     {FLAG_TYPE_LABEL[ft] ?? ft}
                   </span>
                 ))}
               </div>
-              <div className="flex items-center justify-between text-xs text-muted">
+              <div className="flex items-center justify-between text-body-sm text-muted">
                 <span>
                   {group.flagCount} active flag{group.flagCount !== 1 ? "s" : ""}
                 </span>
@@ -719,7 +713,7 @@ function SuspectAlerts({ apiBase, onDrillIn }: AlertsProps) {
                   <button
                     onClick={() => runReconcile(group)}
                     disabled={reconciling === group.entityKey}
-                    className="rounded border border-card-border bg-background px-2 py-1 text-[11px] font-medium hover:bg-card disabled:opacity-50"
+                    className="rounded border border-card-border bg-background px-2 py-1 text-body-sm font-medium hover:bg-card disabled:opacity-50"
                   >
                     {reconciling === group.entityKey
                       ? "Reconciling…"
@@ -729,14 +723,14 @@ function SuspectAlerts({ apiBase, onDrillIn }: AlertsProps) {
                   </button>
                   <button
                     onClick={() => onDrillIn(group.subjectId, group.subjectName)}
-                    className="rounded border border-card-border bg-background px-2 py-1 text-[11px] font-medium hover:bg-card"
+                    className="rounded border border-card-border bg-background px-2 py-1 text-body-sm font-medium hover:bg-card"
                   >
                     Open timeline →
                   </button>
                 </div>
               )}
               {reconciled && (
-                <div className="rounded border border-card-border bg-background/50 p-2 text-[11px]">
+                <div className="rounded border border-card-border bg-background/50 p-2 text-body-sm">
                   {reconciled.reconcilable ? (
                     <>
                       <div className="grid grid-cols-2 gap-x-2 gap-y-0.5">
@@ -745,16 +739,11 @@ function SuspectAlerts({ apiBase, onDrillIn }: AlertsProps) {
                         <span className="text-muted">Tx logged:</span>
                         <span>{reconciled.txCount}</span>
                         <span className="text-muted">Logged net (₳):</span>
-                        <span className="font-mono">
-                          {reconciled.loggedNetAnchor.toLocaleString("en-US", {
-                            maximumFractionDigits: 0,
-                          })}
-                        </span>
+                        <span className="font-mono">{formatCount(reconciled.loggedNetAnchor)}</span>
                         <span className="text-muted">Actual cash Δ (₳):</span>
                         <span className="font-mono">
-                          {reconciled.actualCashDeltaAnchor?.toLocaleString("en-US", {
-                            maximumFractionDigits: 0,
-                          })}
+                          {reconciled.actualCashDeltaAnchor != null &&
+                            formatCount(reconciled.actualCashDeltaAnchor)}
                         </span>
                         <span className="text-muted font-semibold">Unaccounted:</span>
                         <span
@@ -764,9 +753,7 @@ function SuspectAlerts({ apiBase, onDrillIn }: AlertsProps) {
                               : "text-foreground"
                           }`}
                         >
-                          {(reconciled.unaccountedAnchor ?? 0).toLocaleString("en-US", {
-                            maximumFractionDigits: 0,
-                          })}
+                          {formatCount(reconciled.unaccountedAnchor ?? 0)}
                         </span>
                       </div>
                       {Math.abs(reconciled.unaccountedAnchor ?? 0) > 1_000_000 && (
@@ -818,9 +805,9 @@ export function FinancialLedgerAdminPanel({
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-base font-semibold">Financial ledger</h2>
-        <p className="mt-0.5 text-xs text-muted">
-          96-hour rolling audit log — all financial transactions across characters, corporations,
+        <h2 className="text-body-lg font-semibold">Financial ledger</h2>
+        <p className="mt-0.5 text-body-sm text-muted">
+          96-hour rolling audit log of financial transactions across characters, corporations,
           parties, and government.
         </p>
       </div>
@@ -834,10 +821,10 @@ export function FinancialLedgerAdminPanel({
               setInnerTab(tab);
               if (tab !== "timeline") clearDrill();
             }}
-            className={`px-4 py-2 text-sm font-medium transition-colors ${
+            className={`rounded-full px-4 py-2 text-body font-medium transition-colors ${
               innerTab === tab
-                ? "border-b-2 border-primary text-primary"
-                : "text-muted hover:text-foreground"
+                ? "bg-primary text-primary-foreground"
+                : "text-muted hover:text-foreground hover:bg-card-elevated"
             }`}
           >
             {tab === "timeline" ? "Transaction timeline" : "Suspect alerts"}
@@ -847,12 +834,12 @@ export function FinancialLedgerAdminPanel({
 
       {/* Drill-in breadcrumb */}
       {innerTab === "timeline" && drillSubjectId && (
-        <div className="flex items-center gap-2 text-sm">
+        <div className="flex items-center gap-2 text-body">
           <span className="text-muted">Filtered to:</span>
           <span className="font-medium">{drillSubjectName}</span>
           <button
             onClick={clearDrill}
-            className="ml-auto text-xs text-muted underline hover:text-foreground"
+            className="ml-auto text-body-sm text-muted underline hover:text-foreground"
           >
             Clear filter
           </button>

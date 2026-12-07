@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { formatCount, formatMoney } from "@/lib/ui/numbers";
 import { Skeleton } from "@/components/ui";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -12,6 +13,7 @@ import type { MapMode } from "./components/CommodityMapModeToggle";
 import HeroPanel from "./components/HeroPanel";
 import PriceBreakdownPanel from "./components/PriceBreakdownPanel";
 import DemandDriverBanner from "./components/DemandDriverBanner";
+import HouseholdChannelPanel from "./components/HouseholdChannelPanel";
 import FreightMarketExplainer from "./components/FreightMarketExplainer";
 import SupplyDemandBar from "./components/SupplyDemandBar";
 import FlowLedgerStrip from "./components/FlowLedgerStrip";
@@ -78,7 +80,7 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
   const [drillDownState, setDrillDownState] = useState<string | null>(null);
   const [showAdvancedSections, setShowAdvancedSections] = useState(false);
   const [heavyLoaded, setHeavyLoaded] = useState(false);
-  const [forexEnabled, setForexEnabled] = useState(false);
+  const [forexEnabled, setForexEnabled] = useState<boolean | null>(null);
   const [exchangeRates, setExchangeRates] = useState<Partial<Record<CurrencyCode, number>>>({});
 
   useEffect(() => {
@@ -123,7 +125,9 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
         const status = (await statusRes.json()) as { forexEnabled?: boolean };
         if (cancelled) return;
 
-        const enabled = statusRes.ok && status.forexEnabled === true;
+        if (!statusRes.ok || typeof status.forexEnabled !== "boolean")
+          throw new Error("Exchange status unavailable");
+        const enabled = status.forexEnabled;
         setForexEnabled(enabled);
         if (!enabled) return;
 
@@ -137,7 +141,7 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
         }
       } catch {
         if (!cancelled) {
-          setForexEnabled(false);
+          setForexEnabled(null);
           setExchangeRates({});
         }
       }
@@ -174,7 +178,10 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
   return (
     <div className="min-h-screen bg-background pb-16">
       <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
-        <nav className="mb-4 flex items-center gap-1.5 text-sm text-muted" aria-label="Breadcrumb">
+        <nav
+          className="mb-4 flex items-center gap-1.5 text-body text-muted"
+          aria-label="Breadcrumb"
+        >
           <Link
             href="/country/us/stockmarket?tab=commodities"
             className="hover:text-foreground transition-colors"
@@ -213,14 +220,17 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
         />
         {drillDownCountry && stateOptions.length > 0 && (
           <div className="mb-4 flex items-center gap-2">
-            <label htmlFor="commodity-state-select" className="text-xs font-semibold text-muted">
+            <label
+              htmlFor="commodity-state-select"
+              className="text-body-sm font-semibold text-muted"
+            >
               State
             </label>
             <select
               id="commodity-state-select"
               value={drillDownState ?? ""}
               onChange={(event) => setDrillDownState(event.target.value || null)}
-              className="rounded-lg border border-card-border bg-card px-3 py-1 text-xs font-bold text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="rounded-lg border border-card-border bg-card px-3 py-1 text-body-sm font-bold text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <option value="">Whole country</option>
               {stateOptions.map((stateId) => (
@@ -232,8 +242,8 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
           </div>
         )}
         <DemandDriverBanner demandDriver={data.demandDriver} unit={data.unit} />
+        <HouseholdChannelPanel channel={data.householdChannel} unit={data.unit} />
         {data.commodity === "freight" && <FreightMarketExplainer />}
-        {data.commodity === "freight" && heavyLoaded && <FreightNetworkPanel data={data} />}
         <div className="grid gap-x-6 lg:grid-cols-3">
           <div className="min-w-0 lg:col-span-2">
             <CommodityChart
@@ -263,6 +273,21 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
               market={marketScope.fundedMarket}
               world={!marketScope.activeCountry}
             />
+            {data.politicalAdvertising
+              ?.filter((row) => !marketScope.activeCountry || row._id === marketScope.activeCountry)
+              .map((row) => (
+                <div key={row._id} className="mt-3 rounded-lg border p-3 text-body">
+                  <strong>
+                    {row._id} political advertising · Turn {data.turn}
+                  </strong>
+                  <p>
+                    {formatCount(row.orders)} settled {row.orders === 1 ? "order" : "orders"}.
+                    Requested {formatMoney(row.requested, { symbol: "AHD ", cents: true })}, spent{" "}
+                    {formatMoney(row.spent, { symbol: "AHD ", cents: true })} and refunded{" "}
+                    {formatMoney(row.refunded, { symbol: "AHD ", cents: true })}.
+                  </p>
+                </div>
+              ))}
             {data.flows && <FlowLedgerStrip flows={data.flows} unit={data.unit} />}
             {heavyLoaded && (
               <DislocationPanel
@@ -331,6 +356,7 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
                 statePrices={marketScope.statePrices}
                 nationalSupply={data.nationalSupply}
                 nationalDemand={data.nationalDemand}
+                nationalPrices={data.nationalPrices}
                 reachableBooks={data.reachableBooks}
                 fundedCountryBooks={
                   data.nationalBalanceSource === "funded_book" ? data.fundedCountryBooks : undefined
@@ -379,13 +405,30 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
             stateDemand={marketScope.stateDemand}
             statePrices={marketScope.statePrices}
             stateCountryMap={marketScope.stateCountryMap}
+            showGovernmentPurchases={data.commodity === "healthcare_services"}
+            governmentPurchases={data.regionalGovernmentPurchases}
+            worldView={!marketScope.activeCountry}
             globalPrice={data.globalPrice}
             forexEnabled={forexEnabled}
             exchangeRates={exchangeRates}
             unit={data.unit}
-            nationalSupply={marketScope.activeCountry ? undefined : data.nationalSupply}
-            nationalDemand={marketScope.activeCountry ? undefined : data.nationalDemand}
-            nationalPrices={marketScope.activeCountry ? undefined : data.nationalPrices}
+            nationalSupply={
+              marketScope.activeCountry
+                ? {
+                    [marketScope.activeCountry]:
+                      data.nationalSupply?.[marketScope.activeCountry] ?? 0,
+                  }
+                : data.nationalSupply
+            }
+            nationalDemand={
+              marketScope.activeCountry
+                ? {
+                    [marketScope.activeCountry]:
+                      data.nationalDemand?.[marketScope.activeCountry] ?? 0,
+                  }
+                : data.nationalDemand
+            }
+            nationalPrices={data.nationalPrices}
             countryTotals={
               data.fundedCountryBooks
                 ? Object.fromEntries(
@@ -400,6 +443,8 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
         ) : (
           <Skeleton className="mb-6 h-[320px] w-full rounded-xl" />
         )}
+
+        {data.commodity === "freight" && heavyLoaded && <FreightNetworkPanel data={data} />}
 
         {heavyLoaded && showAdvancedSections ? (
           <ProductionFlow suppliers={data.suppliers} consumers={data.consumers} />

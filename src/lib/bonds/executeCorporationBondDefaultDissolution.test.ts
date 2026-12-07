@@ -1,3 +1,8 @@
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (db: unknown) => Promise<unknown>) => work(db),
+  afterCommit: async (_db: unknown, work: () => unknown) => work(),
+}));
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 
@@ -89,30 +94,46 @@ function makeDb(opts: { corp: Record<string, unknown>; issuerBonds: Record<strin
     bonds: {
       find: (q: Record<string, unknown>) =>
         mkCursor("holders.corporationId" in q ? [] : issuerBonds),
-      updateOne: vi.fn().mockResolvedValue({}),
+      updateOne: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
       deleteMany: vi.fn().mockResolvedValue({}),
     },
+    bankLoans: { findOne: async () => null },
+    supplyAgreements: { findOne: async () => null },
     corporations: {
       findOne: async () => corp,
       find: () => mkCursor([]),
-      updateOne: vi.fn().mockResolvedValue({}),
-      bulkWrite: vi.fn().mockResolvedValue({}),
+      updateOne: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
+      bulkWrite: vi.fn(async (ops: unknown[]) => ({
+        matchedCount: ops.length,
+        modifiedCount: ops.length,
+      })),
       deleteOne: vi.fn().mockResolvedValue({}),
     },
     corporateSectors: { find: () => mkCursor([]) },
     centralBanks: {
+      bulkWrite: vi.fn(async (ops: unknown[]) => ({
+        matchedCount: ops.length,
+        modifiedCount: ops.length,
+      })),
       find: () => mkCursor([]),
-      updateOne: vi.fn().mockResolvedValue({}),
+      updateOne: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
     },
     exchangeRates: { find: () => mkCursor([]) },
+    bondMarketPools: { updateOne: vi.fn().mockResolvedValue({ matchedCount: 1 }) },
     bondHistory: { deleteMany: vi.fn().mockResolvedValue({}) },
     characters: {
       find: () => mkCursor([{ _id: CHAR_ID, name: "Holder", countryId: "US" }]),
-      bulkWrite: vi.fn().mockResolvedValue({}),
+      bulkWrite: vi.fn(async (ops: unknown[]) => ({
+        matchedCount: ops.length,
+        modifiedCount: ops.length,
+      })),
     },
     imperialCharacters: {
       find: () => mkCursor([]),
-      bulkWrite: vi.fn().mockResolvedValue({}),
+      bulkWrite: vi.fn(async (ops: unknown[]) => ({
+        matchedCount: ops.length,
+        modifiedCount: ops.length,
+      })),
     },
     // Plants settlement reads the clock for replacement-cost book.
     gameState: {
@@ -120,8 +141,11 @@ function makeDb(opts: { corp: Record<string, unknown>; issuerBonds: Record<strin
     },
     indexFunds: {
       find: () => mkCursor([{ _id: FUND_ID_FOR_BONDS, name: "Index", anchorCurrencyCode: "USD" }]),
-      updateOne: vi.fn().mockResolvedValue({}),
-      bulkWrite: vi.fn().mockResolvedValue({}),
+      updateOne: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
+      bulkWrite: vi.fn(async (ops: unknown[]) => ({
+        matchedCount: ops.length,
+        modifiedCount: ops.length,
+      })),
     },
     corporationHistory: { find: () => mkCursor([{ revenue: 1_234 }]) },
     corporationExits: { updateOne: vi.fn().mockResolvedValue({}) },
@@ -286,7 +310,7 @@ describe("executeCorporationBondDefaultDissolution ledger rows (#3237)", () => {
       totalIssued: 1_000,
       couponRate: 5,
       holders: [],
-      publicFloat: 0,
+      publicFloat: 1,
     };
     const defaultedDb = makeDb({
       corp: defaulted as unknown as Record<string, unknown>,
@@ -356,10 +380,13 @@ describe("executeCorporationBondDefaultDissolution ledger rows (#3237)", () => {
       requireDefaultedBonds: false,
     });
 
-    const fundUpdate = vi.mocked(db.collection("indexFunds").updateOne);
+    const fundUpdate = vi.mocked(db.collection("indexFunds").bulkWrite);
     expect(fundUpdate).toHaveBeenCalledTimes(1);
-    const [filter, update] = fundUpdate.mock.calls[0];
-    expect(filter).toEqual({ _id: FUND_ID });
+    const operation = fundUpdate.mock.calls[0][0][0] as {
+      updateOne: { filter: unknown; update: unknown };
+    };
+    const { filter, update } = operation.updateOne;
+    expect(filter).toMatchObject({ $and: [{ _id: FUND_ID }, expect.anything()] });
     // Whole 500k pool → sole fund shareholder, credited to cashAnchor.
     expect(update).toMatchObject({
       $inc: { cashAnchor: 500_000 },

@@ -1,5 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
-import type { Character, Election, ElectionVoteTally } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import { officeKeyForElectionType } from "@/lib/utils/electionLabels";
 import { impeachmentFilingWindow } from "./rules/filingWindow";
@@ -11,10 +11,11 @@ export async function loadImpeachmentFilingWindow(
   db: Db,
   target: Pick<Character, "careerHistory">,
   countryId: CountryId,
-  office: "president" | "governor",
+  office: "president" | "governor" | "none",
   state: string | undefined,
   currentTurn: number
 ) {
+  if (office === "none") return impeachmentFilingWindow(currentTurn, []);
   const ids = [
     ...new Set(
       (target.careerHistory ?? [])

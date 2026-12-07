@@ -7,7 +7,13 @@ export const EQUITY_MARKET_POOLS_COLLECTION = "equityMarketPools";
  * `In` raises pool cash and `Out` lowers it.
  */
 export type EquityMarketPoolFlowKind =
-  "purchasesIn" | "salesOut" | "dividendsIn" | "issuanceOut" | "inflowIn" | "sweepOut";
+  | "purchasesIn"
+  | "salesOut"
+  | "dividendsIn"
+  | "issuanceOut"
+  | "inflowIn"
+  | "sweepOut"
+  | "householdPayoutOut";
 
 /**
  * The real counterparty behind every corporation's `publicFloat`.
@@ -19,6 +25,8 @@ export type EquityMarketPoolFlowKind =
 export interface EquityMarketPool {
   _id: CurrencyCode;
   cashLocal: number;
+  /** Cash carried below the main balance increment. Cleared with the world pool. */
+  cashRemainderLocal?: number;
   targetCashLocal: number;
   m2Local?: number;
   /** Accounting method of the cached M2 observation; missing means legacy v1. */

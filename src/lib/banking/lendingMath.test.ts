@@ -23,23 +23,25 @@ describe("namedLoanPaymentDue", () => {
 });
 
 describe("remainingLoanTurns", () => {
-  it("counts originatedTurn + termTurns - currentTurn, floored at 1", () => {
+  it("counts all termTurns on origination and first servicing turn, reaching 1 on originatedTurn + termTurns", () => {
     expect(remainingLoanTurns(100, 12, 100)).toBe(12);
-    expect(remainingLoanTurns(100, 12, 111)).toBe(1);
+    expect(remainingLoanTurns(100, 12, 101)).toBe(12);
+    expect(remainingLoanTurns(100, 12, 111)).toBe(2);
+    expect(remainingLoanTurns(100, 12, 112)).toBe(1);
     expect(remainingLoanTurns(100, 12, 200)).toBe(1);
   });
 });
 
 describe("maxPrincipalFromIncome", () => {
   it("at zero interest is leftover DTI budget times term", () => {
-    // 10_000 income × 0.35 DTI = 3_500 / turn × 10 turns = 35_000
+    // 10_000 income × 0.40 DTI = 4_000 / turn × 10 turns = 40_000
     expect(
       maxPrincipalFromIncome({
         incomePerTurn: 10_000,
         ratePercent: 0,
         termTurns: 10,
       })
-    ).toBe(35_000);
+    ).toBe(40_000);
   });
 
   it("subtracts already-committed named-loan payments from the DTI budget", () => {
@@ -50,7 +52,7 @@ describe("maxPrincipalFromIncome", () => {
         termTurns: 10,
         committedPaymentPerTurn: 1_500,
       })
-    ).toBe(20_000);
+    ).toBe(25_000);
   });
 
   it("returns 0 when income cannot cover existing payments", () => {
@@ -59,7 +61,7 @@ describe("maxPrincipalFromIncome", () => {
         incomePerTurn: 1_000,
         ratePercent: 0,
         termTurns: 12,
-        committedPaymentPerTurn: 400,
+        committedPaymentPerTurn: 450,
       })
     ).toBe(0);
   });
@@ -68,9 +70,9 @@ describe("maxPrincipalFromIncome", () => {
     const args = { incomePerTurn: 10_000, ratePercent: 0, termTurns: 10 };
     const strict = maxPrincipalFromIncome(args);
     const locLike = maxPrincipalFromIncome({ ...args, dtiFraction: 0.7 });
-    expect(strict).toBe(35_000);
+    expect(strict).toBe(40_000);
     expect(locLike).toBe(70_000);
-    expect(NAMED_LOAN_DTI_MAX_FRACTION).toBe(0.35);
+    expect(NAMED_LOAN_DTI_MAX_FRACTION).toBe(0.4);
   });
 });
 

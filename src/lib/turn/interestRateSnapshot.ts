@@ -1,98 +1,63 @@
+import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
+import { appendTurnHistory } from "./rules/turnHistory";
 import type { Db } from "mongodb";
 import type { TurnSnapshot } from "@/lib/db/types";
-import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getEraTrendGdpGrowth } from "@/lib/constants/monetaryEra";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { gdpWeightedGrowth } from "@/lib/country/nationalGdpGrowth";
 import { FOREX_AND_MACRO_CHART_HISTORY_TURNS } from "@/lib/constants/turnTime";
-import { getGameStateCollection } from "@/lib/db/collections/gameState";
-import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
-import { getStatesCollection } from "@/lib/db/collections/states";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { statesCollection } from "@/lib/db/repositories/states";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 
 const HISTORY_CAP = FOREX_AND_MACRO_CHART_HISTORY_TURNS;
+const COUNTRY_IDS = Object.keys(COUNTRY_CONFIGS) as CountryId[];
+const BUDGET_IDS = COUNTRY_IDS.map(getNationalBudgetId);
+const NATIONAL_METRIC_IDS = COUNTRY_IDS.flatMap((id) => getNationalDocId(id) ?? []);
 
 /**
  * Snapshot interest rate, inflation rate, and GDP growth for all countries
  * that have a central bank document. Called each turn.
  * All three histories are capped at HISTORY_CAP entries (5 in-game years).
  */
-export async function snapshotInterestRateHistory(db: Db, turn: number): Promise<void> {
-  const banks = await centralBanksCollection(db).find({}).toArray();
-  if (banks.length === 0) return;
-
-  // World era: countries without a national metrics doc (layer-1) snapshot the
-  // era-authored trend growth instead of a flat hardcoded 2.5 (which recorded
-  // min=max=2.5 forever for RU/FR/IT/ES/SE/TR in historical worlds). Keyed on
-  // the CURRENT in-game year so the trend graduates as the world advances;
-  // absent → modern fallback (fail-safe).
-  const gameState = await (
-    await getGameStateCollection(db)
-  ).findOne({ _id: "current" }, { projection: { currentYear: 1 } });
+export async function snapshotInterestRateHistory(rootDb: Db, turn: number): Promise<void> {
+  const [banks, gameState, budgets, regionStates, metrics] = await Promise.all([
+    centralBanksCollection(rootDb)
+      .find({}, { projection: { countryId: 1, primeRate: 1, currentSavingsPressure: 1 } })
+      .toArray(),
+    gameStateCollection(rootDb).findOne({ _id: "current" }, { projection: { currentYear: 1 } }),
+    federalBudgetCollection(rootDb)
+      .find({ _id: { $in: BUDGET_IDS } }, { projection: { "economicFactors.inflationRate": 1 } })
+      .toArray(),
+    statesCollection(rootDb)
+      .find({}, { projection: { countryId: 1, gdp: 1 } })
+      .toArray(),
+    macroMetricsCollection(rootDb)
+      .find(
+        { $or: [{ _id: { $in: NATIONAL_METRIC_IDS } }, { countryId: { $exists: true } }] },
+        { projection: { countryId: 1, "economic.gdpGrowth.value": 1 } }
+      )
+      .toArray(),
+  ]);
   const currentYear = gameState?.currentYear;
-
-  // Pre-collect budget IDs and national doc IDs for batching
-  const budgetIdSet = new Set<string>();
-  const nationalDocIdSet = new Set<string>();
-
-  for (const bank of banks) {
-    const countryId = bank.countryId as CountryId;
-    const config = COUNTRY_CONFIGS[countryId];
-    if (!config) continue;
-    const budgetId = getNationalBudgetId(countryId);
-    budgetIdSet.add(budgetId);
-    const nationalDocId = getNationalDocId(countryId);
-    if (nationalDocId) nationalDocIdSet.add(nationalDocId);
-  }
-
-  // Batch-fetch budgets and metrics
-  const budgets =
-    budgetIdSet.size > 0
-      ? await (
-          await getFederalBudgetCollection(db)
-        )
-          .find(
-            { _id: { $in: Array.from(budgetIdSet) } },
-            { projection: { "economicFactors.inflationRate": 1 } }
-          )
-          .toArray()
-      : [];
   const budgetById = new Map(budgets.map((b) => [b._id.toString(), b]));
-
-  const nationalMetricsDocs =
-    nationalDocIdSet.size > 0
-      ? await macroMetricsCollection(db)
-          .find(
-            { _id: { $in: Array.from(nationalDocIdSet) } },
-            { projection: { "economic.gdpGrowth.value": 1 } }
-          )
-          .toArray()
-      : [];
-  const metricsById = new Map(nationalMetricsDocs.map((m) => [m._id.toString(), m]));
-
+  const metricsById = new Map(metrics.map((m) => [m._id.toString(), m]));
+  const bankCountries = new Set<string>(banks.map((bank) => bank.countryId));
   // Regional fallback for the countries with no national doc. Only ten
   // countries have one; the rest (FR, IT, ES, SE, TR, GR, AT, FI, the bloc)
   // were snapshotting the era trend constant every turn, so forexTurn and the
   // legitimacy collectors read a flat +4.5 for 240 turns while their regions
   // were live and varying. GDP-weighted mean of the country's regions, the
   // same quantity the national doc caches for the ten that have it.
-  const bankCountryIds = banks.map((b) => b.countryId as CountryId);
-  const [regionStates, regionMetrics] = await Promise.all([
-    (await getStatesCollection(db))
-      .find({ countryId: { $in: bankCountryIds } }, { projection: { countryId: 1, gdp: 1 } })
-      .toArray(),
-    macroMetricsCollection(db)
-      .find(
-        { countryId: { $in: bankCountryIds } },
-        { projection: { countryId: 1, "economic.gdpGrowth.value": 1 } }
-      )
-      .toArray(),
-  ]);
   const regionGrowthById = new Map(
-    regionMetrics.map((m) => [String(m._id), m.economic?.gdpGrowth?.value])
+    metrics
+      .filter((m) => m.countryId && bankCountries.has(m.countryId))
+      .map((m) => [String(m._id), m.economic?.gdpGrowth?.value])
   );
   const regionRowsByCountry = new Map<string, Array<{ growth?: number; gdp: number }>>();
   for (const s of regionStates) {
@@ -103,7 +68,7 @@ export async function snapshotInterestRateHistory(db: Db, turn: number): Promise
 
   // `?? fallback` lets NaN through (typeof NaN === "number"). These
   // snapshots feed forexTurn on the next turn, so a single NaN here
-  // re-poisons exchangeRates every turn forever — guard all reads.
+  // re-poisons exchangeRates every turn forever - guard all reads.
   const finiteOr = (v: unknown, fallback: number) =>
     typeof v === "number" && Number.isFinite(v) ? v : fallback;
 
@@ -111,7 +76,7 @@ export async function snapshotInterestRateHistory(db: Db, turn: number): Promise
     const countryId = bank.countryId as CountryId;
 
     const budgetId = getNationalBudgetId(countryId);
-    const budget = budgetById.get(budgetId);
+    const budget = COUNTRY_CONFIGS[countryId] ? budgetById.get(budgetId) : undefined;
     const inflationRate = finiteOr(budget?.economicFactors?.inflationRate, 2.5);
 
     const nationalDocId = getNationalDocId(countryId);
@@ -131,17 +96,25 @@ export async function snapshotInterestRateHistory(db: Db, turn: number): Promise
     return {
       updateOne: {
         filter: { _id: bank._id },
-        update: {
-          $push: {
-            interestRateHistory: { $each: [ratePoint], $slice: -HISTORY_CAP },
-            inflationHistory: { $each: [inflationPoint], $slice: -HISTORY_CAP },
-            gdpGrowthHistory: { $each: [gdpPoint], $slice: -HISTORY_CAP },
-            savingsFlowHistory: { $each: [savingsPoint], $slice: -HISTORY_CAP },
+        update: [
+          {
+            $set: {
+              interestRateHistory: appendTurnHistory("interestRateHistory", ratePoint, HISTORY_CAP),
+              inflationHistory: appendTurnHistory("inflationHistory", inflationPoint, HISTORY_CAP),
+              gdpGrowthHistory: appendTurnHistory("gdpGrowthHistory", gdpPoint, HISTORY_CAP),
+              savingsFlowHistory: appendTurnHistory(
+                "savingsFlowHistory",
+                savingsPoint,
+                HISTORY_CAP
+              ),
+            },
           },
-        },
+        ],
       },
     };
   });
 
-  await centralBanksCollection(db).bulkWrite(ops);
+  await withTurnValueSettlement(rootDb, "central-bank-history", turn, async (db) => {
+    if (ops.length > 0) await centralBanksCollection(db).bulkWrite(ops);
+  });
 }

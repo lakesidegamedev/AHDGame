@@ -1,3 +1,4 @@
+import { hasActiveInterimChair } from "@/lib/parties/interimChair";
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
 import { loadCampaignPriceLevel } from "@/lib/campaigns/campaignCurrency";
 import { loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
@@ -44,6 +45,9 @@ import { stateRolesByPerson } from "@/lib/parties/rules/stateRoles";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { stateDemographicTurnoutCollection } from "@/lib/db/repositories/stateDemographicTurnout";
 import type { Document } from "mongodb";
+
+const recordedAxis = (value: number | undefined): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
 
 export async function loadPartyLeaders(
   db: Db,
@@ -165,6 +169,8 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
             donorBaseLevel: 1,
             funds: 1,
             countryId: 1,
+            "policies.economic": 1,
+            "policies.social": 1,
           },
         }
       )
@@ -265,6 +271,8 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     homeState: member.homeState,
     currentOffice: member.currentOffice,
     partyInfluence: member.partyInfluence ?? 0,
+    economicPosition: recordedAxis(member.policies?.economic),
+    socialPosition: recordedAxis(member.policies?.social),
   }));
 
   const nppMembers: PartyMember[] = npps.map((npp) => ({
@@ -274,6 +282,8 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     homeState: npp.homeState,
     currentOffice: npp.currentOffice,
     isNPP: true,
+    economicPosition: recordedAxis(npp.policies?.economic),
+    socialPosition: recordedAxis(npp.policies?.social),
   }));
 
   const memberList: PartyMember[] = [...characterMembers, ...nppMembers];
@@ -447,6 +457,7 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     // client shows is the one the server enforces.
     seatedOfficers: countDistinctOfficers([chair?.id, viceChair?.id, treasurer?.id]),
     chair,
+    interimChair: hasActiveInterimChair(party) ? leader(party.interimChair?.characterId) : null,
     viceChair,
     treasurer,
     leadershipTitles: party.leadershipTitles,

@@ -1,4 +1,4 @@
-import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
+import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import type { Db, ObjectId } from "mongodb";
 import { ObjectId as MongoObjectId } from "mongodb";
 import type { GovernorAddress, PartyGroupFavorability } from "@/lib/db/types";
@@ -32,6 +32,7 @@ import { stateDemographicTurnoutCollection } from "@/lib/db/repositories/stateDe
 import { governorAddressesCollection } from "@/lib/db/repositories/governorAddresses";
 import { governorOfficeStateCollection } from "@/lib/db/repositories/governorOfficeState";
 import { partyGroupFavorabilityCollection } from "@/lib/db/repositories/partyGroupFavorability";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
 export interface DeliverAddressInput {
   countryId: CountryId;
@@ -339,6 +340,19 @@ async function deliverAddressInTransaction(
     try {
       await afterCommit(db, async () => {
         try {
+          const now = new Date();
+          const field = `nationalAddressWebhookAt.${countryId}`;
+          const claim = await gameStateCollection(unboundDb(db)).updateOne(
+            {
+              _id: "current",
+              $or: [
+                { [field]: { $exists: false } },
+                { [field]: { $lte: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
+              ],
+            },
+            { $set: { [field]: now } }
+          );
+          if (claim.modifiedCount !== 1) return;
           await sendCountryGameEvent(
             countryId,
             buildNationalAddressEmbed({

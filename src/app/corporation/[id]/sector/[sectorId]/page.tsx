@@ -1,5 +1,6 @@
 "use client";
 
+import { SectorCrisisEffects } from "@/components/crises/SectorCrisisEffects";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
 import { abandonSectorRequest } from "@/lib/corporations/abandonSectorClient";
 import { useEffect, useCallback, useState } from "react";
@@ -8,13 +9,18 @@ import { trackAction } from "@/lib/observability/actionBreadcrumb";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS } from "@/lib/constants/sectorStrategyTypes";
-import { Skeleton } from "@/components/ui";
+import { Button, Skeleton } from "@/components/ui";
 import BackButton from "@/components/BackButton";
 import { getExchangeForCountry } from "@/lib/constants/exchangeRegistry";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { regionApiSubUrl, regionUrl } from "@/lib/urls";
-import type { StateResources, ExtractionCapacityRow, ResourceOpportunity } from "./types";
+import type {
+  StateResources,
+  ExtractionCapacityRow,
+  ExtractionProspectingContext,
+  ResourceOpportunity,
+} from "./types";
 import { MAX_GROWTH_RATE, MIN_GROWTH_RATE } from "@/lib/constants/corporationsClient";
 import { useToast } from "@/contexts/ToastContext";
 import { useCurrency } from "@/contexts/CurrencyContext";
@@ -29,8 +35,14 @@ import AttackPanel from "./sections/AttackPanel";
 import { EditorialStancePanel } from "@/components/corporation/EditorialStancePanel";
 import PlantPanel from "./sections/PlantPanel";
 import MarketMoneyPanel from "./sections/MarketMoneyPanel";
+import StoreLedgerPanel from "./sections/StoreLedgerPanel";
 import { useGameTurnStatus } from "@/hooks/useGameEvents";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Hammer } from "lucide-react";
+import {
+  capitalizeFacility,
+  facilityPlural,
+  facilityVocabulary,
+} from "@/lib/constants/facilityVocabulary";
 import { apiErrorText } from "@/lib/errors/catalog";
 import SectorWorkspaceTabs, { type WorkspaceTab } from "./components/SectorWorkspaceTabs";
 
@@ -170,6 +182,7 @@ export default function SectorDetailPage() {
     nameSaving,
     nameMessage,
     stateResources,
+    extractionProspectingContext,
     extractionCapacity,
     extractionOpportunities,
     forexEnabled,
@@ -215,6 +228,10 @@ export default function SectorDetailPage() {
         dispatch({
           type: "SET_STATE_RESOURCES",
           value: (data.stateResources as StateResources) ?? null,
+        });
+        dispatch({
+          type: "SET_EXTRACTION_PROSPECTING_CONTEXT",
+          value: (data.extractionProspectingContext as ExtractionProspectingContext) ?? null,
         });
         dispatch({
           type: "SET_EXTRACTION_CAPACITY",
@@ -614,12 +631,14 @@ export default function SectorDetailPage() {
     }
   };
 
-  const handleListForSale = async () => {
+  const handleListForSale = async (priceAnchor?: number) => {
     dispatch({ type: "SET_LISTING_FOR_SALE", value: true });
     dispatch({ type: "SET_FOR_SALE_MESSAGE", value: null });
     try {
       const res = await fetch(`/api/corporations/${corpId}/sectors/${sectorId}/list`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ priceAnchor }),
       });
       const result = await res.json();
       if (res.ok) {
@@ -668,7 +687,7 @@ export default function SectorDetailPage() {
     }
   };
 
-  const handleBuySector = async () => {
+  const handleBuySector = async (expectedPriceAnchor: number) => {
     if (!forSaleInfo) return;
     dispatch({ type: "SET_BUYING_SECTOR", value: true });
     dispatch({ type: "SET_FOR_SALE_MESSAGE", value: null });
@@ -677,7 +696,10 @@ export default function SectorDetailPage() {
       const res = await fetch(`/api/corporations/${corpId}/sectors/${sectorId}/buy`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ buyerCorporationId: forSaleInfo.viewerCorporationId }),
+        body: JSON.stringify({
+          buyerCorporationId: forSaleInfo.viewerCorporationId,
+          expectedPriceAnchor,
+        }),
       });
       const result = await res.json();
       if (res.ok) {
@@ -716,7 +738,7 @@ export default function SectorDetailPage() {
       <div className="min-h-screen bg-background pb-16">
         <main className="mx-auto max-w-5xl px-4 sm:px-6 py-8">
           <div className="rounded-xl border border-error/30 bg-error/10 p-6 text-center">
-            <h2 className="text-lg font-semibold text-error">{error || "Sector not found"}</h2>
+            <h2 className="text-heading font-semibold text-error">{error || "Sector not found"}</h2>
             <BackButton />
           </div>
         </main>
@@ -733,6 +755,18 @@ export default function SectorDetailPage() {
   const exchange = exchangeName ? sector.countryId! : "global";
   const exchangeLabel = exchangeName ?? "Global";
   const corpHref = `/corporation/${corporation.sequentialId ?? corporation._id}`;
+  const marketBuildRoom = plants
+    ? {
+        demandGapUnits: plants.demandGapUnits,
+        measuredDemandGapUnits: plants.measuredDemandGapUnits,
+        roomHeldByOwnIdle: plants.roomHeldByOwnIdle,
+        buildDemand: sector.sectorType === "logistics" ? undefined : plants.buildDemand,
+        unitsPerFacility: plantSizeForSector({
+          sectorType: sector.sectorType,
+          strategyId: plants.strategyId,
+        }),
+      }
+    : null;
 
   return (
     <div className="min-h-screen bg-background pb-16">
@@ -743,21 +777,39 @@ export default function SectorDetailPage() {
         >
           <Link
             href={`${corpHref}?tab=sectors`}
-            className="inline-flex items-center gap-2 rounded-lg border border-card-border bg-card px-3 py-2 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-card-elevated"
+            className="inline-flex items-center gap-2 rounded-lg border border-card-border bg-card px-3 py-2 text-body font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-card-elevated"
           >
             <ArrowLeft className="h-4 w-4 text-primary" />
             All {corporation.name} sectors
           </Link>
-          {corporation.isPrivate ? (
-            <span className="text-xs font-medium text-muted">Private, not listed</span>
-          ) : (
-            <Link
-              href={`/stockmarket/${exchange}?tab=stocks`}
-              className="text-xs font-medium text-muted transition-colors hover:text-foreground"
-            >
-              Listed on {exchangeLabel}
-            </Link>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {corporation.isPrivate ? (
+              <span className="text-body-sm font-medium text-muted">Private, not listed</span>
+            ) : (
+              <Link
+                href={`/stockmarket/${exchange}?tab=stocks`}
+                className="text-body-sm font-medium text-muted transition-colors hover:text-foreground"
+              >
+                Listed on {exchangeLabel}
+              </Link>
+            )}
+            {/* The CEO's main action on this page, first in reading order. The
+                plant panel keeps a secondary copy beside the capacity figures. */}
+            {plantsEnabled && plants && isCeo && (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setCapacityMessage("");
+                  setBuildOpen(true);
+                }}
+                disabled={capacityBusy}
+              >
+                <Hammer className="mr-1.5 h-4 w-4" aria-hidden />{" "}
+                {capitalizeFacility(facilityVocabulary(sector.sectorType).buildVerb)} more{" "}
+                {facilityPlural(sector.sectorType)}
+              </Button>
+            )}
+          </div>
         </nav>
 
         {/* Hero card */}
@@ -844,6 +896,12 @@ export default function SectorDetailPage() {
                       runCapacityAction({ action: "resize", activePercent })
                     }
                   />
+                  {sector.sectorType === "retail" && plants.storeLedger && (
+                    <StoreLedgerPanel
+                      ledger={plants.storeLedger}
+                      liquidCurrencyCode={corporation.liquidCurrencyCode}
+                    />
+                  )}
                   <MarketMoneyPanel
                     plants={plants}
                     sectorType={sector.sectorType}
@@ -869,6 +927,7 @@ export default function SectorDetailPage() {
               )}
             </div>
             <div className="space-y-6 lg:sticky lg:top-20">
+              <SectorCrisisEffects effects={margins?.crisisEffects} />
               <MarketPositionPanel
                 market={market}
                 sector={sector}
@@ -877,21 +936,7 @@ export default function SectorDetailPage() {
                 supplies={commodities?.supplies ?? []}
                 capitalEnabled={!!capital}
                 clearingEnabled={!!pricing}
-                room={
-                  plants
-                    ? {
-                        demandGapUnits: plants.demandGapUnits,
-                        measuredDemandGapUnits: plants.measuredDemandGapUnits,
-                        roomHeldByOwnIdle: plants.roomHeldByOwnIdle,
-                        buildDemand:
-                          sector.sectorType === "logistics" ? undefined : plants.buildDemand,
-                        unitsPerFacility: plantSizeForSector({
-                          sectorType: sector.sectorType,
-                          strategyId: plants.strategyId,
-                        }),
-                      }
-                    : null
-                }
+                room={marketBuildRoom}
                 compact
               />
               {!isCeo && sector.forSale && forSaleInfo && (
@@ -929,13 +974,13 @@ export default function SectorDetailPage() {
         {activeTab === "operations" && (
           <div className="mx-auto max-w-3xl space-y-6" role="tabpanel">
             <div>
-              <h2 className="text-xl font-bold text-foreground">Run the sector</h2>
-              <p className="mt-1 text-sm text-muted">
+              <h2 className="text-heading font-bold text-foreground">Run the sector</h2>
+              <p className="mt-1 text-body text-muted">
                 Set strategy, output, investment and pricing from one workspace.
               </p>
             </div>
             {parentDirection && (
-              <p className="rounded border border-card-border bg-card px-4 py-3 text-sm text-muted">
+              <p className="rounded border border-card-border bg-card px-4 py-3 text-body text-muted">
                 Managed by{" "}
                 <Link
                   href={`/corporation/${parentDirection.parentPathId}`}
@@ -975,6 +1020,7 @@ export default function SectorDetailPage() {
                 stateResources={stateResources}
                 capacityRows={extractionCapacity}
                 opportunities={extractionOpportunities}
+                prospectingContext={extractionProspectingContext}
                 stateId={sector.stateId}
                 countryId={sectorCountryId}
                 isCeo={isCeo}
@@ -1034,6 +1080,8 @@ export default function SectorDetailPage() {
                 sectorId={sectorId}
                 isCeo={isCeo}
                 pricing={pricing}
+                operatingProfit={financials?.profit ?? null}
+                isMothballed={plants?.mothballed === true}
               />
             )}
 
@@ -1047,8 +1095,8 @@ export default function SectorDetailPage() {
         {activeTab === "market" && (
           <div className="mx-auto max-w-3xl space-y-6" role="tabpanel">
             <div>
-              <h2 className="text-xl font-bold text-foreground">Market & supply chain</h2>
-              <p className="mt-1 text-sm text-muted">
+              <h2 className="text-heading font-bold text-foreground">Market & supply chain</h2>
+              <p className="mt-1 text-body text-muted">
                 Trace margin pressure from inputs through to competitors.
               </p>
             </div>
@@ -1059,15 +1107,7 @@ export default function SectorDetailPage() {
               financials={financials}
               capitalEnabled={!!capital}
               clearingEnabled={!!pricing}
-              room={
-                plants
-                  ? {
-                      demandGapUnits: plants.demandGapUnits,
-                      measuredDemandGapUnits: plants.measuredDemandGapUnits,
-                      roomHeldByOwnIdle: plants.roomHeldByOwnIdle,
-                    }
-                  : null
-              }
+              room={marketBuildRoom}
             />
             {margins && (
               <MarginsPanel
@@ -1081,6 +1121,7 @@ export default function SectorDetailPage() {
             {commodities &&
               (plantsEnabled && plants ? (
                 <InputsOutputsPanel
+                  isCeo={isCeo}
                   commodities={commodities}
                   plants={plants}
                   countryId={sectorCountryId}
@@ -1106,8 +1147,8 @@ export default function SectorDetailPage() {
         {labourEnabled && activeTab === "people" && (
           <div className="mx-auto max-w-3xl space-y-6" role="tabpanel">
             <div>
-              <h2 className="text-xl font-bold text-foreground">People</h2>
-              <p className="mt-1 text-sm text-muted">
+              <h2 className="text-heading font-bold text-foreground">People</h2>
+              <p className="mt-1 text-body text-muted">
                 Workforce policy and labour relations, without the financial noise.
               </p>
             </div>
@@ -1128,7 +1169,7 @@ export default function SectorDetailPage() {
             {labourFullEnabled && sector.undergroundUnrest && (
               <div
                 role="status"
-                className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm text-warning"
+                className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-body text-warning"
               >
                 Underground labor unrest is elevated in this sector while unions are banned.
               </div>
@@ -1163,8 +1204,8 @@ export default function SectorDetailPage() {
             <ManagementPanel>
               {/* Sector Name editor */}
               <div>
-                <label className="block text-sm font-semibold text-foreground">Sector name</label>
-                <p className="mt-1 text-xs text-muted">
+                <label className="block text-body font-semibold text-foreground">Sector name</label>
+                <p className="mt-1 text-body-sm text-muted">
                   Give this sector a custom display name. Leave blank to use the default type label.
                 </p>
                 <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -1174,18 +1215,18 @@ export default function SectorDetailPage() {
                     onChange={(e) => dispatch({ type: "SET_NAME_DRAFT", value: e.target.value })}
                     maxLength={40}
                     placeholder={sector.sectorLabel}
-                    className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary/60 focus:outline-none"
+                    className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body text-foreground focus:border-primary/60 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={handleSaveName}
                     disabled={nameSaving}
-                    className="rounded-lg border border-primary/30 bg-primary/10 px-4 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary/20 disabled:opacity-50"
+                    className="rounded-lg border border-primary/30 bg-primary/10 px-4 py-2 text-body font-medium text-primary transition-colors hover:bg-primary/20 disabled:opacity-50"
                   >
                     {nameSaving ? "Saving..." : "Save name"}
                   </button>
                 </div>
-                {nameMessage && <p className="mt-3 text-sm text-muted">{nameMessage}</p>}
+                {nameMessage && <p className="mt-3 text-body text-muted">{nameMessage}</p>}
               </div>
 
               {/* Sell on the secondary market */}

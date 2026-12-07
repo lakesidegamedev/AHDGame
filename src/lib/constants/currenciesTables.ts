@@ -165,7 +165,7 @@ export const FOREX_SPREAD_STRENGTH_COOLDOWN_TURNS = 48;
 
 // Tiers scaled up 3.64× from the original 0.275%/0.175%/0.10% so the headline
 // (instant/market) spread is 1%, preserving the relative tier discounts.
-export const MARKET_MAKER_SPREAD = 0.01; // 1%
+export const MARKET_MAKER_SPREAD = 0.004; // 0.4%
 export const LIMIT_ORDER_SPREAD = 0.0064; // ~0.64% (proportional limit-order discount)
 export const DIRECT_TRADE_SPREAD = 0.0036; // ~0.36% (proportional direct-trade discount)
 

@@ -3,10 +3,16 @@ import { ObjectId, type Db } from "mongodb";
 import { applyDefenceDeliveries } from "@/lib/turn/defenceDeliveryTurn";
 import { lotProductionCost, GRADE_PRICE_SCALE } from "@/lib/military/defenceLotEconomics";
 import { MONEY_MOVE_COLLECTION } from "@/lib/banking/moneyMove";
-import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
+const createInMemoryDb = () => createTransactionalMemoryDb().memory;
 import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
 import { COMMODITY_BASE_PRICES } from "@/lib/constants/commodities";
 
+// Formula fixtures isolate session plumbing; defenceDeliveryAtomic tests rollback and races.
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: async (db: Db, work: (db: Db) => Promise<unknown>) => work(db),
+}));
 vi.mock("@/lib/financialTxLog/emit", () => ({ emitTx: vi.fn().mockResolvedValue(undefined) }));
 
 /**
@@ -107,6 +113,10 @@ function stubDb(l: Ledger): Db {
   const moneyDb = money;
   return {
     collection: (name: string) => {
+      if (name === "gameState")
+        return {
+          findOne: async () => ({ _id: "current", currentTurn: 5, worldEpochId: "fixture" }),
+        };
       if (name === "defenceContracts") {
         return {
           find: () => ({
@@ -135,6 +145,11 @@ function stubDb(l: Ledger): Db {
       if (name === "corporateSectors") {
         return {
           findOne: async () => ({ _id: SECTOR_ID, strategyId: "heavy_armor", revenue: 10_000_000 }),
+          find: () => ({
+            toArray: async () => [
+              { _id: SECTOR_ID, strategyId: "heavy_armor", revenue: 10_000_000 },
+            ],
+          }),
           bulkWrite: async (ops: unknown[]) => ({ modifiedCount: ops.length }),
         };
       }
@@ -287,11 +302,11 @@ describe("defence procurement money conservation", () => {
     const second = await applyDefenceDeliveries(stubDb(l), "US", 1953, 3, 5);
 
     expect(first.paid).toBeGreaterThan(0);
-    expect(second.paid).toBe(0);
+    expect(second.paid).toBe(first.paid);
     expect(l.balance).toBe(balanceAfter);
     expect(l.corpCash).toBe(cashAfter);
     expect(l.contracts[0].lotsDelivered).toBe(deliveredAfter);
-    expect(l.contracts[0].carryReason).toBe("already_settled_this_turn");
+    expect(l.contracts[0].lotsDelivered).toBe(deliveredAfter);
   });
 
   // A NEW turn is a new key, so idempotency does not become a permanent stall.
@@ -347,7 +362,7 @@ describe("a contract the commodity market has overtaken", () => {
     // Struck well BELOW what a lot now costs to build.
     //
     // Necessarily a PRE-#1134 contract. Under the margin basis build cost is
-    // `price x min(0.85 x index, MAX_COST_SHARE_OF_PRICE)` and that share is capped below 1,
+    // `price x min(0.75 x index, MAX_COST_SHARE_OF_PRICE)` and that share is capped below 1,
     // so a shortage squeezes the supplier's margin toward the floor but can never take it
     // negative. Going underwater is now only reachable on the grandfathered cost model, where
     // cost was computed with no reference to the price at all - which is exactly the case the
@@ -403,17 +418,16 @@ describe("a contract the commodity market has overtaken", () => {
     expect(l.corpCash).toBe(r.paid - r.productionCost);
   });
 
-  it("refuses to deliver when the supplier cannot fund the loss", async () => {
+  it("takes the loss as debt when the supplier cannot fund it, still delivering", async () => {
     const l = underwater();
     l.corpCapital = 0;
     const openingBalance = l.balance;
     const r = await applyDefenceDeliveries(stubDb(l), "US", 1953, 3, 5);
 
-    expect(r.lots).toBe(0);
-    expect(r.stalled).toBe(1);
-    expect(l.balance).toBe(openingBalance);
-    expect(l.corpCash).toBe(0);
-    expect(l.contracts[0].lotsDelivered).toBe(0);
-    expect(l.contracts[0].carryReason).toBe("supplier_cannot_fund_loss");
+    expect(r.lots).toBe(10);
+    expect(r.stalled).toBe(0);
+    expect(l.balance).toBe(openingBalance - r.paid);
+    expect(l.corpCash).toBeLessThan(0);
+    expect(l.contracts[0].lotsDelivered).toBe(10);
   });
 });

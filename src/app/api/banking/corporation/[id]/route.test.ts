@@ -15,6 +15,7 @@ vi.mock("@/lib/api/requireAuth", () => ({
 vi.mock("@/lib/api/corporations/resolveQuery", () => ({
   resolveCorporation: mocks.resolveCorporation,
   requireCeo: vi.fn(() => null),
+  requireCeoOrDirectingParent: vi.fn(async () => ({ ok: true, directingParentId: null })),
 }));
 vi.mock("@/lib/banking/policy", () => ({
   loadBankingPolicy: vi.fn(async () => ({ privateBanking: true })),
@@ -31,12 +32,13 @@ vi.mock("@/lib/banking/reserves", () => ({ getReserveRequirement: vi.fn(async ()
 vi.mock("@/lib/currentTurn", () => ({ getCurrentTurn: vi.fn(async () => 27) }));
 
 import { GET } from "./route";
-import { requireCeo } from "@/lib/api/corporations/resolveQuery";
+import { requireCeo, requireCeoOrDirectingParent } from "@/lib/api/corporations/resolveQuery";
 
 describe("bank console charter quotes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(requireCeo).mockReturnValue(null);
+    vi.mocked(requireCeoOrDirectingParent).mockResolvedValue({ ok: true, directingParentId: null });
   });
 
   it.each(["1953-default", "1991-default", "2019-default"])(
@@ -89,6 +91,7 @@ describe("bank console loan book", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(requireCeo).mockReturnValue(null);
+    vi.mocked(requireCeoOrDirectingParent).mockResolvedValue({ ok: true, directingParentId: null });
   });
 
   it.each([
@@ -97,6 +100,11 @@ describe("bank console loan book", () => {
     { cooldown: false, owner: false },
   ])("reads the active charter and excludes blocked switches (%j)", async ({ cooldown, owner }) => {
     vi.mocked(requireCeo).mockReturnValue(owner ? null : new NextResponse(null, { status: 403 }));
+    vi.mocked(requireCeoOrDirectingParent).mockResolvedValue(
+      owner
+        ? { ok: true, directingParentId: null }
+        : { ok: false, response: new NextResponse(null, { status: 403 }) }
+    );
     const db = createMockDb();
     const corporation = {
       _id: new ObjectId(),

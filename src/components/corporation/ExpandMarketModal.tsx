@@ -100,6 +100,24 @@ interface FoundingQuote {
   foundingBuildTurns: number;
 }
 
+interface StrategyOption {
+  id: string;
+  name: string;
+  description: string;
+  locked: boolean;
+  reason: string | null;
+}
+interface StrategyQuote {
+  starterUnits: number;
+  starterBuildLocal: number;
+  entryFeeLocal: number;
+  fxSpreadLocal: number;
+  totalCostLocal: number;
+  buildTurns: number;
+  affordable: boolean;
+  strategies: StrategyOption[];
+}
+
 interface ExpandMarketModalProps {
   corpId: string;
   primaryType: OperatingSectorType;
@@ -178,6 +196,10 @@ function useExpandMarketModalContext({
   // Founding now spends real money on a plant that takes turns to arrive, so
   // it should not be one click away from a list.
   const [confirming, setConfirming] = useState(false);
+  const [selectedStrategy, setSelectedStrategy] = useState("");
+  const [strategyOptions, setStrategyOptions] = useState<StrategyOption[]>([]);
+  const [strategyQuote, setStrategyQuote] = useState<StrategyQuote | null>(null);
+  const [strategyLoading, setStrategyLoading] = useState(false);
   const [foundingBusy, setFoundingBusy] = useState(false);
   const [foundingError, setFoundingError] = useState("");
   // Prefer the deep-linked state once on the next suggestions load.
@@ -243,6 +265,7 @@ function useExpandMarketModalContext({
               : null
           );
           setConfirming(false);
+          setSelectedStrategy("");
           setStep("suggestions");
         })
         .catch(async () => {
@@ -326,6 +349,54 @@ function useExpandMarketModalContext({
         (countrySharedDemand ? countryDemandEstimates[s.countryId] : undefined) ??
         null);
   const activeDemandUnits = activeSuggestion ? roomFor(activeSuggestion) : null;
+  const activeStateId = activeSuggestion?.stateId;
+  const canPreview = Boolean(
+    plantsMode &&
+    confirming &&
+    activeStateId &&
+    !activeSuggestion?.ownedSectorId &&
+    !(
+      activeSuggestion?.entry &&
+      !activeSuggestion.entry.canEnter &&
+      activeSuggestion.entry.reason !== "insufficient_capital"
+    )
+  );
+  useEffect(() => {
+    if (!canPreview || !activeStateId) return;
+    let cancelled = false;
+    setStrategyQuote(null);
+    setStrategyLoading(true);
+    setFoundingError("");
+    void fetch(`/api/corporations/${corpId}/sectors`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        stateId: activeStateId,
+        sectorType: selectedType,
+        preview: true,
+        ...(selectedStrategy ? { strategyId: selectedStrategy } : {}),
+      }),
+    })
+      .then(async (response) => {
+        const body = await response.json();
+        if (cancelled) return;
+        if (!response.ok) {
+          setFoundingError(apiErrorText(body, "Could not quote this strategy."));
+          return;
+        }
+        setStrategyOptions(body.strategies ?? []);
+        setStrategyQuote(body);
+      })
+      .catch(() => {
+        if (!cancelled) setFoundingError("Network error loading the quote.");
+      })
+      .finally(() => {
+        if (!cancelled) setStrategyLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canPreview, activeStateId, selectedType, selectedStrategy, corpId]);
   const activeCanEnter = activeSuggestion ? canEnterNow(activeSuggestion) : false;
   const activeBlockMessage =
     activeSuggestion && !activeCanEnter
@@ -345,7 +416,7 @@ function useExpandMarketModalContext({
   const marketCurrencyTitle = `Forex-normalized market revenue. Local display mode shows ${activeMarketCurrency}, the target state's home currency; other display modes convert from the same underlying value.`;
 
   async function handleFoundFirstPlant() {
-    if (!activeSuggestion || !canEnterNow(activeSuggestion)) return;
+    if (!activeSuggestion || !strategyQuote?.affordable || strategyLoading) return;
     setFoundingBusy(true);
     setFoundingError("");
     try {
@@ -355,6 +426,8 @@ function useExpandMarketModalContext({
         body: JSON.stringify({
           stateId: activeSuggestion.stateId,
           sectorType: selectedType,
+          ...(selectedStrategy ? { strategyId: selectedStrategy } : {}),
+          maximumCostLocal: strategyQuote.totalCostLocal,
         }),
       });
       const data = (await res.json()) as { error?: string; sectorId?: string };
@@ -408,6 +481,14 @@ function useExpandMarketModalContext({
       foundingBusy,
       foundingError,
       foundingQuote,
+      strategyOptions,
+      strategyQuote,
+      strategyLoading,
+      selectedStrategy,
+      changeStrategy: (value: string) => {
+        setStrategyQuote(null);
+        setSelectedStrategy(value);
+      },
       handleFetchSuggestions,
       handleFoundFirstPlant,
       handleModeSwitch,

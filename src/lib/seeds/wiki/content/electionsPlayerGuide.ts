@@ -18,12 +18,9 @@ For a finished presidential race with recorded weekly history, choose **Replay t
 
 Open **Nation > Elections**. The board covers the country you opened it from. Use the filters for state or region, office, primary stage and field size, and the toggles for close races and races that have not opened yet. The board is for finding a race and checking its phase. It is not the place to judge your detailed position.
 
-Before entering, confirm:
+Before entering, confirm that you are in the race's country and that declarations are open. Regional races generally require your home region. Nationwide executive races use country-wide eligibility and still enforce executive term limits. In a one-party state, you need an eligible party, and some executive offices are reserved for the ruling party.
 
-- for a state or regional office, it matches your home state or region (national offices such as president are open to any character from the country);
-- declarations are still open;
-- you are not already an active candidate elsewhere;
-- you have enough time and campaign resources for both phases.
+You can hold only one active candidacy at a time. A race awaiting its final result can still block a new filing. A sitting US senator can seek re-election only in their current Senate class. A sitting Commons MP with a seat in the region must resign before entering a Commons by-election for that region. Check the entry panel for the race's remaining requirements and leave enough time and campaign funds for both phases.
 
 ### 2. Individual race page
 

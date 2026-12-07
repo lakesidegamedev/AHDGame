@@ -63,6 +63,7 @@ it("keeps the build disabled when selecting your own candidate's presence", asyn
   fireEvent.click(screen.getByRole("button", { name: "Select Iowa" }));
   expect(screen.getByText("Built this turn. Available again next turn.")).toBeTruthy();
   expect(screen.getByText("Spent this turn")).toBeTruthy();
+  expect(screen.getByText(/10 campaign actions/)).toBeTruthy();
   expect(screen.getByText("$123,456")).toBeTruthy();
   expect(screen.getByRole("button", { name: /Build \(\+1\)/ }).hasAttribute("disabled")).toBe(true);
 });

@@ -6,7 +6,7 @@ import { requireAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { statePartyAppointmentSchema } from "@/lib/api/schemas/leadership";
 import { createAdminLog } from "@/lib/adminLog";
-import type { StatePartyOrg, State, Character, User } from "@/lib/db/types";
+import type { StatePartyOrg, Character } from "@/lib/db/types";
 import {
   findPartyBySequentialId,
   getPartyIdString,
@@ -57,7 +57,10 @@ export async function POST(request: Request, { params }: RouteParams) {
     const db = await getDb();
 
     // Verify state exists
-    const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { name: 1 } }
+    );
     if (!state) {
       return errorResponse(404, "State not found");
     }
@@ -106,9 +109,12 @@ export async function POST(request: Request, { params }: RouteParams) {
       // to a deleted/banned/party-left character does not block appointment.
       let chairPositionIsVacant = true;
       if (statePartyOrg?.chairId) {
-        const existingChair = await charactersCollection(db).findOne({
-          _id: statePartyOrg.chairId,
-        });
+        const existingChair = await charactersCollection(db).findOne(
+          {
+            _id: statePartyOrg.chairId,
+          },
+          { projection: { party: 1 } }
+        );
         if (existingChair && existingChair.party === partyKey) {
           chairPositionIsVacant = false;
         }
@@ -135,9 +141,12 @@ export async function POST(request: Request, { params }: RouteParams) {
       }
 
       // Find the character
-      appointedCharacter = await charactersCollection(db).findOne({
-        _id: characterObjectId,
-      });
+      appointedCharacter = await charactersCollection(db).findOne(
+        {
+          _id: characterObjectId,
+        },
+        { projection: { _id: 1, name: 1, party: 1, homeState: 1, userId: 1, lastRelocatedTurn: 1 } }
+      );
 
       if (!appointedCharacter) {
         return errorResponse(404, "Character not found");

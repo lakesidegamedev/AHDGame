@@ -1,32 +1,17 @@
-/**
- * Per-turn IMF sovereign-facility processor.
- *
- * Mirrors `imfBailoutTurn.ts` for sovereigns:
- *   - reads each country with `imfSovereignBailoutActive: true`
- *   - per-turn income approximated as annual revenue / TURNS_PER_YEAR
- *   - delegates math to existing `computeImfFacilityPaymentTurn`
- *   - persists new principal/amortization on the federal-budget row
- *   - credits IMF Corp `liquidCapital` by the actual payment, FX-converted
- *     from the country's local revenue currency to the IMF Corp's
- *     `liquidCurrencyCode` via the anchor.
- *
- * Country-side balance impact (capture acts as forced spending) is left for
- * the existing budget→metrics pipeline. Phase 5 only models the IMF Corp
- * credit side; budget-revenue netting lands in Phase 8 / 10 calibration.
- */
-
-import type { Db, ObjectId } from "mongodb";
-import type { FederalBudget } from "@/lib/db/types/budget";
+import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { CountryId } from "@/lib/constants/countries";
+import type { AnyBulkWriteOperation, Db } from "mongodb";
+import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { getImfCorporation } from "@/lib/imf/resolveImfCorporation";
 import { computeImfFacilityPaymentTurn } from "@/lib/imf/imfFacilityMath";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
-import type { CountryId } from "@/lib/constants/countries";
 import {
   anchorToCorpLiquidCapital,
   corpCapitalToAnchor,
   fxRateForCorpFromMap,
   loadFxRatesByCurrency,
+  resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import {
   IMF_SOVEREIGN_AMORTIZATION_TURNS,
@@ -34,90 +19,209 @@ import {
 } from "./constants";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { emitTx, emitTxBulk, loadTxThresholds, type TxInput } from "@/lib/financialTxLog/emit";
+import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
+import type { FederalBudget } from "@/lib/db/types/budget";
 
 const PRINCIPAL_EPS = 1e-6;
 
+const paymentProjection = {
+  countryId: 1,
+  currencyCode: 1,
+  treasuryCashLocal: 1,
+  treasuryBalance: 1,
+  "revenue.total": 1,
+  imfSovereignBailoutActive: 1,
+  imfSovereignFacilityLastPaymentTurn: 1,
+  imfSovereignFacilityPrincipalOutstanding: 1,
+  imfSovereignFacilityIncomeCaptureFraction: 1,
+  imfSovereignFacilityAnnualRate: 1,
+  imfSovereignFacilityAmortizationTurnsRemaining: 1,
+} as const;
+
+class ImfPaymentGuardMiss extends Error {}
+
+/** Debit the available sovereign cash and service its facility once per turn. */
 export async function processSovereignImfFacilityPayments(
   db: Db,
-  _turn: number
+  turn: number
 ): Promise<{ paymentsApplied: number }> {
-  const imfCorp = await getImfCorporation(db);
-  if (!imfCorp) return { paymentsApplied: 0 };
-
   const active = await federalBudgetCollection(db)
-    .find({ imfSovereignBailoutActive: true })
+    .find({ imfSovereignBailoutActive: true }, { projection: paymentProjection })
     .toArray();
   if (active.length === 0) return { paymentsApplied: 0 };
+  if (!Number.isInteger(turn) || turn < 0)
+    throw new Error("Sovereign IMF payment requires a valid turn");
 
-  // FX rates: country revenue is in local currency; IMF Corp liquidCapital
-  // is in `liquidCurrencyCode` (typically USD). Convert via the anchor.
-  const fxByCurrency = await loadFxRatesByCurrency(db);
-  const imfCorpFx = fxRateForCorpFromMap(imfCorp, fxByCurrency);
-
-  let paymentsApplied = 0;
+  const singleCountry = active.length === 1;
+  const [imf, config, fx, thresholds, turnLengthMinutes] = await Promise.all([
+    getImfCorporation(db),
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { treasuryCashLedgerEnabled: 1 } }
+    ),
+    loadFxRatesByCurrency(db),
+    singleCountry ? undefined : loadTxThresholds(db),
+    singleCountry ? undefined : loadTurnLengthMinutes(db),
+  ]);
+  if (!imf) return { paymentsApplied: 0 };
+  const recipient = imf;
+  const funded = config?.treasuryCashLedgerEnabled === true;
   const now = new Date();
 
-  for (const budget of active) {
-    const principal = budget.imfSovereignFacilityPrincipalOutstanding ?? 0;
-    if (principal <= PRINCIPAL_EPS) continue;
-
-    const annualRate = budget.imfSovereignFacilityAnnualRate ?? 0;
-    const remainingTurns =
-      budget.imfSovereignFacilityAmortizationTurnsRemaining ?? IMF_SOVEREIGN_AMORTIZATION_TURNS;
-    const captureFraction =
-      budget.imfSovereignFacilityIncomeCaptureFraction ?? IMF_SOVEREIGN_INCOME_CAPTURE_DEFAULT;
-    const annualRevenue = budget.revenue?.total ?? 0;
-    const perTurnRevenue = annualRevenue / TURNS_PER_YEAR;
-
-    const split = computeImfFacilityPaymentTurn({
-      principalOutstanding: principal,
-      annualRatePercent: annualRate,
-      remainingTurns,
-      turnIncome: perTurnRevenue,
-      incomeCapFraction: captureFraction,
-    });
-
-    if (split.actualPayment > PRINCIPAL_EPS) paymentsApplied++;
-
-    const facilityCleared = split.newPrincipal <= PRINCIPAL_EPS;
-    const set: Partial<FederalBudget> = {
-      imfSovereignFacilityPrincipalOutstanding: facilityCleared ? 0 : split.newPrincipal,
-      imfSovereignFacilityAmortizationTurnsRemaining: facilityCleared ? 0 : split.newRemainingTurns,
-    };
-    if (facilityCleared) {
-      set.imfSovereignBailoutActive = false;
-    }
-
-    // FX conversion is needed both for the IMF Corp credit AND for the
-    // per-budget cumulative-anchor accumulator (Phase 11a). Compute up-front
-    // so the budget update can include the cumulative $inc in the same write.
-    let paymentAnchor = 0;
-    let paymentInImfCurrency = 0;
-    if (split.actualPayment > PRINCIPAL_EPS) {
-      const countryCcy = budget.countryId
-        ? COUNTRY_CURRENCY_MAP[budget.countryId as CountryId]
-        : undefined;
-      const countryFx = countryCcy ? (fxByCurrency.get(countryCcy) ?? 1) : 1;
-      paymentAnchor = corpCapitalToAnchor(split.actualPayment, countryCcy, countryFx);
-      paymentInImfCurrency = anchorToCorpLiquidCapital(paymentAnchor, imfCorp, imfCorpFx);
-    }
-
-    const update: Record<string, unknown> = { $set: set };
-    if (paymentAnchor > 0) {
-      update.$inc = { imfSovereignFacilityCumulativePaidAnchor: paymentAnchor };
-    }
-    await federalBudgetCollection(db).updateOne({ _id: budget._id }, update);
-
-    if (paymentInImfCurrency > 0) {
-      await corporationsCollection(db).updateOne(
-        { _id: imfCorp._id as ObjectId },
-        {
-          $inc: { liquidCapital: paymentInImfCurrency },
-          $set: { updatedAt: now },
-        }
+  const settle = async (tx: Db, budgets: FederalBudget[]) => {
+    const ops: AnyBulkWriteOperation<FederalBudget>[] = [];
+    const entries: TxInput[] = [];
+    let totalCredit = 0;
+    for (const budget of budgets) {
+      if (
+        !budget.imfSovereignBailoutActive ||
+        (budget.imfSovereignFacilityLastPaymentTurn ?? -1) >= turn
+      )
+        continue;
+      const principal = budget.imfSovereignFacilityPrincipalOutstanding ?? 0;
+      if (principal <= PRINCIPAL_EPS) continue;
+      const cashField = funded ? "treasuryCashLocal" : "treasuryBalance";
+      const available = Math.max(0, budget[cashField] ?? 0);
+      const currency = (budget.currencyCode ??
+        COUNTRY_CURRENCY_MAP[budget.countryId as CountryId]) as CurrencyCode;
+      const rate = fx.get(currency);
+      if (!rate || !Number.isFinite(rate) || rate <= 0)
+        throw new Error("Sovereign IMF payment requires a valid treasury quote");
+      const imfRate = fxRateForCorpFromMap(recipient, fx);
+      const capture = Math.max(
+        0,
+        Math.min(
+          1,
+          budget.imfSovereignFacilityIncomeCaptureFraction ?? IMF_SOVEREIGN_INCOME_CAPTURE_DEFAULT
+        )
       );
+      const revenue = Math.max(0, budget.revenue?.total ?? 0) / TURNS_PER_YEAR;
+      const split = computeImfFacilityPaymentTurn({
+        principalOutstanding: principal,
+        annualRatePercent: budget.imfSovereignFacilityAnnualRate ?? 0,
+        remainingTurns:
+          budget.imfSovereignFacilityAmortizationTurnsRemaining ?? IMF_SOVEREIGN_AMORTIZATION_TURNS,
+        turnIncome: capture > 0 ? Math.min(revenue, available / capture) : 0,
+        incomeCapFraction: capture,
+      });
+      const cleared = split.newPrincipal <= PRINCIPAL_EPS;
+      const anchor = corpCapitalToAnchor(split.actualPayment, currency, rate);
+      const creditAmount = anchorToCorpLiquidCapital(anchor, recipient, imfRate);
+      ops.push({
+        updateOne: {
+          filter: {
+            _id: budget._id,
+            imfSovereignBailoutActive: true,
+            imfSovereignFacilityLastPaymentTurn: { $not: { $gte: turn } },
+            imfSovereignFacilityPrincipalOutstanding: principal,
+            imfSovereignFacilityAnnualRate: budget.imfSovereignFacilityAnnualRate ?? {
+              $exists: false,
+            },
+            imfSovereignFacilityAmortizationTurnsRemaining:
+              budget.imfSovereignFacilityAmortizationTurnsRemaining ?? { $exists: false },
+            imfSovereignFacilityIncomeCaptureFraction:
+              budget.imfSovereignFacilityIncomeCaptureFraction ?? { $exists: false },
+            currencyCode: budget.currencyCode ?? { $exists: false },
+            countryId: budget.countryId,
+            "revenue.total": budget.revenue?.total ?? null,
+            [cashField]: budget[cashField] ?? null,
+          },
+          update: {
+            $set: {
+              imfSovereignFacilityLastPaymentTurn: turn,
+              imfSovereignFacilityPrincipalOutstanding: cleared ? 0 : split.newPrincipal,
+              imfSovereignFacilityAmortizationTurnsRemaining: cleared ? 0 : split.newRemainingTurns,
+              ...(cleared ? { imfSovereignBailoutActive: false } : {}),
+              updatedAt: now,
+            },
+            $inc: {
+              treasuryBalance: -split.actualPayment,
+              ...(funded ? { treasuryCashLocal: -split.actualPayment } : {}),
+              imfSovereignFacilityCumulativePaidAnchor: anchor,
+            },
+          },
+        },
+      });
+      if (split.actualPayment <= PRINCIPAL_EPS) continue;
+      totalCredit += creditAmount;
+      const meta = {
+        kind: "sovereign_imf_facility",
+        settlementId: `sovereign-imf:${budget._id}:${turn}`,
+        principalLocal: split.principalPortion,
+        interestLocal: split.interestPortion,
+        treasuryCurrency: currency,
+      };
+      entries.push({
+        type: "bank_loan_repayment",
+        turn,
+        createdAt: now,
+        subjectType: "government",
+        subjectName: budget.countryId,
+        countryId: budget.countryId,
+        amount: -split.actualPayment,
+        anchorAmount: -anchor,
+        currencyCode: currency,
+        counterpartyType: "corporation",
+        counterpartyId: recipient._id,
+        counterpartyName: recipient.name,
+        meta,
+      });
+      entries.push({
+        type: "bank_loan_repayment",
+        turn,
+        createdAt: now,
+        subjectType: "corporation",
+        subjectId: recipient._id,
+        subjectName: recipient.name,
+        amount: creditAmount,
+        anchorAmount: anchor,
+        currencyCode: resolveCorpLiquidCurrencyCode(recipient) ?? "USD",
+        counterpartyType: "government",
+        counterpartyName: budget.countryId,
+        meta,
+      });
     }
-  }
+    if (!ops.length) return 0;
+    const updated = await federalBudgetCollection(tx).bulkWrite(ops);
+    if (updated.matchedCount !== ops.length)
+      throw new ImfPaymentGuardMiss("Sovereign IMF source changed");
+    if (entries.length) {
+      const credited = await corporationsCollection(tx).updateOne(
+        {
+          _id: recipient._id,
+          liquidCurrencyCode: recipient.liquidCurrencyCode ?? { $exists: false },
+          countryId: recipient.countryId,
+        },
+        { $inc: { liquidCapital: totalCredit }, $set: { updatedAt: now } }
+      );
+      if (credited.matchedCount !== 1) throw new Error("Sovereign IMF recipient changed");
+      if (thresholds)
+        await emitTxBulk(tx, entries, thresholds, { turnLengthMinutes, ratesByCurrency: fx });
+      else {
+        const [debitEntry, creditEntry] = entries;
+        await emitTx(tx, debitEntry!);
+        await emitTx(tx, creditEntry!);
+      }
+    }
+    return entries.length / 2;
+  };
 
+  try {
+    return { paymentsApplied: await withSessionDb(db, (tx) => settle(tx, active)) };
+  } catch (error) {
+    if (!(error instanceof ImfPaymentGuardMiss) || boundSession(db)) throw error;
+  }
+  let paymentsApplied = 0;
+  for (const { _id } of active) {
+    paymentsApplied += await withSessionDb(db, async (tx) => {
+      const current = await federalBudgetCollection(tx).findOne(
+        { _id },
+        { projection: paymentProjection }
+      );
+      return current ? settle(tx, [current]) : 0;
+    });
+  }
   return { paymentsApplied };
 }

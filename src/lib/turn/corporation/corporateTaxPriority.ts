@@ -4,7 +4,10 @@ import { ObjectId, type Db, type Document, type AnyBulkWriteOperation } from "mo
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { CorpSnapshot } from "./types";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
-import { loadTreasuryCashContext } from "@/lib/nationalization/treasuryLedger";
+import {
+  loadTreasuryCashContext,
+  type TreasuryCashContext,
+} from "@/lib/nationalization/treasuryLedger";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
 import { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";
@@ -23,35 +26,89 @@ export async function settleCorporateTaxPriority(
   snapshots: readonly CorpSnapshot[],
   turn: number,
   now: Date,
-  source: "operating" | "dividend" = "operating"
+  source: "operating" | "dividend" = "operating",
+  preloadedContext?: TreasuryCashContext | null
 ) {
   if (!snapshots.length) return;
-  const context = await loadTreasuryCashContext(db, turn);
+  const context =
+    preloadedContext === undefined ? await loadTreasuryCashContext(db, turn) : preloadedContext;
   if (!context?.treasuryCashLedgerEnabled)
     throw new Error("Corporate withholding needs Treasury cash accounting");
   const unique = new Set(snapshots.map((row) => row.corpId.toHexString()));
   if (unique.size !== snapshots.length)
     throw new Error("Duplicate corporate tax settlement target");
-  for (let offset = 0; offset < snapshots.length; offset += 64) {
-    const rows = snapshots.slice(offset, offset + 64);
+  const updateSnapshot = (row: CorpSnapshot, cash: number) => {
+    row.operatingCashLedgerOwnedBySettlement = true;
+    row.liquidCapital = cash;
+    row.liquidCapitalAnchorAfterIncome = cash / row.operatingCashLocalPerAnchor!;
+  };
+  const inactive = new Map<string, CorpSnapshot>();
+  for (const row of snapshots) {
+    const rate = row.operatingCashLocalPerAnchor;
+    if (
+      row.operatingCashIncomeLocal === 0 &&
+      (row.operatingCashAdjustmentLocal ?? 0) === 0 &&
+      row.operatingCashCurrency &&
+      rate !== undefined &&
+      Number.isFinite(rate) &&
+      rate > 0 &&
+      ![...(row.federalTaxByCountryAnchor?.values() ?? [])].some((amount) => amount !== 0) &&
+      !row.deferredProducerDistributions?.some((target) => target.amountAnchor !== 0)
+    )
+      inactive.set(row.corpId.toHexString(), row);
+  }
+  if (inactive.size) {
+    // Pending cash and arrears can change after the sector snapshot.
+    const live = await corporationsCollection(db)
+      .find(
+        { _id: { $in: [...inactive.values()].map((row) => row.corpId) } },
+        { projection: TAX_CASH_PROJECTION }
+      )
+      .toArray();
+    const skipped = new Set<string>();
+    for (const corp of live) {
+      if (
+        !Number.isFinite(corp.liquidCapital) ||
+        (corp.pendingOperatingCash ?? 0) !== 0 ||
+        Object.values(corp.operatingCashArrearsByCurrency ?? {}).some(
+          (amount) => (amount ?? 0) !== 0
+        ) ||
+        Object.values(corp.federalTaxArrearsAnchorByCountry ?? {}).some(
+          (amount) => (amount ?? 0) !== 0
+        )
+      )
+        continue;
+      const id = corp._id.toHexString();
+      const row = inactive.get(id);
+      if (!row) continue;
+      updateSnapshot(row, corp.liquidCapital);
+      skipped.add(id);
+    }
+    if (skipped.size) snapshots = snapshots.filter((row) => !skipped.has(row.corpId.toHexString()));
+  }
+  for (let offset = 0; offset < snapshots.length; offset += 2048) {
+    const rows = snapshots.slice(offset, offset + 2048);
     const closing = await settleCorporateTaxPriorityBatch(db, rows, turn, now, context, source);
     for (const row of rows) {
       const cash = closing.get(row.corpId.toHexString());
-      if (cash !== undefined) {
-        row.operatingCashLedgerOwnedBySettlement = true;
-        row.liquidCapital = cash;
-        row.liquidCapitalAnchorAfterIncome = cash / row.operatingCashLocalPerAnchor!;
-      }
+      if (cash !== undefined) updateSnapshot(row, cash);
     }
   }
 }
+
+const TAX_CASH_PROJECTION = {
+  liquidCapital: 1,
+  pendingOperatingCash: 1,
+  operatingCashArrearsByCurrency: 1,
+  federalTaxArrearsAnchorByCountry: 1,
+} as const;
 
 async function settleCorporateTaxPriorityBatch(
   db: Db,
   rows: readonly CorpSnapshot[],
   turn: number,
   now: Date,
-  context: NonNullable<Awaited<ReturnType<typeof loadTreasuryCashContext>>>,
+  context: TreasuryCashContext,
   source: "operating" | "dividend"
 ) {
   return runRequiredTransaction(
@@ -69,29 +126,32 @@ async function settleCorporateTaxPriorityBatch(
           { _id: { $in: rows.map((row) => row.corpId) } },
           {
             session,
-            projection: {
-              liquidCapital: 1,
-              pendingOperatingCash: 1,
-              operatingCashArrearsByCurrency: 1,
-              federalTaxArrearsAnchorByCountry: 1,
-            },
+            projection: TAX_CASH_PROJECTION,
           }
         )
         .toArray();
-      const byId = new Map(corporations.map((corp) => [corp._id.toHexString(), corp]));
-      const closing = new Map(
-        corporations.map((corp) => [corp._id.toHexString(), corp.liquidCapital])
-      );
+      const byId = new Map<string, (typeof corporations)[number]>();
+      const closing = new Map<string, number>();
+      for (const corp of corporations) {
+        const id = corp._id.toHexString();
+        byId.set(id, corp);
+        closing.set(id, corp.liquidCapital);
+      }
       const corpOps: AnyBulkWriteOperation<Corporation>[] = [];
       const treasury = new Map<string, number>();
+      const treasuryMirror = new Map<
+        string,
+        { amount: number; anchor: number; currency: CurrencyCode }
+      >();
       const household = new Map<
         string,
         { amount: number; worldEpoch: string; currency: CurrencyCode }
       >();
       const receipts: Document[] = [];
       const ledger: Document[] = [];
-      for (const row of rows) {
-        const key = `corporate-tax-priority:${turn}:${row.corpId}${source === "dividend" ? ":dividend" : ""}`;
+      const treasuryValuations = new Map<string, number>();
+      for (const [index, row] of rows.entries()) {
+        const key = keys[index];
         if (done.has(key)) continue;
         const corp = byId.get(row.corpId.toHexString());
         const rate = row.operatingCashLocalPerAnchor;
@@ -125,6 +185,22 @@ async function settleCorporateTaxPriorityBatch(
           ...(row.distributionAfterTax ? { distributionAfterTax: true } : {}),
         });
         closing.set(corp._id.toHexString(), plan.cash);
+        const hasTax = (amounts: Readonly<Record<string, number | undefined>>) =>
+          Object.values(amounts).some((amount) => (amount ?? 0) > 0);
+        if (
+          plan.gross === 0 &&
+          plan.operatingPaid === 0 &&
+          plan.priorOperatingPaid === 0 &&
+          plan.distributionPaid === 0 &&
+          !hasTax(plan.currentPaid) &&
+          !hasTax(plan.currentUnpaid) &&
+          !hasTax(plan.priorTaxPaid) &&
+          (corp.pendingOperatingCash ?? 0) === 0 &&
+          !hasTax(corp.federalTaxArrearsAnchorByCountry ?? {}) &&
+          !hasTax(corp.operatingCashArrearsByCurrency ?? {}) &&
+          (row.operatingCashAdjustmentLocal ?? 0) === 0
+        )
+          continue;
         const inc: Record<string, number> = {
           liquidCapital: plan.cash - corp.liquidCapital,
           pendingOperatingCash: -(corp.pendingOperatingCash ?? 0),
@@ -178,37 +254,26 @@ async function settleCorporateTaxPriorityBatch(
             context.treasuryCurrencies.get(country) ??
             COUNTRY_CURRENCY_MAP[country as CountryId] ??
             currency;
-          const targetRate = treasuryAnchorValuation({
-            countryId: country,
-            currencyCode: target,
-            preset: context.preset,
-            observedRate: context.rates.get(target),
-          }).anchorRate;
+          let targetRate = treasuryValuations.get(country);
+          if (targetRate === undefined) {
+            targetRate = treasuryAnchorValuation({
+              countryId: country,
+              currencyCode: target,
+              preset: context.preset,
+              observedRate: context.rates.get(target),
+            }).anchorRate;
+            treasuryValuations.set(country, targetRate);
+          }
           treasury.set(country, (treasury.get(country) ?? 0) + paid * targetRate);
-          ledger.push({
-            _id: idFor(key + ":treasury-mirror:" + country),
-            turn,
-            createdAt: now,
-            txType: "gov_tax_revenue",
-            emitSite: "corporation/corporateTaxPriority:treasuryMirror",
-            balanced: true,
-            legs: [
-              {
-                account: `government:${country}:${target}`,
-                amount: paid * targetRate,
-                currencyCode: target,
-                anchorAmount: paid,
-                role: "primary",
-              },
-              {
-                account: `government_cash:${country}:${target}`,
-                amount: -paid * targetRate,
-                currencyCode: target,
-                anchorAmount: -paid,
-                role: "contra",
-              },
-            ],
-          });
+          const mirror = treasuryMirror.get(country) ?? {
+            amount: 0,
+            anchor: 0,
+            currency: target,
+          };
+          if (mirror.currency !== target) throw new Error("Treasury currency changed in batch");
+          mirror.amount += paid * targetRate;
+          mirror.anchor += paid;
+          treasuryMirror.set(country, mirror);
           legs.push({
             account: `government_cash:${country}:${target}`,
             amount: paid * targetRate,
@@ -290,8 +355,39 @@ async function settleCorporateTaxPriorityBatch(
           emitSite: "corporation/corporateTaxPriority",
         });
       }
+      for (const [country, mirror] of treasuryMirror) {
+        ledger.push({
+          _id: idFor(
+            `corporate-tax-priority:${turn}:${source}:treasury-mirror:${country}:${rows[0]!.corpId}`
+          ),
+          turn,
+          createdAt: now,
+          txType: "gov_tax_revenue",
+          emitSite: "corporation/corporateTaxPriority:treasuryMirror",
+          balanced: true,
+          legs: [
+            {
+              account: `government:${country}:${mirror.currency}`,
+              amount: mirror.amount,
+              currencyCode: mirror.currency,
+              anchorAmount: mirror.anchor,
+              role: "primary",
+            },
+            {
+              account: `government_cash:${country}:${mirror.currency}`,
+              amount: -mirror.amount,
+              currencyCode: mirror.currency,
+              anchorAmount: -mirror.anchor,
+              role: "contra",
+            },
+          ],
+        });
+      }
       if (corpOps.length) {
-        const updated = await corporationsCollection(db).bulkWrite(corpOps, { session });
+        const updated = await corporationsCollection(db).bulkWrite(corpOps, {
+          session,
+          ordered: false,
+        });
         if (updated.matchedCount !== corpOps.length)
           throw new Error("Corporate tax payer disappeared");
       }
@@ -304,11 +400,6 @@ async function settleCorporateTaxPriorityBatch(
           },
         },
       }));
-      if (treasuryOps.length) {
-        const updated = await federalBudgetCollection(db).bulkWrite(treasuryOps, { session });
-        if (updated.matchedCount !== treasuryOps.length)
-          throw new Error("Corporate tax Treasury unavailable");
-      }
       if (household.size) {
         const operations = [...household].map(([id, target]) => ({
           updateOne: {
@@ -322,21 +413,26 @@ async function settleCorporateTaxPriorityBatch(
         }));
         const updated = await producerEconomyAccountsCollection<Document>(db).bulkWrite(
           operations,
-          { session }
+          { session, ordered: false }
         );
         if (updated.matchedCount !== operations.length)
           throw new Error("Corporate distribution recipient unavailable");
       }
       if (ledger.length)
-        await ledgerEntriesCollection<Document>(db).bulkWrite(
-          ledger.map((document) => ({ insertOne: { document } })),
-          { session }
-        );
+        await ledgerEntriesCollection<Document>(db).insertMany(ledger, { session, ordered: false });
       if (receipts.length)
         await bankMoneyMovesCollection<Document>(db).bulkWrite(
           receipts.map((document) => ({ insertOne: { document } })),
-          { session }
+          { session, ordered: false }
         );
+      if (treasuryOps.length) {
+        const updated = await federalBudgetCollection(db).bulkWrite(treasuryOps, {
+          session,
+          ordered: false,
+        });
+        if (updated.matchedCount !== treasuryOps.length)
+          throw new Error("Corporate tax Treasury unavailable");
+      }
       return closing;
     },
     { client: db.client, timeoutMS: 60000, maxCommitTimeMS: 10000 }

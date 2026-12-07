@@ -25,8 +25,13 @@ export interface Impeachment {
   countryId: CountryId;
 
   // Target — the sitting executive being impeached (player character).
-  targetCharacterId: ObjectId;
+  targetCharacterId?: ObjectId;
+  targetNppId?: ObjectId;
+  targetCabinetHolder?: { kind: "character" | "npp"; id: ObjectId };
   targetName: string;
+  targetCabinetMemberId?: ObjectId;
+  targetCabinetNominationId?: ObjectId;
+  targetCabinetSeatedAt?: Date;
   targetOffice: string; // executive office key: "president" (national) | "governor" (state)
   /** Set for state-scoped offices (governor): the state whose legislature tries the case. */
   state?: string;

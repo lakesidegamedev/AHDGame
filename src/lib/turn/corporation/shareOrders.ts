@@ -1,3 +1,7 @@
+import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
+import { crossShareOrders } from "@/lib/corporations/rules/shareOrderbookCross";
+import { isShareOrderExpired } from "@/lib/corporations/rules/shareOrderExpiry";
+import type { AnyBulkWriteOperation } from "mongodb";
 import type { ShareDelta, PendingHistoryEmit } from "@/lib/turn/corporation/shareOrderTypes";
 import {
   loadStockWithholdingContexts,
@@ -66,6 +70,17 @@ export async function fillPendingShareOrders(
   turn: number,
   holdingTaxStartTurn?: number
 ): Promise<void> {
+  await withTurnValueSettlement(db, "queued-share-order-fill", turn, (db) =>
+    settlePendingShareOrders(db, now, turn, holdingTaxStartTurn)
+  );
+}
+
+async function settlePendingShareOrders(
+  db: Db,
+  now: Date,
+  turn: number,
+  holdingTaxStartTurn?: number
+): Promise<void> {
   const holdingTaxActive = holdingTaxStartTurn !== undefined && turn >= holdingTaxStartTurn;
   let personalForexEnabled = false;
   // Peer-fill orphan recovery deliberately does NOT run here: the receipt scan is a query-per-row N+1 that does not belong on the turn path. Lonely receipts are re-driven by the periodic `runShareFillRecoveryPass` driver (cron sweep in multiplayer, post-turn pass on the singleplayer advance route), and `prepareShareFillClaim` still covers any order that sees another fill.
@@ -89,6 +104,7 @@ export async function fillPendingShareOrders(
           holdingTerms: 1,
           sharesRemaining: 1,
           type: 1,
+          createdAt: 1,
         },
       }
     )
@@ -108,33 +124,36 @@ export async function fillPendingShareOrders(
   const corpIds = [...ordersByCorp.keys()].map((k) => new ObjectId(k));
   // Keep the full shareholder array for live holding caps. Other corporation
   // payload fields are not read by this matcher.
-  const corpDocs = await corporationsCollection(db)
-    .find(
-      { _id: { $in: corpIds } },
-      {
-        projection: {
-          _id: 1,
-          countryId: 1,
-          liquidCurrencyCode: 1,
-          fundamentalSharePrice: 1,
-          publicFloat: 1,
-          sharePrice: 1,
-          totalShares: 1,
-          liquidCapital: 1,
-          shareholders: 1,
-          poolSellAbsorbedTurn: 1,
-          poolSellAbsorbedLocal: 1,
-        },
-      }
-    )
-    .toArray();
+  const [corpDocs, fxByCurrency, equityPools] = await Promise.all([
+    corporationsCollection(db)
+      .find(
+        { _id: { $in: corpIds } },
+        {
+          projection: {
+            _id: 1,
+            countryId: 1,
+            liquidCurrencyCode: 1,
+            fundamentalSharePrice: 1,
+            publicFloat: 1,
+            sharePrice: 1,
+            totalShares: 1,
+            liquidCapital: 1,
+            shareholders: 1,
+            poolSellAbsorbedTurn: 1,
+            poolSellAbsorbedLocal: 1,
+          },
+        }
+      )
+      .toArray(),
+    loadFxRatesByCurrency(db),
+    loadEquityPoolsByCurrency(db),
+  ]);
   const corpMap = new Map(corpDocs.map((c) => [c._id.toString(), c]));
 
   // Pre-load FX rates once so we can normalize each fill's local-currency
   // amount to ₳ before aggregating (Option B — order.pricePerShare and
   // order.escrowAmount are in each target corp's liquidCurrencyCode, and
   // adjustments here batch across corps of different currencies).
-  const fxByCurrency = await loadFxRatesByCurrency(db);
 
   // All maps below store ₳. Each contribution converts from target-corp-local
   // to ₳ at attribution time; payout converts ₳ → payee's home currency.
@@ -184,7 +203,6 @@ export async function fillPendingShareOrders(
   }
 
   // One pool document per currency; read them once for the whole loop.
-  const equityPools = await loadEquityPoolsByCurrency(db);
   const marketQuotesByCorp = new Map<string, Awaited<ReturnType<typeof loadEquityQuote>>>();
   const sellDemands: EquityPoolSellDemand[] = [];
 
@@ -281,7 +299,209 @@ export async function fillPendingShareOrders(
     let treasuryDelta = 0;
     const corpCurrencyCode = resolveCorpLiquidCurrencyCode(corp) as CurrencyCode | undefined;
 
+    // Expire stale resting character limit orders (7-day TTL) and restore escrow or reserved shares.
     for (const order of orders) {
+      if (
+        order.placerFundId ||
+        order.placerCorporationId ||
+        !order.characterId ||
+        order.sharesRemaining <= 0
+      )
+        continue;
+      if (!isShareOrderExpired(order.createdAt, now)) continue;
+      const cid = order.characterId.toString();
+      if (order.type === "buy" && order.escrowAmount > 0) {
+        const refundAnchor =
+          order.escrowAnchor != null && order.escrowAnchor > 0
+            ? order.escrowAnchor
+            : corpLiquidCapitalToAnchor(order.escrowAmount, corp, targetFxRate);
+        charCashAdjustments.set(cid, (charCashAdjustments.get(cid) ?? 0) + refundAnchor);
+      } else if (order.type === "sell" && order.sharesDebitedAtCreation === true) {
+        const delta = corpShareholderUpdates.get(corpIdStr) ?? new Map<string, ShareDelta>();
+        const existing = delta.get(cid) ?? { delta: 0 };
+        const holder = (corp.shareholders ?? []).find((sh) => sh.characterId?.toString() === cid);
+        const priorTerms =
+          existing.holdingTerms ??
+          positionHoldingTerms(
+            anchorHoldingPosition(holder ?? { shares: 0 }, targetFxRate),
+            turn,
+            0
+          );
+        const restoredPriceAnchor = corpLiquidCapitalToAnchor(
+          order.pricePerShare,
+          corp,
+          targetFxRate
+        );
+        const restoredTerms =
+          order.holdingTerms ??
+          purchasedHoldingTerms(order.sharesRemaining, restoredPriceAnchor, turn);
+        delta.set(cid, {
+          delta: existing.delta + order.sharesRemaining,
+          pricePerShare: existing.pricePerShare ?? restoredPriceAnchor,
+          holdingTerms: mergeHoldingTerms(priorTerms, restoredTerms, turn),
+        });
+        corpShareholderUpdates.set(corpIdStr, delta);
+      }
+      const hadEscrowAnchor = order.escrowAnchor != null;
+      order.sharesRemaining = 0;
+      order.escrowAmount = 0;
+      if (hadEscrowAnchor) order.escrowAnchor = 0;
+      orderFillOps.push({
+        updateOne: {
+          filter: { _id: order._id },
+          update: {
+            $set: {
+              sharesRemaining: 0,
+              escrowAmount: 0,
+              ...(hadEscrowAnchor ? { escrowAnchor: 0 } : {}),
+              status: "cancelled",
+              updatedAt: now,
+            },
+          },
+        },
+      });
+    }
+
+    // Peer-to-peer crossing pass for resting character limit orders before pool fills.
+    const orderById = new Map(orders.map((o) => [o._id.toString(), o]));
+    const p2pFills = crossShareOrders(
+      orders
+        .filter(
+          (o) => !o.placerFundId && !o.placerCorporationId && o.characterId && o.sharesRemaining > 0
+        )
+        .map((o) => {
+          const cid = o.characterId!.toString();
+          const held =
+            o.type === "sell" && o.sharesDebitedAtCreation !== true
+              ? ((corp.shareholders ?? []).find((sh) => sh.characterId?.toString() === cid)
+                  ?.shares ?? 0) + (corpShareholderUpdates.get(corpIdStr)?.get(cid)?.delta ?? 0)
+              : undefined;
+          return {
+            id: o._id.toString(),
+            type: o.type,
+            characterId: cid,
+            pricePerShare: o.pricePerShare,
+            sharesRemaining: o.sharesRemaining,
+            createdAtMs: o.createdAt instanceof Date ? o.createdAt.getTime() : 0,
+            ...(held !== undefined ? { availableShares: Math.max(0, held) } : {}),
+          };
+        })
+    );
+
+    for (const fill of p2pFills) {
+      const buyOrder = orderById.get(fill.buyOrderId);
+      const sellOrder = orderById.get(fill.sellOrderId);
+      if (!buyOrder || !sellOrder || !buyOrder.characterId || !sellOrder.characterId) continue;
+
+      const execPriceLocal = fill.executionPrice;
+      const execPriceAnchor = corpLiquidCapitalToAnchor(execPriceLocal, corp, targetFxRate);
+      const proceedsAnchor = corpLiquidCapitalToAnchor(
+        fill.shares * execPriceLocal,
+        corp,
+        targetFxRate
+      );
+      const buyRefundLocal = fill.shares * Math.max(0, buyOrder.pricePerShare - execPriceLocal);
+
+      const delta = corpShareholderUpdates.get(corpIdStr) ?? new Map<string, ShareDelta>();
+      const buyerKey = fill.buyerCharacterId;
+      const existingBuyer = delta.get(buyerKey) ?? { delta: 0 };
+      const buyerHolder = (corp.shareholders ?? []).find(
+        (sh) => sh.characterId?.toString() === buyerKey
+      );
+      const priorBuyerTerms =
+        existingBuyer.holdingTerms ??
+        positionHoldingTerms(
+          anchorHoldingPosition(buyerHolder ?? { shares: 0 }, targetFxRate),
+          turn,
+          0
+        );
+      delta.set(buyerKey, {
+        delta: existingBuyer.delta + fill.shares,
+        pricePerShare: execPriceAnchor,
+        holdingTerms: mergeHoldingTerms(
+          priorBuyerTerms,
+          purchasedHoldingTerms(fill.shares, execPriceAnchor, turn),
+          turn
+        ),
+      });
+
+      if (sellOrder.sharesDebitedAtCreation !== true) {
+        const sellerKey = fill.sellerCharacterId;
+        const existingSeller = delta.get(sellerKey) ?? { delta: 0 };
+        delta.set(sellerKey, {
+          ...existingSeller,
+          delta: existingSeller.delta - fill.shares,
+        });
+      }
+      corpShareholderUpdates.set(corpIdStr, delta);
+
+      charCashAdjustments.set(
+        fill.sellerCharacterId,
+        (charCashAdjustments.get(fill.sellerCharacterId) ?? 0) + proceedsAnchor
+      );
+      if (buyRefundLocal > 0) {
+        const refundAnchor = corpLiquidCapitalToAnchor(buyRefundLocal, corp, targetFxRate);
+        charCashAdjustments.set(
+          fill.buyerCharacterId,
+          (charCashAdjustments.get(fill.buyerCharacterId) ?? 0) + refundAnchor
+        );
+      }
+
+      const buyUnfilledFrac =
+        buyOrder.sharesRemaining > 0
+          ? (buyOrder.sharesRemaining - fill.shares) / buyOrder.sharesRemaining
+          : 0;
+      buyOrder.sharesRemaining = Math.max(0, buyOrder.sharesRemaining - fill.shares);
+      buyOrder.escrowAmount =
+        buyOrder.sharesRemaining > 0 ? buyOrder.escrowAmount * buyUnfilledFrac : 0;
+      if (buyOrder.escrowAnchor != null) {
+        buyOrder.escrowAnchor =
+          buyOrder.sharesRemaining > 0 ? buyOrder.escrowAnchor * buyUnfilledFrac : 0;
+      }
+
+      sellOrder.sharesRemaining = Math.max(0, sellOrder.sharesRemaining - fill.shares);
+
+      historyEmits.push({
+        corporationId: new ObjectId(corpIdStr),
+        kind: "limit_fill",
+        shares: fill.shares,
+        pricePerShareAnchor: execPriceAnchor,
+        corpCurrencyCode,
+        fromPartyRef: { characterId: sellOrder.characterId },
+        toPartyRef: { characterId: buyOrder.characterId },
+      });
+
+      orderFillOps.push(
+        {
+          updateOne: {
+            filter: { _id: buyOrder._id },
+            update: {
+              $set: {
+                sharesRemaining: buyOrder.sharesRemaining,
+                escrowAmount: buyOrder.escrowAmount,
+                status: buyOrder.sharesRemaining === 0 ? "filled" : "open",
+                updatedAt: now,
+              },
+            },
+          },
+        },
+        {
+          updateOne: {
+            filter: { _id: sellOrder._id },
+            update: {
+              $set: {
+                sharesRemaining: sellOrder.sharesRemaining,
+                status: sellOrder.sharesRemaining === 0 ? "filled" : "open",
+                updatedAt: now,
+              },
+            },
+          },
+        }
+      );
+    }
+
+    for (const order of orders) {
+      if (order.sharesRemaining <= 0) continue;
       const charIdStr = order.characterId?.toString();
       const currentPrice =
         order.type === "buy" ? marketQuote.askPriceLocal : marketQuote.bidPriceLocal;
@@ -604,28 +824,34 @@ export async function fillPendingShareOrders(
   // Commit each currency's net dealer cash leg before any shares move. The
   // turn lock prevents API trades from interleaving; the filter is still a
   // final guard against an unexpected concurrent debit.
+  const poolOps: AnyBulkWriteOperation<EquityMarketPool>[] = [];
   for (const [currency, flow] of poolFlows) {
     const purchasesIn = Math.round(flow.purchasesIn * 100) / 100;
     const salesOut = Math.round(flow.salesOut * 100) / 100;
     const net = Math.round((purchasesIn - salesOut) * 100) / 100;
-    const update = await equityMarketPoolsCollection<EquityMarketPool>(db).updateOne(
-      {
-        _id: currency,
-        ...(net < 0 ? { cashLocal: { $gte: -net } } : {}),
-      },
-      {
-        $inc: {
-          cashLocal: net,
-          ...(purchasesIn > 0 ? { "lifetime.purchasesIn": purchasesIn } : {}),
-          ...(salesOut > 0 ? { "lifetime.salesOut": salesOut } : {}),
+    poolOps.push({
+      updateOne: {
+        filter: {
+          _id: currency,
+          ...(net < 0 ? { cashLocal: { $gte: -net } } : {}),
         },
-        $set: { updatedAt: now },
-      }
-    );
-    if (update.matchedCount !== 1) {
-      throw new Error(`Equity market pool ${currency} could not settle queued share orders`);
-    }
+        update: {
+          $inc: {
+            cashLocal: net,
+            ...(purchasesIn > 0 ? { "lifetime.purchasesIn": purchasesIn } : {}),
+            ...(salesOut > 0 ? { "lifetime.salesOut": salesOut } : {}),
+          },
+          $set: { updatedAt: now },
+        },
+      },
+    });
   }
+  if (
+    poolOps.length &&
+    (await equityMarketPoolsCollection<EquityMarketPool>(db).bulkWrite(poolOps)).matchedCount !==
+      poolOps.length
+  )
+    throw new Error("Equity market pools could not settle queued share orders");
 
   // Apply corporation shareholder updates atomically (per-character positional ops)
   // Phase 1: $inc existing shareholder entries + float/trade updates per corp
@@ -741,7 +967,7 @@ export async function fillPendingShareOrders(
               characterId: charId,
               shares: delta,
               ...(pricePerShare !== undefined
-                ? { avgCostPerShare: pricePerShare, avgCostBasisUnit: "anchor" }
+                ? { avgCostPerShare: pricePerShare, avgCostBasisUnit: "anchor" as const }
                 : {}),
               ...(holdingTerms && holdingTaxActive
                 ? {
@@ -757,8 +983,7 @@ export async function fillPendingShareOrders(
         },
       },
     }));
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await corporationsCollection(db).bulkWrite(pushOps as any[]);
+    await corporationsCollection(db).bulkWrite(pushOps);
   }
   if (charCashAdjustments.size > 0) {
     const forexEnabled = await isForexEnabled();
@@ -836,8 +1061,7 @@ export async function fillPendingShareOrders(
         },
       };
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await charactersCollection(db).bulkWrite(charOps as any);
+    await charactersCollection(db).bulkWrite(charOps);
   }
 
   // Pay corporations that had sell orders filled (proceeds → liquidCapital).

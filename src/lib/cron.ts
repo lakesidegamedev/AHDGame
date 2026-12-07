@@ -5,6 +5,7 @@ import * as Sentry from "@sentry/nextjs";
 import { trackCheckpoint } from "@/lib/turn/subhour/checkpointTelemetry";
 import { runMarketTick } from "@/lib/turn/subhour/marketTick";
 import { runHalfHourTick } from "@/lib/turn/subhour/halfHourTick";
+import { runNppSubhourTick } from "@/lib/turn/subhour/nppSubhourTick";
 import { updateCampaignFogOfWar } from "@/lib/campaigns/fogOfWar";
 import { processTurn, getGameState, initializeGameState } from "./turnSystem";
 import { shouldFireBackupTurn } from "./cron/backupFireGuard";
@@ -122,6 +123,12 @@ let altDigestCron: ReturnType<typeof cron.schedule> | null = null;
 let shareFillRecoveryCron: ReturnType<typeof cron.schedule> | null = null;
 let patreonReconcileCron: ReturnType<typeof cron.schedule> | null = null;
 let patreonReconcileRunning = false;
+let nppSubhourCrons: ReturnType<typeof cron.schedule>[] = [];
+
+function stopNppSubhourCrons(): void {
+  for (const job of nppSubhourCrons) job.stop();
+  nppSubhourCrons = [];
+}
 
 /**
  * Share-fill orphan recovery sweep. Staggered to :07/:22/:37/:52
@@ -182,6 +189,7 @@ export async function initializeCronJobs() {
   if (stockExchangeRefreshCron) {
     stockExchangeRefreshCron.stop();
   }
+  stopNppSubhourCrons();
   if (fogOfWarCron) {
     fogOfWarCron.stop();
   }
@@ -537,6 +545,30 @@ export async function initializeCronJobs() {
     { timezone: "UTC" }
   );
 
+  if (!runtimeConfig.singleplayer()) {
+    const nppSlots = [
+      { offset: 12, retryOffset: 16, group: "postTurn", checkpoint: "npp-post-turn" },
+      { offset: 19, retryOffset: 26, group: "groupA", checkpoint: "npp-group-a" },
+      { offset: 39, group: "groupB", checkpoint: "npp-group-b" },
+      { offset: 48, group: "preTurn", checkpoint: "npp-pre-turn" },
+    ] as const;
+    nppSubhourCrons = nppSlots.map(({ offset, group, checkpoint, ...retry }) =>
+      cron.schedule(
+        `${(TURN_CRON_MINUTE + offset) % 60}${"retryOffset" in retry ? `,${(TURN_CRON_MINUTE + retry.retryOffset) % 60}` : ""} * * * *`,
+        async () => {
+          try {
+            const tick = await trackCheckpoint(checkpoint, () => runNppSubhourTick(group));
+            if (tick) logger.info("Cron", "NPP sub-hour tick", { group, ...tick });
+          } catch (error) {
+            logger.error("Cron", "NPP sub-hour tick failed", error, { group });
+            Sentry.captureException(error, { tags: { component: "cron", job: checkpoint } });
+          }
+        },
+        { timezone: "UTC" }
+      )
+    );
+  }
+
   fogOfWarCron = cron.schedule(
     turnCronSchedule(TURN_CRON_MINUTE),
     async () => {
@@ -834,6 +866,7 @@ export async function restartCronWithSchedule(): Promise<boolean> {
     stockExchangeRefreshCron.stop();
     stockExchangeRefreshCron = null;
   }
+  stopNppSubhourCrons();
   if (backupCron) {
     backupCron.stop();
     backupCron = null;
@@ -896,6 +929,7 @@ export function stopCronJobs() {
     stockExchangeRefreshCron.stop();
     stockExchangeRefreshCron = null;
   }
+  stopNppSubhourCrons();
   if (fogOfWarCron) {
     fogOfWarCron.stop();
     fogOfWarCron = null;

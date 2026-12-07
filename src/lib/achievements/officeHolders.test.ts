@@ -79,4 +79,17 @@ describe("awardOfficeHolderAchievements", () => {
     expect(await awardOfficeHolderAchievements(db, [])).toBe(0);
     expect(insertMany).not.toHaveBeenCalled();
   });
+
+  it("uses preloaded seats without querying office collections", async () => {
+    const { awardOfficeHolderAchievements } = await import("./officeHolders");
+    const minister = { _id: new ObjectId(), userId: new ObjectId() };
+    const insertMany = vi.fn().mockResolvedValue({});
+    const db = makeDb({ chairs: [], existing: [], insertMany });
+    const awarded = await awardOfficeHolderAchievements(db, [minister], {
+      cabinetRows: [{ characterId: minister._id }],
+      chairRows: [],
+    });
+    expect(awarded).toBe(1);
+    expect(cabinetFind).not.toHaveBeenCalled();
+  });
 });

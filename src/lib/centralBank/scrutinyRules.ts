@@ -14,3 +14,23 @@ export const POSITIVE_DAMPENING_SCALE = 150;
 export function scrutinyReliefDampener(currentInfamy: number): number {
   return Math.max(0.1, 1 - currentInfamy / POSITIVE_DAMPENING_SCALE);
 }
+
+/** Scrutiny contribution uses percentage-point distance from the mandate. */
+export const INFLATION_TARGET_BAND = 0.5;
+const SCRUTINY_COEFFICIENT = 0.5;
+const TARGET_GROWTH = 2;
+
+/** Macro scrutiny change before gain cap, decay, and policy resolve relief. */
+export function computeScrutinyDelta(
+  inflationRate: number,
+  gdpGrowth: number,
+  currentInfamy: number,
+  targetInflation = 2
+): number {
+  const gapBeyondBand = Math.abs(inflationRate - targetInflation) - INFLATION_TARGET_BAND;
+  const inflationDelta =
+    gapBeyondBand * (gapBeyondBand > 0 ? 2 * SCRUTINY_COEFFICIENT : SCRUTINY_COEFFICIENT);
+  const growthDelta = (TARGET_GROWTH - gdpGrowth) * SCRUTINY_COEFFICIENT;
+  const totalDelta = inflationDelta + growthDelta;
+  return totalDelta < 0 ? totalDelta * scrutinyReliefDampener(currentInfamy) : totalDelta;
+}

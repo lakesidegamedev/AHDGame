@@ -9,6 +9,9 @@ import type {
   ArsenalView,
   DefenceContractView,
   DefenceSupplierView,
+  DefenceBoardPostingView,
+  DefenceBoardActivityView,
+  DefenceContractorView,
 } from "../../useCabinetOffice";
 import type { CommanderRef } from "@/lib/military/types";
 import { MilitaryRosterTab } from "./MilitaryRosterTab";
@@ -39,6 +42,9 @@ export function MilitaryFlagship({
   manpower,
   arsenal,
   contracts,
+  board,
+  boardActivity,
+  contractors,
   suppliers,
   lotPricePerLot,
   canAct,
@@ -56,6 +62,12 @@ export function MilitaryFlagship({
   /** The national materiel store and the contracts filling it (defence seat only). */
   arsenal?: ArsenalView;
   contracts?: DefenceContractView[];
+  /** What the requirements board is posting for this country right now. */
+  board?: DefenceBoardPostingView[];
+  /** What became of the postings that recently left the board. */
+  boardActivity?: DefenceBoardActivityView[];
+  /** The corporations this country's defence money goes to, largest first. */
+  contractors?: DefenceContractorView[];
   /** Plants that could take a new contract, and the going rate per lot. */
   suppliers?: DefenceSupplierView[];
   lotPricePerLot?: number | null;
@@ -140,6 +152,39 @@ export function MilitaryFlagship({
     }
   }
 
+  /** Put one requirement on the board by hand, beside the automatic postings. */
+  async function postRequirement(
+    component: string,
+    lots: number,
+    urgent = false
+  ): Promise<boolean> {
+    setBusy(true);
+    setContractError(null);
+    try {
+      const res = await fetch(
+        `/api/country/${countryCode}/executive/cabinet/${positionId}/defence-board`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ component, lots, urgent }),
+        }
+      );
+      if (!res.ok) {
+        // The board caps and the price anchor are server-side facts the form cannot see.
+        const payload = (await res.json().catch(() => null)) as { error?: string } | null;
+        setContractError(apiErrorText(payload, "That requirement could not be posted."));
+        return false;
+      }
+      onUpdate();
+      return true;
+    } catch {
+      setContractError("That request could not be sent.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function cancelContract(contractId: string) {
     setBusy(true);
     setContractError(null);
@@ -170,7 +215,7 @@ export function MilitaryFlagship({
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            className={`rounded-md px-3 py-1.5 text-[12px] font-semibold ${
+            className={`rounded-md px-3 py-1.5 text-body-sm font-semibold ${
               tab === t.id
                 ? "bg-[color-mix(in_srgb,var(--gov)_20%,transparent)] text-gov-soft"
                 : "text-muted hover:text-foreground"
@@ -209,7 +254,7 @@ export function MilitaryFlagship({
         />
       )}
       {contractError && (
-        <div className="rounded-lg border border-[color-mix(in_srgb,var(--error)_40%,transparent)] bg-[color-mix(in_srgb,var(--error)_8%,transparent)] p-2.5 text-[12px] text-foreground">
+        <div className="rounded-lg border border-[color-mix(in_srgb,var(--error)_40%,transparent)] bg-[color-mix(in_srgb,var(--error)_8%,transparent)] p-2.5 text-body-sm text-foreground">
           {contractError}
         </div>
       )}
@@ -219,19 +264,23 @@ export function MilitaryFlagship({
           countryId={countryId}
           arsenal={arsenal}
           contracts={contracts}
+          board={board}
+          boardActivity={boardActivity}
+          contractors={contractors}
           suppliers={suppliers}
           lotPricePerLot={lotPricePerLot}
           units={units}
           currencySymbol={currencySymbol}
           canAct={canAct}
           busy={busy}
+          onPostRequirement={postRequirement}
           onCancelContract={cancelContract}
         />
       )}
       {tab === "nuclear" && (nuclearCapable || covertCapable) && (
         <>
           {nuclearError && (
-            <div className="rounded-lg border border-[color-mix(in_srgb,var(--error)_40%,transparent)] bg-[color-mix(in_srgb,var(--error)_8%,transparent)] p-2.5 text-[12px] text-foreground">
+            <div className="rounded-lg border border-[color-mix(in_srgb,var(--error)_40%,transparent)] bg-[color-mix(in_srgb,var(--error)_8%,transparent)] p-2.5 text-body-sm text-foreground">
               {nuclearError}
             </div>
           )}

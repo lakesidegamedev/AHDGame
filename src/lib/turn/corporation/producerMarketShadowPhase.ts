@@ -102,6 +102,10 @@ export async function runProducerMarketShadowPhase(
         householdForPayee,
         householdSeed,
         householdTransferTotal,
+        floatPoolHouseholdIncomeAnchor,
+        householdBankDepositsAnchor,
+        householdBankWithdrawalsAnchor,
+        newHouseholdIncome,
         householdWallets,
         households,
         investmentBuyerOrders,
@@ -122,6 +126,16 @@ export async function runProducerMarketShadowPhase(
         skipped,
         states,
       } = d;
+      const growthIncome = newHouseholdIncome
+        .filter((r) => r.source !== "spendingPower")
+        .reduce((sum, r) => sum + r.amount, 0);
+      const spendingPowerIncome = newHouseholdIncome
+        .filter((r) => r.source === "spendingPower")
+        .reduce((sum, r) => sum + r.amount, 0);
+      const newIncomeSources = {
+        ...(growthIncome > 0 ? { newHouseholdIncome: growthIncome } : {}),
+        ...(spendingPowerIncome > 0 ? { householdSpendingPower: spendingPowerIncome } : {}),
+      };
       const { summary, result } = runProducerShadowDetailed({
         turn: input.turn,
         references,
@@ -129,7 +143,7 @@ export async function runProducerMarketShadowPhase(
         skipped,
         accounts,
         households,
-        publicOrders: publicBuyerOrders,
+        publicOrders: [...publicBuyerOrders, ...(d.statePublicBuyerOrders ?? [])],
         investmentOrders: investmentBuyerOrders,
         marketingOrders,
         eligibleOffersByOrder,
@@ -224,21 +238,38 @@ export async function runProducerMarketShadowPhase(
       const exited = [...carriedIds]
         .filter((id) => !openingById.has(id))
         .reduce((s, id) => s + (carry?.accounts[id] ?? 0), 0);
+      const statePublicFundingTotal = (d.stateTransportFunding ?? []).reduce(
+        (s, f) => s + f.fundingAnchor,
+        0
+      );
+      const conservationSources = {
+        householdSeed,
+        householdTransfer: householdTransferTotal,
+        ...(floatPoolHouseholdIncomeAnchor > 0
+          ? { floatPoolIncome: floatPoolHouseholdIncomeAnchor }
+          : {}),
+        ...(householdBankWithdrawalsAnchor > 0
+          ? { householdBankWithdrawals: householdBankWithdrawalsAnchor }
+          : {}),
+        ...newIncomeSources,
+        newCompanyCash: newCompanyCash.total,
+        publicFunding,
+        ...(statePublicFundingTotal > 0 ? { statePublicFunding: statePublicFundingTotal } : {}),
+        investmentFunding: investmentFundingTotal,
+      };
+      const conservationSinks = {
+        exitedAccounts: exited,
+        publicReturned: close.publicReturned,
+        stateRemitted: close.stateRemitted,
+        ...(householdBankDepositsAnchor > 0
+          ? { householdBankDeposits: householdBankDepositsAnchor }
+          : {}),
+      };
       const conservation = checkConservation({
         openingTotal: Object.values(carry?.accounts ?? {}).reduce((s, v) => s + v, 0),
         closingTotal: Object.values(close.accounts).reduce((s, v) => s + v, 0),
-        sources: {
-          householdSeed,
-          householdTransfer: householdTransferTotal,
-          newCompanyCash: newCompanyCash.total,
-          publicFunding,
-          investmentFunding: investmentFundingTotal,
-        },
-        sinks: {
-          exitedAccounts: exited,
-          publicReturned: close.publicReturned,
-          stateRemitted: close.stateRemitted,
-        },
+        sources: conservationSources,
+        sinks: conservationSinks,
       });
       const moneyLoop = {
         pass:
@@ -249,18 +280,8 @@ export async function runProducerMarketShadowPhase(
         tolerance: MONEY_LOOP_TOLERANCE,
         conservation: {
           ...conservation,
-          sources: {
-            householdSeed,
-            householdTransfer: householdTransferTotal,
-            newCompanyCash: newCompanyCash.total,
-            publicFunding,
-            investmentFunding: investmentFundingTotal,
-          },
-          sinks: {
-            exitedAccounts: exited,
-            publicReturned: close.publicReturned,
-            stateRemitted: close.stateRemitted,
-          },
+          sources: conservationSources,
+          sinks: conservationSinks,
         },
         households: globalCheck,
         countries: countryChecks,
@@ -444,6 +465,10 @@ const SHADOW_DEMAND_FIELDS = [
   "householdForPayee",
   "householdSeed",
   "householdTransferTotal",
+  "floatPoolHouseholdIncomeAnchor",
+  "householdBankDepositsAnchor",
+  "householdBankWithdrawalsAnchor",
+  "newHouseholdIncome",
   "householdWallets",
   "households",
   "investmentBuyerOrders",
@@ -456,6 +481,8 @@ const SHADOW_DEMAND_FIELDS = [
   "planSector",
   "producers",
   "publicBuyerOrders",
+  "statePublicBuyerOrders",
+  "stateTransportFunding",
   "publicFunding",
   "publicShareByCountry",
   "references",

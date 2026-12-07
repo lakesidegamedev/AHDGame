@@ -60,6 +60,29 @@ export const FRESH_PLANTS_CONFIG_UNSET: Readonly<Record<string, "">> = Object.fr
   producerRunPaceDrop: "",
   producerConversionPaceShare: "",
   producerHouseholdIncomeFloor: "",
+  // Consumer-driven economy modular switches; all opt-in (default 0).
+  producerConsumerEconomyStage: "",
+  producerConsumerEconomyStartTurn: "",
+  producerExtractionRebalanceStage: "",
+  producerExtractionRebalanceStartTurn: "",
+  producerExtractionCapacityRebasedTurn: "",
+  producerJointValueCostStage: "",
+  producerStateBudgetsStage: "",
+  producerHouseholdBankDepositsStage: "",
+  producerIncomeTiersStage: "",
+  producerFloatIncomeStage: "",
+  producerExternalConsumerStage: "",
+  producerWholeUnitOrdersStage: "",
+  producerPublicTransitStage: "",
+  producerDemandScaleRampStage: "",
+  producerDemandScaleRampPaused: "",
+  producerDemandScaleRampMax: "",
+  producerDemandScaleRampHoldTurns: "",
+  producerDemandScaleRampPlateaus: "",
+  producerDemandScaleRampConserveM2: "",
+  producerDemandScaleRampMaxRise: "",
+  producerDemandScaleRampMaxLead: "",
+  producerDemandScaleRampGlideShare: "",
   producerStockCover: "",
   producerCreditRunTurns: "",
   producerCreditStuckTurns: "",
@@ -113,6 +136,14 @@ export const FRESH_PLANTS_CONFIG_UNSET: Readonly<Record<string, "">> = Object.fr
   marketAdjustmentStage: "",
   wideEconomyStage: "",
   wideEconomyPricingStage: "",
+  wideEconomySurplusStage: "",
+  newHouseholdIncomeStage: "",
+  householdSpendingPowerStage: "",
+  householdSpendingPowerShare: "",
+  householdSpendingPowerRampTurns: "",
+  householdSpendingPowerStartTurn: "",
+  // Retired store changeover schedule; a reset clears any value left from it.
+  storeTransition: "",
 });
 
 /**
@@ -130,6 +161,9 @@ export const FRESH_PLANTS_CONFIG_KEPT: Readonly<Record<string, string>> = Object
   groupSizeCostsStage: "management overhead and concentration rules on groups",
   soeSizeCostScale: "state-owned size cost rule",
   dominanceRunningCostScale: "running dominance cost rule",
+  fundedRevenueEffects: "standing rule: fit, policy and event legs move sold revenue",
+  fundedMonopolyCharge: "standing rule: monopoly charge cuts sold revenue",
+  fundedDominanceCost: "standing rule: state dominance raises operating costs",
   honestBalanceSheetsStage: "debt counted in credit and share price",
   wholePlantsStage:
     "plants are whole units of capacity; a rebuilt economy keeps counting, building and wearing whole plants",
@@ -140,8 +174,11 @@ export const FRESH_PLANTS_CONFIG_KEPT: Readonly<Record<string, string>> = Object
     "fresh-world flag (FRESH_WORLD_GAME_CONFIG_FLAGS): import tariffs are a standing trade rule of every plants economy",
   producerDemandFloorStage:
     "fresh-world flag (FRESH_WORLD_GAME_CONFIG_FLAGS): a rebuilt economy starts with almost no plants, so it needs the demand floor to have anything to build into",
+  defenceBoardStage:
+    "fresh-world flag (FRESH_WORLD_GAME_CONFIG_FLAGS): the defence requirements board is a standing procurement rule of every new world, not a steer on the old economy",
   producerShortageBuildFactor: "fresh-world setting written by the reset (FRESH_PLANTS_SETTINGS)",
   producerPriceMaxMove: "fresh-world setting written by the reset (FRESH_PLANTS_SETTINGS)",
+  producerScarcityMaxMove: "fresh-world setting written by the reset (FRESH_PLANTS_SETTINGS)",
   producerPriceMaxMultiplier: "fresh-world setting written by the reset (FRESH_PLANTS_SETTINGS)",
   marketGovernorRampTurns:
     "fresh-world setting written by the reset (FRESH_PLANTS_SETTINGS): the legacy-to-plants ramp is complete",
@@ -149,6 +186,8 @@ export const FRESH_PLANTS_CONFIG_KEPT: Readonly<Record<string, string>> = Object
     "switched off explicitly by FRESH_PLANTS_INTERVENTIONS_OFF: a rebuilt economy gets no transition package",
   producerMarketShadowEnabled:
     "telemetry switch; the shadow must keep running so the rebuilt economy can be classified for its opening",
+  storeMarkup:
+    "operator setting for the markup stores add on household purchases; a standing market rule of every economy",
   economyPauseUntilTurn:
     "scheduled economy-only pause window: it describes the rebuilt world, not the economy being deleted, so the fresh-world update must not clear it",
 });
@@ -175,12 +214,14 @@ const FRESH_PLANTS_INTERVENTIONS_OFF = Object.freeze({
 /**
  * Funded-market settings a rebuilt economy starts with. A seeded world
  * starts far short of real demand: short plants build in a quarter of the
- * time, prices move at most 2% a turn up to 3x, and the governor ramp
- * finishes in one turn. Unsetting the ramp falls back to a 240-turn default.
+ * time, published prices move at most 4% a turn up to 3x while scarcity memory
+ * moves at most 2.5% a turn, and the governor ramp finishes in one turn.
+ * Unsetting the ramp falls back to a 240-turn default.
  */
 const FRESH_PLANTS_SETTINGS = Object.freeze({
   producerShortageBuildFactor: 0.25,
-  producerPriceMaxMove: 0.02,
+  producerPriceMaxMove: 0.04,
+  producerScarcityMaxMove: 0.025,
   producerPriceMaxMultiplier: 3,
   marketGovernorRampTurns: 1,
 } as const satisfies Partial<GameConfig>);

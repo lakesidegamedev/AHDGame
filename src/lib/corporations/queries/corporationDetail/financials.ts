@@ -1,4 +1,7 @@
-import { historyBondSettlementUnavailable } from "@/lib/corporations/rules/historyFinancials";
+import {
+  historyBondSettlementUnavailable,
+  historySettlementUnavailable,
+} from "@/lib/corporations/rules/historyFinancials";
 import {
   realizedNetIncomePerTurn,
   historyIncomeBase,
@@ -93,7 +96,9 @@ export function buildFinancials(inputs: FinancialsInputs) {
   );
 
   return {
-    historicalIncomeUnavailable: portfolio.historicalIncomeUnavailable,
+    historicalIncomeUnavailable:
+      portfolio.historicalIncomeUnavailable ||
+      (latestCorpIncomeRow != null && historySettlementUnavailable(latestCorpIncomeRow)),
     historicalBondFeesUnavailable:
       latestCorpIncomeRow != null && historyBondSettlementUnavailable(latestCorpIncomeRow),
     totalRevenue: Math.round(totals.totalRevenue),
@@ -105,6 +110,8 @@ export function buildFinancials(inputs: FinancialsInputs) {
     maintenanceCosts: Math.round(totals.totalMaintenanceCosts - totals.totalLaborCosts),
     laborCosts: Math.round(totals.totalLaborCosts),
     freightCosts: Math.round(totals.totalFreightCosts ?? 0),
+    // Stores: what they paid producers for the goods inside totalRevenue.
+    storeGoodsCost: Math.round(totals.totalStoreGoodsCost ?? 0),
     freightIncome: Math.round(totals.totalFreightIncome ?? 0),
     growthCosts: Math.round(totals.totalGrowthCosts),
     regulatoryBurden: Math.round(totals.totalRegulatoryBurden),
@@ -126,11 +133,13 @@ export function buildFinancials(inputs: FinancialsInputs) {
     /** One statement per country the corporation has sectors in, largest first. */
     byCountry: buildCountryStatements(totals.byCountry, inc.sectorTaxByCountry),
     bondInterestCost: Math.round(inc.dailyInterestLocal),
+    bankLoanInterestCost: Math.round(inc.dailyBankLoanInterestLocal ?? 0),
+    bankLoanPrincipalCost: Math.round(inc.dailyBankLoanPrincipalLocal ?? 0),
     bondCouponIncome: Math.round(inc.dailyCouponIncomeLocal),
     dividendIncomeReceived: portfolio.dividendIncomeReceivedDaily,
     governmentBondSubsidy: Math.round(inc.governmentBondSubsidyLocal),
-    imfFacilityPaymentDaily: Math.round(inc.imfFacilityPaymentDailyLocal),
-    imfFacilityReceiptsDaily: Math.round(inc.imfFacilityReceiptsDailyLocal),
+    imfFacilityInterestPaidDaily: Math.round(inc.imfFacilityInterestPaidDailyLocal),
+    imfFacilityInterestReceivedDaily: Math.round(inc.imfFacilityInterestReceivedDailyLocal),
     supplyAgreementSettlementDaily: portfolio.supplyAgreementSettlementDaily,
     supplyAgreementUnpaidAnchor: portfolio.supplyAgreementUnpaidAnchor,
     totalCosts: Math.round(inc.totalCostsLocal),
@@ -144,7 +153,8 @@ export function buildFinancials(inputs: FinancialsInputs) {
     // Ground-truth realized net income from the engine's last snapshot,
     // converted from per-turn to daily display units. Reflects embargo, tariff
     // and clearing haircuts the projection above cannot fully reproduce.
-    ...(typeof latestCorpIncomeRow?.income === "number"
+    ...(typeof latestCorpIncomeRow?.income === "number" &&
+    !historySettlementUnavailable(latestCorpIncomeRow)
       ? {
           // Matches the Financials headline (operating + bond coupons −
           // bond interest + dividends received): history.income is
@@ -193,5 +203,12 @@ export function buildFinancials(inputs: FinancialsInputs) {
     /** True when `currentGrowthRate` is measured realized revenue, not the legacy field. */
     growthRateIsRealized: realizedGrowthRate !== null,
     subsidyBenefit: Math.round(totals.totalSubsidyBenefit),
+    subsidyReceived: Math.round(totals.totalSubsidyReceived ?? 0),
+    revenueEffects: (totals.revenueEffects ?? []).map((e) => ({
+      key: e.key,
+      label: e.label,
+      amount: Math.round(e.amount),
+    })),
+    dominanceCost: Math.round(totals.totalDominanceCost ?? 0),
   };
 }

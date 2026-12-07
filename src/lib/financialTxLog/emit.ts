@@ -1,3 +1,4 @@
+import { afterCommit, boundSession } from "@/lib/db/sessionDb";
 import { taxablePlayerIncome } from "@/lib/budget/rules/incomeTaxTiers";
 import * as Sentry from "@sentry/nextjs";
 import { ObjectId, type Db } from "mongodb";
@@ -33,7 +34,7 @@ export type TxInput = Omit<FinancialTxLogEntry, "_id" | "expiresAt" | "flagged">
 function amountToAnchor(
   amount: number,
   currencyCode: string,
-  ratesByCurrency: Map<string, number>
+  ratesByCurrency: ReadonlyMap<string, number>
 ): number | undefined {
   const rate = ratesByCurrency.get(currencyCode);
   if (!rate || !Number.isFinite(rate) || rate <= 0) return undefined;
@@ -54,7 +55,7 @@ export async function loadAnchorRateMap(
   return new Map(rates.map((rate) => [rate.currencyCode as string, rate.rate]));
 }
 
-function withAnchorAmount(entry: TxInput, ratesByCurrency: Map<string, number>): TxInput {
+function withAnchorAmount(entry: TxInput, ratesByCurrency: ReadonlyMap<string, number>): TxInput {
   if (entry.anchorAmount !== undefined) return entry;
   return {
     ...entry,
@@ -191,6 +192,7 @@ const TX_TYPE_TO_AUDIT_ACTION: Partial<Record<FinancialTxType, string>> = {
 
   // Admin / system
   admin_transfer: "admin.transfer",
+  referral_reward: "money.referral_reward",
   onboarding_reward: "money.onboarding_reward",
   starting_capital: "money.starting_capital",
   contest_prize: "money.contest_prize",
@@ -310,10 +312,11 @@ export async function emitTx(
       throw insertErr;
     }
     await shadowLedgerFromTx(db, [doc]);
-    recordAudit(buildAuditEnvelope(doc));
+    await afterCommit(db, () => recordAudit(buildAuditEnvelope(doc)));
     return "applied";
   } catch (err) {
     Sentry.captureException(err, { extra: { phase: "emitTx", type: entry.type } });
+    if (boundSession(db)) throw err;
     return "failed";
   }
 }
@@ -322,7 +325,7 @@ export function buildTxDocs(
   entries: TxInput[],
   thresholds: TxThresholds,
   turnLengthMinutes: number,
-  ratesByCurrency: Map<string, number>
+  ratesByCurrency: ReadonlyMap<string, number>
 ): FinancialTxLogEntry[] {
   return entries.map((entry) => {
     const entryWithAnchor = withAnchorAmount(entry, ratesByCurrency);
@@ -341,14 +344,15 @@ export function buildTxDocs(
 export async function emitTxBulk(
   db: Db,
   entries: TxInput[],
-  thresholds: TxThresholds
+  thresholds: TxThresholds,
+  options?: { turnLengthMinutes?: number; ratesByCurrency?: ReadonlyMap<string, number> }
 ): Promise<void> {
   if (entries.length === 0) return;
   try {
     // Load turn cadence once per call instead of per-entry — emitTxBulk is on
     // the hot path of bondTurn / corporationTurn (~hundreds of entries/turn).
-    const turnLengthMinutes = await loadTurnLengthMinutes(db);
-    const ratesByCurrency = await loadAnchorRateMap(db, entries);
+    const turnLengthMinutes = options?.turnLengthMinutes ?? (await loadTurnLengthMinutes(db));
+    const ratesByCurrency = options?.ratesByCurrency ?? (await loadAnchorRateMap(db, entries));
     const docs = buildTxDocs(entries, thresholds, turnLengthMinutes, ratesByCurrency);
     if (
       entries.some((entry) => entry.subjectType === "character" && taxablePlayerIncome(entry.type))
@@ -360,9 +364,10 @@ export async function emitTxBulk(
     // entries/turn) pays one insertMany at flush time, not one per row. The
     // mirror is narrowed by moneyMirrorPolicy: system settlement legs live in
     // financialTxLog only.
-    recordAuditBulk(docs.map(buildAuditEnvelope));
+    await afterCommit(db, () => recordAuditBulk(docs.map(buildAuditEnvelope)));
   } catch (err) {
     Sentry.captureException(err, { extra: { phase: "emitTxBulk", count: entries.length } });
+    if (boundSession(db)) throw err;
     if (
       entries.some((entry) => entry.subjectType === "character" && taxablePlayerIncome(entry.type))
     )
@@ -398,7 +403,7 @@ export async function emitTxStrict(
     try {
       await financialTxLogCollection(db).insertOne(doc);
       await shadowLedgerFromTx(db, [doc]);
-      recordAudit(buildAuditEnvelope(doc));
+      await afterCommit(db, () => recordAudit(buildAuditEnvelope(doc)));
       return doc;
     } catch (err) {
       lastError = err;
@@ -412,7 +417,7 @@ export async function emitTxStrict(
         const existing = await findTxById(db, doc._id);
         if (existing && isSameTxRow(existing, doc)) {
           await shadowLedgerFromTx(db, [existing]);
-          recordAudit(buildAuditEnvelope(existing));
+          await afterCommit(db, () => recordAudit(buildAuditEnvelope(existing)));
           return existing;
         }
         if (existing) {

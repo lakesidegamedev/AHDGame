@@ -16,6 +16,7 @@ import { substepMarker } from "@/lib/observability/phaseSubsteps";
 import { loadNPPContext } from "./npp/context";
 import { getDb } from "@/lib/mongodb";
 import { processNppMortality } from "@/lib/npp/mortality";
+import { processNppPartySwitches } from "./npp/partySwitching";
 import { processElectionEntry } from "./npp/electionEntry";
 import { processNppEndorsements } from "./npp/endorsements";
 import { processBillVoting } from "./npp/billVoting";
@@ -80,6 +81,9 @@ async function runNppTurn(
     currentTurn: options.currentTurn,
   });
   mark("loadNPPContext");
+
+  await processNppPartySwitches(ctx, options.currentTurn ?? ctx.currentTurn);
+  mark("processNppPartySwitches");
 
   const materialized = await syncPersistentSlateAssignments(ctx);
   mark("syncPersistentSlateAssignments");

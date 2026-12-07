@@ -850,6 +850,18 @@ export async function seedHistoricalOfficials(
   log: (message: string) => void = console.warn
 ): Promise<SeedResult> {
   const seats = getPresetSeats(presetId);
+  if (presetId === "1953-default" || presetId === "1979-default") {
+    const { countryGameStatesCollection } = await import("@/lib/db/repositories/countryGameStates");
+    const country = await countryGameStatesCollection<{
+      _id: string;
+      ruColdWarRepublicRegions?: boolean;
+    }>(db).findOne({ _id: "RU" }, { projection: { ruColdWarRepublicRegions: 1 } });
+    if (country?.ruColdWarRepublicRegions) {
+      const { buildColdWarRepublicHistoricalSeats } =
+        await import("@/lib/countries/ru/data/coldWarRepublicHistoricalSeats");
+      seats.push(...buildColdWarRepublicHistoricalSeats(presetId));
+    }
+  }
   // Same idempotency contract as the econ-tier rosters: this seeds a country's
   // authored FULL chamber, so a second pass must converge, not append. A full
   // `resetGameWorld` wipes electedOfficials before this runs, making the guard a

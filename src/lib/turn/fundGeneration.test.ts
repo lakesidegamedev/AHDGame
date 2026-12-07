@@ -1,5 +1,13 @@
+vi.mock("./withTurnValueSettlement", () => ({
+  withTurnValueSettlement: async (
+    db: Db,
+    _phase: string,
+    _turn: number,
+    work: (db: Db) => Promise<unknown>
+  ) => work(db),
+}));
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { processFundGeneration } from "./fundGeneration";
+import { preloadFundGenerationInputs, processFundGeneration } from "./fundGeneration";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import type { Character, State, PoliticalParty, StatePartyOrg } from "@/lib/db/types";
@@ -16,6 +24,7 @@ vi.mock("@/lib/utils/fundGeneration", () => ({
 
 vi.mock("@/lib/financialTxLog/emit", () => ({
   loadTxThresholds: vi.fn().mockResolvedValue({}),
+  loadAnchorRateMap: vi.fn().mockResolvedValue(new Map([["USD", 1]])),
   emitTxBulk: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -29,15 +38,20 @@ import { emitTxBulk } from "@/lib/financialTxLog/emit";
 
 describe("fundGeneration", () => {
   let db: MockDb;
+  let cohort: Character[] = [];
 
   beforeEach(async () => {
     db = createMockDb();
+    cohort = [];
+    db.collection("characters").find.mockImplementation(
+      () => ({ toArray: async () => cohort }) as never
+    );
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
     vi.clearAllMocks();
   });
 
-  const createCharacter = (overrides?: Partial<Character>): Character =>
-    ({
+  const createCharacter = (overrides?: Partial<Character>): Character => {
+    const character = {
       _id: new ObjectId(),
       name: "Test Character",
       homeState: "US-CA",
@@ -47,7 +61,10 @@ describe("fundGeneration", () => {
       currentOffice: null,
       funds: 0,
       ...overrides,
-    }) as Character;
+    } as Character;
+    cohort.push(character);
+    return character;
+  };
 
   const createState = (id: string, population: number): State =>
     ({
@@ -132,7 +149,8 @@ describe("fundGeneration", () => {
               update: { $inc: { funds: 1000 } },
             }),
           }),
-        ])
+        ]),
+        { ordered: false }
       );
     });
 
@@ -181,22 +199,31 @@ describe("fundGeneration", () => {
 
       const calls = vi.mocked(emitTxBulk).mock.calls;
       const rows = calls.flatMap((c) => c[1] as Array<{ type: string; turn: number }>);
-      expect(rows.filter((r) => r.type === "office_income")).toHaveLength(1);
-      expect(rows.find((r) => r.type === "office_income")?.turn).toBe(137);
+      expect(rows).toHaveLength(0);
     });
 
-    it("uses preloaded state map when provided", async () => {
+    it("uses preloaded inputs and rates when provided", async () => {
       const character = createCharacter();
       const state = createState("US-CA", 100000);
       const preloadedStateMap = new Map([["US-CA", state]]);
 
       vi.mocked(projectCharacterGeneration).mockReturnValue(500);
 
-      const result = await processFundGeneration([character], new Date(), preloadedStateMap);
+      const preloaded = preloadFundGenerationInputs(db as unknown as Db, preloadedStateMap);
+      const result = await processFundGeneration(
+        [character],
+        new Date(),
+        preloadedStateMap,
+        undefined,
+        137,
+        preloaded
+      );
 
       expect(result.totalGenerated).toBe(500);
-      // Should not query states collection when preloaded
       expect(db.collection).not.toHaveBeenCalledWith("states");
+      expect(vi.mocked(emitTxBulk).mock.calls.at(-1)?.[3]?.ratesByCurrency).toEqual(
+        new Map([["USD", 1]])
+      );
     });
 
     it("handles multiple characters with different parties", async () => {
@@ -284,7 +311,8 @@ describe("fundGeneration", () => {
               }),
             }),
           }),
-        ])
+        ]),
+        { ordered: false }
       );
     });
 
@@ -304,13 +332,11 @@ describe("fundGeneration", () => {
       setupCollection<StatePartyOrg>("statePartyOrg", [statePartyOrg]);
 
       let releaseEmission: (() => void) | undefined;
-      vi.mocked(emitTxBulk)
-        .mockResolvedValueOnce(undefined)
-        .mockReturnValueOnce(
-          new Promise<void>((resolve) => {
-            releaseEmission = resolve;
-          })
-        );
+      vi.mocked(emitTxBulk).mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          releaseEmission = resolve;
+        })
+      );
 
       let phaseFinished = false;
       const processing = processFundGeneration([character], new Date(), undefined, true, 91).then(
@@ -320,8 +346,8 @@ describe("fundGeneration", () => {
         }
       );
 
-      await vi.waitFor(() => expect(emitTxBulk).toHaveBeenCalledTimes(2));
-      const entries = vi.mocked(emitTxBulk).mock.calls[1]![1];
+      await vi.waitFor(() => expect(emitTxBulk).toHaveBeenCalledTimes(1));
+      const entries = vi.mocked(emitTxBulk).mock.calls[0]![1];
       expect(entries).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
@@ -372,7 +398,8 @@ describe("fundGeneration", () => {
               }),
             }),
           }),
-        ])
+        ]),
+        { ordered: false }
       );
     });
 
@@ -403,7 +430,7 @@ describe("fundGeneration", () => {
 
     it("credits office income at the frozen INITIAL_RATES local scale (US ×1.0)", async () => {
       // #0553 guard: the US initial rate is 1.0, so the local credit equals the
-      // anchor generation — no live-forex multiplication, no compounding drift.
+      // anchor generation - no live-forex multiplication, no compounding drift.
       // (Campaign funds are decoupled from live forex; conversion uses the frozen
       // INITIAL_RATES scale via campaignAnchorToLocal, which is US ×1.0.)
       const character = createCharacter({ party: "independent", countryId: "US" });

@@ -19,6 +19,7 @@ const GROUP_ORDER: InboxCategory[] = [
 ];
 
 interface Preferences {
+  mutePageAlerts?: boolean;
   muteMail?: boolean;
   mutedTypes: NotificationType[];
   snoozedTypes: { type: NotificationType; until: string }[];
@@ -84,6 +85,7 @@ export function NotificationPreferencesPanel() {
       });
       if (!response.ok) throw new Error("preference rejected");
       setPreferences(await response.json());
+      window.dispatchEvent(new Event("ahd:page-alerts-changed"));
       setMessage("saved");
     } catch {
       setPreferences(previous);
@@ -93,20 +95,52 @@ export function NotificationPreferencesPanel() {
     }
   };
 
-  const updateMail = async (enabled: boolean) => {
+  // Mute or unmute a whole group at once, so the switches are not the only lever.
+  const updateMany = async (types: NotificationType[], action: "mute" | "unmute") => {
+    if (!preferences || saving || types.length === 0) return;
+    const previous = preferences;
+    setSaving(true);
+    setMessage("saving");
+    try {
+      let latest: Preferences = preferences;
+      for (const type of types) {
+        const response = await fetch("/api/notifications/preferences", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ type, action }),
+        });
+        if (!response.ok) throw new Error("preference rejected");
+        latest = await response.json();
+      }
+      setPreferences(latest);
+      window.dispatchEvent(new Event("ahd:page-alerts-changed"));
+      setMessage("saved");
+    } catch {
+      setPreferences(previous);
+      setMessage("saveError");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const updateChannel = async (action: "mail" | "pageAlerts", enabled: boolean) => {
     if (!preferences || saving) return;
     const previous = preferences;
     setSaving(true);
     setMessage("saving");
-    setPreferences({ ...preferences, muteMail: !enabled });
+    setPreferences({
+      ...preferences,
+      [action === "mail" ? "muteMail" : "mutePageAlerts"]: !enabled,
+    });
     try {
       const response = await fetch("/api/notifications/preferences", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "mail", muted: !enabled }),
+        body: JSON.stringify({ action, muted: !enabled }),
       });
       if (!response.ok) throw new Error("preference rejected");
       setPreferences(await response.json());
+      window.dispatchEvent(new Event("ahd:page-alerts-changed"));
       setMessage("saved");
     } catch {
       setPreferences(previous);
@@ -117,10 +151,10 @@ export function NotificationPreferencesPanel() {
   };
 
   return (
-    <section className="rounded-2xl border border-card-border bg-background/45 p-4 md:col-span-3 md:p-5">
-      <h3 className="text-sm font-semibold">{t("title")}</h3>
-      <p className="mt-1 text-xs leading-5 text-muted">{t("description")}</p>
-      <p className="mt-2 text-xs leading-5 text-muted">{t("turnStatusHint")}</p>
+    <section className="rounded-2xl border border-card-border bg-card-muted p-4 md:col-span-3 md:p-5">
+      <h3 className="text-body-lg font-semibold">{t("title")}</h3>
+      <p className="mt-1 text-body-sm leading-5 text-muted">{t("description")}</p>
+      <p className="mt-2 text-body-sm leading-5 text-muted">{t("turnStatusHint")}</p>
       {loadingError ? (
         <p role="alert">
           {t("loadError")}{" "}
@@ -134,14 +168,26 @@ export function NotificationPreferencesPanel() {
         <>
           <div className="my-3 flex items-center justify-between gap-3">
             <div>
-              <p className="text-sm">{t("mail")}</p>
-              <p className="text-xs text-muted">{t("mailHint")}</p>
+              <p className="text-body">{t("mail")}</p>
+              <p className="text-body-sm text-muted">{t("mailHint")}</p>
             </div>
             <SettingsSwitch
               label={t("mail")}
               checked={!preferences.muteMail}
               disabled={saving}
-              onChange={(enabled) => void updateMail(enabled)}
+              onChange={(enabled) => void updateChannel("mail", enabled)}
+            />
+          </div>
+          <div className="my-3 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-body">{t("pageAlerts")}</p>
+              <p className="text-body-sm text-muted">{t("pageAlertsHint")}</p>
+            </div>
+            <SettingsSwitch
+              label={t("pageAlerts")}
+              checked={!preferences.mutePageAlerts}
+              disabled={saving}
+              onChange={(enabled) => void updateChannel("pageAlerts", enabled)}
             />
           </div>
           <input
@@ -149,7 +195,7 @@ export function NotificationPreferencesPanel() {
             placeholder={t("search")}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            className="my-3 w-full rounded-lg border border-card-border bg-card p-3 text-sm"
+            className="my-3 w-full rounded-lg border border-card-border bg-card p-3 text-body"
           />
           <div>
             {(() => {
@@ -161,7 +207,7 @@ export function NotificationPreferencesPanel() {
                   type !== "turn_advance" && t(`types.${type}`).toLowerCase().includes(query)
               );
               if (visible.length === 0)
-                return <p className="py-3 text-sm text-muted">{t("noMatch")}</p>;
+                return <p className="py-3 text-body text-muted">{t("noMatch")}</p>;
               // Grouped like the inbox chips so a player can find "elections"
               // without reading 140 rows, with the alerts that also reach the
               // phone marked.
@@ -179,68 +225,98 @@ export function NotificationPreferencesPanel() {
                         type="button"
                         onClick={() => toggleGroup(group)}
                         aria-expanded={open}
-                        className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm font-semibold text-foreground"
+                        className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-body font-semibold text-foreground"
                       >
                         <span>{t(`groups.${group}`)}</span>
-                        <span className="flex items-center gap-2 text-xs font-normal text-muted">
+                        <span className="flex items-center gap-2 text-body-sm font-normal text-muted">
                           {t("groupOnCount", { on: onCount, total: rows.length })}
                           <span aria-hidden>{open ? "▾" : "▸"}</span>
                         </span>
                       </button>
                     </h4>
                     {open && (
-                      <div className="grid gap-x-6 md:grid-cols-2">
-                        {rows.map((type) => {
-                          const snooze = preferences.snoozedTypes.find(
-                            (entry) => entry.type === type && Date.parse(entry.until) > Date.now()
-                          );
-                          return (
-                            <div
-                              key={type}
-                              className="flex items-center justify-between gap-3 border-b border-card-border py-2"
-                            >
-                              <div>
-                                <p className="text-sm">{t(`types.${type}`)}</p>
-                                {deliveryOf(type) === "push" && (
-                                  <p className="text-xs text-primary">{t("pushTag")}</p>
-                                )}
-                                {snooze && (
-                                  <>
-                                    <p className="text-xs text-muted">
-                                      {t.rich("snoozed", {
-                                        time: () => <LocalTime value={snooze.until} />,
-                                      })}
-                                    </p>
-                                    <button
-                                      type="button"
-                                      disabled={saving}
-                                      className="text-xs text-primary"
-                                      onClick={() => void update(type, "unsnooze")}
-                                    >
-                                      {t("resume", { name: t(`types.${type}`) })}
-                                    </button>
-                                  </>
-                                )}
+                      <>
+                        <div className="flex justify-end gap-2 py-2 text-body-sm">
+                          <button
+                            type="button"
+                            disabled={saving || onCount === rows.length}
+                            onClick={() =>
+                              void updateMany(
+                                rows.filter((type) => preferences.mutedTypes.includes(type)),
+                                "unmute"
+                              )
+                            }
+                            className="rounded-md border border-card-border px-2 py-1 text-muted hover:text-foreground disabled:opacity-40"
+                          >
+                            {t("groupAllOn")}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={saving || onCount === 0}
+                            onClick={() =>
+                              void updateMany(
+                                rows.filter((type) => !preferences.mutedTypes.includes(type)),
+                                "mute"
+                              )
+                            }
+                            className="rounded-md border border-card-border px-2 py-1 text-muted hover:text-foreground disabled:opacity-40"
+                          >
+                            {t("groupAllOff")}
+                          </button>
+                        </div>
+                        <div className="grid gap-x-6 md:grid-cols-2">
+                          {rows.map((type) => {
+                            const snooze = preferences.snoozedTypes.find(
+                              (entry) => entry.type === type && Date.parse(entry.until) > Date.now()
+                            );
+                            return (
+                              <div
+                                key={type}
+                                className="flex items-center justify-between gap-3 border-b border-card-border py-2"
+                              >
+                                <div>
+                                  <p className="text-body">{t(`types.${type}`)}</p>
+                                  {deliveryOf(type) === "push" && (
+                                    <p className="text-body-sm text-primary">{t("pushTag")}</p>
+                                  )}
+                                  {snooze && (
+                                    <>
+                                      <p className="text-body-sm text-muted">
+                                        {t.rich("snoozed", {
+                                          time: () => <LocalTime value={snooze.until} />,
+                                        })}
+                                      </p>
+                                      <button
+                                        type="button"
+                                        disabled={saving}
+                                        className="text-body-sm text-primary"
+                                        onClick={() => void update(type, "unsnooze")}
+                                      >
+                                        {t("resume", { name: t(`types.${type}`) })}
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                                <SettingsSwitch
+                                  label={t(`types.${type}`)}
+                                  checked={!preferences.mutedTypes.includes(type)}
+                                  disabled={saving}
+                                  onChange={(enabled) =>
+                                    void update(type, enabled ? "unmute" : "mute")
+                                  }
+                                />
                               </div>
-                              <SettingsSwitch
-                                label={t(`types.${type}`)}
-                                checked={!preferences.mutedTypes.includes(type)}
-                                disabled={saving}
-                                onChange={(enabled) =>
-                                  void update(type, enabled ? "unmute" : "mute")
-                                }
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
+                            );
+                          })}
+                        </div>
+                      </>
                     )}
                   </section>
                 );
               });
             })()}
           </div>
-          <p className="mt-2 text-xs" role="status">
+          <p className="mt-2 text-body-sm" role="status">
             {message ? t(message) : ""}
           </p>
         </>

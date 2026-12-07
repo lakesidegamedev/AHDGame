@@ -1,3 +1,5 @@
+import { ObjectId } from "mongodb";
+import { loadPageAlerts } from "@/lib/notifications/loadPageAlerts";
 import { NextResponse } from "next/server";
 import { getTranslations } from "next-intl/server";
 import { getDb } from "@/lib/mongodb";
@@ -35,6 +37,7 @@ const MENU_KEYS: DesktopMenuKey[] = ["state", "nation", "world", "help", "staff"
 
 interface DockNav {
   user: {
+    id: string;
     singleplayer?: boolean;
     isAdmin?: boolean;
     isModerator?: boolean;
@@ -83,11 +86,12 @@ export async function GET(request: Request) {
     }
 
     const db = await getDb();
-    const [enabledCountries, preset, nameOverrides, t] = await Promise.all([
+    const [enabledCountries, preset, nameOverrides, t, alerts] = await Promise.all([
       getEnabledCountryIds().catch(() => COUNTRY_ORDER),
       getGameStatePreset(db).catch(() => null),
       loadCountryNameOverrides(db).catch(() => ({})),
       getTranslations("nav"),
+      loadPageAlerts(db, new ObjectId(nav.user.id)),
     ]);
     const nt = t as unknown as NavTranslator;
     const activePreset = preset ?? DEFAULT_SEED_PRESET;
@@ -119,6 +123,7 @@ export async function GET(request: Request) {
 
     const isStaff = !!(nav.user.isAdmin || nav.user.isModerator || nav.user.isJuniorDev);
     const nationalDetailSections = buildNationalDetailsSections(pageCountry, {
+      homeState: nav.homeState,
       activePresidentElection: presidentElection
         ? { id: presidentElection._id.toString(), seatId: presidentElection.seatId ?? undefined }
         : null,
@@ -196,7 +201,7 @@ export async function GET(request: Request) {
       switchableCountries: enabledCountries,
       menus: ordered,
     });
-    return NextResponse.json(mobileDockPayload(spec), { headers: NO_STORE });
+    return NextResponse.json(mobileDockPayload(spec, alerts), { headers: NO_STORE });
   } catch (error) {
     return handleRouteError(error);
   }

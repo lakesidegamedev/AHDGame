@@ -42,7 +42,8 @@ export function buildCommodityBalanceLookups({
     | "natural_gas"
     | "ordnance"
     | "plastics"
-    | "network_services",
+    | "network_services"
+    | "consumer_goods",
     { supply: number; demand: number }
   >;
   stateCountryMap: Map<string, CountryId>;
@@ -111,10 +112,9 @@ export function buildCommodityBalanceLookups({
     }
 
     for (const stateId of Object.keys(cp.stateSupply)) {
-      if (!rawStateBalances.has(stateId)) {
-        rawStateBalances.set(stateId, new Map());
-      }
-      rawStateBalances.get(stateId)!.set(cp.commodity, {
+      let balances = rawStateBalances.get(stateId);
+      if (!balances) rawStateBalances.set(stateId, (balances = new Map()));
+      balances.set(cp.commodity, {
         supply: cp.stateSupply[stateId] ?? 0,
         demand: cp.stateDemand[stateId] ?? 0,
       });
@@ -134,12 +134,9 @@ export function buildCommodityBalanceLookups({
 
     for (const [stateId, availability] of Object.entries(cp.stateInputAvailability ?? {})) {
       if (!Number.isFinite(availability)) continue;
-      if (!stateInputAvailabilityByState.has(stateId)) {
-        stateInputAvailabilityByState.set(stateId, new Map());
-      }
-      stateInputAvailabilityByState
-        .get(stateId)!
-        .set(cp.commodity, Math.max(0, Math.min(1, availability)));
+      let byCommodity = stateInputAvailabilityByState.get(stateId);
+      if (!byCommodity) stateInputAvailabilityByState.set(stateId, (byCommodity = new Map()));
+      byCommodity.set(cp.commodity, Math.max(0, Math.min(1, availability)));
     }
     // Sell-side twin of the availability read above: the share of a state's
     // own output that last turn's network could place. Sectors offer into a
@@ -153,12 +150,9 @@ export function buildCommodityBalanceLookups({
       if (!Number.isFinite(placed)) continue;
       const supply = cp.stateSupply?.[stateId] ?? 0;
       if (!(supply > 0)) continue;
-      if (!statePlacementRatioByState.has(stateId)) {
-        statePlacementRatioByState.set(stateId, new Map());
-      }
-      statePlacementRatioByState
-        .get(stateId)!
-        .set(cp.commodity, Math.max(0, Math.min(1, placed / supply)));
+      let byCommodity = statePlacementRatioByState.get(stateId);
+      if (!byCommodity) statePlacementRatioByState.set(stateId, (byCommodity = new Map()));
+      byCommodity.set(cp.commodity, Math.max(0, Math.min(1, placed / supply)));
     }
     // Second ratio, same denominator, different question. The placement ratio
     // caps the OFFER (the book should shrink whatever the reason, glut
@@ -179,20 +173,17 @@ export function buildCommodityBalanceLookups({
       if (!Number.isFinite(deliveryLimited)) continue;
       const supply = cp.stateSupply?.[stateId] ?? 0;
       if (!(supply > 0)) continue;
-      if (!stateDeliveryLimitedRatioByState.has(stateId)) {
-        stateDeliveryLimitedRatioByState.set(stateId, new Map());
-      }
-      stateDeliveryLimitedRatioByState
-        .get(stateId)!
-        .set(cp.commodity, Math.max(0, Math.min(1, deliveryLimited / supply)));
+      let byCommodity = stateDeliveryLimitedRatioByState.get(stateId);
+      if (!byCommodity) stateDeliveryLimitedRatioByState.set(stateId, (byCommodity = new Map()));
+      byCommodity.set(cp.commodity, Math.max(0, Math.min(1, deliveryLimited / supply)));
     }
 
     const perCountry = buildNationalCommodityBalances(cp, stateCountryMap);
     for (const [countryId, balance] of perCountry) {
-      if (!nationalCommodityBalancesByCountry.has(countryId as CountryId)) {
-        nationalCommodityBalancesByCountry.set(countryId as CountryId, new Map());
-      }
-      nationalCommodityBalancesByCountry.get(countryId as CountryId)!.set(cp.commodity, balance);
+      let byCommodity = nationalCommodityBalancesByCountry.get(countryId as CountryId);
+      if (!byCommodity)
+        nationalCommodityBalancesByCountry.set(countryId as CountryId, (byCommodity = new Map()));
+      byCommodity.set(cp.commodity, balance);
     }
   }
 
@@ -209,12 +200,15 @@ export function buildCommodityBalanceLookups({
   // ratio either.
   const reachableInputPriceRatiosByCountry = new Map<string, Map<CommodityType, number>>();
   for (const [countryId, byCommodity] of reachablePriceRatioByCountry) {
-    const merged = new Map(priceRatioByCommodity);
+    let merged: Map<CommodityType, number> | undefined;
     for (const [commodity, ratio] of byCommodity) {
       const world = priceRatioByCommodity.get(commodity);
-      merged.set(commodity, capInputPriceRatioAtWorld(world, ratio));
+      const capped = capInputPriceRatioAtWorld(world, ratio);
+      if (capped === world) continue;
+      merged ??= new Map(priceRatioByCommodity);
+      merged.set(commodity, capped);
     }
-    reachableInputPriceRatiosByCountry.set(countryId, merged);
+    reachableInputPriceRatiosByCountry.set(countryId, merged ?? priceRatioByCommodity);
   }
 
   // Per-country export intensity from the latest trade snapshot: for each

@@ -1,7 +1,16 @@
+vi.mock("@/lib/turn/withTurnValueSettlement", () => ({
+  withTurnValueSettlement: async (
+    db: Db,
+    _phase: string,
+    _turn: number,
+    work: (db: Db) => Promise<unknown>
+  ) => work(db),
+}));
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
+import { DEFAULT_TX_THRESHOLDS } from "@/lib/db/types/financialTxLog";
 import {
   processIndexFundDividend,
   processIndexFundDividendsBatch,
@@ -13,6 +22,10 @@ vi.mock("@/lib/financialTxLog/emit", () => ({
   emitTxBulk: vi.fn().mockResolvedValue(undefined),
   loadTxThresholds: vi.fn().mockResolvedValue({}),
 }));
+
+function asMongoDb(db: MockDb): Db {
+  return db as MockDb & Db;
+}
 
 function makeCursor(docs: unknown[]) {
   return {
@@ -60,6 +73,12 @@ describe("dividendPassThrough", () => {
     beforeEach(async () => {
       vi.clearAllMocks();
       db = createMockDb();
+      for (const name of ["indexFunds", "corporations", "npps"])
+        db.collection(name).bulkWrite.mockImplementation(async (ops: unknown[]) => ({
+          matchedCount: ops.length,
+          modifiedCount: ops.length,
+        }));
+      db.collection("exchangeRates").findOne.mockResolvedValue({ currencyCode: "USD", rate: 1 });
       for (const name of [
         "indexFunds",
         "indexFundPositions",
@@ -72,7 +91,7 @@ describe("dividendPassThrough", () => {
         db.collection(name);
       }
       const { getDb } = await import("@/lib/mongodb");
-      vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+      vi.mocked(getDb).mockResolvedValue(asMongoDb(db));
     });
 
     it("reinvests 75% to fund cash and passes through 25% to holders", async () => {
@@ -111,7 +130,7 @@ describe("dividendPassThrough", () => {
       db.collectionMocks["gameState"]!.findOne.mockResolvedValue({ forexEnabled: false });
 
       const result = await processIndexFundDividend(
-        db as unknown as Db,
+        asMongoDb(db),
         fundId,
         1_000_000,
         corporationId,
@@ -139,7 +158,7 @@ describe("dividendPassThrough", () => {
         };
       }[];
       expect(charBulk[0].updateOne.filter._id.toString()).toBe(characterId.toString());
-      // forex is always on — dividend pass-through writes to personal currency balance
+      // forex is always on, so dividend pass-through writes to personal currency balance
       const incFields = charBulk[0].updateOne.update.$inc;
       const paidAmount = Object.values(incFields)[0];
       expect(paidAmount).toBe(250_000);
@@ -179,7 +198,7 @@ describe("dividendPassThrough", () => {
         rate: 102.23,
       });
 
-      await processIndexFundDividend(db as unknown as Db, fundId, 1_000_000, corporationId, 500, {
+      await processIndexFundDividend(asMongoDb(db), fundId, 1_000_000, corporationId, 500, {
         turn: 42,
       });
 
@@ -192,7 +211,7 @@ describe("dividendPassThrough", () => {
       expect(paidNative).toBeCloseTo(250_000 * 102.23, 0);
     });
 
-    it("returns zero distribution when fund has no unit supply", async () => {
+    it("retains all received cash when fund has no unit supply", async () => {
       const fundId = new ObjectId();
       const corporationId = new ObjectId();
 
@@ -208,7 +227,7 @@ describe("dividendPassThrough", () => {
       });
 
       const result = await processIndexFundDividend(
-        db as unknown as Db,
+        asMongoDb(db),
         fundId,
         1_000_000,
         corporationId,
@@ -217,8 +236,8 @@ describe("dividendPassThrough", () => {
       );
 
       expect(result.totalGrossAnchor).toBe(1_000_000);
-      expect(result.reinvestedAnchor).toBe(750_000);
-      expect(result.passedThroughAnchor).toBe(250_000);
+      expect(result.reinvestedAnchor).toBe(1_000_000);
+      expect(result.passedThroughAnchor).toBe(0);
       expect(result.holdersPaid).toBe(0);
       expect(db.collectionMocks["characters"]!.bulkWrite).not.toHaveBeenCalled();
     });
@@ -244,6 +263,12 @@ describe("dividendPassThrough", () => {
     beforeEach(async () => {
       vi.clearAllMocks();
       db = createMockDb();
+      for (const name of ["indexFunds", "corporations", "npps"])
+        db.collection(name).bulkWrite.mockImplementation(async (ops: unknown[]) => ({
+          matchedCount: ops.length,
+          modifiedCount: ops.length,
+        }));
+      db.collection("exchangeRates").findOne.mockResolvedValue({ currencyCode: "USD", rate: 1 });
       for (const name of [
         "indexFunds",
         "indexFundPositions",
@@ -258,7 +283,7 @@ describe("dividendPassThrough", () => {
         db.collection(name);
       }
       const { getDb } = await import("@/lib/mongodb");
-      vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+      vi.mocked(getDb).mockResolvedValue(asMongoDb(db));
 
       db.collectionMocks["indexFunds"]!.findOne.mockResolvedValue({
         _id: fundId,
@@ -312,7 +337,7 @@ describe("dividendPassThrough", () => {
         shares: 500,
       }));
 
-      await processIndexFundDividendsBatch(db as unknown as Db, accruals, { turn: 42 });
+      await processIndexFundDividendsBatch(asMongoDb(db), accruals, { turn: 42 });
 
       // 5 x 1,000,000 gross => 5 x 750,000 reinvested, 5 x 250,000 passed through.
       const fundCalls = db.collectionMocks["indexFunds"]!.bulkWrite.mock.calls;
@@ -337,7 +362,7 @@ describe("dividendPassThrough", () => {
         shares: 1,
       }));
 
-      await processIndexFundDividendsBatch(db as unknown as Db, accruals, { turn: 42 });
+      await processIndexFundDividendsBatch(asMongoDb(db), accruals, { turn: 42 });
 
       expect(totalInc("characters")).toBe(0);
     });
@@ -351,7 +376,7 @@ describe("dividendPassThrough", () => {
         { fundId, corporationId, amountAnchor: -5_000, shares: 500 },
       ];
 
-      await processIndexFundDividendsBatch(db as unknown as Db, accruals, { turn: 42 });
+      await processIndexFundDividendsBatch(asMongoDb(db), accruals, { turn: 42 });
 
       const credited = totalInc("characters");
       expect(Number.isFinite(credited)).toBe(true);
@@ -360,7 +385,7 @@ describe("dividendPassThrough", () => {
 
     it("writes nothing at all when every accrual is invalid", async () => {
       await processIndexFundDividendsBatch(
-        db as unknown as Db,
+        asMongoDb(db),
         [{ fundId, corporationId, amountAnchor: 0, shares: 1 }],
         { turn: 42 }
       );
@@ -379,7 +404,7 @@ describe("dividendPassThrough", () => {
       );
 
       await processIndexFundDividendsBatch(
-        db as unknown as Db,
+        asMongoDb(db),
         [
           { fundId, corporationId, amountAnchor: 1_000_000, shares: 500 },
           { fundId, corporationId: otherCorp, amountAnchor: 2_000_000, shares: 900 },
@@ -387,16 +412,15 @@ describe("dividendPassThrough", () => {
         { turn: 42 }
       );
 
+      expect(db.collectionMocks["indexFundPositions"]!.find).toHaveBeenCalledTimes(1);
       const inserted = db.collectionMocks["indexFundTransactions"]!.insertMany.mock.calls.flatMap(
         ([docs]) => docs as { corporationId?: ObjectId }[]
       );
-      // Two rows per accrual (reinvest + pass-through), attributed per corp.
-      expect(inserted.length).toBe(4);
-      const byCorp = new Set(inserted.map((d) => d.corporationId?.toString()));
-      expect(byCorp).toEqual(new Set([corporationId.toString(), otherCorp.toString()]));
+      expect(inserted).toHaveLength(2);
+      expect(inserted.every((row) => row.corporationId === undefined)).toBe(true);
     });
 
-    it("writes one NPP holder row per fund for the turn, keeping player rows per corporation (#2693)", async () => {
+    it("writes one holder row per fund for the turn", async () => {
       const otherCorp = new ObjectId();
       const nppId = new ObjectId();
       db.collectionMocks["corporations"]!.find.mockReturnValue(
@@ -416,7 +440,7 @@ describe("dividendPassThrough", () => {
       );
 
       await processIndexFundDividendsBatch(
-        db as unknown as Db,
+        asMongoDb(db),
         [
           { fundId, corporationId, amountAnchor: 1_000_000, shares: 500 },
           { fundId, corporationId: otherCorp, amountAnchor: 2_000_000, shares: 900 },
@@ -427,25 +451,107 @@ describe("dividendPassThrough", () => {
       const { emitTxBulk } = await import("@/lib/financialTxLog/emit");
       const rows = vi
         .mocked(emitTxBulk)
-        .mock.calls.flatMap(([, entries]) => entries as unknown as Array<Record<string, unknown>>)
+        .mock.calls.flatMap(([, entries]) => entries)
         .filter((d) => d.type === "index_fund_dividend");
       const nppRows = rows.filter((d) => d.subjectType === "npp");
       const playerRows = rows.filter((d) => d.subjectType === "character");
-      expect(playerRows).toHaveLength(2);
+      expect(playerRows).toHaveLength(1);
       expect(nppRows).toHaveLength(1);
       const meta = nppRows[0].meta as Record<string, unknown>;
       expect(meta.corporationCount).toBe(2);
       expect(meta).not.toHaveProperty("corporationId");
+      expect((playerRows[0].meta as Record<string, unknown>).corporationCount).toBe(2);
       // Same total as the two per-corporation rows it replaces, and as the
       // NPP's credited balance.
       const perHolderTotal = (1_000_000 + 2_000_000) * 0.25 * (500 / 1000);
       expect(nppRows[0].anchorAmount).toBeCloseTo(perHolderTotal, 2);
       expect(totalInc("npps")).toBeCloseTo(perHolderTotal, 2);
     });
+
+    it("hands off the non-character ledger task after writing fund cash", async () => {
+      const { emitTxBulk } = await import("@/lib/financialTxLog/emit");
+      const txTasks: Promise<void>[] = [];
+      let releaseLedger!: () => void;
+      const ledgerGate = new Promise<void>((resolve) => {
+        releaseLedger = resolve;
+      });
+      let ledgerFinished = false;
+      vi.mocked(emitTxBulk).mockImplementation(async (_db, entries) => {
+        if (entries.every((entry) => entry.subjectType === "character")) return;
+        await ledgerGate;
+        ledgerFinished = true;
+      });
+
+      try {
+        await processIndexFundDividendsBatch(
+          asMongoDb(db),
+          [{ fundId, corporationId, amountAnchor: 1_000_000, shares: 500 }],
+          {
+            turn: 42,
+            thresholds: DEFAULT_TX_THRESHOLDS,
+            onNonCharacterTxTask: (task) => txTasks.push(task),
+          }
+        );
+        expect(totalInc("indexFunds")).toBe(750_000);
+        expect(txTasks).toHaveLength(1);
+        expect(ledgerFinished).toBe(false);
+      } finally {
+        releaseLedger();
+        await Promise.all(txTasks);
+        vi.mocked(emitTxBulk).mockResolvedValue(undefined);
+      }
+      expect(ledgerFinished).toBe(true);
+    });
+
+    it("publishes character rows before handing off other holder rows", async () => {
+      const nppId = new ObjectId();
+      db.collectionMocks["indexFundPositions"]!.find.mockReturnValue(
+        makeCursor([
+          { _id: new ObjectId(), fundId, holderKind: "character", characterId, units: 500 },
+          { _id: new ObjectId(), fundId, holderKind: "npp", nppId, units: 500 },
+        ])
+      );
+      db.collectionMocks["npps"]!.find.mockReturnValue(
+        makeCursor([{ _id: nppId, countryId: "US" }])
+      );
+      const { emitTxBulk } = await import("@/lib/financialTxLog/emit");
+      let characterPublished = false;
+      let releaseOther: (() => void) | undefined;
+      vi.mocked(emitTxBulk).mockImplementation(async (_db, entries) => {
+        if (entries.some((entry) => entry.subjectType === "character")) {
+          characterPublished = true;
+          return;
+        }
+        await new Promise<void>((resolve) => {
+          releaseOther = resolve;
+        });
+      });
+      const tasks: Promise<void>[] = [];
+      await processIndexFundDividendsBatch(
+        asMongoDb(db),
+        [{ fundId, corporationId, amountAnchor: 1_000_000, shares: 500 }],
+        {
+          turn: 42,
+          thresholds: {} as import("@/lib/db/types").TxThresholds,
+          onNonCharacterTxTask: (task) => {
+            expect(characterPublished).toBe(true);
+            tasks.push(task);
+          },
+        }
+      );
+      expect(tasks).toHaveLength(1);
+      expect(releaseOther).toBeTypeOf("function");
+      releaseOther?.();
+      await Promise.all(tasks);
+    });
   });
 });
 
-vi.mock("@/lib/budget/incomePayout", async () => {
+vi.mock("@/lib/budget/incomePayout", async (importOriginal) => {
   const { untaxedIncomePayout } = await import("@/lib/test-utils/untaxedIncomePayout");
-  return { creditIncomeAfterTax: vi.fn(untaxedIncomePayout) };
+  const actual = await importOriginal<typeof import("@/lib/budget/incomePayout")>();
+  return {
+    ...actual,
+    creditIncomeAfterTax: vi.fn(untaxedIncomePayout),
+  };
 });

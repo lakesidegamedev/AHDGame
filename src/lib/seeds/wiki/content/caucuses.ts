@@ -60,6 +60,12 @@ All of this is in the national party page, under the **Caucuses** tab. A caucus 
 - **Whip the caucus.** The Whip tab works like the party [Whip Room](/wiki/voting-and-whips) but only reaches caucus members.
 - **Run for chair.** Active player members can declare, withdraw and vote. NPPs neither run nor vote. Elections run alongside the party's national leadership cycle (see [Party Leadership](/wiki/party-leadership)), and ties go to the earliest declaration.
 
+### Sending money to members
+
+The caucus chair can send campaign funds to active player members. The per-turn limit counts what that character has already received from the national party, regional parties and caucuses in the same country. The paying caucus sets the ceiling. In the US it is $2 million for a caucus with one officer or $10 million when different people hold the chair and vice-chair seats. If the national party already sent a member $2 million that turn, a caucus with one officer cannot send them more.
+
+Player payouts pause when a national party leadership ballot has two turns or fewer left. They resume after the result.
+
 Tips:
 
 - Meet at-risk NPPs with [Political Capital](/wiki/political-capital) before they reach 25, not after. A private meeting costs 3 actions and no funds.

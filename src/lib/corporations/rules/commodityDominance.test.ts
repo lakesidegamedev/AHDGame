@@ -105,8 +105,8 @@ describe("computeBuildCost with the commodity toll", () => {
   it("prices an order by the ratio after it lands", () => {
     const models = [
       {
-        commodity: "retail",
-        label: "Retail",
+        commodity: "food",
+        label: "Food",
         demandUnits: 1000,
         potentialUnits: 400,
         yieldPerUnit: 1,
@@ -123,10 +123,10 @@ describe("computeBuildCost with the commodity toll", () => {
 });
 
 describe("commodityDominanceRatio", () => {
-  const commodity = SECTOR_SUPPLY.retail?.[0]?.commodity ?? "retail";
+  const commodity = SECTOR_SUPPLY.agriculture![0].commodity;
   const sector = (id: string, capitalStock: number, queuedUnits = 0): CommodityDominanceSector => ({
     _id: id,
-    sectorType: "retail",
+    sectorType: "agriculture",
     capitalStock,
     queuedUnits,
     strategyId: null,
@@ -307,7 +307,7 @@ describe("commodityDominanceRatio for country-booked services (ticket 1787)", ()
     expect(country.ratio).toBeLessThan(state.ratio / 40);
   });
 
-  it("keeps healthcare on the state book and freight on the state when no country reading exists", () => {
+  it("books all domestic services on the country book when country demand exists, falling back to state when missing", () => {
     expect(
       commodityDominanceMarket({
         commodity: "healthcare_services",
@@ -317,7 +317,7 @@ describe("commodityDominanceRatio for country-booked services (ticket 1787)", ()
         targetCountryId: "US",
         countryDemand: 400,
       })
-    ).toEqual({ demand: 5, stateId: "AZ" });
+    ).toEqual({ demand: 400, stateId: null, countryId: "US" });
     expect(
       commodityDominanceMarket({
         commodity: "construction_services",

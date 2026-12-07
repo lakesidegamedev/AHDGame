@@ -1,11 +1,13 @@
 import { describe, it, expect, vi } from "vitest";
 import { ObjectId } from "mongodb";
+import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import {
   computeNppChairRateTarget,
   computeNppChairRateStep,
   processNppChairAutoRate,
   processNppCurrencyDefence,
   isStandingAdviceDue,
+  type NppChairTurnInputs,
 } from "../nppChairAutoRate";
 import { NPP_CHAIR_RATE_FLOOR, RATE_HISTORY_MAX } from "@/lib/db/types/centralBank";
 import { computeNppChairActivityTarget } from "@/lib/nppAutonomy/rules/chairRateTarget";
@@ -239,6 +241,15 @@ describe("processNppChairAutoRate", () => {
     const op = callArgs[1];
     expect(op.$set.primeRate).toBeGreaterThan(4.0);
     expect(op.$set.lastRateChangeTurn).toBe(50);
+    expect(callArgs[0]).toEqual({
+      _id: "b",
+      primeRate: 4,
+      chairMode: "npp",
+      chairNppId: null,
+      governmentControlled: null,
+      lastRateChangeTurn: null,
+      lastStandingAdviceTurn: null,
+    });
   });
 
   it("hikes by more than the ordinary cap when inflation is far over target", async () => {
@@ -660,6 +671,66 @@ describe("processNppCurrencyDefence — engine 6.13 (v6)", () => {
     expect(policy.setByCharacterName).toBe("Chair NPP (autonomous chair)");
   });
 
+  it("plans rate and band writes from the same preload without database calls", async () => {
+    const collection = vi.fn(() => {
+      throw new Error("Unexpected database access");
+    });
+    const db = { collection } as never;
+    const inputs: NppChairTurnInputs = {
+      budget: undefined,
+      nationalMetrics: undefined,
+      regions: [],
+      exchangeRate: fallen,
+      autonomyLevel: "v6",
+      chairName: "Chair NPP",
+      bankUpdates: [],
+      exchangeRateUpdates: [],
+    };
+    await processNppChairAutoRate(
+      db,
+      { ...bank, primeRate: 3 },
+      "US",
+      50,
+      null,
+      false,
+      2019,
+      undefined,
+      inputs
+    );
+    expect(await processNppCurrencyDefence(db, bank, "US", 50, 2019, undefined, inputs)).toBe(
+      "set"
+    );
+
+    expect(inputs.bankUpdates).toEqual([
+      expect.objectContaining({
+        filter: expect.objectContaining({ primeRate: 3 }),
+        update: expect.objectContaining({
+          $push: {
+            rateHistory: {
+              $each: [
+                expect.objectContaining({
+                  changedByName: "Chair NPP (autonomous chair)",
+                }),
+              ],
+              $slice: -RATE_HISTORY_MAX,
+            },
+          },
+        }),
+      }),
+    ]);
+    expect(inputs.exchangeRateUpdates).toEqual([
+      expect.objectContaining({
+        filter: { _id: "US", interventionPolicy: null },
+        update: {
+          $set: expect.objectContaining({
+            interventionPolicy: expect.objectContaining({ setByCharacterId: chairNppId }),
+          }),
+        },
+      }),
+    ]);
+    expect(collection).not.toHaveBeenCalled();
+  });
+
   it("does nothing below v6", async () => {
     const { db, updateOne } = defenceDb("v5", fallen);
 
@@ -679,5 +750,29 @@ describe("processNppCurrencyDefence — engine 6.13 (v6)", () => {
     });
     expect(await processNppCurrencyDefence(theirs.db, bank, "US" as any, 50, 2019)).toBe("none");
     expect(theirs.updateOne).not.toHaveBeenCalled();
+  });
+});
+
+describe("autonomous rate stale-input guards", () => {
+  it.each([
+    { primeRate: 7 },
+    { chairMode: "player" },
+    { lastRateChangeTurn: 49 },
+    { governmentControlled: true },
+  ])("preserves newer bank state %j", async (change) => {
+    const context = mockRateDb(
+      { economicFactors: { inflationRate: 5 } },
+      { economic: { gdpGrowth: { value: 2 } } }
+    );
+    const memory = createInMemoryDb();
+    const bank = { _id: "b", primeRate: 4, lastRateChangeTurn: null, chairMode: "npp" as const };
+    memory.seed("centralBanks", [{ ...bank, ...change }]);
+    const original = context.db.collection.bind(context.db);
+    context.db.collection = ((name: string) =>
+      name === "centralBanks"
+        ? memory.collection(name)
+        : original(name)) as typeof context.db.collection;
+    await processNppChairAutoRate(context.db, bank as never, "US", 50, null, false, 2019);
+    expect(memory.collection("centralBanks").docs[0]).toEqual({ ...bank, ...change });
   });
 });

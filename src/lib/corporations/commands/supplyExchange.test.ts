@@ -1,7 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
+import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { createAsyncIterableCursor, createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
+// These guard and quote fixtures exercise the fence but omit the transaction
+// wrapper; supplyListingTake.atomic covers rollback and replay.
+vi.mock("@/lib/db/sessionDb", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/db/sessionDb")>();
+  return {
+    ...actual,
+    boundSession: () => ({}),
+    withSessionDb: (db: Db, work: (db: Db) => Promise<unknown>) => work(db),
+  };
+});
+vi.mock("@/lib/api/withRecordedEconomicCommand", () => ({
+  withRecordedEconomicCommand: (
+    db: Db,
+    _name: string,
+    _actor: string,
+    _request: string,
+    _input: unknown,
+    work: (db: Db) => Promise<Response>
+  ) => work(db),
+}));
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireBasicAuth: vi.fn() }));
 vi.mock("@/lib/api/corporations/resolveQuery", () => ({
@@ -66,7 +87,7 @@ async function takeRequest(body: Record<string, unknown>, as = taker()) {
     new Request("http://localhost/api/corporations/x/supply-listings/take", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ requestId: "64bbca8a-c752-4c86-8554-48816c02da09", ...body }),
     }),
     as._id.toString()
   );
@@ -140,6 +161,15 @@ describe("takeSupplyListing", () => {
     const response = await takeRequest({ listingId: `${publisherId}:0`, volume: 30 });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ status: "active", remainingVolume: 70 });
+    expect(db.collectionMocks.corporations.updateOne).toHaveBeenCalledTimes(2);
+    expect(db.collectionMocks.corporations.updateOne).toHaveBeenCalledWith(
+      { _id: publisherId, blockedTradeCorporationIds: { $ne: takerId.toHexString() } },
+      { $inc: { tradePolicyRevision: 1 } }
+    );
+    expect(db.collectionMocks.corporations.updateOne).toHaveBeenCalledWith(
+      { _id: takerId, blockedTradeCorporationIds: { $ne: publisherId.toHexString() } },
+      { $inc: { tradePolicyRevision: 1 } }
+    );
     expect(db.collectionMocks.supplyListings.updateOne).toHaveBeenCalledWith(
       expect.objectContaining({ volumeCap: 100, expiresAtTurn: { $gt: 100 } }),
       { $set: { volumeCap: 70 } }
@@ -193,14 +223,13 @@ describe("takeSupplyListing", () => {
     expect(db.collectionMocks.supplyAgreements.insertOne).not.toHaveBeenCalled();
   });
 
-  it("restores the claimed volume when the agreement write fails", async () => {
+  it("reports an aborted agreement write without a blind compensation increment", async () => {
     db.collection("supplyAgreements").insertOne.mockRejectedValue(new Error("boom"));
     const response = await takeRequest({ listingId: `${publisherId}:0`, volume: 30 });
     expect(response.status).toBe(500);
-    expect(db.collectionMocks.supplyListings.updateOne).toHaveBeenLastCalledWith(
-      { _id: `${publisherId}:0` },
-      { $inc: { volumeCap: 30 } }
-    );
+    expect(
+      db.collectionMocks.supplyListings.updateOne.mock.calls.every((call) => !call[1].$inc)
+    ).toBe(true);
   });
 
   it("lets a player take an AI-posted offer, which has no publishing user (ticket 1418)", async () => {
@@ -440,9 +469,42 @@ describe("amend and accept on a pending offer", () => {
     expect((await patch({ action: "counter", ...terms }, taker())).status).toBe(403);
   });
 
+  it("cannot accept an offer amended by the same author after the read", async () => {
+    const original = pending(takerId);
+    const memory = createInMemoryDb();
+    memory.seed("supplyAgreements", [
+      {
+        ...original,
+        volumeCap: 80,
+        currentOffer: { ...original.currentOffer, revision: 2, volumeCap: 80 },
+      },
+    ]);
+    db.collectionMocks.supplyAgreements.findOne.mockResolvedValue(original);
+    db.collectionMocks.supplyAgreements.updateOne.mockImplementation((filter, update) =>
+      memory.collection("supplyAgreements").updateOne(filter, update)
+    );
+    const response = await patch({ action: "accept", reviewedRevision: 1 }, publisher());
+    expect(response.status).toBe(409);
+    expect(memory.collection("supplyAgreements").docs[0]).toMatchObject({
+      status: "pending",
+      volumeCap: 80,
+      currentOffer: { revision: 2 },
+    });
+  });
+  it("does not report cancellation after losing its status claim to activation", async () => {
+    const original = pending(takerId);
+    const memory = createInMemoryDb();
+    memory.seed("supplyAgreements", [{ ...original, status: "active" }]);
+    db.collectionMocks.supplyAgreements.findOne.mockResolvedValue(original);
+    db.collectionMocks.supplyAgreements.updateOne.mockImplementation((filter, update) =>
+      memory.collection("supplyAgreements").updateOne(filter, update)
+    );
+    expect((await patch({ action: "cancel" }, taker())).status).toBe(409);
+    expect(memory.collection("supplyAgreements").docs[0].status).toBe("active");
+  });
   it("notifies the offer author on accept and blocks related parties", async () => {
     db.collection("supplyAgreements").findOne.mockResolvedValue(pending(takerId));
-    const accepted = await patch({ action: "accept" }, publisher() as never);
+    const accepted = await patch({ action: "accept", reviewedRevision: 1 }, publisher() as never);
     expect(accepted.status).toBe(200);
     const { createNotification } = await import("@/lib/notifications");
     expect(createNotification).toHaveBeenCalledWith(
@@ -452,13 +514,17 @@ describe("amend and accept on a pending offer", () => {
     db.collection("corporations").find.mockReturnValue(
       createAsyncIterableCursor([publisher({ userId: takerUser }), taker()])
     );
-    expect((await patch({ action: "accept" }, publisher() as never)).status).toBe(403);
+    expect(
+      (await patch({ action: "accept", reviewedRevision: 1 }, publisher() as never)).status
+    ).toBe(403);
   });
 
   it("gates accept on the feature flag but still lets a party cancel", async () => {
     db.collection("supplyAgreements").findOne.mockResolvedValue(pending(takerId));
     db.collection("gameConfig").findOne.mockResolvedValue({ supplyAgreementsEnabled: false });
-    expect((await patch({ action: "accept" }, publisher() as never)).status).toBe(403);
+    expect(
+      (await patch({ action: "accept", reviewedRevision: 1 }, publisher() as never)).status
+    ).toBe(403);
     expect((await patch({ action: "cancel" }, taker())).status).toBe(200);
   });
 });

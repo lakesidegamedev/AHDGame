@@ -250,14 +250,31 @@ describe("sector action visibility", () => {
         listQuote={{ priceAnchor: 850, npvAnchor: 1000 }}
       />
     );
-    expect(container.textContent).toContain("You would receive");
+    expect(container.textContent).toContain("Suggested price");
     expect(container.textContent).toContain("Estimated worth now");
-    expect(container.textContent).toContain("No fee comes out of the price");
+    expect(container.textContent).toContain("lender is paid first");
     expect(container.textContent).toContain("unlist at any time");
     expect(screen.getByRole("button", { name: "Confirm listing" })).toHaveProperty(
       "disabled",
       false
     );
+    expect(container.textContent).toContain("Related corporations");
+    const onList = vi.fn();
+    rerender(
+      <ForSalePanel
+        {...saleProps}
+        isCeo
+        sector={{ ...saleProps.sector, forSale: undefined }}
+        listQuote={{ priceAnchor: 850, npvAnchor: 1000 }}
+        onList={onList}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Confirm listing" }));
+    expect(onList).toHaveBeenLastCalledWith(undefined);
+    fireEvent.click(screen.getByRole("button", { name: "List for sale" }));
+    fireEvent.change(screen.getByLabelText(/Asking price/), { target: { value: "500" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm listing" }));
+    expect(onList).toHaveBeenCalledWith(500);
   });
 
   it("hides the People menu when workforce controls are disabled", () => {

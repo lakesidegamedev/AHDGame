@@ -626,7 +626,10 @@
     "0affa6518a5090bbf5817f79bb94acfbb803341df024b5b470283591e1e38699": 1,
     "d9f863b9c85f93901128145029c34def1af0be3b0151c9fde6dcb52242a8a8be": 1,
     "ffa93418771bdf9b4bc6b24c57ba68dfe0833eda74bf06a493afbc586592cbbd": 1,
-    "34e7c623add5ec6ee438b50e08226a94d38b254edbab2f60fee54a3933ea1827": 1
+    "34e7c623add5ec6ee438b50e08226a94d38b254edbab2f60fee54a3933ea1827": 1,
+    "e01192c2828b310763f6b8b9a97cc9cf345e1e83aa171a93476b0d213045dcff": 1,
+    "01cd693cf921627b1bce7930670e2827291fb4dd6b66fa2d06d0a20bd5894be0": 1,
+    "5742f598a102be37a4466aa2250be216e1bd3d2b414c5836eb7de2d0f5648cab": 1
   },
   "locations": [
     {
@@ -3287,7 +3290,7 @@
       "file": "src/lib/sovereignDefault/legislative/legislativeTurn.ts",
       "operation": "updateOne",
       "owner": "processSovereignLegislativeTurn",
-      "expression": "db.collection<SovereignCrisisDecision>(\"sovereignCrisisDecisions\").updateOne({ _id: decision._id as ObjectId }, { $set: { state: \"rejected\", currentChamberIndex: null, legislativePhases: updatedPhases, resolvedAt: new Date(realtimeMs), resolvedReason: \"Legislative deadlock — auto-Repudiate (phase 9b)\", }, })",
+      "expression": "db.collection<SovereignCrisisDecision>(\"sovereignCrisisDecisions\").updateOne({ _id: decision._id as ObjectId }, { $set: { state: \"rejected\", currentChamberIndex: null, legislativePhases: updatedPhases, resolvedAt: new Date(realtimeMs), resolvedReason: \"Legislative deadlock \u00e2\u20ac\u201d auto-Repudiate (phase 9b)\", }, })",
       "fingerprint": "4e8be196a9e074fcca6078089c4d06cf45a38d82c7504b78e890d3ea171cd198"
     },
     {
@@ -5424,6 +5427,27 @@
       "owner": "settleBudget",
       "expression": "db.collection<FederalBudget>(\"federalBudget\").findOne({ _id: b._id })",
       "fingerprint": "28b8481843172e0158631aa352ca7c67afcc754f1e0bea52d53ea65d31eee37b"
+    },
+    {
+      "file": "src/lib/turn/defenceDeliveryTurn.ts",
+      "operation": "updateOne",
+      "owner": "applyDefenceDeliveriesInner",
+      "expression": "coll.updateOne({ _id: corp._id }, { $inc: { liquidCapital: margin } })",
+      "fingerprint": "e01192c2828b310763f6b8b9a97cc9cf345e1e83aa171a93476b0d213045dcff"
+    },
+    {
+      "file": "src/lib/turn/defenceDeliveryTurn.ts",
+      "operation": "updateOne",
+      "owner": "applyDefenceDeliveriesInner",
+      "expression": "coll.updateOne({ _id: corp._id }, { $inc: { liquidCapital: refundThisTurn } })",
+      "fingerprint": "01cd693cf921627b1bce7930670e2827291fb4dd6b66fa2d06d0a20bd5894be0"
+    },
+    {
+      "file": "src/lib/turn/defenceDeliveryTurn.ts",
+      "operation": "updateOne",
+      "owner": "applyDefenceDeliveriesInner",
+      "expression": "defenceContractsCollection(db).updateOne({ _id: contract._id }, { $set: { bondRefunded: totalBondToRefund } })",
+      "fingerprint": "5742f598a102be37a4466aa2250be216e1bd3d2b414c5836eb7de2d0f5648cab"
     }
   ],
   "adoptedReleaseCommit": "81812055b6",

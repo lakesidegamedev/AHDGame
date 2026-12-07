@@ -1,3 +1,4 @@
+import type { SectorCrisisEffects } from "@/lib/crises/rules/sectorCrisisEffects";
 import type { LastTurnReconciliation } from "@/lib/corporations/rules/lastTurnReconciliation";
 import type { SiteStatement } from "@/lib/corporations/rules/siteStatement";
 import type { CountryStatement } from "@/lib/corporations/queries/corporationDetail/countryStatements";
@@ -54,6 +55,7 @@ interface CorporationPhysicalRollup {
   soldUnits: number;
   /** Σsold ÷ Σproduced, not the mean of per-sector ratios. Null if nothing ran. */
   fillRate: number | null;
+  settledSalesShare?: number | null;
   /** Share of output sent to the company's own sites (0-1). Insider-only; null when none. */
   ownSiteShare?: number | null;
   /** Capacity paid for but not yet productive, ₳. */
@@ -73,9 +75,11 @@ export interface CorporationContractView {
   lotsDelivered: number;
   pricePerLot: number;
   status: string;
+  /** Turn the order was signed, which anchors the delivery schedule. */
+  awardedTurn: number;
   /** Lots this plant would deliver next turn at its current output. */
   projectedLotsPerTurn: number;
-  /** Revenue earned so far — lots delivered x the struck price. */
+  /** Revenue earned so far — cash actually received (falls back to lots delivered x the struck price). */
   earned: number;
   /** Whole lots built and banked but not yet shipped, and the fraction still accumulating. */
   lotsBuiltNotDelivered: number;
@@ -91,6 +95,21 @@ export interface CorporationContractView {
   carryReason?: string;
   carryReasonText?: string;
   carryReasonTurn?: number;
+  /** Turn this order must be fully delivered by. Absent on tenders with no deadline. */
+  dueTurn?: number;
+  /** Turns from signing to the deadline, as posted. */
+  deliveryWindowTurns?: number;
+  /** Turn the last outstanding lot actually arrived. */
+  completedTurn?: number;
+  /** Fee settled on a late completion, and whether it was collected. */
+  lateFee?: number;
+  lateFeePaid?: boolean;
+  /** Finish turn at current output and what missing the deadline would cost. */
+  deadlineForecast?: {
+    projectedTurn: number | null;
+    lateTurns: number;
+    lateFee: number;
+  };
   /** Production lines this order holds, and the plant's total (suggestion #281). */
   assignedFactories: number;
   totalFactories: number;
@@ -116,10 +135,50 @@ export interface CorporationContractView {
  * Served by `/api/corporations/[id]` as a SIBLING of `corporation`, not a field on it —
  * reading it off the corporation object yields undefined and a permanently empty panel.
  */
+export interface CorporationBoardOfferView {
+  _id: string;
+  name: string;
+  component: string;
+  grade: number;
+  lots: number;
+  pricePerLot: number;
+  value: number;
+  windowTurns: number;
+  minStanding: number;
+  standing: number;
+  basis: string;
+  basisText: string;
+  /** Rush orders pay more and are due sooner. */
+  urgency?: string;
+  note: string;
+  postedTurn: number;
+  expiresTurn: number;
+  /** Turns left to answer, counting the current one. */
+  turnsLeft: number;
+  eligible: boolean;
+  ineligibleReason?: string;
+  /** Estimated production cost per lot at current input prices, for the CEO's decision. */
+  estimatedCostPerLot?: number | null;
+}
+
+export interface CorporationBoardPlantView {
+  _id: string;
+  label: string;
+  components: string[];
+}
+
 export interface CorporationDefenceView {
   contracts: CorporationContractView[];
+  /** Open requirements the ministry is posting for this corporation's country. */
+  board: CorporationBoardOfferView[];
+  /** Defence plants that can be nominated when signing. */
+  boardPlants: CorporationBoardPlantView[];
+  /** This corporation's standing on its own country's work, 0..100. */
+  standing: number;
   /** Offers awaiting this CEO's answer. */
   pendingCount: number;
+  /** The turn the payload was built for, so a schedule can place today on its track. */
+  currentTurn?: number;
   /** Highest grade this corporation can currently deliver (0..3). */
   gradeCeiling: number;
   totalEarned: number;
@@ -127,6 +186,10 @@ export interface CorporationDefenceView {
   totalNetMargin: number;
   /** Local currency governments still have committed against this corporation's orders. */
   totalEncumbered: number;
+  /** Board requirements this corporation is still building. */
+  liveBoardOrders?: number;
+  /** Board requirements it may hold at once. */
+  boardOrderCap?: number;
 }
 
 export interface CorporationDetail {
@@ -299,6 +362,13 @@ export interface CorporationDetail {
   /** Autopilot state, sent to the owner only; null when off or not the owner. */
   autopilot?: {
     enabledTurn: number;
+    proposals?: Partial<
+      Record<"found" | "dividends", import("@/lib/db/types/corporation").CorpAutopilotProposal>
+    >;
+    assistant?: {
+      name: string;
+      trackRecord: import("@/lib/db/types/npp").NppCeoTrackRecord;
+    } | null;
     budgetChanges?: import("@/lib/corporations/rules/autopilotBudgetRule").AutopilotBudgetChanges;
     advisories: Array<{ kind: CorpAutopilotAdvisoryKind; sinceTurn: number; subject?: string }>;
   } | null;
@@ -479,6 +549,12 @@ export interface CorpHistoryPoint {
   marketCap: number;
   /** Live market-cap quote currency; null means anchor, absent means snapshot basis. */
   marketCapCurrencyCode?: CurrencyCode | null;
+  /**
+   * Live share-price quote currency, same convention as
+   * `marketCapCurrencyCode`. Only the newest point carries it, because that is
+   * the one the history routes restate from the live quote.
+   */
+  sharePriceCurrencyCode?: CurrencyCode | null;
   liquidCapital: number;
   revenue: number;
   totalCosts: number;
@@ -499,6 +575,7 @@ export interface CorpHistoryPoint {
   bondCouponFxFees?: number;
   settledBondCouponIncome?: number;
   settledBondInterestPaid?: number;
+  settledBankLoanInterestPaid?: number;
   /** Gross bond coupon expense on issued bonds this turn (before natcorp subsidy). */
   perTurnBondInterestExpense?: number;
   /** Interest drag from issued bonds this turn. */
@@ -576,6 +653,8 @@ export interface Financials {
   freightCosts?: number;
   /** Recorded haul revenue, already included in totalRevenue. */
   freightIncome?: number;
+  /** Stores: what they paid producers for the goods inside totalRevenue, daily, corporation currency. */
+  storeGoodsCost?: number;
   growthCosts: number;
   marketingCosts: number;
   logisticsCosts: number;
@@ -604,6 +683,8 @@ export interface Financials {
   /** Revenue and the costs of each country's own sectors, largest revenue first. */
   byCountry?: CountryStatement[];
   bondInterestCost: number;
+  bankLoanInterestCost?: number;
+  bankLoanPrincipalCost?: number;
   bondCouponIncome: number;
   /**
    * Dividend income (daily display units, local ccy) received last turn
@@ -613,10 +694,10 @@ export interface Financials {
   dividendIncomeReceived: number;
   /** Government contribution that offsets bond interest for natcorps (state-owned corps) */
   governmentBondSubsidy: number;
-  /** IMF facility principal+interest cash out (daily display units), when under active bailout */
-  imfFacilityPaymentDaily: number;
-  /** IMF facility cash in to the lender corp (daily display units) */
-  imfFacilityReceiptsDaily: number;
+  /** Forecast IMF interest expense, excluding principal (daily display units) */
+  imfFacilityInterestPaidDaily: number;
+  /** Forecast IMF interest income, excluding principal (daily display units) */
+  imfFacilityInterestReceivedDaily: number;
   /**
    * Last-turn supply-agreement CFD net cash, in daily display units (local).
    * Not inside `income` / `realizedIncome` (those are P&L): this is the cash
@@ -678,6 +759,12 @@ export interface Financials {
   /** True when `currentGrowthRate` is measured realized revenue, not the legacy field. */
   growthRateIsRealized?: boolean;
   subsidyBenefit: number;
+  /** Government subsidy paid to the company on funded sectors. Not sales revenue. */
+  subsidyReceived?: number;
+  /** Named revenue effects that applied on funded sectors, already inside gross revenue. */
+  revenueEffects?: { key: string; label: string; amount: number }[];
+  /** State dominance cost on funded sectors, already inside sector maintenance. */
+  dominanceCost?: number;
 }
 
 /** Global / national / regional S&D weighting for commodity margin (percent of blend, sums to ~100). */
@@ -688,6 +775,11 @@ export interface CommoditySupplyDemandBlendPct {
 }
 
 export interface SectorDetail {
+  methodLocks?: Record<
+    string,
+    { reason: "era" | "sunset" | "tech" } | { reason: "diffusion"; opensYear: number }
+  >;
+  crisisEffects?: SectorCrisisEffects;
   _id: string;
   /** Funded-market transition package while its window is open for this sector. */
   cutoverTransition?: {
@@ -951,7 +1043,10 @@ export interface BalanceSheet {
     totalDebt: number;
     debtBreakdown?: Record<string, number>;
     dailyInterestCost: number;
+    dailyBankLoanInterestCost?: number;
+    dailyBankLoanPrincipalCost?: number;
     bondCount: number;
+    bankLoanCount?: number;
   };
   equity: {
     totalEquity: number;
@@ -1025,8 +1120,48 @@ interface ImfFacilitySummary {
   incomeCapturePercent: number;
 }
 
+export interface CorporateBankLoan {
+  id: string;
+  bankCorporationId: string;
+  bankName: string;
+  bankSequentialId: number | null;
+  currency: string;
+  principal: number;
+  outstanding: number;
+  outstandingAnchor: number;
+  unpaidInterest: number;
+  ratePercent: number;
+  originatedTurn: number;
+  requestedTurn: number | null;
+  termTurns: number;
+  turnsRemaining: number;
+  maturityTurn: number;
+  perTurnInterest: number;
+  perTurnPrincipal: number;
+  perTurnPayment: number;
+  status: "pending" | "current" | "arrears" | "defaulted" | "repaid" | "rejected";
+  arrearsTurns: number;
+  isConstruction: boolean;
+}
+
 export interface BondInfo {
   bonds: BondData[];
+  /** Private-bank loans owed by this corporation (active, arrears, pending, defaulted). */
+  bankLoans?: CorporateBankLoan[];
+  /** Anchor breakdown of `totalDebt` across bonds, bank loans, payables, and IMF. */
+  debtBreakdown?: {
+    bonds: number;
+    loans: number;
+    arrears: number;
+    imf: number;
+  };
+  /** Anchor breakdown of `exitEquity` (realizable asset liquidation cap). */
+  exitEquityBreakdown?: {
+    cashNetOfArrears: number;
+    sectorAssets: number;
+    heldBonds: number;
+    total: number;
+  };
   /** Present while an IMF bailout program is active for this corporation. */
   imfFacility: ImfFacilitySummary | null;
   creditRating: CreditRatingData;
@@ -1067,6 +1202,8 @@ export interface BondInfo {
     unsoldPlacementSharePerTurn: number;
   };
   isCeo: boolean;
+  /** True for the sitting CEO or the controlling parent's CEO on a managed AI subsidiary. */
+  canManageDebt?: boolean;
   cooldownTurnsRemaining: number;
   currentTurn: number;
   creditDiagnostics?: CreditDiagnostics;

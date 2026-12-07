@@ -857,3 +857,59 @@ describe("1991 Soviet Congress", () => {
     }
   });
 });
+
+describe("US presidential general window", () => {
+  it("moves 24 turns from the primary to the general without changing the cycle", () => {
+    const race = canonicalTurnsForCycle({ countryId: "US", electionType: "president", cycle: 2 })!;
+    expect(race.endTurn - race.startTurn).toBe(192);
+    expect(race.primaryEndTurn - race.startTurn).toBe(144);
+    expect(race.endTurn - race.primaryEndTurn).toBe(48);
+  });
+  it("leaves other countries and special elections unchanged", () => {
+    for (const countryId of ["BR", "NG"] as const) {
+      const race = canonicalTurnsForCycle({ countryId, electionType: "president", cycle: 2 })!;
+      expect(race.endTurn - race.primaryEndTurn).toBe(24);
+    }
+    expect(
+      canonicalTurnsForCycle({ countryId: "US", electionType: "special_president", cycle: 2 })
+    ).toBeNull();
+  });
+  it("keeps the short 2027 opening and founding cycles viable", () => {
+    const ctx = { startingYear: 2027, preset: "2027-default" };
+    const opening = pickNextCanonicalCycle({
+      countryId: "US",
+      electionType: "president",
+      prevCycle: 0,
+      currentTurn: 1,
+      ctx,
+    });
+    expect(opening?.cycle).toBe(1);
+    expect(opening!.endTurn - opening!.primaryEndTurn).toBe(48);
+    const shortOpening = pickNextCanonicalCycle({
+      countryId: "US",
+      electionType: "president",
+      prevCycle: 0,
+      currentTurn: 1,
+      ctx: { ...ctx, startingYear: 2028 },
+    });
+    expect(shortOpening?.cycle).toBe(1);
+    expect(shortOpening!.endTurn - shortOpening!.primaryEndTurn).toBe(24);
+    const shortAfterFounding = pickNextCanonicalCycle({
+      countryId: "US",
+      electionType: "president",
+      prevCycle: 0,
+      currentTurn: 49,
+      ctx: { ...ctx, startingYear: 2028, preIterationTurns: 48 },
+    });
+    expect(shortAfterFounding?.cycle).toBe(1);
+    expect(shortAfterFounding!.endTurn - shortAfterFounding!.primaryEndTurn).toBe(24);
+    const founding = pickNextCanonicalCycle({
+      countryId: "US",
+      electionType: "president",
+      prevCycle: 0,
+      currentTurn: 5,
+      ctx: { ...ctx, preIterationActive: true },
+    });
+    expect(founding).toMatchObject({ cycle: 0, startTurn: 5, primaryEndTurn: 29, endTurn: 53 });
+  });
+});

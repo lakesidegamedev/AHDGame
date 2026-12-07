@@ -1,3 +1,4 @@
+import { withSessionDb, afterCommit, boundSession } from "@/lib/db/sessionDb";
 import { emitLedgerEntries } from "@/lib/ledger/emit";
 import type { LedgerEntryInput } from "@/lib/ledger/types";
 import { currentBondPoolLedgerContext, witnessBondPoolCash } from "./marketPoolLedger";
@@ -15,7 +16,6 @@ import { sovereignBondCapError } from "@/lib/bonds/holderCap";
 import { creditBondPool, loadBondQuote, advanceBondPoolSnapshot } from "@/lib/bonds/marketPool";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
-import type { Document } from "mongodb";
 import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools";
 
 export type PurchaseBondUnitsForFundResult =
@@ -51,15 +51,6 @@ async function atomicallyDebitFundCashAnchor(
   );
   if (!result) return { ok: false };
   return { ok: true, newCashAnchor: result.cashAnchor };
-}
-
-async function refundFundCashAnchor(db: Db, fundId: ObjectId, amountAnchor: number): Promise<void> {
-  if (!Number.isFinite(amountAnchor) || amountAnchor <= 0) return;
-  const rounded = Math.round(amountAnchor * 100) / 100;
-  await indexFundsCollection<Document>(db).updateOne(
-    { _id: fundId },
-    { $inc: { cashAnchor: rounded }, $set: { updatedAt: new Date() } }
-  );
 }
 
 type BondPurchaseFund = Pick<IndexFund, "_id" | "name" | "quotedNav" | "anchorCurrencyCode">;
@@ -189,6 +180,33 @@ export async function purchaseBondUnitsForFund(
   units: number,
   options?: BondPurchaseOptions
 ): Promise<PurchaseBondUnitsForFundResult> {
+  try {
+    return await withSessionDb(db, async (transactionDb) => {
+      const current = await bondsCollection(transactionDb).findOne({ _id: bond._id });
+      if (!current) return { ok: false, reason: "bond_missing" };
+      const result = await purchaseInTransaction(transactionDb, fund, current, units, options);
+      if (!result.ok) throw new BondPurchaseRefused(result);
+      return result;
+    });
+  } catch (error) {
+    if (error instanceof BondPurchaseRefused && !boundSession(db)) return error.result;
+    throw error;
+  }
+}
+
+class BondPurchaseRefused extends Error {
+  constructor(readonly result: Extract<PurchaseBondUnitsForFundResult, { ok: false }>) {
+    super(result.reason);
+  }
+}
+
+async function purchaseInTransaction(
+  db: Db,
+  fund: BondPurchaseFund,
+  bond: Bond,
+  units: number,
+  options?: BondPurchaseOptions
+): Promise<PurchaseBondUnitsForFundResult> {
   const planned = await planBondUnitsForFund(db, fund, bond, units, options);
   if (!planned.ok) return planned;
   const {
@@ -205,54 +223,45 @@ export async function purchaseBondUnitsForFund(
   if (!debit.ok) return { ok: false, reason: "insufficient_fund_cash" };
 
   const now = new Date();
-  try {
-    const reserved = await reserveBondUnitsForHolder(
-      db,
-      bond._id,
-      { field: "fundId", id: fund._id },
-      affordableUnits,
-      now,
-      { avgCostPerUnit: pricePerUnit }
-    );
-    if (!reserved) {
-      await refundFundCashAnchor(db, fund._id, costAnchor);
-      return { ok: false, reason: "reservation_failed" };
-    }
-
-    await creditBondPool(db, bondCurrency, costLocal, "purchasesIn", now);
-    advanceBondPoolSnapshot(options?.bondPools, bondCurrency, costLocal);
-
-    const transaction = bondPurchaseReceipt(fund, planned.plan, now);
-    if (options?.txSink) options.txSink.push(transaction);
-    else await insertFundTransaction(db, transaction);
-
-    // Fund-subject ledger leg for the cashAnchor debit above.
-    // The bond position is an asset account the shadow ledger does not carry,
-    // so the row is single-sided under the shared bond_principal_investment
-    // reason (the sale leg shares it, netting per currency). Fund-subject
-    // rows never mirror, so this is the only ledger row for the debit, and it
-    // fires only on the committed path — a refunded reservation emits nothing.
-    if (options?.turn !== undefined) {
-      const ledgerEntry = bondPurchaseLedgerEntry(fund, planned.plan, options.turn, now);
-      if (options.ledgerSink) options.ledgerSink.push(ledgerEntry);
-      else
-        await emitTx(db, ledgerEntry, options.thresholds, {
-          turnLengthMinutes: options.turnLengthMinutes,
-        });
-    }
-
-    return {
-      ok: true,
-      units: affordableUnits,
-      costAnchor,
-      markedValueAnchor,
-      pricePerUnit,
-      bondId: bond._id,
-    };
-  } catch (err) {
-    await refundFundCashAnchor(db, fund._id, costAnchor);
-    throw err;
+  const reserved = await reserveBondUnitsForHolder(
+    db,
+    bond._id,
+    { field: "fundId", id: fund._id },
+    affordableUnits,
+    now,
+    { avgCostPerUnit: pricePerUnit }
+  );
+  if (!reserved) {
+    return { ok: false, reason: "reservation_failed" };
   }
+
+  await creditBondPool(db, bondCurrency, costLocal, "purchasesIn", now);
+  await afterCommit(db, () => advanceBondPoolSnapshot(options?.bondPools, bondCurrency, costLocal));
+
+  const transaction = bondPurchaseReceipt(fund, planned.plan, now);
+  await insertFundTransaction(db, transaction);
+
+  // Fund-subject ledger leg for the cashAnchor debit above.
+  // The bond position is an asset account the shadow ledger does not carry,
+  // so the row is single-sided under the shared bond_principal_investment
+  // reason (the sale leg shares it, netting per currency). Fund-subject
+  // rows never mirror, so this is the only ledger row for the debit, and it
+  // fires only on the committed path — a refunded reservation emits nothing.
+  if (options?.turn !== undefined) {
+    const ledgerEntry = bondPurchaseLedgerEntry(fund, planned.plan, options.turn, now);
+    await emitTx(db, ledgerEntry, options.thresholds, {
+      turnLengthMinutes: options.turnLengthMinutes,
+    });
+  }
+
+  return {
+    ok: true,
+    units: affordableUnits,
+    costAnchor,
+    markedValueAnchor,
+    pricePerUnit,
+    bondId: bond._id,
+  };
 }
 
 function bondPurchaseReceipt(
@@ -312,91 +321,175 @@ export class BondBatchGuardMiss extends Error {
 
 /**
  * Settle a fund's planned bond purchases inside one transaction: the same
- * guarded fund debits, holder reservations and pool credits the per-purchase
- * path issues, in the same order per document, as three ordered bulk writes.
+ * guarded fund debits, holder reservations and pool credits as the per-purchase
+ * path, with cash movements combined by document.
  * Every write must apply or the transaction aborts with {@link BondBatchGuardMiss}.
  * Receipts and ledger rows are pushed to the sinks only after this returns.
  */
 export async function settleBondPurchasesInTransaction(
   db: Db,
   session: ClientSession,
-  fund: BondPurchaseFund,
-  purchases: { plan: BondPurchasePlan; now: Date }[]
+  fund: BondPurchaseFund | null,
+  purchases: { plan: BondPurchasePlan; now: Date; fund?: BondPurchaseFund; hadHolder?: boolean }[]
 ): Promise<void> {
   if (purchases.length === 0) return;
 
-  const debits: AnyBulkWriteOperation<IndexFund>[] = purchases.map(({ plan, now }) => {
-    const rounded = Math.round(plan.costAnchor * 100) / 100;
-    return {
-      updateOne: {
-        filter: { _id: fund._id, cashAnchor: { $gte: rounded + plan.minimumCash } },
-        update: { $inc: { cashAnchor: -rounded }, $set: { updatedAt: now } },
-      },
-    };
-  });
-
-  const reservations: AnyBulkWriteOperation<Bond>[] = purchases.map(({ plan, now }) => {
-    const holds = (plan.bond.holders ?? []).some((holder) => holder.fundId?.equals(fund._id));
-    return holds
-      ? {
-          updateOne: {
-            filter: {
-              _id: plan.bond._id,
-              publicFloat: { $gte: plan.units },
-              sovereignMaturityClaim: { $exists: false },
-              "holders.fundId": fund._id,
-            },
-            update: {
-              $inc: { "holders.$.units": plan.units, publicFloat: -plan.units },
-              $set: { updatedAt: now, "holders.$.avgCostPerUnit": plan.pricePerUnit },
-            },
+  const purchasesByFund = new Map<string, { owner: BondPurchaseFund; rows: typeof purchases }>();
+  for (const purchase of purchases) {
+    const owner = purchase.fund ?? fund;
+    if (!owner) throw new BondBatchGuardMiss("missing fund");
+    const key = owner._id.toString();
+    const group = purchasesByFund.get(key) ?? { owner, rows: [] };
+    group.rows.push(purchase);
+    purchasesByFund.set(key, group);
+  }
+  // Apply each fund's guards in purchase order within its single cash update.
+  const debits: AnyBulkWriteOperation<IndexFund>[] = [...purchasesByFund.values()].map(
+    ({ owner, rows }) => {
+      const debitSteps = rows.map(({ plan }) => {
+        const amount = Math.round(plan.costAnchor * 100) / 100;
+        return { amount, requiredCash: amount + plan.minimumCash };
+      });
+      const closingCash = {
+        $reduce: {
+          input: debitSteps,
+          initialValue: "$cashAnchor",
+          in: {
+            $cond: [
+              { $and: [{ $ne: ["$$value", null] }, { $gte: ["$$value", "$$this.requiredCash"] }] },
+              { $subtract: ["$$value", "$$this.amount"] },
+              null,
+            ],
           },
-        }
-      : {
-          updateOne: {
-            filter: {
-              _id: plan.bond._id,
-              publicFloat: { $gte: plan.units },
-              sovereignMaturityClaim: { $exists: false },
-              holders: { $not: { $elemMatch: { fundId: fund._id } } },
-            },
-            update: {
-              $push: {
-                holders: { fundId: fund._id, units: plan.units, avgCostPerUnit: plan.pricePerUnit },
+        },
+      };
+      return {
+        updateOne: {
+          filter: {
+            _id: owner._id,
+            cashAnchor: { $gte: debitSteps[0].requiredCash },
+            $expr: { $ne: [closingCash, null] },
+          },
+          update: [{ $set: { cashAnchor: closingCash, updatedAt: rows[rows.length - 1].now } }],
+        },
+      };
+    }
+  );
+
+  const reservations: AnyBulkWriteOperation<Bond>[] = purchases.map(
+    ({ plan, now, fund: rowFund, hadHolder }) => {
+      const owner = rowFund ?? fund;
+      if (!owner) throw new BondBatchGuardMiss("missing fund");
+      const holds =
+        hadHolder ?? (plan.bond.holders ?? []).some((holder) => holder.fundId?.equals(owner._id));
+      return holds
+        ? {
+            updateOne: {
+              filter: {
+                _id: plan.bond._id,
+                publicFloat: { $gte: plan.units },
+                sovereignMaturityClaim: { $exists: false },
+                "holders.fundId": owner._id,
               },
-              $inc: { publicFloat: -plan.units },
-              $set: { updatedAt: now },
+              update: {
+                $inc: { "holders.$.units": plan.units, publicFloat: -plan.units },
+                $set: { updatedAt: now, "holders.$.avgCostPerUnit": plan.pricePerUnit },
+              },
             },
-          },
-        };
-  });
+          }
+        : {
+            updateOne: {
+              filter: {
+                _id: plan.bond._id,
+                publicFloat: { $gte: plan.units },
+                sovereignMaturityClaim: { $exists: false },
+                holders: { $not: { $elemMatch: { fundId: owner._id } } },
+              },
+              update: {
+                $push: {
+                  holders: {
+                    fundId: owner._id,
+                    units: plan.units,
+                    avgCostPerUnit: plan.pricePerUnit,
+                  },
+                },
+                $inc: { publicFloat: -plan.units },
+                $set: { updatedAt: now },
+              },
+            },
+          };
+    }
+  );
 
-  const poolCredits: AnyBulkWriteOperation<BondMarketPool>[] = [];
+  const poolCreditsByCurrency = new Map<
+    CurrencyCode,
+    { amounts: number[]; createdAt: Date; updatedAt: Date }
+  >();
   for (const { plan, now } of purchases) {
     const amount = Math.round(plan.costLocal * 100) / 100;
     if (!Number.isFinite(amount) || amount <= 0) continue;
-    poolCredits.push({
-      updateOne: {
-        filter: { _id: plan.currency },
-        update: {
-          $inc: { cashLocal: amount, "lifetime.purchasesIn": amount },
-          $set: { updatedAt: now },
-          $setOnInsert: { targetCashLocal: 0, createdAt: now },
-        },
-        upsert: true,
-      },
-    });
+    const prev = poolCreditsByCurrency.get(plan.currency);
+    if (prev) {
+      prev.amounts.push(amount);
+      prev.updatedAt = now;
+    } else {
+      poolCreditsByCurrency.set(plan.currency, {
+        amounts: [amount],
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
   }
+  const poolCredits: AnyBulkWriteOperation<BondMarketPool>[] = [...poolCreditsByCurrency].map(
+    ([currency, { amounts, createdAt, updatedAt }]) => {
+      const addCredits = (field: string) => ({
+        $reduce: {
+          input: amounts,
+          initialValue: { $ifNull: [field, 0] },
+          in: { $add: ["$$value", "$$this"] },
+        },
+      });
+      const inserting = {
+        $and: [
+          { $eq: [{ $type: "$cashLocal" }, "missing"] },
+          { $eq: [{ $type: "$targetCashLocal" }, "missing"] },
+        ],
+      };
+      return {
+        updateOne: {
+          filter: { _id: currency },
+          update: [
+            {
+              $set: {
+                cashLocal: addCredits("$cashLocal"),
+                "lifetime.purchasesIn": addCredits("$lifetime.purchasesIn"),
+                updatedAt,
+                targetCashLocal: { $cond: [inserting, 0, "$targetCashLocal"] },
+                createdAt: { $cond: [inserting, createdAt, "$createdAt"] },
+              },
+            },
+          ],
+          upsert: true,
+        },
+      };
+    }
+  );
 
-  const debited = await indexFundsCollection(db).bulkWrite(debits, { ordered: true, session });
+  const debited = await indexFundsCollection(db).bulkWrite(debits, { ordered: false, session });
   if (debited.matchedCount !== debits.length) throw new BondBatchGuardMiss("fund cash");
 
-  const reserved = await bondsCollection(db).bulkWrite(reservations, { ordered: true, session });
+  const hasSharedBond =
+    new Set(purchases.map((purchase) => purchase.plan.bond._id.toString())).size !==
+    reservations.length;
+  const reserved = await bondsCollection(db).bulkWrite(reservations, {
+    ordered: hasSharedBond,
+    session,
+  });
   if (reserved.matchedCount !== reservations.length) throw new BondBatchGuardMiss("bond float");
 
   if (poolCredits.length > 0) {
     const credited = await bondMarketPoolsCollection<BondMarketPool>(db).bulkWrite(poolCredits, {
-      ordered: true,
+      ordered: false,
       session,
     });
     if (credited.matchedCount + credited.upsertedCount !== poolCredits.length) {
@@ -405,18 +498,23 @@ export async function settleBondPurchasesInTransaction(
     const context = await currentBondPoolLedgerContext(db);
     const pendingEntries: LedgerEntryInput[] = [];
     const ledgerContext = context ? { ...context, pendingEntries } : null;
-    for (const { plan, now } of purchases) {
-      await witnessBondPoolCash(
-        db,
-        plan.currency,
-        Math.round(plan.costLocal * 100) / 100,
-        "purchasesIn",
-        now,
-        { ledgerContext }
-      );
+    for (const [currency, { amounts, updatedAt }] of poolCreditsByCurrency) {
+      const totalAmount = amounts.reduce((sum, value) => sum + value, 0);
+      await witnessBondPoolCash(db, currency, totalAmount, "purchasesIn", updatedAt, {
+        ledgerContext,
+      });
     }
     await emitLedgerEntries(db, pendingEntries, { session });
   }
+}
+
+/** One ordered bond reservation and one cash/pool bulk per cross-fund deployment. */
+export async function settleBondPurchasesAcrossFundsInTransaction(
+  db: Db,
+  session: ClientSession,
+  purchases: { fund: BondPurchaseFund; plan: BondPurchasePlan; now: Date; hadHolder: boolean }[]
+): Promise<void> {
+  return settleBondPurchasesInTransaction(db, session, null, purchases);
 }
 
 /** Receipt and ledger row for a settled purchase, identical to the per-purchase path's. */

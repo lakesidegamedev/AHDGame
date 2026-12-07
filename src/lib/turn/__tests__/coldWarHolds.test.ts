@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
+import { withTurnValueSettlement } from "../withTurnValueSettlement";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 const resolveConflict = vi.fn().mockResolvedValue(undefined);
@@ -54,6 +55,7 @@ describe("resolveColdWarHolds", () => {
       _id: "current",
       currentYear: 1955,
     });
+    db.collectionMocks.conflicts.findOne.mockResolvedValue(rows[0] ?? null);
     db.collectionMocks.conflicts.find.mockReturnValue({
       toArray: vi.fn().mockResolvedValue(rows),
     });
@@ -63,6 +65,7 @@ describe("resolveColdWarHolds", () => {
   }
 
   beforeEach(() => {
+    vi.mocked(withTurnValueSettlement).mockClear();
     resolveConflict.mockClear();
     admitMember.mockClear();
     applyConflictOutcomeAlignment.mockClear();
@@ -78,13 +81,13 @@ describe("resolveColdWarHolds", () => {
     expect(applyConflictOutcomeAlignment.mock.calls[0]![1]).toMatchObject({
       entityIds: ["NVN", "SVN"],
       bloc: "east",
-      // Poles are era state — unlike the accession org, which comes from the preset.
+      // Poles are era state - unlike the accession org, which comes from the preset.
       year: 1955,
     });
   });
 
   it("takes EVERY host entity into the winning bloc's organisation", async () => {
-    // The prize. A proxy war is not about the ground — it is about which side of the
+    // The prize. A proxy war is not about the ground - it is about which side of the
     // board the host ends up on. Vietnam is two countries and both change hands, so
     // this reads hostEntities rather than the single map anchor.
     const withHosts = held({ hostEntities: ["NVN", "SVN"] });
@@ -93,7 +96,7 @@ describe("resolveColdWarHolds", () => {
     expect(admitMember).toHaveBeenCalledTimes(2);
     const admitted = admitMember.mock.calls.map((c) => [c[1], c[2]]);
     // Side B holds the pole and is East-backed, so the 1953 world's eastern
-    // accession org is the Warsaw Pact — never derived from the live year.
+    // accession org is the Warsaw Pact - never derived from the live year.
     expect(admitted).toEqual([
       ["WARSAW_PACT", "NVN"],
       ["WARSAW_PACT", "SVN"],
@@ -150,18 +153,20 @@ describe("resolveColdWarHolds", () => {
     expect(resolveConflict).not.toHaveBeenCalled();
   });
 
-  it("resolves nothing when another runner already claimed the war", async () => {
-    // Overlapping turn runs are a thing here (rolling deploys). Admission is
-    // idempotent and resolveConflict effectively so, but the ALIGNMENT SWING is not
-    // — without the claim a double run moves both hosts twice.
-    const db2 = seed([held()]);
-    db2.collectionMocks.conflicts.updateOne.mockResolvedValue({ modifiedCount: 0 });
-
+  it("skips the transaction when no holds are due", async () => {
+    const db2 = seed([]);
     const res = await resolveColdWarHolds(db2 as unknown as Db, TURN);
-
     expect(res.resolved).toBe(0);
+    expect(withTurnValueSettlement).not.toHaveBeenCalled();
     expect(resolveConflict).not.toHaveBeenCalled();
     expect(admitMember).not.toHaveBeenCalled();
     expect(applyConflictOutcomeAlignment).not.toHaveBeenCalled();
   });
 });
+
+// Intent-mapping fixture; atomic hold tests use the real transaction.
+vi.mock("../withTurnValueSettlement", () => ({
+  withTurnValueSettlement: vi.fn(
+    async (db: unknown, _phase: string, _turn: number, work: (db: unknown) => unknown) => work(db)
+  ),
+}));

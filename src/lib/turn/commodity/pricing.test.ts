@@ -14,6 +14,7 @@ import {
   type CommodityPricingContext,
 } from "./pricing";
 import { settleFreightNetwork } from "@/lib/logistics/settlement";
+import { cappedGoodTarget } from "@/lib/market/cappedGoodTarget";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CountryLedger, GlobalLedger, StateLedger } from "./ledgerTypes";
 
@@ -415,4 +416,216 @@ it("paces a country's reachable price like the global price on a funded turn", (
   ctx.reachableBooks.set("US", new Map([["food", glut]]));
   const { priceOp } = priceCommodity(ctx, "food", new Set());
   expect(priceOp.updateOne.update.$set.reachablePrices?.US).toBeCloseTo(400 * (1 - 0.06), 6);
+});
+
+describe("same-turn commodity recovery", () => {
+  it.each([0, 1])("replays scarcity and price baselines at drift stage %s", (commodityFixStage) => {
+    const before = commodityPrice({
+      turn: 4,
+      scarcityMult: 1.2,
+      scarcityImbalanceHistory: [0.1],
+      reachablePrices: { US: 110 },
+      nationalPrices: { US: 100 },
+      statePrices: { s1: 105 },
+    });
+    const make = (price: CommodityPrice) =>
+      pricingContext(
+        { supply: 10, demand: 100 },
+        {
+          turn: 5,
+          scarcityDriftEnabled: true,
+          commodityFixStage: commodityFixStage as never,
+          existingPriceMap: new Map([["food", price]]),
+        }
+      );
+    const first = priceCommodity(make(before), "food", new Set()).priceOp.updateOne.update.$set;
+    const retry = priceCommodity(make({ ...before, ...first }), "food", new Set()).priceOp.updateOne
+      .update.$set;
+    expect(retry.scarcityMult).toBe(first.scarcityMult);
+    expect(retry.scarcityImbalanceHistory).toEqual(first.scarcityImbalanceHistory);
+    expect(retry.globalPrice).toBe(first.globalPrice);
+    expect(retry.statePrices).toEqual(first.statePrices);
+    expect(retry.nationalPrices).toEqual(first.nationalPrices);
+    expect(retry.pricingOpening).toEqual(first.pricingOpening);
+    expect(retry.pricingOpening).not.toHaveProperty("pricingOpening");
+  });
+  it("retains a consumed global and regional nudge on retry", () => {
+    const before = commodityPrice({
+      turn: 4,
+      nudgePrice: 80,
+      nudgeTurn: 5,
+      stateNudges: { s1: 75 },
+    });
+    const firstContext = pricingContext(
+      { supply: 10, demand: 100 },
+      { turn: 5, existingPriceMap: new Map([["food", before]]), nudgeMap: new Map([["food", 80]]) }
+    );
+    const first = priceCommodity(firstContext, "food", new Set()).priceOp.updateOne.update.$set;
+    const retryContext = pricingContext(
+      { supply: 10, demand: 100 },
+      { turn: 5, existingPriceMap: new Map([["food", { ...before, ...first }]]) }
+    );
+    const retry = priceCommodity(retryContext, "food", new Set()).priceOp.updateOne.update.$set;
+    expect(retry.globalPrice).toBe(first.globalPrice);
+    expect(retry.statePrices).toEqual(first.statePrices);
+  });
+});
+
+describe("decoupled funded price pace, smoothing and attribution reconciliation", () => {
+  it("allows 4% published shock response while capping scarcity memory at 2.5% and keeping calm noise low", () => {
+    const pace = { maxMove: 0.04, scarcityMaxMove: 0.025, maxMultiplier: 3, softCeiling: true };
+    const existing = new Map([
+      [
+        "food",
+        commodityPrice({
+          turn: 9,
+          scarcityMult: 1,
+          globalPrice: 100,
+          nationalPrices: { US: 100 },
+          reachablePrices: { US: 100 },
+          statePrices: { s1: 100 },
+        }),
+      ],
+    ]) as unknown as CommodityPricingContext["existingPriceMap"];
+
+    // Acute demand surge (2x demand): published global/reachable/national rise up to 4%,
+    // while scarcity memory caps at +2.5%.
+    const shockCtx = pricingContext(
+      { supply: 1000, demand: 2000 },
+      {
+        turn: 10,
+        scarcityDriftEnabled: true,
+        fundedPricing: true,
+        fundedPricePace: pace,
+        existingPriceMap: existing,
+      }
+    );
+    shockCtx.reachableBooks.set(
+      "US",
+      new Map([
+        [
+          "food",
+          {
+            supply: 1000,
+            demand: 2000,
+            domesticDemand: 2000,
+            imports: 0,
+            exports: 0,
+            blockedSupply: 0,
+            untradedSupply: 0,
+          },
+        ],
+      ])
+    );
+    const shockSet = priceCommodity(shockCtx, "food", new Set()).priceOp.updateOne.update.$set;
+    expect(shockSet.scarcityMult).toBeCloseTo(1.025, 6);
+    expect(shockSet.globalPrice).toBeCloseTo(104, 2);
+    expect(shockSet.reachablePrices?.US).toBeCloseTo(104, 2);
+
+    // Calm ±8% demand blip: smoothing prevents reachablePrices from slamming into ±4%.
+    const noiseCtx = pricingContext(
+      { supply: 1000, demand: 1080 },
+      {
+        turn: 10,
+        scarcityDriftEnabled: true,
+        fundedPricing: true,
+        fundedPricePace: pace,
+        existingPriceMap: existing,
+      }
+    );
+    noiseCtx.reachableBooks.set(
+      "US",
+      new Map([
+        [
+          "food",
+          {
+            supply: 1000,
+            demand: 1080,
+            domesticDemand: 1080,
+            imports: 0,
+            exports: 0,
+            blockedSupply: 0,
+            untradedSupply: 0,
+          },
+        ],
+      ])
+    );
+    const noiseSet = priceCommodity(noiseCtx, "food", new Set()).priceOp.updateOne.update.$set;
+    expect(noiseSet.reachablePrices?.US).toBeLessThan(101.5);
+    expect(noiseSet.nationalPrices?.US).toBeLessThan(102.2);
+  });
+
+  it("reconciles priceAttribution to post-clamp globalPrice and keeps cappedGoodTarget & retry exact", () => {
+    const pace = { maxMove: 0.04, scarcityMaxMove: 0.025, maxMultiplier: 3, softCeiling: true };
+    const before = commodityPrice({
+      turn: 19,
+      scarcityMult: 2.5,
+      globalPrice: 290,
+      nationalPrices: { US: 290 },
+      reachablePrices: { US: 290 },
+      statePrices: { s1: 290 },
+    });
+    const makeCtx = (doc: CommodityPrice) =>
+      pricingContext(
+        { supply: 100, demand: 500 },
+        {
+          turn: 20,
+          scarcityDriftEnabled: true,
+          fundedPricing: true,
+          fundedPricePace: pace,
+          existingPriceMap: new Map([["food", doc]]),
+        }
+      );
+
+    const first = priceCommodity(makeCtx(before), "food", new Set()).priceOp.updateOne.update.$set;
+    const attr = first.priceAttribution!;
+    expect(attr.appliedPrice).toBe(first.globalPrice);
+    const sum =
+      attr.realBasePrice +
+      attr.nominalInflation +
+      attr.scarcityMemory +
+      attr.producerInputCostPassThrough +
+      attr.marketBalance +
+      attr.adjustmentLag +
+      attr.explicitOverride;
+    expect(sum).toBeCloseTo(first.globalPrice, 6);
+
+    const capped = cappedGoodTarget({
+      basePrice: 100,
+      globalPrice: first.globalPrice,
+      globalSupply: 100,
+      globalDemand: 500,
+      priceAttribution: attr,
+    });
+    expect(capped).not.toBeNull();
+    expect(capped!.targetPrice).toBeGreaterThan(first.globalPrice);
+
+    // Same-turn retry produces byte-identical output including reconciled attribution.
+    const retry = priceCommodity(makeCtx({ ...before, ...first }), "food", new Set()).priceOp
+      .updateOne.update.$set;
+    expect(retry.globalPrice).toBe(first.globalPrice);
+    expect(retry.priceAttribution).toEqual(first.priceAttribution);
+    expect(retry.scarcityMult).toBe(first.scarcityMult);
+  });
+
+  it("moves funded published prices toward real traded laneClearingPrices and unwinds frozen scarcityMult", () => {
+    const before = commodityPrice({
+      commodity: "oil",
+      basePrice: 80,
+      globalPrice: 500,
+      scarcityMult: 6.25,
+    });
+    const ctx = pricingContext(
+      { supply: 1000, demand: 1000 },
+      {
+        fundedPricing: true,
+        laneClearingPrices: { "oil|world": 180 },
+        fundedPricePace: { maxMove: 0.15, maxMultiplier: 10 },
+        existingPriceMap: new Map([["oil", before]]),
+      }
+    );
+    const out = priceCommodity(ctx, "oil", new Set()).priceOp.updateOne.update.$set;
+    expect(out.globalPrice).toBeLessThan(500);
+    expect(out.scarcityMult).toBeLessThan(6.25);
+  });
 });

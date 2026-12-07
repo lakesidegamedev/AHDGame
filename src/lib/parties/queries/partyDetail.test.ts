@@ -149,6 +149,7 @@ describe("getPartyDetail", () => {
             _id: new ObjectId(),
             sequentialId: 100,
             name: "NPP One",
+            policies: { economic: -2, social: 1 },
             homeState: "TX",
             currentOffice: null,
             party: "2",
@@ -185,6 +186,14 @@ describe("getPartyDetail", () => {
     db.collectionMocks["gameConfig"]!.findOne.mockResolvedValue({ nppEconomyEnabled: true });
 
     const detail = await getPartyDetail(db as unknown as Db, party);
+    expect(detail.members.find((member) => member.name === "Player One")).toMatchObject({
+      economicPosition: 4,
+      socialPosition: 5,
+    });
+    expect(detail.members.find((member) => member.name === "NPP One")).toMatchObject({
+      economicPosition: -2,
+      socialPosition: 1,
+    });
 
     // Player (PA, pop 100k, GDP absent → scalar 1.0, matching the turn
     // processor's raw state.gdp): small-tier $5,000, tax 33% = 1,650.

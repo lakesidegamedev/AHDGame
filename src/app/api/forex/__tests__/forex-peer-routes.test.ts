@@ -1,3 +1,21 @@
+// Collection-spy route fixtures isolate admission and session transport.
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
+vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
+  withAtomicEconomicCommand: (db: unknown, work: (db: unknown) => unknown) => work(db),
+  fenceEconomicTurn: async () => null,
+}));
+vi.mock("@/lib/turn/withTurnValueSettlement", async (original) => ({
+  ...(await original<typeof import("@/lib/turn/withTurnValueSettlement")>()),
+  withTurnValueSettlement: (
+    db: unknown,
+    _phase: string,
+    _turn: number,
+    work: (db: unknown) => unknown
+  ) => work(db),
+}));
 import { planEuroSettlement } from "@/lib/currency/euro/rules";
 import { POST as POST_LIMIT_ORDER } from "../orders/route";
 /**
@@ -281,6 +299,44 @@ describe("POST /api/forex/orders/[orderId]/fill", () => {
 });
 
 describe("DELETE /api/forex/orders/[orderId]", () => {
+  it("returns the remaining escrow when the owner cancels an expired partial order", async () => {
+    await setupDb();
+    const { isForexEnabled } = await import("@/lib/currency/featureFlag");
+    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
+    vi.mocked(isForexEnabled).mockResolvedValue(true);
+    const ownerId = new ObjectId();
+    const orderId = new ObjectId();
+    vi.mocked(requireAuthWithCharacter).mockResolvedValue(
+      authOk({ _id: ownerId, name: "Poster", countryId: "US" })
+    );
+    const order = {
+      _id: orderId,
+      type: "limit",
+      status: "partial",
+      characterId: ownerId,
+      fromCurrency: "USD",
+      toCurrency: "GBP",
+      amount: 500,
+      filledAmount: 100,
+      expiresAtTurn: 99,
+    };
+    db.collectionMocks.gameState.findOne.mockResolvedValue({ currentTurn: 100 });
+    db.collectionMocks.currencyOrders.findOne.mockResolvedValue(order);
+    db.collectionMocks.currencyOrders.findOneAndUpdate.mockResolvedValue(order);
+
+    const response = await DELETE_LIMIT_ORDER(
+      new Request("http://localhost", { method: "DELETE" }),
+      {
+        params: Promise.resolve({ orderId: orderId.toString() }),
+      }
+    );
+    expect(response.status).toBe(200);
+    expect(db.collectionMocks.characters.updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: ownerId }),
+      expect.objectContaining({ $inc: { "currencyBalances.personal.USD": 400 } })
+    );
+  });
+
   it("does not refund twice when the cancellation claim loses the race", async () => {
     await setupDb();
     const { isForexEnabled } = await import("@/lib/currency/featureFlag");
@@ -700,7 +756,7 @@ describe("POST /api/forex/direct/[requestId]", () => {
     expect(db.collectionMocks.characters.updateOne).not.toHaveBeenCalled();
   });
 
-  it("still lets a new character decline (escrow must be returnable)", async () => {
+  it("returns expired escrow when a new character declines", async () => {
     await setupDb();
     const { isForexEnabled } = await import("@/lib/currency/featureFlag");
     vi.mocked(isForexEnabled).mockResolvedValue(true);
@@ -724,7 +780,9 @@ describe("POST /api/forex/direct/[requestId]", () => {
       toCurrency: "GBP",
       amount: 1000,
       limitRate: 0.8,
+      expiresAtTurn: 99,
     });
+    db.collectionMocks.gameState.findOne.mockResolvedValue({ currentTurn: 100 });
     db.collectionMocks.currencyOrders.findOneAndUpdate.mockResolvedValue({
       _id: reqId,
       status: "open",
@@ -749,6 +807,15 @@ describe("POST /api/forex/direct/[requestId]", () => {
       { params: Promise.resolve({ requestId: reqId.toString() }) }
     );
     expect(res.status).toBe(200);
+    expect(db.collectionMocks.currencyOrders.findOneAndUpdate.mock.calls[0][0]).toEqual({
+      _id: reqId,
+      status: "open",
+    });
+    expect(db.collectionMocks.characters.updateOne).toHaveBeenCalledWith(
+      { _id: senderId },
+      { $inc: { "currencyBalances.personal.USD": 1000 } },
+      expect.anything()
+    );
   });
 });
 
@@ -808,13 +875,8 @@ describe("POST /api/forex/direct", () => {
     );
 
     expect(res.status).toBeGreaterThanOrEqual(500);
-    expect(db.collectionMocks.characters.updateOne).toHaveBeenNthCalledWith(
-      2,
-      { _id: senderId },
-      expect.objectContaining({
-        $inc: expect.objectContaining({ "currencyBalances.personal.USD": 500 }),
-      })
-    );
+    // The transaction rolls back escrow, without a compensating credit.
+    expect(db.collectionMocks.characters.updateOne).not.toHaveBeenCalled();
   });
 
   it("returns success even when the notification mail write fails", async () => {
@@ -986,6 +1048,87 @@ describe("settled euro denominations", () => {
       expect((await response.json()).error).toContain("fixed euro rate");
       expect(db.collectionMocks.characters.updateOne).not.toHaveBeenCalled();
       expect(db.collectionMocks.currencyOrders.insertOne).not.toHaveBeenCalled();
+    }
+  );
+});
+
+describe("FX order expiry", () => {
+  it.each([
+    { kind: "limit", standalone: false },
+    { kind: "limit", standalone: true },
+    { kind: "direct", standalone: false },
+    { kind: "direct", standalone: true },
+  ])(
+    "rejects an expired $kind order in the guarded claim (standalone $standalone)",
+    async ({ kind, standalone }) => {
+      await setupDb();
+      const { getMongoClient } = await import("@/lib/mongodb");
+      const { isForexEnabled } = await import("@/lib/currency/featureFlag");
+      const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
+      if (standalone) {
+        vi.mocked(getMongoClient).mockResolvedValue({
+          startSession: () => ({
+            withTransaction: async () => {
+              throw Object.assign(new Error("no tx"), { code: 20 });
+            },
+            endSession: async () => {},
+          }),
+        } as never);
+      }
+      vi.mocked(isForexEnabled).mockResolvedValue(true);
+      const viewerId = new ObjectId();
+      vi.mocked(requireAuthWithCharacter).mockResolvedValue(
+        authOk({
+          _id: viewerId,
+          name: "Trader",
+          countryId: "US",
+          currencyBalances: { personal: { GBP: 50_000 } },
+        })
+      );
+      const orderId = new ObjectId();
+      const order = {
+        _id: orderId,
+        type: kind,
+        status: kind === "limit" ? "partial" : "open",
+        characterId: new ObjectId(),
+        targetCharacterId: viewerId,
+        fromCurrency: "USD",
+        toCurrency: "GBP",
+        amount: 500,
+        filledAmount: kind === "limit" ? 100 : 0,
+        limitRate: 0.8,
+        expiresAtTurn: 101,
+      };
+      db.collectionMocks.currencyOrders.findOne.mockResolvedValue(order);
+      db.collectionMocks.gameState.findOne.mockImplementation(async (_filter, options) => ({
+        currentTurn: options?.projection?.currentTurn === 1 ? 101 : 100,
+      }));
+      db.collectionMocks.currencyOrders.findOneAndUpdate.mockImplementation(async (filter) => {
+        const currentTurn = filter.$or?.find(
+          (clause: { expiresAtTurn?: { $gt?: number } }) => clause.expiresAtTurn?.$gt !== undefined
+        )?.expiresAtTurn.$gt;
+        return currentTurn === undefined || order.expiresAtTurn > currentTurn ? order : null;
+      });
+      const request = new Request("http://localhost", {
+        method: "POST",
+        body: JSON.stringify(kind === "limit" ? {} : { action: "accept" }),
+      });
+      const response =
+        kind === "limit"
+          ? await POST_FILL_LIMIT_ORDER(request, {
+              params: Promise.resolve({ orderId: orderId.toString() }),
+            })
+          : await POST_DIRECT_TRADE(request, {
+              params: Promise.resolve({ requestId: orderId.toString() }),
+            });
+
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toContain("expired");
+      expect(db.collectionMocks.currencyOrders.findOneAndUpdate.mock.calls[0][0]).toMatchObject({
+        $or: [{ expiresAtTurn: { $exists: false } }, { expiresAtTurn: { $gt: 101 } }],
+      });
+      expect(db.collectionMocks.characters.updateOne).not.toHaveBeenCalled();
+      expect(db.collectionMocks.tradeHistory.insertOne).not.toHaveBeenCalled();
     }
   );
 });

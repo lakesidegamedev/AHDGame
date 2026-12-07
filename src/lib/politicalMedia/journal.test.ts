@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { applyMoneyMove } from "@/lib/banking/moneyMove";
 import {
   applyPoliticalMediaOrderEffect,
   applyPoliticalMediaOrderEffects,
@@ -14,6 +15,7 @@ import {
   settlePoliticalMediaOrder,
 } from "./journal";
 import { settlePoliticalAdMarket } from "./market";
+import { settlementMove } from "./settlementMoves";
 import type { SectorClearingInput, SectorClearingResult } from "@/lib/market/clearing";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
@@ -64,6 +66,68 @@ const plan = {
 };
 
 describe("political media order journal", () => {
+  it.each([
+    { sellerExists: true, tracksDelivery: true, expected: 23, expectedEscrow: 20 },
+    { sellerExists: false, tracksDelivery: true, expected: 20, expectedEscrow: 50 },
+    { sellerExists: true, tracksDelivery: false, expected: 20, expectedEscrow: 20 },
+  ])(
+    "credits paid campaign airtime once when the refund account is gone ($sellerExists, $tracksDelivery)",
+    async ({ sellerExists, tracksDelivery, expected, expectedEscrow }) => {
+      const { memory, db } = setup();
+      memory.seed("campaigns", [{ _id: "campaign", cash: 100 }]);
+      memory.collection("characters").docs[0].favorability = 20;
+      const request = funding();
+      expect(
+        await fundPoliticalMediaOrder(db, {
+          ...request,
+          source: "campaign_maintenance",
+          payer: {
+            ...request.payer,
+            collection: "campaigns",
+            documentId: "campaign",
+            actionCost: 0,
+          },
+          details: {
+            effect: {
+              kind: "favorability",
+              targetCollection: "characters",
+              targetDocumentId: "payer",
+              targetDocumentIdIsObjectId: false,
+              amount: 5,
+            },
+          },
+        })
+      ).toMatchObject({ status: "applied" });
+      await savePoliticalMediaSettlementPlan(db, request.orderId, plan);
+      const journal = memory.collection("bankMoneyMoves");
+      const orderKey = politicalMediaOrderKey(request.orderId);
+      if (!tracksDelivery) {
+        await journal.updateOne(
+          { _id: orderKey },
+          { $unset: { "politicalMediaOrder.deliveryStatus": "" } }
+        );
+      }
+      memory.collection("campaigns").docs.splice(0);
+      if (!sellerExists) memory.collection("corporations").docs.splice(0);
+
+      for (const turn of [12, 13]) {
+        await settlePoliticalMediaOrder(db, request.orderId, turn);
+        await applyPoliticalMediaOrderEffects(db, [request.orderId]);
+        expect(await applyPoliticalMediaOrderEffect(db, request.orderId)).toBe(expected > 20);
+      }
+
+      expect(memory.collection("characters").docs[0]).toMatchObject({
+        cash: 250,
+        favorability: expected,
+      });
+      expect(journal.docs.find((row) => row._id === orderKey)?.politicalMediaOrder).toMatchObject({
+        status: "settling",
+        escrowBalanceAnchor: expectedEscrow,
+      });
+      if (sellerExists) expect(memory.collection("corporations").docs[0].liquidCapital).toBe(50);
+    }
+  );
+
   it("preserves fractional action balances while funding an integer-cost ad", async () => {
     const { memory, db } = setup();
     memory.collection("characters").docs[0].actions = 4.5;
@@ -370,6 +434,39 @@ async function fundedWithPlan(orderIds: string[]) {
 }
 
 describe("political media settlement from clearing-loaded orders", () => {
+  it("retries a wholly refused quote after removing an unrepresentable seller dust leg", async () => {
+    const { memory, db } = setup();
+    memory.collection("corporations").docs.push({ _id: "dust-seller", liquidCapital: 100_000_000 });
+    await fundOrders(db, memory, ["order-1"]);
+    const withDust = {
+      ...plan,
+      sellers: [
+        plan.sellers[0],
+        {
+          ...plan.sellers[0],
+          allocationId: "alloc-dust",
+          corporationId: "dust-seller",
+          units: 1e-14,
+          amountAnchor: 1e-13,
+          sellerLocalAmount: 1.5e-13,
+        },
+      ],
+    };
+    await savePoliticalMediaSettlementPlan(db, "order-1", withDust);
+    const [order] = await loadPoliticalMediaOrdersForClearing(db, 12);
+    const legacy = settlementMove({ ...order, settlementPlan: withDust }, 12, new Set());
+    expect((await applyMoneyMove(db, legacy.move)).error).toContain(
+      "cannot represent its cash amount"
+    );
+    const outcomes = await settleLoadedPoliticalMediaOrder(db, order, 12);
+    expect(outcomes.map((row) => row.status)).toEqual(["applied", "rejected"]);
+    expect(memory.collection("corporations").docs.map((row) => row.liquidCapital)).toEqual([
+      50, 100_000_000,
+    ]);
+    expect((await settlePoliticalMediaOrder(db, "order-1", 13)).length).toBe(0);
+    expect(memory.collection("characters").docs[0].cash).toBe(940);
+  });
+
   it("settles a loaded order to the same documents as the reloaded path", async () => {
     const reloaded = await fundedWithPlan(["order-1"]);
     await settlePoliticalMediaOrder(reloaded.db, "order-1", 12);

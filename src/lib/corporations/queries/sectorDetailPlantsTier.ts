@@ -7,7 +7,6 @@ import type {
   CommodityPrice,
   Character,
   GameState,
-  BankLoan,
 } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import {
@@ -194,7 +193,8 @@ export async function buildSectorDetailPlantsTier({
       | "natural_gas"
       | "ordnance"
       | "plastics"
-      | "network_services";
+      | "network_services"
+      | "consumer_goods";
     label: string;
     icon: string;
     colors: string;
@@ -272,7 +272,8 @@ export async function buildSectorDetailPlantsTier({
       | "natural_gas"
       | "ordnance"
       | "plastics"
-      | "network_services",
+      | "network_services"
+      | "consumer_goods",
       number
     >
   >;
@@ -303,7 +304,8 @@ export async function buildSectorDetailPlantsTier({
     | "natural_gas"
     | "ordnance"
     | "plastics"
-    | "network_services",
+    | "network_services"
+    | "consumer_goods",
     { supply: number; demand: number }
   >;
   globalBalances: Map<
@@ -333,7 +335,8 @@ export async function buildSectorDetailPlantsTier({
     | "natural_gas"
     | "ordnance"
     | "plastics"
-    | "network_services",
+    | "network_services"
+    | "consumer_goods",
     { supply: number; demand: number }
   >;
   corpByIdForLookup: Map<string, WithId<Corporation>>;
@@ -629,6 +632,7 @@ export async function buildSectorDetailPlantsTier({
       ),
     ]);
     const unsettled =
+      (corporation.producerPayables?.claims ?? []).some((claim) => claim.amount > 0) ||
       !!activeLoan ||
       !!activeBond ||
       corporation.imfBailoutActive === true ||
@@ -795,6 +799,7 @@ export async function buildSectorDetailPlantsTier({
           .attackerSharePercent
       : marketShare;
     plants = buildSectorPlantsSection({
+      localPerAnchor: 1 / sectorAmountAnchor(1),
       sector,
       sectorType,
       worldBuildSettledTurn: gameState?.buildDeliverySettledTurn,
@@ -872,6 +877,17 @@ export async function buildSectorDetailPlantsTier({
           : inputsAnchor,
         internalSupplyIncomeAnchor: sectorAmountAnchor(sector.plantsPnl?.internalSupplyIncome ?? 0),
         internalSupplyChargeAnchor: sectorAmountAnchor(sector.plantsPnl?.internalSupplyCharge ?? 0),
+        ...(sector.plantsPnl?.source === "funded" && Array.isArray(sector.plantsPnl.revenueEffects)
+          ? {
+              salesRevenueAnchor: sectorAmountAnchor(sector.plantsPnl.salesRevenue ?? 0),
+              revenueEffects: sector.plantsPnl.revenueEffects.map((line) => ({
+                key: line.key,
+                label: line.label,
+                anchor: sectorAmountAnchor(line.amount),
+              })),
+              subsidyReceivedAnchor: sectorAmountAnchor(sector.plantsPnl.subsidyReceived ?? 0),
+            }
+          : {}),
         freightCostAnchor: sectorAmountAnchor(sector.freightBillingCharge ?? 0),
         freightIncomeAnchor: sectorAmountAnchor(sector.freightBillingCredit ?? 0),
         fundedComplianceAnchor:

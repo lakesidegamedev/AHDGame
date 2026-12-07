@@ -80,6 +80,24 @@ describe("CeoGovernancePanel", () => {
     expect(screen.getByText(/A bond is in default/)).toBeTruthy();
   });
 
+  it("shows a bank loan shortfall once and keeps dissolution disabled", async () => {
+    const error =
+      "Your bank loan payoff is $40.00. You have $39.00 in liquid capital and need $1.00 more to dissolve.";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: false, json: async () => ({ error, code: "BAD_REQUEST" }) })
+    );
+    render(<CeoGovernancePanel corporation={corporation} corpId="7" onRefresh={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Dissolve: Dissolve" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview payout" }));
+    await waitFor(() =>
+      expect(screen.getAllByText(/need \$1\.00 more to dissolve/)).toHaveLength(1)
+    );
+    expect(screen.queryByText("The payout preview could not be loaded.")).toBeNull();
+    const yes = screen.getByRole("button", { name: "Yes, dissolve" });
+    expect((yes as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("shows the bond payout and confirms a dissolve that pays bondholders first", async () => {
     const preview = { ...basePreview, bondSettlement, canDissolveSettlingBonds: true };
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>

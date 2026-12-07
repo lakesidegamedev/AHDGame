@@ -56,7 +56,7 @@ export function resolveSourceLink(
     const country = asString(m.countryId);
     const state = asString(m.stateId);
     if (country && state) {
-      return { label: "View regional economy", href: `${regionUrl(country, state)}/economy` };
+      return { label: "View regional economy", href: `${regionUrl(country, state)}?tab=economy` };
     }
   }
 
@@ -228,6 +228,17 @@ export function resolveSourceLink(
     const corpSeqId = asNumber(m.corporationSequentialId);
     if (corpSeqId != null) {
       return { label: "Corporation", href: `/corporation/${corpSeqId}` };
+    }
+  }
+
+  if (type === "rd_breakthrough") {
+    const corporationId = asString(m.corporationId);
+    const sectorId = asString(m.sectorId);
+    if (corporationId && sectorId) {
+      return {
+        label: "View improved site",
+        href: `/corporation/${encodeURIComponent(corporationId)}/sector/${encodeURIComponent(sectorId)}`,
+      };
     }
   }
 

@@ -1,5 +1,5 @@
 /**
- * Tests for recalculateInflationPerTurn — the DB orchestrator that collects
+ * Tests for recalculateInflationPerTurn - the DB orchestrator that collects
  * central bank + budget data and persists updated inflation rates each turn.
  *
  * The pure math is tested in budget/inflation.test.ts; these tests focus on:
@@ -12,7 +12,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/calculate";
@@ -112,11 +111,24 @@ function setupBanks(db: MockDb, banks: ReturnType<typeof makeCentralBank>[]) {
 
 function setupBudget(db: MockDb, budget: ReturnType<typeof makeBudget> | null, budgetId: string) {
   db.collection("federalBudget");
+  db.collectionMocks.federalBudget!.find.mockReturnValue({
+    toArray: async () => (budget ? [budget] : []),
+  });
   db.collectionMocks["federalBudget"]!.findOne = vi
     .fn()
     .mockImplementation((filter: { _id: string }) =>
       filter._id === budgetId ? Promise.resolve(budget) : Promise.resolve(null)
     );
+}
+
+function inflationUpdates(db: MockDb) {
+  return db.collectionMocks.federalBudget!.bulkWrite.mock.calls.flatMap((call: unknown[]) => {
+    const ops =
+      (call[0] as Array<{
+        updateOne: { filter: { _id: string }; update: { $set: Record<string, unknown> } };
+      }>) ?? [];
+    return ops.map(({ updateOne }) => updateOne);
+  });
 }
 
 function setupCommodityPrices(
@@ -194,7 +206,7 @@ describe("recalculateInflationPerTurn", () => {
     setupBanks(db, []);
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    const result = await recalculateInflationPerTurn(db as unknown as Db, 100);
+    const result = await recalculateInflationPerTurn(db as never, 100);
 
     expect(result).toBe(0);
     expect(mockCalculateCountryInflation).not.toHaveBeenCalled();
@@ -206,7 +218,7 @@ describe("recalculateInflationPerTurn", () => {
     db.collection("federalBudget");
     db.collectionMocks.federalBudget.find.mockReturnValue({ toArray: async () => [budget] });
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    expect(await recalculateInflationPerTurn(db as unknown as Db, 100)).toBe(1);
+    expect(await recalculateInflationPerTurn(db as never, 100)).toBe(1);
     expect(mockCalculateCountryInflation).toHaveBeenCalledWith(
       db,
       "UK",
@@ -220,15 +232,15 @@ describe("recalculateInflationPerTurn", () => {
       // No measured sourcing record: the legacy tariff path must still run.
       undefined
     );
-    expect(db.collectionMocks.federalBudget.updateOne).toHaveBeenCalledWith(
-      { _id: "UK" },
-      {
+    expect(inflationUpdates(db)).toContainEqual({
+      filter: { _id: "UK" },
+      update: {
         $set: expect.objectContaining({
           "economicFactors.inflationRate": 3.5,
           "economicFactors.householdPriceIndex": expect.any(Number),
         }),
-      }
-    );
+      },
+    });
   });
 
   it("leaves the banked tariff input undefined when sourcing exposure is unavailable", async () => {
@@ -236,7 +248,7 @@ describe("recalculateInflationPerTurn", () => {
     setupBudget(db, makeBudget("federal"), "federal");
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    await recalculateInflationPerTurn(db as unknown as Db, 100);
+    await recalculateInflationPerTurn(db as never, 100);
 
     const call = mockCalculateCountryInflation.mock.calls[0]!;
     expect(call).toHaveLength(10);
@@ -249,7 +261,7 @@ describe("recalculateInflationPerTurn", () => {
     setupBudget(db, makeBudget("federal"), "federal");
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    await recalculateInflationPerTurn(db as unknown as Db, 100);
+    await recalculateInflationPerTurn(db as never, 100);
 
     expect(mockCalculateCountryInflation).toHaveBeenCalled();
     const call = mockCalculateCountryInflation.mock.calls[0]!;
@@ -295,7 +307,7 @@ describe("recalculateInflationPerTurn", () => {
       memory.collection("moneySupplySnapshots").aggregate(pipeline)
     );
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    await recalculateInflationPerTurn(db as unknown as Db, 100);
+    await recalculateInflationPerTurn(db as never, 100);
     expect(mockCalculateCountryInflation.mock.calls.find((call) => call[1] === "US")?.[7]).toBe(4);
     expect(mockCalculateCountryInflation.mock.calls.find((call) => call[1] === "UK")?.[7]).toBe(7);
     expect(db.collectionMocks.moneySupplySnapshots.find).not.toHaveBeenCalled();
@@ -324,7 +336,7 @@ describe("recalculateInflationPerTurn", () => {
       memory.collection("moneySupplySnapshots").aggregate(pipeline)
     );
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    await recalculateInflationPerTurn(db as unknown as Db, 100);
+    await recalculateInflationPerTurn(db as never, 100);
     expect(mockCalculateCountryInflation.mock.calls.find((call) => call[1] === "US")?.[7]).toBe(2);
     expect(mockCalculateCountryInflation.mock.calls.find((call) => call[1] === "UK")?.[7]).toBe(2);
     expect(db.collectionMocks.moneySupplySnapshots.find).not.toHaveBeenCalled();
@@ -340,13 +352,13 @@ describe("recalculateInflationPerTurn", () => {
     setupBudget(db, budget, "federal");
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    const result = await recalculateInflationPerTurn(db as unknown as Db, 100);
+    const result = await recalculateInflationPerTurn(db as never, 100);
 
     expect(result).toBe(1);
 
-    // findOne must have been called with { _id: "federal" }
-    expect(db.collectionMocks["federalBudget"]!.findOne).toHaveBeenCalledWith(
-      expect.objectContaining({ _id: "federal" })
+    // Must resolve and update { _id: "federal" } for presidential systems (US).
+    expect(inflationUpdates(db)).toContainEqual(
+      expect.objectContaining({ filter: { _id: "federal" } })
     );
   });
 
@@ -358,13 +370,11 @@ describe("recalculateInflationPerTurn", () => {
     setupBudget(db, budget, "UK");
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    const result = await recalculateInflationPerTurn(db as unknown as Db, 100);
+    const result = await recalculateInflationPerTurn(db as never, 100);
 
     expect(result).toBe(1);
 
-    expect(db.collectionMocks["federalBudget"]!.findOne).toHaveBeenCalledWith(
-      expect.objectContaining({ _id: "UK" })
-    );
+    expect(inflationUpdates(db)).toContainEqual(expect.objectContaining({ filter: { _id: "UK" } }));
   });
 
   // ── Skipping ──────────────────────────────────────────────────────────────
@@ -375,7 +385,7 @@ describe("recalculateInflationPerTurn", () => {
     setupBanks(db, [bank]);
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    const result = await recalculateInflationPerTurn(db as unknown as Db, 100);
+    const result = await recalculateInflationPerTurn(db as never, 100);
 
     expect(result).toBe(0);
     expect(mockCalculateCountryInflation).not.toHaveBeenCalled();
@@ -400,7 +410,7 @@ describe("recalculateInflationPerTurn", () => {
     });
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    const result = await recalculateInflationPerTurn(db as unknown as Db, 100);
+    const result = await recalculateInflationPerTurn(db as never, 100);
 
     expect(db.collectionMocks["federalBudget"]!.updateOne).toHaveBeenCalledWith(
       expect.objectContaining({ _id: "federal" }),
@@ -421,17 +431,17 @@ describe("recalculateInflationPerTurn", () => {
     setupBudget(db, budget, "federal");
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    await recalculateInflationPerTurn(db as unknown as Db, 100);
+    await recalculateInflationPerTurn(db as never, 100);
 
-    expect(db.collectionMocks["federalBudget"]!.updateOne).toHaveBeenCalledWith(
-      expect.objectContaining({ _id: "federal" }),
-      expect.objectContaining({
+    expect(inflationUpdates(db)).toContainEqual({
+      filter: { _id: "federal" },
+      update: {
         $set: expect.objectContaining({
           "economicFactors.inflationRate": 4.2,
           "economicFactors.householdPriceIndex": expect.closeTo(1.000646334899634, 12),
         }),
-      })
-    );
+      },
+    });
   });
 
   it("sets lastUpdated timestamp on the persisted document", async () => {
@@ -443,11 +453,10 @@ describe("recalculateInflationPerTurn", () => {
     setupBudget(db, budget, "federal");
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    await recalculateInflationPerTurn(db as unknown as Db, 100);
+    await recalculateInflationPerTurn(db as never, 100);
 
-    const updateCall = db.collectionMocks["federalBudget"]!.updateOne.mock.calls[0];
-    const setOp = (updateCall[1] as { $set: Record<string, unknown> }).$set;
-    const lastUpdated = setOp["economicFactors.lastUpdated"] as Date;
+    const setOp = inflationUpdates(db)[0]?.update.$set;
+    const lastUpdated = setOp?.["economicFactors.lastUpdated"] as Date;
 
     expect(lastUpdated).toBeInstanceOf(Date);
     expect(lastUpdated.getTime()).toBeGreaterThanOrEqual(beforeCall.getTime());
@@ -460,7 +469,7 @@ describe("recalculateInflationPerTurn", () => {
     setupBudget(db, budget, "federal");
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    await recalculateInflationPerTurn(db as unknown as Db, 100);
+    await recalculateInflationPerTurn(db as never, 100);
 
     // Includes lagged annualized M2 growth as the final monetary-transmission input.
     expect(mockCalculateCountryInflation).toHaveBeenCalledWith(
@@ -498,11 +507,12 @@ describe("recalculateInflationPerTurn", () => {
       });
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    const result = await recalculateInflationPerTurn(db as unknown as Db, 100);
+    const result = await recalculateInflationPerTurn(db as never, 100);
 
     expect(result).toBe(2);
     expect(mockCalculateCountryInflation).toHaveBeenCalledTimes(2);
-    expect(db.collectionMocks["federalBudget"]!.updateOne).toHaveBeenCalledTimes(2);
+    expect(inflationUpdates(db)).toHaveLength(2);
+    expect(db.collectionMocks.federalBudget.bulkWrite).toHaveBeenCalledOnce();
   });
 
   it("partial multi-country: still counts only countries that succeed", async () => {
@@ -518,7 +528,7 @@ describe("recalculateInflationPerTurn", () => {
       });
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    const result = await recalculateInflationPerTurn(db as unknown as Db, 100);
+    const result = await recalculateInflationPerTurn(db as never, 100);
 
     expect(result).toBe(1);
     expect(mockCalculateCountryInflation).toHaveBeenCalledTimes(1);
@@ -536,18 +546,18 @@ describe("recalculateInflationPerTurn", () => {
     });
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    const result = await recalculateInflationPerTurn(db as unknown as Db, 100);
+    const result = await recalculateInflationPerTurn(db as never, 100);
 
     expect(result).toBe(2);
-    expect(db.collectionMocks["federalBudget"]!.updateOne).toHaveBeenCalledWith(
-      { _id: "UK" },
-      expect.objectContaining({
+    expect(inflationUpdates(db)).toContainEqual({
+      filter: { _id: "UK" },
+      update: {
         $set: expect.objectContaining({
           "economicFactors.inflationRate": 4.2,
           "economicFactors.householdPriceIndex": expect.closeTo(1.000646334899634, 12),
         }),
-      })
-    );
+      },
+    });
   });
 
   // ── Commodity pressure signal (annualized change, median) ─────────────────
@@ -571,7 +581,7 @@ describe("recalculateInflationPerTurn", () => {
     setupBudget(db, makeBudget("federal"), "federal");
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    await recalculateInflationPerTurn(db as unknown as Db, 100);
+    await recalculateInflationPerTurn(db as never, 100);
 
     // 4th positional arg to calculateCountryInflation is commodityPressure.
     const commodityPressure = mockCalculateCountryInflation.mock.calls[0][3] as number;
@@ -596,7 +606,7 @@ describe("recalculateInflationPerTurn", () => {
     setupBudget(db, makeBudget("federal"), "federal");
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    await recalculateInflationPerTurn(db as unknown as Db, 100);
+    await recalculateInflationPerTurn(db as never, 100);
 
     expect(mockCalculateCountryInflation.mock.calls[0][3] as number).toBeCloseTo(0, 6);
   });
@@ -620,12 +630,12 @@ describe("recalculateInflationPerTurn", () => {
     setupBudget(db, makeBudget("federal"), "federal");
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    await recalculateInflationPerTurn(db as unknown as Db, 100);
+    await recalculateInflationPerTurn(db as never, 100);
 
     // Over the 24-turn window the rows are +50%, +10% and +39900%, which
     // annualize (squared) to +125%, +21% and a value clamped at the +200% row
     // ceiling. The median is the middle row, so the runaway never reaches the
-    // output — under the old mean it would have dragged the whole basket.
+    // output - under the old mean it would have dragged the whole basket.
     expect(mockCalculateCountryInflation.mock.calls[0][3] as number).toBeCloseTo(1.25, 3);
   });
 
@@ -641,7 +651,7 @@ describe("recalculateInflationPerTurn", () => {
     setupBudget(db, makeBudget("federal"), "federal");
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    await recalculateInflationPerTurn(db as unknown as Db, 100);
+    await recalculateInflationPerTurn(db as never, 100);
 
     // 1.1 ^ (48/12) - 1 = 0.4641
     expect(mockCalculateCountryInflation.mock.calls[0][3] as number).toBeCloseTo(0.4641, 4);
@@ -657,7 +667,7 @@ describe("recalculateInflationPerTurn", () => {
     setupBudget(db, makeBudget("federal"), "federal");
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    await recalculateInflationPerTurn(db as unknown as Db, 100);
+    await recalculateInflationPerTurn(db as never, 100);
 
     expect(mockCalculateCountryInflation.mock.calls[0][3] as number).toBe(0);
   });
@@ -678,7 +688,7 @@ describe("recalculateInflationPerTurn", () => {
     setupBudget(db, makeBudget("federal"), "federal");
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    await recalculateInflationPerTurn(db as unknown as Db, 100);
+    await recalculateInflationPerTurn(db as never, 100);
 
     // History (110) over the prior window (100) annualizes to +21%. Reading the
     // mutable live doc (10) instead would give a deep negative.
@@ -707,7 +717,7 @@ describe("recalculateInflationPerTurn", () => {
     setupBudget(db, budget, "federal");
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    await recalculateInflationPerTurn(db as unknown as Db, 100);
+    await recalculateInflationPerTurn(db as never, 100);
 
     const call = mockCalculateCountryInflation.mock.calls[0];
     const forexPressure = call[4] as number;
@@ -745,15 +755,13 @@ describe("recalculateInflationPerTurn", () => {
       setupDeBudget(db);
 
       const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-      const result = await recalculateInflationPerTurn(db as unknown as Db, 100);
+      const result = await recalculateInflationPerTurn(db as never, 100);
 
       expect(result).toBe(1);
       const countriesCalled = mockCalculateCountryInflation.mock.calls.map((c) => c[1]);
       expect(countriesCalled).toEqual(["DE"]);
 
-      const updatedIds = db.collectionMocks["federalBudget"]!.updateOne.mock.calls.map(
-        (c: unknown[]) => (c[0] as { _id: string })._id
-      );
+      const updatedIds = inflationUpdates(db).map(({ filter }) => filter._id);
       expect(updatedIds).toEqual(["DE"]);
     });
 
@@ -774,23 +782,26 @@ describe("recalculateInflationPerTurn", () => {
       ]);
 
       const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-      await recalculateInflationPerTurn(db as unknown as Db, 100);
+      await recalculateInflationPerTurn(db as never, 100);
 
       const deCall = mockCalculateCountryInflation.mock.calls.find((c) => c[1] === "DE")!;
       expect(deCall[4]).toBe(0.25);
     });
 
     it("persists currentSavingsPressure to the shared bank _id, not the member countryId", async () => {
-      // The old write targeted { _id: countryId } — a silent no-op for the ECB
+      // The old write targeted { _id: countryId } - a silent no-op for the ECB
       // doc whose _id is "ECB".
       setupBanks(db, [makeEcbBank()]);
       setupDeBudget(db);
 
       const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-      await recalculateInflationPerTurn(db as unknown as Db, 100);
+      await recalculateInflationPerTurn(db as never, 100);
 
-      const bankUpdateIds = db.collectionMocks["centralBanks"]!.updateOne.mock.calls.map(
-        (c: unknown[]) => (c[0] as { _id: string })._id
+      const bankUpdateIds = db.collectionMocks["centralBanks"]!.bulkWrite.mock.calls.flatMap(
+        (c: unknown[]) =>
+          (c[0] as { updateOne: { filter: { _id: string } } }[]).map(
+            (op) => op.updateOne.filter._id
+          )
       );
       expect(bankUpdateIds).toContain("ECB");
       expect(bankUpdateIds).not.toContain("DE");
@@ -821,7 +832,7 @@ describe("recalculateInflationPerTurn", () => {
       ]);
 
       const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-      const result = await recalculateInflationPerTurn(db as unknown as Db, 100);
+      const result = await recalculateInflationPerTurn(db as never, 100);
 
       expect(result).toBe(1);
       const ieCall = mockCalculateCountryInflation.mock.calls.find((c) => c[1] === "IE")!;
@@ -844,7 +855,7 @@ describe("recalculateInflationPerTurn", () => {
         },
       ]);
 
-      await recalculateInflationPerTurn(db as unknown as Db, 112);
+      await recalculateInflationPerTurn(db as never, 112);
       const flatIeCall = mockCalculateCountryInflation.mock.calls.find((c) => c[1] === "IE")!;
       expect(flatIeCall[4]).toBe(0);
     });
@@ -866,9 +877,19 @@ describe("recalculateInflationPerTurn", () => {
     setupBudget(db, budget, "federal");
 
     const { recalculateInflationPerTurn } = await import("./inflationRecalc");
-    const result = await recalculateInflationPerTurn(db as unknown as Db, 100);
+    const result = await recalculateInflationPerTurn(db as never, 100);
 
     expect(result).toBe(1);
     expect(mockCalculateCountryInflation).toHaveBeenCalledTimes(1);
   });
 });
+
+// Formula/transport fixture; atomic monetary tests exercise the real settlement.
+vi.mock("./withTurnValueSettlement", () => ({
+  withTurnValueSettlement: async (
+    db: unknown,
+    _phase: string,
+    _turn: number,
+    work: (db: unknown) => unknown
+  ) => work(db),
+}));

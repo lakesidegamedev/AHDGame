@@ -38,6 +38,14 @@ export interface BankCharter {
   charteredTurn: number;
   /** CEO may sweep vault cash above the funded-liquidity floor into short sovereign bills. */
   sovereignTreasuryAutoSweep?: boolean;
+  /**
+   * Optional CEO setting (0..100): share of positive net banking income to
+   * automatically upstream to the holding company at the end of each banking
+   * turn, strictly capped by distributable surplus reserves & capital adequacy.
+   */
+  autoUpstreamPercent?: number;
+  /** Idempotency guard for the end-of-turn auto-upstream sweep. */
+  lastAutoUpstreamTurn?: number;
   /** Conservative executable-bid mark for this charter epoch's sovereign treasury book. */
   sovereignTreasuryMarkValue?: number;
   /** Turn the executable-bid treasury mark was last refreshed. */
@@ -179,8 +187,14 @@ export interface BankCharter {
   lastBankingDepositInterest?: number;
   /** Loan interest collected from the named + household books (income). */
   lastBankingLoanInterest?: number;
-  /** Fees earned on new household principal in this banking pass. */
+  /** Fees earned on new household + named principal in this banking pass. */
   lastBankingLoanOriginationFees?: number;
+  /** Named-loan origination fees booked in this banking pass (subset of lastBankingLoanOriginationFees). */
+  lastBankingNamedLoanOriginationFees?: number;
+  /** Lifetime named-loan origination fees withheld at disbursement. */
+  namedLoanOriginationFeesPaidLifetime?: number;
+  /** Lifetime named-loan origination fees consumed into published banking income. */
+  namedLoanOriginationFeesBookedLifetime?: number;
   /** Named and household origination fees earned by this charter epoch. */
   loanOriginationFeesLifetime?: number;
   /** Interbank interest paid as borrower (expense). Landed after the main pass. */
@@ -273,6 +287,13 @@ export interface BankCharter {
    * grace period rather than inheriting a stale clock.
    */
   undercapitalizedSinceTurn?: number;
+  /**
+   * Turn the bank's marked assets first fell short of what it owes, while it
+   * was still liquid enough for a cure window. Cleared once equity is back;
+   * the solvency pass resolves the bank if the hole is still open at the
+   * deadline.
+   */
+  insolventSinceTurn?: number;
   /** Idempotency key for the supervisory pass. */
   lastSupervisionTurn?: number;
 }
@@ -375,12 +396,16 @@ export interface BankLoan {
   rejectedReason?: string;
   /** Consecutive shortfall turns while in arrears; defaults at ARREARS_DEFAULT_TURNS. */
   arrearsTurns?: number;
+  /** Unpaid interest accrued during delinquent turns; settled before principal on future payments. */
+  unpaidInterest?: number;
   /** Idempotency key for turn processing — standalone Mongo has no transactions. */
   lastProcessedTurn?: number;
   /** Lender decision lock for a reserved construction claim, before any cash moves. */
   constructionDecision?: "approve" | "reject";
   /** One stable cash receipt owns debt quoting until its projections finish. */
   constructionSettlementOwner?: string;
+  /** Timestamp when an in-flight voluntary early repayment acquired the loan lock. */
+  repaymentLockAt?: Date;
   /** Sector pledge attached to a paid build, with principal capped by new construction cost. */
   constructionCollateral?: {
     claimId: string;

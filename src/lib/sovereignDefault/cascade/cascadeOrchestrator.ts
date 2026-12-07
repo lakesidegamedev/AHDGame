@@ -1,3 +1,5 @@
+import { afterCommit } from "@/lib/db/sessionDb";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 /**
  * Sovereign-default cascade orchestrator — runs at crisis-fire time.
  *
@@ -33,6 +35,7 @@ export interface CascadeInput {
   /** Defaulting country code, threaded into per-corp news context (phase 9a). */
   countryCode: string;
   maxDepth?: number;
+  deferNews?: boolean;
 }
 
 export interface CascadeResult {
@@ -69,80 +72,83 @@ export async function runCascade(db: Db, input: CascadeInput): Promise<CascadeRe
       break;
     }
 
-    const corpRows = await corporationsCollection(db)
-      .find({ _id: { $in: report.affectedCorpIds } })
-      .project<{
-        _id: ObjectId;
-        liquidCapital: number;
-        name: string;
-        type: string;
-        countryId?: string;
-      }>({ liquidCapital: 1, name: 1, type: 1, countryId: 1 })
-      .toArray();
+    const corpRows = await loadCascadeCorporations(db, report.affectedCorpIds);
 
     const insolventIds: ObjectId[] = [];
+    const level = result.levels;
     for (const corp of corpRows) {
-      if (isCorporationInsolvent({ liquidCapital: corp.liquidCapital ?? 0 })) {
-        insolventIds.push(corp._id);
-        await emitPerCorpCascadeNews({
+      if (!isCorporationInsolvent({ liquidCapital: corp.liquidCapital ?? 0 })) continue;
+      insolventIds.push(corp._id);
+      const emit = () =>
+        emitPerCorpCascadeNews({
           countryCode: input.countryCode,
-          level: result.levels,
+          level,
           corpId: corp._id,
           corpName: corp.name,
           corpType: corp.type,
           corpCountryId: corp.countryId ?? "??",
         });
-      }
+      await afterCommit(db, () =>
+        input.deferNews ? deferAfterTurn("sovereignDefault.cascadeCorp", emit) : emit()
+      );
     }
     result.insolventCorpIdsByLevel.push(insolventIds);
     result.totalCorpsInsolvent += insolventIds.length;
 
     if (insolventIds.length === 0 || result.levels >= maxDepth) break;
 
-    // Flag insolvent corps' still-active corporate bonds as defaulted; collect
-    // them as the next cascade level.
-    const nextLevelBonds: Bond[] = [];
-    const flagOps: AnyBulkWriteOperation<Bond>[] = [];
-    for (const insolventId of insolventIds) {
-      const activeCorpBonds = await bondsCollection(db)
-        .find({
-          corporationId: insolventId,
-          issuerType: { $ne: "sovereign" },
-          defaulted: false,
-          matured: false,
-        })
-        .toArray();
-      for (const b of activeCorpBonds) {
-        flagOps.push({
-          updateOne: {
-            filter: { _id: b._id },
-            update: {
-              $set: {
-                defaulted: true,
-                defaultedAtTurn: input.currentTurn,
-                marketPrice: 0,
-                updatedAt: new Date(),
-              },
-            },
-          },
-        });
-        // Pass the bond doc forward with updated flags so the next level write-down
-        // has accurate data without re-reading.
-        nextLevelBonds.push({
-          ...b,
-          defaulted: true,
-          defaultedAtTurn: input.currentTurn,
-          marketPrice: 0,
-        });
-      }
-    }
-    if (flagOps.length > 0) {
-      await bondsCollection(db).bulkWrite(flagOps);
-    }
-
-    levelBonds = nextLevelBonds;
+    levelBonds = await flagInsolventBonds(db, insolventIds, input.currentTurn);
     levelReason = "corp-default";
   }
 
   return result;
+}
+
+function loadCascadeCorporations(db: Db, ids: ObjectId[]) {
+  return corporationsCollection(db)
+    .find({ _id: { $in: ids } })
+    .project<{
+      _id: ObjectId;
+      liquidCapital: number;
+      name: string;
+      type: string;
+      countryId?: string;
+    }>({ liquidCapital: 1, name: 1, type: 1, countryId: 1 })
+    .toArray();
+}
+
+async function flagInsolventBonds(
+  db: Db,
+  insolventIds: ObjectId[],
+  currentTurn: number
+): Promise<Bond[]> {
+  const activeCorpBonds = await bondsCollection(db)
+    .find({
+      corporationId: { $in: insolventIds },
+      issuerType: { $ne: "sovereign" },
+      defaulted: false,
+      matured: false,
+    })
+    .toArray();
+  const bondsByCorp = new Map<string, Bond[]>();
+  for (const bond of activeCorpBonds) {
+    const key = String(bond.corporationId);
+    const group = bondsByCorp.get(key);
+    if (group) group.push(bond);
+    else bondsByCorp.set(key, [bond]);
+  }
+  const flags = { defaulted: true, defaultedAtTurn: currentTurn, marketPrice: 0 };
+  const nextLevelBonds = insolventIds.flatMap((id) =>
+    (bondsByCorp.get(String(id)) ?? []).map((bond) => ({ ...bond, ...flags }))
+  );
+  const flagOps: AnyBulkWriteOperation<Bond>[] = nextLevelBonds.map((bond) => ({
+    updateOne: {
+      filter: { _id: bond._id },
+      update: { $set: { ...flags, updatedAt: new Date() } },
+    },
+  }));
+  if (flagOps.length > 0) {
+    await bondsCollection(db).bulkWrite(flagOps);
+  }
+  return nextLevelBonds;
 }

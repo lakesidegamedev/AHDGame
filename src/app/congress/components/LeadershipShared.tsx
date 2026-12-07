@@ -34,6 +34,7 @@ export function ElectionDropdown({
   onVote,
   onWithdraw,
   viewOnlyLabel,
+  rejectionOption,
 }: {
   roleLabel: string;
   candidacies: CandidacyLike[];
@@ -43,21 +44,37 @@ export function ElectionDropdown({
   onVote: (id: string) => void;
   onWithdraw: () => void;
   viewOnlyLabel?: string | null;
+  rejectionOption?: { id: string; votes: number };
 }) {
-  if (candidacies.length === 0) return null;
+  if (candidacies.length === 0 && !rejectionOption) return null;
   return (
     <div className="rounded-lg border border-card-border bg-card overflow-hidden">
       <details className="group" open>
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 text-sm font-medium hover:bg-background/50">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 text-body font-medium hover:bg-background/50">
           <span>
             {roleLabel} — Active candidacies ({candidacies.length})
             {canVote ? " — vote for one below" : viewOnlyLabel ? ` — ${viewOnlyLabel}` : ""}
           </span>
-          <span className="text-xs text-muted font-normal tabular-nums">
+          <span className="text-body-sm text-muted font-normal tabular-nums">
             {partySeats} seats · plurality wins
           </span>
         </summary>
         <div className="border-t border-card-border">
+          {rejectionOption && (
+            <div className="flex items-center gap-3 px-4 py-2.5 border-b border-card-border/50">
+              <span className="min-w-0 flex-1 font-medium">No acceptable candidate</span>
+              <span className="text-body-sm tabular-nums">{rejectionOption.votes} votes</span>
+              {canVote && (
+                <button
+                  onClick={() => onVote(rejectionOption.id)}
+                  disabled={myVoteId === rejectionOption.id}
+                  className="rounded px-2 py-1 text-body-sm font-medium bg-green-500/20 text-green-400 disabled:opacity-50"
+                >
+                  {myVoteId === rejectionOption.id ? "✓ Voted" : "Vote"}
+                </button>
+              )}
+            </div>
+          )}
           {candidacies.map((c) => {
             const isMyVote = myVoteId === c.id;
             return (
@@ -79,7 +96,7 @@ export function ElectionDropdown({
                       href={
                         c.nomineeId ? `/character/${c.nomineeSequentialId ?? c.nomineeId}` : "#"
                       }
-                      className="text-sm font-medium hover:text-primary"
+                      className="text-body font-medium hover:text-primary"
                     >
                       {c.nomineeName}
                       <span className="text-muted ml-1">
@@ -87,7 +104,7 @@ export function ElectionDropdown({
                       </span>
                     </Link>
                   </div>
-                  <span className="text-xs tabular-nums font-medium shrink-0">
+                  <span className="text-body-sm tabular-nums font-medium shrink-0">
                     {c.votesFor} votes
                   </span>
                   {c.isMyCandidate && (
@@ -97,7 +114,7 @@ export function ElectionDropdown({
                           onWithdraw();
                         }
                       }}
-                      className="shrink-0 rounded border border-red-500/30 bg-red-500/10 px-2 py-1 text-xs text-red-400 hover:bg-red-500/20"
+                      className="shrink-0 rounded border border-red-500/30 bg-red-500/10 px-2 py-1 text-body-sm text-red-400 hover:bg-red-500/20"
                     >
                       Withdraw
                     </button>
@@ -106,18 +123,18 @@ export function ElectionDropdown({
                     <button
                       onClick={() => onVote(c.id)}
                       disabled={isMyVote}
-                      className={`shrink-0 rounded px-2 py-1 text-xs font-medium ${isMyVote ? "bg-primary/20 text-primary" : "bg-green-500/20 text-green-400 hover:bg-green-500/30"}`}
+                      className={`shrink-0 rounded px-2 py-1 text-body-sm font-medium ${isMyVote ? "bg-primary/20 text-primary" : "bg-green-500/20 text-green-400 hover:bg-green-500/30"}`}
                     >
                       {isMyVote ? "✓ Voted" : "Vote"}
                     </button>
                   )}
                   {!canVote && isMyVote && (
-                    <span className="shrink-0 text-xs text-primary font-medium">✓ Voted</span>
+                    <span className="shrink-0 text-body-sm text-primary font-medium">✓ Voted</span>
                   )}
                 </div>
                 {c.voteByParty && c.voteByParty.length > 0 && (
                   <div className="px-4 pb-3 pt-0">
-                    <p className="mb-1.5 text-[11px] font-medium text-muted">Breakdown by party</p>
+                    <p className="mb-1.5 text-body-sm font-medium text-muted">Breakdown by party</p>
                     <VoteTallyTable
                       voteByParty={c.voteByParty}
                       chamberLabel={`${roleLabel} — ${c.nomineeName}`}

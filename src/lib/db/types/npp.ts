@@ -39,6 +39,15 @@ export type NPPGender = "male" | "female";
 export type NPPEthnicity = "white" | "black" | "hispanic" | "asian" | "other";
 
 export interface NPP {
+  /** Serializes party-affiliated admissions against a party transfer. */
+  partyAdmissionRevision?: number;
+  /** Most recent autonomous party change, measured in game turns. */
+  lastPartySwitchTurn?: number;
+  impeachmentFilingRevision?: number;
+  /** Original turn whose stance drift is already reflected in the policy vector. */
+  lastStanceDriftTurn?: number;
+  /** Last turn charged for a business-interest-decided legislative ballot. */
+  businessInterestVotePenaltyTurn?: number;
   _id: ObjectId;
   countryId?: CountryId;
   name: string;

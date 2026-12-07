@@ -25,6 +25,14 @@ export interface DesktopNavMenu {
   shortcuts: DesktopNavLink[];
 }
 
+export function menuDestinations(menu: DesktopNavMenu) {
+  return [
+    menu.overview.href,
+    ...menu.shortcuts.map((link) => link.href),
+    ...menu.groups.flatMap((group) => group.items.map((link) => link.href)),
+  ];
+}
+
 // Ranked from authenticated desktop page views in October 2026. Keep the order
 // stable between releases without changing the shared mobile navigation.
 // Personal destinations lead; nested destinations stay directly after their parent.

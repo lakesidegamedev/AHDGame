@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Character, GameConfig } from "@/lib/db/types";
+const settlementPhases = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/mongodb", () => ({
   getDb: vi.fn(),
@@ -134,6 +135,16 @@ describe("processActionRefresh", () => {
   let partyRows: { chairId?: string; viceChairId?: string; treasurerId?: string }[] = [];
   let statePartyRows: { chairId: string }[] = [];
   const mockNppBulkWrite = vi.fn();
+
+  async function runRefresh(
+    run: typeof import("./actionRefresh").processActionRefresh,
+    rows: Character[],
+    config: GameConfig | null,
+    now: Date
+  ) {
+    characterRows = rows;
+    return run(rows, config, now);
+  }
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -299,9 +310,11 @@ describe("processActionRefresh", () => {
       chairActionBonus: 3,
     } as GameConfig;
 
-    await processActionRefresh([char], config, new Date());
+    await runRefresh(processActionRefresh, [char], config, new Date());
 
     expect(mockBulkWrite).toHaveBeenCalledTimes(1);
+    expect(mockBulkWrite.mock.calls[0]?.[1]).toEqual({ ordered: false });
+    expect(settlementPhases.mock.calls).toEqual([["actor-stat-refresh", undefined]]);
     const [ops] = mockBulkWrite.mock.calls[0] as [BulkOp[]];
     expect(ops).toHaveLength(2);
     const grantOp = actionsGrantOp(ops, "char1");
@@ -327,7 +340,7 @@ describe("processActionRefresh", () => {
   });
 
   it("grants personal AP from live actions even if the snapshot balance was spent mid-turn", async () => {
-    // Refs #4457: optimistic filter on snapshotted actions let a mid-turn spend
+    // An optimistic filter on snapshotted actions would let a mid-turn spend
     // cancel the whole refresh; party bonus still landed via a live $actions pipeline.
     const { processActionRefresh } = await import("./actionRefresh");
     const char: Character = {
@@ -357,7 +370,7 @@ describe("processActionRefresh", () => {
       chairActionBonus: 3,
     } as unknown as GameConfig;
 
-    await processActionRefresh([char], config, new Date());
+    await runRefresh(processActionRefresh, [char], config, new Date());
 
     const [ops] = mockBulkWrite.mock.calls[0] as [BulkOp[]];
     const grantOp = actionsGrantOp(ops, "midTurnSpend");
@@ -401,14 +414,14 @@ describe("processActionRefresh", () => {
       chairActionBonus: 3,
     } as GameConfig;
 
-    await processActionRefresh([char], config, new Date());
+    await runRefresh(processActionRefresh, [char], config, new Date());
 
     const [ops] = mockBulkWrite.mock.calls[0] as [BulkOp[]];
     // 105 - 4 (penalty) + 4 (base) = 105
     expect(applyActionsPipeline(actionsGrantOp(ops), 105)).toBe(105);
   });
 
-  it("logs the personal grant in the same pipeline stage as the actions update (Refs #4649)", async () => {
+  it("logs the personal grant in the same pipeline stage as the actions update", async () => {
     gameStateRow = { currentTurn: 321 };
     const now = new Date("2026-10-20T16:00:00Z");
     const { processActionRefresh } = await import("./actionRefresh");
@@ -439,7 +452,7 @@ describe("processActionRefresh", () => {
       chairActionBonus: 3,
     } as GameConfig;
 
-    await processActionRefresh([char], config, now);
+    await runRefresh(processActionRefresh, [char], config, now);
 
     const [ops] = mockBulkWrite.mock.calls[0] as [BulkOp[]];
     const grantOp = actionsGrantOp(ops, "charLog");
@@ -470,7 +483,8 @@ describe("processActionRefresh", () => {
 
   it("caps the grant log at the 48 most recent entries", async () => {
     const { processActionRefresh } = await import("./actionRefresh");
-    await processActionRefresh(
+    await runRefresh(
+      processActionRefresh,
       [
         {
           _id: "capLog" as never,
@@ -526,7 +540,7 @@ describe("processActionRefresh", () => {
       chairActionBonus: 3,
     } as GameConfig;
 
-    await processActionRefresh([char], config, new Date());
+    await runRefresh(processActionRefresh, [char], config, new Date());
 
     const [ops] = mockBulkWrite.mock.calls[0] as [BulkOp[]];
     const update = fieldsSet(ops);
@@ -575,7 +589,7 @@ describe("processActionRefresh", () => {
       chairActionBonus: 3,
     } as GameConfig;
 
-    await processActionRefresh([mild, doomed], config, new Date());
+    await runRefresh(processActionRefresh, [mild, doomed], config, new Date());
 
     const [ops] = mockBulkWrite.mock.calls[0];
     const byId = Object.fromEntries(
@@ -627,7 +641,7 @@ describe("processActionRefresh", () => {
       chairActionBonus: 3,
     } as GameConfig;
 
-    await processActionRefresh([char], config, new Date());
+    await runRefresh(processActionRefresh, [char], config, new Date());
 
     const [ops] = mockBulkWrite.mock.calls[0] as [BulkOp[]];
     // 10 + base 4 + sangiin 1 + chair 3 = 18
@@ -666,14 +680,14 @@ describe("processActionRefresh", () => {
       chairActionBonus: 3,
     } as GameConfig;
 
-    await processActionRefresh([char], config, new Date());
+    await runRefresh(processActionRefresh, [char], config, new Date());
 
     const [ops] = mockBulkWrite.mock.calls[0] as [BulkOp[]];
     // 0 + base 4 + chair 3 = 7
     expect(applyActionsPipeline(actionsGrantOp(ops), 0)).toBe(7);
   });
 
-  it("grants the Justice NI bonus (#3598) on top of an elected-office NI bonus, stacked like the chair bonus", async () => {
+  it("grants the Justice NI bonus on top of an elected-office NI bonus, stacked like the chair bonus", async () => {
     // A seated Justice is stored on supremeCourtSeats.justiceCharacterId, not
     // character.currentOffice - mirrors the central bank chair bonus stacking
     // pattern above, not the chairRows one (different collection/field).
@@ -708,7 +722,7 @@ describe("processActionRefresh", () => {
       chairActionBonus: 3,
     } as GameConfig;
 
-    await processActionRefresh([char], config, new Date());
+    await runRefresh(processActionRefresh, [char], config, new Date());
 
     const [ops] = mockBulkWrite.mock.calls[0] as [BulkOp[]];
     const update = fieldsSet(ops);
@@ -720,7 +734,7 @@ describe("processActionRefresh", () => {
   });
 
   it("stacks the cabinet bonus on the legislative seat for a cabinet minister", async () => {
-    // Bug #0758: a DE minister's currentOffice is overwritten to
+    // A DE minister's currentOffice is set to
     // parliamentaryCabinet on appointment, but they still hold their bundestag
     // seat in electedOfficials. The office bonus must be seat + cabinet, not 0.
     const { processActionRefresh } = await import("./actionRefresh");
@@ -757,10 +771,9 @@ describe("processActionRefresh", () => {
       chairActionBonus: 3,
     } as GameConfig;
 
-    await processActionRefresh([char], config, new Date());
+    await runRefresh(processActionRefresh, [char], config, new Date());
 
     const [ops] = mockBulkWrite.mock.calls[0] as [BulkOp[]];
-    const update = fieldsSet(ops);
     // 0 + base 4 + bundestag seat 1 + cabinet 1 = 6
     expect(applyActionsPipeline(actionsGrantOp(ops), 0)).toBe(6);
   });
@@ -794,7 +807,7 @@ describe("processActionRefresh", () => {
       updatedAt: new Date(),
     } as Character;
 
-    await processActionRefresh([character], null, new Date());
+    await runRefresh(processActionRefresh, [character], null, new Date());
 
     const update = fieldsSet(mockBulkWrite.mock.calls[0][0] as BulkOp[]);
     // Acting tier 0.75; state influence 25 adds nothing.
@@ -827,7 +840,7 @@ describe("processActionRefresh", () => {
       updatedAt: new Date(),
     } as Character;
 
-    await processActionRefresh([character], null, new Date());
+    await runRefresh(processActionRefresh, [character], null, new Date());
 
     const ops = mockBulkWrite.mock.calls[0][0] as BulkOp[];
     const update = fieldsSet(ops);
@@ -865,7 +878,7 @@ describe("processActionRefresh", () => {
       chairActionBonus: 3,
     } as GameConfig;
 
-    await processActionRefresh([char], config, new Date());
+    await runRefresh(processActionRefresh, [char], config, new Date());
 
     const [ops] = mockBulkWrite.mock.calls[0] as [BulkOp[]];
     const granted = applyActionsPipeline(actionsGrantOp(ops), 201);
@@ -902,7 +915,7 @@ describe("processActionRefresh", () => {
       chairActionBonus: 3,
     } as GameConfig;
 
-    await processActionRefresh([char], config, new Date());
+    await runRefresh(processActionRefresh, [char], config, new Date());
 
     const [ops] = mockBulkWrite.mock.calls[0] as [BulkOp[]];
     const update = fieldsSet(ops);
@@ -949,7 +962,7 @@ describe("processActionRefresh", () => {
       chairActionBonus: 3,
     } as GameConfig;
 
-    await processActionRefresh([player], config, new Date());
+    await runRefresh(processActionRefresh, [player], config, new Date());
 
     // Player still decays below 10 (floor 0).
     const playerUpdate = fieldsSet(mockBulkWrite.mock.calls[0][0] as BulkOp[]);
@@ -962,9 +975,9 @@ describe("processActionRefresh", () => {
     const byId = Object.fromEntries(
       nppOps.map((op) => [op.updateOne.filter._id, op.updateOne.update.$set])
     );
-    expect(byId.nppOnFloor.politicalInfluence).toBe(10);
+    expect(byId.nppOnFloor).toBeUndefined();
     expect(byId.nppAbove.politicalInfluence).toBeCloseTo(30 - 30 * 0.0075, 5);
-    expect(byId.nppShell.politicalInfluence).toBe(1);
+    expect(byId.nppShell).toBeUndefined();
   });
 
   it("applies the government approval drain to an NPP head of government", async () => {
@@ -984,7 +997,7 @@ describe("processActionRefresh", () => {
     ];
     governmentApprovalRows = [{ _id: "DD", approvalRating: 20 }];
 
-    await processActionRefresh([], null, new Date());
+    await runRefresh(processActionRefresh, [], null, new Date());
 
     const update = mockNppBulkWrite.mock.calls.at(-1)![0][0].updateOne.update.$set;
     expect(update.favorability).toBeCloseTo(49.8875, 5);
@@ -1068,7 +1081,7 @@ describe("processActionRefresh", () => {
       ];
       persistFixture = true;
 
-      await processActionRefresh(characterRows, config, new Date());
+      await runRefresh(processActionRefresh, characterRows, config, new Date());
       return { usMember, usPartyMember, ruPm, ceremonialPresident, nppExecutive };
     };
 
@@ -1097,7 +1110,7 @@ describe("processActionRefresh", () => {
     );
   });
 
-  it("grants a DD Volkskammer deputy the same seat generation a US member gets (ticket #974)", async () => {
+  it("grants a DD Volkskammer deputy the same seat generation a US member gets", async () => {
     const { processActionRefresh } = await import("./actionRefresh");
     // The live gameConfig map has no key for any non-US-vocabulary office, so
     // the registry fallback is what has to supply the bonus here.
@@ -1136,9 +1149,11 @@ describe("processActionRefresh", () => {
       currentOffice: { type: "house", state: "CA" },
     } as unknown as Character;
 
-    await processActionRefresh([deputy, rep], config, new Date());
+    await runRefresh(processActionRefresh, [deputy, rep], config, new Date());
 
-    const [ops] = mockBulkWrite.mock.calls[0] as [BulkOp[]];
+    const [ops] = mockBulkWrite.mock.calls.find(([writes]) =>
+      (writes as BulkOp[]).some((write) => isPipelineUpdate(write.updateOne.update))
+    ) as [BulkOp[]];
     // 5 + 4 base + 1 seat bonus - identical to the US representative.
     expect(applyActionsPipeline(actionsGrantOp(ops, "ddDeputy"), 5)).toBe(10);
     expect(applyActionsPipeline(actionsGrantOp(ops, "usRep"), 5)).toBe(10);
@@ -1174,7 +1189,7 @@ describe("processActionRefresh", () => {
       config: GameConfig | null = null
     ): Promise<Record<string, unknown> & { actions: number }> => {
       const { processActionRefresh } = await import("./actionRefresh");
-      await processActionRefresh([character], config, new Date());
+      await runRefresh(processActionRefresh, [character], config, new Date());
       const ops = mockBulkWrite.mock.calls[0][0] as BulkOp[];
       const fields = fieldsSet(ops);
       return {
@@ -1287,7 +1302,8 @@ describe("processActionRefresh", () => {
       ];
       governmentApprovalRows = [{ _id: "DD", approvalRating: 20 }];
       const { processActionRefresh } = await import("./actionRefresh");
-      await processActionRefresh(
+      await runRefresh(
+        processActionRefresh,
         [
           baseCharacter({
             _id: "member" as never,
@@ -1323,3 +1339,17 @@ describe("processActionRefresh", () => {
     });
   });
 });
+
+// Formula fixture; atomic refresh tests exercise the phase proof.
+vi.mock("./withTurnValueSettlement", () => ({
+  withTurnValueSettlement: async (
+    db: unknown,
+    phase: string,
+    _turn: number,
+    work: (db: unknown) => unknown,
+    identity?: { sourceKey: string }
+  ) => {
+    settlementPhases(phase, identity?.sourceKey);
+    return work(db);
+  },
+}));

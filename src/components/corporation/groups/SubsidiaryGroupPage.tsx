@@ -3,44 +3,49 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Building2, ChartNoAxesCombined, Compass, Network, Pencil } from "lucide-react";
-import styles from "./GroupPage.module.css";
-import { GroupOverviewDashboard } from "./GroupOverviewDashboard";
+import { useTranslations } from "next-intl";
 import { Skeleton } from "@/components/ui";
+import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
+import { DenseSection } from "../dense/DenseKit";
+import { CorporationLogo } from "../CorporationLogo";
+import { GroupOverviewCard, type GroupOverviewPayload } from "../GroupOverviewCard";
+import { GroupOverviewDashboard } from "./GroupOverviewDashboard";
+import { GroupFinancialComparison } from "./GroupFinancialComparison";
+import { GroupDirections } from "./GroupDirections";
+import { GroupRestructureModal, type RestructureModalState } from "./GroupRestructureModals";
+import { useGroupManagement } from "./useGroupManagement";
+import styles from "./GroupPage.module.css";
 
-// The supply-chain section owns its own section of the group page and drags the
-// commodity catalog and the supply-agreement board in with it, so it mounts when
-// the reader opens that section. The fallback keeps the section's height.
 const GroupSupplyChain = dynamic(
   () => import("./GroupSupplyChain").then((m) => ({ default: m.GroupSupplyChain })),
   {
     loading: () => (
       <div className="space-y-4">
-        <Skeleton className="h-10 w-48 rounded-lg" />
-        <Skeleton className="h-64 w-full rounded-xl" />
+        <Skeleton className="h-10 w-48 rounded-[var(--corp-rad,6px)]" />
+        <Skeleton className="h-64 w-full rounded-[var(--corp-rad,6px)]" />
       </div>
     ),
   }
 );
 
-import { useTranslations } from "next-intl";
+const BTN_PRIMARY =
+  "inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--corp-rad,6px)-2px)] border border-foreground bg-foreground px-2.5 text-body-sm font-medium text-background transition-colors hover:bg-foreground/90 disabled:cursor-not-allowed disabled:opacity-50";
+const BTN_SECONDARY =
+  "inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2.5 text-body-sm font-medium text-foreground transition-colors hover:bg-card-elevated disabled:cursor-not-allowed disabled:opacity-50";
 
-import { CorporationLogo } from "../CorporationLogo";
-import { GroupOverviewCard, type GroupOverviewPayload } from "../GroupOverviewCard";
-import { useGroupManagement } from "./useGroupManagement";
-import { GroupFinancialComparison } from "./GroupFinancialComparison";
-import { GroupDirections } from "./GroupDirections";
-const button =
-  "inline-flex items-center justify-center gap-2 rounded-lg border border-card-border bg-card px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 enabled:hover:bg-card-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info";
 const sectionIcons = [Building2, ChartNoAxesCombined, Compass, Network];
+
 export function SubsidiaryGroupPage({ corpId }: { corpId: string }) {
   const t = useTranslations("corporations.group");
-  const { data, loading, error, busy, save, refresh } = useGroupManagement(corpId);
+  const { data, loading, error, busy, save, restructure, refresh } = useGroupManagement(corpId);
   const section = useSyncExternalStore(subscribeSection, currentSection, () => "overview");
-  const [groupPayload, setGroupPayload] = useState<GroupOverviewPayload | null>(null),
-    [sheetError, setSheetError] = useState("");
-  const [name, setName] = useState<string | null>(null),
-    [uploading, setUploading] = useState(false);
+  const [groupPayload, setGroupPayload] = useState<GroupOverviewPayload | null>(null);
+  const [sheetError, setSheetError] = useState("");
+  const [name, setName] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [editingIdentity, setEditingIdentity] = useState(false);
+  const [modal, setModal] = useState<RestructureModalState>(null);
+
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/corporations/" + corpId + "/group", { signal: controller.signal })
@@ -55,21 +60,34 @@ export function SubsidiaryGroupPage({ corpId }: { corpId: string }) {
       });
     return () => controller.abort();
   }, [corpId, t]);
+
   const sheet = groupPayload?.group ?? null;
-  if (loading && !data)
+
+  if (loading && !data) {
     return (
       <main className="mx-auto max-w-7xl p-6">
         <p role="status">{t("loading")}</p>
       </main>
     );
-  if (!data)
+  }
+  if (!data) {
     return (
-      <main className="mx-auto max-w-7xl p-6 space-y-3">
-        <h1 className="text-2xl font-bold">{t("title")}</h1>
+      <main className="mx-auto max-w-7xl space-y-3 p-6">
+        <h1 className="text-heading font-bold">{t("title")}</h1>
         <p role={error ? "alert" : undefined}>{error || t("noGroup")}</p>
-        <Link href={"/corporation/" + corpId}>{t("viewCorporation")}</Link>
+        <Link href={"/corporation/" + corpId} className="text-info hover:underline">
+          {t("viewCorporation")}
+        </Link>
       </main>
     );
+  }
+
+  const rootMember = data.members.find((m) => m.isRoot);
+  const bankCount = data.members.filter((m) => Boolean(m.bankCharter)).length;
+  const unformalizedCount = data.members.filter(
+    (m) => !m.isRoot && m.isFormalized === false
+  ).length;
+
   async function uploadLogo(file: File | undefined) {
     if (!file || !data) return;
     setUploading(true);
@@ -79,8 +97,8 @@ export function SubsidiaryGroupPage({ corpId }: { corpId: string }) {
       form.set("file", file);
       form.set("corporationId", data.rootId);
       form.set("target", "group");
-      const res = await fetch("/api/upload/corporation-logo", { method: "POST", body: form }),
-        body = await res.json();
+      const res = await fetch("/api/upload/corporation-logo", { method: "POST", body: form });
+      const body = await res.json();
       if (!res.ok) throw new Error(body.error || t("saveFailed"));
       await refresh();
     } catch (e) {
@@ -89,138 +107,215 @@ export function SubsidiaryGroupPage({ corpId }: { corpId: string }) {
       setUploading(false);
     }
   }
+
   return (
-    <main className={`${styles.page} mx-auto max-w-7xl p-4 sm:p-6 space-y-6`}>
-      <nav aria-label={t("breadcrumb")} className="text-sm text-muted">
-        <Link href={"/corporation/" + data.rootId}>{t("parentCorporation")}</Link> / {t("title")}
+    <main className={`${styles.page} mx-auto max-w-7xl space-y-5 p-4 sm:p-6`}>
+      {/* Breadcrumb matching /corporation/[id] */}
+      <nav
+        aria-label={t("breadcrumb")}
+        className="flex items-center gap-1.5 text-body-sm text-muted"
+      >
+        <Link
+          href={"/corporation/" + (rootMember?.pathId ?? data.rootId)}
+          className="transition-colors hover:text-foreground"
+        >
+          {t("parentCorporation")}
+        </Link>
+        <span aria-hidden>/</span>
+        <span className="truncate font-medium text-foreground">{t("title")}</span>
       </nav>
-      <header className="flex flex-wrap items-center gap-5 rounded-xl border border-card-border bg-card p-5 sm:p-7">
-        <CorporationLogo
-          logoUrl={data.settings.logoUrl}
-          name={data.settings.name}
-          size="h-16 w-16"
-        />
-        <div className="flex-1">
-          <p className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-gold">
-            {t("title")}
-          </p>
-          <h1 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">
-            {data.settings.name}
-          </h1>
-          <p className="text-sm text-muted">{t("memberCount", { count: data.members.length })}</p>
+
+      {/* Native Corporation Masthead */}
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-card-border pb-4">
+        <div className="flex min-w-0 items-center gap-4">
+          <CorporationLogo
+            logoUrl={data.settings.logoUrl}
+            name={data.settings.name}
+            size="h-14 w-14"
+          />
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm font-semibold uppercase tracking-[0.1em] text-muted">
+              <span className="rounded-[3px] border border-primary px-2 py-0.5 text-foreground">
+                {t("title")}
+              </span>
+              <span>{t("memberCount", { count: data.members.length })}</span>
+              {bankCount > 0 && (
+                <span className="text-success">
+                  {bankCount} {bankCount === 1 ? "Bank" : "Banks"}
+                </span>
+              )}
+              {unformalizedCount > 0 && (
+                <span className="text-warning">{unformalizedCount} unformalized</span>
+              )}
+            </div>
+            <h1 className="break-words text-heading font-bold tracking-tight sm:text-display">
+              {data.settings.name}
+            </h1>
+          </div>
         </div>
+
         {data.canManage && (
-          <button
-            type="button"
-            className={`${button} w-full sm:w-auto`}
-            aria-expanded={section === "overview" && editingIdentity}
-            aria-controls="group-identity-editor"
-            onClick={() => {
-              setEditingIdentity(section !== "overview" || !editingIdentity);
-              if (section !== "overview") {
-                history.replaceState(null, "", "#overview");
-                window.dispatchEvent(new HashChangeEvent("hashchange"));
-              }
-            }}
-          >
-            <Pencil size={14} aria-hidden="true" />
-            {t("editIdentity")}
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {data.members.length >= 2 && (
+              <>
+                <button
+                  type="button"
+                  className={BTN_PRIMARY}
+                  onClick={() => setModal({ kind: "merge" })}
+                >
+                  Merge companies
+                </button>
+                <button
+                  type="button"
+                  className={BTN_SECONDARY}
+                  onClick={() => setModal({ kind: "transfer", fromId: data.rootId })}
+                >
+                  Move sectors
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className={BTN_SECONDARY}
+              aria-expanded={section === "overview" && editingIdentity}
+              aria-controls="group-identity-editor"
+              onClick={() => {
+                setEditingIdentity(section !== "overview" || !editingIdentity);
+                if (section !== "overview") {
+                  history.replaceState(null, "", "#overview");
+                  window.dispatchEvent(new HashChangeEvent("hashchange"));
+                }
+              }}
+            >
+              <Pencil size={13} aria-hidden="true" />
+              {t("editIdentity")}
+            </button>
+          </div>
         )}
       </header>
+
       {(error || sheetError) && (
-        <p role="alert" className="text-sm text-red-400">
+        <p role="alert" className="text-body-sm text-error">
           {error || sheetError}
         </p>
       )}
+
+      {/* Native SuperTabNav pill bar */}
       <nav
         aria-label={t("sections")}
-        className="flex gap-1 overflow-x-auto border-b border-card-border"
+        className="flex items-center gap-1 overflow-x-auto border-b border-card-border pb-2"
       >
-        {["overview", "financials", "directions", "supply"].map((key, index) => (
-          <button
-            key={key}
-            className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-info ${section === key ? "border-primary text-foreground bg-card" : "border-transparent text-muted hover:bg-card hover:text-foreground"}`}
-            aria-pressed={section === key}
-            onClick={() => {
-              history.replaceState(null, "", "#" + key);
-              window.dispatchEvent(new HashChangeEvent("hashchange"));
-            }}
-          >
-            {(() => {
-              const Icon = sectionIcons[index];
-              return <Icon size={16} aria-hidden="true" />;
-            })()}
-            {t(key)}
-          </button>
-        ))}
-      </nav>
-      {section === "overview" && (
-        <>
-          {data.canManage && editingIdentity && (
-            <section
-              id="group-identity-editor"
-              className="rounded-xl border border-card-border bg-card p-5 space-y-3"
+        <div className={PILL_TRACK}>
+          {["overview", "financials", "directions", "supply"].map((key, index) => (
+            <button
+              key={key}
+              className={`inline-flex shrink-0 items-center gap-1.5 px-3.5 py-1 text-body-sm focus-visible:outline-2 focus-visible:outline-info ${pillClass(section === key)}`}
+              aria-pressed={section === key}
+              onClick={() => {
+                history.replaceState(null, "", "#" + key);
+                window.dispatchEvent(new HashChangeEvent("hashchange"));
+              }}
             >
-              <h2 className="border-b border-card-border pb-3 text-sm font-semibold">
-                {t("identity")}
-              </h2>
-              <form
-                className="flex flex-wrap items-end gap-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void save({ action: "identity", name: name ?? data.settings.name }).then((ok) => {
-                    if (ok) {
-                      setName(null);
-                      setEditingIdentity(false);
-                    }
-                  });
-                }}
-              >
-                <label className="text-sm">
-                  {t("groupName")}
+              {(() => {
+                const Icon = sectionIcons[index];
+                return <Icon size={14} aria-hidden="true" />;
+              })()}
+              {t(key)}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      {section === "overview" && (
+        <div className="space-y-6">
+          {data.canManage && editingIdentity && (
+            <DenseSection id="group-identity-editor" title={t("identity")}>
+              <div className="space-y-3 pt-2">
+                <form
+                  className="flex flex-wrap items-end gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void save({ action: "identity", name: name ?? data.settings.name }).then(
+                      (ok) => {
+                        if (ok) {
+                          setName(null);
+                          setEditingIdentity(false);
+                        }
+                      }
+                    );
+                  }}
+                >
+                  <label className="text-body-sm text-muted">
+                    {t("groupName")}
+                    <input
+                      className="mt-1 block h-8 w-full rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-card px-2.5 text-body-sm text-foreground sm:min-w-72"
+                      value={name ?? data.settings.name}
+                      maxLength={60}
+                      minLength={2}
+                      onChange={(e) => setName(e.target.value)}
+                      required
+                    />
+                  </label>
+                  <button className={BTN_PRIMARY} disabled={busy}>
+                    {t("save")}
+                  </button>
+                </form>
+                <label className="block text-body-sm text-muted">
+                  {t("groupLogo")}
                   <input
-                    className="mt-2 block w-full rounded-lg border border-card-border bg-background px-3 py-2 sm:min-w-80"
-                    value={name ?? data.settings.name}
-                    maxLength={60}
-                    minLength={2}
-                    onChange={(e) => setName(e.target.value)}
-                    required
+                    className="mt-1 block max-w-full text-body-sm text-muted file:mr-3 file:rounded-[4px] file:border file:border-card-border file:bg-card file:px-2.5 file:py-1 file:text-body-sm file:font-medium file:text-foreground"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    disabled={uploading || busy}
+                    onChange={(e) => void uploadLogo(e.target.files?.[0])}
                   />
                 </label>
-                <button className={button} disabled={busy}>
-                  {t("save")}
-                </button>
-              </form>
-              <label className="block text-sm">
-                {t("groupLogo")}
-                <input
-                  className="mt-2 block max-w-full text-xs text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-card-elevated file:px-3 file:py-2 file:text-sm file:font-medium file:text-foreground"
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,image/gif"
-                  disabled={uploading || busy}
-                  onChange={(e) => void uploadLogo(e.target.files?.[0])}
-                />
-              </label>
-            </section>
+              </div>
+            </DenseSection>
           )}
-          <GroupOverviewDashboard data={data} sheet={sheet} />
-          <details className="rounded-xl border border-card-border bg-card p-5">
-            <summary className="cursor-pointer text-sm font-semibold">
+
+          <GroupOverviewDashboard
+            data={data}
+            sheet={sheet}
+            busy={busy}
+            onOpenModal={data.canManage ? setModal : undefined}
+            onFormalize={
+              data.canManage
+                ? (targetCorpId) => {
+                    void restructure({ action: "formalize", targetCorpId }, data.rootId);
+                  }
+                : undefined
+            }
+          />
+
+          <details className="rounded-[var(--corp-rad,6px)] border border-card-border bg-card px-4 py-3">
+            <summary className="cursor-pointer text-body-sm font-semibold text-foreground">
               {t("groupTaxStructure")}
             </summary>
             {groupPayload && (
-              <GroupOverviewCard corpId={corpId} hideGroupLink payload={groupPayload} />
+              <div className="pt-3">
+                <GroupOverviewCard corpId={corpId} hideGroupLink payload={groupPayload} />
+              </div>
             )}
           </details>
-        </>
+        </div>
       )}
-      {/* Keep comparison choices while visiting another Group tab. */}
+
       <div hidden={section !== "financials"}>
         <GroupFinancialComparison data={data} sheet={sheet} />
       </div>
       {section === "directions" && <GroupDirections data={data} busy={busy} save={save} />}
       {section === "supply" && <GroupSupplyChain data={data} busy={busy} save={save} />}
+
+      {data.canManage && (
+        <GroupRestructureModal
+          modal={modal}
+          data={data}
+          busy={busy}
+          onClose={() => setModal(null)}
+          onSubmit={restructure}
+        />
+      )}
     </main>
   );
 }

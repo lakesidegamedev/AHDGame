@@ -25,17 +25,9 @@ export interface CovertNuclearTurnResult {
 const NOTHING: CovertNuclearTurnResult = { spent: 0, discovered: false };
 
 /**
- * Per-turn: the covert programme's quiet grind, run right after the overt
- * stockpile accrual, for COVERT_CAPABLE countries only.
- *
- * Money follows the nuclearProductionTurn pattern: size the turn against the
- * UNCOMMITTED appropriation, debit through the guarded `debitAppropriation` so
- * a concurrent spend loses cleanly. The programme and debit commit together.
- * Covert funding deliberately IGNORES `defenceProcurementPaused`: the programme
- * is off the books by design.
- *
- * Discovery is a Soviet crackdown: a world tension spike, a public wire story
- * naming undeclared facilities but never the programme's actual stage.
+ * Advance covert funding after overt production. The programme and its guarded
+ * appropriation debit commit together. Covert funding ignores the public
+ * procurement pause, and discoveries use the shared crackdown path.
  */
 async function applyCovertNuclearTurnInTransaction(
   db: Db,
@@ -79,9 +71,10 @@ async function applyCovertNuclearTurnInTransaction(
 
 export async function applyCovertNuclearTurn(
   db: Db,
-  ...args: Parameters<typeof applyCovertNuclearTurnInTransaction> extends [Db, ...infer Rest]
-    ? Rest
-    : never
-) {
-  return withSessionDb(db, (tx) => applyCovertNuclearTurnInTransaction(tx, ...args));
+  countryId: CountryId,
+  turn: number,
+  hasActiveProgram?: boolean
+): Promise<CovertNuclearTurnResult> {
+  if (hasActiveProgram === false) return NOTHING;
+  return withSessionDb(db, (tx) => applyCovertNuclearTurnInTransaction(tx, countryId, turn));
 }

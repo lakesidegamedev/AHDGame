@@ -29,24 +29,25 @@ describe("arsenal pacing", () => {
   // the scale applied twice and quote 570,141,088 instead of 219,285,034.
   const US_ANCHORED_GDP = 383_748_809 / (0.35 / 1_000) / MILITARY_COUNTRY_SCALE.US;
 
-  it("prices the live US lot at the reworked share", () => {
-    expect(lotPrice("US", US_ANCHORED_GDP)).toBe(219_285_034);
+  it("prices the live US lot at the granularity the arsenal uses", () => {
+    expect(lotPrice("US", US_ANCHORED_GDP)).toBe(1_523_096);
   });
 
-  it("fills between 1.5x and 2x faster than the one lot per turn baseline", () => {
+  // The lot got about 121x smaller and a unit needs 125x more of them, so what has to stay
+  // pinned is the money spent per unit, not the number of lots a turn's budget buys.
+  it("still buys an infantry division's materiel from under two turns of procurement", () => {
     const price = lotPrice("US", US_ANCHORED_GDP)!;
     const lotsPerTurn = US_PROCUREMENT_PER_TURN / price;
-    expect(lotsPerTurn).toBeGreaterThan(1.5);
-    expect(lotsPerTurn).toBeLessThan(2.0);
-    expect(lotsPerTurn).toBeCloseTo(1.75, 2);
+    const turnsPerDivision = lotsRequired({ cost: 1_600 }) / lotsPerTurn;
+    expect(turnsPerDivision).toBeGreaterThan(1.8);
+    expect(turnsPerDivision).toBeLessThan(2.2);
+    expect(turnsPerDivision).toBeCloseTo(1.98, 1);
   });
 
-  // The granularity divisor the two derived constants share CANNOT do this job: halving it
-  // halves the lot price and doubles the lots a platform needs, which leaves time-to-equip
-  // unchanged. Only the share moves pacing, which is why it is the single dial.
-  it("leaves a platform's lot requirement untouched, so pacing comes from price alone", () => {
-    expect(lotsRequired({ cost: 1_548 })).toBe(4);
-    expect(MATERIEL_SHARE_OF_UNIT_COST).toBe(0.2);
+  // Production is now intentionally harder: ~500 lots per unit of equipment.
+  it("requires ~500 lots per unit of equipment", () => {
+    expect(lotsRequired({ cost: 1_600 })).toBe(500);
+    expect(MATERIEL_SHARE_OF_UNIT_COST).toBe(0.14);
   });
 });
 

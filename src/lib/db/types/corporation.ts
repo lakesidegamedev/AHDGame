@@ -222,8 +222,35 @@ export interface CorpAutopilotAdvisory {
   subject?: string;
 }
 
+export type CorpAutopilotProposal =
+  | {
+      id: string;
+      kind: "found";
+      issuedTurn: number;
+      ceoId: string;
+      userId: string;
+      stateId: string;
+      countryId: string;
+      sectorType: string;
+      strategyId?: string;
+      maxCostLocal: number;
+    }
+  | {
+      id: string;
+      kind: "dividends";
+      issuedTurn: number;
+      ceoId: string;
+      userId: string;
+      fromRate: number;
+      lastChangeMs: number | null;
+      rate: number;
+    };
+
 interface CorporationAutopilot {
   enabledTurn: number;
+  /** Distinguishes two sessions opened in the same turn; absent on legacy sessions. */
+  sessionId?: string;
+  proposals?: Partial<Record<"found" | "dividends", CorpAutopilotProposal>>;
   /** Latest budget change autopilot made per lever. */
   budgetChanges?: import("@/lib/corporations/rules/autopilotBudgetRule").AutopilotBudgetChanges;
   advisories?: CorpAutopilotAdvisory[];
@@ -284,6 +311,14 @@ export interface CorporationCeoPay {
 }
 
 export interface Corporation {
+  /** Explicit direct counterparties this company will not newly trade with. */
+  blockedTradeCorporationIds?: string[];
+  /** Policy frozen before the first edit during this in-flight turn. */
+  inFlightTradePolicy?: { turn: number; worldEpoch: string | null; blockedIds: string[] };
+  /** Shared write fence for policy changes and newly signed supply agreements. */
+  tradePolicyRevision?: number;
+  /** Revision fencing quoted share orders against treasury redenomination. */
+  shareMarketRevision?: number;
   /** Unified producer market: creditor claims, written only once the new market settles. */
   producerPayables?: import("./producerEconomy").ProducerPayablesState;
   /** Frozen migration fallback for unrecorded legacy personal cost basis. */
@@ -597,6 +632,8 @@ export interface Corporation {
    * Absent on legacy corps that have not yet completed a turn.
    */
   fundamentalSharePrice?: number;
+  /** CAS generation for consuming an observed order-flow window exactly once. */
+  priceMultiplierRevision?: number;
   /**
    * Carried order-flow multiplier from the previous 15-minute interval.
    * 1.0 = neutral. Decays 20% toward 1.0 each interval.
@@ -742,6 +779,14 @@ export interface Corporation {
    * Owner-enabled autopilot. The player stays CEO: `ceoType:"character"` and manual commands still work. Each turn the cautious NPP brain runs budgets, dividends, capacity and divestment, and records moves it judged worthwhile but will not make as `advisories`. Absent means the player runs the corp.
    */
   autopilot?: CorporationAutopilot;
+  /** Dedicated staff identity; retained when autopilot is switched off. */
+  autopilotAssistant?: {
+    id: string;
+    name: string;
+    hiredTurn: number;
+    trackRecord: import("./npp").NppCeoTrackRecord;
+    lastSampleTurn?: number;
+  };
   /** Owner limits on the NPP operator running this corporation. */
   operatorPolicy?: CorporationOperatorPolicy;
   /** Banked tax losses offsetting up to 80% of later taxable profit (anchor). */
@@ -939,6 +984,9 @@ export interface Corporation {
    * dividends, and CEO pay while active.
    */
   imfBailoutActive?: boolean;
+  /** Native interest evidence stamped with each loan debit and copied to turn history. */
+  bankLoanInterestPaidByTurn?: Record<string, number>;
+  bankLoanInterestCurrencyByTurn?: Record<string, CurrencyCode>;
   /** Canonical IMF institution corporation that receives equity and facility remittances. */
   imfBailoutImfCorporationId?: ObjectId;
   /** Target IMF fully diluted ownership % set at bailout (0, 100). */
@@ -1067,6 +1115,99 @@ export interface Corporation {
   parentDividendFloorSetByCorpId?: ObjectId;
   /** Cooldown anchor for spin-offs initiated BY this corp (Phase 2). */
   lastSpinOffTurn?: number;
+  /** Cooldown anchor for group subsidiary mergers completed on this corp. */
+  lastGroupMergeTurn?: number;
+  /** Cooldown anchor for timed group sector transfers on this corp (separate from spin-offs). */
+  lastGroupTransferTurn?: number;
+  /** Active restructuring margin-drag windows on this corporation (read in O(1) by marginStack). */
+  groupRestructuringPenalty?: {
+    mergeUntilTurn?: number;
+    transferUntilTurn?: number;
+  };
+  /** Timed subsidiary mergers and bidirectional sector transfers initiated by this parent corp. */
+  pendingGroupTransitions?: Array<
+    | {
+        id: string;
+        kind: "merge";
+        fromCorpId: string;
+        toCorpId: string;
+        fromName: string;
+        toName: string;
+        dealMode: "wholly_owned" | "stock" | "cash";
+        twoBanks: boolean;
+        startedTurn: number;
+        endsTurn: number;
+        totalTurns: number;
+        marginPenaltyPts: number;
+        upfrontFeeAnchor: number;
+        buyoutPaidAnchor: number;
+        advisoryPerTurnAnchor: number;
+        failedAttempts?: number;
+        design?: {
+          name: string;
+          isPrivate: boolean;
+          tickerSymbol?: string | null;
+          brandColor?: string;
+          primaryType: OperatingSectorType;
+          secondaryType: OperatingSectorType | null;
+          ceoSource: "to" | "from";
+          dividendFloorPct: number;
+          directiveSource: "to" | "from";
+        };
+      }
+    | {
+        id: string;
+        kind: "transfer";
+        fromCorpId: string;
+        toCorpId: string;
+        fromName: string;
+        toName: string;
+        sectorIds: string[];
+        startedTurn: number;
+        endsTurn: number;
+        totalTurns: number;
+        marginPenaltyPts: number;
+        upfrontFeeAnchor: number;
+        advisoryPerTurnAnchor: number;
+        failedAttempts?: number;
+      }
+  >;
+  /** Conserved financial-services advisory purchase schedules funded by upfront restructuring fees. */
+  groupAdvisorySchedules?: Array<{
+    id: string;
+    countryId: string;
+    startTurn: number;
+    endTurn: number;
+    perTurnAnchor: number;
+    source: "merge" | "transfer" | "focus" | "spinoff";
+  }>;
+  /** Pending parent proposal to move specified sites into this subsidiary. */
+  subsidiarySectorTransfer?: {
+    id: ObjectId;
+    parentId: ObjectId;
+    parentUserId: ObjectId;
+    parentCharacterId?: string | null;
+    recipientUserId: ObjectId;
+    recipientCeoId: ObjectId;
+    recipientCeoHistoryLength: number;
+    parentCeoHistoryLength: number;
+    sectorType: import("@/lib/constants/corporationsClient").OperatingSectorType;
+    sectorTypes: import("@/lib/constants/corporationsClient").OperatingSectorType[];
+    sites: Array<{
+      id: ObjectId;
+      name: string;
+      sectorType: OperatingSectorType;
+      stateId: string;
+      countryId: string;
+      claimId?: string;
+      loanId?: string;
+      loanOutstanding?: number;
+      loanCurrency?: string;
+    }>;
+    createdTurn: number;
+    expiresTurn: number;
+  } | null;
+  lastSubsidiarySectorTransferId?: ObjectId | null;
   /** Per-subsidiary cooldown anchor for parent capital injections into this corp. */
   lastCapitalInjectionTurn?: number;
   /** Frozen capital-transfer quote retained for interruption recovery and same-turn retries. */

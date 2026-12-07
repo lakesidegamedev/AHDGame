@@ -10,22 +10,22 @@ From any country's stock exchange page, you can browse available sovereign bonds
 - **Corporations:** Purchase as an investment, coupons flow into liquid capital.
 - **Imperial characters:** Can also hold bonds and receive coupon income.
 
-You lend to the government and receive the coupon every turn, then your face value at maturity. Hold to maturity for predictable income, or sell early if you expect rates to fall.
+You lend to the government and receive the coupon every turn, then your face value at maturity. Hold to maturity for scheduled payments, or sell early at the current market price. When rates fall, existing fixed-rate bonds generally rise in price.
 
-Each sovereign bond is denominated in the issuing country's currency. A US Treasury bond pays coupons in USD; a UK gilt pays in GBP; a Japanese government bond pays in JPY. Bond coupon payments and maturity returns are paid in that currency. For character holders, the system auto-converts foreign-currency bond income to the holder's home currency at the market-maker rate, which includes a spread, and [Currency Exchange](/wiki/currency-exchange) moves change what a foreign bond is worth to you. Corporate holders receive coupons in their own liquid capital currency. If you expect JPY to strengthen against your home currency, buying Japanese government bonds gives you both coupon income and FX appreciation.
+Each sovereign bond is denominated in the issuing country's currency. A US Treasury bond pays coupons in USD; a UK gilt pays in GBP; a Japanese government bond pays in JPY. Bond coupon payments and maturity returns are paid in that currency. When the issuer's Treasury funds debt payments from cash, character holders receive coupons and maturity payments in the bond's currency. In worlds on the older budget model, the game converts foreign payments to a regular character's home currency at the market-maker rate. Changes in [Currency Exchange](/wiki/currency-exchange) affect what a foreign bond is worth to you. Corporate holders receive coupons in their own liquid capital currency. If you expect JPY to strengthen against your home currency, buying Japanese government bonds gives you both coupon income and FX appreciation.
 
-| Country | Currency | Maturities issued |
-| --- | --- | --- |
-| United States | USD | 48, 96 and 240 turns |
-| United Kingdom | GBP | 48, 96 and 240 turns |
-| Japan | JPY | 48, 96 and 240 turns |
-| Germany | EUR | 48, 96 and 240 turns |
-| Ireland | IEP | 48, 96 and 240 turns |
-| Brazil | BRL | 48, 96 and 240 turns |
-| China | CNY | 48, 96 and 240 turns |
-| Nigeria | NGN | 48, 96 and 240 turns |
+| Country | Example bond currency |
+| --- | --- |
+| United States | USD |
+| United Kingdom | GBP |
+| Japan | JPY |
+| Germany | EUR |
+| Ireland | IEP |
+| Brazil | BRL |
+| China | CNY |
+| Nigeria | NGN |
 
-All configured countries with a national budget issue sovereign bonds automatically. Each quarter's issue is split into a ladder of 48-turn (1 game year), 96-turn and 240-turn paper. The default split is 25% / 35% / 40%. The country's Finance Minister (a confirmed holder, not an acting one) can set a different split from their cabinet office, at most once every 24 turns. The 96 and 240-turn paper carries a term premium of +0.25 and +0.75 percentage points over the 48-turn coupon.
+The maturity ladder depends on the world's starting preset. The classic ladder uses 48, 96 and 240 turns (1, 2 and 5 game years), with a default split of 25%, 35% and 40%. The 2027 preset also issues 480- and 1,440-turn bonds (10 and 30 game years). Its debt manager borrows for longer when the policy rate is low relative to its history and for shorter periods when it is high. A confirmed Finance Minister can replace the default split from their cabinet office, once every 24 turns.
 
 ## Where new bonds come from
 
@@ -44,8 +44,8 @@ If the budget is in surplus, this component is zero. The amount is rounded down 
 | --- | --- |
 | Issuance interval | Every 12 turns |
 | Deficit issued per interval | A quarter of the annual deficit, rounded down to whole 1,000 units |
-| Maturity ladder | 48, 96 and 240 turns; 25% / 35% / 40% unless the Finance Minister sets another split |
-| Term premium | +0.25 points at 96 turns, +0.75 points at 240 turns |
+| Maturity ladder | 48, 96 and 240 turns in classic worlds; 2027 also adds 480 and 1,440 turns |
+| Term premium | +0.25 points at 96 turns, +0.75 at 240, +1.25 at 480, +1.75 at 1,440 |
 | Unit face value | 1,000 in the bond's currency |
 | Issue price | 1.0 (par) |
 | Minimum purchase | 1 unit |
@@ -56,7 +56,7 @@ If the budget is in surplus, this component is zero. The amount is rounded down 
 | Field | Value |
 | --- | --- |
 | Face value | 1,000 per unit (in the bond's currency) |
-| Maturity | 48, 96 or 240 turns |
+| Maturity | Set at issuance from the world's maturity ladder |
 | Market price at issuance | 1.0 (par) |
 | Units start in | Public float, for the units the market pool underwrites (available to buy immediately); the rest place in later turns as pool cash allows |
 | Can default in bond processor | No; sovereign distress is handled by the crisis system |
@@ -84,7 +84,7 @@ couponRate = primeRate + termPremium + ratingSpread + democraticSpread
 
 The rating spread is 0 at AAA, 0.5 at AA, 1.5 at A, 3 at BBB, 5 at BB, 8 at B and 12 at CCC points. Unlike corporate bonds, there is no separate corporate risk premium. Corporate bonds pay the same rating spread plus a 1.0 point premium over prime. Paper reissued when the market will not refinance maturing float also carries a credibility spread if the Central Bank Chair has let scrutiny climb. When the [Central Bank Chair](/wiki/central-banks) raises rates, newly issued bonds carry higher coupons, and existing bond prices move.
 
-An AAA country with a prime rate of 3.0% and an annual deficit of 240,000,000 has a deficit component of 60,000,000 this quarter, which is 60,000 units, plus any rollover. Under the default split, 25% becomes 48-turn paper at 3.0%, 35% becomes 96-turn paper at 3.25% and 40% becomes 240-turn paper at 3.75%.
+An AAA country with a prime rate of 3.0% and an annual deficit of 240,000,000 has a deficit component of 60,000,000 this quarter, which is 60,000 units, plus any rollover. With the classic default split, 25% becomes 48-turn paper at 3.0%, 35% becomes 96-turn paper at 3.25% and 40% becomes 240-turn paper at 3.75%.
 
 You buy 100 units of the 48-turn paper at par. The pool's ask is 1% above par, so you pay about 101,000. You earn 100,000 x 3.0% = 3,000 a year, or **62.50 per turn**, and get 100,000 back after 48 turns.
 

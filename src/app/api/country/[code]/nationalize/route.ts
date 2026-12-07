@@ -1,3 +1,4 @@
+import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 // POST /api/country/[code]/nationalize — Executive (emergency) nationalization of an asset
 // Auth: requireHumanSession (bot tokens rejected); must be the sitting head of government
 // Errors: 400, 401, 403, 429
@@ -12,6 +13,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
+import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
 import { requireHumanSession } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
@@ -58,141 +60,148 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
     const { corporationId, sectorId, tier } = parsed.data;
 
-    const db = await getDb();
+    return await withAtomicEconomicCommand(await getDb(), async (db) => {
+      // A taking moves and resizes plants. The turn settles every plant against the image it read when the
+      // corporation phase started, so this waits until the turn finishes.
+      const turnBusy = await rejectDuringTurn(db);
+      if (turnBusy) return turnBusy;
 
-    // Authority: only the sitting head of government may order an executive taking.
-    const character = await getCharacterByUserId(db, auth.user.userId);
-    if (!character) {
-      return errorResponse(404, "Character not found");
-    }
-    const isLeader = await isSittingLeader(db, countryId, character._id);
-    if (!isLeader) {
-      return errorResponse(
-        403,
-        "Only the head of government may order an executive nationalization."
-      );
-    }
-
-    if (corporationId && !ObjectId.isValid(corporationId)) {
-      return errorResponse(400, "Invalid corporation ID");
-    }
-    if (sectorId && !ObjectId.isValid(sectorId)) {
-      return errorResponse(400, "Invalid sector ID");
-    }
-
-    const corps = corporationsCollection(db);
-
-    // Resolve the target corporation (whole-corp directly, or the sector's owner).
-    let targetCorp: Corporation | null = null;
-    let targetSector: CorporateSector | null = null;
-    if (corporationId) {
-      targetCorp = await corps.findOne({ _id: new ObjectId(corporationId) });
-    } else if (sectorId) {
-      targetSector = await corporateSectorsCollection(db).findOne({ _id: new ObjectId(sectorId) });
-      if (targetSector) {
-        targetCorp = await corps.findOne({ _id: targetSector.corporationId });
+      // Authority: only the sitting head of government may order an executive taking.
+      const character = await getCharacterByUserId(db, auth.user.userId);
+      if (!character) {
+        return errorResponse(404, "Character not found");
       }
-    }
-    if (!targetCorp) {
-      return errorResponse(404, "Target not found");
-    }
-
-    // A national corporation cannot be a target (most fundamental rejection —
-    // checked before jurisdiction so it always wins).
-    if (isStateOwned(targetCorp)) {
-      return errorResponse(400, "That corporation is already state-owned.");
-    }
-
-    const currentTurn = await getCurrentTurn(db);
-
-    // An executive taking changes the listed set immediately (a seized corp is
-    // absorbed/delisted; a sector taking shrinks the corp). Rebuild the
-    // stock-exchange snapshot now so the Stock Market reflects it without waiting
-    // for the 15-min cron — closing the window where only the actor knows. A
-    // snapshot hiccup must not fail the taking.
-    const refreshStockMarket = async () => {
-      try {
-        await generateStockExchangeSnapshots(currentTurn, db);
-      } catch (snapErr) {
-        console.error("[nationalize] stock-exchange snapshot refresh failed:", snapErr);
+      const isLeader = await isSittingLeader(db, countryId, character._id);
+      if (!isLeader) {
+        return errorResponse(
+          403,
+          "Only the head of government may order an executive nationalization."
+        );
       }
-    };
 
-    // Re-nationalization cooldown (spec §13.4): a just-privatized corp cannot be
-    // immediately re-seized.
-    if (isWithinRenationalizeCooldown(targetCorp, currentTurn)) {
-      return errorResponse(
-        400,
-        "This corporation was recently privatized and cannot be re-nationalized yet."
-      );
-    }
-
-    // Jurisdiction: a government may only nationalize assets within its own
-    // country. For a whole-corp taking the corp must be HQ'd here; for a single
-    // sector the sector must operate here (a foreign-HQ corp's domestic sector
-    // is reachable, its whole corp is not). Without this, the sitting leader of
-    // one country could absorb another country's assets.
-    if (sectorId && targetSector) {
-      if (targetSector.countryId !== countryId) {
-        return errorResponse(403, "That sector does not operate in your country.");
+      if (corporationId && !ObjectId.isValid(corporationId)) {
+        return errorResponse(400, "Invalid corporation ID");
       }
-    } else if (targetCorp.countryId !== countryId) {
-      return errorResponse(403, "That corporation is not headquartered in your country.");
-    }
+      if (sectorId && !ObjectId.isValid(sectorId)) {
+        return errorResponse(400, "Invalid sector ID");
+      }
 
-    // Shared with the eligible-targets route via resolveCorpEligibility so the two
-    // never drift; `elig.triggers` drives the consequence framing.
-    const { ownerKind, result: elig } = await resolveCorpEligibility(
-      db,
-      countryId,
-      targetCorp,
-      currentTurn
-    );
+      const corps = corporationsCollection(db);
 
-    // Executive-reach rule: emergency power reaches NPC/unowned + distressed
-    // player corps only. A solvent player corp needs legislative authorization.
-    if (ownerKind === "player" && !elig.isDistressed) {
-      return errorResponse(
-        403,
-        "Executive power can only nationalize failing firms. A solvent private corporation requires legislative authorization."
-      );
-    }
+      // Resolve the target corporation (whole-corp directly, or the sector's owner).
+      let targetCorp: Corporation | null = null;
+      let targetSector: CorporateSector | null = null;
+      if (corporationId) {
+        targetCorp = await corps.findOne({ _id: new ObjectId(corporationId) });
+      } else if (sectorId) {
+        targetSector = await corporateSectorsCollection(db).findOne({
+          _id: new ObjectId(sectorId),
+        });
+        if (targetSector) {
+          targetCorp = await corps.findOne({ _id: targetSector.corporationId });
+        }
+      }
+      if (!targetCorp) {
+        return errorResponse(404, "Target not found");
+      }
 
-    if (!elig.eligible) {
-      return errorResponse(400, "This asset is not currently eligible for nationalization.");
-    }
+      // A national corporation cannot be a target (most fundamental rejection —
+      // checked before jurisdiction so it always wins).
+      if (isStateOwned(targetCorp)) {
+        return errorResponse(400, "That corporation is already state-owned.");
+      }
 
-    // Politics context for the consequences layer (spec §12). Executive method;
-    // triggers come straight from the eligibility result (same union). Ideology
-    // is neutral here (no governing-party resolution on the executive route yet);
-    // the legislative path (P3b) supplies a party.
-    const consequence = {
-      method: "executive" as const,
-      triggers: elig.triggers,
-      turn: currentTurn,
-      actorCharacterId: character._id,
-      governingPartyId: null,
-    };
+      const currentTurn = await getCurrentTurn(db);
 
-    if (sectorId && targetSector) {
-      const result = await nationalizeSector(db, {
+      // An executive taking changes the listed set immediately (a seized corp is
+      // absorbed/delisted; a sector taking shrinks the corp). Rebuild the
+      // stock-exchange snapshot now so the Stock Market reflects it without waiting
+      // for the 15-min cron — closing the window where only the actor knows. A
+      // snapshot hiccup must not fail the taking.
+      const refreshStockMarket = async () => {
+        try {
+          await generateStockExchangeSnapshots(currentTurn, db);
+        } catch (snapErr) {
+          console.error("[nationalize] stock-exchange snapshot refresh failed:", snapErr);
+        }
+      };
+
+      // Re-nationalization cooldown (spec §13.4): a just-privatized corp cannot be
+      // immediately re-seized.
+      if (isWithinRenationalizeCooldown(targetCorp, currentTurn)) {
+        return errorResponse(
+          400,
+          "This corporation was recently privatized and cannot be re-nationalized yet."
+        );
+      }
+
+      // Jurisdiction: a government may only nationalize assets within its own
+      // country. For a whole-corp taking the corp must be HQ'd here; for a single
+      // sector the sector must operate here (a foreign-HQ corp's domestic sector
+      // is reachable, its whole corp is not). Without this, the sitting leader of
+      // one country could absorb another country's assets.
+      if (sectorId && targetSector) {
+        if (targetSector.countryId !== countryId) {
+          return errorResponse(403, "That sector does not operate in your country.");
+        }
+      } else if (targetCorp.countryId !== countryId) {
+        return errorResponse(403, "That corporation is not headquartered in your country.");
+      }
+
+      // Shared with the eligible-targets route via resolveCorpEligibility so the two
+      // never drift; `elig.triggers` drives the consequence framing.
+      const { ownerKind, result: elig } = await resolveCorpEligibility(
+        db,
         countryId,
-        sectorId: targetSector._id,
+        targetCorp,
+        currentTurn
+      );
+
+      // Executive-reach rule: emergency power reaches NPC/unowned + distressed
+      // player corps only. A solvent player corp needs legislative authorization.
+      if (ownerKind === "player" && !elig.isDistressed) {
+        return errorResponse(
+          403,
+          "Executive power can only nationalize failing firms. A solvent private corporation requires legislative authorization."
+        );
+      }
+
+      if (!elig.eligible) {
+        return errorResponse(400, "This asset is not currently eligible for nationalization.");
+      }
+
+      // Politics context for the consequences layer (spec §12). Executive method;
+      // triggers come straight from the eligibility result (same union). Ideology
+      // is neutral here (no governing-party resolution on the executive route yet);
+      // the legislative path (P3b) supplies a party.
+      const consequence = {
+        method: "executive" as const,
+        triggers: elig.triggers,
+        turn: currentTurn,
+        actorCharacterId: character._id,
+        governingPartyId: null,
+      };
+
+      if (sectorId && targetSector) {
+        const result = await nationalizeSector(db, {
+          countryId,
+          sectorId: targetSector._id,
+          tier,
+          consequence,
+        });
+        await refreshStockMarket();
+        return NextResponse.json({ success: true, ...result });
+      }
+
+      const result = await nationalizeWholeCorp(db, {
+        countryId,
+        corporationId: targetCorp._id,
         tier,
         consequence,
       });
       await refreshStockMarket();
       return NextResponse.json({ success: true, ...result });
-    }
-
-    const result = await nationalizeWholeCorp(db, {
-      countryId,
-      corporationId: targetCorp._id,
-      tier,
-      consequence,
     });
-    await refreshStockMarket();
-    return NextResponse.json({ success: true, ...result });
   } catch (error) {
     return handleRouteError(error);
   }

@@ -8,7 +8,7 @@ import {
   CEO_PAY_DEMAND_OPEN_TURNS,
   CEO_PAY_REVIEW_TURNS,
 } from "@/lib/corporations/rules/nppCeoCareer";
-import { processNppCeoPay } from "./nppCeoPay";
+import { processNppCeoPay, runNppCeoCareerPasses } from "./nppCeoPay";
 
 /**
  * The turn pass seats replacements through corporations/caretakerCeo. The pick
@@ -44,6 +44,7 @@ interface FakeWorld {
   /** One row per corporation for the trailing-result aggregate. */
   trailing?: Map<string, { revenue: number; profit: number; priorProfit: number }>;
   npps?: Array<Pick<NPP, "_id" | "ceoTrackRecord" | "personality">>;
+  subhourCompleted?: number;
 }
 
 interface FakeDb {
@@ -60,6 +61,14 @@ function fakeDb(world: FakeWorld = {}): FakeDb {
   let writes = 0;
 
   const collection = (name: string) => {
+    if (name === "gameState") {
+      return {
+        findOne: async () => ({
+          subhourNppTurns: { completed: { nppCeoCareerPasses: world.subhourCompleted } },
+        }),
+      };
+    }
+    if (name === "gameConfig") return { findOne: async () => ({ simSandbox: false }) };
     if (name === "npps") {
       return {
         find: () => {
@@ -129,6 +138,23 @@ function lookups(
 const START_TURN = 100;
 
 describe("processNppCeoPay", () => {
+  it("keeps career work in the hourly turn when the subhour stamp is missing", async () => {
+    const stamped = fakeDb({ subhourCompleted: START_TURN });
+    await runNppCeoCareerPasses(
+      stamped.db,
+      { ...lookups([corp()]), nppCeoPayStartTurn: START_TURN },
+      START_TURN
+    );
+    expect(stamped.writes).toBe(0);
+
+    const fallback = fakeDb();
+    await runNppCeoCareerPasses(
+      fallback.db,
+      { ...lookups([corp()]), nppCeoPayStartTurn: START_TURN },
+      START_TURN
+    );
+    expect(fallback.writes).toBe(1);
+  });
   it("does nothing before the feature has started", async () => {
     const target = corp();
     const world = fakeDb();

@@ -1,3 +1,15 @@
+import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
+import { supplyCashLegs } from "./rules/supplyCashLegs";
+import {
+  isRepeatZeroDelivery,
+  prepareSupplyCashPlan,
+  pendingSupplyCashPlans,
+  replaySupplyPlan,
+  loadSupplyPlanParts,
+  type SupplyCashPlanManifest,
+  type SupplyPlanPart,
+} from "./supplyAgreementPlan";
+import { representedCashDelta } from "@/lib/banking/rules/representedCashDelta";
 /**
  * Bilateral supply-agreement settlement (supplyAgreementsEnabled).
  *
@@ -38,6 +50,7 @@
  */
 
 import { substepMarker } from "@/lib/observability/phaseSubsteps";
+import { logger } from "@/lib/observability/logger";
 import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
 import type { CommodityType } from "@/lib/constants/commodities";
@@ -55,12 +68,10 @@ import type { CorporationLookups } from "./types";
 import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 import { emitTxBulk } from "@/lib/financialTxLog/emit";
 import { getNppCashFloorAnchor } from "@/lib/turn/npp/nppCashReserve";
-import { partitionedBulkWrite } from "./partitionedBulkWrite";
 import { fundedContractDeliveries, type FundedPairFlows } from "./rules/contractFundedDeliveries";
 import {
   resolveCorpLiquidCurrencyCode,
   fxRateForCorpFromMap,
-  anchorToCorpCapital,
   corpCapitalToAnchor,
 } from "@/lib/currency/corporationCapital";
 import {
@@ -112,7 +123,7 @@ export {
 } from "@/lib/corporations/groups/rules/inputDemand";
 
 /**
- * Pure settlement computation — no I/O. Given the active agreements, the units
+ * Pure settlement computation - no I/O. Given the active agreements, the units
  * that actually cleared per (supplier, commodity), lagged price ratios, and each
  * corp's currency/fx, returns the per-corp liquidCapital deltas and the ledger
  * rows. Cash conserves in ₳ by construction (equal-and-opposite legs).
@@ -212,7 +223,7 @@ export function computeSupplyAgreementSettlements(args: {
       : undefined;
   if (args.producedByCorpCommodity && args.plantsEnabled !== true) {
     throw new Error(
-      "computeSupplyAgreementSettlements: producedByCorpCommodity requires plantsEnabled — " +
+      "computeSupplyAgreementSettlements: producedByCorpCommodity requires plantsEnabled - " +
         "outside plants those units are the post-normalization revenue nameplate, not production."
     );
   }
@@ -222,12 +233,23 @@ export function computeSupplyAgreementSettlements(args: {
     );
   }
 
-  // Total contracted volume per (supplier, commodity), so a supplier's actually-
-  // cleared units divide across its agreements pro-rata by their caps.
   const capByGroup = new Map<string, number>();
-  for (const a of agreements) {
-    const key = `${a.supplierCorpId}:${scopeOf(a)}`;
-    capByGroup.set(key, (capByGroup.get(key) ?? 0) + a.volumeCap);
+  const obligationBySupplierCommodity = args.buyerDemandByCorpCommodity
+    ? new Map<string, Map<string, number>>()
+    : undefined;
+  for (const agreement of agreements) {
+    const scope = scopeOf(agreement);
+    const supplier = agreement.supplierCorpId;
+    const key = `${supplier}:${scope}`;
+    capByGroup.set(key, (capByGroup.get(key) ?? 0) + agreement.volumeCap);
+    if (obligationBySupplierCommodity) {
+      let byScope = obligationBySupplierCommodity.get(supplier);
+      if (!byScope) {
+        byScope = new Map();
+        obligationBySupplierCommodity.set(supplier, byScope);
+      }
+      byScope.set(scope, (byScope.get(scope) ?? 0) + Math.max(0, agreement.volumeCap));
+    }
   }
 
   const deltaByCorp = new Map<string, number>();
@@ -251,21 +273,14 @@ export function computeSupplyAgreementSettlements(args: {
         buyerDemandByCorpCommodity: args.buyerDemandByCorpCommodity,
       })
     : null;
-  const obligationBySupplierCommodity = new Map<string, Map<string, number>>();
-  for (const agreement of agreements) {
-    const byKey =
-      obligationBySupplierCommodity.get(agreement.supplierCorpId) ?? new Map<string, number>();
-    const key = scopeOf(agreement);
-    byKey.set(key, (byKey.get(key) ?? 0) + Math.max(0, agreement.volumeCap));
-    obligationBySupplierCommodity.set(agreement.supplierCorpId, byKey);
-  }
-  const obligationAllocations = args.buyerDemandByCorpCommodity
-    ? allocateDeliveriesToBuyers({
-        agreements,
-        contractSettlementByCorp: obligationBySupplierCommodity,
-        buyerDemandByCorpCommodity: args.buyerDemandByCorpCommodity,
-      })
-    : null;
+  const obligationAllocations =
+    args.buyerDemandByCorpCommodity && obligationBySupplierCommodity
+      ? allocateDeliveriesToBuyers({
+          agreements,
+          contractSettlementByCorp: obligationBySupplierCommodity,
+          buyerDemandByCorpCommodity: args.buyerDemandByCorpCommodity,
+        })
+      : null;
   type DamageAllocation = {
     achievableUnits?: number;
     creditedProductionUnits: number;
@@ -328,8 +343,9 @@ export function computeSupplyAgreementSettlements(args: {
   for (let agreementIndex = 0; agreementIndex < agreements.length; agreementIndex++) {
     const a = agreements[agreementIndex]!;
     if (a.volumeCap <= 0) continue;
-    const filled = contractSettlementByCorp.get(a.supplierCorpId)?.get(scopeOf(a)) ?? 0;
-    const totalCap = capByGroup.get(`${a.supplierCorpId}:${scopeOf(a)}`) ?? 0;
+    const scope = scopeOf(a);
+    const filled = contractSettlementByCorp.get(a.supplierCorpId)?.get(scope) ?? 0;
+    const totalCap = capByGroup.get(`${a.supplierCorpId}:${scope}`) ?? 0;
     if (totalCap <= 0) continue;
     const capShare = a.volumeCap / totalCap;
 
@@ -348,13 +364,19 @@ export function computeSupplyAgreementSettlements(args: {
         commodity: a.commodity,
         contractedUnits: a.volumeCap,
         deliveredUnits: qty,
+        ...(a.lastMarketUnitPrice !== undefined
+          ? { previousMarketUnitPrice: a.lastMarketUnitPrice }
+          : {}),
+        ...(a.lastContractUnitPrice !== undefined
+          ? { previousContractUnitPrice: a.lastContractUnitPrice }
+          : {}),
         ...(fundedDeliveries ? { deliveryBasis: "funded" as const } : {}),
         turn,
         ...(args.buyerDemandByCorpCommodity
           ? {
               buyerConsumptionUnits: Math.max(
                 0,
-                args.buyerDemandByCorpCommodity.get(a.buyerCorpId)?.get(scopeOf(a)) ?? 0
+                args.buyerDemandByCorpCommodity.get(a.buyerCorpId)?.get(scope) ?? 0
               ),
             }
           : {}),
@@ -402,7 +424,7 @@ export function computeSupplyAgreementSettlements(args: {
     let damagesUnitPriceAnchor = unitPriceAnchor;
     let premiumAnchor = priced ? qty * unitPriceAnchor * a.pricePremium : 0;
     if (newMode) {
-      const realised = args.realisedSupplierPrices?.get(a.supplierCorpId)?.get(scopeOf(a));
+      const realised = args.realisedSupplierPrices?.get(a.supplierCorpId)?.get(scope);
       if (typeof realised === "number" && Number.isFinite(realised) && realised > 0) {
         marketUnitPrice = realised;
         marketPriceSource = "realised";
@@ -461,7 +483,7 @@ export function computeSupplyAgreementSettlements(args: {
       }
       if (damage) deliveryRecord.creditedProductionUnits = damage.creditedProductionUnits;
     }
-    // C6 — DAMAGES ARE CAPPED AT A FRACTION OF THE CONTRACT'S OWN NOTIONAL.
+    // C6 - DAMAGES ARE CAPPED AT A FRACTION OF THE CONTRACT'S OWN NOTIONAL.
     // Uncapped, this line is an unbounded wire between two consenting corps:
     // the pair that signs the contract also sets `volumeCap`, so two colluding
     // players could move any amount of cash, in either direction, every turn,
@@ -492,7 +514,7 @@ export function computeSupplyAgreementSettlements(args: {
     const buyer = corpInfo(a.buyerCorpId);
     if (!supplier || !buyer) continue;
 
-    // C6 — SOLVENCY FLOOR. Whichever side is NET PAYING pays what it has and no
+    // C6 - SOLVENCY FLOOR. Whichever side is NET PAYING pays what it has and no
     // more; the unpaid remainder is logged, not wired. `paidByCorp` tracks the
     // running spend inside this settlement so a corp with ten contracts cannot
     // pay its whole balance ten times over.
@@ -526,14 +548,14 @@ export function computeSupplyAgreementSettlements(args: {
       if (Math.abs(netAnchor) < MIN_SETTLE_ANCHOR) {
         // Nothing wired, but the OWED damages are exactly what the paying CEO
         // needs to see. Record before dropping the settlement.
-        if (shortfallUnits > 0 && penaltyAnchor >= MIN_SETTLE_ANCHOR) {
+        if (damage && shortfallUnits > 0 && penaltyAnchor >= MIN_SETTLE_ANCHOR) {
           damages.push({
-            agreementId: a.agreementId,
+            ...(a.agreementId !== undefined ? { agreementId: a.agreementId } : {}),
             supplierCorpId: a.supplierCorpId,
             buyerCorpId: a.buyerCorpId,
             commodity: a.commodity,
             contractedUnits: Math.max(0, a.volumeCap),
-            producedUnits: damage?.creditedProductionUnits,
+            producedUnits: damage.creditedProductionUnits,
             shortfallUnits,
             penaltyAnchor: 0,
             unpaidAnchor,
@@ -546,22 +568,25 @@ export function computeSupplyAgreementSettlements(args: {
     // Report assessed damages even when the premium nets them away: the CEO
     // still owes capacity against a signed volume and the next turn charges it
     // again.
-    if (shortfallUnits > 0 && penaltyAnchor >= MIN_SETTLE_ANCHOR) {
+    if (damage && shortfallUnits > 0 && penaltyAnchor >= MIN_SETTLE_ANCHOR) {
       damages.push({
-        agreementId: a.agreementId,
+        ...(a.agreementId !== undefined ? { agreementId: a.agreementId } : {}),
         supplierCorpId: a.supplierCorpId,
         buyerCorpId: a.buyerCorpId,
         commodity: a.commodity,
         contractedUnits: Math.max(0, a.volumeCap),
-        producedUnits: damage?.creditedProductionUnits,
+        producedUnits: damage.creditedProductionUnits,
         shortfallUnits,
         penaltyAnchor,
         unpaidAnchor,
       });
     }
 
-    const supplierLocal = Math.round(anchorToCorpCapital(netAnchor, supplier.ccy, supplier.fxRate));
-    const buyerLocal = Math.round(anchorToCorpCapital(netAnchor, buyer.ccy, buyer.fxRate));
+    const { supplierLocal, buyerLocal } = supplyCashLegs(
+      netAnchor,
+      { currencyCode: supplier.ccy, rate: supplier.fxRate },
+      { currencyCode: buyer.ccy, rate: buyer.fxRate }
+    );
     if (!Number.isFinite(supplierLocal) || !Number.isFinite(buyerLocal)) continue;
     if (supplierLocal === 0 && buyerLocal === 0) continue;
     if (deliveryRecord) {
@@ -582,29 +607,27 @@ export function computeSupplyAgreementSettlements(args: {
     const meta = {
       ...(a.agreementId ? { agreementId: a.agreementId } : {}),
       commodity: a.commodity,
-      unitsSettled: Math.round(qty),
+      unitsSettled: qty,
       pricePremium: a.pricePremium,
-      premiumAnchor: Math.round(premiumAnchor),
+      premiumAnchor,
       ...(newMode
         ? {
             priceMode: newMode,
-            marketUnitPrice: Math.round((marketUnitPrice ?? 0) * 100) / 100,
-            marketPriceSource,
-            contractUnitPrice: Math.round((contractUnitPrice ?? 0) * 100) / 100,
+            marketUnitPrice: marketUnitPrice ?? 0,
+            ...(marketPriceSource !== undefined ? { marketPriceSource } : {}),
+            contractUnitPrice: contractUnitPrice ?? 0,
           }
         : {}),
       ...(shortfallUnits > 0
         ? {
-            shortfallUnits: Math.round(shortfallUnits),
-            shortfallPenaltyAnchor: Math.round(penaltyAnchor),
+            shortfallUnits,
+            shortfallPenaltyAnchor: penaltyAnchor,
             ...(uncappedPenaltyAnchor > penaltyAnchor
-              ? { damagesCappedFromAnchor: Math.round(uncappedPenaltyAnchor) }
+              ? { damagesCappedFromAnchor: uncappedPenaltyAnchor }
               : {}),
           }
         : {}),
-      ...(unpaidAnchor >= MIN_SETTLE_ANCHOR
-        ? { unpaidDamagesAnchor: Math.round(unpaidAnchor) }
-        : {}),
+      ...(unpaidAnchor >= MIN_SETTLE_ANCHOR ? { unpaidDamagesAnchor: unpaidAnchor } : {}),
     };
     if (supplier.ccy) {
       txEntries.push({
@@ -662,7 +685,7 @@ export async function settleSupplyAgreements(args: {
   producedByCorpCommodity?: ByCorpScope;
   /** Plants tier: supplier corpId -> commodity -> involuntary-constraint ceiling (#1147). */
   achievableByCorpCommodity?: AchievableByCorpCommodity;
-  /** Required alongside `producedByCorpCommodity` — see the guard in the pure fn. */
+  /** Required alongside `producedByCorpCommodity` - see the guard in the pure fn. */
   plantsEnabled?: boolean;
   /** Funded turns only: settled sales between contract pairs. */
   fundedPairFlows?: FundedPairFlows;
@@ -671,12 +694,15 @@ export async function settleSupplyAgreements(args: {
   turn: number;
   now: Date;
   thresholds: TxThresholds;
+  pendingProjectionsResumed?: boolean;
+  defer?: (label: string, fn: () => Promise<void>) => void;
 }): Promise<{
   settledCount: number;
   totalPremiumAnchor: number;
   settledPremiums: SettledPremium[];
   deliveries: SupplyAgreementDelivery[];
   damages: SupplyAgreementDamages[];
+  manifest?: SupplyCashPlanManifest;
 }> {
   const step = substepMarker();
   const { db, lookups, agreements, contractSettlementByCorp, priceRatioByCommodity, turn, now } =
@@ -690,103 +716,243 @@ export async function settleSupplyAgreements(args: {
       damages: [],
     };
 
-  // Income, dividends and other corporation-turn writes have already landed in
-  // MongoDB, while `lookups.corpById` is the pre-turn snapshot. The solvency
-  // floor must use the balance that actually exists at settlement time. Using
-  // the stale lookup made damages depend on whether the player spent yesterday's
-  // cash, exactly the behavior reported in ticket #1147.
-  const participantIds = [
-    ...new Set(
-      agreements.flatMap((agreement) => [agreement.supplierCorpId, agreement.buyerCorpId])
-    ),
-  ].filter(ObjectId.isValid);
-  const freshCapitalByCorpId = new Map<string, number>();
-  if (participantIds.length > 0) {
-    const currentBalances = await corporationsCollection<
-      Pick<Corporation, "_id" | "liquidCapital">
-    >(db)
-      .find(
-        { _id: { $in: participantIds.map((id) => new ObjectId(id)) } },
-        { projection: { liquidCapital: 1 } }
-      )
-      .toArray();
-    for (const current of currentBalances) {
-      freshCapitalByCorpId.set(current._id.toString(), current.liquidCapital ?? 0);
+  if (!args.pendingProjectionsResumed)
+    await resumePendingSupplyProjections(db, args.thresholds, now);
+  const prepare = async (db: Db) => {
+    // The solvency floor uses the cash after other corporation-turn writes.
+    const participantIds = new Set<string>();
+    for (const agreement of agreements) {
+      participantIds.add(agreement.supplierCorpId);
+      participantIds.add(agreement.buyerCorpId);
+    }
+    const ids = [...participantIds].filter(ObjectId.isValid).map((id) => new ObjectId(id));
+    type FreshCorporation = Pick<Corporation, "_id"> &
+      Partial<
+        Pick<
+          Corporation,
+          "liquidCapital" | "liquidCurrencyCode" | "countryId" | "ceoType" | "ceoId"
+        >
+      >;
+    const freshCorporationsById = new Map<string, FreshCorporation>();
+    if (ids.length > 0) {
+      const currentBalances = await corporationsCollection<FreshCorporation>(db)
+        .find(
+          { _id: { $in: ids } },
+          {
+            projection: {
+              liquidCapital: 1,
+              liquidCurrencyCode: 1,
+              countryId: 1,
+              ceoType: 1,
+              ceoId: 1,
+            },
+          }
+        )
+        .toArray();
+      for (const current of currentBalances) {
+        freshCorporationsById.set(current._id.toString(), current);
+      }
+    }
+
+    step.mark("settle.balances");
+
+    const infoByCorpId = new Map<string, SettleCorpInfo>();
+    const premiumReserveAnchor = getNppCashFloorAnchor(
+      args.plantsEnabled ? lookups.preset : undefined
+    );
+    const {
+      deltaByCorp,
+      txEntries,
+      settledCount,
+      totalPremiumAnchor,
+      settledPremiums,
+      deliveries,
+      damages,
+    } = computeSupplyAgreementSettlements({
+      agreements,
+      contractSettlementByCorp,
+      buyerDemandByCorpCommodity: args.buyerDemandByCorpCommodity,
+      priceRatioByCommodity,
+      eraUnitScale: lookups.eraUnitScale,
+      producedByCorpCommodity: args.producedByCorpCommodity,
+      achievableByCorpCommodity: args.achievableByCorpCommodity,
+      plantsEnabled: args.plantsEnabled,
+      fundedPairFlows: args.fundedPairFlows,
+      realisedSupplierPrices: args.realisedSupplierPrices,
+      corpInfo: (corpId) => {
+        const cached = infoByCorpId.get(corpId);
+        if (cached) return cached;
+        const current = freshCorporationsById.get(corpId);
+        const prior = lookups.corpById.get(corpId);
+        if (!current || !prior) return undefined;
+        const corp = {
+          name: prior.name,
+          liquidCurrencyCode: prior.liquidCurrencyCode,
+          countryId: prior.countryId,
+          ceoType: prior.ceoType,
+          ceoId: prior.ceoId,
+          ...current,
+        };
+        const ccy = resolveCorpLiquidCurrencyCode(corp);
+        const fxRate = fxRateForCorpFromMap(corp, lookups.exchangeRatesByCurrency);
+        const info = {
+          _id: corp._id,
+          name: corp.name,
+          ccy,
+          fxRate,
+          liquidCapitalAnchor: corpCapitalToAnchor(current.liquidCapital ?? 0, ccy, fxRate),
+          ...(corp.ceoType === "npp" && corp.ceoId ? { premiumReserveAnchor } : {}),
+        };
+        infoByCorpId.set(corpId, info);
+        return info;
+      },
+      turn,
+      now,
+    });
+
+    step.mark("settle.compute");
+
+    const cashClosings: Array<{ corporationId: string; balance: number }> = [];
+    if (deltaByCorp.size > 0) {
+      const ops: AnyBulkWriteOperation<Corporation>[] = [];
+      for (const [corpId, delta] of deltaByCorp) {
+        if (delta === 0) continue;
+        const corp = freshCorporationsById.get(corpId);
+        if (!corp) continue;
+        ops.push({
+          updateOne: {
+            filter: {
+              _id: corp._id,
+              liquidCapital: corp.liquidCapital,
+              ...representedCashDelta("liquidCapital", delta),
+            },
+            update: { $inc: { liquidCapital: delta }, $set: { updatedAt: now } },
+          },
+        });
+        const balance = (corp.liquidCapital ?? 0) + delta;
+        if (!Number.isFinite(balance) || balance < 0)
+          throw new Error("Supply settlement cash is invalid");
+        cashClosings.push({ corporationId: corpId, balance });
+      }
+      if (ops.length > 0) {
+        const saved = await corporationsCollection(db).bulkWrite(ops, { ordered: false });
+        if (saved.matchedCount !== ops.length)
+          throw new Error("Supply settlement cash changed before publication");
+      }
+    }
+
+    return {
+      deltaByCorp,
+      txEntries,
+      settledCount,
+      totalPremiumAnchor,
+      settledPremiums,
+      deliveries,
+      damages,
+      cashClosings,
+    };
+  };
+  let freshParts: SupplyPlanPart[] | undefined;
+  const manifest = await prepareSupplyCashPlan(db, turn, now, prepare, (parts) => {
+    freshParts = parts;
+  });
+  step.mark("settle.corpWrites");
+  const publish = supplyProjectionPublisher(
+    db,
+    args.thresholds,
+    now,
+    lookups.exchangeRatesByCurrency
+  );
+  let parts: SupplyPlanPart[];
+  if (args.defer) {
+    parts = freshParts ?? (await loadSupplyPlanParts(db, manifest));
+    args.defer("supplyAgreementProjections", async () => {
+      await replaySupplyPlan(db, manifest, publish, parts);
+    });
+  } else {
+    parts = await replaySupplyPlan(db, manifest, publish, freshParts);
+  }
+  if (manifest.cashClosings.length) {
+    if (freshParts) {
+      for (const row of manifest.cashClosings) {
+        const corp = lookups.corpById.get(row.corporationId);
+        if (corp) corp.liquidCapital = row.balance;
+      }
+    } else {
+      const current = await corporationsCollection(db)
+        .find(
+          { _id: { $in: manifest.cashClosings.map((row) => new ObjectId(row.corporationId)) } },
+          { projection: { liquidCapital: 1 } }
+        )
+        .toArray();
+      for (const row of current) {
+        const corp = lookups.corpById.get(row._id.toString());
+        if (corp) corp.liquidCapital = row.liquidCapital;
+      }
     }
   }
-
-  step.mark("settle.balances");
-
-  const {
-    deltaByCorp,
-    txEntries,
-    settledCount,
-    totalPremiumAnchor,
+  const settledPremiums = parts.flatMap((part) => part.settledPremiums);
+  const deliveries = parts.flatMap((part) => part.deliveries);
+  const damages = parts.flatMap((part) => part.damages);
+  const notifyDamages = () =>
+    notifySupplyAgreementDamages({ db, damages, agreements, lookups, turn });
+  if (args.defer && damages.length) args.defer("supplyAgreementDamageNotifications", notifyDamages);
+  else await notifyDamages();
+  step.mark("settle.damageNotifications");
+  return {
+    settledCount: manifest.settledCount,
+    totalPremiumAnchor: manifest.totalPremiumAnchor,
     settledPremiums,
     deliveries,
     damages,
-  } = computeSupplyAgreementSettlements({
-    agreements,
-    contractSettlementByCorp,
-    buyerDemandByCorpCommodity: args.buyerDemandByCorpCommodity,
-    priceRatioByCommodity,
-    eraUnitScale: lookups.eraUnitScale,
-    producedByCorpCommodity: args.producedByCorpCommodity,
-    achievableByCorpCommodity: args.achievableByCorpCommodity,
-    plantsEnabled: args.plantsEnabled,
-    fundedPairFlows: args.fundedPairFlows,
-    realisedSupplierPrices: args.realisedSupplierPrices,
-    corpInfo: (corpId) => {
-      const corp = lookups.corpById.get(corpId);
-      if (!corp) return undefined;
-      return {
-        _id: corp._id,
-        name: corp.name,
-        ccy: resolveCorpLiquidCurrencyCode(corp),
-        fxRate: fxRateForCorpFromMap(corp, lookups.exchangeRatesByCurrency),
-        // C6 solvency floor: the payer's own balance, in ₳.
-        liquidCapitalAnchor: corpCapitalToAnchor(
-          freshCapitalByCorpId.get(corpId) ?? corp.liquidCapital ?? 0,
-          resolveCorpLiquidCurrencyCode(corp),
-          fxRateForCorpFromMap(corp, lookups.exchangeRatesByCurrency)
-        ),
-        ...(corp.ceoType === "npp" && corp.ceoId
-          ? {
-              premiumReserveAnchor: getNppCashFloorAnchor(
-                args.plantsEnabled ? lookups.preset : undefined
-              ),
-            }
-          : {}),
-      };
-    },
-    turn,
-    now,
-  });
+    manifest,
+  };
+}
 
-  step.mark("settle.compute");
+export async function resumePendingSupplyProjections(
+  db: Db,
+  thresholds: TxThresholds,
+  now: Date
+): Promise<void> {
+  const pending = await pendingSupplyCashPlans(db);
+  const publish = supplyProjectionPublisher(db, thresholds, now);
+  for (const manifest of pending) await replaySupplyPlan(db, manifest, publish);
+}
 
-  if (deltaByCorp.size > 0) {
-    const ops: AnyBulkWriteOperation<Corporation>[] = [];
-    for (const [corpId, delta] of deltaByCorp) {
-      if (delta === 0) continue;
-      const corp = lookups.corpById.get(corpId);
-      if (!corp) continue;
-      ops.push({
-        updateOne: {
-          filter: { _id: corp._id },
-          update: { $inc: { liquidCapital: delta }, $set: { updatedAt: now } },
-        },
-      });
-      // Keep the in-memory snapshot consistent for any later same-turn reader.
-      corp.liquidCapital = (freshCapitalByCorpId.get(corpId) ?? corp.liquidCapital ?? 0) + delta;
-    }
-    if (ops.length > 0) await corporationsCollection(db).bulkWrite(ops);
-  }
-  step.mark("settle.corpWrites");
+function supplyProjectionPublisher(
+  db: Db,
+  thresholds: TxThresholds,
+  now: Date,
+  ratesByCurrency?: ReadonlyMap<string, number>
+) {
+  let turnLength: Promise<number> | undefined;
+  return (transactionDb: Db, part: SupplyPlanPart) =>
+    publishSupplyProjectionPart(
+      transactionDb,
+      part,
+      thresholds,
+      now,
+      () => (turnLength ??= loadTurnLengthMinutes(db)),
+      ratesByCurrency
+    );
+}
+
+async function publishSupplyProjectionPart(
+  db: Db,
+  part: SupplyPlanPart,
+  thresholds: TxThresholds,
+  now: Date,
+  turnLength: () => Promise<number>,
+  ratesByCurrency?: ReadonlyMap<string, number>
+): Promise<void> {
+  const { deliveries, txEntries } = part;
   if (deliveries.length > 0) {
     const deliveryOps: AnyBulkWriteOperation<SupplyAgreement>[] = [];
     for (const delivery of deliveries) {
       if (!ObjectId.isValid(delivery.agreementId)) continue;
+      // Skip repeat-zero delivery projections when nothing moved on either the
+      // current or prior turn, avoiding thousands of no-op writes per turn.
+      if (isRepeatZeroDelivery(delivery)) continue;
       const setFields = {
         lastDeliveryTurn: delivery.turn,
         lastDeliveredUnits: delivery.deliveredUnits,
@@ -803,16 +969,16 @@ export async function settleSupplyAgreements(args: {
         ...(delivery.previousBuyerConsumptionUnits !== undefined
           ? { previousBuyerConsumptionUnits: delivery.previousBuyerConsumptionUnits }
           : {}),
-        lastShortfallUnits: Math.round(delivery.shortfallUnits ?? 0),
-        lastShortfallPenaltyAnchor: Math.round(delivery.penaltyAnchor ?? 0),
+        lastShortfallUnits: delivery.shortfallUnits ?? 0,
+        lastShortfallPenaltyAnchor: delivery.penaltyAnchor ?? 0,
         lastSupplierCashDelta: delivery.supplierCashDeltaLocal ?? 0,
         lastBuyerCashDelta: delivery.buyerCashDeltaLocal ?? 0,
-        lastUnpaidSettlementAnchor: Math.round(delivery.unpaidSettlementAnchor ?? 0),
+        lastUnpaidSettlementAnchor: delivery.unpaidSettlementAnchor ?? 0,
         ...(delivery.achievableUnits !== undefined
-          ? { lastAchievableUnits: Math.round(delivery.achievableUnits) }
+          ? { lastAchievableUnits: delivery.achievableUnits }
           : {}),
         ...(delivery.creditedProductionUnits !== undefined
-          ? { lastCreditedProductionUnits: Math.round(delivery.creditedProductionUnits) }
+          ? { lastCreditedProductionUnits: delivery.creditedProductionUnits }
           : {}),
         ...(delivery.supplierCurrencyCode
           ? { lastSupplierCashCurrency: delivery.supplierCurrencyCode }
@@ -847,7 +1013,13 @@ export async function settleSupplyAgreements(args: {
       };
       deliveryOps.push({
         updateOne: {
-          filter: { _id: new ObjectId(delivery.agreementId) },
+          filter: {
+            _id: new ObjectId(delivery.agreementId),
+            $or: [
+              { lastDeliveryTurn: { $exists: false } },
+              { lastDeliveryTurn: { $lte: delivery.turn } },
+            ],
+          },
           update: {
             $set: setFields,
             ...(Object.keys(unsetFields).length > 0 ? { $unset: unsetFields } : {}),
@@ -855,17 +1027,17 @@ export async function settleSupplyAgreements(args: {
         },
       });
     }
-    // One op per live agreement (~27k on a mature world), each keyed by its
-    // own `_id`, so the batches can be applied side by side.
-    await partitionedBulkWrite(supplyAgreementsCollection(db), deliveryOps);
+    // Each op in a projection chunk updates a distinct agreement `_id`, so
+    // unordered bulkWrite avoids serializing 1,024 updates inside the tx.
+    if (deliveryOps.length > 0) {
+      await supplyAgreementsCollection(db).bulkWrite(deliveryOps, { ordered: false });
+    }
   }
-  step.mark("settle.deliveryWrites");
-  if (txEntries.length > 0) await emitTxBulk(db, txEntries, args.thresholds);
-  step.mark("settle.ledger");
-  await notifySupplyAgreementDamages({ db, damages, agreements, lookups, turn });
-  step.mark("settle.notify");
-
-  return { settledCount, totalPremiumAnchor, settledPremiums, deliveries, damages };
+  if (txEntries.length > 0)
+    await emitTxBulk(db, txEntries, thresholds, {
+      turnLengthMinutes: await turnLength(),
+      ratesByCurrency,
+    });
 }
 
 /**
@@ -949,7 +1121,7 @@ async function notifySupplyAgreementDamages(args: {
     const { createNotifications } = await import("@/lib/notifications");
     await createNotifications(notifications);
   } catch (err) {
-    console.error("[settleSupplyAgreements] damage notifications failed:", err);
+    logger.error("settleSupplyAgreements", "Damage notifications failed", err);
     return;
   }
   // Stamp the cooldown only after the notices actually went out, so a failed
@@ -962,6 +1134,6 @@ async function notifySupplyAgreementDamages(args: {
       { $set: { lastDamagesNoticeTurn: args.turn } }
     );
   } catch (err) {
-    console.error("[settleSupplyAgreements] damage notice cooldown stamp failed:", err);
+    logger.error("settleSupplyAgreements", "Damage notice cooldown stamp failed", err);
   }
 }

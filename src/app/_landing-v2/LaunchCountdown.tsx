@@ -23,7 +23,7 @@ function Row({ label, at, locale }: { label: string; at: string; locale: string 
   return (
     // Phones: label and clock on one line, the time under them. Wider: one row.
     <div className="flex flex-wrap items-baseline gap-x-5">
-      <dt className="text-[#ff4d5e] sm:w-[6.25rem]">{label}</dt>
+      <dt className="text-[var(--landing-accent)] sm:w-[6.25rem]">{label}</dt>
       <dd className="order-3 basis-full text-white/60 sm:order-2 sm:basis-auto">
         <time dateTime={at}>{t("landing.world2027.easternTime", { time: when })}</time>
       </dd>
@@ -47,7 +47,7 @@ export function LaunchCountdown({ schedule }: { schedule: LaunchSchedule | null 
 
   return (
     <div className="mb-6">
-      <dl className="flex max-w-full flex-col gap-y-2 rounded-md border border-white/15 bg-black/40 px-4 py-3 font-mono text-[11px] uppercase tracking-[0.12em] sm:inline-flex sm:gap-y-1.5 sm:text-xs">
+      <dl className="flex max-w-full flex-col gap-y-2 rounded-md border border-white/15 bg-black/40 px-4 py-3 font-mono text-body-sm uppercase tracking-[0.12em] sm:inline-flex sm:gap-y-1.5 sm:text-body-sm">
         {schedule.opensAt && (
           <Row label={t("landing.world2027.opensLabel")} at={schedule.opensAt} locale={locale} />
         )}
@@ -59,7 +59,7 @@ export function LaunchCountdown({ schedule }: { schedule: LaunchSchedule | null 
           />
         )}
       </dl>
-      {note && <p className="mt-2 text-xs text-white/55">{note}</p>}
+      {note && <p className="mt-2 text-body-sm text-white/55">{note}</p>}
     </div>
   );
 }

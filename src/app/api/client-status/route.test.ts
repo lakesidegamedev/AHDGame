@@ -174,6 +174,47 @@ describe("GET /api/client-status", () => {
     expect(getDb).not.toHaveBeenCalled();
   });
 
+  it("reads garnishments for the last completed turn only when a character has credit", async () => {
+    const userId = new ObjectId();
+    const seeds = seedIndependentCharacter(userId);
+    seeds.characters.findOne = { ...seeds.characters.findOne, lineOfCredit: { balances: {} } };
+    seeds.gameState.findOne = {
+      _id: "current",
+      preset: "2019-default",
+      currentTurn: 12,
+      isProcessing: true,
+    };
+    seeds.locLedger = {
+      find: [
+        { meta: { garnishmentSource: "ceo_dividend", garnishedInternal: 125 } },
+        { meta: { garnishmentSource: "ceo_dividend", garnishedInternal: 125 } },
+        { meta: { garnishmentSource: "bond_coupon", garnishedInternal: 40 } },
+      ],
+    };
+    const operations: RecordedOp[] = [];
+    const { requireBasicAuth } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireBasicAuth).mockResolvedValue({
+      ok: true,
+      user: { userId: userId.toHexString() },
+    } as never);
+    const { getDb } = await import("@/lib/mongodb");
+    vi.mocked(getDb).mockResolvedValue(createFakeDb(seeds, operations));
+    const response = await GET(new Request("http://localhost/api/client-status?layout=standard"));
+    expect(response.status).toBe(200);
+    expect((await response.json()).garnishmentLastTurn).toBe(165);
+    expect(operations.find((op) => op.collection === "locLedger")?.filter).toEqual({
+      characterId: seeds.characters.findOne!._id,
+      type: "garnishment",
+      turn: 12,
+      "meta.garnishmentSource": { $in: ["ceo_dividend", "bond_coupon"] },
+    });
+    operations.length = 0;
+    seeds.characters.findOne = { ...seeds.characters.findOne, lineOfCredit: undefined };
+    const noCredit = await GET(new Request("http://localhost/api/client-status?layout=standard"));
+    expect((await noCredit.json()).garnishmentLastTurn).toBe(0);
+    expect(operations.some((op) => op.collection === "locLedger")).toBe(false);
+  });
+
   describe("layout-gated query fanout (#2167)", () => {
     let ops: RecordedOp[];
 
@@ -218,7 +259,8 @@ describe("GET /api/client-status", () => {
           .filter((op) => ENRICHMENT_COLLECTIONS.includes(op.collection))
           .map((op) => op.collection)
       );
-      expect([...touched]).toEqual([]);
+      // The authoritative turn is core state even in the minimal layout.
+      expect([...touched]).toEqual(["gameState"]);
     });
 
     it("minimal layout returns core fields with null enrichment", async () => {
@@ -403,6 +445,8 @@ describe("GET /api/client-status", () => {
             _id: new ObjectId(),
             sequentialId: 7,
             name: "Example Corp",
+            countryId: "US",
+            liquidCurrencyCode: "USD",
             sharePrice: 20,
             totalShares: 1000,
             liquidCapital: 500,
@@ -415,6 +459,8 @@ describe("GET /api/client-status", () => {
           find: [
             {
               turn: 50,
+              currencyCode: "USD",
+              fxRateAtWrite: 1,
               sharePrice: 20,
               marketCap: 20_000,
               liquidCapital: 500,
@@ -422,6 +468,8 @@ describe("GET /api/client-status", () => {
             },
             {
               turn: 49,
+              currencyCode: "USD",
+              fxRateAtWrite: 1,
               sharePrice: 18,
               marketCap: 18_000,
               liquidCapital: 600,

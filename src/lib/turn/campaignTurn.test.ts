@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import { processCampaignTurn } from "./campaignTurn";
+import { recordAuditBulk } from "@/lib/audit/recordAudit";
 import { CAMPAIGN_ACTIVITY_HISTORY_CAP } from "@/lib/campaigns/constants/activityHistory";
+
+vi.mock("@/lib/audit/recordAudit", () => ({ recordAuditBulk: vi.fn() }));
 
 vi.mock("@/lib/mongodb", () => ({
   getDb: vi.fn(),
@@ -337,6 +340,8 @@ function buildMockDb(opts: {
   oppositionResearchLevel: number;
   nppEndorsementCount: number;
   playerEndorsementCount: number;
+  oppositionResearchTree?: { starter: boolean; a: number; b: number; c: number };
+  defenderMediaTree?: { starter: boolean; a: number; b: number; c: number };
   /** Nominee's own campaign travel state (flat +1 presence). */
   travelState?: string;
   /** Ticket's running-mate surrogate travel state (ruleset-weighted presence). */
@@ -373,8 +378,11 @@ function buildMockDb(opts: {
     fundraisingLevel: 0,
     groundGameLevel: 0,
     mediaSpendingLevel,
+    mediaSpendingTree: undefined as typeof opts.defenderMediaTree,
     oppositionResearchLevel,
-    oppositionTargetId: oppositionResearchLevel > 0 ? targetId : null,
+    oppositionResearchTree: opts.oppositionResearchTree,
+    oppositionTargetId:
+      oppositionResearchLevel > 0 || opts.oppositionResearchTree ? targetId : null,
     totalFundsGenerated: 0,
     totalActionsGenerated: 0,
   };
@@ -382,7 +390,22 @@ function buildMockDb(opts: {
   const character = { _id: candidateId, favorability: 50 };
   const targetCharacter = { _id: targetId, favorability: 60 };
 
-  const charBulkWrite = vi.fn().mockResolvedValue({});
+  const campaigns = [campaign];
+  if (opts.defenderMediaTree) {
+    campaigns.push({
+      ...campaign,
+      _id: new ObjectId(),
+      candidateId: targetId,
+      oppositionResearchLevel: 0,
+      oppositionResearchTree: undefined,
+      oppositionTargetId: null,
+      mediaSpendingTree: opts.defenderMediaTree,
+    });
+  }
+
+  const charBulkWrite = vi.fn().mockImplementation(async (operations: unknown[]) => ({
+    matchedCount: operations.length,
+  }));
   const nppBulkWrite = vi.fn().mockResolvedValue({});
   const campaignBulkWrite = vi.fn().mockResolvedValue({});
   // playerEndorsements.candidateId is the electionCandidates row _id, not the
@@ -407,7 +430,7 @@ function buildMockDb(opts: {
       }
       if (name === "campaigns") {
         return {
-          find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([campaign]) }),
+          find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue(campaigns) }),
           bulkWrite: campaignBulkWrite,
         };
       }
@@ -520,6 +543,52 @@ function pipelineHasFavorabilityCap(update: unknown): boolean {
       ?.$min?.[0] as number | undefined) === 100
   );
 }
+
+it("audits a shielded opposition deduction after the target's favorability write", async () => {
+  const { getDb } = await import("@/lib/mongodb");
+  const targetId = new ObjectId();
+  const { db, charBulkWrite } = buildMockDb({
+    electionId: new ObjectId(),
+    electionType: "president",
+    endTime: new Date(Date.now() + 10 * 60 * 60 * 1000),
+    candidateId: new ObjectId(),
+    targetId,
+    mediaSpendingLevel: 0,
+    oppositionResearchLevel: 0,
+    oppositionResearchTree: { starter: true, a: 3, b: 3, c: 3 },
+    defenderMediaTree: { starter: true, a: 0, b: 0, c: 3 },
+    nppEndorsementCount: 0,
+    playerEndorsementCount: 0,
+  });
+  vi.mocked(getDb).mockResolvedValue(db as never);
+  vi.mocked(recordAuditBulk).mockClear();
+
+  await processCampaignTurn(12);
+
+  const written = charBulkWrite.mock.calls[0][0] as {
+    updateOne: { filter: { _id: ObjectId }; update: unknown };
+  }[];
+  const targetOp = written.find((op) => op.updateOne.filter._id.equals(targetId));
+  expect(extractPipelineFavorabilityDelta(targetOp?.updateOne.update)).toBeCloseTo(-0.35);
+  expect(charBulkWrite.mock.invocationCallOrder[0]).toBeLessThan(
+    vi.mocked(recordAuditBulk).mock.invocationCallOrder[0]
+  );
+  expect(recordAuditBulk).toHaveBeenCalledWith([
+    expect.objectContaining({
+      action: "campaign.oppositionResearch",
+      turn: 12,
+      outcome: "ok",
+      counterparty: { type: "character", id: targetId },
+      meta: {
+        baseDrain: 3.4,
+        shield: 0.75,
+        seasonMultiplier: 1,
+        researchDelta: -0.85,
+        requestedFavorabilityDelta: extractPipelineFavorabilityDelta(targetOp?.updateOne.update),
+      },
+    }),
+  ]);
+});
 
 describe("season multiplier", () => {
   it("doubles media spending and opposition research favorability in the final 4 hours", async () => {

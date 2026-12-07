@@ -11,7 +11,7 @@
  * still take a dearer-landed import first and pay the tariff.
  */
 import type { ProducerOffer, ProducerTrade, PurchaseOrder } from "./rules";
-import { tariffTransfers, type TariffTransfer } from "./routeRules";
+import type { TariffTransfer } from "./routeRules";
 
 /** Tariff fraction per route; only routes with a positive tariff are present. */
 export type ImportTariffTable = Readonly<Record<string, number>>;
@@ -60,17 +60,12 @@ export function importTariffTable(input: {
   return out;
 }
 
-const NO_LIST = Symbol("unrestricted");
+const EMPTY_EXCLUDED: readonly string[] = [];
 
 /**
- * Builds a gate that restricts each order to the offers whose landed price it
- * will pay. Offers are fixed for the turn (their posted prices do not change
- * between planning passes), so one gate serves every pass and shares one list
- * per (good, book, buyer country, price limit, prior restriction).
- *
- * Left alone: orders without a country, contract and named-supplier orders
- * (their price is agreed), and a buyer's own offers (an internal delivery has
- * no sale to tax). An order no tariff excludes anything for keeps its list.
+ * Restricts each order to offers whose landed price it will pay. Fixed offers
+ * let the gate share restrictions across orders and planning passes.
+ * Orders without a country, agreed prices and own-site deliveries are exempt.
  */
 export function landedPriceGate(
   offers: readonly Pick<
@@ -79,75 +74,167 @@ export function landedPriceGate(
   >[],
   table: ImportTariffTable
 ): (orders: readonly PurchaseOrder[]) => PurchaseOrder[] {
-  const byBook = new Map<string, (typeof offers)[number][]>();
+  const gate = landedPriceOrderGate(offers, table);
+  return (orders) => orders.map(gate);
+}
+
+export function landedPriceOrderGate(
+  offers: readonly Pick<
+    ProducerOffer,
+    "id" | "accountId" | "commodity" | "book" | "unitPrice" | "countryId"
+  >[],
+  table: ImportTariffTable
+): (order: PurchaseOrder) => PurchaseOrder {
+  const tariffIndex = buildTariffLookup(table);
+  if (tariffIndex.size === 0) return (order) => order;
+  type PricedOffer = { unitPrice: number; index: number };
+  type Restrictions = Map<readonly string[], readonly string[]>;
+  const byBook = new Map<
+    string,
+    {
+      ids: string[];
+      byCountry: Map<string, PricedOffer[]>;
+      byAccount: Map<string, string[]>;
+      restrictions: Restrictions;
+      excludedByCountry: Map<string, Map<number, readonly string[]>>;
+      excludedByIndexes: Map<string, readonly string[]>;
+    }
+  >();
+  const ownerOf = new Map(offers.map((offer) => [offer.id, offer.accountId]));
   for (const offer of offers) {
-    const key = JSON.stringify([offer.commodity, offer.book]);
-    const rows = byBook.get(key) ?? [];
-    rows.push(offer);
-    byBook.set(key, rows);
+    const key = `${offer.commodity}\0${offer.book}`;
+    let book = byBook.get(key);
+    if (!book) {
+      book = {
+        ids: [],
+        byCountry: new Map(),
+        byAccount: new Map(),
+        restrictions: new Map(),
+        excludedByCountry: new Map(),
+        excludedByIndexes: new Map(),
+      };
+      byBook.set(key, book);
+    }
+    const accountId = ownerOf.get(offer.id)!;
+    let owned = book.byAccount.get(accountId);
+    if (!owned) book.byAccount.set(accountId, (owned = []));
+    owned.push(offer.id);
+    if (offer.countryId && !Number.isNaN(offer.unitPrice)) {
+      let rows = book.byCountry.get(offer.countryId);
+      if (!rows) book.byCountry.set(offer.countryId, (rows = []));
+      rows.push({ unitPrice: offer.unitPrice, index: book.ids.length });
+    }
+    book.ids.push(offer.id);
   }
-  const ownerOf = new Map(offers.map((o) => [o.id, o.accountId]));
-  // Excluded offer ids per (good, book, buyer country, limit).
-  const excludedCache = new Map<string, readonly string[]>();
-  const excludedFor = (order: PurchaseOrder): readonly string[] => {
-    const key = JSON.stringify([
-      order.commodity,
-      order.book,
-      order.countryId,
-      order.maximumUnitPrice,
-    ]);
-    let ids = excludedCache.get(key);
+  for (const book of byBook.values())
+    for (const rows of book.byCountry.values()) rows.sort((a, b) => b.unitPrice - a.unitPrice);
+
+  type Book = NonNullable<ReturnType<typeof byBook.get>>;
+  const indexesOf = new WeakMap<readonly string[], readonly number[]>();
+  const internExcluded = (book: Book, indexes: readonly number[]): readonly string[] => {
+    if (indexes.length === 0) return EMPTY_EXCLUDED;
+    const key = indexes.join(",");
+    let ids = book.excludedByIndexes.get(key);
     if (!ids) {
-      const out: string[] = [];
-      for (const offer of byBook.get(JSON.stringify([order.commodity, order.book])) ?? []) {
-        const rate = importTariffRate(table, offer.commodity, offer.countryId, order.countryId);
-        if (!(rate > 0)) continue;
-        const landed = offer.unitPrice * (1 + rate);
-        if (landed > order.maximumUnitPrice * (1 + 1e-12)) out.push(offer.id);
-      }
-      ids = out;
-      excludedCache.set(key, ids);
+      ids = indexes.map((index) => book.ids[index]);
+      book.excludedByIndexes.set(key, ids);
+      indexesOf.set(ids, indexes);
     }
     return ids;
   };
-  // Restricted list per prior list (or none) and excluded set, shared by reference.
-  const listCache = new Map<readonly string[] | typeof NO_LIST, Map<string, readonly string[]>>();
-  const restricted = (order: PurchaseOrder, excluded: readonly string[]): readonly string[] => {
-    const prior = order.eligibleOfferIds ?? NO_LIST;
-    const key = JSON.stringify([order.commodity, order.book, ...excluded]);
-    let byExcluded = listCache.get(prior);
-    if (!byExcluded) {
-      byExcluded = new Map();
-      listCache.set(prior, byExcluded);
-    }
-    let list = byExcluded.get(key);
-    if (!list) {
-      const drop = new Set(excluded);
-      const base =
-        prior === NO_LIST
-          ? (byBook.get(JSON.stringify([order.commodity, order.book])) ?? []).map((o) => o.id)
-          : prior;
-      list = base.filter((id) => !drop.has(id));
-      byExcluded.set(key, list);
-    }
-    return list;
-  };
-  return (orders) =>
-    orders.map((order) => {
-      if (!order.countryId || order.supplierOfferId || order.contractUnitPrice != null)
-        return order;
-      let excluded = excludedFor(order);
-      if (excluded.length === 0) return order;
-      // A company's own foreign site is an internal delivery, not an import.
-      if (excluded.some((id) => ownerOf.get(id) === order.accountId))
-        excluded = excluded.filter((id) => ownerOf.get(id) !== order.accountId);
-      if (excluded.length === 0) return order;
-      if (order.eligibleOfferIds) {
-        const prior = new Set(order.eligibleOfferIds);
-        if (!excluded.some((id) => prior.has(id))) return order;
+  const excludedFor = (order: PurchaseOrder, book: Book): readonly string[] => {
+    const country = order.countryId!;
+    const byExporter = tariffIndex.get(order.commodity)?.get(country);
+    if (!byExporter) return EMPTY_EXCLUDED;
+    let byPrice = book.excludedByCountry.get(country);
+    if (!byPrice) book.excludedByCountry.set(country, (byPrice = new Map()));
+    const cached = byPrice.get(order.maximumUnitPrice);
+    if (cached) return cached;
+
+    const indexes: number[] = [];
+    const limit = order.maximumUnitPrice * (1 + 1e-12);
+    for (const [exporter, rate] of byExporter) {
+      const rows = book.byCountry.get(exporter);
+      if (!rows) continue;
+      const multiplier = 1 + rate;
+      let lo = 0;
+      let hi = rows.length;
+      // Multiplication preserves the landed-price rounding at the boundary.
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (rows[mid].unitPrice * multiplier > limit) lo = mid + 1;
+        else hi = mid;
       }
-      return { ...order, eligibleOfferIds: restricted(order, excluded) };
-    });
+      for (let i = 0; i < lo; i++) indexes.push(rows[i].index);
+    }
+    indexes.sort((a, b) => a - b);
+    const ids = internExcluded(book, indexes);
+    byPrice.set(order.maximumUnitPrice, ids);
+    return ids;
+  };
+
+  const setCache = new WeakMap<readonly string[], ReadonlySet<string>>();
+  const setOf = (ids: readonly string[]): ReadonlySet<string> => {
+    let set = setCache.get(ids);
+    if (!set) setCache.set(ids, (set = new Set(ids)));
+    return set;
+  };
+  const exclusionsByAccount = new WeakMap<readonly string[], Map<string, readonly string[]>>();
+  const excludedExceptOwn = (
+    book: Book,
+    excluded: readonly string[],
+    accountId: string,
+    owned: readonly string[]
+  ): readonly string[] => {
+    let byAccount = exclusionsByAccount.get(excluded);
+    if (!byAccount) exclusionsByAccount.set(excluded, (byAccount = new Map()));
+    const cached = byAccount.get(accountId);
+    if (cached) return cached;
+    const drop = setOf(excluded);
+    const ids = owned.some((id) => drop.has(id))
+      ? internExcluded(
+          book,
+          indexesOf.get(excluded)!.filter((index) => ownerOf.get(book.ids[index]) !== accountId)
+        )
+      : excluded;
+    byAccount.set(accountId, ids);
+    return ids;
+  };
+  const restrictionsByPrior = new WeakMap<readonly string[], Restrictions>();
+  const buildRestricted = (
+    base: readonly string[],
+    excluded: readonly string[],
+    keepBaseIfUnchanged: boolean
+  ): readonly string[] => {
+    const drop = setOf(excluded);
+    if (keepBaseIfUnchanged && !base.some((id) => drop.has(id))) return base;
+    return base.filter((id) => !drop.has(id));
+  };
+  return (order) => {
+    if (!order.countryId || order.supplierOfferId || order.contractUnitPrice != null) return order;
+    const bookKey = `${order.commodity}\0${order.book}`;
+    const book = byBook.get(bookKey);
+    if (!book) return order;
+    let excluded = excludedFor(order, book);
+    if (excluded.length === 0) return order;
+    const owned = book.byAccount.get(order.accountId);
+    if (owned) excluded = excludedExceptOwn(book, excluded, order.accountId, owned);
+    if (excluded.length === 0) return order;
+
+    const prior = order.eligibleOfferIds;
+    let restrictions = book.restrictions;
+    if (prior) {
+      let lists = restrictionsByPrior.get(prior);
+      if (!lists) restrictionsByPrior.set(prior, (lists = new Map()));
+      restrictions = lists;
+    }
+    let eligible = restrictions.get(excluded);
+    if (!eligible) {
+      eligible = buildRestricted(prior ?? book.ids, excluded, prior != null);
+      restrictions.set(excluded, eligible);
+    }
+    return eligible === prior ? order : { ...order, eligibleOfferIds: eligible };
+  };
 }
 
 export interface FundedTariffs {
@@ -158,6 +245,132 @@ export interface FundedTariffs {
   collectedByImporter: Map<string, number>;
   /** Tariff owed but not paid because the buyer had no cash left, anchor units. */
   shortfall: number;
+}
+
+/** Pre-indexed tariff lookup avoiding JSON.stringify per trade. */
+export type TariffLookup = ReadonlyMap<string, ReadonlyMap<string, ReadonlyMap<string, number>>>;
+
+export function buildTariffLookup(table: ImportTariffTable): TariffLookup {
+  const index = new Map<string, Map<string, Map<string, number>>>();
+  for (const [rawKey, rate] of Object.entries(table)) {
+    if (!(Number.isFinite(rate) && rate > 0)) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawKey);
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(parsed) || parsed.length !== 3) continue;
+    const [commodity, exporter, importer] = parsed as [string, string, string];
+    if (!commodity || !exporter || !importer || exporter === importer) continue;
+    let byImporter = index.get(commodity);
+    if (!byImporter) index.set(commodity, (byImporter = new Map()));
+    let byExporter = byImporter.get(importer);
+    if (!byExporter) byImporter.set(importer, (byExporter = new Map()));
+    byExporter.set(exporter, rate);
+  }
+  return index;
+}
+
+export function lookupTariffRate(
+  index: TariffLookup,
+  commodity: string,
+  exporter: string | undefined,
+  importer: string | undefined
+): number {
+  if (!exporter || !importer || exporter === importer) return 0;
+  return index.get(commodity)?.get(importer)?.get(exporter) ?? 0;
+}
+
+/**
+ * Streaming accumulator for `fundedTariffs` that avoids materializing trade
+ * arrays or re-running `JSON.stringify` on every trade.
+ */
+export function createFundedTariffsAccumulator(input: {
+  table: ImportTariffTable;
+  collectorOf: (country: string) => string | null;
+  cashOf: (accountId: string) => number;
+}) {
+  const index = buildTariffLookup(input.table);
+  const collectorCache = new Map<string, string | null>();
+  const getCollector = (country: string): string | null => {
+    let c = collectorCache.get(country);
+    if (c === undefined) {
+      c = input.collectorOf(country);
+      collectorCache.set(country, c);
+    }
+    return c;
+  };
+  const owedByKey = new Map<string, TariffTransfer>();
+  let totalOwed = 0;
+
+  return {
+    add(
+      kind: string,
+      buyerAccountId: string,
+      commodity: string,
+      amount: number,
+      sellerCountry: string | undefined,
+      buyerCountry: string | undefined
+    ): void {
+      if (kind !== "sale" || !(amount > 0)) return;
+      if (!sellerCountry || !buyerCountry || sellerCountry === buyerCountry) return;
+      const rate = lookupTariffRate(index, commodity, sellerCountry, buyerCountry);
+      if (!(rate > 0)) return;
+      const to = getCollector(buyerCountry);
+      if (to) totalOwed += amount * rate;
+      if (!to || to === buyerAccountId) return;
+      const key = `${buyerAccountId}|${commodity}|${buyerCountry}`;
+      let row = owedByKey.get(key);
+      if (!row) {
+        row = {
+          fromAccountId: buyerAccountId,
+          toAccountId: to,
+          amount: 0,
+          importer: buyerCountry,
+          commodity,
+        };
+        owedByKey.set(key, row);
+      }
+      row.amount += amount * rate;
+    },
+    finish(): FundedTariffs {
+      const remaining = new Map<string, number>();
+      const transfers: TariffTransfer[] = [];
+      const paidByAccount = new Map<string, number>();
+      const collectedByImporter = new Map<string, number>();
+      let paid = 0;
+      const sorted = [...owedByKey.values()].sort((a, b) =>
+        a.fromAccountId === b.fromAccountId
+          ? a.commodity < b.commodity
+            ? -1
+            : 1
+          : a.fromAccountId < b.fromAccountId
+            ? -1
+            : 1
+      );
+      for (const row of sorted) {
+        const left =
+          remaining.get(row.fromAccountId) ?? Math.max(0, input.cashOf(row.fromAccountId));
+        const amount = Math.min(left, row.amount);
+        remaining.set(row.fromAccountId, left - amount);
+        if (!(amount > 0)) continue;
+        paid += amount;
+        transfers.push({ ...row, amount });
+        paidByAccount.set(row.fromAccountId, (paidByAccount.get(row.fromAccountId) ?? 0) + amount);
+        collectedByImporter.set(
+          row.importer,
+          (collectedByImporter.get(row.importer) ?? 0) + amount
+        );
+      }
+      return {
+        transfers,
+        paidByAccount,
+        collectedByImporter,
+        shortfall: Math.max(0, totalOwed - paid),
+      };
+    },
+  };
 }
 
 /**
@@ -177,35 +390,9 @@ export function fundedTariffs(input: {
   /** Buyer cash after settlement, anchor units. */
   cashOf: (accountId: string) => number;
 }): FundedTariffs {
-  const cross: Parameters<typeof tariffTransfers>[0][number][] = [];
-  let owed = 0;
+  const acc = createFundedTariffsAccumulator(input);
   for (const t of input.trades) {
-    if (t.kind !== "sale" || !(t.amount > 0)) continue;
-    const rate = importTariffRate(input.table, t.commodity, t.sellerCountry, t.buyerCountry);
-    if (!(rate > 0)) continue;
-    cross.push({
-      buyerAccountId: t.buyerAccountId,
-      buyerCountry: t.buyerCountry!,
-      sellerCountry: t.sellerCountry!,
-      commodity: t.commodity,
-      value: t.amount,
-    });
-    if (input.collectorOf(t.buyerCountry!)) owed += t.amount * rate;
+    acc.add(t.kind, t.buyerAccountId, t.commodity, t.amount, t.sellerCountry, t.buyerCountry);
   }
-  const transfers = tariffTransfers(
-    cross,
-    (commodity, exporter, importer) =>
-      1 + importTariffRate(input.table, commodity, exporter, importer),
-    input.collectorOf,
-    input.cashOf
-  );
-  const paidByAccount = new Map<string, number>();
-  const collectedByImporter = new Map<string, number>();
-  let paid = 0;
-  for (const t of transfers) {
-    paid += t.amount;
-    paidByAccount.set(t.fromAccountId, (paidByAccount.get(t.fromAccountId) ?? 0) + t.amount);
-    collectedByImporter.set(t.importer, (collectedByImporter.get(t.importer) ?? 0) + t.amount);
-  }
-  return { transfers, paidByAccount, collectedByImporter, shortfall: Math.max(0, owed - paid) };
+  return acc.finish();
 }

@@ -89,7 +89,7 @@ const STATUS_WORD: Record<CountryAvailabilityState, string> = {
   hidden: "Under development",
 };
 
-const SECTION_HEADING = "text-heading-lg font-semibold tracking-tight text-foreground";
+const SECTION_HEADING = "text-heading font-semibold tracking-tight text-foreground";
 const NAV_BUTTON =
   "rounded-md border border-card-border px-4 py-2 text-body font-medium text-foreground transition-colors hover:bg-card-elevated";
 
@@ -339,7 +339,7 @@ function LeaderStatItem({
   );
 }
 
-/** Government approval. Red only below 40%, where a government is in trouble. */
+/** Government approval. Amber below 40%, where a government is in trouble; red is for money lost and errors. */
 function ApprovalStat({
   countryId,
   data,
@@ -356,7 +356,7 @@ function ApprovalStat({
       ) : data?.approval != null ? (
         <span
           className={`text-body-lg font-semibold tabular-nums ${
-            data.approval < 40 ? "text-error" : "text-foreground"
+            data.approval < 40 ? "text-warning" : "text-foreground"
           }`}
         >
           <ApprovalTooltip
@@ -365,6 +365,8 @@ function ApprovalStat({
             modifiers={data.approvalModifiers}
             href={approvalUrl(countryId)}
           />
+          {/* Colour alone does not carry the meaning. */}
+          {data.approval < 40 && <span className="ml-1 text-body-sm font-medium">low</span>}
         </span>
       ) : (
         <span className="text-body-lg text-muted">No data</span>
@@ -484,7 +486,7 @@ export default function CountryOverviewClient({
                     unoptimized={bypassNextImageOptimization(config.heroImage)}
                   />
                 )}
-                <h1 className="min-w-0 break-words text-display font-bold tracking-tight text-foreground sm:text-[2.25rem] sm:leading-tight">
+                <h1 className="min-w-0 break-words text-display font-bold tracking-tight text-foreground sm:text-display sm:leading-tight">
                   {name}
                 </h1>
               </div>

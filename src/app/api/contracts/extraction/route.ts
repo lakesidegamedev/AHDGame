@@ -8,16 +8,15 @@ import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
+import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse, statusResponse } from "@/lib/api/errors";
 import { z } from "zod";
 import { EXTRACTABLE_RESOURCES } from "@/lib/constants/commodities";
 import { ZOD_COUNTRY_ENUM } from "@/lib/constants/countries";
 import { getAuthUser } from "@/lib/auth";
-import type { ExtractionContract } from "@/lib/db/types/extractionContract";
 import { activeExtractionContractFilter } from "@/lib/db/collections/extractionContracts";
 import { isContractIssuanceEnabled } from "@/lib/extraction/featureFlag";
-import type { GameState } from "@/lib/db/types/gameState";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { extractionContractsCollection } from "@/lib/db/repositories/extractionContracts";
@@ -128,35 +127,39 @@ export async function POST(request: Request) {
     const { stateId, countryId, corporationId, resource, share, grantedBy, grantedByLevel, force } =
       parsed.data;
 
-    const db = await getDb();
+    // The economic fence serializes grant transactions before they read capacity.
+    return await withAtomicEconomicCommand(await getDb(), async (db) => {
+      const existing = await extractionContractsCollection(db)
+        .find(
+          { countryId, stateId, resource, revokedTurn: { $exists: false } },
+          { projection: { share: 1 } }
+        )
+        .toArray();
+      const currentTotal = existing.reduce((sum, c) => sum + (c.share ?? 0), 0);
+      const overAllocated = currentTotal + share > 1.0;
 
-    const existing = await extractionContractsCollection(db)
-      .find({ stateId, resource, revokedTurn: { $exists: false } })
-      .toArray();
-    const currentTotal = existing.reduce((sum, c) => sum + (c.share ?? 0), 0);
-    const overAllocated = currentTotal + share > 1.0;
+      // Require explicit force:true before inserting an over-allocated contract
+      if (overAllocated && !force) {
+        return statusResponse(409, { overAllocated: true, needsConfirmation: true });
+      }
 
-    // Require explicit force:true before inserting an over-allocated contract
-    if (overAllocated && !force) {
-      return statusResponse(409, { overAllocated: true, needsConfirmation: true });
-    }
+      const gameState = await gameStateCollection(db).findOne({ _id: "current" });
+      const currentTurn = gameState?.currentTurn ?? 0;
 
-    const gameState = await gameStateCollection(db).findOne({ _id: "current" });
-    const currentTurn = gameState?.currentTurn ?? 0;
+      const result = await extractionContractsCollection<Document>(db).insertOne({
+        stateId,
+        countryId,
+        corporationId: new ObjectId(corporationId),
+        resource,
+        share,
+        grantedTurn: currentTurn,
+        grantedBy,
+        grantedByLevel,
+        updatedAt: new Date(),
+      });
 
-    const result = await extractionContractsCollection<Document>(db).insertOne({
-      stateId,
-      countryId,
-      corporationId: new ObjectId(corporationId),
-      resource,
-      share,
-      grantedTurn: currentTurn,
-      grantedBy,
-      grantedByLevel,
-      updatedAt: new Date(),
+      return NextResponse.json({ success: true, contractId: result.insertedId.toString() });
     });
-
-    return NextResponse.json({ success: true, contractId: result.insertedId.toString() });
   } catch (error) {
     return handleRouteError(error);
   }

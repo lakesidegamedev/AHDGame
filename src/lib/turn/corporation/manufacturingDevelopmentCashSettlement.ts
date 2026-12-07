@@ -27,6 +27,12 @@ import type { CorpSnapshot } from "./types";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { developmentCashWitness } from "./developmentCashLedger";
+import { KeyedQueue } from "@/lib/turn/settlementLanes";
+import {
+  ADVERTISING_FAMILY,
+  clearProductAdvertisingPayables,
+} from "@/lib/products/productAdvertisingClearing";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { applyJournaledOps, type JournalContext } from "./resume/journal";
 
 interface DevelopmentCashRow {
@@ -47,15 +53,20 @@ export interface ManufacturingDevelopmentCashSettlementArgs {
   operations: AnyBulkWriteOperation<Corporation>[];
   turn: number;
   corporations: readonly Corporation[];
+  corpById?: ReadonlyMap<string, Corporation>;
+  mediaAdvertisingPushedBuyerIds?: readonly string[];
+  manufacturingAdvertisingPushedBuyerIds?: readonly string[];
   snapshots: CorpSnapshot[];
   exchangeRatesByCurrency: Map<CurrencyCode, number>;
   bondsByCorpId: Map<string, Bond[]>;
   sectorsByCorp: Map<string, CorporateSector[]>;
   /** Bank construction-loan principal per corporation (anchor), from the honest-balance-sheets stage. */
-  constructionLoanDebtByCorpId?: ReadonlyMap<string, number>;
+  corporateLoanDebtByCorpId?: ReadonlyMap<string, number>;
   /** Feature gate; disabled turns do not read or settle title advertising obligations. */
   mediaProductSlatesEnabled?: boolean;
   productLinesV2Enabled?: boolean;
+  /** Set when corporation rows include the advertising obligation and receipt fields. */
+  advertisingFieldsProjected?: boolean;
   /** Turn resume journal; absent or below stage 2 writes directly. */
   journal?: JournalContext;
 }
@@ -70,21 +81,156 @@ export async function applyOperatingCashThenDevelopmentCash(
   args: OperatingThenDevelopmentCashArgs
 ): Promise<{ paidReceipts: number; paidAmountAnchor: number }> {
   await args.applyOperatingCashWrites();
-  const mediaAdvertisingIds = args.mediaProductSlatesEnabled
-    ? await settleMediaProductAdvertisingObligations(
-        args.db,
-        args.corporations.map((corp) => corp._id),
-        args.turn
-      )
+  const missingMedia =
+    args.mediaProductSlatesEnabled &&
+    !args.advertisingFieldsProjected &&
+    args.corporations.some(
+      (corp) =>
+        corp.mediaProductAdvertisingObligationsV1 === undefined ||
+        corp.mediaProductAdvertisingReceiptV1 === undefined
+    );
+  const missingManufacturing =
+    args.productLinesV2Enabled &&
+    !args.advertisingFieldsProjected &&
+    args.corporations.some(
+      (corp) =>
+        corp.manufacturingProductAdvertisingObligationsV2 === undefined ||
+        corp.manufacturingProductAdvertisingReceiptV2 === undefined
+    );
+  const fallbackRows =
+    missingMedia || missingManufacturing
+      ? await corporationsCollection(args.db)
+          .find(
+            {
+              $or: [
+                ...(missingMedia
+                  ? [
+                      { "mediaProductAdvertisingObligationsV1.0": { $exists: true } },
+                      { "mediaProductAdvertisingReceiptV1.turn": args.turn },
+                    ]
+                  : []),
+                ...(missingManufacturing
+                  ? [
+                      { "manufacturingProductAdvertisingObligationsV2.0": { $exists: true } },
+                      { "manufacturingProductAdvertisingReceiptV2.turn": args.turn },
+                    ]
+                  : []),
+              ],
+            },
+            {
+              projection: {
+                _id: 1,
+                mediaProductAdvertisingObligationsV1: 1,
+                mediaProductAdvertisingReceiptV1: 1,
+                manufacturingProductAdvertisingObligationsV2: 1,
+                manufacturingProductAdvertisingReceiptV2: 1,
+              },
+            }
+          )
+          .toArray()
+      : [];
+  const fallbackById = new Map(fallbackRows.map((row) => [row._id.toString(), row]));
+  const mediaCorporationIds = args.mediaProductSlatesEnabled
+    ? [
+        ...new Map(
+          [
+            ...args.corporations
+              .filter((corp) => {
+                const row = fallbackById.get(corp._id.toString()) ?? corp;
+                return (
+                  (row.mediaProductAdvertisingObligationsV1?.length ?? 0) > 0 ||
+                  row.mediaProductAdvertisingReceiptV1?.turn === args.turn
+                );
+              })
+              .map((corp) => corp._id),
+            ...(args.mediaAdvertisingPushedBuyerIds ?? []).map((id) => new ObjectId(id)),
+          ].map((id) => [id.toString(), id])
+        ).values(),
+      ]
     : [];
-  const manufacturingAdvertisingIds = args.productLinesV2Enabled
-    ? await settleProductAdvertisingObligations(
+  const manufacturingCorporationIds = args.productLinesV2Enabled
+    ? [
+        ...new Map(
+          [
+            ...args.corporations
+              .filter((corp) => {
+                const row = fallbackById.get(corp._id.toString()) ?? corp;
+                return (
+                  (row.manufacturingProductAdvertisingObligationsV2?.length ?? 0) > 0 ||
+                  row.manufacturingProductAdvertisingReceiptV2?.turn === args.turn
+                );
+              })
+              .map((corp) => corp._id),
+            ...(args.manufacturingAdvertisingPushedBuyerIds ?? []).map((id) => new ObjectId(id)),
+          ].map((id) => [id.toString(), id])
+        ).values(),
+      ]
+    : [];
+  const settlementQueue = new KeyedQueue();
+  const options = { exchangeRatesByCurrency: args.exchangeRatesByCurrency, settlementQueue };
+  const settleMedia = (skipClearing: boolean) =>
+    mediaCorporationIds.length
+      ? settleMediaProductAdvertisingObligations(args.db, mediaCorporationIds, args.turn, {
+          ...options,
+          skipClearing,
+        })
+      : Promise.resolve([]);
+  const settleManufacturing = (ids: ObjectId[], skipClearing: boolean) =>
+    ids.length
+      ? settleProductAdvertisingObligations(args.db, ids, args.turn, "manufacturing", {
+          ...options,
+          skipClearing,
+        })
+      : Promise.resolve([]);
+  const mediaBuyers = new Set(mediaCorporationIds.map((id) => id.toHexString()));
+  const sharedBuyers = manufacturingCorporationIds.filter((id) =>
+    mediaBuyers.has(id.toHexString())
+  );
+  const independentBuyers = manufacturingCorporationIds.filter(
+    (id) => !mediaBuyers.has(id.toHexString())
+  );
+  const overlap = mediaCorporationIds.length > 0 && manufacturingCorporationIds.length > 0;
+  // A fresh pool chunk must not evict stamps needed by an unfinished order
+  // on a shared buyer awaiting the media pass.
+  const resumeManufacturingTogether =
+    sharedBuyers.length > 0 &&
+    (await bankMoneyMovesCollection<{ _id: string }>(args.db).findOne(
+      { kind: ADVERTISING_FAMILY.manufacturing.kind, status: "partial" },
+      { projection: { _id: 1 } }
+    )) !== null;
+  const [mediaResult, manufacturingResult] = await Promise.allSettled([
+    settleMedia(overlap),
+    settleManufacturing(resumeManufacturingTogether ? [] : independentBuyers, overlap),
+  ]);
+  if (mediaResult.status === "rejected") throw mediaResult.reason;
+  if (manufacturingResult.status === "rejected") throw manufacturingResult.reason;
+  const mediaAdvertisingIds = mediaResult.value;
+  const manufacturingAdvertisingIds = manufacturingResult.value;
+  if (overlap) {
+    // Clear seller credits before pricing another order on a shared buyer.
+    mediaAdvertisingIds.push(
+      ...(await clearProductAdvertisingPayables(
         args.db,
-        args.corporations.map((corp) => corp._id),
+        "media",
         args.turn,
-        "manufacturing"
-      )
-    : [];
+        args.exchangeRatesByCurrency
+      ))
+    );
+    manufacturingAdvertisingIds.push(
+      ...(await settleManufacturing(
+        resumeManufacturingTogether ? manufacturingCorporationIds : sharedBuyers,
+        true
+      ))
+    );
+    manufacturingAdvertisingIds.push(
+      ...(await clearProductAdvertisingPayables(
+        args.db,
+        "manufacturing",
+        args.turn,
+        args.exchangeRatesByCurrency
+      ))
+    );
+  }
   return settleManufacturingDevelopmentCash(args, [
     ...mediaAdvertisingIds,
     ...manufacturingAdvertisingIds,
@@ -118,6 +264,7 @@ export async function settleManufacturingDevelopmentCash(
     if (args.journal)
       await applyJournaledOps(args.journal, "developmentCash", args.operations, write, {
         stamp: false,
+        parallelById: true,
       });
     else await write(args.operations);
   }
@@ -138,7 +285,8 @@ export async function settleManufacturingDevelopmentCash(
     )
     .toArray()) as DevelopmentCashRow[];
 
-  const corporationById = new Map(args.corporations.map((corp) => [corp._id.toString(), corp]));
+  const corporationById =
+    args.corpById ?? new Map(args.corporations.map((corp) => [corp._id.toString(), corp]));
   const snapshotById = new Map(
     args.snapshots.map((snapshot) => [snapshot.corpId.toString(), snapshot])
   );
@@ -217,7 +365,7 @@ export async function settleManufacturingDevelopmentCash(
           operatingByCurrency: corp.operatingCashArrearsByCurrency,
           federalTaxByCountryAnchor: corp.federalTaxArrearsAnchorByCountry,
           fxByCurrency: args.exchangeRatesByCurrency,
-        }) + (args.constructionLoanDebtByCorpId?.get(corporationId) ?? 0),
+        }) + (args.corporateLoanDebtByCorpId?.get(corporationId) ?? 0),
     });
     snapshot.creditComposite = creditPack.creditRating.compositeScore;
     snapshot.creditRating = creditPack.creditRating.rating;
@@ -236,15 +384,23 @@ export async function settleManufacturingDevelopmentCash(
     });
   }
 
-  if (witnesses.length > 0)
-    await ledgerEntriesCollection(args.db).bulkWrite(
-      witnesses.map((entry) => ({
-        updateOne: { filter: { _id: entry._id }, update: { $setOnInsert: entry }, upsert: true },
-      }))
-    );
-  if (creditOps.length > 0) {
-    await corporationsCollection(args.db).bulkWrite(creditOps, { ordered: false });
-  }
+  await Promise.all([
+    witnesses.length > 0
+      ? ledgerEntriesCollection(args.db).bulkWrite(
+          witnesses.map((entry) => ({
+            updateOne: {
+              filter: { _id: entry._id },
+              update: { $setOnInsert: entry },
+              upsert: true,
+            },
+          })),
+          { ordered: false }
+        )
+      : undefined,
+    creditOps.length > 0
+      ? corporationsCollection(args.db).bulkWrite(creditOps, { ordered: false })
+      : undefined,
+  ]);
 
   return { paidReceipts, paidAmountAnchor };
 }

@@ -374,3 +374,13 @@ it("conserves funded input and output stock when a zero-capacity site is carved"
   expect(moved.outputStock[0].units + kept.outputStock[0].units).toBeCloseTo(6, 12);
   expect(moved.inputStock[0].value + kept.inputStock[0].value).toBe(25);
 });
+
+it("preserves accumulated wear across identity, carve and merge", () => {
+  const original = { capitalStock: 400, plantCount: 4, plantUnitRemainder: 0, plantWearUnits: 40 };
+  const moved = carveSectorPlantFields(original, 0.75),
+    kept = carveSectorPlantFields(original, 0.25);
+  expect(moved.plantWearUnits).toBe(30);
+  expect(kept.plantWearUnits).toBe(10);
+  expect(identitySectorPlantFields(original).plantWearUnits).toBe(40);
+  expect(mergeSectorPlantFields(moved, kept).plantWearUnits).toBe(40);
+});

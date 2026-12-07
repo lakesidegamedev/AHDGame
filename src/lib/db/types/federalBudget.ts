@@ -417,6 +417,13 @@ export interface DefenseAppropriation {
    */
   arrearsRatio: number;
   /**
+   * Share of readiness the country's unmet materiel reserve costs (0..1). Persisted beside
+   * `arrearsRatio` for the same reason: the turn drifted every formation to a baseline
+   * this suppressed, and readers that project recovery outside the turn loop must quote
+   * the number the tick used. Absent on budgets written before the board existed.
+   */
+  arsenalSuppression?: number;
+  /**
    * Local currency already COMMITTED to live procurement contracts and not yet paid out.
    *
    * The uncommitted appropriation is `balance - encumbered`, and that - never the raw
@@ -596,6 +603,8 @@ export interface FederalBudget {
   sovereignCouponFrozenThrough?: Record<string, number>;
   /** The :30 half tick's stamp (turn/subhour/stepFraction.ts). */
   subhourStep?: SubhourStepStamp;
+  /** Full inflation step already included in the household price index. */
+  inflationAppliedTurn?: number;
   /** Start-of-hour values the :30 half tick overwrote (turn/subhour/stepBase.ts). */
   subhourBase?: { inflation?: SubhourInflationBase; growth?: SubhourGrowthMetricBase };
   _id: BudgetDocumentId;
@@ -894,6 +903,8 @@ export interface FederalBudget {
   // === IMF sovereign facility (phase 1+) ===
   imfSovereignBailoutActive?: boolean;
   imfSovereignFacilityPrincipalOutstanding?: number;
+  /** Latest atomically serviced sovereign IMF turn, including zero-cash accruals. */
+  imfSovereignFacilityLastPaymentTurn?: number;
   imfSovereignFacilityAnnualRate?: number;
   imfSovereignFacilityAmortizationTurnsRemaining?: number;
   imfSovereignFacilityIncomeCaptureFraction?: number;

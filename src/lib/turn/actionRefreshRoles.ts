@@ -13,6 +13,8 @@ import { loadOrganizationHeads } from "@/lib/internationalOrganizations/orgHeadA
 import { resolveOppositionLeaderFromState } from "@/lib/parliament/oppositionLeader";
 import { getLowerChamberOfficeType } from "@/lib/legislature/chamberOfficeType";
 import type { PoliticalParty } from "@/lib/db/types/party";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { AccountabilityGovernmentRows } from "@/lib/government/accountability";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
 import { getPoliticalPartiesCollection } from "@/lib/db/collections/politicalParties";
 import { getCorporationsCollection } from "@/lib/db/collections/corporations";
@@ -51,22 +53,26 @@ export interface OppositionRoles {
  * resolution itself stays in `resolveOppositionLeader` so this cannot diverge
  * from the plaque the executive hub renders.
  */
-export async function loadOppositionRoles(db: Db): Promise<OppositionRoles> {
+export async function loadOppositionRoles(
+  db: Db,
+  sharedRows?: AccountabilityGovernmentRows
+): Promise<OppositionRoles> {
   const [formations, governments] = await Promise.all([
-    governmentFormationsCollection(db)
-      .find(
-        {},
-        {
-          projection: {
-            _id: 1,
-            countryId: 1,
-            governingPartyId: 1,
-            coalitionPartyIds: 1,
-            coalitionId: 1,
-          },
-        }
-      )
-      .toArray(),
+    sharedRows?.formations ??
+      governmentFormationsCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              _id: 1,
+              countryId: 1,
+              governingPartyId: 1,
+              coalitionPartyIds: 1,
+              coalitionId: 1,
+            },
+          }
+        )
+        .toArray(),
     parliamentaryGovernmentsCollection(db)
       .find({}, { projection: { _id: 1, governingPartyId: 1, coalitionPartyIds: 1 } })
       .toArray(),
@@ -86,13 +92,30 @@ export async function loadOppositionRoles(db: Db): Promise<OppositionRoles> {
   }
   const lowerOfficeTypes = [...new Set(lowerOfficeByCountry.values())];
   const [officials, partyDocs] = await Promise.all([
-    (await getElectedOfficialsCollection(db))
+    sharedRows?.officials ??
+      (await getElectedOfficialsCollection(db))
+        .find(
+          { countryId: { $in: countryIds }, officeType: { $in: lowerOfficeTypes } },
+          { projection: { countryId: 1, officeType: 1, party: 1, seatsHeld: 1 } }
+        )
+        .toArray(),
+    (await getPoliticalPartiesCollection(db))
       .find(
-        { countryId: { $in: countryIds }, officeType: { $in: lowerOfficeTypes } },
-        { projection: { countryId: 1, officeType: 1, party: 1, seatsHeld: 1 } }
+        { countryId: { $in: countryIds } },
+        {
+          projection: {
+            _id: 1,
+            countryId: 1,
+            sequentialId: 1,
+            chairId: 1,
+            viceChairId: 1,
+            shadowCabinet: 1,
+            name: 1,
+            abbreviation: 1,
+          },
+        }
       )
       .toArray(),
-    (await getPoliticalPartiesCollection(db)).find({ countryId: { $in: countryIds } }).toArray(),
   ]);
   const seatTallyByCountry = new Map<string, Record<string, number>>();
   for (const official of officials) {
@@ -116,22 +139,24 @@ export async function loadOppositionRoles(db: Db): Promise<OppositionRoles> {
   const parlGovByCountry = new Map<string, ParliamentaryGovernment>();
   for (const government of governments) parlGovByCountry.set(String(government._id), government);
 
-  for (const countryId of countries) {
-    const key = countryId as string;
-    const opposition = await resolveOppositionLeaderFromState(
-      db,
-      countryId,
-      seatTallyByCountry.get(key) ?? {},
-      partiesByCountry.get(key) ?? new Map(),
-      formationByCountry.get(key) ?? null,
-      parlGovByCountry.get(key) ?? null
-    );
-    if (!opposition?.chairId) continue;
-    leaderIds.add(opposition.chairId.toString());
-    for (const appointment of Object.values(opposition.partyDoc?.shadowCabinet ?? {})) {
-      if (appointment?.characterId) shadowCabinetIds.add(appointment.characterId.toString());
-    }
-  }
+  await Promise.all(
+    [...countries].map(async (countryId) => {
+      const key = countryId as string;
+      const opposition = await resolveOppositionLeaderFromState(
+        db,
+        countryId,
+        seatTallyByCountry.get(key) ?? {},
+        partiesByCountry.get(key) ?? new Map(),
+        formationByCountry.get(key) ?? null,
+        parlGovByCountry.get(key) ?? null
+      );
+      if (!opposition?.chairId) return;
+      leaderIds.add(opposition.chairId.toString());
+      for (const appointment of Object.values(opposition.partyDoc?.shadowCabinet ?? {})) {
+        if (appointment?.characterId) shadowCabinetIds.add(appointment.characterId.toString());
+      }
+    })
+  );
   return { leaderIds, shadowCabinetIds };
 }
 
@@ -140,18 +165,21 @@ export async function loadOppositionRoles(db: Db): Promise<OppositionRoles> {
  * `congressLeaders`; map them back onto their leadership roles.
  */
 export async function loadPresidingOfficerRoles(
-  db: Db
+  db: Db,
+  officials?: ElectedOfficial[]
 ): Promise<{ characterId: ObjectId; role: LeadershipRole }[]> {
-  const rows = await (
-    await getElectedOfficialsCollection(db)
-  )
-    .find(
-      { officeType: { $in: ["speaker", "senatePresident"] }, characterId: { $ne: null } },
-      { projection: { characterId: 1, officeType: 1 } }
+  const rows =
+    officials ??
+    (await (
+      await getElectedOfficialsCollection(db)
     )
-    .toArray();
+      .find(
+        { officeType: { $in: ["speaker", "senatePresident"] }, characterId: { $ne: null } },
+        { projection: { characterId: 1, officeType: 1 } }
+      )
+      .toArray());
   return rows.flatMap((row) =>
-    row.characterId
+    row.characterId && (row.officeType === "speaker" || row.officeType === "senatePresident")
       ? [
           {
             characterId: row.characterId,

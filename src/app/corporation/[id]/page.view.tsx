@@ -1,4 +1,5 @@
 "use client";
+
 import { resolveCreditStanding } from "@/lib/corporations/creditStanding";
 import type { ReactNode } from "react";
 import type { CorporationDetailPageViewContext } from "./page";
@@ -11,12 +12,8 @@ import BackButton from "@/components/BackButton";
 
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporationsClient";
 import { CorporationMasthead } from "@/components/corporation/CorporationMasthead";
-import { ParentDirectionNote } from "@/components/corporation/ParentDirectionNote";
 import AdminViewLabel from "@/components/corporation/AdminViewLabel";
 
-import { HostileTakeoverCard } from "@/components/corporation/HostileTakeoverCard";
-import { PrivatizationVotePanel } from "@/components/corporation/PrivatizationVotePanel";
-import { ManagePrivateShareholdersPanel } from "@/components/corporation/ManagePrivateShareholdersPanel";
 import { NationalizationStatusCard } from "@/components/corporation/NationalizationStatusCard";
 import { CorpLedgerProvider } from "@/components/corporation/ledger/LedgerContext";
 import { SwitchToCeoCharacterNotice } from "@/components/corporation/SwitchToCeoCharacterNotice";
@@ -35,7 +32,6 @@ import {
   isCeoOfficeBlocked,
 } from "@/components/corporation/CorporationTabGroups";
 
-import { AutopilotCard } from "@/components/corporation/AutopilotCard";
 import {
   corpIncomeBasis,
   scaleToPeriod,
@@ -59,7 +55,62 @@ import {
   DefaultedBondCrisisModal,
   TabFallback,
 } from "@/components/corporation/CorporationPageTabs";
-import { EditorialStancePanel } from "@/components/corporation/EditorialStancePanel";
+
+const PanelFallback = () => (
+  <div className="h-28 animate-pulse rounded-lg bg-card" aria-hidden="true" />
+);
+
+const ParentDirectionNote = dynamic(
+  () => import("@/components/corporation/ParentDirectionNote").then((m) => m.ParentDirectionNote),
+  { ssr: false, loading: PanelFallback }
+);
+
+const HostileTakeoverCard = dynamic(
+  () => import("@/components/corporation/HostileTakeoverCard").then((m) => m.HostileTakeoverCard),
+  { ssr: false, loading: PanelFallback }
+);
+
+const PrivatizationVotePanel = dynamic(
+  () =>
+    import("@/components/corporation/PrivatizationVotePanel").then((m) => m.PrivatizationVotePanel),
+  { ssr: false, loading: PanelFallback }
+);
+
+const ManagePrivateShareholdersPanel = dynamic(
+  () =>
+    import("@/components/corporation/ManagePrivateShareholdersPanel").then(
+      (m) => m.ManagePrivateShareholdersPanel
+    ),
+  { ssr: false, loading: PanelFallback }
+);
+
+const AutopilotCard = dynamic(
+  () => import("@/components/corporation/AutopilotCard").then((m) => m.AutopilotCard),
+  { ssr: false, loading: PanelFallback }
+);
+
+const CorporateBankLoansPanel = dynamic(
+  () =>
+    import("@/components/corporation/bonds/CorporateBankLoansPanel").then(
+      (m) => m.CorporateBankLoansPanel
+    ),
+  { ssr: false, loading: PanelFallback }
+);
+
+const EditorialStancePanel = dynamic(
+  () => import("@/components/corporation/EditorialStancePanel").then((m) => m.EditorialStancePanel),
+  { ssr: false, loading: PanelFallback }
+);
+
+const TradeBlocksSection = dynamic(
+  () => import("@/components/corporation/TradeBlocksSection").then((m) => m.TradeBlocksSection),
+  { ssr: false, loading: PanelFallback }
+);
+
+const SubsidiarySectorTransferOffer = dynamic(
+  () => import("@/components/corporation/SubsidiarySectorTransferOffer"),
+  { ssr: false }
+);
 
 const SubsidiaryManagementCard = dynamic(
   () =>
@@ -160,7 +211,10 @@ export function renderCorporationDetailPageView(
           className="mx-auto max-w-7xl space-y-6 overflow-x-clip px-4 py-6 sm:px-6"
         >
           {/* Breadcrumb */}
-          <nav className="flex items-center gap-1.5 text-xs text-muted" aria-label="Breadcrumb">
+          <nav
+            className="flex items-center gap-1.5 text-body-sm text-muted"
+            aria-label="Breadcrumb"
+          >
             {corporation.isPrivate ? (
               <span>Private corporation</span>
             ) : (
@@ -222,6 +276,7 @@ export function renderCorporationDetailPageView(
 
           {corporation.canDirectAsParent && corporation.parentCorporation && (
             <ParentDirectionNote
+              corporation={corporation}
               corpId={id}
               parent={corporation.parentCorporation}
               onRefresh={fetchCorporation}
@@ -284,7 +339,7 @@ export function renderCorporationDetailPageView(
             every exchange snapshot, but nothing said so, so its owner read the
             absence as a listing that had failed and waited turns for it. Say it
             on the page they are already looking at, and say what changes it.
-            Dismissable per corp — once the owner knows, it never nags again. */}
+            The owner can dismiss the notice for this corporation. */}
           {corporation.isPrivate && isCeo && (
             <PrivateNotListedNotice
               corporationId={corporation._id ?? id}
@@ -308,13 +363,13 @@ export function renderCorporationDetailPageView(
               tag="Moderator"
               action={
                 modViewEnabled ? (
-                  <span className="text-xs font-medium text-info">Mod view active</span>
+                  <span className="text-body-sm font-medium text-info">Mod view active</span>
                 ) : (
                   <button
                     type="button"
                     onClick={enableModView}
                     disabled={modViewLoading}
-                    className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad)-2px)] border border-card-border px-2.5 text-xs font-medium text-foreground hover:bg-card-elevated disabled:opacity-50"
+                    className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad)-2px)] border border-card-border px-2.5 text-body-sm font-medium text-foreground hover:bg-card-elevated disabled:opacity-50"
                   >
                     {modViewLoading ? "Enabling" : "Mod view"}
                   </button>
@@ -369,8 +424,8 @@ export function renderCorporationDetailPageView(
           {corporation.isPrivate && !isCeo && myCharacterId && (
             <section className="space-y-1">
               <div className="flex flex-wrap items-baseline gap-x-2 border-b border-card-border pb-1.5">
-                <h2 className="text-sm font-semibold text-foreground">Private sale</h2>
-                <p className="text-xs text-muted">
+                <h2 className="text-body font-semibold text-foreground">Private sale</h2>
+                <p className="text-body-sm text-muted">
                   Open listings from current owners. An offer escrows the funds until the seller
                   accepts.
                 </p>
@@ -433,7 +488,7 @@ export function renderCorporationDetailPageView(
           )}
 
           {error && (
-            <p role="alert" className="text-sm text-error">
+            <p role="alert" className="text-body text-error">
               {error}
             </p>
           )}
@@ -449,7 +504,7 @@ export function renderCorporationDetailPageView(
                   <button
                     type="button"
                     onClick={() => setBondDefaultModalOpen(true)}
-                    className="inline-flex h-7 shrink-0 items-center rounded-[calc(var(--corp-rad)-2px)] border border-error bg-error px-2.5 text-xs font-medium text-background hover:bg-error/90"
+                    className="inline-flex h-7 shrink-0 items-center rounded-[calc(var(--corp-rad)-2px)] border border-error bg-error px-2.5 text-body-sm font-medium text-background hover:bg-error/90"
                   >
                     Open resolution
                   </button>
@@ -469,14 +524,14 @@ export function renderCorporationDetailPageView(
                   <button
                     type="button"
                     onClick={handleAcceptCeo}
-                    className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad)-2px)] border border-success bg-success px-2.5 text-xs font-medium text-background hover:bg-success/90"
+                    className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad)-2px)] border border-success bg-success px-2.5 text-body-sm font-medium text-background hover:bg-success/90"
                   >
                     Accept
                   </button>
                   <button
                     type="button"
                     onClick={handleDeclineCeo}
-                    className="inline-flex h-7 items-center rounded-md border border-card-border px-2.5 text-xs font-medium text-muted hover:text-foreground"
+                    className="inline-flex h-7 items-center rounded-md border border-card-border px-2.5 text-body-sm font-medium text-muted hover:text-foreground"
                   >
                     Decline
                   </button>
@@ -500,7 +555,7 @@ export function renderCorporationDetailPageView(
             </NoticeStrip>
           )}
 
-          {/* Grouped two-level tabs — the shared nav the state/region page uses.
+          {/* Grouped two-level tabs use the same navigation as the state and region pages.
             Twelve-plus top-level tabs used to overflow into a sideways-scrolling
             row; they are now five groups, each with its own sub-tab row. */}
           <SuperTabNav
@@ -514,7 +569,7 @@ export function renderCorporationDetailPageView(
                 return (
                   <BankConsoleTab
                     corporationId={id}
-                    isCeo={isCeo}
+                    isCeo={isCeo || !!corporation.canDirectAsParent}
                     liquidCurrencyCode={corporation.liquidCurrencyCode}
                     countryId={corporation.countryId}
                   />
@@ -584,20 +639,26 @@ export function renderCorporationDetailPageView(
 
                   {tab === "sectors" && (
                     <div className="space-y-6">
-                      {isCeo && (
-                        <LegacyProductProjects
-                          corporationId={id}
-                          currencyCode={corporation.liquidCurrencyCode}
-                        />
-                      )}
-                      <ProductStudio corporationId={id} onUpdate={fetchCorporation} />
-                      {isCeo && corporation.mediaOperatingModelsEnabled === true && (
-                        <AdvertisingAgreementsPanel
-                          corpId={id}
-                          ownsMediaSector={sectors.some((sector) => sector.sectorType === "media")}
-                        />
-                      )}
                       <SectorsTab
+                        leadPanels={
+                          <>
+                            {isCeo && (
+                              <LegacyProductProjects
+                                corporationId={id}
+                                currencyCode={corporation.liquidCurrencyCode}
+                              />
+                            )}
+                            <ProductStudio corporationId={id} onUpdate={fetchCorporation} />
+                            {isCeo && corporation.mediaOperatingModelsEnabled === true && (
+                              <AdvertisingAgreementsPanel
+                                corpId={id}
+                                ownsMediaSector={sectors.some(
+                                  (sector) => sector.sectorType === "media"
+                                )}
+                              />
+                            )}
+                          </>
+                        }
                         sectors={sectors}
                         isCeo={isCeo}
                         corpId={id}
@@ -653,6 +714,7 @@ export function renderCorporationDetailPageView(
                   {tab === "commodities" && (
                     <div className="space-y-6">
                       <CommoditiesTab corpId={id} isCeo={isCeo} modViewEnabled={modViewEnabled} />
+                      {isCeo && <TradeBlocksSection corpId={corporation._id} />}
                       {showSupplyAgreements && (
                         <SupplyAgreementsSection
                           corpId={corporation._id}
@@ -714,11 +776,28 @@ export function renderCorporationDetailPageView(
                         </div>
                       ) : null;
 
+                      const bankLoansPanel = (
+                        <div id="corp-bank-loans" className="scroll-mt-24">
+                          <CorporateBankLoansPanel
+                            bondInfo={bondInfo}
+                            bondLoading={!bondInfo && !bondInfoFailed && tab === "credit"}
+                            liquidCapital={corporation.liquidCapital}
+                            liquidCurrencyCode={corporation.liquidCurrencyCode}
+                            onRefresh={() => {
+                              void fetchBondInfo({ force: true });
+                              void fetchCorporation();
+                            }}
+                          />
+                        </div>
+                      );
+
                       // The CEO is the only one who can issue bonds, so lead with the
                       // interactable issuance controls for them; everyone else sees the
-                      // credit-rating readout first.
+                      // credit-rating readout first. Bank loans sit right alongside bonds.
                       const panels = (
-                        isCeo ? [bondsPanel, creditPanel] : [creditPanel, bondsPanel]
+                        isCeo
+                          ? [bondsPanel, bankLoansPanel, creditPanel]
+                          : [creditPanel, bankLoansPanel, bondsPanel]
                       ).filter(Boolean);
 
                       return (
@@ -778,14 +857,12 @@ export function renderCorporationDetailPageView(
 
                   {tab === "structure" && (
                     <div className="space-y-6">
+                      {isCeo && corporation.isFormalizedSubsidiary && (
+                        <SubsidiarySectorTransferOffer corpId={id} />
+                      )}
                       <SubsidiaryManagementCard
                         corporation={corporation}
-                        sectorOptions={Object.entries(
-                          sectors.reduce<Record<string, number>>((acc, sec) => {
-                            acc[sec.sectorType] = (acc[sec.sectorType] ?? 0) + 1;
-                            return acc;
-                          }, {})
-                        ).map(([type, count]) => ({ type, count }))}
+                        sectors={sectors}
                         onChanged={() => fetchCorporation()}
                       />
                     </div>

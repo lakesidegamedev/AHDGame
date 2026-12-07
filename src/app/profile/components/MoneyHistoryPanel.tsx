@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useState, useRef, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import type { MoneyHistoryRow, MoneyHistoryWallet } from "@/lib/character/moneyHistory/rules";
+import { pillClass } from "@/components/ui/selectedState";
 
 interface HistoryPage {
   rows: MoneyHistoryRow[];
@@ -26,7 +27,15 @@ export function MoneyHistoryPanel() {
   const [error, setError] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
+  const generation = useRef(0);
+  useEffect(
+    () => () => {
+      generation.current++;
+    },
+    []
+  );
   const load = useCallback(async (next: Filter, after: string | null) => {
+    const requestGeneration = ++generation.current;
     setLoading(true);
     setError(false);
     try {
@@ -36,13 +45,14 @@ export function MoneyHistoryPanel() {
       const res = await fetch(`/api/character/money-history?${params}`, { cache: "no-store" });
       if (!res.ok) throw new Error(String(res.status));
       const page = (await res.json()) as HistoryPage;
+      if (requestGeneration !== generation.current) return;
       setRows((prev) => (after ? [...prev, ...page.rows] : page.rows));
       setCursor(page.nextCursor);
       setLoaded(true);
     } catch {
-      setError(true);
+      if (requestGeneration === generation.current) setError(true);
     } finally {
-      setLoading(false);
+      if (requestGeneration === generation.current) setLoading(false);
     }
   }, []);
 
@@ -65,7 +75,7 @@ export function MoneyHistoryPanel() {
     <div className="mt-6 border-t border-card-border pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-body font-semibold">{t("title")}</h3>
+          <h3 className="text-body-lg font-semibold">{t("title")}</h3>
           <p className="text-body-sm text-muted">{t("subtitle")}</p>
         </div>
         <button
@@ -87,9 +97,7 @@ export function MoneyHistoryPanel() {
                 type="button"
                 onClick={() => pick(f)}
                 aria-pressed={filter === f}
-                className={`px-1 py-1 text-body-sm ${
-                  filter === f ? "font-semibold text-foreground" : "text-muted"
-                }`}
+                className={`px-3 py-1 text-body-sm ${pillClass(filter === f)}`}
               >
                 {t(f)}
               </button>

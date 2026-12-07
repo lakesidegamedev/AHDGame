@@ -10,10 +10,14 @@ import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { resolveBankingPolicy } from "@/lib/banking/rules/policy";
 import {
   getBankTreasuryOverview,
+  processBankTreasuryTurn,
   recoverBankTreasuryTrades,
+  refreshBankTreasuryMark,
+  remarkBankTreasuryAfterMaturity,
   sweepBankTreasury,
   tradeBankTreasuryBill,
 } from "../bankTreasury";
+import { bankSovereignMaturityClaimId } from "../rules/bankTreasury";
 import { returnDepositBook } from "../depositBookReturn";
 import { InjectedCrash, withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { bankIncomeIncludingUnbookedSovereignAssets } from "../rules/sovereignClaims";
@@ -27,6 +31,7 @@ const POLICY = resolveBankingPolicy({
   privateBankingEnabled: true,
   savingsAccountsMode: "off",
 });
+const mongoDb = (value: unknown): Db => value as Db;
 
 function treasuryReceipt(db: InMemoryDb, id: string): BankTreasuryTradeReceipt | undefined {
   return db.collection("bankTreasuryTrades").docs.find((row) => row._id === id) as
@@ -106,6 +111,24 @@ function balance(db: InMemoryDb) {
 
 describe("funded bank treasury settlement", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("loads sovereign bonds and pools once for banks sharing a currency", async () => {
+    const db = world();
+    const original = db.collection("corporations").docs[0];
+    db.collection("corporations").docs.push({
+      ...original,
+      _id: new ObjectId("cccccccccccccccccccccccc"),
+      bankCharter: { ...(original.bankCharter as Record<string, unknown>) },
+    });
+    const bondRead = vi.spyOn(db.collection("bonds"), "find");
+    const poolRead = vi.spyOn(db.collection("bondMarketPools"), "find");
+
+    const result = await processBankTreasuryTurn(mongoDb(db), TURN, POLICY);
+
+    expect(result.banksMarked).toBe(2);
+    expect(bondRead).toHaveBeenCalledTimes(1);
+    expect(poolRead).toHaveBeenCalledTimes(1);
+  });
 
   it("buys only against bank cash and public float, then sells only against pool cash", async () => {
     const db = world();
@@ -346,6 +369,30 @@ describe("funded bank treasury settlement", () => {
     expect(result).toMatchObject({ trades: 0, completed: 0 });
     expect(balance(db).cash).toBe(600_000);
     expect((db.collection("bonds").docs[0] as unknown as Bond).holders).toEqual([]);
+  });
+
+  it("does not sweep a bank whose net assets cannot absorb the ask-to-bid loss", async () => {
+    const db = world();
+    // Cash exactly covers the deposits: zero net assets, plenty of spendable cash.
+    await db.collection("corporations").updateOne(
+      { _id: BANK },
+      {
+        $set: {
+          "bankCharter.cashReserves": 100_000,
+          "bankCharter.npcDeposits": 100_000,
+          "bankCharter.totalDeposits": 100_000,
+          "bankCharter.sovereignTreasuryAutoSweep": true,
+        },
+      }
+    );
+    await db
+      .collection("bonds")
+      .updateOne({ _id: BOND }, { $set: { couponRate: 8, maturityTurn: TURN + 48 } });
+
+    const result = await sweepBankTreasury(db as unknown as Db, BANK, POLICY, TURN);
+    expect(result.trades).toBe(0);
+    expect((db.collection("bonds").docs[0] as unknown as Bond).holders).toEqual([]);
+    expect(balance(db).cash).toBe(100_000);
   });
 
   it("buys the highest-yield bill first when automatic cash can fund only one", async () => {
@@ -1039,6 +1086,61 @@ function primaryState(db: InMemoryDb) {
     pool: db.collection("bondMarketPools").docs[0].cashLocal,
   };
 }
+
+describe("bank treasury mark after a maturity pays out (ticket 1910)", () => {
+  // Turn 228: two bills paid their face into the vault, but each bond was still
+  // listed with the bank as a holder when the bank was re-marked, so the mark
+  // kept CA$439M of bills whose cash was already in the vault.
+  function heldAtMaturity(): InMemoryDb {
+    const db = world();
+    const bond = db.collection("bonds").docs[0] as Record<string, unknown>;
+    bond.maturityTurn = TURN;
+    bond.holders = [{ bankId: BANK, charteredTurn: 20, units: 50, avgCostPerUnit: 980 }];
+    return db;
+  }
+
+  it("still marks a held lot before it is redeemed", async () => {
+    const db = heldAtMaturity();
+    expect(await refreshBankTreasuryMark(db as unknown as Db, BANK, POLICY, TURN)).toBeGreaterThan(
+      0
+    );
+  });
+
+  it("stops marking a lot once the bank's maturity claim is paid, before the bond retires", async () => {
+    const db = heldAtMaturity();
+    const bond = db.collection("bonds").docs[0] as Record<string, unknown>;
+    bond.sovereignMaturityClaim = {
+      id: `sovereign-maturity:${BOND.toHexString()}:${TURN}`,
+      paidBankClaimIds: [bankSovereignMaturityClaimId(BOND.toHexString(), BANK.toHexString(), 20)],
+    };
+    expect(await refreshBankTreasuryMark(db as unknown as Db, BANK, POLICY, TURN)).toBe(0);
+    expect(balance(db).mark).toBe(0);
+  });
+
+  it("leaves out the bonds the maturity pass names even without the paid witness", async () => {
+    const db = heldAtMaturity();
+    expect(
+      await remarkBankTreasuryAfterMaturity(
+        db as unknown as Db,
+        BANK,
+        TURN,
+        new Set([BOND.toHexString()])
+      )
+    ).toBe(0);
+  });
+
+  it("does not drop another charter epoch's lot", async () => {
+    const db = heldAtMaturity();
+    const bond = db.collection("bonds").docs[0] as Record<string, unknown>;
+    bond.sovereignMaturityClaim = {
+      id: `sovereign-maturity:${BOND.toHexString()}:${TURN}`,
+      paidBankClaimIds: [bankSovereignMaturityClaimId(BOND.toHexString(), BANK.toHexString(), 7)],
+    };
+    expect(await refreshBankTreasuryMark(db as unknown as Db, BANK, POLICY, TURN)).toBeGreaterThan(
+      0
+    );
+  });
+});
 
 describe("investment-bank sovereign primary subscriptions", () => {
   it("does not treat posted capital or borrowed vault cash as additional equity", () => {

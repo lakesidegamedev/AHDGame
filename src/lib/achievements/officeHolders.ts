@@ -11,20 +11,27 @@ import { invalidateRarityCache } from "./cache";
 import { resolveOfficeHolderGrants } from "./officeHolderRules";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { characterAchievementsCollection } from "@/lib/db/repositories/characterAchievements";
+import { loadCharacterNames, withCharacterName } from "./characterNames";
 
 export async function awardOfficeHolderAchievements(
   db: Db,
-  characters: ReadonlyArray<{ _id: ObjectId; userId: ObjectId }>
+  characters: ReadonlyArray<{ _id: ObjectId; userId: ObjectId }>,
+  preloaded?: {
+    cabinetRows: ReadonlyArray<{ characterId?: ObjectId | null }>;
+    chairRows: ReadonlyArray<{ chairCharacterId?: ObjectId | null }>;
+  }
 ): Promise<number> {
   try {
-    const [cabinetRows, chairRows] = await Promise.all([
-      getCabinetMembersCollection(db)
-        .find({ characterId: { $ne: null } }, { projection: { characterId: 1 } })
-        .toArray(),
-      centralBanksCollection(db)
-        .find({ chairCharacterId: { $ne: null } }, { projection: { chairCharacterId: 1 } })
-        .toArray(),
-    ]);
+    const [cabinetRows, chairRows] = preloaded
+      ? [preloaded.cabinetRows, preloaded.chairRows]
+      : await Promise.all([
+          getCabinetMembersCollection(db)
+            .find({ characterId: { $ne: null } }, { projection: { characterId: 1 } })
+            .toArray(),
+          centralBanksCollection(db)
+            .find({ chairCharacterId: { $ne: null } }, { projection: { chairCharacterId: 1 } })
+            .toArray(),
+        ]);
     const cabinetCharacterIds = new Set(
       cabinetRows.flatMap((m) => (m.characterId ? [m.characterId.toString()] : []))
     );
@@ -82,8 +89,15 @@ export async function awardOfficeHolderAchievements(
     }
     if (docs.length === 0) return 0;
 
+    const names = await loadCharacterNames(
+      db,
+      docs.map((doc) => doc.characterId)
+    );
     try {
-      await col.insertMany(docs, { ordered: false });
+      await col.insertMany(
+        docs.map((doc) => withCharacterName(doc, names)),
+        { ordered: false }
+      );
     } catch (error: unknown) {
       const duplicateOnly =
         error != null && typeof error === "object" && (error as { code?: number }).code === 11000;

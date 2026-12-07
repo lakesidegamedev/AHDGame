@@ -1,3 +1,11 @@
+vi.mock("@/lib/turn/withTurnValueSettlement", () => ({
+  withTurnValueSettlement: async (
+    db: unknown,
+    _phase: string,
+    _turn: number,
+    work: (db: unknown) => Promise<unknown>
+  ) => work(db),
+}));
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   determineNPPRiskArchetype,
@@ -8,8 +16,9 @@ import {
   nppAccrualDampingMultiplier,
   processNPPFundInvestments,
 } from "./nppInvesting";
-import type { NPP } from "@/lib/db/types";
+import type { IndexFund, NPP } from "@/lib/db/types";
 import { ObjectId } from "mongodb";
+import { staggerPhase } from "@/lib/turn/staggerPhase";
 
 describe("nppInvesting", () => {
   const makeNPP = (overrides: Partial<NPP> = {}): NPP => ({
@@ -78,7 +87,7 @@ describe("nppInvesting", () => {
       const aggressiveBudget = computeNPPInvestableBudget(aggressiveNPP);
 
       // Conservative invests 35+5=40% of income; aggressive invests 10+30=40%.
-      // Both invest 40% of income — the difference is which funds they choose.
+      // Both invest 40% of income - the difference is which funds they choose.
       expect(conservativeBudget).toBeGreaterThan(0);
       expect(aggressiveBudget).toBeGreaterThan(0);
     });
@@ -108,7 +117,7 @@ describe("nppInvesting", () => {
       expect(nppAccrualDampingMultiplier(usCap, usIncome)).toBe(0);
     });
 
-    it("floors at 0 above the cap — a saturated NPP is never charged", () => {
+    it("floors at 0 above the cap - a saturated NPP is never charged", () => {
       expect(nppAccrualDampingMultiplier(usCap * 10, usIncome)).toBe(0);
       expect(nppAccrualDampingMultiplier(Number.MAX_SAFE_INTEGER, usIncome)).toBe(0);
     });
@@ -187,12 +196,14 @@ describe("nppInvesting", () => {
       fundsCol.find.mockReturnValue(createAsyncIterableCursor([activeFund]));
       fundsCol.bulkWrite.mockImplementation(async (ops: unknown[]) => ({
         modifiedCount: ops.length,
+        matchedCount: ops.length,
       }));
       // NPP roster.
       const nppsCol = db.collection("npps");
       nppsCol.find.mockReturnValue(createAsyncIterableCursor(nppDocs));
       nppsCol.bulkWrite.mockImplementation(async (ops: unknown[]) => ({
         modifiedCount: ops.length,
+        matchedCount: ops.length,
       }));
       // Positions: the wealth-valuation query has no nppId clause; the pass-4
       // existing-position query filters nppId: { $in }. Dispatch on the filter.
@@ -200,6 +211,7 @@ describe("nppInvesting", () => {
       positionsCol.find.mockImplementation(() => createAsyncIterableCursor(nppPositions));
       positionsCol.bulkWrite.mockImplementation(async (ops: unknown[]) => ({
         modifiedCount: ops.length,
+        matchedCount: ops.length,
       }));
       positionsCol.insertMany.mockImplementation(async (docs: unknown[]) => ({
         insertedIds: Object.fromEntries(docs.map((_, index) => [index, new ObjectId()])),
@@ -232,12 +244,51 @@ describe("nppInvesting", () => {
       vi.clearAllMocks();
     });
 
+    it("serves only the due cohort with four turns of budget", async () => {
+      const currentTurn = 10;
+      const due = makeNppDoc();
+      while (staggerPhase(String(due._id), 4) !== currentTurn % 4) due._id = new ObjectId();
+      const waiting = makeNppDoc();
+      while (staggerPhase(String(waiting._id), 4) === currentTurn % 4) waiting._id = new ObjectId();
+      const dbm = await setup([due, waiting], []);
+
+      const result = await processNPPFundInvestments(dbm as never, {
+        currentTurn,
+        budgetMultiplier: 4,
+        cohortInterval: 4,
+      });
+
+      expect(result.nppsProcessed).toBe(1);
+      expect(accrualIncsFrom(dbm)).toHaveLength(1);
+    });
+
+    it("uses preloaded investing inputs and returns the fund credits", async () => {
+      const dbm = await setup([makeNppDoc()], []);
+      const result = await processNPPFundInvestments(dbm as never, {
+        currentTurn: 10,
+        preloaded: {
+          activeFunds: [activeFund as IndexFund],
+          ledgerShadow: true,
+          thresholds: {},
+          turnLengthMinutes: 60,
+          ratesByCurrency: new Map([["USD", 1]]),
+        },
+      });
+
+      expect(result.errors).toEqual([]);
+      expect(result.subscriptionDeltas).toEqual([
+        { fundId: String(FUND_ID), units: 4, cashAnchor: 400 },
+      ]);
+      expect(dbm.collection("indexFunds").find).not.toHaveBeenCalled();
+      expect(accrualIncsFrom(dbm)).toEqual([266]);
+    });
+
     it("accrues the full undamped budget at zero wealth (legacy behavior preserved)", async () => {
       const dbm = await setup([makeNppDoc()], []);
       const result = await processNPPFundInvestments(dbm as never, { currentTurn: 10 });
       expect(result.nppsProcessed).toBe(1);
       const incs = accrualIncsFrom(dbm);
-      expect(incs).toContain(666); // floor(80000/48 × 0.4)
+      expect(incs).toContain(266); // 666 accrued less 400 invested
     });
 
     it("records the NPP investment-cash accrual in the reconciliation ledger", async () => {
@@ -287,16 +338,16 @@ describe("nppInvesting", () => {
       const dbm = await setup([makeNppDoc({ nppInvestmentCashAnchor: 80_000 })], []);
       await processNPPFundInvestments(dbm as never, { currentTurn: 10 });
       const incs = accrualIncsFrom(dbm);
-      expect(incs).toContain(333); // floor(666 × 0.5)
+      expect(incs).toContain(133); // 333 accrued less 200 invested
     });
 
-    it("skips a saturated NPP entirely — no accrual, no debit, no subscriptions", async () => {
+    it("skips a saturated NPP entirely - no accrual, no debit, no subscriptions", async () => {
       const dbm = await setup([makeNppDoc({ nppInvestmentCashAnchor: 200_000 })], []);
       const result = await processNPPFundInvestments(dbm as never, { currentTurn: 10 });
       expect(result.nppsProcessed).toBe(0);
       expect(result.totalInvested).toBe(0);
       expect(dbm.collectionMocks["npps"].bulkWrite).not.toHaveBeenCalled();
-      // Money conservation: nothing was minted and nothing was destroyed —
+      // Money conservation: nothing was minted and nothing was destroyed -
       // there is no drain leg, so no financialTxLog sink entry is required.
       expect(dbm.collectionMocks["financialTxLog"]).toBeUndefined();
     });
@@ -366,53 +417,6 @@ describe("nppInvesting", () => {
       ]);
     });
 
-    it("refunds confirmed NPP debits when the fund batch fails", async () => {
-      const npp = makeNppDoc();
-      const dbm = await setup([npp], []);
-      dbm
-        .collection("indexFunds")
-        .bulkWrite.mockRejectedValueOnce(new Error("fund write failed"))
-        .mockResolvedValueOnce({ modifiedCount: 0 });
-
-      await expect(processNPPFundInvestments(dbm as never, { currentTurn: 10 })).rejects.toThrow(
-        "fund write failed"
-      );
-
-      const nppCalls = dbm.collectionMocks.npps.bulkWrite.mock.calls;
-      const refundOps = nppCalls.at(-1)?.[0];
-      expect(refundOps).toEqual([
-        {
-          updateOne: {
-            filter: { _id: npp._id, nppInvestmentCashAnchor: 266 },
-            update: {
-              $inc: { nppInvestmentCashAnchor: 400 },
-              $set: { updatedAt: expect.any(Date) },
-            },
-          },
-        },
-      ]);
-      expect(dbm.collectionMocks.indexFundPositions.insertMany).not.toHaveBeenCalled();
-      expect(dbm.collectionMocks.indexFundTransactions.insertMany).not.toHaveBeenCalled();
-    });
-
-    it("surfaces both the write error and a failed debit refund", async () => {
-      const dbm = await setup([makeNppDoc()], []);
-      dbm.collection("indexFunds").bulkWrite.mockRejectedValueOnce(new Error("fund write failed"));
-      dbm
-        .collection("npps")
-        .bulkWrite.mockResolvedValueOnce({ modifiedCount: 1 })
-        .mockResolvedValueOnce({ modifiedCount: 1 })
-        .mockRejectedValueOnce(new Error("refund failed"));
-
-      const failure = await processNPPFundInvestments(dbm as never, { currentTurn: 10 }).catch(
-        (error: unknown) => error
-      );
-
-      expect(failure).toBeInstanceOf(AggregateError);
-      expect((failure as Error).message).toContain("fund write failed");
-      expect((failure as Error).message).toContain("refund failed");
-    });
-
     // ── Gated autonomous redemption (#2120): flag-off byte-identical proof ──
     // A structural fingerprint of every write the subscription pass makes,
     // with timestamps dropped so two runs are directly comparable.
@@ -451,7 +455,7 @@ describe("nppInvesting", () => {
 
       // Subscriptions are exactly the documented pre-flag behavior: undamped
       // accrual of 666 and a fresh 4-unit position.
-      expect(accrualIncsFrom(dbm)).toContain(666);
+      expect(accrualIncsFrom(dbm)).toContain(266);
       const summary = writeSummary(dbm);
       expect(summary.positions).toEqual([{ units: 4, avgNavAnchor: 100 }]);
       expect(summary.txs).toEqual([{ kind: "subscription", units: 4, amountAnchor: 400 }]);

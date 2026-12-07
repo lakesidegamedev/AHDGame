@@ -20,7 +20,10 @@ import type { ImportTariffTable } from "./tariffRules";
 import type { ProducerCashChange } from "./cashChangesRules";
 
 export type ProducerEconomyInput = {
+  contractPairs?: readonly import("@/lib/turn/corporation/rules/contractFundedDeliveries").FundedDeliveryAgreement[];
   electricityNetwork?: ElectricityNetwork;
+  /** Frozen direct counterparty restrictions for this producer turn. */
+  blockedAccountPairs?: readonly (readonly [string, readonly string[]])[];
   turn: number;
   accounts: readonly MarketAccount[];
   payables?: readonly ProducerPayable[];
@@ -29,6 +32,8 @@ export type ProducerEconomyInput = {
   externalOrders?: readonly PurchaseOrder[];
   inputReservations?: readonly ProducerInputReservation[];
   households?: readonly Omit<Parameters<typeof householdPurchaseOrders>[0], "cash">[];
+  /** Markup stores add to goods households buy through them (storeRules). Absent = no stores. */
+  storeMarkup?: number;
   /** Explicit route/scope eligibility; missing entries allow only the offer's own book. */
   eligibleOffersByOrder?: Readonly<Record<string, readonly string[]>>;
   maximumPlanningPasses?: number;
@@ -145,6 +150,12 @@ export type ProducerEconomyInput = {
    * Absent = no tariff seen at clearing.
    */
   importTariffs?: ImportTariffTable;
+  /**
+   * Consumer-economy shortage resilience: automatic asks pass through input
+   * cost spikes to a modest margin floor and minor-input penalties stay softer
+   * so shortages compress margins instead of bankrupting viable plants.
+   */
+  resilientProfitability?: boolean;
 };
 
 export type ProducerPlanningExecution = {
@@ -173,6 +184,8 @@ export type ProducerEconomyResult = {
     book: string;
     /** Buyer account, so demand can be placed where the buyer is. */
     accountId: string;
+    /** Optional state tag on state-localized public freight orders for carry matching. */
+    stateId?: string;
     requestedUnits: number;
     deliveredUnits: number;
     /**
@@ -180,7 +193,11 @@ export type ProducerEconomyResult = {
      * spillover after a first choice sold out. Absent when none.
      */
     spilloverRequestedUnits?: number;
+    /** Matches substitution orders to their fallback fills. */
+    spilloverOrderId?: string;
   }>;
+  /** What households bought through stores and direct this turn, and what each store earned. */
+  storeSales?: import("./storeSalesRules").StoreSales;
   /** Household spend stranded in sold-out lanes and how much the extra clearing placed. */
   spillover?: { strandedSpend: number; extraRequested: number; recovered: number };
   /** Per-country funded book from the settled clearing, when `trackCountryBooks` is on. */

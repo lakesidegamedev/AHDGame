@@ -1,3 +1,5 @@
+import { collectiveSpending } from "../v2/ledgerView";
+import { crisisInteractionsCollection } from "@/lib/db/repositories/crisisInteractions";
 import { crisisScoreFor } from "../rules/crisisRow";
 import { crisisTurnsLeft } from "../rules/boardView";
 import { ObjectId, type Db } from "mongodb";
@@ -58,7 +60,9 @@ export interface CrisisV2ScarView {
 }
 
 export interface CrisisV2Detail extends CrisisV2Summary {
+  decisionClosed: boolean;
   ledger: LedgerRowView[];
+  spending: ReturnType<typeof collectiveSpending>;
   scars: CrisisV2ScarView[];
 }
 
@@ -223,15 +227,40 @@ export async function loadCrisisV2Detail(
   const summary = live
     ? ((await loadCrisisV2Summaries(db, [crisis], viewerId)).get(crisis._id.toString()) ?? null)
     : null;
-  const [names, scars] = await Promise.all([
+  const [names, scars, interaction] = await Promise.all([
     holderNames(
       db,
       crisis.v2.ledger.map((row) => row.holderId)
     ),
     scarViews(db, crisis.v2.scars ?? [], turn),
+    crisisInteractionsCollection(db).findOne(
+      { crisisId: crisis._id },
+      {
+        projection: {
+          currentNodeId: 1,
+          resolvedAt: 1,
+          "contributors.countryId": 1,
+          "contributors.amount": 1,
+        },
+      }
+    ),
   ]);
   const ledger = ledgerView(crisis.v2.ledger, def, names);
-  if (summary) return { ...summary, ledger, scars };
+  const spending = collectiveSpending(interaction?.contributors ?? []);
+  if (summary) {
+    const levers = def?.levers.filter(
+      (l) =>
+        !l.legacy || (!interaction?.resolvedAt && interaction?.currentNodeId === l.legacy.nodeId)
+    );
+    return {
+      ...summary,
+      responders: respondersFor({ levers: levers ?? [] }),
+      decisionClosed: Boolean(interaction?.resolvedAt),
+      ledger,
+      scars,
+      spending,
+    };
+  }
   const score = (severity: number) => crisisScoreFor(crisis, severity);
   const history = crisis.v2.severityHistory.slice(-HISTORY_SHOWN).map((s) => score(s.severity));
   return {
@@ -247,7 +276,9 @@ export async function loadCrisisV2Detail(
     corporations: [],
     responders: respondersFor(def),
     graceTurns: null,
+    decisionClosed: Boolean(interaction?.resolvedAt),
     ledger,
     scars,
+    spending,
   };
 }

@@ -215,7 +215,7 @@ export const RECESSION_TEMPLATE: CrisisTemplate = {
   heroImage:
     "https://images.unsplash.com/photo-1651341050677-24dba59ce0fd?auto=format&fit=crop&w=1600&q=70",
   description:
-    "Output is shrinking and businesses are cutting back. Households spend less, firms put off investment, and unemployment climbs. Growth, consumer and investor confidence and government approval slip each turn, easing off over about 12 turns.",
+    "Output is shrinking and businesses are cutting back. Households spend less, firms put off investment, and unemployment climbs. Growth, consumer and investor confidence and government approval slip each turn, with the effects easing as the recession runs its course.",
   scope: "country",
   countryIds: [],
   regionIds: [],
@@ -2353,7 +2353,7 @@ export const TECH_BUBBLE_BURST_TEMPLATE: CrisisTemplate = {
   heroImage:
     "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1600&q=70",
   description:
-    "Technology company valuations have collapsed. Funding for startups dries up, firms lay off staff, and investors who lost money spend less. Growth takes a large one-off hit, then unemployment rises while investor and consumer confidence fall for about 8 turns.",
+    "Technology company valuations have collapsed. Funding for startups dries up, firms lay off staff, and investors who lost money spend less. Growth takes a large one-off hit, then unemployment rises while investor and consumer confidence fall, with those effects tapering over the crisis.",
   scope: "country",
   countryIds: [],
   regionIds: [],
@@ -3638,6 +3638,7 @@ const FOREST_PEST_OUTBREAK_TEMPLATE: CrisisTemplate = {
 export const PRAGUE_SPRING_TEMPLATE: CrisisTemplate = {
   name: "Reform Movement",
   fromYear: 1960,
+  untilYear: 1990,
   geo: { countries: WARSAW_PACT_BLOC_COUNTRY_IDS },
   autoTrigger: { kind: "random", cooldownTurns: 200, scope: "country", spawnChance: 0.0018 },
   heroImage:
@@ -3796,6 +3797,7 @@ export const PRAGUE_SPRING_TEMPLATE: CrisisTemplate = {
 export const HARDLINER_BACKLASH_TEMPLATE: CrisisTemplate = {
   name: "Hardliner Backlash",
   fromYear: 1960,
+  untilYear: 1990,
   geo: { countries: WARSAW_PACT_BLOC_COUNTRY_IDS },
   heroImage:
     "https://images.unsplash.com/photo-1591259622709-bdb033b4be2b?auto=format&fit=crop&w=1600&q=70",
@@ -4850,13 +4852,7 @@ const VIETNAM_USSR_COMMITMENT_TEMPLATE: CrisisTemplate = vietnamCommitmentTempla
   wireEnd: "Moscow has settled its position on Vietnam.",
 });
 
-export const ALL_CRISIS_TEMPLATES: Record<
-  string,
-  Omit<
-    Crisis,
-    "_id" | "createdBy" | "createdAt" | "resolvedAt" | "startTurn" | "endTurn" | "status"
-  >
-> = {
+export const ALL_CRISIS_TEMPLATES: Record<string, CrisisTemplate> = {
   banking_crisis: BANKING_CRISIS_TEMPLATE,
   recession: RECESSION_TEMPLATE,
   inflation_spike: INFLATION_SPIKE_TEMPLATE,

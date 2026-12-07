@@ -44,6 +44,11 @@ export interface FundedCountryBookRow {
   demandBy?: import("./marketAttributionRules").UnitsByKind;
   requestedBy?: import("./marketAttributionRules").UnitsByKind;
   filledBy?: import("./marketAttributionRules").UnitsByKind;
+  /**
+   * Part of the company supply that is plants' unsold stock from earlier
+   * turns offered again, same basis; absent when none (carriedStockByBook).
+   */
+  carriedStock?: number;
 }
 
 /** Compact regional-only market measurements, in settlement units per turn. */
@@ -82,9 +87,11 @@ export function fundedReachableBooks(
   const wanted = new Set<string>(commodities);
   for (const row of rows) {
     if (!known.has(row.countryId) || !wanted.has(row.commodity)) continue;
-    const finite = (value: number) => (Number.isFinite(value) && value > 0 ? value : 0);
+    const finite = (value: number | undefined) =>
+      typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
     const supply = finite(row.supply);
-    const demand = finite(row.demand);
+    const rawDemand = finite(row.demand);
+    const demand = Math.max(0, rawDemand - Math.min(rawDemand, finite(row.spilloverRequested)));
     const imports = finite(row.imports);
     const exports = finite(row.exports);
     if (supply === 0 && demand === 0 && imports === 0 && exports === 0) continue;

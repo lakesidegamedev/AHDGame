@@ -1,6 +1,10 @@
 {
   "worldOrganizations": {
     "cabinetActions": {
+      "plantExpandHeading": "Expand capacity",
+      "plantExpandDescription": "Increase this plant's generation capacity.",
+      "plantRetireHeading": "Retire plant",
+      "plantRetireDescription": "Remove this plant and end its upkeep.",
       "actionsTab": "Actions",
       "allocationsTab": "Allocations",
       "allocationsNotice": "Not every department has program allocations. Controls appear only for active programs funded by enacted laws, so a department without a related funded law may have none to set.",

@@ -597,6 +597,7 @@ async function issuePlayerWhip(
         title: notificationTitle,
         message: subject,
         metadata: {
+          recipientCharacterId: char._id.toString(),
           targetType,
           targetId: typeof storedTargetId === "string" ? storedTargetId : storedTargetId.toString(),
           direction,

@@ -94,8 +94,58 @@ export function pulseAppliesToCorp(
   }
 }
 
+export function indexSentimentPulses(pulses: SentimentPulse[]) {
+  const global: number[] = [];
+  const byCorporation = new Map<string, number[]>();
+  const byCountry = new Map<string, number[]>();
+  const bySector = new Map<string, number[]>();
+  const byOperatingSector = new Map<string, number[]>();
+  const add = (index: Map<string, number[]>, key: string, position: number) => {
+    const positions = index.get(key);
+    if (positions) positions.push(position);
+    else index.set(key, [position]);
+  };
+
+  pulses.forEach((pulse, position) => {
+    switch (pulse.scope) {
+      case "all":
+        global.push(position);
+        break;
+      case "corp":
+        if (pulse.corpId != null) add(byCorporation, pulse.corpId, position);
+        break;
+      case "country":
+        if (pulse.countryId != null) add(byCountry, pulse.countryId, position);
+        break;
+      case "sector":
+        if (pulse.sectorType == null) break;
+        if (pulse.countryId)
+          add(byOperatingSector, `${pulse.countryId}:${pulse.sectorType}`, position);
+        else add(bySector, pulse.sectorType, position);
+        break;
+    }
+  });
+
+  return (
+    corpId: string,
+    countryId: string,
+    sectorTypes: string[],
+    operatingSectorKeys: ReadonlySet<string>
+  ): SentimentPulse[] => {
+    const positions = [
+      ...global,
+      ...(byCorporation.get(corpId) ?? []),
+      ...(byCountry.get(countryId) ?? []),
+      ...[...new Set(sectorTypes)].flatMap((sector) => bySector.get(sector) ?? []),
+      ...[...operatingSectorKeys].flatMap((sector) => byOperatingSector.get(sector) ?? []),
+    ];
+    // Keep the original addition order for floating-point sentiment totals.
+    return positions.sort((a, b) => a - b).map((position) => pulses[position]);
+  };
+}
+
 /**
- * Computes `sentimentMultiplier = 1 + clamp(Σ applicable impacts, −CAP, +CAP)`.
+ * Adds applicable impacts and caps the total before adding it to 1.
  * Negligible pulses (|impact| < 0.001) are skipped for efficiency.
  *
  * `activeFtaPairs` is forwarded to `pulseAppliesToCorp` so foreign-side tariff

@@ -4,53 +4,24 @@ import { useState, useEffect, useCallback, useId, useRef, type KeyboardEvent } f
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import {
+  ArrowRight,
+  Banknote,
+  BookOpen,
+  Building2,
+  ChartColumn,
+  ChevronRight,
+  Coins,
+  FileText,
+  Landmark,
+  LoaderCircle,
+  MapPin,
+  Search,
+  Shield,
+  UserRound,
+  Vote,
+} from "lucide-react";
 import type { SearchResult } from "@/lib/search/types";
-
-// Animated glow styles for admin search results
-const adminGlowStyles = `
-  @keyframes admin-search-glow {
-    0%, 100% {
-      box-shadow: 0 0 10px rgba(239, 68, 68, 0.5), 0 0 20px rgba(239, 68, 68, 0.3), inset 0 0 10px rgba(239, 68, 68, 0.1);
-      border-color: rgba(239, 68, 68, 0.6);
-    }
-    50% {
-      box-shadow: 0 0 20px rgba(239, 68, 68, 0.8), 0 0 40px rgba(239, 68, 68, 0.5), inset 0 0 15px rgba(239, 68, 68, 0.2);
-      border-color: rgba(239, 68, 68, 0.9);
-    }
-  }
-  @keyframes admin-result-glow {
-    0%, 100% {
-      background-color: rgba(239, 68, 68, 0.08);
-      border-color: rgba(239, 68, 68, 0.2);
-    }
-    50% {
-      background-color: rgba(239, 68, 68, 0.15);
-      border-color: rgba(239, 68, 68, 0.4);
-    }
-  }
-  @keyframes fade-in-text {
-    0% {
-      opacity: 0;
-      transform: translateY(-8px);
-    }
-    100% {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-  .admin-search-glow {
-    animation: admin-search-glow 2s ease-in-out infinite;
-  }
-  .admin-result-item {
-    animation: admin-result-glow 3s ease-in-out infinite;
-  }
-  .example-title {
-    animation: fade-in-text 0.6s ease-out forwards;
-  }
-  .example-grid {
-    animation: fade-in-text 0.8s ease-out forwards;
-  }
-`;
 
 interface UniversalSearchProps {
   // When true, focus the input on transition — used by the navbar to grab focus
@@ -74,21 +45,19 @@ const TYPE_LABEL_KEY: Record<SearchResult["type"], string> = {
   admin: "search.types.admin",
 };
 
-// Token-based badge classes so themes stay in sync.
-/** Result type badges are neutral; only admin results, visible to admins alone, stand apart. */
-const TYPE_BADGE: Record<SearchResult["type"], string> = {
-  politician: "bg-card-elevated text-muted",
-  corporation: "bg-card-elevated text-muted",
-  seat: "bg-card-elevated text-muted",
-  region: "bg-card-elevated text-muted",
-  election: "bg-card-elevated text-muted",
-  bill: "bg-card-elevated text-muted",
-  page: "bg-card-elevated text-muted",
-  commodity: "bg-card-elevated text-muted",
-  currency: "bg-card-elevated text-muted",
-  bond: "bg-card-elevated text-muted",
-  admin: "bg-red-500/15 text-red-400",
-};
+const RESULT_ICON = {
+  politician: UserRound,
+  corporation: Building2,
+  seat: Landmark,
+  region: MapPin,
+  election: Vote,
+  bill: FileText,
+  page: BookOpen,
+  commodity: ChartColumn,
+  currency: Coins,
+  bond: Banknote,
+  admin: Shield,
+} satisfies Record<SearchResult["type"], typeof Search>;
 
 export function UniversalSearch({ open, onNavigate }: UniversalSearchProps = {}) {
   const t = useTranslations("nav");
@@ -97,7 +66,13 @@ export function UniversalSearch({ open, onNavigate }: UniversalSearchProps = {})
   const [loading, setLoading] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState(-1);
-  const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0, width: 0 });
+  const [dropdownPosition, setDropdownPosition] = useState({
+    top: 0,
+    left: 0,
+    width: 0,
+    maxHeight: 448,
+    above: false,
+  });
   const [portalContainer, setPortalContainer] = useState<Element | null>(null);
 
   const router = useRouter();
@@ -173,22 +148,36 @@ export function UniversalSearch({ open, onNavigate }: UniversalSearchProps = {})
       const input = inputRef.current;
       if (!input) return;
       const rect = input.getBoundingClientRect();
-      const viewportWidth = window.innerWidth;
+      const viewport = window.visualViewport;
+      const viewportWidth = viewport?.width ?? window.innerWidth;
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
       const margin = 8;
-      const width = Math.min(Math.max(rect.width, 280), viewportWidth - margin * 2);
+      const width = Math.min(Math.max(rect.width, 400), viewportWidth - margin * 2);
       let left = rect.left;
       if (left + width > viewportWidth - margin) left = viewportWidth - width - margin;
       if (left < margin) left = margin;
-      setDropdownPosition({ top: rect.bottom + margin, left, width });
+      const below = viewportBottom - rect.bottom - margin * 2;
+      const above = rect.top - viewportTop - margin * 2;
+      const placeAbove = below < 180 && above > below;
+      setDropdownPosition({
+        top: placeAbove ? rect.top - margin : rect.bottom + margin,
+        left,
+        width,
+        maxHeight: Math.min(448, Math.max(0, placeAbove ? above : below)),
+        above: placeAbove,
+      });
     };
     computePosition();
     const revealPositionTimer = window.setTimeout(computePosition, 320);
     window.addEventListener("scroll", computePosition, true);
     window.addEventListener("resize", computePosition, true);
+    window.visualViewport?.addEventListener("resize", computePosition);
     return () => {
       window.clearTimeout(revealPositionTimer);
       window.removeEventListener("scroll", computePosition, true);
       window.removeEventListener("resize", computePosition, true);
+      window.visualViewport?.removeEventListener("resize", computePosition);
     };
   }, [isOpen, open, results.length]);
 
@@ -262,27 +251,21 @@ export function UniversalSearch({ open, onNavigate }: UniversalSearchProps = {})
     }
   };
 
-  // Check if there are any admin results
-  const hasAdminResults = results.some((r) => r.type === "admin");
+  useEffect(() => {
+    if (isOpen && keyboardSelectionRef.current && focusedIndex >= 0) {
+      document
+        .getElementById(`${resultListId}-result-${focusedIndex}`)
+        ?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [focusedIndex, isOpen, resultListId]);
 
   return (
     <div className="relative w-full">
-      <style dangerouslySetInnerHTML={{ __html: adminGlowStyles }} />
       <div className="relative">
-        <svg
+        <Search
           className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
           aria-hidden="true"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-          />
-        </svg>
+        />
         <input
           ref={attachInput}
           type="text"
@@ -301,149 +284,132 @@ export function UniversalSearch({ open, onNavigate }: UniversalSearchProps = {})
           placeholder={t("search.placeholder")}
           aria-label={t("search.ariaLabel")}
           role="combobox"
-          aria-expanded={isOpen}
-          aria-controls={`${resultListId}-results`}
+          aria-expanded={isOpen && results.length > 0}
+          aria-controls={isOpen && results.length ? `${resultListId}-results` : undefined}
           aria-activedescendant={
             isOpen && focusedIndex >= 0 ? `${resultListId}-result-${focusedIndex}` : undefined
           }
           aria-autocomplete="list"
-          // text-base (16px) on mobile prevents iOS Safari from auto-zooming
-          // into the input on focus; text-sm (14px) keeps the desktop density.
-          className={`w-full rounded-lg border bg-card pl-9 pr-9 py-1.5 text-base md:text-sm text-foreground placeholder:text-muted focus:outline-none transition-all ${
-            hasAdminResults
-              ? "admin-search-glow"
-              : "border-card-border focus:border-primary focus:ring-2 focus:ring-primary/20"
-          }`}
+          // text-body-lg (16px) on mobile prevents iOS Safari from auto-zooming
+          // into the input on focus; text-body (14px) keeps the desktop density.
+          className="w-full rounded-lg border border-card-border bg-card py-1.5 pl-9 pr-9 text-body-lg text-foreground placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 md:text-body"
         />
         {loading && (
-          <div className="absolute right-3 top-1/2 -translate-y-1/2">
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-          </div>
+          <LoaderCircle
+            className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted"
+            aria-hidden="true"
+          />
         )}
       </div>
-
       {portalContainer &&
         isOpen &&
-        results.length > 0 &&
         createPortal(
           <div
             ref={dropdownRef}
-            id={`${resultListId}-results`}
-            role="listbox"
+            className="fixed z-[60] flex flex-col overflow-hidden rounded-xl border border-card-border bg-card text-foreground shadow-modal"
             style={{
-              position: "fixed",
               top: dropdownPosition.top,
               left: dropdownPosition.left,
               width: dropdownPosition.width,
+              maxHeight: dropdownPosition.maxHeight,
+              transform: dropdownPosition.above ? "translateY(-100%)" : undefined,
             }}
-            className="rounded-xl border border-card-border bg-card shadow-modal z-[60] max-h-[28rem] overflow-y-auto overflow-hidden"
           >
-            {results.map((result, index) => (
-              <button
-                key={`${result.type}-${result.id}`}
-                id={`${resultListId}-result-${index}`}
-                role="option"
-                aria-selected={index === focusedIndex}
-                onClick={() => handleResultClick(result.href)}
-                onMouseEnter={() => {
-                  keyboardSelectionRef.current = false;
-                  setFocusedIndex(index);
-                }}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 text-left transition-colors border-b last:border-b-0 ${
-                  result.type === "admin"
-                    ? `admin-result-item ${
-                        index === focusedIndex ? "border-b-red-500/40" : "border-b-red-500/20"
-                      }`
-                    : `border-b-card-border/60 ${
-                        index === focusedIndex ? "bg-card-muted" : "hover:bg-card-muted/50"
-                      }`
-                }`}
-              >
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-semibold text-foreground truncate">{result.title}</p>
-                    <span
-                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide ${TYPE_BADGE[result.type]}`}
-                    >
-                      {t(TYPE_LABEL_KEY[result.type])}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted truncate">{result.subtitle}</p>
+            {results.length > 0 ? (
+              <>
+                <div className="flex items-center justify-between border-b border-card-border px-4 py-2.5 text-body-sm text-muted">
+                  <span className="font-semibold">{t("search.topMatches")}</span>
+                  <span>{t("search.resultCount", { count: results.length })}</span>
                 </div>
-              </button>
-            ))}
-          </div>,
-          portalContainer
-        )}
-
-      {portalContainer &&
-        isOpen &&
-        !loading &&
-        results.length === 0 &&
-        query.trim() &&
-        createPortal(
-          <div
-            ref={dropdownRef}
-            style={{
-              position: "fixed",
-              top: dropdownPosition.top,
-              left: dropdownPosition.left,
-              width: dropdownPosition.width,
-            }}
-            className="rounded-xl border border-card-border bg-card shadow-modal z-[60] px-4 py-5 text-center"
-          >
-            <p className="text-sm text-muted">{t("search.noResults", { query })}</p>
-          </div>,
-          portalContainer
-        )}
-
-      {portalContainer &&
-        isOpen &&
-        !loading &&
-        results.length === 0 &&
-        !query.trim() &&
-        createPortal(
-          <div
-            ref={dropdownRef}
-            style={{
-              position: "fixed",
-              top: dropdownPosition.top,
-              left: dropdownPosition.left,
-              width: dropdownPosition.width,
-            }}
-            className="rounded-xl border border-card-border bg-card shadow-modal z-[60] px-4 py-6 text-center space-y-5"
-          >
-            <div>
-              <p className="example-title text-xs font-semibold text-muted">
-                {t("search.trySearchingFor")}
-              </p>
-            </div>
-            <div className="example-grid grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {[
-                "Nicola Sturgeon",
-                "General Electric",
-                "California",
-                "Parliament",
-                "Texas",
-                "Bond Markets",
-                "FTSE 100",
-                "Legislation",
-              ].map((example, idx) => (
-                <button
-                  key={example}
-                  onClick={() => {
-                    setQuery(example);
-                    inputRef.current?.focus();
-                  }}
-                  style={{
-                    animation: `fade-in-text 0.6s ease-out ${0.1 + idx * 0.05}s both`,
-                  }}
-                  className="group relative px-3 py-2 rounded-lg bg-card-muted/30 hover:bg-card-muted/60 transition-colors border border-card-border/40 hover:border-card-border/60 text-xs font-medium text-foreground hover:text-primary"
+                <div
+                  role="listbox"
+                  aria-label={t("search.resultsRegion")}
+                  id={`${resultListId}-results`}
+                  className="min-h-0 overflow-y-auto overscroll-contain p-1"
                 >
-                  {example}
-                </button>
-              ))}
-            </div>
+                  {results.map((result, index) => {
+                    const Icon = RESULT_ICON[result.type];
+                    return (
+                      <button
+                        key={`${result.type}-${result.id}`}
+                        id={`${resultListId}-result-${index}`}
+                        role="option"
+                        aria-selected={index === focusedIndex}
+                        onClick={() => handleResultClick(result.href)}
+                        onMouseEnter={() => {
+                          keyboardSelectionRef.current = false;
+                          setFocusedIndex(index);
+                        }}
+                        className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-card-muted ${index === focusedIndex ? "bg-card-muted" : ""}`}
+                      >
+                        <span
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-card-border bg-card-elevated ${result.type === "admin" ? "text-red-400" : "text-muted"}`}
+                        >
+                          <Icon className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-body font-semibold">
+                            {result.title}
+                          </span>
+                          <span className="block truncate text-body-sm text-muted">
+                            {t(TYPE_LABEL_KEY[result.type])}
+                            {result.subtitle && <> · {result.subtitle}</>}
+                          </span>
+                        </span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            ) : !query.trim() ? (
+              <div className="overflow-y-auto p-3">
+                <p className="mb-2 px-1 text-body-sm font-semibold text-muted">
+                  {t("search.trySearchingFor")}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    "Nicola Sturgeon",
+                    "General Electric",
+                    "California",
+                    "Parliament",
+                    "Texas",
+                    "Bond Markets",
+                    "FTSE 100",
+                    "Legislation",
+                  ].map((example) => (
+                    <button
+                      key={example}
+                      onClick={() => {
+                        setQuery(example);
+                        inputRef.current?.focus();
+                      }}
+                      className="rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body-sm text-foreground hover:bg-card-muted"
+                    >
+                      {example}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p role="status" className="px-4 py-3 text-body text-muted">
+                {loading
+                  ? t("search.searching")
+                  : query.trim().length < 2
+                    ? t("search.minimumQuery")
+                    : t("search.noResults", { query })}
+              </p>
+            )}
+            {query.trim() && (
+              <button
+                type="button"
+                onClick={submitSearch}
+                className="flex shrink-0 items-center justify-between gap-2 border-t border-card-border bg-card-elevated px-4 py-3 text-left text-body font-semibold text-foreground hover:bg-card-muted"
+              >
+                <span className="truncate">{t("search.searchAll", { query: query.trim() })}</span>
+                <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+              </button>
+            )}
           </div>,
           portalContainer
         )}

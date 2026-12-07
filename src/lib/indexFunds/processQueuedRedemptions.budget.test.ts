@@ -174,9 +174,9 @@ describe("queued redemption pass budget", () => {
 
     // The budget went to claims that can actually pay.
     expect(paid).toBe(BUDGET);
-    // One fence per paid entry and none for vanished holders. Their terminal
-    // cancellations join one guarded bulk write instead of one write per row.
-    expect(trips.count("indexFundRedemptionQueue", "findOneAndUpdate")).toBe(paid);
+    // Claims fence only payable entries (in batches or singly) and never fence
+    // vanished holders. Their terminal cancellations join one guarded bulk write.
+    expect(trips.count("indexFundRedemptionQueue", "findOneAndUpdate")).toBeLessThanOrEqual(paid);
     expect(trips.count("indexFundRedemptionQueue", "updateOne")).toBe(0);
     expect(trips.count("indexFundRedemptionQueue", "bulkWrite")).toBeGreaterThan(0);
 

@@ -1,5 +1,24 @@
 {
   "parties": {
+    "memberRoster": {
+      "economic": "Economic",
+      "social": "Social",
+      "sortLabel": "Sort by",
+      "sortDefault": "Default order",
+      "sortEconomic": "Economic: low to high",
+      "sortSocial": "Social: low to high",
+      "sortCaucus": "Caucus: A to Z"
+    },
+    "publicCaucus": {
+      "description": "Description",
+      "membership": "Membership",
+      "membershipCount": "{count, plural, one {# member} other {# members}} ({players, plural, one {# player} other {# players}}, {npps, plural, one {# NPP} other {# NPPs}})",
+      "share": "{percent} of {total} visible caucus-aligned party members",
+      "noAligned": "No visible caucus-aligned party members.",
+      "members": "Members",
+      "signIn": "Sign in to see the member list.",
+      "empty": "No visible members."
+    },
     "characterCreation": {
       "currentOrg": "Current Org: {percent}%",
       "orgUnavailable": "Current Org: unavailable",
@@ -17,6 +36,13 @@
       "confirmMessage": "You will become an Independent.",
       "confirm": "Leave party",
       "cancel": "Cancel"
+    },
+    "buildOrganization": {
+      "stateQuote": "State pool: {strength} PS and {cash} from the state treasury.",
+      "stateQuoteUnavailable": "State pool quote unavailable.",
+      "stateQuoteError": "State pool: {error}",
+      "nationalPoolDefault": "Building organization uses the national party’s Political Strength by default.",
+      "nationalPoolWithState": "Building organization uses national Political Strength by default. Choose the state pool to use state Political Strength and treasury funds."
     },
     "whips": {
       "nominationsTab": "Nominations",

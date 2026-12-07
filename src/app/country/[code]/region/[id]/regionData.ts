@@ -1,3 +1,4 @@
+import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type {
   Character,
@@ -12,6 +13,7 @@ import type {
 } from "@/lib/db/types";
 import { type CountryId } from "@/lib/constants/countries";
 import { getAuthUserWithCharacter } from "@/lib/auth";
+import type { RegionPartyPosition } from "@/lib/demographics/preferredParty";
 import { buildRegionTurnoutResponse } from "@/lib/demographics/regionTurnout";
 import type { ActiveModifier } from "@/lib/utils/approvalModifiers";
 import { getRegionalApprovalData } from "@/lib/states/approval/getRegionalApprovalData";
@@ -193,6 +195,38 @@ export async function getStatePartyBudgets(
     console.error("Error fetching state party budgets:", error);
     return {};
   }
+}
+
+export async function getElectorateProjectionParties(
+  db: Db,
+  countryId: CountryId
+): Promise<RegionPartyPosition[]> {
+  const parties = await politicalPartiesCollection(db)
+    .find({ countryId, isDefunct: { $ne: true } })
+    .project<
+      Pick<
+        PoliticalParty,
+        "sequentialId" | "name" | "abbreviation" | "color" | "economicPosition" | "socialPosition"
+      >
+    >({
+      sequentialId: 1,
+      name: 1,
+      abbreviation: 1,
+      color: 1,
+      economicPosition: 1,
+      socialPosition: 1,
+    })
+    .sort({ sequentialId: 1 })
+    .toArray();
+
+  return parties.map((party) => ({
+    partyId: String(party.sequentialId),
+    name: party.name,
+    abbreviation: party.abbreviation ?? String(party.sequentialId),
+    color: party.color ?? "#888888",
+    economicPosition: party.economicPosition ?? 0,
+    socialPosition: party.socialPosition ?? 0,
+  }));
 }
 
 export async function getRegionPartyOrg(stateId: string, countryId: CountryId) {

@@ -2,6 +2,17 @@ import type { CollectionEntry } from "@/lib/admin/seed/seedManifestTypes";
 
 export const RUNTIME_IMPEACHMENTS: CollectionEntry[] = [
   {
+    name: "presidentialBillRequests",
+    category: "runtime",
+    notes:
+      "US presidential requests and their Congressional sponsorship links belong to one world.",
+  },
+  {
+    name: "senateExpulsions",
+    category: "runtime",
+    notes: "US Senate expulsion motions and ballots belong to one world.",
+  },
+  {
     name: "impeachments",
     category: "runtime",
     notes: "Impeachment articles and votes. Owned by gameplay.",

@@ -22,7 +22,7 @@ interface RegionalBreakdownProps {
   statePrices: Record<string, number>;
   stateCountryMap: Record<string, string>;
   globalPrice: number;
-  forexEnabled: boolean;
+  forexEnabled: boolean | null;
   exchangeRates: Partial<Record<CurrencyCode, number>>;
   unit: string;
   /** National totals; countries with no regions on the map are listed from these. */
@@ -31,6 +31,14 @@ interface RegionalBreakdownProps {
   /** Each country's market total (its funded book), so the regions add up to it. */
   countryTotals?: Record<string, { supply: number; demand: number }>;
   nationalPrices?: Record<string, number>;
+  governmentPurchases?: {
+    turn: number;
+    byState: Record<string, number>;
+    unlocated: number;
+    otherRegional: number;
+  } | null;
+  showGovernmentPurchases?: boolean;
+  worldView?: boolean;
 }
 
 export default function RegionalBreakdown({
@@ -46,6 +54,9 @@ export default function RegionalBreakdown({
   nationalDemand = {},
   nationalPrices = {},
   countryTotals,
+  governmentPurchases,
+  showGovernmentPurchases = false,
+  worldView = true,
 }: RegionalBreakdownProps) {
   const resolveCountryName = useCountryDisplayName();
   const [isOpen, setIsOpen] = useState(true);
@@ -118,8 +129,8 @@ export default function RegionalBreakdown({
         className="w-full flex items-center justify-between px-6 py-4 hover:bg-card-elevated/50 transition-colors"
       >
         <div className="flex items-center gap-2">
-          <h2 className="text-lg font-bold text-foreground">Regional breakdown</h2>
-          <span className="text-xs text-muted px-2 py-0.5 rounded-full bg-card-elevated">
+          <h2 className="text-heading font-bold text-foreground">Regional breakdown</h2>
+          <span className="text-body-sm text-muted px-2 py-0.5 rounded-full bg-card-elevated">
             {stateIds.length} regions
             {economyOnly.length > 0 ? ` + ${economyOnly.length} countries` : ""}
           </span>
@@ -136,9 +147,21 @@ export default function RegionalBreakdown({
       </button>
       {isOpen && (
         <div className="relative overflow-x-auto border-t border-card-border/50 px-6 pb-4">
-          <table className="w-full min-w-[640px] text-sm">
+          {showGovernmentPurchases && (
+            <div className="pt-4 text-body-sm text-muted">
+              {governmentPurchases ? (
+                <>
+                  Government purchases by regional market, turn {governmentPurchases.turn} (units
+                  per turn). These are settled purchases, separate from modelled demand.
+                </>
+              ) : (
+                <>Government purchases by regional market: unavailable for this turn.</>
+              )}
+            </div>
+          )}
+          <table className="w-full min-w-[640px] text-body">
             <thead>
-              <tr className="border-b border-card-border text-left text-xs font-semibold text-muted">
+              <tr className="border-b border-card-border text-left text-body-sm font-semibold text-muted">
                 <th className="py-2 font-semibold">Region</th>
                 <th className="py-2 text-right font-semibold">Price</th>
                 <th className="py-2 text-right font-semibold">Supply</th>
@@ -159,7 +182,7 @@ export default function RegionalBreakdown({
                 <tbody key={country}>
                   <tr>
                     <td colSpan={6} className="pb-1 pt-4">
-                      <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      <span className="flex items-center gap-1.5 text-body-sm font-bold uppercase tracking-wider text-muted-foreground">
                         <CountryFlag country={country as CountryId} size="sm" />
                         {resolveCountryName(country as CountryId)}
                         <span className="font-normal normal-case tracking-normal text-muted">
@@ -183,6 +206,12 @@ export default function RegionalBreakdown({
                           title={name}
                         >
                           {name}
+                          {showGovernmentPurchases && governmentPurchases && (
+                            <span className="block text-body-sm text-muted">
+                              Government bought{" "}
+                              {formatUnits(governmentPurchases.byState[stateId] ?? 0, unit)}
+                            </span>
+                          )}
                         </td>
                         <td className="py-1.5 text-right font-mono tabular-nums text-foreground">
                           {formatCommodityPrice(
@@ -251,7 +280,7 @@ export default function RegionalBreakdown({
                           onClick={() =>
                             setExpanded((prev) => ({ ...prev, [country]: !isExpanded }))
                           }
-                          className="text-xs font-medium text-primary hover:underline"
+                          className="text-body-sm font-medium text-primary hover:underline"
                         >
                           {isExpanded ? "Show fewer" : `Show all ${ids.length} regions`}
                         </button>
@@ -265,7 +294,7 @@ export default function RegionalBreakdown({
               <tbody>
                 <tr>
                   <td colSpan={6} className="pb-1 pt-4">
-                    <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    <span className="flex items-center gap-1.5 text-body-sm font-bold uppercase tracking-wider text-muted-foreground">
                       Other countries
                       <span className="font-normal normal-case tracking-normal text-muted">
                         national totals, no regional data
@@ -300,7 +329,7 @@ export default function RegionalBreakdown({
                         onClick={() =>
                           setExpanded((prev) => ({ ...prev, __economyOnly: !economyOnlyExpanded }))
                         }
-                        className="text-xs font-medium text-primary hover:underline"
+                        className="text-body-sm font-medium text-primary hover:underline"
                       >
                         {economyOnlyExpanded
                           ? "Show fewer"
@@ -312,6 +341,27 @@ export default function RegionalBreakdown({
               </tbody>
             )}
           </table>
+          {showGovernmentPurchases &&
+            governmentPurchases &&
+            worldView &&
+            (() => {
+              const other = governmentPurchases.otherRegional;
+              return (
+                <>
+                  {governmentPurchases.unlocated > 0 && (
+                    <p className="mt-2 text-body-sm text-muted">
+                      National or unlocated markets:{" "}
+                      {formatUnits(governmentPurchases.unlocated, unit)} bought by government
+                    </p>
+                  )}
+                  {other > 0 && (
+                    <p className="mt-2 text-body-sm text-muted">
+                      Other regional markets: {formatUnits(other, unit)} bought by government
+                    </p>
+                  )}
+                </>
+              );
+            })()}
         </div>
       )}
     </div>
@@ -320,9 +370,8 @@ export default function RegionalBreakdown({
 
 /**
  * Rows under a country's listed regions so the column adds up to the
- * country's market total: regions not shown yet, buyers and sellers placed
- * in no region (national buyers, the background economy on goods traded
- * country-wide), then the total. Without a total only the hidden regions row.
+ * country's market total: regions not shown yet, the difference from the country total, then the total. The difference can
+ * also reflect different market bases, so it is not attributed to a region. Without a total only the hidden regions row.
  */
 export function regionFooterRows(input: {
   ids: readonly string[];
@@ -351,7 +400,7 @@ export function regionFooterRows(input: {
   if (Math.abs(wideSupply) > 0.005 || Math.abs(wideDemand) > 0.005)
     rows.push({
       key: "countryWide",
-      label: "Country-wide (no region, incl. background economy)",
+      label: "Difference from country total (includes different market bases)",
       supply: wideSupply,
       demand: wideDemand,
     });

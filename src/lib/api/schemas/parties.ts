@@ -15,6 +15,21 @@ function moderatedNameSchema(label: string, minLength: number, maxLength: number
 
 export const createProposalSchema = z.discriminatedUnion("type", [
   z.object({
+    type: z.literal("fundsApprovalPolicy"),
+    scope: z.enum(["request", "send"]),
+    policy: z
+      .object({
+        threshold: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+        method: z.enum([
+          "committee_vote",
+          "leadership",
+          "leadership_or_committee",
+          "leadership_or_vote",
+        ]),
+      })
+      .nullable(),
+  }),
+  z.object({
     type: z.literal("rename"),
     newName: z.string().trim().min(1).max(40),
     newAbbreviation: z.string().trim().min(1).max(6),
@@ -37,6 +52,12 @@ export const createProposalSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("electionDuration"),
     durationTurns: z.number().int().min(168).max(420),
+  }),
+  z.object({
+    type: z.literal("interimChairAppointment"),
+    targetCharacterId: schemas.objectId,
+    vacancyId: schemas.objectId,
+    electionId: schemas.objectId,
   }),
   z.object({
     type: z.literal("removeOfficeHolder"),

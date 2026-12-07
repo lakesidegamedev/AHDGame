@@ -1139,13 +1139,13 @@ describe("sector revenue and income calculation", () => {
     });
     const lookups = baseLookups([corp], [sector]);
     lookups.activeSubsidies = [
-      { scope: "national", countryId: "US" },
+      { scope: "national", countryId: "UK" },
     ] as CorporationLookups["activeSubsidies"];
 
     processSectors(lookups, 1, new Date());
 
     expect(getSubsidyMarginModifier).toHaveBeenCalledWith(
-      lookups.activeSubsidies,
+      [{ scope: "national", countryId: "UK" }],
       "US-CA",
       "manufacturing",
       "UK-ENG",
@@ -1921,6 +1921,52 @@ describe("dividend payments to shareholders", () => {
 
     // Pre-fix: capped at max(0, afterTaxOperating) = 0 → no payment. Post-fix: pays.
     expect(getTotalPayment(result.dividendPayments, charId.toString())).toBeGreaterThan(0);
+  });
+
+  it("deducts bank-loan interest from corporate tax and reserves scheduled loan payment before dividends", () => {
+    const charId = new ObjectId();
+    const corpBase = makeCorp({
+      dividendRate: 50,
+      liquidCapital: 100,
+      totalShares: 10_000_000,
+      shareholders: [{ characterId: charId, shares: 10_000_000 }],
+      ceoSalary: 0,
+      marketingBudget: 0,
+    });
+    const sectorBase = makeSector(corpBase._id, {
+      revenue: 24_000,
+      profitMargin: 50,
+      targetGrowthRate: 0,
+      currentGrowthRate: 0,
+    });
+    const noLoanLookups = baseLookups([corpBase], [sectorBase]);
+    noLoanLookups.domesticCorpTaxRateByCountry.set("US", 25);
+    const noLoanRes = processSectors(noLoanLookups, 1, new Date());
+
+    const withLoanLookups = baseLookups([corpBase], [sectorBase]);
+    withLoanLookups.domesticCorpTaxRateByCountry.set("US", 25);
+    // 200 ₳/turn interest, 450 ₳/turn total scheduled payment (interest + principal).
+    withLoanLookups.corporateLoanInterestAnchorByCorpId = new Map([[corpBase._id.toString(), 200]]);
+    withLoanLookups.corporateLoanPaymentAnchorByCorpId = new Map([[corpBase._id.toString(), 450]]);
+    const withLoanRes = processSectors(withLoanLookups, 1, new Date());
+
+    // Tax is strictly lower because bank-loan interest is tax-deductible (25% of 200 = 50 saved).
+    const taxNoLoan =
+      noLoanRes.corpSnapshots[0].federalTaxPaid + noLoanRes.corpSnapshots[0].stateTaxPaid;
+    const taxWithLoan =
+      withLoanRes.corpSnapshots[0].federalTaxPaid + withLoanRes.corpSnapshots[0].stateTaxPaid;
+    expect(taxNoLoan).toBeGreaterThan(0);
+    expect(taxWithLoan).toBeCloseTo(taxNoLoan - 50, 4);
+
+    // Dividends are reduced by both the interest drag on net income AND the cash reservation
+    // for this turn's full loan instalment (interest + principal).
+    const divNoLoan = getTotalPayment(noLoanRes.dividendPayments, charId.toString());
+    const divWithLoan = getTotalPayment(withLoanRes.dividendPayments, charId.toString());
+    expect(divWithLoan).toBeLessThan(divNoLoan);
+    const afterTaxOp = withLoanRes.corpSnapshots[0].incomePreDividends - taxWithLoan;
+    expect(divWithLoan).toBeLessThanOrEqual(
+      Math.max(0, corpBase.liquidCapital + afterTaxOp - 450) + 1e-6
+    );
   });
 
   it("skips shareholders without a characterId", () => {
@@ -2794,9 +2840,8 @@ describe("processSectors, dominance regulatory burden flows to corp earnings", (
     })();
 
     // With dominance at 100% share:
-    //   - margin penalty: -15pp, capped with the other size costs at 7.5pp
-    //     → effective margin = 42.5% → margin profit = 425
-    //   - regulatory burden: 5% of revenue = 50 → final profit = 425 - 50 = 375
+    //   - margin penalty: -3.75pp → effective margin = 46.25% → margin profit = 462.5
+    //   - regulatory burden: 3.75% of revenue = 37.5 → final profit = 462.5 - 37.5 = 425
     //   - corp earnings (incomePreDividends) MUST reflect both, not just margin.
     const dominant = (() => {
       const corp = makeCorp();
@@ -2810,12 +2855,12 @@ describe("processSectors, dominance regulatory burden flows to corp earnings", (
     expect(baseline.totalIncomeGenerated).toBeCloseTo(500, 2);
 
     // Dominant corp's income must reflect BOTH the margin penalty AND the
-    // regulatory burden. Expected: 1000 × 0.425 - 1000 × 0.05 = 425 - 50 = 375.
-    expect(dominant.totalIncomeGenerated).toBeCloseTo(375, 2);
+    // regulatory burden. Expected: 1000 × 0.4625 - 1000 × 0.0375 = 462.5 - 37.5 = 425.
+    expect(dominant.totalIncomeGenerated).toBeCloseTo(425, 2);
 
     // Snapshot incomePreDividends should match the income (no corp-level overhead).
     const snap = dominant.corpSnapshots[0];
-    expect(snap.incomePreDividends).toBeCloseTo(375, 2);
+    expect(snap.incomePreDividends).toBeCloseTo(425, 2);
 
     // sectorNPV reflects post-burden yearly profit (positive, finite).
     expect(snap.sectorNPV).toBeGreaterThan(0);

@@ -21,6 +21,11 @@ import {
   inputDemandDeflator,
 } from "@/lib/market/inputDemandRealPhase";
 import {
+  applyExtractionIntensityRebalance,
+  effectiveExtractionOutputScale,
+} from "@/lib/extraction/rules/extractionRebalance";
+import { effectiveExtractionResourceSupplyScale } from "@/lib/extraction/rules/extractionCapacityRebase";
+import {
   COUNTRY_COMMODITY_DEMAND_MULTIPLIER,
   EXTRACTION_OUTPUT_SCALE,
   COMMODITY_BASE_PRICES,
@@ -93,14 +98,19 @@ export function extractionOutputScaleFor(commodity: CommodityType, enabled: bool
  * commodity docs. Returns the shared modern table untouched at scale 1 so
  * every live world is byte-identical and no per-turn allocation happens.
  */
+const eraScaledBasePricesCache = new Map<number, Record<CommodityType, number>>();
+
 export function eraScaledBasePrices(unitScale: number): Record<CommodityType, number> {
   if (!(typeof unitScale === "number" && Number.isFinite(unitScale)) || unitScale === 1) {
     return COMMODITY_BASE_PRICES;
   }
+  const cached = eraScaledBasePricesCache.get(unitScale);
+  if (cached) return cached;
   const scaled = {} as Record<CommodityType, number>;
   for (const key of Object.keys(COMMODITY_BASE_PRICES) as CommodityType[]) {
     scaled[key] = Math.max(0.01, COMMODITY_BASE_PRICES[key] / unitScale);
   }
+  if (eraScaledBasePricesCache.size < 64) eraScaledBasePricesCache.set(unitScale, scaled);
   return scaled;
 }
 
@@ -905,6 +915,7 @@ export function computeRawSupplyDemand(
      * units. Absent ⇒ 1, which is the pre-plants behaviour.
      */
     extractionRealizedFraction?: number | null;
+    extractionRebalanceBasisAppliedTurn?: number | null;
     /**
      * Last turn's realized price leg (clearing factor / sold fraction). Divides
      * the revenue that drives input demand as `inputDemandRealPhase` advances,
@@ -932,9 +943,8 @@ export function computeRawSupplyDemand(
    * retail's SECTOR_DEMAND inputs (food, electronics, …) are skipped — the
    * household basket owns those final-demand legs and would double-count them.
    *
-   * Retail's legacy supply-derived output demand is controlled separately by
-   * `retailLegacyDemandFactor` below. This flag only prevents the household
-   * basket and Retail's old input proxy from double-counting the same purchases.
+   * This flag only prevents the household basket and Retail's old input proxy
+   * from double-counting the same purchases.
    */
   suppressRetailConsumerDemand = false,
   /**
@@ -965,13 +975,6 @@ export function computeRawSupplyDemand(
    */
   sectorOutputDemandModifierPct?: Map<string, number>,
   /**
-   * Remaining share of Retail's legacy `demand = supply × GDP multiplier`
-   * feedback loop. Defaults to 1 for worlds that have not started the bounded
-   * transition. Production passes a factor that reaches exactly 0, after which
-   * adding Retail supply can never create Retail demand.
-   */
-  retailLegacyDemandFactor = 1,
-  /**
    * Base-price table for the plants measured-production mix split (issue
    * #2054). This is the ONE canonical basis the clearing offer splits on as
    * well: mix weights are ratios of rate/base terms, so any uniformly scaled
@@ -998,7 +1001,9 @@ export function computeRawSupplyDemand(
   retailGdpParams?: { scale: number; max: number },
   /** Progress (0..1) of the input-demand-follows-real-output phase-in. */
   inputDemandRealPhase = 0,
-  hardwareInputReliefStartTurn?: number
+  hardwareInputReliefStartTurn?: number,
+  extractionRebalanceShare = 0,
+  extractionCapacityRebased = false
 ): {
   global: Map<CommodityType, { supply: number; demand: number }>;
   byState: Map<string, Map<CommodityType, { supply: number; demand: number }>>;
@@ -1265,7 +1270,19 @@ export function computeRawSupplyDemand(
       // gameConfig.extractionOutputScaleEnabled — see EXTRACTION_OUTPUT_SCALE.
       // Not applied to realized plant tonnage, which is already real.
       if (st === "extraction" && realized == null) {
-        units *= extractionOutputScaleFor(commodity, extractionOutputScaleEnabled);
+        units *=
+          effectiveExtractionOutputScale(
+            commodity,
+            extractionOutputScaleEnabled,
+            extractionRebalanceShare
+          ) *
+          ((EXTRACTABLE_RESOURCES as readonly string[]).includes(commodity)
+            ? effectiveExtractionResourceSupplyScale(
+                commodity as ExtractableResource,
+                extractionRebalanceShare,
+                extractionCapacityRebased || sector.extractionRebalanceBasisAppliedTurn != null
+              )
+            : 1);
       }
 
       if (st === "extraction" && sector.sectorId && extractionMultipliers) {
@@ -1298,9 +1315,19 @@ export function computeRawSupplyDemand(
             hardwareInputReliefStartTurn
           )
         : null);
-    const demandEntries = demandRates
-      ? (Object.entries(demandRates.demand) as [CommodityType, number][])
-      : (SECTOR_DEMAND[st] ?? []).map((f) => [f.commodity, f.rate] as [CommodityType, number]);
+    const rawDemandRecord: Partial<Record<CommodityType, number>> = demandRates
+      ? demandRates.demand
+      : Object.fromEntries((SECTOR_DEMAND[st] ?? []).map((f) => [f.commodity, f.rate]));
+    const effectiveDemandRecord =
+      extractionRebalanceShare > 0
+        ? applyExtractionIntensityRebalance(
+            st,
+            rawDemandRecord,
+            extractionRebalanceShare,
+            strategyRates?.supply
+          )
+        : rawDemandRecord;
+    const demandEntries = Object.entries(effectiveDemandRecord) as [CommodityType, number][];
 
     // For retail sectors, scale demand by GDP growth multiplier
     let demandMultiplier = 1;
@@ -1360,34 +1387,6 @@ export function computeRawSupplyDemand(
         stateInput.set(commodity, (stateInput.get(commodity) ?? 0) + units);
         recordSectorUnits(inputDemandBySector, sector.sectorId, commodity, units);
       }
-    }
-  }
-
-  // ── Temporary Retail legacy-demand unwind ──────────────────────────────────
-  // This is intentionally the only supply-derived demand leg in the ledger and
-  // it is temporary. Production fades it to zero through
-  // `retailDemandTransition`; independent household demand remains downstream.
-  // Clamp here as a final defence against a corrupt config amplifying the loop.
-  const retailLegacyFactor = Number.isFinite(retailLegacyDemandFactor)
-    ? Math.max(0, Math.min(1, retailLegacyDemandFactor))
-    : 1;
-  if (gdpGrowthData && retailLegacyFactor > 0) {
-    for (const [stateId, stateMap] of byState) {
-      const retailBal = stateMap.get("retail");
-      if (!retailBal || retailBal.supply <= 0) continue;
-      const stateGdp = gdpGrowthData.byState.get(stateId) ?? 0;
-      const multiplier = computeRetailDemandMultiplier(
-        gdpGrowthData.nationalAverage,
-        stateGdp,
-        retailGdpParams
-      );
-      const consumerDemand = retailBal.supply * multiplier * retailLegacyFactor;
-      retailBal.demand += consumerDemand;
-      const g = global.get("retail")!;
-      g.demand += consumerDemand;
-      // Supply-derived, already in the plants unit basis - not era-rescaled,
-      // so its unscaled tally is the same value.
-      addUnscaledDemand("retail", consumerDemand);
     }
   }
 

@@ -1,3 +1,4 @@
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 // GET /api/country/[code]/region/[id]/budget — Return the budget breakdown for a region/state
 // Auth: requireAuth
 // Errors: 401, 404
@@ -19,7 +20,7 @@ import {
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { normalizeStateSpending, SECTOR_SUBSIDIES_SPENDING_KEY } from "@/lib/budget/spending";
 import { computeRegionalSpendingByCategory } from "@/lib/budget/regionalSpending";
-import { buildRegionalRevenueShape } from "@/lib/budget/regionalRevenueShape";
+import { buildRegionalRevenueShape } from "@/lib/countries/rules/regionalRevenueShape";
 import { calculateFiscalYear } from "@/lib/budget/fiscalYear";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import type { Document } from "mongodb";
@@ -49,13 +50,25 @@ export async function GET(
     const stateId = id;
     const db = await getDb();
 
+    const parentBudget = await federalBudgetCollection(db).findOne(
+      { countryId },
+      { projection: { currencyCode: 1, countryId: 1 } }
+    );
+    const currencyCode = resolveCountryCurrencyCode(parentBudget ?? { countryId });
+
     // Parliamentary countries use the regionalBudgets collection
     if (isParliamentarySystem(config)) {
-      return serveRegionalBudget(db, stateId, countryId, config.centralGovernmentLabel);
+      return serveRegionalBudget(
+        db,
+        stateId,
+        countryId,
+        config.centralGovernmentLabel,
+        currencyCode
+      );
     }
 
     // Presidential countries (US) use stateBudgets
-    return serveStateBudget(db, stateId, countryId, config.centralGovernmentLabel);
+    return serveStateBudget(db, stateId, countryId, config.centralGovernmentLabel, currencyCode);
   } catch (error) {
     return handleRouteError(error);
   }
@@ -73,7 +86,8 @@ async function serveRegionalBudget(
   db: Awaited<ReturnType<typeof import("@/lib/mongodb").getDb>>,
   stateId: string,
   countryId: CountryId,
-  grantLabel: string
+  grantLabel: string,
+  currencyCode: ReturnType<typeof resolveCountryCurrencyCode>
 ) {
   const gameState = await gameStateCollection<Document>(db).findOne(
     { _id: "current" } as Record<string, unknown>,
@@ -94,7 +108,10 @@ async function serveRegionalBudget(
       countryId,
     });
     if (!fallbackStateBudget) {
-      const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+      const state = await statesCollection(db).findOne(
+        { _id: stateId, countryId },
+        { projection: { _id: 1, countryId: 1, population: 1, gdp: 1 } }
+      );
       if (state) {
         const { generateStateBudgets } = await import("@/lib/seeds/reference/budgets");
         fallbackStateBudget =
@@ -129,12 +146,15 @@ async function serveRegionalBudget(
           amount: fallbackStateBudget.revenue.federalGrants ?? 0,
         },
       ],
-      currencyCode: resolveCountryCurrencyCode({ countryId }),
+      currencyCode,
     });
   }
 
   // Fetch state for the region's fiscal base (population + GDP)
-  const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+  const state = await statesCollection(db).findOne(
+    { _id: stateId, countryId },
+    { projection: { population: 1, gdp: 1 } }
+  );
   const population = state?.population ?? 0;
 
   // Compute spending by category from enacted regional policies
@@ -149,7 +169,18 @@ async function serveRegionalBudget(
   // (legacy policies only — v2 laws price through the shared cost engine).
   const legTypeIds = spendingPolicies.map((p) => p.legislationTypeId);
   const legTypes = await legislationTypesCollection(db)
-    .find({ _id: { $in: legTypeIds } })
+    .find(
+      { _id: { $in: legTypeIds } },
+      {
+        projection: {
+          _id: 1,
+          policyDomain: 1,
+          "policyOptions.id": 1,
+          "policyOptions.annualCostPerCapita": 1,
+          "policyOptions.costModelV2": 1,
+        },
+      }
+    )
     .toArray();
 
   const byCategory = computeRegionalSpendingByCategory({
@@ -200,7 +231,7 @@ async function serveRegionalBudget(
     budget,
     enactedLaws,
     grantBreakdown,
-    currencyCode: resolveCountryCurrencyCode({ countryId }),
+    currencyCode,
   });
 }
 
@@ -209,7 +240,8 @@ async function serveStateBudget(
   db: Awaited<ReturnType<typeof import("@/lib/mongodb").getDb>>,
   stateId: string,
   countryId: CountryId,
-  grantLabel: string
+  grantLabel: string,
+  currencyCode: ReturnType<typeof resolveCountryCurrencyCode>
 ) {
   const stateBudget = await stateBudgetsCollection(db).findOne({ _id: stateId, countryId });
   if (!stateBudget) {
@@ -231,7 +263,7 @@ async function serveStateBudget(
     budget: {
       ...stateBudget,
       spending,
-      balance: stateBudget.financing?.cash ?? stateBudget.balance,
+      balance: stateBudget.balance,
       surplus: balance,
     },
     enactedLaws,
@@ -244,6 +276,6 @@ async function serveStateBudget(
         }
       : {}),
     grantLabel,
-    currencyCode: resolveCountryCurrencyCode({ countryId }),
+    currencyCode,
   });
 }

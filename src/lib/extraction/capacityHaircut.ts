@@ -1,9 +1,7 @@
 import type { CommodityType, ExtractableResource } from "@/lib/constants/commodities";
-import {
-  EXTRACTABLE_RESOURCES,
-  eraScaledBasePrices,
-  extractionOutputScaleFor,
-} from "@/lib/constants/commodities";
+import { EXTRACTABLE_RESOURCES, eraScaledBasePrices } from "@/lib/constants/commodities";
+import { effectiveExtractionOutputScale } from "@/lib/extraction/rules/extractionRebalance";
+import { effectiveExtractionResourceSupplyScale } from "@/lib/extraction/rules/extractionCapacityRebase";
 
 /**
  * Extraction capacity to revenue haircut.
@@ -100,12 +98,15 @@ export function extractionDesiredUnits(
   supplyRate: number,
   resource: ExtractableResource,
   eraUnitScale: number,
-  extractionOutputScaleEnabled: boolean
+  extractionOutputScaleEnabled: boolean,
+  rebalanceShare: number = 0,
+  capacityRebased: boolean = false
 ): number {
   return (
     (revenueAnchor *
       supplyRate *
-      extractionOutputScaleFor(resource, extractionOutputScaleEnabled)) /
+      effectiveExtractionOutputScale(resource, extractionOutputScaleEnabled, rebalanceShare) *
+      effectiveExtractionResourceSupplyScale(resource, rebalanceShare, capacityRebased)) /
     eraScaledBasePrices(eraUnitScale)[resource]
   );
 }

@@ -157,6 +157,7 @@ export function UnionBargainingPanel({
   const { formatAmount } = useCurrency();
   const money = (value: number) => formatAmount(value);
   const [employerId, setEmployerId] = useState("");
+  const [employerSearch, setEmployerSearch] = useState("");
   const [wage, setWage] = useState("1.10");
   const [duration, setDuration] = useState("48");
   const [noStrike, setNoStrike] = useState("24");
@@ -218,6 +219,18 @@ export function UnionBargainingPanel({
       },
       "Bargaining campaign opened."
     );
+
+  const query = employerSearch.trim().toLocaleLowerCase();
+  const matchesSearch = (employer: UnionBargainingEmployer) =>
+    employer.corporationName.toLocaleLowerCase().includes(query);
+  const matchingEmployers = employers.filter(matchesSearch);
+  const visibleEmployers = employers.filter(
+    (employer) => employer.corporationId === employerId || matchesSearch(employer)
+  );
+  const selectedOutsideFilter =
+    !!query &&
+    !!employerId &&
+    !matchingEmployers.some((employer) => employer.corporationId === employerId);
 
   const activeAgreementEmployers = employers.filter(
     (employer) => employer.agreementExpiresAtTurn != null
@@ -295,7 +308,7 @@ export function UnionBargainingPanel({
       {isLeader && (
         <div className="rounded-xl border border-card-border bg-card p-5 space-y-4">
           <div>
-            <h3 className="text-heading-sm font-semibold text-foreground">
+            <h3 className="text-body-lg font-semibold text-foreground">
               Open a bargaining campaign
             </h3>
             <p className="mt-1 text-body text-muted">
@@ -304,33 +317,57 @@ export function UnionBargainingPanel({
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="text-body-sm text-muted sm:col-span-2 lg:col-span-1">
-              Employer
-              <select
-                value={employerId}
-                onChange={(event) => setEmployerId(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body text-foreground"
-              >
-                {employers.map((employer) => (
-                  <option
-                    key={employer.corporationId}
-                    value={employer.corporationId}
-                    disabled={
-                      !!employer.openCampaignId ||
-                      !!employer.agreementExpiresAtTurn ||
-                      !!employer.openBlockedReason
-                    }
-                  >
-                    {employer.corporationName} ({employer.localCount} locals,{" "}
-                    {employer.averageUnionization.toFixed(0)}% organized
-                    {employer.agreementExpiresAtTurn
-                      ? `, agreement to turn ${employer.agreementExpiresAtTurn}`
-                      : ""}
-                    {employer.openBlockedReason ? `; ${employer.openBlockedReason}` : ""})
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="sm:col-span-2 lg:col-span-1">
+              <label className="block text-body-sm text-muted">
+                Search employers
+                <input
+                  type="search"
+                  value={employerSearch}
+                  onChange={(event) => setEmployerSearch(event.target.value)}
+                  placeholder="Company name"
+                  className="mt-1 w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body text-foreground"
+                />
+              </label>
+              <label className="mt-2 block text-body-sm text-muted">
+                Employer
+                <select
+                  value={employerId}
+                  onChange={(event) => setEmployerId(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body text-foreground"
+                >
+                  {!employerId && (
+                    <option value="" disabled>
+                      Select an available employer
+                    </option>
+                  )}
+                  {visibleEmployers.map((employer) => (
+                    <option
+                      key={employer.corporationId}
+                      value={employer.corporationId}
+                      disabled={
+                        !!employer.openCampaignId ||
+                        !!employer.agreementExpiresAtTurn ||
+                        !!employer.openBlockedReason
+                      }
+                    >
+                      {employer.corporationName} ({employer.localCount} locals,{" "}
+                      {employer.averageUnionization.toFixed(0)}% organized
+                      {employer.agreementExpiresAtTurn
+                        ? `, agreement to turn ${employer.agreementExpiresAtTurn}`
+                        : ""}
+                      {employer.openBlockedReason ? `; ${employer.openBlockedReason}` : ""})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {query && (matchingEmployers.length === 0 || selectedOutsideFilter) && (
+                <p className="mt-1 text-body-sm text-muted" role="status">
+                  {matchingEmployers.length === 0
+                    ? "No employers match your search."
+                    : "Your selected employer remains in the list."}
+                </p>
+              )}
+            </div>
             <NumberField
               label="Wage floor"
               value={wage}
@@ -385,7 +422,7 @@ export function UnionBargainingPanel({
 
       {activeAgreementEmployers.length > 0 && (
         <div className="rounded-xl border border-card-border bg-card p-5">
-          <h3 className="text-heading-sm font-semibold text-foreground">
+          <h3 className="text-body-lg font-semibold text-foreground">
             Active collective agreements
           </h3>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">

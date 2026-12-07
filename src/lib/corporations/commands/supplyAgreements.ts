@@ -1,3 +1,6 @@
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { fenceNewSupplyAgreement } from "@/lib/corporations/supplyExchange/tradePolicyFence";
+import { observedSupplyOffer } from "@/lib/corporations/supplyExchange/observedOffer";
 import { controllerTransferBarrierError } from "./acquisitions/controllerTransferBarrier";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { ObjectId, type Db, type UpdateFilter } from "mongodb";
@@ -12,9 +15,8 @@ import {
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { createNotification } from "@/lib/notifications";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
-import type { GameState } from "@/lib/db/types/gameState";
-import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { Corporation } from "@/lib/db/types";
+
 import {
   contractCancelEffectiveTurn,
   type SupplyAgreementOffer,
@@ -32,7 +34,7 @@ import {
   isStateScopedCommodity,
   supplyAgreementRequiresState,
 } from "@/lib/market/commodityMarketScope";
-import type { State } from "@/lib/db/types/state";
+
 import {
   checkSupplyAgreementReach,
   checkSupplyContractParties,
@@ -145,6 +147,7 @@ function latestOffer(agreement: SupplyAgreement): SupplyAgreementOffer {
     proposedByCorpId: agreement.proposedByCorpId,
     volumeCap: agreement.volumeCap,
     pricePremium: agreement.pricePremium,
+    ...pricingFieldsOf(agreement),
     exclusive: agreement.exclusive,
     ...(agreement.durationTurns !== undefined ? { durationTurns: agreement.durationTurns } : {}),
     proposedAt: agreement.createdAt,
@@ -497,6 +500,9 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
     const currentOfferAuthor = currentOffer.proposedByCorpId;
 
     if (body.action === "accept") {
+      if (body.reviewedRevision !== currentOffer.revision) {
+        return errorResponse(409, "This offer is no longer current. Refresh and review its terms.");
+      }
       if (currentOfferAuthor.equals(corp._id)) {
         return errorResponse(403, "Only the counterparty can accept");
       }
@@ -555,19 +561,41 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
         exclusive: currentOffer.exclusive,
         ...(durationTurns !== undefined ? { durationTurns } : {}),
       };
-      const accepted = await supplyAgreementsCollection(db).updateOne(
-        { _id: agreement._id, status: "pending", proposedByCorpId: currentOfferAuthor },
-        {
-          $set: {
-            ...acceptedTerms,
-            status: "active",
-            startsAtTurn: currentTurn,
-            ...(durationTurns !== undefined ? { expiresAtTurn: currentTurn + durationTurns } : {}),
-            updatedAt: now,
+      const accepted = await withSessionDb(db, async (transactionDb) => {
+        if (
+          !(await fenceNewSupplyAgreement(
+            transactionDb,
+            agreement.supplierCorpId,
+            agreement.buyerCorpId
+          ))
+        )
+          return null;
+        return supplyAgreementsCollection(transactionDb).updateOne(
+          {
+            _id: agreement._id,
+            status: "pending",
+            proposedByCorpId: currentOfferAuthor,
+            ...observedSupplyOffer(agreement),
+            ...(agreement.currentOffer
+              ? { "currentOffer.revision": body.reviewedRevision }
+              : { offers: agreement.offers ?? { $exists: false } }),
           },
-          ...(durationTurns === undefined ? { $unset: { expiresAtTurn: "" } } : {}),
-        }
-      );
+          {
+            $set: {
+              ...acceptedTerms,
+              status: "active",
+              startsAtTurn: currentTurn,
+              ...(durationTurns !== undefined
+                ? { expiresAtTurn: currentTurn + durationTurns }
+                : {}),
+              updatedAt: now,
+            },
+            ...(durationTurns === undefined ? { $unset: { expiresAtTurn: "" } } : {}),
+          }
+        );
+      });
+      if (!accepted)
+        return errorResponse(403, "One of these companies has blocked trade with the other.");
       if (accepted.matchedCount === 0) {
         return errorResponse(409, "This offer is no longer current");
       }
@@ -689,6 +717,7 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
           _id: agreement._id,
           status: "pending",
           proposedByCorpId: currentOfferAuthor,
+          ...observedSupplyOffer(agreement),
           // An amendment rewrites the author's own offer, so it must lose to
           // any counter that landed after this agreement was read.
           ...(amending ? { updatedAt: agreement.updatedAt } : {}),
@@ -760,8 +789,8 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
       // Notice scales with the term left on a fixed-term contract.
       const cancelEffectiveTurn = contractCancelEffectiveTurn(currentTurn, agreement.expiresAtTurn);
       const noticeTurns = cancelEffectiveTurn - currentTurn;
-      await supplyAgreementsCollection(db).updateOne(
-        { _id: agreement._id, status: agreement.status },
+      const cancelled = await supplyAgreementsCollection(db).updateOne(
+        { _id: agreement._id, status: agreement.status, ...observedSupplyOffer(agreement) },
         {
           $set: {
             status: nextStatus,
@@ -770,6 +799,8 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
           },
         }
       );
+      if (cancelled.matchedCount !== 1)
+        return errorResponse(409, "This agreement changed. Refresh and review its current terms.");
       recordAudit({
         source: "api",
         action: "commodity.trade",

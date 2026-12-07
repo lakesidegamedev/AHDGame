@@ -1,12 +1,4 @@
-/**
- * Pinned acquisition payout plan: plain data in, plain data out. Amounts
- * and recipients are pinned per offer so retries replay legs verbatim and
- * FX drift or roster changes cannot change or duplicate a payout. Amount
- * math mirrors `payShareholders` bucket by bucket; only the stamped
- * single-doc application is new. Deliberately preserves two quirks of
- * `allocateShareholderPool`: per-row `Math.floor` dust, and unmatched
- * shareholder rows paid to nobody. Fixing them would be a balance change.
- */
+/** Pins exact payout amounts and recipients so retries cannot reprice or duplicate a leg. */
 
 import type { ShareholderAllocation } from "@/lib/bonds/corporateBondDefault";
 import type { PendingStockTaxReceipt } from "@/lib/budget/rules/capitalGainsTax";
@@ -134,7 +126,9 @@ function anchorToLocal(
   fxByCurrency: Record<string, number>
 ): number {
   const rate = fxByCurrency[currency];
-  return Number.isFinite(rate) && rate && rate > 0 ? payoutAnchor * rate : payoutAnchor;
+  if (!rate || !Number.isFinite(rate) || rate <= 0)
+    throw new Error(`Exchange rate unavailable for ${currency}`);
+  return payoutAnchor * rate;
 }
 
 export function buildAcquisitionPayoutPlan(input: PayoutPlanInput): PayoutPlan {
@@ -225,7 +219,7 @@ export function buildAcquisitionPayoutPlan(input: PayoutPlanInput): PayoutPlan {
       ledgers: [
         {
           type: "share_buyout_payout",
-          amount: Math.round(amt),
+          amount: amt,
           currencyCode: currency,
           subjectType: "character",
           subjectId: row.characterId,
@@ -255,8 +249,8 @@ export function buildAcquisitionPayoutPlan(input: PayoutPlanInput): PayoutPlan {
     const creditorCurrency = (creditor.liquidCurrencyCode ??
       COUNTRY_CURRENCY_MAP[creditor.countryId as CountryId] ??
       "USD") as CurrencyCode;
-    const rate = input.fxByCurrency[creditorCurrency] ?? 1;
-    const amtInCapital = Math.round(anchorToCorpLiquidCapital(row.payout, creditor, rate));
+    const rate = input.forexEnabled ? anchorToLocal(1, creditorCurrency, input.fxByCurrency) : 1;
+    const amtInCapital = anchorToCorpLiquidCapital(row.payout, creditor, rate);
     legs.push({
       key: `holder:corporation:${row.corporationId}`,
       kind: "holder_credit",
@@ -270,7 +264,7 @@ export function buildAcquisitionPayoutPlan(input: PayoutPlanInput): PayoutPlan {
       ledgers: [
         {
           type: "share_buyout_payout",
-          amount: Math.round(amtInCapital),
+          amount: amtInCapital,
           currencyCode: creditorCurrency,
           subjectType: "corporation",
           subjectId: row.corporationId,
@@ -290,10 +284,8 @@ export function buildAcquisitionPayoutPlan(input: PayoutPlanInput): PayoutPlan {
     const floatCurrency = (input.targetLiquidCurrencyCode ??
       COUNTRY_CURRENCY_MAP[input.targetCountryId as CountryId] ??
       "USD") as CurrencyCode;
-    const rate = input.fxByCurrency[floatCurrency] ?? 1;
-    const floatLocal =
-      Math.round(writeGovBudgetLocal(allocation.publicFloatRow.payout, floatCurrency, rate) * 100) /
-      100;
+    const rate = input.forexEnabled ? anchorToLocal(1, floatCurrency, input.fxByCurrency) : 1;
+    const floatLocal = writeGovBudgetLocal(allocation.publicFloatRow.payout, floatCurrency, rate);
     legs.push({
       key: "holder:equity-pool",
       kind: "holder_credit",
@@ -315,10 +307,8 @@ export function buildAcquisitionPayoutPlan(input: PayoutPlanInput): PayoutPlan {
       const floatCurrency = (input.targetLiquidCurrencyCode ??
         COUNTRY_CURRENCY_MAP[input.targetCountryId as CountryId] ??
         "USD") as CurrencyCode;
-      const rate = input.fxByCurrency[floatCurrency] ?? 1;
-      const floatLocal = Math.round(
-        writeGovBudgetLocal(allocation.publicFloatRow.payout, floatCurrency, rate)
-      );
+      const rate = input.forexEnabled ? anchorToLocal(1, floatCurrency, input.fxByCurrency) : 1;
+      const floatLocal = writeGovBudgetLocal(allocation.publicFloatRow.payout, floatCurrency, rate);
       legs.push({
         key: "holder:treasury",
         kind: "holder_credit",
@@ -332,7 +322,7 @@ export function buildAcquisitionPayoutPlan(input: PayoutPlanInput): PayoutPlan {
         ledgers: [
           {
             type: "share_buyout_payout",
-            amount: Math.round(floatLocal),
+            amount: floatLocal,
             currencyCode: floatCurrency,
             subjectType: "government",
             subjectName: `${input.targetCountryId} treasury`,

@@ -1,3 +1,8 @@
+vi.mock("@/lib/db/sessionDb", () => ({
+  withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+  afterCommit: (_db: unknown, work: () => unknown) => work(),
+  boundSession: () => undefined,
+}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
@@ -5,6 +10,10 @@ import type { AuthUserWithCharacter } from "@/lib/auth";
 import { proposeStateBill } from "./proposeStateBill";
 import { resolvePartyNppProposalAccess } from "../queries/partyNppProposalAccess";
 import { validateStateBillProvisions } from "./validateStateBillProvisions";
+import { spendPoliticalStrength } from "@/lib/parties/commands/spendPoliticalStrength";
+vi.mock("@/lib/parties/commands/spendPoliticalStrength", () => ({
+  spendPoliticalStrength: vi.fn(),
+}));
 vi.mock("../queries/partyNppProposalAccess", () => ({ resolvePartyNppProposalAccess: vi.fn() }));
 vi.mock("@/lib/countryState", () => ({
   getCountryState: vi.fn().mockResolvedValue({ governmentType: "democracy" }),
@@ -33,6 +42,7 @@ describe("Chair-directed regional proposal command", () => {
     summary: "Support regional schools.",
     category: "education",
     proposeViaPartyNpp: true,
+    expectStatePartyStrength: true,
   };
   const propose = (overrides = {}) =>
     proposeStateBill(db as unknown as Db, "UK", "SCO", user, { ...input, ...overrides });
@@ -42,6 +52,14 @@ describe("Chair-directed regional proposal command", () => {
     vi.mocked(resolvePartyNppProposalAccess).mockResolvedValue({
       authorized: true,
       npp: { _id: nppId, name: "Party legislator", party: "1" },
+      stateChair: true,
+    });
+    vi.mocked(spendPoliticalStrength).mockResolvedValue({
+      ok: true,
+      effectiveCost: 4,
+      newPoliticalStrength: 16,
+      newPressure: 1,
+      statePartyOrgId: "SCO_1",
     });
     vi.mocked(validateStateBillProvisions).mockResolvedValue({
       ok: true,
@@ -60,14 +78,31 @@ describe("Chair-directed regional proposal command", () => {
         sponsorName: "Party legislator",
         sponsorParty: "1",
         proposalPayerId: chair,
-        proposalActionCost: 10,
+        proposalActionCost: 0,
+        proposalPartyStrength: {
+          statePartyOrgId: "SCO_1",
+          countryId: "UK",
+          stateId: "SCO",
+          partyId: "1",
+          amount: 4,
+        },
         proposalNpiCost: 5,
         votingEndsOnTurn: 124,
       })
     );
     expect(db.collection("characters").updateOne).toHaveBeenCalledWith(
       expect.objectContaining({ _id: chair }),
-      expect.objectContaining({ $inc: { actions: -10, nationalInfluence: -5 } })
+      expect.objectContaining({ $inc: { stateBillProposalRevision: 1, nationalInfluence: -5 } })
+    );
+    expect(spendPoliticalStrength).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scope: "state",
+        stateId: "SCO",
+        partyId: "1",
+        stateChairId: chair,
+        baseCost: 4,
+      }),
+      expect.anything()
     );
   });
   it.each([
@@ -100,15 +135,41 @@ describe("Chair-directed regional proposal command", () => {
     expect((await propose()).status).toBe(403);
     expect(db.collection("characters").updateOne).not.toHaveBeenCalled();
   });
-  it("refunds a concurrent sponsorship conflict", async () => {
+  it("rejects a concurrent sponsorship conflict", async () => {
     db.collection("stateBills").insertOne.mockRejectedValue(
       Object.assign(new Error("duplicate"), { code: 11000 })
     );
     expect((await propose()).status).toBe(409);
-    expect(db.collection("characters").updateOne).toHaveBeenLastCalledWith(
-      { _id: chair },
-      expect.objectContaining({ $inc: { actions: 10, nationalInfluence: 5 } })
+    expect(db.collection("characters").updateOne).toHaveBeenCalledTimes(1);
+  });
+  it("keeps personal actions for a national chair who is not the state chair", async () => {
+    vi.mocked(resolvePartyNppProposalAccess).mockResolvedValue({
+      authorized: true,
+      npp: { _id: nppId, name: "Party legislator", party: "1" },
+      stateChair: false,
+    });
+    expect((await propose({ expectStatePartyStrength: false })).status).toBe(200);
+    expect(spendPoliticalStrength).not.toHaveBeenCalled();
+    expect(db.collection("characters").updateOne).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ $inc: { actions: -10, nationalInfluence: -5 } })
     );
+  });
+  it("rejects insufficient party strength before a bill is inserted", async () => {
+    vi.mocked(spendPoliticalStrength).mockResolvedValue({
+      ok: false,
+      reason: "insufficient-ps",
+      effectiveCost: 4,
+      currentPoliticalStrength: 3,
+    });
+    expect((await propose()).status).toBe(409);
+    expect(db.collection("stateBills").insertOne).not.toHaveBeenCalled();
+    expect(db.collection("characters").updateOne).not.toHaveBeenCalled();
+  });
+  it("rejects a stale payer choice without charging either pool", async () => {
+    expect((await propose({ expectStatePartyStrength: false })).status).toBe(409);
+    expect(spendPoliticalStrength).not.toHaveBeenCalled();
+    expect(db.collection("characters").updateOne).not.toHaveBeenCalled();
   });
   it("rejects an atomic spend that loses an affordability race", async () => {
     db.collection("characters").updateOne.mockResolvedValue({ modifiedCount: 0 });

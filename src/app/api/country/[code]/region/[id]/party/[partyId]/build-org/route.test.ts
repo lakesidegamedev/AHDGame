@@ -253,9 +253,37 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
     // No seeded statePartyOrg row (e.g. CDU in Bayern), but the party has
     // live presence (default checkPartyPresence → true). A national chair
     // builds: the row is created at 0% Org and the build proceeds.
-    db.collectionMocks["statePartyOrg"]!.findOne.mockResolvedValue(null);
+    let bootstrapped = false;
+    const row = {
+      _id: `${stateId}_${partyId}`,
+      stateId,
+      partyId,
+      countryId: "US",
+      organization: 0,
+      politicalStrength: 0,
+      treasury: 0,
+    };
+    db.collectionMocks["statePartyOrg"]!.findOne.mockImplementation(async () =>
+      bootstrapped ? row : null
+    );
+    db.collectionMocks["statePartyOrg"]!.updateOne.mockImplementation(
+      async (_filter, _update, options) => {
+        if (options?.upsert) bootstrapped = true;
+        return { matchedCount: 1, modifiedCount: 1 };
+      }
+    );
     db.collectionMocks["statePartyOrg"]!.find.mockReturnValue({
       toArray: async () => [
+        {
+          _id: `${stateId}_${partyId}`,
+          stateId,
+          partyId,
+          countryId: "US",
+          organization: 0,
+          politicalStrength: 0,
+          treasury: 0,
+        },
+        // The bootstrap has landed before the preview re-reads the bucket.
         // Only a rival row exists in the state — spender has no row yet.
         {
           _id: `${stateId}_2`,
@@ -593,6 +621,76 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       expect.objectContaining({ scope: "national-targeted" }),
       expect.anything()
     );
+  });
+
+  it("a national chair explicitly spending a vacant state pool fences membership and vacancies", async () => {
+    const nationalChair = new ObjectId();
+    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireAuthWithCharacter).mockResolvedValue({
+      ok: true,
+      user: {
+        userId: new ObjectId().toString(),
+        username: "chair",
+        isAdmin: false,
+        character: { _id: nationalChair, name: "Chair", party: "1", countryId: "US" },
+      },
+    } as never);
+    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
+    vi.mocked(findPartyBySequentialId).mockResolvedValue({
+      _id: new ObjectId(),
+      sequentialId: 1,
+      treasury: 50_000_000,
+      countryId: "US",
+      chairId: nationalChair,
+    } as never);
+    db.collectionMocks["statePartyOrg"]!.findOne.mockResolvedValue({
+      _id: spenderRowId,
+      stateId,
+      partyId,
+      countryId: "US",
+      organization: 20,
+      politicalStrength: 10,
+      treasury: 10_000_000,
+      chairId: null,
+      viceChairId: null,
+      treasurerId: null,
+      campaignerId: new ObjectId(),
+    });
+    const { POST } = await import("./route");
+    const response = await POST(makeRequestWithBody({ psPool: "state" }), {
+      params: Promise.resolve({ code: "us", id: stateId, partyId }),
+    });
+    expect(response.status).toBe(200);
+    const { spendPoliticalStrength } =
+      await import("@/lib/parties/commands/spendPoliticalStrength");
+    expect(spendPoliticalStrength).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: "state", requireVacantStateOffices: true }),
+      expect.anything()
+    );
+    expect(db.collection("characters").updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: nationalChair, party: "1", countryId: "US" }),
+      { $inc: { stateProxyBuildRevision: 1 } }
+    );
+    vi.mocked(spendPoliticalStrength)
+      .mockResolvedValueOnce({
+        ok: true,
+        effectiveCost: 2,
+        newPoliticalStrength: 8,
+        newPressure: 1,
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        reason: "vacancy-changed",
+        effectiveCost: 3,
+        currentPoliticalStrength: 8,
+      });
+    const batch = await POST(makeRequestWithBody({ psPool: "state", count: 2 }), {
+      params: Promise.resolve({ code: "us", id: stateId, partyId }),
+    });
+    expect(await batch.json()).toMatchObject({
+      completed: 1,
+      stopReason: expect.stringMatching(/officer has taken office/),
+    });
   });
 
   it("state-only chair requesting psPool 'national' is rejected with 403", async () => {
@@ -1204,3 +1302,8 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
     expect(body.orgGain).toBeGreaterThan(0);
   });
 });
+
+// Transport fixture; the buildOrg atomic suite exercises the admission fence.
+vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
+  withAtomicEconomicCommand: async (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));

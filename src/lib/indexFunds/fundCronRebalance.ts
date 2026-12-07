@@ -1,3 +1,4 @@
+import { loadActiveWaiverIds, resolveDueListingPetitions } from "./petitions/service";
 import { bankFundAcceptsSubscriptions } from "./managerEligibility";
 import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 import { loadFloatAuditContext, type FloatAuditContext } from "./fundFloatTradePlan";
@@ -6,7 +7,6 @@ import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import type {
   Corporation,
-  ExchangeRate,
   IndexFund,
   IndexFundTargetConstituent,
   IndexFundTransaction,
@@ -16,7 +16,6 @@ import {
   getFundById,
   updateFundConstituents,
   updateFundHoldings,
-  insertFundTransactionsBulk,
   insertFundTransaction,
 } from "@/lib/indexFunds/fundQueries";
 import {
@@ -42,7 +41,14 @@ import { writeOffDeadConstituentHoldings } from "@/lib/indexFunds/fundHoldingWri
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { loadFxRatesByCurrency, fxRateForCorpFromMap } from "@/lib/currency/corporationCapital";
 import { TURNS_PER_DAY, MS_PER_TURN } from "@/lib/constants/turnTime";
-import { placeFundShareBuyOrder, cancelFundShareOrder } from "@/lib/indexFunds/fundShareOrders";
+import {
+  placeFundShareBuyOrder,
+  cancelFundShareOrdersBatch,
+  cancelFacilityQuoteChunk,
+  placeFacilityQuoteChunk,
+  placeFundQuotesBatch,
+  type PlaceFundShareBuyOrderInput,
+} from "@/lib/indexFunds/fundShareOrders";
 import {
   fundBidLimitPriceLocal,
   INDEX_FUND_BID_MAX_OPEN_TURNS,
@@ -50,7 +56,6 @@ import {
 import { type CurrencyCode } from "@/lib/constants/currencies";
 import { loadEquityPoolsByCurrency } from "@/lib/equities/marketPool";
 import type { EquityMarketPool } from "@/lib/db/types";
-import { emitTx, emitTxBulk, type TxInput } from "@/lib/financialTxLog/emit";
 import { isStaggeredTurn } from "@/lib/turn/staggerPhase";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
@@ -98,7 +103,7 @@ export type RebalanceOutcome = {
  * workers hide independent Mongo latency without racing the later bond and
  * equity allocation passes, whose ordering is economically significant.
  */
-export const INDEX_FUND_NAV_CONCURRENCY = 8;
+export const INDEX_FUND_NAV_CONCURRENCY = 16;
 
 const NO_REBALANCE: RebalanceOutcome = {
   rebalanced: false,
@@ -110,7 +115,9 @@ const NO_REBALANCE: RebalanceOutcome = {
 // ── Helper: Load exchange rates ───────────────────────────────────────
 
 export async function loadExchangeRates(db: Db): Promise<Partial<Record<string, number>>> {
-  const docs = await exchangeRatesCollection(db).find({}).toArray();
+  const docs = await exchangeRatesCollection(db)
+    .find({}, { projection: { currencyCode: 1, rate: 1 } })
+    .toArray();
   return Object.fromEntries(docs.map((r) => [r.currencyCode, r.rate]));
 }
 
@@ -171,7 +178,10 @@ export async function loadOpenBuyBidsByFundId(
   const byFundId = new Map<string, ShareOrder[]>();
   if (fundIds.length === 0) return byFundId;
   const orders = await shareOrdersCollection(db)
-    .find({ placerFundId: { $in: fundIds }, type: "buy", status: "open" })
+    .find(
+      { placerFundId: { $in: fundIds }, type: "buy", status: "open" },
+      { projection: { placerFundId: 1, corporationId: 1, createdAt: 1, escrowAnchor: 1 } }
+    )
     .toArray();
   for (const order of orders) {
     const key = order.placerFundId?.toString();
@@ -261,7 +271,18 @@ export function shouldRunCrossFundRebalancing(currentTurn: number): boolean {
 /** Shared pool and audit inputs for a pass that executes many buys. */
 // ── Pass 3: Two-sided drift rebalance ─────────────────────────────────────────
 
-export async function rebalanceFundToTarget(
+export type FundRebalanceReads = {
+  bondPrincipalAnchor?: number;
+  audit?: FloatAuditContext;
+  txThresholds?: TxThresholds;
+  turnLengthMinutes?: number;
+  equityPools?: Map<CurrencyCode, EquityMarketPool>;
+  resolveSellTurn?: () => Promise<number>;
+  resolveSellRates?: () => Promise<Map<CurrencyCode, number>>;
+  openBids?: ShareOrder[];
+};
+
+export async function executeFundTargetFloatTrades(
   db: Db,
   fund: IndexFund,
   corps: EligibleCorpRow[],
@@ -269,28 +290,14 @@ export async function rebalanceFundToTarget(
   capRemainingByCorpId: Map<string, number>,
   currentTurn: number,
   /** Pass-level reads shared by every fund, loaded once instead of once per fund. */
-  shared?: {
-    bondPrincipalAnchor?: number;
-    audit?: FloatAuditContext;
-    /** v2: the turn's tx thresholds, loaded once by the cron. */
-    txThresholds?: TxThresholds;
-    turnLengthMinutes?: number;
-    /**
-     * Pass-level equity pool snapshot. Every settled buy and sale advances it,
-     * so later funds quote against the cash earlier trades left, exactly as a
-     * per-fund read would have seen.
-     */
-    equityPools?: Map<CurrencyCode, EquityMarketPool>;
-    /** Sale-history turn, resolved once for the pass instead of per fund. */
-    resolveSellTurn?: () => Promise<number>;
-    /** This fund's open buy bids, loaded for every rebalancing fund in one read. */
-    openBids?: ShareOrder[];
-    /** Bid ledger rows, flushed once by the caller after the pass. */
-    ledgerSink?: TxInput[];
-  }
-): Promise<{ buys: number; sells: number; bidsPlaced: number; bidsCancelled: number }> {
+  shared?: FundRebalanceReads
+): Promise<{
+  buys: number;
+  sells: number;
+  plan: ReturnType<typeof planFundTargetRebalance>;
+} | null> {
   if (fund.mandate?.mode === "picked_stocks" && !(await bankFundAcceptsSubscriptions(db, fund)))
-    return { buys: 0, sells: 0, bidsPlaced: 0, bidsCancelled: 0 };
+    return null;
   const bondPrincipalAnchor =
     shared?.bondPrincipalAnchor ?? (await sumFundBondHoldingsValueAnchor(db, fund, exchangeRates));
   const plan = planFundTargetRebalance({
@@ -313,15 +320,11 @@ export async function rebalanceFundToTarget(
   const sellInputs =
     plan.sells.length > 0
       ? await Promise.all([
-          loadFxRatesByCurrency(db),
+          shared?.resolveSellRates ? shared.resolveSellRates() : loadFxRatesByCurrency(db),
           shared?.resolveSellTurn ? shared.resolveSellTurn() : getCurrentTurn(db),
         ])
       : undefined;
   for (const leg of plan.sells) {
-    // The plan has one sell per corporation, and a sale only changes that
-    // holding plus cash. Re-reading the whole fund before every leg decoded
-    // the same document once per sell to find the holding this loop already
-    // has; the post-sale read below still refreshes it once for the buys.
     const res = await sellFundHoldingShares(db, fund, leg.corporationId, leg.shares, {
       note: "Rebalance: trim overweight",
       fxByCurrency: sellInputs?.[0],
@@ -329,7 +332,11 @@ export async function rebalanceFundToTarget(
       audit,
       pools,
     });
-    if (res.sharesSold > 0) sells++;
+    if (res.sharesSold > 0) {
+      sells++;
+      // A settled sale advances the fund generation and fences this plan's remaining sales.
+      break;
+    }
   }
 
   const corpMap = new Map(corps.map((c) => [c._id.toString(), c]));
@@ -342,121 +349,291 @@ export async function rebalanceFundToTarget(
     return corp ? [{ corp, shares: leg.shares, referencePriceAnchor: leg.sharePriceAnchor }] : [];
   });
   const { buys } = await executeFundShareBuys(db, buyFund, buyLegs, currentTurn, buyBatch);
-  // Place/refresh standing premium bids for residual deficit not satisfiable from float.
-  let bidsPlaced = 0;
-  let bidsCancelled = 0;
+  return { buys, sells, plan };
+}
 
-  // Build the canonical in-basket set from targetConstituents (not from plan.bids,
-  // which only contains corps with a residual deficit this turn and would wrongly
-  // classify float-covered in-basket corps as off-basket).
-  const inBasketIds = new Set(fund.targetConstituents.map((t) => t.corporationId.toString()));
+export type TargetQuoteStage = {
+  fund: IndexFund;
+  plan: ReturnType<typeof planFundTargetRebalance>;
+  shared?: FundRebalanceReads;
+};
 
-  // Cancel stale or off-basket open bids for this fund before placing new ones.
-  const allOpenFundBids =
+function staleTargetBidIds(fund: IndexFund, openBids: ShareOrder[], now: number): ObjectId[] {
+  const inBasket = new Set(fund.targetConstituents.map((target) => String(target.corporationId)));
+  return openBids
+    .filter(
+      (order) =>
+        !inBasket.has(String(order.corporationId)) ||
+        Math.floor((now - order.createdAt.getTime()) / MS_PER_TURN) >= INDEX_FUND_BID_MAX_OPEN_TURNS
+    )
+    .map((order) => order._id);
+}
+
+function buildTargetBids(
+  { fund, plan, shared }: TargetQuoteStage,
+  corpMap: ReadonlyMap<string, EligibleCorpRow>,
+  fxByCurrency: Map<CurrencyCode, number>,
+  openBids: ShareOrder[],
+  cancelledIds: ObjectId[],
+  turn: number
+): PlaceFundShareBuyOrderInput[] {
+  if (fund.mandate?.mode === "picked_stocks") return [];
+  const cancelled = new Set(cancelledIds.map(String));
+  const openBidCorpIds = new Set(
+    openBids
+      .filter((order) => !cancelled.has(String(order._id)))
+      .map((order) => String(order.corporationId))
+  );
+  return plan.bids.flatMap((leg) => {
+    const id = String(leg.corporationId);
+    const corp = corpMap.get(id);
+    return !corp || openBidCorpIds.has(id)
+      ? []
+      : [
+          {
+            fund,
+            corp,
+            shares: leg.shares,
+            limitPriceLocal: fundBidLimitPriceLocal(resolveShareExecutionPrice(corp)),
+            fxRate: fxRateForCorpFromMap(corp, fxByCurrency),
+            turn,
+            verifiedNotPickedStocks: true,
+            thresholds: shared?.txThresholds,
+            turnLengthMinutes: shared?.turnLengthMinutes,
+          },
+        ];
+  });
+}
+
+export function fundFxRateMap(
+  exchangeRates: Partial<Record<string, number>>
+): Map<CurrencyCode, number> {
+  return new Map(
+    Object.entries(exchangeRates).flatMap(([code, rate]) =>
+      typeof rate === "number" && rate > 0 ? [[code as CurrencyCode, rate] as const] : []
+    )
+  );
+}
+
+function logRebalanceError(message: string, err: unknown): void {
+  console.error(message, err instanceof Error ? err.message : err);
+}
+
+async function cancelTargetBids(
+  db: Db,
+  fund: IndexFund,
+  cancelIds: ObjectId[],
+  turn: number,
+  shared?: FundRebalanceReads
+): Promise<ObjectId[]> {
+  if (!cancelIds.length) return [];
+  try {
+    await cancelFundShareOrdersBatch(db, fund, cancelIds, turn, {
+      ledgerSink: [],
+      thresholds: shared?.txThresholds,
+      turnLengthMinutes: shared?.turnLengthMinutes,
+    });
+    return cancelIds;
+  } catch (err) {
+    logRebalanceError(`[IndexFund] Failed to cancel stale/off-basket bids for ${fund._id}:`, err);
+    return [];
+  }
+}
+
+async function placeTargetBids(
+  db: Db,
+  fund: IndexFund,
+  bids: PlaceFundShareBuyOrderInput[]
+): Promise<number> {
+  if (bids.length > 1) {
+    const batch = await placeFundQuotesBatch(
+      db,
+      fund,
+      bids.map((bid) => ({ bid })),
+      new Map(),
+      { sequentialCashDebits: true }
+    );
+    if (batch) return batch.results.filter(({ bid }) => bid?.ok).length;
+  }
+  let placed = 0;
+  for (const bid of bids) {
+    try {
+      if ((await placeFundShareBuyOrder(db, bid)).ok) placed++;
+    } catch (err) {
+      logRebalanceError(`[IndexFund] Failed to place bid for corp ${bid.corp._id}:`, err);
+    }
+  }
+  return placed;
+}
+
+export async function finalizeFundTargetQuotes(
+  db: Db,
+  fund: IndexFund,
+  corps: EligibleCorpRow[],
+  exchangeRates: Partial<Record<string, number>>,
+  plan: ReturnType<typeof planFundTargetRebalance>,
+  currentTurn: number,
+  shared?: FundRebalanceReads
+): Promise<{ bidsPlaced: number; bidsCancelled: number }> {
+  const openBids =
     shared?.openBids ??
     (await shareOrdersCollection(db)
       .find({ placerFundId: fund._id, type: "buy", status: "open" })
       .toArray());
+  const cancelled = await cancelTargetBids(
+    db,
+    fund,
+    staleTargetBidIds(fund, openBids, Date.now()),
+    currentTurn,
+    shared
+  );
+  const bids = buildTargetBids(
+    { fund, plan, shared },
+    new Map(corps.map((corp) => [String(corp._id), corp])),
+    fundFxRateMap(exchangeRates),
+    openBids,
+    cancelled,
+    currentTurn
+  );
+  return { bidsPlaced: await placeTargetBids(db, fund, bids), bidsCancelled: cancelled.length };
+}
 
+export async function settleFundTargetQuoteStages(
+  db: Db,
+  stages: readonly TargetQuoteStage[],
+  corps: EligibleCorpRow[],
+  exchangeRates: Partial<Record<string, number>>,
+  turn: number,
+  errors: string[],
+  dirtyFunds: Set<string>
+): Promise<void> {
+  if (!stages.length) return;
+  const needsOpenBids = stages.filter(({ shared }) => !shared?.openBids);
+  const loadedBids = await loadOpenBuyBidsByFundId(
+    db,
+    needsOpenBids.map(({ fund }) => fund._id)
+  );
   const now = Date.now();
-  const cancelledBidIds = new Set<string>();
-  for (const order of allOpenFundBids) {
-    const ageInTurns = Math.floor((now - order.createdAt.getTime()) / MS_PER_TURN);
-    const corpIdStr = order.corporationId.toString();
-    const isOffBasket = !inBasketIds.has(corpIdStr);
-    const isStale = ageInTurns >= INDEX_FUND_BID_MAX_OPEN_TURNS;
+  const corpMap = new Map(corps.map((corp) => [String(corp._id), corp]));
+  const ratesByCurrency = fundFxRateMap(exchangeRates);
+  const audit = {
+    thresholds: stages[0].shared?.txThresholds,
+    turnLengthMinutes: stages[0].shared?.turnLengthMinutes,
+    ratesByCurrency,
+  };
+  const quotes = stages.map((stage) => {
+    const openBids = stage.shared?.openBids ?? loadedBids.get(String(stage.fund._id)) ?? [];
+    return { stage, openBids, orderIds: staleTargetBidIds(stage.fund, openBids, now) };
+  });
+  const cancelledByFund = new Map<string, ObjectId[]>();
+  const cancellations = quotes.filter(({ orderIds }) => orderIds.length);
+  const chunkSize = 32;
+  for (let offset = 0; offset < cancellations.length; offset += chunkSize) {
+    const chunk = cancellations.slice(offset, offset + chunkSize);
+    const groups = chunk.map(({ stage, orderIds }) => ({ fund: stage.fund, orderIds }));
+    let cancelled = false;
+    try {
+      cancelled = await cancelFacilityQuoteChunk(db, groups, turn, audit);
+    } catch (err) {
+      logRebalanceError("[IndexFund] Failed to cancel target bid chunk:", err);
+    }
+    for (const {
+      stage: { fund, shared },
+      orderIds,
+    } of chunk) {
+      // A retry only claims open orders, so a committed cancellation cannot refund twice.
+      const ids = cancelled ? orderIds : await cancelTargetBids(db, fund, orderIds, turn, shared);
+      cancelledByFund.set(String(fund._id), ids);
+      dirtyFunds.add(String(fund._id));
+    }
+  }
 
-    if (isOffBasket || isStale) {
+  const placements = quotes.flatMap(({ stage, openBids }) => {
+    const { fund } = stage;
+    try {
+      const bids = buildTargetBids(
+        stage,
+        corpMap,
+        ratesByCurrency,
+        openBids,
+        cancelledByFund.get(String(fund._id)) ?? [],
+        turn
+      );
+      return bids.length
+        ? [{ fund, fundId: fund._id, bids, placements: bids.map((bid) => ({ bid })) }]
+        : [];
+    } catch (err) {
+      errors.push(
+        `Fund ${fund.slug} rebalance: ${err instanceof Error ? err.message : String(err)}`
+      );
+      return [];
+    }
+  });
+  // Neighboring funds can bid on the same issuer, so place chunks in series.
+  for (let offset = 0; offset < placements.length; offset += chunkSize) {
+    const chunk = placements.slice(offset, offset + chunkSize);
+    try {
+      const settled = await placeFacilityQuoteChunk(db, chunk, {
+        ...audit,
+        sequentialCashDebits: true,
+      });
+      if (settled) {
+        settled.forEach((rows, i) => {
+          if (rows.some(({ bid }) => bid?.ok)) dirtyFunds.add(String(chunk[i].fundId));
+        });
+        continue;
+      }
+    } catch (err) {
+      for (const { fund } of chunk) {
+        dirtyFunds.add(String(fund._id));
+        errors.push(
+          `Fund ${fund.slug} rebalance: ${err instanceof Error ? err.message : String(err)}`
+        );
+      }
+      continue;
+    }
+    for (const { fund, bids } of chunk) {
+      dirtyFunds.add(String(fund._id));
       try {
-        await cancelFundShareOrder(db, order._id, currentTurn);
-        cancelledBidIds.add(order._id.toString());
-        bidsCancelled++;
+        await placeTargetBids(db, fund, bids);
       } catch (err) {
-        console.error(
-          `[IndexFund] Failed to cancel stale/off-basket bid ${order._id.toString()}:`,
-          err instanceof Error ? err.message : err
+        errors.push(
+          `Fund ${fund.slug} rebalance: ${err instanceof Error ? err.message : String(err)}`
         );
       }
     }
   }
+}
 
-  // A4 perf: one FX map for the whole bid loop instead of a findOne per bid.
-  // `getCorpFxRate` hits `exchangeRates` (plus an era-fallback read) every call,
-  // and its own doc says to prefer the batch form inside loops. The cron already
-  // loaded the whole rate table once at the top of the run, so a per-bid query
-  // was re-reading data we were holding. At 50 constituents across every active
-  // fund that is hundreds of round trips a turn for a table that cannot change
-  // mid-pass.
-  const fxByCurrency = new Map<CurrencyCode, number>(
-    Object.entries(exchangeRates)
-      .filter(([, rate]) => typeof rate === "number" && rate > 0)
-      .map(([code, rate]) => [code as CurrencyCode, rate as number])
+export async function rebalanceFundToTarget(
+  db: Db,
+  fund: IndexFund,
+  corps: EligibleCorpRow[],
+  exchangeRates: Partial<Record<string, number>>,
+  capRemainingByCorpId: Map<string, number>,
+  currentTurn: number,
+  shared?: FundRebalanceReads
+): Promise<{ buys: number; sells: number; bidsPlaced: number; bidsCancelled: number }> {
+  const float = await executeFundTargetFloatTrades(
+    db,
+    fund,
+    corps,
+    exchangeRates,
+    capRemainingByCorpId,
+    currentTurn,
+    shared
   );
-
-  // Corps that still have an open bid after the cancellations above (to avoid
-  // stacking). Nothing else touches this fund's own bids inside the pass, so
-  // the first read minus what was cancelled is the second read.
-  const openBidCorpIds = new Set(
-    allOpenFundBids
-      .filter((order) => !cancelledBidIds.has(order._id.toString()))
-      .map((order) => order.corporationId.toString())
+  if (!float) return { buys: 0, sells: 0, bidsPlaced: 0, bidsCancelled: 0 };
+  const quotes = await finalizeFundTargetQuotes(
+    db,
+    fund,
+    corps,
+    exchangeRates,
+    float.plan,
+    currentTurn,
+    shared
   );
-
-  const bidTxSink: Omit<IndexFundTransaction, "_id">[] = [];
-  const bidLedgerSink: TxInput[] = [];
-  for (const leg of fund.mandate?.mode === "picked_stocks" ? [] : plan.bids) {
-    const corpIdStr = leg.corporationId.toString();
-    // Never stack: skip if an open bid already exists for this (fund, corp).
-    if (openBidCorpIds.has(corpIdStr)) continue;
-
-    const corp = corpMap.get(corpIdStr);
-    if (!corp) continue;
-
-    try {
-      const executionPriceLocal = resolveShareExecutionPrice(corp);
-      const limitPriceLocal = fundBidLimitPriceLocal(executionPriceLocal);
-      const fxRate = fxRateForCorpFromMap(corp, fxByCurrency);
-
-      // The order debits cashAnchor atomically against the live document, so
-      // the fund re-read this loop used to do per bid was never consulted.
-      const result = await placeFundShareBuyOrder(db, {
-        fund,
-        corp,
-        shares: leg.shares,
-        limitPriceLocal,
-        fxRate,
-        turn: currentTurn,
-        txSink: bidTxSink,
-        // The mandate this loop already filtered on is the same document.
-        verifiedNotPickedStocks: true,
-        ...(shared?.ledgerSink ? { ledgerSink: bidLedgerSink } : {}),
-        ...(shared?.txThresholds ? { thresholds: shared.txThresholds } : {}),
-        ...(shared?.turnLengthMinutes != null
-          ? { turnLengthMinutes: shared.turnLengthMinutes }
-          : {}),
-      });
-
-      if (result.ok) {
-        openBidCorpIds.add(corpIdStr); // prevent a second bid within this loop
-        bidsPlaced++;
-      }
-    } catch (err) {
-      console.error(
-        `[IndexFund] Failed to place bid for corp ${corpIdStr}:`,
-        err instanceof Error ? err.message : err
-      );
-    }
-  }
-  await insertFundTransactionsBulk(db, bidTxSink);
-  if (shared?.ledgerSink) {
-    shared.ledgerSink.push(...bidLedgerSink);
-  } else if (bidLedgerSink.length > 0) {
-    // No pass-level flush was handed in: emit this fund's rows in one write.
-    if (shared?.txThresholds) await emitTxBulk(db, bidLedgerSink, shared.txThresholds);
-    else for (const entry of bidLedgerSink) await emitTx(db, entry);
-  }
-
-  return { buys, sells, bidsPlaced, bidsCancelled };
+  return { buys: float.buys, sells: float.sells, ...quotes };
 }
 
 // ── Pass 2: Rebalance constituents (financial-day boundaries) ──────────
@@ -623,3 +800,23 @@ export async function rebalanceConstituents(
 // ── Pass 3c: Process queued redemptions ───────────────────────────────
 
 // ── Main engine ───────────────────────────────────────────────────────
+
+export async function resolveListingWaivers(
+  db: Db,
+  turn: number,
+  errors: string[]
+): Promise<Set<string>> {
+  const [resolved, waivers] = await Promise.allSettled([
+    resolveDueListingPetitions(db, turn),
+    loadActiveWaiverIds(db, turn),
+  ]);
+  if (resolved.status === "rejected") {
+    const error = resolved.reason;
+    errors.push(`Listing petitions: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  // A grant can land after the initial read, including before a later petition fails.
+  if (resolved.status === "rejected" || (resolved.value?.granted ?? 0) > 0)
+    return loadActiveWaiverIds(db, turn);
+  if (waivers.status === "rejected") throw waivers.reason;
+  return waivers.value;
+}

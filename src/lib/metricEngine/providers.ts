@@ -2,7 +2,8 @@ import { outputVolumeOnBasis, resolveOutputBasis } from "./rules/outputVolume";
 import type { Db } from "mongodb";
 import type { ConflictDoc } from "@/lib/db/types/conflict";
 import { warDamageByCountry, type WarDamage } from "@/lib/military/warDamage";
-import type { CorporateSector, Corporation, Bond, GameState } from "@/lib/db/types";
+import type { CorporateSector, Corporation, Bond, GameState, GameConfig } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { DEFAULT_PRESET } from "@/lib/constants/alignmentSeeds";
 import type { FederalBudget, StateBudget } from "@/lib/db/types/budget";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
@@ -18,7 +19,7 @@ import { loadActiveFtaPairs } from "@/lib/tariffs/ftaOverrides";
 import type { OrganizationMembership } from "@/lib/db/types/internationalOrganization";
 import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import { regionalFiscalRatios, type FiscalRatios, type RegionalFiscalRatios } from "./fiscalMirror";
-import type { GameConfig } from "@/lib/db/types";
+import type { CurrencyCode } from "@/lib/constants/currencies";
 import { isMarketSystemMode, marketAtLeast } from "@/lib/market/featureFlag";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
@@ -62,7 +63,7 @@ export interface SectorRevenueTax {
   stateSalesTaxByState: Map<string, number>;
   /**
    * P2/D7: `marketSystemMode >= "plants"`. Read here (the provider layer) so the
-   * `sectorGrowth` node never touches gameConfig itself — same rule as every
+   * `sectorGrowth` node never touches gameConfig itself - same rule as every
    * other cross-collection read. Under plants the node swaps the vestigial
    * `currentGrowthRate` average for the realized-revenue delta.
    */
@@ -73,23 +74,19 @@ function finiteRate(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-/**
- * Lifted verbatim from gdpGrowth.ts:160-317 (the cross-collection reads + FX
- * normalization + tax-rate maps), behind the provider interface so the gdpGrowth
- * node consumes it instead of reading collections itself. Behavior-preserving:
- * the golden-master fixtures (R2) assert identical downstream results.
- */
-export async function sectorRevenueTaxProvider(db: Db, turn = 0): Promise<SectorRevenueTax> {
-  const [
-    ownedSectors,
-    states,
-    corporations,
-    fxByCurrency,
-    federalBudgets,
-    stateBudgets,
-    marketConfig,
-    gameStatePreset,
-  ] = await Promise.all([
+export type PreloadedMetricInput<T> = T | Promise<T>;
+
+type SectorStates = readonly Pick<State, "_id" | "gdp" | "countryId">[];
+type FiscalStateBudgets = readonly (Pick<StateBudget, "_id" | "surplus" | "stateGdp"> & {
+  financing?: Pick<NonNullable<StateBudget["financing"]>, "principal">;
+})[];
+type TradeBudgets = readonly (Pick<FederalBudget, "_id" | "countryId" | "taxRates"> & {
+  economicFactors?: Pick<NonNullable<FederalBudget["economicFactors"]>, "inflationRate">;
+})[];
+type TradeRates = readonly Pick<ExchangeRate, "_id" | "countryId" | "rate" | "baseRate">[];
+
+export function loadSectorRevenueInputs(db: Db) {
+  return Promise.all([
     corporateSectorsCollection(db)
       .find({})
       .project<
@@ -113,11 +110,6 @@ export async function sectorRevenueTaxProvider(db: Db, turn = 0): Promise<Sector
         stateId: 1,
         countryId: 1,
         revenue: 1,
-        // P2/D7: the plants realized-revenue signal (and the baseline snapshot
-        // the phase persists) must read what the sector ACTUALLY earned. Under
-        // plants `revenue` is the capacity NAMEPLATE (capacity × mixPrice) and
-        // capacity only depreciates, so a nameplate-based delta reads a
-        // permanent ~-2.4%/yr recession that no player action caused.
         realizedRevenue: 1,
         producedUnits: 1,
         strategyId: 1,
@@ -126,14 +118,11 @@ export async function sectorRevenueTaxProvider(db: Db, turn = 0): Promise<Sector
         currentGrowthRate: 1,
         // P3c: the environment tier derives the carbon mix from operating lanes.
         sectorType: 1,
-        // Legacy fallback for pre-split sectors — without this projection,
+        // Legacy fallback for pre-split sectors - without this projection,
         // undefined × revenue poisons the weighted average with NaN.
         growthRate: 1,
         corporationId: 1,
       })
-      .toArray(),
-    statesCollection(db)
-      .find({}, { projection: { _id: 1, gdp: 1, countryId: 1 } })
       .toArray(),
     corporationsCollection(db)
       .find({})
@@ -142,27 +131,72 @@ export async function sectorRevenueTaxProvider(db: Db, turn = 0): Promise<Sector
         countryId: 1,
       })
       .toArray(),
-    loadValuationFxRates(db),
-    federalBudgetCollection(db)
-      .find({})
-      .project<Pick<FederalBudget, "_id" | "countryId" | "taxRates">>({
-        countryId: 1,
-        taxRates: 1,
-      })
-      .toArray(),
-    stateBudgetsCollection(db)
-      .find({})
-      .project<Pick<StateBudget, "_id" | "taxRates">>({
-        taxRates: 1,
-      })
-      .toArray(),
-    // P2/D7: market mode via the SAME db handle (mock-db safe), not the global getDb().
-    gameConfigCollection(db)
-      .findOne({ _id: "default" }, { projection: { marketSystemMode: 1, outputBasis: 1 } })
-      .catch(() => null),
-    gameStateCollection<GameState>(db)
-      .findOne({ _id: "current" }, { projection: { preset: 1 } })
-      .catch(() => null),
+  ] as const);
+}
+
+interface SectorRevenueTaxPreloads {
+  sectorInputs?: ReturnType<typeof loadSectorRevenueInputs>;
+  skipSalesTax?: boolean;
+  states?: PreloadedMetricInput<SectorStates>;
+  fxByCurrency?: PreloadedMetricInput<ReadonlyMap<CurrencyCode, number>>;
+  federalBudgets?: PreloadedMetricInput<
+    readonly Pick<FederalBudget, "_id" | "countryId" | "taxRates">[]
+  >;
+  stateBudgets?: PreloadedMetricInput<readonly Pick<StateBudget, "_id" | "taxRates">[]>;
+  gameConfig?: PreloadedMetricInput<Pick<GameConfig, "marketSystemMode" | "outputBasis"> | null>;
+  gameState?: PreloadedMetricInput<Pick<GameState, "preset"> | null>;
+}
+
+/** Prepare sector revenues, background economic activity and sales taxes for the engine. */
+export async function sectorRevenueTaxProvider(
+  db: Db,
+  turn = 0,
+  preloaded?: SectorRevenueTaxPreloads
+): Promise<SectorRevenueTax> {
+  const [
+    [ownedSectors, corporations],
+    states,
+    fxByCurrency,
+    federalBudgets,
+    stateBudgets,
+    marketConfig,
+    gameStatePreset,
+  ] = await Promise.all([
+    preloaded?.sectorInputs ?? loadSectorRevenueInputs(db),
+    preloaded?.states ??
+      statesCollection(db)
+        .find({}, { projection: { _id: 1, gdp: 1, countryId: 1 } })
+        .toArray(),
+    preloaded?.fxByCurrency ?? loadValuationFxRates(db),
+    preloaded?.skipSalesTax
+      ? []
+      : (preloaded?.federalBudgets ??
+        federalBudgetCollection(db)
+          .find({})
+          .project<Pick<FederalBudget, "_id" | "countryId" | "taxRates">>({
+            countryId: 1,
+            taxRates: 1,
+          })
+          .toArray()),
+    preloaded?.skipSalesTax
+      ? []
+      : (preloaded?.stateBudgets ??
+        stateBudgetsCollection(db)
+          .find({})
+          .project<Pick<StateBudget, "_id" | "taxRates">>({
+            taxRates: 1,
+          })
+          .toArray()),
+    preloaded?.gameConfig !== undefined
+      ? preloaded.gameConfig
+      : gameConfigCollection(db)
+          .findOne({ _id: "default" }, { projection: { marketSystemMode: 1, outputBasis: 1 } })
+          .catch(() => null),
+    preloaded?.gameState !== undefined
+      ? preloaded.gameState
+      : gameStateCollection(db)
+          .findOne({ _id: "current" }, { projection: { preset: 1 } })
+          .catch(() => null),
   ]);
 
   const outputBasis = resolveOutputBasis(marketConfig?.outputBasis);
@@ -255,7 +289,7 @@ export async function sectorRevenueTaxProvider(db: Db, turn = 0): Promise<Sector
 
 /**
  * Provider #2 (P4): the sitting government's stored national approval per
- * country (`governmentApprovals` — the canonical store). Read LAST turn's
+ * country (`governmentApprovals` - the canonical store). Read LAST turn's
  * snapshot by construction (the approval phase writes after the metric
  * engine), which is what keeps the approval↔trust feedback loop a damped
  * cross-turn cycle rather than a same-turn one.
@@ -277,20 +311,9 @@ export async function governmentApprovalProvider(db: Db): Promise<Map<string, nu
 const clampRange = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /**
- * Provider #3 (budget-sync): per-country real fiscal ratios from
- * `federalBudget`, so readout metrics mirror reality instead of drifting from
- * a seed. debtToGdp reads the canonical outstanding sovereign stock
- * (haircut-adjusted active non-defaulted face, see
- * bonds/sovereignPrincipal.ts), never `treasuryBalance` and never
- * `deriveFiscalState`: cash and bond debt are separate positions, so a
- * negative balance is not debt. Uses `resolveRatioGdp` (smoothed GDP), the same
- * denominator as the stored `debtToGdpRatio`. Clamped to metric bounds here;
- * `fiscalMirror` only rounds and persist-gates downstream.
- *
- * Empty-ledger rule: a country with no bond rows holds no stock, so its
- * debtToGdp is 0 even when the budget carries a stored principal or negative
- * cash balance. Those are drift the end-of-turn reconcile heals, not debt, and
- * there is deliberately no fallback to stored `debt.principal`.
+ * Mirror national fiscal ratios against the smoothed GDP denominator. Sovereign
+ * debt comes from active, non-defaulted bonds after haircuts. An empty bond
+ * ledger means zero outstanding debt, even when stored budget fields show drift.
  */
 export async function fiscalRatiosProvider(db: Db): Promise<Map<string, FiscalRatios>> {
   const [budgets, bonds] = await Promise.all([
@@ -367,16 +390,14 @@ export async function fiscalRatiosProvider(db: Db): Promise<Map<string, FiscalRa
 
 /** Each region's own balance and debt ratios, keyed by region id. */
 export async function regionalFiscalRatiosProvider(
-  db: Db
+  db: Db,
+  stateBudgets?: PreloadedMetricInput<FiscalStateBudgets>
 ): Promise<Map<string, RegionalFiscalRatios>> {
-  const budgets = await stateBudgetsCollection(db)
-    .find({})
-    .project<Pick<StateBudget, "_id" | "surplus" | "stateGdp" | "financing">>({
-      surplus: 1,
-      stateGdp: 1,
-      "financing.principal": 1,
-    })
-    .toArray();
+  const budgets = await (stateBudgets ??
+    stateBudgetsCollection(db)
+      .find({})
+      .project<FiscalStateBudgets[number]>({ surplus: 1, stateGdp: 1, "financing.principal": 1 })
+      .toArray());
   const byRegion = new Map<string, RegionalFiscalRatios>();
   for (const b of budgets) {
     const ratios = regionalFiscalRatios(b);
@@ -387,23 +408,15 @@ export async function regionalFiscalRatiosProvider(
 
 /**
  * Organizations whose membership confers an *economic* bloc (common market /
- * four freedoms) — members trade more freely with each other → higher
+ * four freedoms) - members trade more freely with each other → higher
  * `tradeGrowth`. Extend as economic unions are added. (NATO/UN are not economic.)
  */
 const ECONOMIC_BLOC_ORG_IDS = new Set<string>(["EU"]);
 
 /**
- * Per-country external inputs to the `economic.tradeGrowth` and `economic.wageGrowth`
- * nodes (P0-R1 — nodes never read collections themselves). Tariffs + foreign-corp
- * tax come from `federalBudget.taxRates`; `forexStrength` = how far the currency has
- * weakened vs its base (weak = export-competitive); `ftaPartnerCount` from the
- * enacted org-FTA SSOT (`loadActiveFtaPairs`, the same source inflation uses); bloc
- * membership from `organizationMemberships`. `inflationRate` is the LAGGED inflation
- * the last `fiscalYear` persisted onto `economicFactors` — `wageGrowth` passes a
- * fraction of it through to nominal wages WITHOUT re-reading it same-turn (the
- * cross-turn lag is what keeps the wage↔inflation loop a damped cycle, not a
- * same-turn feedback). Both nodes share this one provider so `federalBudget` is read
- * once.
+ * The trade and wage nodes share national tax rates, relative currency strength,
+ * treaty and bloc membership, and inflation from the last fiscal close. Lagged
+ * inflation keeps the wage and inflation feedback loop on separate turns.
  */
 export interface FiscalTradeInputs {
   tariff: number; // %
@@ -411,27 +424,35 @@ export interface FiscalTradeInputs {
   forexStrength: number; // rate/baseRate − 1 (>0 = weaker = more export-competitive)
   ftaPartnerCount: number;
   blocMember: boolean;
-  inflationRate: number; // % — lagged (last fiscalYear's persisted economicFactors.inflationRate)
+  inflationRate: number; // % - lagged (last fiscalYear's persisted economicFactors.inflationRate)
 }
 
-export async function fiscalTradeInputsProvider(db: Db): Promise<Map<string, FiscalTradeInputs>> {
+export async function fiscalTradeInputsProvider(
+  db: Db,
+  preloaded?: {
+    federalBudgets?: PreloadedMetricInput<TradeBudgets>;
+    exchangeRates?: PreloadedMetricInput<TradeRates>;
+  }
+): Promise<Map<string, FiscalTradeInputs>> {
   const [budgets, exRates, ftaPairs, memberships] = await Promise.all([
-    federalBudgetCollection(db)
-      .find({})
-      .project<Pick<FederalBudget, "_id" | "countryId" | "taxRates" | "economicFactors">>({
-        countryId: 1,
-        taxRates: 1,
-        economicFactors: 1,
-      })
-      .toArray(),
-    exchangeRatesCollection(db)
-      .find({})
-      .project<Pick<ExchangeRate, "_id" | "countryId" | "rate" | "baseRate">>({
-        countryId: 1,
-        rate: 1,
-        baseRate: 1,
-      })
-      .toArray(),
+    preloaded?.federalBudgets ??
+      federalBudgetCollection(db)
+        .find({})
+        .project<TradeBudgets[number]>({
+          countryId: 1,
+          taxRates: 1,
+          "economicFactors.inflationRate": 1,
+        })
+        .toArray(),
+    preloaded?.exchangeRates ??
+      exchangeRatesCollection(db)
+        .find({})
+        .project<TradeRates[number]>({
+          countryId: 1,
+          rate: 1,
+          baseRate: 1,
+        })
+        .toArray(),
     loadActiveFtaPairs(db), // enacted org `free_trade_agreement` legislation (SSOT)
     organizationMembershipsCollection(db)
       .find({})

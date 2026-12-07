@@ -9,7 +9,6 @@
 import type { Db, ObjectId } from "mongodb";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { Corporation } from "@/lib/db/types/corporation";
-import type { CorporationExit } from "@/lib/db/types/corporationExit";
 import { supplyAgreementsExpiredNotification } from "@/lib/corporations/supplyExchange/notifications";
 import { createNotifications } from "@/lib/notifications";
 import { clampAgreementPremium, type SupplyAgreement } from "@/lib/db/types/supplyAgreement";
@@ -23,6 +22,7 @@ import type { SettleableSupplyAgreement } from "./settleSupplyAgreements";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreements";
 import type { Document } from "mongodb";
+import { logger } from "@/lib/observability/logger";
 import { corporationExitsCollection } from "@/lib/db/repositories/corporationExits";
 
 /**
@@ -51,6 +51,8 @@ type LiveAgreementDoc = {
   pricePremium?: number;
   priceMode?: SupplyAgreement["priceMode"];
   fixedUnitPrice?: number;
+  lastMarketUnitPrice?: number;
+  lastContractUnitPrice?: number;
   volumeCapBasis?: SupplyAgreement["volumeCapBasis"];
   lastDeliveryTurn?: number;
   lastDeliveredUnits?: number;
@@ -92,7 +94,7 @@ async function notifyExpiredAgreements(
     });
     await createNotifications(inputs);
   } catch (err) {
-    console.error("[loadSettleableSupplyAgreements] expiry notifications failed:", err);
+    logger.error("loadSettleableSupplyAgreements", "Expiry notifications failed", err);
   }
 }
 
@@ -140,8 +142,9 @@ export async function loadSettleableSupplyAgreements(args: {
     now,
   });
   if (agreementMigration.noticeServed > 0 || agreementMigration.pendingCancelled > 0) {
-    console.info(
-      `[corporationTurn] retiring corporation-wide state-local agreements: ` +
+    logger.info(
+      "corporationTurn",
+      `Retiring corporation-wide state-local agreements: ` +
         `${agreementMigration.noticeServed} given notice, ` +
         `${agreementMigration.pendingCancelled} pending withdrawn`
     );
@@ -159,6 +162,8 @@ export async function loadSettleableSupplyAgreements(args: {
           pricePremium: 1,
           priceMode: 1,
           fixedUnitPrice: 1,
+          lastMarketUnitPrice: 1,
+          lastContractUnitPrice: 1,
           volumeCapBasis: 1,
           lastDeliveryTurn: 1,
           lastDeliveredUnits: 1,
@@ -229,6 +234,8 @@ export async function loadSettleableSupplyAgreements(args: {
       ...(a.stateId ? { stateId: a.stateId } : {}),
       volumeCap: Math.max(0, a.volumeCap ?? 0),
       pricePremium: clampAgreementPremium(a.pricePremium ?? 0),
+      lastMarketUnitPrice: a.lastMarketUnitPrice,
+      lastContractUnitPrice: a.lastContractUnitPrice,
       ...(a.priceMode === "fixed" || a.priceMode === "indexed"
         ? {
             priceMode: a.priceMode,
@@ -251,8 +258,9 @@ export async function loadSettleableSupplyAgreements(args: {
     });
   }
   if (legacyStateLocalAgreementLive) {
-    console.warn(
-      "[corporationTurn] state-local clearing deferred: a legacy state-local supply agreement is still live"
+    logger.warn(
+      "corporationTurn",
+      "State-local clearing deferred: a legacy state-local supply agreement is still live"
     );
   }
   return { agreements, legacyStateLocalAgreementLive };

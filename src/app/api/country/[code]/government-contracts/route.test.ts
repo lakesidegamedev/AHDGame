@@ -1,6 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { createMockDb } from "@/lib/test-utils/mockDb";
-import type { Db } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 const ctx = vi.hoisted(() => ({
   context: vi.fn(),
   publish: vi.fn(),
@@ -31,6 +31,7 @@ describe("country government contracts API", () => {
   });
   it("uses the URL country, a fixed ten-row page and a type-specific server filter", async () => {
     db.collection("governmentTenders");
+    db.collection("defenceBoardOffers");
     const c = db.collectionMocks.governmentTenders;
     const cursor = c.find();
     c.countDocuments.mockResolvedValue(23);
@@ -48,7 +49,59 @@ describe("country government contracts API", () => {
     });
     expect(cursor.skip).toHaveBeenCalledWith(10);
     expect(cursor.limit).toHaveBeenCalledWith(10);
-    expect(await response.json()).toMatchObject({ page: 2, pageSize: 10, totalPages: 3 });
+    expect(await response.json()).toMatchObject({
+      page: 2,
+      pageSize: 10,
+      totalPages: 3,
+      requirements: [],
+    });
+  });
+
+  // The public board is the same list the minister sees, read from the offers the turn wrote.
+  // Dropping it here leaves the section silently empty on every page view.
+  it("carries the ministry's open requirements with the clock on each", async () => {
+    db.collection("governmentTenders");
+    db.collection("defenceBoardOffers");
+    db.collectionMocks.governmentTenders.countDocuments.mockResolvedValue(0);
+    db.collectionMocks.defenceBoardOffers.find.mockReturnValue({
+      sort: vi.fn().mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([
+          {
+            _id: new ObjectId(),
+            countryId: "JP",
+            programmeId: "type-10",
+            name: "Type 10",
+            component: "ground",
+            grade: 1,
+            lots: 4,
+            pricePerLot: 100,
+            windowTurns: 8,
+            minStanding: 0,
+            basis: "deficit",
+            note: "Tank battalion",
+            postedTurn: 3,
+            expiresTurn: 9,
+            status: "open",
+          },
+        ]),
+      }),
+    } as never);
+
+    const response = await GET(
+      new Request("http://localhost/api/country/jp/government-contracts?tab=active&type=defence"),
+      context
+    );
+    const json = (await response.json()) as { requirements?: Array<Record<string, unknown>> };
+    expect(json.requirements).toEqual([
+      expect.objectContaining({
+        name: "Type 10",
+        lots: 4,
+        value: 400,
+        basisText: "Arsenal shortfall",
+        // The route's fixture is turn 5; the posting expires on turn 9.
+        turnsLeft: 4,
+      }),
+    ]);
   });
   it("rejects unsupported filters instead of broadening a country query", async () => {
     expect(

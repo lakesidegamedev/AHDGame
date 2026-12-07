@@ -11,7 +11,7 @@
 import { withBondPoolLedgerSnapshot } from "@/lib/bonds/marketPoolLedger";
 import { substepMarker } from "@/lib/observability/phaseSubsteps";
 import type { Db, ObjectId } from "mongodb";
-import type { NPP, GameConfig, Bond, ElectionCandidate } from "@/lib/db/types";
+import type { NPP, Bond } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   decideNppAction,
@@ -40,11 +40,7 @@ import {
 import { loadTxThresholds, emitTxBulk } from "@/lib/financialTxLog/emit";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import { makeSeededRng } from "@/lib/events/substrate/rng";
-import {
-  getNppAutonomyLevel,
-  getNppAutonomyWorldContext,
-  nppAutonomyLevelAtLeast,
-} from "@/lib/nppAutonomy/featureFlag";
+import { getNppAutonomyWorldContext, nppAutonomyLevelAtLeast } from "@/lib/nppAutonomy/featureFlag";
 import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import { NPP_ACTION_INTERVAL, nppActsThisTurn } from "@/lib/nppAutonomy/v6/rules/actionCadence";
 import { planNppRally, type NppRallyWrite } from "@/lib/turn/npp/nppRally";
@@ -115,7 +111,21 @@ export const NPP_ACTIONS_PER_CYCLE = 4;
  * An NPP as this phase reads it: everything except the large `policies`
  * blob, which this phase never touches.
  */
-type NppWithoutPolicies = Omit<NPP, "policies">;
+const NPP_ACTION_PROJECTION = {
+  _id: 1,
+  countryId: 1,
+  homeState: 1,
+  party: 1,
+  sequentialId: 1,
+  currentOffice: 1,
+  actionPoints: 1,
+  funds: 1,
+  donorBaseLevel: 1,
+  favorability: 1,
+  politicalInfluence: 1,
+  personality: 1,
+} as const;
+type NppActionRow = Pick<NPP, keyof typeof NPP_ACTION_PROJECTION>;
 
 export interface NppActionProcessingResult {
   nppsProcessed: number;
@@ -174,14 +184,17 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
   // engine 6.0) each NPP acts on its own lane's turn instead, so the cost is
   // spread across all four; see v6/rules/actionCadence.ts.
   const cycleTurn = currentTurn % ACTION_PROCESSING_INTERVAL === 0;
-  const staggered = nppAutonomyLevelAtLeast(await getNppAutonomyLevel(db), NPP_ENGINE_LEVEL);
+  const [{ level, preset }, config] = await Promise.all([
+    getNppAutonomyWorldContext(db),
+    gameConfigCollection(db).findOne({ _id: "default" }, { projection: { nppEconomyEnabled: 1 } }),
+  ]);
+  const staggered = nppAutonomyLevelAtLeast(level, NPP_ENGINE_LEVEL);
   if (!cycleTurn && !staggered) {
     return zeroResult();
   }
   const actsThisTurn = staggered ? (id: ObjectId) => nppActsThisTurn(id, currentTurn) : undefined;
 
   // NPP economy is on by default; only an explicit `false` disables it.
-  const config = await gameConfigCollection(db).findOne({ _id: "default" });
   if (config?.nppEconomyEnabled === false) {
     return zeroResult();
   }
@@ -191,14 +204,24 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
   //        NPP-driven markets, so autonomy runs wild where no players compete).
   //   v4 — the same, applied GLOBALLY (player-enabled countries included).
   // Below v3 the decision path is byte-identical to the pre-v3 logic.
-  const { level, preset } = await getNppAutonomyWorldContext(db);
   const econActive = nppAutonomyLevelAtLeast(level, "v3"); // v3 or v4
   const econGlobal = nppAutonomyLevelAtLeast(level, "v4"); // v4 only
 
+  const [countryAccess, behaviorPolicy, campaignRates, priceLevel, parties] = await Promise.all([
+    econActive && !econGlobal ? getAllCountryAccess(db) : Promise.resolve(null),
+    loadNppBehaviorPolicy(db),
+    loadCampaignCurrencyRates(db),
+    loadCampaignPriceLevel(db),
+    getPoliticalPartiesCollection(db).then((col) =>
+      col
+        .find({}, { projection: { _id: 1, sequentialId: 1, countryId: 1, treasury: 1, name: 1 } })
+        .toArray()
+    ),
+  ]);
+
   // Country scope for autonomy: null ⇒ no restriction (v4 / global). At v3 it is
   // the set of non-player-enabled countries, so player markets stay untouched.
-  const econScopeCountries =
-    econActive && !econGlobal ? nonPlayerCountryIds(await getAllCountryAccess(db)) : null;
+  const econScopeCountries = countryAccess ? nonPlayerCountryIds(countryAccess) : null;
   const econScopeSet = econScopeCountries ? new Set<CountryId>(econScopeCountries) : null;
 
   // Difficulty spending discipline: funds an NPP keeps in hand rather than
@@ -209,7 +232,6 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
   // `reserveActionMult` is 0 at normal and easy and in every hosted/multiplayer
   // world, where this is 0 and `decideNppAction`'s affordability test is
   // byte-identical to the shipped one. It can only ever make an NPP spend less.
-  const behaviorPolicy = await loadNppBehaviorPolicy(db);
   const fundsReserveAnchor = behaviorPolicy.reserveActionMult * NPP_FUND_COSTS.advertise;
 
   const result = zeroResult();
@@ -224,8 +246,6 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
   //
   // Income, action costs and soft caps share the same frozen world basis.
   // Investment sweeps below continue using live FX for market-priced assets.
-  const campaignRates = await loadCampaignCurrencyRates(db);
-  const priceLevel = await loadCampaignPriceLevel(db);
   const rateForCountry = (countryId: string): number =>
     campaignLocalRate(countryId, campaignRates, preset) * priceLevel;
 
@@ -249,21 +269,14 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
       sequentialId: string;
     }
   >();
-  {
-    const parties = await (
-      await getPoliticalPartiesCollection(db)
-    )
-      .find({}, { projection: { _id: 1, sequentialId: 1, countryId: 1, treasury: 1, name: 1 } })
-      .toArray();
-    for (const party of parties) {
-      partiesByKey.set(`${party.countryId ?? "US"}:${party.sequentialId}`, {
-        _id: party._id,
-        treasury: Number.isFinite(party.treasury) ? (party.treasury as number) : 0,
-        name: party.name,
-        countryId: (party.countryId ?? "US") as CountryId,
-        sequentialId: String(party.sequentialId),
-      });
-    }
+  for (const party of parties) {
+    partiesByKey.set(`${party.countryId ?? "US"}:${party.sequentialId}`, {
+      _id: party._id,
+      treasury: Number.isFinite(party.treasury) ? (party.treasury as number) : 0,
+      name: party.name,
+      countryId: (party.countryId ?? "US") as CountryId,
+      sequentialId: String(party.sequentialId),
+    });
   }
 
   // World-state signals for the v3+ brain. Three fixed queries, resolved from
@@ -273,18 +286,10 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
     signalLookup = await buildNppSignalLookup(db, currentTurn, econScopeCountries, partiesByKey);
   }
 
-  // Query NPPs with at least 1 action point. Technocrat NPPs (e.g.
-  // autonomous central-bank chairs) are excluded via isTechnocrat: { $ne: true }
-  // — they hold non-political office and don't take campaign actions.
-  // `policies` is ~30KB of the ~31KB NPP document (94%), and nothing in this
-  // phase reads it. Without the projection the turn deserializes roughly 50MB
-  // of policy positions per pass and throws them away: BSON decode plus the
-  // garbage collecting of it measured as 44% of a singleplayer turn's CPU,
-  // against under 8% for all game logic combined. Typed as the projected shape
-  // so nothing downstream can assume a field that is no longer fetched.
-  const cursor = nppsCollection<NppWithoutPolicies>(db).find(
+  // Technocrats hold non-political offices and do not take campaign actions.
+  const cursor = nppsCollection(db).find<NppActionRow>(
     { retiredAt: null, actionPoints: { $gte: 1 }, isTechnocrat: { $ne: true } },
-    { projection: { policies: 0 } }
+    { projection: NPP_ACTION_PROJECTION }
   );
 
   const nppOps: {
@@ -513,14 +518,17 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
     }
   }
 
-  // Flush NPP updates
+  // Flush NPP updates, rallies, and party treasuries in parallel (disjoint collections).
+  const flushTasks: Promise<unknown>[] = [];
   if (nppOps.length > 0) {
-    await (await getNppsCollection(db)).bulkWrite(nppOps);
+    flushTasks.push(getNppsCollection(db).then((col) => col.bulkWrite(nppOps)));
   }
   if (rallyOps.length > 0) {
-    await electionCandidatesCollection(db).bulkWrite(rallyOps, {
-      ordered: false,
-    });
+    flushTasks.push(
+      electionCandidatesCollection(db).bulkWrite(rallyOps, {
+        ordered: false,
+      })
+    );
   }
 
   // Update party treasuries. Keys are composite "countryId:sequentialId"
@@ -542,36 +550,42 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
       .filter((op): op is NonNullable<typeof op> => op !== null);
 
     if (partyOps.length > 0) {
-      await (await getPoliticalPartiesCollection(db)).bulkWrite(partyOps);
+      flushTasks.push(
+        (async () => {
+          const col = await getPoliticalPartiesCollection(db);
+          await col.bulkWrite(partyOps);
 
-      const txEntries: Omit<FinancialTxLogEntry, "_id" | "expiresAt" | "flagged">[] = [];
-      for (const [compositeKey, entry] of partyTreasuryUpdates) {
-        const party = partiesByKey.get(compositeKey);
-        if (!party || entry.amount <= 0) continue;
-        txEntries.push({
-          type: "party_dues_received",
-          turn: currentTurn,
-          createdAt: new Date(),
-          subjectType: "party",
-          subjectId: party._id,
-          subjectName: party.name,
-          amount: entry.amount,
-          currencyCode: (COUNTRY_CURRENCY_MAP[party.countryId] ?? "USD") as CurrencyCode,
-          counterpartyType: "system",
-          counterpartyName: "NPP party donation",
-          meta: {
-            scope: "national",
-            partyId: party.sequentialId,
-            source: "npp_party_donation",
-          },
-        });
-      }
-      if (txEntries.length > 0) {
-        const thresholds = await loadTxThresholds(db);
-        await emitTxBulk(db, txEntries, thresholds);
-      }
+          const txEntries: Omit<FinancialTxLogEntry, "_id" | "expiresAt" | "flagged">[] = [];
+          for (const [compositeKey, entry] of partyTreasuryUpdates) {
+            const party = partiesByKey.get(compositeKey);
+            if (!party || entry.amount <= 0) continue;
+            txEntries.push({
+              type: "party_dues_received",
+              turn: currentTurn,
+              createdAt: new Date(),
+              subjectType: "party",
+              subjectId: party._id,
+              subjectName: party.name,
+              amount: entry.amount,
+              currencyCode: (COUNTRY_CURRENCY_MAP[party.countryId] ?? "USD") as CurrencyCode,
+              counterpartyType: "system",
+              counterpartyName: "NPP party donation",
+              meta: {
+                scope: "national",
+                partyId: party.sequentialId,
+                source: "npp_party_donation",
+              },
+            });
+          }
+          if (txEntries.length > 0) {
+            const thresholds = await loadTxThresholds(db);
+            await emitTxBulk(db, txEntries, thresholds);
+          }
+        })()
+      );
     }
   }
+  if (flushTasks.length > 0) await Promise.all(flushTasks);
 
   step.mark("actions");
   if (econActive) {
@@ -710,10 +724,7 @@ export async function investNppBondSurplus(
 
     // nppBuyBond debits nppInvestmentCashAnchor atomically (guarded); a failed
     // float race leaves the ₳ untouched — no plumbing move needed here anymore.
-    const result = await nppBuyBond(db, npp, bond._id, units, currentTurn, homeRate, bond, preset);
-    if (result.ok) {
-      bond.publicFloat -= units;
-    }
+    await nppBuyBond(db, npp, bond._id, units, currentTurn, homeRate, bond, preset);
   }
 }
 
@@ -830,9 +841,6 @@ export async function investNppStockSurplus(
 
     // nppBuyShares debits nppInvestmentCashAnchor atomically (guarded); a failed
     // float race leaves the ₳ untouched — no plumbing move needed here anymore.
-    const result = await nppBuyShares(db, npp, corp._id, shares, homeRate, corp, preset);
-    if (result.ok) {
-      corp.publicFloat = (corp.publicFloat ?? 0) - shares;
-    }
+    await nppBuyShares(db, npp, corp._id, shares, homeRate, corp, preset, undefined, currentTurn);
   }
 }

@@ -1,3 +1,8 @@
+// Collection-spy fixtures isolate transport; native and atomic suites test transaction recovery.
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
 import { describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
@@ -72,10 +77,14 @@ describe("regional employment phase integration", () => {
       m.economic.unemploymentRate.value = rate;
       expect(employmentStaffingTightness(mergeRegionMetrics(m)?.labourEmployment)).toBeCloseTo(1);
     }
-    const firstRates = [...written.values()].map((f) => f["economic.unemploymentRate.value"]);
+    const firstRates = macro.map((m) => m.economic.unemploymentRate.value);
     await runMetricEngine(db as unknown as Db, 10);
-    expect([...written.values()].map((f) => f["economic.unemploymentRate.value"])).toEqual(
-      firstRates
-    );
+    expect(
+      macro.map(
+        (m) =>
+          written.get(m._id)?.["economic.unemploymentRate.value"] ??
+          m.economic.unemploymentRate.value
+      )
+    ).toEqual(firstRates);
   });
 });

@@ -1,5 +1,6 @@
 export const STATUS_LABELS: Record<string, string> = {
   proposed: "Proposed",
+  floor_denied: "Floor Vote Declined",
   active: "Voting Open",
   passed_origin: "Passed Chamber",
   active_other: "Second Chamber Vote",
@@ -25,7 +26,7 @@ export const STATUS_COLORS: Record<string, string> = {
   cabinet_review: "bg-amber-500/20 text-amber-400 border-amber-500/30",
   override_shugiin: "bg-amber-500/20 text-amber-400 border-amber-500/30",
   signed: "bg-emerald-500/20 text-emerald-400 border-emerald-500/30",
-  vetoed: "bg-error/20 text-error border-error/30",
+  vetoed: "bg-transparent text-foreground border-card-border",
   failed: "bg-error/20 text-error border-error/30",
   withdrawn: "bg-card-elevated text-muted border-card-border",
 };
@@ -72,4 +73,10 @@ export const JP_CABINET_TIMELINE_STEPS = [
   { key: "signed", label: "Signed / Enacted", dateField: "enactedAt" },
 ];
 
-export const TERMINAL_STATUSES = ["failed", "withdrawn", "vetoed", "override_failed"];
+export const TERMINAL_STATUSES = [
+  "floor_denied",
+  "failed",
+  "withdrawn",
+  "vetoed",
+  "override_failed",
+];

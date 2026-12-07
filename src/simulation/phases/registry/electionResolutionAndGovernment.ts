@@ -1,4 +1,8 @@
-import { closingFinancialSnapshotsPhase } from "@/simulation/phases/stateEffectsPhase";
+import {
+  preloadPrimarySnapshotRegions,
+  preloadPrimarySnapshotTables,
+} from "@/lib/turn/primarySnapshots";
+import { TurnLockLostError } from "@/lib/turn/turnLockHolder";
 import { processPlayerIncomeTax } from "@/lib/budget/playerIncomeTax";
 
 import { processCampaignSpendReset } from "@/lib/elections/campaigns/campaignSpendReset";
@@ -15,6 +19,7 @@ import {
   ensurePerpetualElections,
   cleanupStaleElectionCandidates,
 } from "@/lib/elections/scheduling";
+import { runNppPhaseWithHourlyFallback } from "@/lib/turn/subhour/nppSubhourTick";
 import {
   resolveExpiredLeadershipElections,
   vacateLeadershipForLostSeats,
@@ -46,12 +51,11 @@ import { isFiscalYearEnd, calculateFiscalYear, processFiscalYear } from "@/lib/b
 import { runParliamentaryGovernmentConfidencePhase } from "@/simulation/phases/parliamentaryGovernmentConfidencePhase";
 
 import { processSuccessionsAndFills } from "@/lib/elections/resolution/executiveSuccessionFill";
+import { processSenateExpulsions } from "@/lib/congress/senateExpulsion/cases";
 import { processImpeachmentLifecycle } from "@/lib/turn/impeachmentLifecycle";
 import { processByElectionsWithFill } from "@/lib/elections/resolution/byElectionFill";
 import { processCommonsByElectionWatcher } from "@/lib/turn/commonsByElections";
 import { detectPreIterationComplete } from "@/lib/turn/preIterationLifecycle";
-
-import { snapshotMoneySupply } from "@/lib/moneySupply/snapshot";
 
 import { runAutoReelectionEntry } from "@/lib/turn/autoReelectionEntry";
 import { withdrawInactiveCandidates } from "@/lib/turn/withdrawInactiveCandidates";
@@ -60,6 +64,7 @@ import { runHuAssemblyReform } from "@/lib/turn/huAssemblyReform";
 import { selectPhaseImplementation } from "@/simulation/engine/turnEngine";
 
 import { runIndexFundCronV2 } from "@/simulation/engine/v2/indexFunds";
+import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
 import type { TurnPhaseAdapter } from "@/simulation/engine/types";
 export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
   return [
@@ -67,12 +72,17 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
       key: "electionResolutionAndGovernment",
       async execute(context, runtime) {
         const { db, gameNow, newTurn, currentYear, phaseResults } = context;
-        // Group 7 is strictly sequential. Reordering any of these steps corrupts
-        // elections by dropping final-turn votes or resolving offices from stale tallies.
+        // Withdrawals must settle before primaries and the final general tally.
         await runtime.runPhase("withdrawInactiveCandidates", () =>
           withdrawInactiveCandidates(db, gameNow)
         );
 
+        const primaryRegions =
+          typeof db?.collection === "function"
+            ? Promise.resolve()
+                .then(() => preloadPrimarySnapshotRegions(db, gameNow, newTurn))
+                .catch(() => null)
+            : undefined;
         await runtime.runPhase("candidatePartySweep", async () => {
           const { sweepPartyMismatchedCandidates } = await import("@/lib/utils/electionCandidacy");
           await sweepPartyMismatchedCandidates();
@@ -84,9 +94,13 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
         await runtime.runPhase("primaryResolution", () =>
           resolvePrimariesIfNeeded(gameNow, newTurn)
         );
-        await runtime.runPhase("voteAccumulation", () =>
-          accumulateGeneralElectionVotes(gameNow, newTurn)
-        );
+        let primaryTables: ReturnType<typeof preloadPrimarySnapshotTables> | undefined;
+        await runtime.runPhase("voteAccumulation", () => {
+          primaryTables = preloadPrimarySnapshotTables(db, gameNow, newTurn, primaryRegions).catch(
+            () => null
+          );
+          return accumulateGeneralElectionVotes(gameNow, newTurn);
+        });
         phaseResults.voteAccumulation = { electionsProcessed: 0 };
 
         // A2, clear `Campaign.spendThisTurn` after vote tallies have read
@@ -94,24 +108,40 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
         // the swing-flow engine's money driver saw the value during the
         // tally, and the field starts the next turn-tick interval at 0
         // ready to accumulate player upgrades + new maintenance writes.
-        const campaignSpendResetResult = await runtime.runPhase("campaignSpendReset", () =>
-          processCampaignSpendReset(db)
+        // Timers update race status and the spend reset updates campaign rows.
+        const spendReset = runtime.runPhase(
+          "campaignSpendReset",
+          () => processCampaignSpendReset(db, newTurn),
+          { checkpoint: true }
         );
+        const snapshots = runtime
+          .runPhase(
+            "electionTimers",
+            () => advanceElectionTimers(gameNow, newTurn, async () => {}),
+            {
+              checkpoint: true,
+            }
+          )
+          .then(() =>
+            runtime.runPhase("primarySnapshots", () =>
+              recordPrimarySnapshots(gameNow, newTurn, undefined, {
+                db,
+                staticTables: primaryTables,
+              })
+            )
+          );
+        const [spendOutcome, snapshotOutcome] = await Promise.allSettled([spendReset, snapshots]);
+        for (const outcome of [spendOutcome, snapshotOutcome]) {
+          if (outcome.status === "rejected" && outcome.reason instanceof TurnLockLostError)
+            throw outcome.reason;
+        }
+        if (spendOutcome.status === "rejected") throw spendOutcome.reason;
+        if (snapshotOutcome.status === "rejected") throw snapshotOutcome.reason;
         phaseResults.campaignSpendReset = {
-          campaignsReset: campaignSpendResetResult?.campaignsReset ?? 0,
+          campaignsReset: spendOutcome.value?.campaignsReset ?? 0,
         };
-
-        await runtime.runPhase("electionTimers", () =>
-          advanceElectionTimers(gameNow, newTurn, async () => {
-            /* primaries already resolved in step 8 */
-          })
-        );
         phaseResults.electionTimers = { electionsAdvanced: 0 };
-
-        const snapshotResult = await runtime.runPhase("primarySnapshots", () =>
-          recordPrimarySnapshots(gameNow, newTurn)
-        );
-        phaseResults.primarySnapshots = { snapshotsTaken: snapshotResult ?? 0 };
+        phaseResults.primarySnapshots = { snapshotsTaken: snapshotOutcome.value ?? 0 };
 
         const generalResolved = await runtime.runPhase("electionResolution", async () => {
           const resolved = await resolveGeneralElections(gameNow);
@@ -124,25 +154,16 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
           winners: [],
         };
 
-        // Phase F: clear `support` on every candidate of every election
-        // that's now in `"resolved"` status (matches §3.1 "cleared at
-        // Election.status === 'resolved'"). Runs after BOTH primary and
-        // general resolution so it sweeps both transition types in one
-        // pass. Idempotent.
-        const clearedSupport = await runtime.runPhase("clearResolvedSupport", () =>
-          processClearResolvedSupport()
+        // Both consume resolved elections. Support clears candidate fields,
+        // while seat loss vacates leadership offices and opens leadership races.
+        const [clearedSupport, vacatedCount] = await runParallelPhases(
+          runtime,
+          ["clearResolvedSupport", () => processClearResolvedSupport()],
+          ["leadershipVacate", () => vacateLeadershipForLostSeats(db)]
         );
         if (clearedSupport) {
           phaseResults.clearResolvedSupport = clearedSupport;
         }
-
-        // Every turn, not only when a general resolved: a seat can be given up
-        // by a withdrawal, a resignation or a move to another chamber, and the
-        // only other thing watching was a lazy check on the congress page GETs.
-        // Still sequenced after resolution, so it reads settled seats.
-        const vacatedCount = await runtime.runPhase("leadershipVacate", () =>
-          vacateLeadershipForLostSeats(db)
-        );
         phaseResults.leadershipVacated = { positionsVacated: vacatedCount ?? 0 };
 
         if (currentYear >= 2012 && context.gameState.preset === "1991-default") {
@@ -235,13 +256,6 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
       key: "electionCoverageAndSuccession",
       async execute(context, runtime) {
         const { db, gameNow, newTurn, phaseResults } = context;
-
-        // End the live pre-iteration founding phase once every founding race has
-        // resolved (flips `preIteration.active` off in the DB for NEXT turn and
-        // stamps the calendar offset). Runs after this turn's resolution group.
-        await runtime.runPhase("detectPreIterationComplete", () =>
-          detectPreIterationComplete(db, newTurn)
-        );
         // While the founding phase is active, the canonical spawners are
         // SUPPRESSED: the founding races were spawned once at bootstrap, and
         // re-running the ensure* battery would re-spawn cycle-0 races for seats
@@ -250,55 +264,60 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
         // the turn that completes the phase still suppresses (resume next turn).
         const foundingActive = context.gameState.preIteration?.active === true;
 
-        // Registered countries only: a dissolved country's spawners still run queries every turn, and a config-driven fallback could resurrect ghost races.
-        const countryElections: Promise<unknown>[] = [];
-        if (!foundingActive) {
-          const inPlay = new Set(await getFullSimulationCountryIds(db));
-          const entries = selectCountryElectionEntries(COUNTRY_ELECTION_PHASES, inPlay);
-          countryElections.push(
-            runtime.runPhase("countryElections", () =>
-              runCountryElectionEntries(entries, gameNow, newTurn)
-            )
-          );
-        }
-
-        // Vacate any majority-gated leadership office whose holder has left the
-        // majority party, opening a 24-turn election for the seat. Sequenced
-        // ahead of the batch below so the races it opens exist before
-        // `resolveExpiredLeadershipElections` walks the same collections.
-        await runtime.runPhase("leadershipPartyEligibility", () =>
-          reconcileAllLeadershipPartyEligibility(db, gameNow)
-        );
-
-        await Promise.all([
-          ...(foundingActive
-            ? []
-            : [
-                runtime.runPhase("perpetualElections", () =>
-                  ensurePerpetualElections(gameNow, newTurn)
-                ),
-              ]),
-          ...countryElections,
-          runtime.runPhase("leadershipElections", () => resolveExpiredLeadershipElections(db)),
-          runtime.runPhase("staleCandidateCleanup", () => cleanupStaleElectionCandidates(gameNow)),
+        const parallelCoverage = await Promise.allSettled([
           runtime.runPhase("internationalOrganizations", () =>
             processInternationalOrganizationsTurn(db, newTurn)
           ),
+          (async () => {
+            // End the live pre-iteration founding phase once every founding race has
+            // resolved (flips `preIteration.active` off in the DB for NEXT turn and
+            // stamps the calendar offset). Runs after this turn's resolution group.
+            await runtime.runPhase("detectPreIterationComplete", () =>
+              detectPreIterationComplete(db, newTurn)
+            );
+
+            // Registered countries only: a dissolved country's spawners still run queries every turn, and a config-driven fallback could resurrect ghost races.
+            const countryElections: Promise<unknown>[] = [];
+            if (!foundingActive) {
+              const inPlay = new Set(await getFullSimulationCountryIds(db));
+              const entries = selectCountryElectionEntries(COUNTRY_ELECTION_PHASES, inPlay);
+              countryElections.push(
+                runtime.runPhase("countryElections", () =>
+                  runCountryElectionEntries(entries, gameNow, newTurn)
+                )
+              );
+            }
+
+            // Vacate any majority-gated leadership office whose holder has left the
+            // majority party, opening a 24-turn election for the seat. Sequenced
+            // ahead of the batch below so the races it opens exist before
+            // `resolveExpiredLeadershipElections` walks the same collections.
+            await runtime.runPhase("leadershipPartyEligibility", () =>
+              reconcileAllLeadershipPartyEligibility(db, gameNow)
+            );
+
+            await Promise.all([
+              ...(foundingActive
+                ? []
+                : [
+                    runtime.runPhase("perpetualElections", () =>
+                      ensurePerpetualElections(gameNow, newTurn)
+                    ),
+                  ]),
+              ...countryElections,
+              runtime.runPhase("leadershipElections", () => resolveExpiredLeadershipElections(db)),
+              runNppPhaseWithHourlyFallback(context, runtime, "staleCandidateCleanup", () =>
+                cleanupStaleElectionCandidates(gameNow)
+              ),
+            ]);
+          })(),
         ]);
-        // After perpetual elections settle, fill any mid-term governor vacancy
-        // with an off-calendar by-election (distinct electionType keeps it clear
-        // of the regular schedule). Suppressed during founding, every seat is
-        // being elected, so there are no "mid-term" vacancies to backfill.
-        if (!foundingActive) {
-          await runtime.runPhase("byElectionWatcher", () =>
-            processByElectionsWithFill(db, newTurn, gameNow)
-          );
-          // Immediately after the governor watcher: same settled seat state,
-          // separate country scope (UK Commons), separate election type.
-          phaseResults.commonsByElectionWatcher = await runtime.runPhase(
-            "commonsByElectionWatcher",
-            () => processCommonsByElectionWatcher(db, newTurn, gameNow)
-          );
+        for (const outcome of parallelCoverage) {
+          if (outcome.status === "rejected" && outcome.reason instanceof TurnLockLostError)
+            throw outcome.reason;
+        }
+        for (const outcome of parallelCoverage) {
+          if (outcome.status === "rejected") throw outcome.reason;
         }
         phaseResults.perpetualElections = { electionsCreated: 0 };
         phaseResults.leadershipElections = { electionsResolved: 0 };
@@ -308,36 +327,61 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
           legislationResolved: 0,
           electionsResolved: 0,
         };
+        await Promise.all([
+          (async () => {
+            // Sequential and AFTER the batch above: alignment drift reads the org
+            // memberships the internationalOrganizations phase writes, so it must
+            // not run alongside it.
+            phaseResults.alignment = await runtime.runPhase("alignment", () =>
+              processAlignmentTurn(db, newTurn)
+            );
 
-        // Sequential and AFTER the batch above: alignment drift reads the org
-        // memberships the internationalOrganizations phase writes, so it must
-        // not run alongside it.
-        phaseResults.alignment = await runtime.runPhase("alignment", () =>
-          processAlignmentTurn(db, newTurn)
-        );
+            // Sequential and AFTER alignment: seat direction is read from live bloc
+            // membership, which the alignment phase writes.
+            phaseResults.settlement = await runtime.runPhase("settlement", () =>
+              processSettlementTurn(db, newTurn)
+            );
 
-        // Sequential and AFTER alignment: seat direction is read from live bloc
-        // membership, which the alignment phase writes.
-        phaseResults.settlement = await runtime.runPhase("settlement", () =>
-          processSettlementTurn(db, newTurn)
-        );
+            // Sequential and AFTER alignment/settlement: alliance membership and posture
+            // (both written by the batch above and by alignment defections) decide who is
+            // bound. Brings every declared war into line with the alliances as they stand
+            // now: a posture raised to Article 5 mid-war, or a country that joined a
+            // defender's alliance mid-war. Idempotent; see `reconcileMutualDefence`.
+            await runtime.runPhase("mutualDefence", () => reconcileMutualDefence(db, newTurn));
+          })(),
+          (async () => {
+            // After perpetual elections settle, fill any mid-term governor vacancy
+            // with an off-calendar by-election (distinct electionType keeps it clear
+            // of the regular schedule). Suppressed during founding, every seat is
+            // being elected, so there are no "mid-term" vacancies to backfill.
+            if (!foundingActive) {
+              // Governor by-elections and UK Commons by-elections share the settled
+              // seat state but operate on disjoint country/election scopes.
+              const [, commonsResult] = await Promise.all([
+                runtime.runPhase("byElectionWatcher", () =>
+                  processByElectionsWithFill(db, newTurn, gameNow)
+                ),
+                runtime.runPhase("commonsByElectionWatcher", () =>
+                  processCommonsByElectionWatcher(db, newTurn, gameNow)
+                ),
+              ]);
+              phaseResults.commonsByElectionWatcher = commonsResult;
+            }
 
-        // Sequential and AFTER alignment/settlement: alliance membership and posture
-        // (both written by the batch above and by alignment defections) decide who is
-        // bound. Brings every declared war into line with the alliances as they stand
-        // now: a posture raised to Article 5 mid-war, or a country that joined a
-        // defender's alliance mid-war. Idempotent; see `reconcileMutualDefence`.
-        await runtime.runPhase("mutualDefence", () => reconcileMutualDefence(db, newTurn));
-
-        await runtime.runPhase("autoReelectionEntry", () =>
-          runAutoReelectionEntry(db, gameNow, newTurn)
-        );
-        await runtime.runPhase("impeachmentLifecycle", () =>
-          processImpeachmentLifecycle(db, newTurn, gameNow)
-        );
-        await runtime.runPhase("presidentialSuccession", () =>
-          processSuccessionsAndFills(db, newTurn, gameNow)
-        );
+            await runtime.runPhase("autoReelectionEntry", () =>
+              runAutoReelectionEntry(db, gameNow, newTurn)
+            );
+            await runtime.runPhase("impeachmentLifecycle", () =>
+              processImpeachmentLifecycle(db, newTurn, gameNow)
+            );
+            await runtime.runPhase("senateExpulsion", () =>
+              processSenateExpulsions(db, newTurn, gameNow)
+            );
+            await runtime.runPhase("presidentialSuccession", () =>
+              processSuccessionsAndFills(db, newTurn, gameNow)
+            );
+          })(),
+        ]);
       },
     },
 
@@ -349,10 +393,11 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
         let newFiscalYear: number | null = null;
         if (isFiscalYearEnd(calendarTurn)) {
           newFiscalYear = calculateFiscalYear(currentYear, calendarTurn);
-          await runtime.runPhase("fiscalYear", () =>
-            processFiscalYear(db, newFiscalYear!, newTurn)
-          );
-          fiscalYearProcessed = true;
+          const result = await runtime.runPhase("fiscalYear", async () => {
+            await processFiscalYear(db, newFiscalYear!, newTurn);
+            return { processed: true };
+          });
+          fiscalYearProcessed = result?.processed === true;
         } else {
           await runtime.markPhaseSkipped(
             "fiscalYear",
@@ -426,20 +471,6 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
           context.warnings.push(
             "Player income tax has " + result.pending + " unpaid or unfinished assessments."
           );
-      },
-    },
-
-    closingFinancialSnapshotsPhase,
-
-    {
-      key: "moneySupplySnapshot",
-      async execute(context, runtime) {
-        const count = await runtime.runPhase("moneySupplySnapshot", () =>
-          snapshotMoneySupply(context.db, context.newTurn)
-        );
-        if (count !== null) {
-          context.phaseResults.moneySupplySnapshot = { currenciesProcessed: count };
-        }
       },
     },
   ];

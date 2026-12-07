@@ -179,8 +179,9 @@ export const economyPages: readonly WikiSeedPage[] = [
     slug: "household-economy",
     title: "Household Demand & Price Level",
     description:
-      "How household income, employment, confidence, prices, and Engel's law create consumer demand, plus the household price index and real-income display.",
+      "How household wallets fund purchases, how legacy demand is estimated, and what the price index means for purchasing power.",
     content: householdEconomyContent,
+    designDocUrl: "design/capacity-economy-as-shipped.html",
     category: "economy",
     extraTags: ["consumption", "inflation", "real-income", "households"],
     featured: true,

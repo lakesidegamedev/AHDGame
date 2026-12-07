@@ -1,6 +1,11 @@
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: import("mongodb").Db, work: (db: import("mongodb").Db) => Promise<unknown>) =>
+    work(db),
+}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
-import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { bulkOps, createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/countryAccess", () => ({ getAllCountryAccess: vi.fn().mockResolvedValue({}) }));
@@ -12,7 +17,6 @@ vi.mock("@/lib/internationalOrganizations/organizationFund", () => ({
 }));
 vi.mock("@/lib/internationalOrganizations/service", () => ({
   loadOrganizationDef: vi.fn().mockResolvedValue({ id: "NATO", name: "NATO" }),
-  hasOpenMembershipProposal: vi.fn().mockResolvedValue(false),
 }));
 // Partial: only the DB-backed check is stubbed. `resolveSeedRoster` is pure and
 // is what the seed-time non-member cap reads, so replacing the whole module
@@ -25,7 +29,6 @@ vi.mock("@/lib/internationalOrganizations/founding", async (importOriginal) => (
 const { getAllCountryAccess } = await import("@/lib/countryAccess");
 const { removeOrganizationMembership } =
   await import("@/lib/internationalOrganizations/withdrawalBills");
-const { hasOpenMembershipProposal } = await import("@/lib/internationalOrganizations/service");
 const { creditOrganizationFund } =
   await import("@/lib/internationalOrganizations/organizationFund");
 const { isOrganizationFoundedLive } = await import("@/lib/internationalOrganizations/founding");
@@ -37,10 +40,30 @@ describe("processAlignmentTurn", () => {
 
   const gameState = (doc: object | null) =>
     db.collection("gameState").findOne.mockResolvedValue(doc);
-  const alignments = (rows: object[]) =>
+  const alignments = (input: object[]) => {
+    const rows = [...input];
+    db.collection("countryAlignments").insertOne.mockImplementation(async (row: object) => {
+      rows.push(row);
+      return { insertedId: (row as { _id: unknown })._id };
+    });
     db.collection("countryAlignments").find.mockReturnValue({
       toArray: vi.fn().mockResolvedValue(rows),
     });
+    db.collection("countryAlignments").findOne.mockImplementation(
+      async (filter: { entityId: string }) =>
+        rows.find((row) => (row as { entityId: string }).entityId === filter.entityId) ?? null
+    );
+    db.collection("countryAlignments").bulkWrite.mockImplementation(async (ops: unknown[]) => ({
+      matchedCount: ops.length,
+    }));
+    db.collection("sphereMemberships").bulkWrite.mockImplementation(async (ops: unknown[]) => ({
+      matchedCount: ops.length,
+    }));
+    db.collection("alignmentPlays").updateOne.mockResolvedValue({
+      matchedCount: 1,
+      modifiedCount: 1,
+    });
+  };
   const memberships = (rows: object[]) =>
     db.collection("organizationMemberships").find.mockReturnValue({
       project: vi.fn().mockReturnThis(),
@@ -96,9 +119,12 @@ describe("processAlignmentTurn", () => {
         ),
     });
   };
-  const written = (i = 0) =>
+  const written = (entityId?: string) =>
     (
-      db.collection("countryAlignments").updateOne.mock.calls[i]![1] as {
+      [
+        ...bulkOps(db.collection("countryAlignments").bulkWrite),
+        ...db.collection("countryAlignments").updateOne.mock.calls,
+      ].find(([filter]) => entityId === undefined || filter.entityId === entityId)![1] as {
         $set: {
           eraKey: string;
           shares: Record<string, number>;
@@ -123,7 +149,6 @@ describe("processAlignmentTurn", () => {
     // clearAllMocks resets calls but KEEPS implementations, so a per-test
     // mockResolvedValue would leak into every later test. Re-assert the default.
     vi.mocked(getAllCountryAccess).mockResolvedValue({} as never);
-    vi.mocked(hasOpenMembershipProposal).mockResolvedValue(false);
     vi.mocked(isOrganizationFoundedLive).mockResolvedValue(true);
     // Influence is priced against the target's live economy. YU is macro-tier,
     // so its GDP comes from sector capacity: 625 a turn × 48 = 30,000 USD
@@ -318,7 +343,7 @@ describe("processAlignmentTurn", () => {
 
     expect(r.spheresSynced).toBe(1);
     const set = (
-      db.collection("sphereMemberships").updateOne.mock.calls[0]![1] as {
+      bulkOps(db.collection("sphereMemberships").bulkWrite)[0]![1] as {
         $set: {
           primarySphereId: string | null;
           relationships: Array<{ sponsorId: string; alignment: number; integration: number }>;
@@ -344,7 +369,7 @@ describe("processAlignmentTurn", () => {
     ]);
     const r = await processAlignmentTurn(db as unknown as Db, 4);
     expect(r.spheresSynced).toBe(0);
-    expect(db.collection("sphereMemberships").updateOne).not.toHaveBeenCalled();
+    expect(db.collection("sphereMemberships").bulkWrite).not.toHaveBeenCalled();
   });
 
   it("heals a row for an entity that came into existence after the world was seeded", async () => {
@@ -477,7 +502,6 @@ describe("processAlignmentTurn", () => {
     crises([]);
     orgMemberships([]);
     vi.mocked(getAllCountryAccess).mockResolvedValue({} as never);
-    vi.mocked(hasOpenMembershipProposal).mockResolvedValue(false);
     vi.mocked(isOrganizationFoundedLive).mockResolvedValue(true);
     alignments([shares]);
     plays([play({ amountUsd: 90_000_000, amountLocal: 90_000_000 })]);
@@ -626,7 +650,7 @@ describe("processAlignmentTurn", () => {
       // becomes invisible — both arms would read the same number.
       plays([play({ amountUsd: 60_000_000, amountLocal: 60_000_000 })]);
       const r = await processAlignmentTurn(db as unknown as Db, 4);
-      return { result: r, shares: written().shares };
+      return { result: r, shares: written("YU").shares };
     }
 
     it("an overextended bloc's play moves the target less than a settled one's", async () => {
@@ -1101,7 +1125,9 @@ describe("processAlignmentTurn", () => {
   });
 
   it("does not ask twice while a proposal is already open", async () => {
-    vi.mocked(hasOpenMembershipProposal).mockResolvedValue(true);
+    db.collection("organizationMembershipProposals").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ organizationId: "NATO", proposingCountryId: "SE" }]),
+    });
     alignments([joinReadyRow()]);
     const r = await processAlignmentTurn(db as unknown as Db, 100);
     expect(r.joinRequests).toBe(0);
@@ -1160,6 +1186,7 @@ describe("processAlignmentTurn", () => {
     const r = await processAlignmentTurn(db as unknown as Db, 600);
 
     expect(r.countriesDrifted).toBe(0);
+    expect(db.collection("countryAlignments").bulkWrite).not.toHaveBeenCalled();
     expect(db.collection("countryAlignments").updateOne).not.toHaveBeenCalled();
   });
 
@@ -1206,11 +1233,15 @@ describe("processAlignmentTurn", () => {
   it("does not pester an org that refused it recently", async () => {
     // Without a cooldown a refused applicant re-applies on the very next turn,
     // forever: its share is still high and the accession clock still old.
-    db.collection("organizationMembershipProposals").findOne.mockResolvedValue({
-      organizationId: "NATO",
-      proposingCountryId: "SE",
-      status: "rejected",
-      resolvedOnTurn: 95,
+    db.collection("organizationMembershipProposals").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          organizationId: "NATO",
+          proposingCountryId: "SE",
+          status: "rejected",
+          resolvedOnTurn: 95,
+        },
+      ]),
     });
     alignments([joinReadyRow()]);
     const r = await processAlignmentTurn(db as unknown as Db, 100);

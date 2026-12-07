@@ -20,7 +20,7 @@ The numbers that matter most, in one place:
 | Founding fee and starting capital | ₳1,000,000 each in modern money (deflated in a 1953 world); starting treasury up to ₳50,000,000, with everything above ₳1,000,000 paid from your own cash |
 | Wait before founding again | 96 turns after your last corporation ends |
 | Starting shares | 10,000,000 to the CEO (scaled with era money); opening price is treasury divided by shares, ₳0.10 at the ₳1,000,000 baseline |
-| IPO float | 10% to 49% of the company (75% with dual-class stock); 96-turn wait after a privatization |
+| IPO float | 1% to 49% of the company (90% with dual-class stock); 96-turn wait after a privatization |
 | Primary / secondary / unrelated sector margin | +5 / +2.5 / -15 percentage points |
 | Home state / home country bonus | +5 / +2.5 points |
 | Sprawl starts above | 15 sectors at zero logistics strength (-0.5 points per 2 sectors, doubled with a secondary type); logistics strength raises the threshold |
@@ -112,7 +112,7 @@ When you found a corporation, you choose between two structures:
 - **Private**: you own 100% of shares. Other players still see the name, headquarters, sectors, shareholder list, credit rating and each sector's profit. Your treasury, income, budgets, dividend rate, share price, and per-sector revenue, margins, workforce and plant output are **not** visible to non-CEO viewers.
 - **Public IPO**: additional shares are offered to the public float at the same per-share price as your founding commitment. The equity market buys what it can fund straight away and places the rest gradually over later turns; the cash reaches your treasury as shares are placed. You keep your founder shares (10,000,000) but your ownership share drops as the new shares are placed.
 
-A single-class float is capped at 49% so a founder keeps majority ownership; dual-class stock (below) allows up to 75%. After founding, a private corporation can also IPO later via the **Go Public** action in the CEO panel, as long as it has no minority shareholders and 96 turns have passed since any earlier privatization. Founding private does not start a cooldown.
+A single-class float is capped at 49% so a founder keeps majority ownership; dual-class stock (below) allows up to 90%. After founding, a private corporation can also IPO later via the **Go Public** action in the CEO panel, as long as it has no minority shareholders and 96 turns have passed since any earlier privatization. Founding private does not start a cooldown.
 
 You found a manufacturing corporation with a ₳1,000,000 fee and ₳1,000,000 of capital. You hold 10,000,000 shares at ₳0.10. You go public with a 25% float: the game offers 10,000,000 x 25 / 75 = 3,333,333 new shares, which raise about ₳333,333 for the treasury and leave you with 75% of the company once all of them are placed.
 
@@ -127,7 +127,7 @@ Supershares never transfer. A buyer always receives common stock. If the
 founder sells below the number of supershares originally marked, their
 effective supershare count falls with the remaining holding. It never rises above
 the number originally marked, but buying shares back restores it up to that number
-unless the founder sold out completely. A dual-class IPO may float up to 75%
+unless the founder sold out completely. A dual-class IPO may float up to 90%
 instead of the normal 49% because voting control is measured separately from
 economic ownership.
 
@@ -413,9 +413,13 @@ Aggressive policy maximizes revenue and commodity throughput but also raises inp
 
 Your corporation's Overview has an **Autopilot** switch. You stay CEO and can still act by hand. Each turn, while it is on, autopilot sets the marketing, logistics and R&D budgets and the dividend, grows plants that are selling, and opens new plants when there is spare cash. It can also reduce active capacity at a demand-limited plant that is losing money, then restore it when buyers return or production constraints clear. The plant and its paid capacity remain yours. Budgets and dividends you set by hand are reset each turn, unless you tell autopilot to leave them alone under **What the NPP may do** on the same card. Autopilot may also adjust active capacity at eligible plants, so a hand-set level there may change next turn.
 
+A named assistant runs autopilot while you remain CEO. The card shows the assistant's operating experience, recorded by industry as the business runs. Under **What the NPP may do**, choose **Ask first** for opening new plants, dividend changes, or both. When autopilot finds a suitable move, its proposal appears on the Autopilot card for you to approve or reject. Each kind can have one proposal waiting at a time.
+
+For a new plant, select **Review quote** to see its current cost, starting capacity and build time, then approve if the terms suit you. If the terms or your eligibility change, refresh and review again. Dividend proposals show the current and proposed rates and remain subject to the normal restrictions and cooldown. Changing the operator policy clears pending proposals, and you can reject a proposal and wait for another.
+
 Autopilot reinvests slowly. Each turn it commits at most 15% of the cash above the corporation's reserve to new capacity, adds at most 5% to any one plant, and keeps only one growth order in flight per plant. It builds only where the plant made a profit last turn, runs at 85% or more of its capacity, the market has room for more, the corporation's earnings are positive, and the extra output should repay the build within 30 turns of coming online. Turning it on asks you to confirm, and the Overview shows what it may spend, with a button to turn it off.
 
-By default it never borrows, picks research, retools, sells or closes plants, or buys rivals. **What the NPP may do** lets you pick an attitude (Standard, Growth, Cost cutter, Advise only) or set each action yourself, including allowing it to sell or close plants, which removes them with no sale proceeds. When one of those is worth doing, it lists it on the Overview, and urgent items also arrive in your inbox. A corporation on autopilot is not penalised for an inactive CEO, but its CEO's national influence is capped at the standard rate rather than the higher top-listed-company rate. Appointing an NPP caretaker switches autopilot off.
+By default it never borrows, picks research, retools, sells or closes plants, or buys rivals. **What the NPP may do** lets you pick an attitude (Standard, Growth, Cost cutter, Advise only) or set each action yourself, including allowing it to sell or close plants, which removes them with no sale proceeds. **Tell me** for research and selling or closing plants provides an advisory for you to act on yourself. Advisories appear on the Overview, and urgent items can also arrive in your inbox. A corporation on autopilot is not penalised for an inactive CEO, but its CEO's national influence is capped at the standard rate rather than the higher top-listed-company rate. Appointing an NPP caretaker switches autopilot off.
 
 ![Corporation overview with the Autopilot switch, Simple and Pro toggle and key statistics](/wiki-images/screens/corporations-autopilot-overview.webp)
 

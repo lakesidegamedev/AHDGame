@@ -1,3 +1,6 @@
+import { automatedTradePolicy } from "@/lib/corporations/supplyExchange/turnTradePolicy";
+import { accountPairMayTrade } from "@/lib/market/producerMarket/accountPairRules";
+import { observedSupplyOffer } from "@/lib/corporations/supplyExchange/observedOffer";
 import type {
   NppAgreementParty,
   ExistingNppAgreement,
@@ -55,7 +58,7 @@ export type {
 import { substepMarker } from "@/lib/observability/phaseSubsteps";
 import type { AnyBulkWriteOperation, Collection, Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector, GameConfig, GameState } from "@/lib/db/types";
 import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
 import type { SupplyListing, SupplyListingSizingBasis } from "@/lib/db/types/supplyListing";
 import { isCurtained, isPlannedEconomy } from "@/lib/constants/commandEconomy";
@@ -239,29 +242,33 @@ export function buildTradeBlocked(args: {
   currentYear?: number | null;
   commandEconomyEnabled?: boolean | null;
 }): (commodity: CommodityType, supplierCountry: string, buyerCountry: string) => boolean {
-  const active = args.embargoes.filter(
-    (e) => e.mode === "block" && (e.expiresTurn == null || e.expiresTurn >= args.turn)
-  );
-  return (commodity, supplierCountry, buyerCountry) => {
-    if (supplierCountry === buyerCountry) return false;
+  const blocked = new Set<string>();
+  for (const embargo of args.embargoes) {
     if (
-      isCurtained(supplierCountry, args.currentYear, args.commandEconomyEnabled) !==
-      isCurtained(buyerCountry, args.currentYear, args.commandEconomyEnabled)
-    ) {
-      return true;
-    }
-    return active.some((e) => {
-      if (e.commodity !== "all" && e.commodity !== commodity) return false;
-      const direction = e.direction ?? "export";
-      if (e.sourceCountry === supplierCountry && e.targetCountry === buyerCountry) {
-        return direction === "export" || direction === "both";
-      }
-      if (e.sourceCountry === buyerCountry && e.targetCountry === supplierCountry) {
-        return direction === "import" || direction === "both";
-      }
-      return false;
-    });
+      embargo.mode !== "block" ||
+      !(embargo.expiresTurn == null || embargo.expiresTurn >= args.turn)
+    )
+      continue;
+    const { sourceCountry, targetCountry, commodity } = embargo;
+    const direction = embargo.direction ?? "export";
+    if (direction === "export" || direction === "both")
+      blocked.add(`${sourceCountry}|${targetCountry}|${commodity}`);
+    if (direction === "import" || direction === "both")
+      blocked.add(`${targetCountry}|${sourceCountry}|${commodity}`);
+  }
+  const curtainByCountry = new Map<string, boolean>();
+  const curtained = (countryId: string) => {
+    const cached = curtainByCountry.get(countryId);
+    if (cached !== undefined) return cached;
+    const value = isCurtained(countryId, args.currentYear, args.commandEconomyEnabled);
+    curtainByCountry.set(countryId, value);
+    return value;
   };
+  return (commodity, supplierCountry, buyerCountry) =>
+    supplierCountry !== buyerCountry &&
+    (curtained(supplierCountry) !== curtained(buyerCountry) ||
+      blocked.has(`${supplierCountry}|${buyerCountry}|all`) ||
+      blocked.has(`${supplierCountry}|${buyerCountry}|${commodity}`));
 }
 
 /**
@@ -428,7 +435,7 @@ export function toParty(
 
 /**
  * Refresh the AI corporations' standing listings: upsert what the rules want
- * (only when terms moved or the listing nears expiry), delete the rest. Three
+ * (only when terms moved or the listing nears expiry), delete the rest. Two
  * batched calls regardless of corporation count.
  */
 export async function syncAiSupplyListings(
@@ -518,8 +525,9 @@ async function writeSupplierReplies(
     turn: number;
     now: Date;
   }
-): Promise<void> {
+): Promise<Set<string>> {
   const ops: AnyBulkWriteOperation<SupplyAgreement>[] = [];
+  const replyKey = new ObjectId().toHexString();
   for (const d of args.counters) {
     const raw = args.rawById.get(d.agreementId);
     if (!raw) continue;
@@ -549,7 +557,12 @@ async function writeSupplierReplies(
     };
     ops.push({
       updateOne: {
-        filter: { _id: raw._id!, status: "pending", proposedByCorpId: raw.buyerCorpId },
+        filter: {
+          _id: raw._id!,
+          status: "pending",
+          proposedByCorpId: raw.buyerCorpId,
+          ...observedSupplyOffer(raw),
+        },
         update: {
           $set: {
             volumeCap: d.volumeCap,
@@ -557,6 +570,7 @@ async function writeSupplierReplies(
             ...(setPrice ? { fixedUnitPrice: d.fixedUnitPrice } : {}),
             proposedByCorpId: raw.supplierCorpId,
             currentOffer: offer,
+            lastAiSupplyReplyKey: replyKey,
             updatedAt: args.now,
           },
           $push: { offers: offer },
@@ -569,12 +583,46 @@ async function writeSupplierReplies(
     if (!raw) continue;
     ops.push({
       updateOne: {
-        filter: { _id: raw._id!, status: "pending", proposedByCorpId: raw.buyerCorpId },
-        update: { $set: { status: "cancelled", updatedAt: args.now } },
+        filter: {
+          _id: raw._id!,
+          status: "pending",
+          proposedByCorpId: raw.buyerCorpId,
+          ...observedSupplyOffer(raw),
+        },
+        update: {
+          $set: { status: "cancelled", lastAiSupplyReplyKey: replyKey, updatedAt: args.now },
+        },
       },
     });
   }
-  if (ops.length > 0) await collection.bulkWrite(ops, { ordered: false });
+  if (!ops.length) return new Set();
+  await collection.bulkWrite(ops, { ordered: false });
+  const ids = [...args.counters, ...args.declines].map(
+    (decision) => new ObjectId(decision.agreementId)
+  );
+  const applied = await collection
+    .find(
+      { _id: { $in: ids }, lastAiSupplyReplyKey: replyKey },
+      { projection: { status: 1, currentOffer: 1 } }
+    )
+    .toArray();
+  const counterRevision = new Map(
+    args.counters.map((decision) => [
+      decision.agreementId,
+      (args.rawById.get(decision.agreementId)?.currentOffer?.revision ?? 1) + 1,
+    ])
+  );
+  const declinedIds = new Set(args.declines.map((decision) => decision.agreementId));
+  return new Set(
+    applied
+      .filter((row) => {
+        const id = row._id!.toString();
+        return declinedIds.has(id)
+          ? row.status === "cancelled"
+          : row.status === "pending" && row.currentOffer?.revision === counterRevision.get(id);
+      })
+      .map((row) => row._id!.toString())
+  );
 }
 
 /** Tell each proposing player how the AI supplier answered. */
@@ -637,12 +685,18 @@ export async function processNppSupplyAgreements(
   db: Db,
   turn: number,
   now: Date,
-  plantsEnabled: boolean
+  plantsEnabled: boolean,
+  preloaded?: {
+    config: Pick<GameConfig, "supplyAgreementsEnabled" | "commandEconomyEnabled"> | null;
+    gameState: Pick<GameState, "currentYear" | "worldEpochId" | "producerOpening"> | null;
+  }
 ): Promise<{ accepted: number; cancelled: number; proposed: number }> {
-  const cfg = await gameConfigCollection(db).findOne(
-    { _id: "default" },
-    { projection: { supplyAgreementsEnabled: 1, commandEconomyEnabled: 1 } }
-  );
+  const cfg = preloaded
+    ? preloaded.config
+    : await gameConfigCollection(db).findOne(
+        { _id: "default" },
+        { projection: { supplyAgreementsEnabled: 1, commandEconomyEnabled: 1 } }
+      );
   if (cfg?.supplyAgreementsEnabled !== true) {
     return { accepted: 0, cancelled: 0, proposed: 0 };
   }
@@ -652,7 +706,15 @@ export async function processNppSupplyAgreements(
     .find(
       { ceoType: "npp", suspended: { $ne: true } },
       {
-        projection: { name: 1, countryId: 1, countryOwnerId: 1, ownershipState: 1, ceoType: 1 },
+        projection: {
+          name: 1,
+          countryId: 1,
+          countryOwnerId: 1,
+          ownershipState: 1,
+          ceoType: 1,
+          blockedTradeCorporationIds: 1,
+          inFlightTradePolicy: 1,
+        },
       }
     )
     .toArray();
@@ -682,12 +744,17 @@ export async function processNppSupplyAgreements(
       globalPrice?: number;
       nationalPrices?: Record<string, number>;
     }>(db)
-      .find({})
+      .find(
+        {},
+        { projection: { commodity: 1, turn: 1, basePrice: 1, globalPrice: 1, nationalPrices: 1 } }
+      )
       .toArray(),
-    gameStateCollection(db).findOne(
-      { _id: "current" },
-      { projection: { currentYear: 1, worldEpochId: 1, producerOpening: 1 } }
-    ),
+    preloaded
+      ? preloaded.gameState
+      : gameStateCollection(db).findOne(
+          { _id: "current" },
+          { projection: { currentYear: 1, worldEpochId: 1, producerOpening: 1 } }
+        ),
     tradeEmbargoesCollection(db)
       .find(
         {
@@ -710,28 +777,40 @@ export async function processNppSupplyAgreements(
   step.mark("nppSupply.load");
 
   // Player buyers with a pending proposal at an AI supplier: one batched read.
+  const nppIdStrings = new Set(corpIds.map((id) => id.toString()));
   const externalBuyerIds = [
     ...new Set(
       rawAgreements
-        .filter(
-          (a) =>
-            a.status === "pending" &&
-            !corpIds.some((id) => id.equals(a.buyerCorpId)) &&
-            a.proposedByCorpId?.equals(a.buyerCorpId)
-        )
-        .map((a) => a.buyerCorpId.toString())
+        .filter((a) => a.status === "pending")
+        .flatMap((a) => [a.buyerCorpId.toString(), a.supplierCorpId.toString()])
+        .filter((id) => !nppIdStrings.has(id))
     ),
   ];
+  const blockedAccountPairs = new Map<string, Set<string>>();
+  // Resolve the immutable policy for this turn after gameState has been loaded.
+  for (const corp of nppCorps) {
+    const blocked = automatedTradePolicy(corp, turn, gameState?.worldEpochId);
+    if (blocked.length) blockedAccountPairs.set(corp._id.toString(), new Set(blocked));
+  }
   const externalBuyers = new Map<string, ExternalBuyer>();
   const externalBuyerUsers = new Map<string, Corporation["userId"]>();
   if (externalBuyerIds.length > 0) {
     const docs = await corporationsCollection(db)
       .find(
         { _id: { $in: externalBuyerIds.map((id) => new ObjectId(id)) } },
-        { projection: { countryId: 1, userId: 1 } }
+        {
+          projection: {
+            countryId: 1,
+            userId: 1,
+            blockedTradeCorporationIds: 1,
+            inFlightTradePolicy: 1,
+          },
+        }
       )
       .toArray();
     for (const d of docs) {
+      const blocked = automatedTradePolicy(d, turn, gameState?.worldEpochId);
+      if (blocked.length) blockedAccountPairs.set(d._id.toString(), new Set(blocked));
       externalBuyers.set(d._id.toString(), { countryId: d.countryId });
       externalBuyerUsers.set(d._id.toString(), d.userId);
     }
@@ -748,7 +827,7 @@ export async function processNppSupplyAgreements(
   const parties = nppCorps.map((c) =>
     toParty(c, sectorsByCorp.get(c._id.toString()) ?? [], soldShareWorld)
   );
-  const nppIds = new Set(nppCorps.map((c) => c._id.toString()));
+  const nppIds = nppIdStrings;
 
   const agreements: ExistingNppAgreement[] = rawAgreements.map(toExistingNppAgreement);
   const expiresAtById = new Map(
@@ -770,12 +849,16 @@ export async function processNppSupplyAgreements(
       priceByCommodity.set(doc.commodity, doc);
     }
   }
+  const priceRatioByMarket = new Map<string, number | null>();
   const priceRatioOf = (commodity: CommodityType, countryId: string): number | null => {
+    const key = `${commodity}|${countryId}`;
+    const cached = priceRatioByMarket.get(key);
+    if (cached !== undefined) return cached;
     const doc = priceByCommodity.get(commodity);
-    if (!doc?.basePrice) return null;
-    const price = doc.nationalPrices?.[countryId] ?? doc.globalPrice;
-    if (!price || !Number.isFinite(price)) return null;
-    return price / doc.basePrice;
+    const price = doc?.nationalPrices?.[countryId] ?? doc?.globalPrice;
+    const ratio = doc?.basePrice && price && Number.isFinite(price) ? price / doc.basePrice : null;
+    priceRatioByMarket.set(key, ratio);
+    return ratio;
   };
 
   // Planned economies produce a different commodity from the same media plant
@@ -792,6 +875,8 @@ export async function processNppSupplyAgreements(
     currentYear,
     commandEconomyEnabled: cfg?.commandEconomyEnabled === true,
     externalBuyers,
+    accountPairMayTrade: (supplier, buyer) =>
+      accountPairMayTrade(blockedAccountPairs, buyer, supplier),
     tradeBlocked: buildTradeBlocked({
       embargoes,
       turn,
@@ -838,7 +923,7 @@ export async function processNppSupplyAgreements(
   // term never expire, and every live contract is settled and rewritten each
   // turn. Give each a staggered expiry; after the first pass this finds none.
   const openEnded = openEndedAiContracts(rawAgreements, nppIds);
-  const [, activationResult, cancellationResult] = await Promise.all([
+  const [replyIds, , activationResult, cancellationResult] = await Promise.all([
     writeSupplierReplies(agreementsCollection, { counters, declines, rawById, turn, now }),
     openEnded.length > 0
       ? agreementsCollection.bulkWrite(
@@ -859,23 +944,30 @@ export async function processNppSupplyAgreements(
       : null,
     activations.length > 0
       ? agreementsCollection.bulkWrite(
-          activations.map((decision) => {
-            const durationTurns = durationById.get(decision.agreementId);
-            return {
-              updateOne: {
-                filter: { _id: new ObjectId(decision.agreementId), status: "pending" },
-                // Same lifecycle stamps as the player accept path.
-                update: {
-                  $set: {
-                    status: "active" as const,
-                    startsAtTurn: turn,
-                    ...(durationTurns != null ? { expiresAtTurn: turn + durationTurns } : {}),
-                    updatedAt: now,
+          activations
+            .filter((decision) => rawById.has(decision.agreementId))
+            .map((decision) => {
+              const durationTurns = durationById.get(decision.agreementId);
+              return {
+                updateOne: {
+                  filter: {
+                    _id: new ObjectId(decision.agreementId),
+                    status: "pending",
+                    ...observedSupplyOffer(rawById.get(decision.agreementId)!),
+                  },
+                  // Same lifecycle stamps as the player accept path.
+                  update: {
+                    $set: {
+                      status: "active" as const,
+                      startsAtTurn: turn,
+                      ...(durationTurns != null ? { expiresAtTurn: turn + durationTurns } : {}),
+                      updatedAt: now,
+                    },
                   },
                 },
-              },
-            };
-          })
+              };
+            }),
+          { ordered: false }
         )
       : null,
     cancellations.length > 0
@@ -894,7 +986,8 @@ export async function processNppSupplyAgreements(
                 },
               },
             },
-          }))
+          })),
+          { ordered: false }
         )
       : null,
   ]);
@@ -905,27 +998,27 @@ export async function processNppSupplyAgreements(
     await agreementsCollection.insertMany(inserts);
   }
 
-  await notifySupplierReplies({
-    counters,
-    declines,
-    rawById,
-    nameById,
-    userById: externalBuyerUsers,
-  });
-
   step.mark("nppSupply.write");
-
-  await syncAiSupplyListings(db, {
-    turn,
-    now,
-    plantsEnabled,
-    parties,
-    // Live and pending contracts, so spare capacity is net of committed volume.
-    agreements,
-    priceRatioOf,
-    currentYear,
-    commandEconomyEnabled: cfg?.commandEconomyEnabled === true,
-  });
+  await Promise.all([
+    notifySupplierReplies({
+      counters: counters.filter((decision) => replyIds.has(decision.agreementId)),
+      declines: declines.filter((decision) => replyIds.has(decision.agreementId)),
+      rawById,
+      nameById,
+      userById: externalBuyerUsers,
+    }),
+    syncAiSupplyListings(db, {
+      turn,
+      now,
+      plantsEnabled,
+      parties,
+      // Live and pending contracts, so spare capacity is net of committed volume.
+      agreements,
+      priceRatioOf,
+      currentYear,
+      commandEconomyEnabled: cfg?.commandEconomyEnabled === true,
+    }),
+  ]);
   step.mark("nppSupply.listings");
   return { accepted, cancelled, proposed };
 }

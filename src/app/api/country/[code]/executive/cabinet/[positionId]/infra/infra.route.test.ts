@@ -1,3 +1,21 @@
+// Collection-spy route fixtures isolate admission and session transport.
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
+vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
+  withAtomicEconomicCommand: (db: unknown, work: (db: unknown) => unknown) => work(db),
+  fenceEconomicTurn: async () => null,
+}));
+vi.mock("@/lib/turn/withTurnValueSettlement", async (original) => ({
+  ...(await original<typeof import("@/lib/turn/withTurnValueSettlement")>()),
+  withTurnValueSettlement: (
+    db: unknown,
+    _phase: string,
+    _turn: number,
+    work: (db: unknown) => unknown
+  ) => work(db),
+}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
@@ -45,6 +63,7 @@ describe("infra routes", () => {
     vi.mocked(getGameState).mockResolvedValue({ currentTurn: 42 } as never);
 
     db.collection("cabinetMembers");
+    db.collectionMocks.cabinetMembers.findOneAndUpdate.mockResolvedValue({ ministerialActions: 1 });
     db.collection("states");
     db.collection("infraProjects");
     db.collectionMocks.cabinetMembers.findOne.mockResolvedValue({
@@ -96,9 +115,14 @@ describe("infra routes", () => {
           regionId: "US-CA",
         })
       );
-      expect(db.collectionMocks.cabinetMembers.updateOne).toHaveBeenCalledWith(
-        { _id: "member_1", ministerialActions: { $gte: 1 } },
-        { $inc: { ministerialActions: -1 } }
+      expect(db.collectionMocks.cabinetMembers.findOneAndUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          _id: "member_1",
+          ministerialActions: { $gte: 1 },
+          lastMinisterialActionResetDay: expect.any(String),
+        }),
+        { $inc: { ministerialActions: -1 } },
+        expect.objectContaining({ returnDocument: "after" })
       );
     });
     it("400s an invalid project type", async () => {
@@ -128,7 +152,11 @@ describe("infra routes", () => {
       const res = await POST(jsonReq(good), seatParams());
       expect(res.status).toBe(500);
       expect(db.collectionMocks.cabinetMembers.updateOne).toHaveBeenCalledWith(
-        { _id: "member_1" },
+        expect.objectContaining({
+          _id: "member_1",
+          lastMinisterialActionResetDay: expect.any(String),
+          ministerialActions: { $lt: 4 },
+        }),
         { $inc: { ministerialActions: 1 } }
       );
     });

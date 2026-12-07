@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { campaignAnchorToLocal } from "@/lib/campaigns/rules/currency";
 import { useCurrency } from "@/contexts/CurrencyContext";
@@ -10,13 +11,16 @@ import {
   convertCashConversion,
   isFundraiseEligible,
 } from "@/lib/actions";
+import { pillClass } from "@/components/ui/selectedState";
 
 const FLIPFLOP_AXIS_LABELS = { economic: "Economic", social: "Social" } as const;
 const NEUTRAL_BUTTON =
   "rounded-md border border-card-border bg-card-elevated text-foreground transition-colors hover:bg-card-muted";
 import type { ActionCardProps, LoadingActionCardProps } from "../actionsTypes";
 import { FUND_LINE_TERMS, fundLineKind } from "../actionsConstants";
-import ActionExecuteRow from "./ActionExecuteRow";
+const ActionExecuteRow = dynamic(() => import("./ActionExecuteRow"), {
+  loading: () => <div className="h-8 w-24 animate-pulse rounded bg-card-elevated" aria-hidden />,
+});
 
 const ROW_COLUMNS = "grid grid-cols-1 gap-3 px-3 py-3 sm:grid-cols-[1fr_auto] sm:gap-4 sm:px-4";
 
@@ -216,7 +220,6 @@ const ActionCardCompact = memo(function ActionCardCompact(
           </div>
         </div>
 
-        {/* Right column: button row — always right aligned */}
         <div className="flex items-center justify-start sm:justify-end">
           {(card.type === "canvass" || card.type === "targetedAds") && onOpenCampaignAction ? (
             <button
@@ -291,11 +294,7 @@ const ActionCardCompact = memo(function ActionCardCompact(
                       key={dir}
                       onClick={() => onFlipflopDirChange(dir)}
                       aria-pressed={flipflopDir === dir}
-                      className={`flex-1 rounded-md border px-2 py-1.5 text-body-sm font-semibold transition-colors sm:flex-none ${
-                        flipflopDir === dir
-                          ? "border-foreground/50 bg-card-muted text-foreground"
-                          : "border-card-border bg-card-elevated text-foreground hover:bg-card-muted"
-                      }`}
+                      className={`flex-1 px-2 py-1.5 text-body-sm sm:flex-none ${pillClass(flipflopDir === dir)}`}
                     >
                       {label}
                     </button>
@@ -373,7 +372,7 @@ const ActionCardCompact = memo(function ActionCardCompact(
                         <button
                           onClick={() => setConvertConfirming(true)}
                           disabled={!!executing}
-                          className="rounded-md bg-primary px-2 py-1.5 text-body-sm font-semibold text-white transition-colors hover:bg-primary-dark disabled:opacity-50"
+                          className="rounded-md bg-primary px-2 py-1.5 text-body-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-dark disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
                         >
                           {executing === "convertCash" ? "..." : "Go"}
                         </button>

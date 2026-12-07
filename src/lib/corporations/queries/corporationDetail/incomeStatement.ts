@@ -101,12 +101,14 @@ export interface IncomeStatementResult {
   bankIncomeLocalPerDay: number;
   bankingIncomeTurn: number | undefined;
   dailyInterestLocal: number;
+  dailyBankLoanInterestLocal: number;
+  dailyBankLoanPrincipalLocal?: number;
   dailyCouponIncomeLocal: number;
   totalDebtLocal: number;
   totalCostsLocal: number;
   governmentBondSubsidyLocal: number;
-  imfFacilityPaymentDailyLocal: number;
-  imfFacilityReceiptsDailyLocal: number;
+  imfFacilityInterestPaidDailyLocal: number;
+  imfFacilityInterestReceivedDailyLocal: number;
   income: number;
   currentLogisticsStrength: number;
   currentRdScore: number;
@@ -158,7 +160,10 @@ export interface IncomeStatementResult {
       totalDebt: number;
       debtBreakdown?: Record<string, number>;
       dailyInterestCost: number;
+      dailyBankLoanInterestCost?: number;
+      dailyBankLoanPrincipalCost?: number;
       bondCount: number;
+      bankLoanCount?: number;
     };
     equity: {
       totalEquity: number;
@@ -205,8 +210,8 @@ export async function computeIncomeStatement(
     imfReceivableRows,
     imfReceivablesPrincipal,
     dividendIncomeReceivedDaily,
-    imfFacilityPaymentDaily,
-    imfFacilityReceiptsDaily,
+    imfFacilityInterestPaidDaily,
+    imfFacilityInterestReceivedDaily,
     totalDebtAnchor,
     dailyInterestAnchor,
   } = portfolio;
@@ -243,13 +248,14 @@ export async function computeIncomeStatement(
     totalGrowthCosts +
     totalRegulatoryBurden +
     (totals.totalFreightCosts ?? 0) +
+    (totals.totalStoreGoodsCost ?? 0) +
     corporation.marketingBudget +
     logisticsBudget +
     rdBudget +
     ceoSalary +
     pensionContributionCost +
     pensionTopUpCost;
-  const operatingIncome = totalRevenue - operatingCosts;
+  const operatingIncome = totalRevenue + (totals.totalSubsidyReceived ?? 0) - operatingCosts;
 
   const domesticFederalRateByCountry = new Map<string, number>();
   const foreignFederalRateByCountry = new Map<string, number>();
@@ -293,11 +299,23 @@ export async function computeIncomeStatement(
   const corpCurrency = resolveCorpLiquidCurrencyCode(corporation);
   const corpFxRate = fxRateForCorpFromMap(corporation, fxByCurrency);
   const dailyInterestLocal = anchorToCorpCapital(dailyInterestAnchor, corpCurrency, corpFxRate);
-  // Interest paid on the corporation's own bonds is deductible, apportioned by
-  // revenue share like other overhead (as the turn charges it). National
-  // enterprises have their issuer interest waived, so they deduct nothing.
+  const dailyBankLoanInterestLocal = anchorToCorpCapital(
+    portfolio.dailyBankLoanInterestAnchor ?? 0,
+    corpCurrency,
+    corpFxRate
+  );
+  const dailyBankLoanPrincipalLocal = anchorToCorpCapital(
+    portfolio.dailyBankLoanPrincipalAnchor ?? 0,
+    corpCurrency,
+    corpFxRate
+  );
+  // Interest paid on the corporation's own bonds and bank loans is deductible,
+  // apportioned by revenue share like other overhead (matching the turn engine).
+  // National enterprises have issuer bond interest waived, but still pay and
+  // deduct bank-loan interest when borrowing from private banks.
   const deductibleBondInterestLocal = corporation.countryOwnerId ? 0 : dailyInterestLocal;
-  const corpLevelTaxCosts = corpLevelCosts + deductibleBondInterestLocal;
+  const corpLevelTaxCosts =
+    corpLevelCosts + deductibleBondInterestLocal + dailyBankLoanInterestLocal;
   let consolidatedTaxableNet = 0;
 
   let displayFederalTax = 0;
@@ -454,28 +472,29 @@ export async function computeIncomeStatement(
   }
   const taxLossCarryforwardLocal = Math.round(lossBankLocal);
   const corporateTax = displayFederalTax + displayStateTax;
-  const imfFacilityPaymentDailyLocal = anchorToCorpCapital(
-    imfFacilityPaymentDaily,
+  const imfFacilityInterestPaidDailyLocal = anchorToCorpCapital(
+    imfFacilityInterestPaidDaily,
     corpCurrency,
     corpFxRate
   );
-  const imfFacilityReceiptsDailyLocal = anchorToCorpCapital(
-    imfFacilityReceiptsDaily,
+  const imfFacilityInterestReceivedDailyLocal = anchorToCorpCapital(
+    imfFacilityInterestReceivedDaily,
     corpCurrency,
     corpFxRate
   );
   const totalDebtLocal = anchorToCorpCapital(totalDebtAnchor, corpCurrency, corpFxRate);
-  const totalCostsLocal = operatingCosts + dailyInterestLocal;
+  const totalCostsLocal = operatingCosts + dailyInterestLocal + dailyBankLoanInterestLocal;
   const isNatcorp = !!corporation.countryOwnerId;
   const governmentBondSubsidyLocal = isNatcorp ? dailyInterestLocal : 0;
   const income =
     operatingIncome -
     corporateTax +
     dailyCouponIncomeLocal -
-    dailyInterestLocal +
+    dailyInterestLocal -
+    dailyBankLoanInterestLocal +
     governmentBondSubsidyLocal -
-    imfFacilityPaymentDailyLocal +
-    imfFacilityReceiptsDailyLocal +
+    imfFacilityInterestPaidDailyLocal +
+    imfFacilityInterestReceivedDailyLocal +
     dividendIncomeReceivedDaily;
 
   const currentLogisticsStrength = corporation.logisticsStrength ?? 0;
@@ -599,7 +618,10 @@ export async function computeIncomeStatement(
         ])
       ),
       dailyInterestCost: Math.round(dailyInterestLocal),
+      dailyBankLoanInterestCost: Math.round(dailyBankLoanInterestLocal),
+      dailyBankLoanPrincipalCost: Math.round(dailyBankLoanPrincipalLocal),
       bondCount: outstandingBonds.length,
+      bankLoanCount: portfolio.activeBankLoanCount ?? 0,
     },
     equity: {
       totalEquity:
@@ -640,12 +662,14 @@ export async function computeIncomeStatement(
     bankIncomeLocalPerDay,
     bankingIncomeTurn: activeBankCharter?.lastBankingIncomeTurn ?? undefined,
     dailyInterestLocal,
+    dailyBankLoanInterestLocal,
+    dailyBankLoanPrincipalLocal,
     dailyCouponIncomeLocal,
     totalDebtLocal,
     totalCostsLocal,
     governmentBondSubsidyLocal,
-    imfFacilityPaymentDailyLocal,
-    imfFacilityReceiptsDailyLocal,
+    imfFacilityInterestPaidDailyLocal,
+    imfFacilityInterestReceivedDailyLocal,
     income,
     currentLogisticsStrength,
     currentRdScore,

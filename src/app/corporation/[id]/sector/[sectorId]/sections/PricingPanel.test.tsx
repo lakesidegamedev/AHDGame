@@ -132,4 +132,29 @@ describe("PricingPanel asking prices", () => {
     expect(list.textContent).toMatch(/800 cost per unit made last run plus 10% = .*880/);
     expect(list.textContent).toContain("no settled run to price from yet");
   });
+
+  it("highlights the active pricing basis button (market vs costPlus)", () => {
+    panel({
+      posture: 0.1,
+      pricingMode: "costPlus",
+      costPlusEnabled: true,
+      costPlusReady: true,
+      effectivePosture: null,
+      salesBasis: "settlement",
+      soldFraction: 1,
+      clearingFactor: 1,
+      asks: [],
+    });
+    const [marketBtn, costPlusBtn] = Array.from(
+      document.querySelectorAll('[aria-label="Pricing basis"] button')
+    );
+    expect(marketBtn).toBeDefined();
+    expect(costPlusBtn).toBeDefined();
+    expect(costPlusBtn!.getAttribute("aria-pressed")).toBe("true");
+    expect(costPlusBtn!.className).toContain("bg-primary");
+    expect(marketBtn!.getAttribute("aria-pressed")).toBe("false");
+    expect(marketBtn!.className).not.toContain("bg-primary");
+    expect(screen.queryByRole("button", { name: "-20%" })).toBeNull();
+    expect(screen.getByRole("button", { name: "+10%" })).toBeDefined();
+  });
 });

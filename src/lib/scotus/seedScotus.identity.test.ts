@@ -37,6 +37,27 @@ describe("seedScotus Original Roster", () => {
     expect(log).toHaveBeenCalledWith(expect.stringContaining("9 Original Roster seat(s)"));
   });
 
+  it.each(["1999-default", "2007-default", "2023-default"])(
+    "resets and seeds the %s US court and future docket",
+    async (preset) => {
+      const db = createMockDb();
+      const seats = db.collection("supremeCourtSeats");
+      const cases = db.collection("docketCases");
+      const nominations = db.collection("scotusNominations");
+      db.collectionMocks.supremeCourtSeats = seats;
+      db.collectionMocks.docketCases = cases;
+      db.collectionMocks.scotusNominations = nominations;
+      const result = await seedScotus(db as unknown as Db, vi.fn(), preset, true);
+      expect(seats.deleteMany).toHaveBeenCalledWith({ countryId: "US" });
+      expect(cases.deleteMany).toHaveBeenCalledWith({ countryId: "US" });
+      expect(nominations.deleteMany).toHaveBeenCalledWith({ countryId: "US" });
+      expect(result.seatsSeeded).toBe(9);
+      expect(result.casesSeeded).toBeGreaterThan(0);
+      expect(seats.updateOne).toHaveBeenCalledTimes(9);
+      expect(cases.updateOne).toHaveBeenCalledTimes(result.casesSeeded);
+    }
+  );
+
   it("seeds the 2027 roster and accepts its explicit empty curated docket", async () => {
     const db = createMockDb();
     const seats = db.collection("supremeCourtSeats");

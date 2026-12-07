@@ -25,6 +25,21 @@ vi.setConfig({ testTimeout: 60_000 });
 
 const CONSOLE_TEST_TIMEOUT_MS = 120_000;
 
+// Shape tests isolate the transaction boundary; interruption tests exercise the real wrapper.
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (transactionDb: unknown) => unknown) => work(db),
+}));
+vi.mock("@/lib/api/withRecordedEconomicCommand", () => ({
+  withRecordedEconomicCommand: async (
+    db: Db,
+    _phase: string,
+    _actor: string,
+    _id: string | undefined,
+    _input: unknown,
+    work: (db: Db) => Promise<Response>
+  ) => work(db),
+}));
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({
   requireAuth: vi.fn(),
@@ -304,6 +319,7 @@ describe("GET /api/banking/corporation/[id]", () => {
       expect(body.bankUnderwritingReceipts).toBeUndefined();
       expect(sortedKeys(body.charter)).toEqual([
         "appliedStressLossFraction",
+        "autoUpstreamPercent",
         "blacklist",
         "bookEquity",
         "branchCapacityShare",
@@ -335,6 +351,7 @@ describe("GET /api/banking/corporation/[id]", () => {
         "lastBankingInterbankInterestReceived",
         "lastBankingLoanInterest",
         "lastBankingLoanOriginationFees",
+        "lastBankingNamedLoanOriginationFees",
         "lastBankingSovereignCouponIncome",
         "lastBankingTreasuryRealizedGain",
         "lastBankingUnderwritingFees",

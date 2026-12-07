@@ -30,7 +30,7 @@ import { computeDepositCeiling } from "./capacity";
 import { computeConfidence } from "./confidence";
 import { assessCapital } from "./capitalAdequacy";
 import { discountWindowStigma, quoteDiscountWindow } from "./discountWindow";
-import { depositFlight, depositTakerFails, propBankFails } from "./solvency";
+import { depositFlight, depositTakerVerdict, propBankFails } from "./solvency";
 
 const HEALTHY = {
   type: "retail",
@@ -223,9 +223,10 @@ describe("reserves and headroom", () => {
     expect(getLendableHeadroom(charter as never, 0.1)).toBe(expected);
   });
 
-  it("sizes named-loan headroom from deposits for a deposit taker and from cash otherwise", () => {
+  it("sizes named-loan headroom from deposits for a deposit taker and from vault cash otherwise", () => {
     expect(namedLoanHeadroom(HEALTHY as never, 0.1)).toBe(700_000);
-    expect(namedLoanHeadroom(INVESTMENT as never, 0.1)).toBe(500_000);
+    // Investment charter holds $900k cash Reserves (past $400k loans already debited cashReserves).
+    expect(namedLoanHeadroom(INVESTMENT as never, 0.1)).toBe(900_000);
   });
 });
 
@@ -418,14 +419,29 @@ describe("confidence, capital, window, solvency", () => {
 
   it("solvency tests match the turn's inline rules", () => {
     expect(
-      depositTakerFails({ priorBand: "red", cashReserves: 199_999, requiredLiquidity: 400_000 })
-    ).toBe(true);
+      depositTakerVerdict({
+        turn: 1,
+        priorBand: "red",
+        cashReserves: 199_999,
+        requiredLiquidity: 400_000,
+      }).outcome
+    ).toBe("fail");
     expect(
-      depositTakerFails({ priorBand: "red", cashReserves: 200_000, requiredLiquidity: 400_000 })
-    ).toBe(false);
+      depositTakerVerdict({
+        turn: 1,
+        priorBand: "red",
+        cashReserves: 200_000,
+        requiredLiquidity: 400_000,
+      }).outcome
+    ).toBe("sound");
     expect(
-      depositTakerFails({ priorBand: "amber", cashReserves: 0, requiredLiquidity: 400_000 })
-    ).toBe(false);
+      depositTakerVerdict({
+        turn: 1,
+        priorBand: "amber",
+        cashReserves: 0,
+        requiredLiquidity: 400_000,
+      }).outcome
+    ).toBe("sound");
     expect(propBankFails({ band: "red", equityBase: 0 })).toBe(true);
     expect(propBankFails({ band: "red", equityBase: 1 })).toBe(false);
     expect(propBankFails({ band: "amber", equityBase: -5 })).toBe(false);

@@ -1,3 +1,14 @@
+vi.mock("@/lib/db/sessionDb", async () =>
+  (await import("@/lib/test-utils/atomicDomainMock")).atomicDomainMock()
+);
+vi.mock("@/lib/turn/withTurnValueSettlement", () => ({
+  withTurnValueSettlement: async (
+    db: Db,
+    _phase: string,
+    _turn: number,
+    work: (db: Db) => Promise<unknown>
+  ) => work(db),
+}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
@@ -106,7 +117,7 @@ describe("resolveProspects", () => {
     expect(notif[0].type).toBe("prospect_succeeded");
   });
 
-  it("closes the survey before growing capacity, so a later failure cannot re-grant", async () => {
+  it("propagates a capacity failure to the settlement transaction", async () => {
     const survey = makeSurvey();
     setFind(db, "prospectingSurveys", [survey]);
     setFind(db, "stateResourceCapacity", [
@@ -388,5 +399,50 @@ describe("resolveProspects", () => {
       const result = await resolveProspects(db as unknown as Db, 13, NOW, fixedRng([0, 0]));
       expect(result.finderRightsGranted).toBe(0);
     });
+  });
+
+  it("applies geology-scaled yields and reports units per day when extraction rebalance is active", async () => {
+    const survey = makeSurvey({ stateId: "TX", countryId: "US", resource: "oil" });
+    setFind(db, "prospectingSurveys", [survey]);
+    setFind(db, "stateResourceCapacity", [
+      {
+        _id: new ObjectId(),
+        stateId: "TX",
+        countryId: "US",
+        resources: { oil: 1_350_000 },
+        updatedAt: NOW,
+      },
+    ]);
+    setFind(db, "corporations", [
+      { _id: survey.corporationId, userId: new ObjectId(), name: "Acme Oil" },
+    ]);
+    setFind(db, "states", []);
+    setFind(db, "corporateSectors", []);
+    setFind(db, "commodityPrices", []);
+    setFind(db, "exchangeRates", []);
+
+    const resolveProspects = await loadFn();
+    const legacy = await resolveProspects(
+      db as unknown as Db,
+      13,
+      NOW,
+      fixedRng([0, 0]),
+      undefined,
+      {
+        extractionRebalanceShare: 0,
+      }
+    );
+    const rebalanced = await resolveProspects(
+      db as unknown as Db,
+      13,
+      NOW,
+      fixedRng([0, 0]),
+      undefined,
+      { extractionRebalanceShare: 1 }
+    );
+
+    expect(rebalanced.totalCapacityAdded).toBeGreaterThan(legacy.totalCapacityAdded);
+    const notifs = db.collectionMocks["notifications"]!.insertMany.mock.calls.at(-1)?.[0];
+    expect(notifs?.[0]?.message).toContain("units per day");
   });
 });

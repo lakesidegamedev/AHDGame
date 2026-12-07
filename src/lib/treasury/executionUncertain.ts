@@ -1,21 +1,6 @@
 /**
- * Signals that a treasury execution failed with money possibly already
- * moved, and that the caller must NOT unwind as though nothing happened.
- *
- * Production Mongo is standalone, so the executors take a sequential
- * debit-then-credit path with no transaction to roll back (see
- * `runTransactionWithSessionRetry`). They compensate by refunding the
- * debit when the credit fails. When that refund ALSO fails, the treasury
- * is short and the recipient has nothing, and the failure can no longer
- * be reported as an ordinary refusal: the two-person approve route reads
- * an ordinary failure as "the transfer did not happen", hands the
- * approver's signature back and reopens the row, and the next Approve
- * click debits a second time.
- *
- * A row in that state is left `executing` for an operator to reconcile.
- * It is rare by construction — it takes a second write failure
- * immediately after the first — but it is the one case where unwinding
- * automatically is worse than stopping.
+ * Signals a legacy treasury execution whose money movement is uncertain.
+ * Its executing claim must stay closed until an operator reconciles it.
  */
 export class TreasuryExecutionUncertainError extends Error {
   /** Discriminator, so a structured-clone or cross-realm copy still matches. */

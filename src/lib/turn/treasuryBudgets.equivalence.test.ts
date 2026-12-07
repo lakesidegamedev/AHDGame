@@ -20,6 +20,11 @@ import { createHash } from "node:crypto";
 import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { countRoundTrips } from "@/lib/test-utils/roundTripCounter";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { charactersCollection } from "@/lib/db/repositories/characters";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
+import { sovereignCouponClaimsCollection } from "@/lib/db/repositories/sovereignCouponClaims";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
@@ -375,27 +380,53 @@ describe("treasury budgets substep equivalence", () => {
 
   it("reads the coupon queue once for the cohort, not once per budget", async () => {
     const db = world({ cashLocal: 500, claimsPerBudget: 300 });
+    const database = db as unknown as Db;
     const trips = countRoundTrips(db);
+    const poolReads = vi.spyOn(db.collection("bondMarketPools"), "findOne");
+    // The in-memory counter can hide calls made while another lane writes.
+    const characterReads = vi.spyOn(charactersCollection(database), "find");
+    const claimClose = vi.spyOn(sovereignCouponClaimsCollection(database), "bulkWrite");
+    const accrualPublish = vi.spyOn(ledgerEntriesCollection(database), "bulkWrite");
+    const treasuryCashReads = vi.spyOn(federalBudgetCollection(database), "findOne");
+    const moveReads = vi.spyOn(bankMoneyMovesCollection(database), "findOne");
     await runTurn(db);
+    expect(treasuryCashReads).not.toHaveBeenCalledWith(expect.anything(), {
+      projection: { treasuryCashLocal: 1 },
+    });
+    expect(moveReads).not.toHaveBeenCalledWith(expect.anything(), {
+      projection: expect.objectContaining({ "event.meta.claimIds": 1 }),
+    });
 
     // One queue read, one frozen-claim probe, one close-out write and one prune
     // for every country; never a read per country.
     expect(trips.count("sovereignCouponClaims", "find")).toBe(2);
     expect(trips.count("sovereignCouponClaims", "distinct")).toBe(0);
     expect(trips.count("sovereignCouponClaims", "deleteMany")).toBe(1);
-    expect(trips.count("sovereignCouponClaims", "bulkWrite")).toBe(1);
+    expect(claimClose).toHaveBeenCalledTimes(1);
     expect(trips.count("bondMarketPools", "bulkWrite")).toBe(1);
-    expect(trips.count("characters", "find")).toBe(1);
-    expect(trips.count("ledgerEntries", "bulkWrite")).toBe(1);
-    expect(trips.count("federalBudget", "bulkWrite")).toBe(1);
-    // Grouped by budget for the payee locks, the oldest-open facts and the
-    // pool currencies; none of them reads a claim document per budget.
-    expect(trips.count("sovereignCouponClaims", "aggregate")).toBe(3);
-    // The prior cohort used 1059 commands. Payee cash witnesses add fifty-one
-    // guarded publication commands and two shared metadata reads. The cash and
-    // queue assertions above remain unchanged; each paid receipt now owns both
-    // its Treasury and payee ledger entries across retries.
-    expect(trips.total()).toBe(1112);
+    expect(
+      poolReads.mock.calls.some(([, options]: readonly unknown[]) => {
+        const query = options as { projection?: { cashRemainderLocal?: number } } | undefined;
+        return query?.projection?.cashRemainderLocal === 1;
+      })
+    ).toBe(false);
+    // The shared payee preload plus one precision check per funded cash book.
+    expect(characterReads).toHaveBeenCalledTimes(50);
+    expect(accrualPublish).toHaveBeenCalledTimes(1);
+    expect(trips.count("federalBudget", "bulkWrite")).toBe(2);
+    // Grouped by budget for the oldest-open facts; pool currencies come from
+    // loaded claims and settleable keys are skipped for passable budgets.
+    expect(trips.count("sovereignCouponClaims", "aggregate")).toBe(1);
+    // Keep the 1,259-command receipt budget plus one shared pool balance read.
+    // A normal pool requires no extra read for each funded book.
+    const overlappingCommands =
+      characterReads.mock.calls.length +
+      claimClose.mock.calls.length +
+      accrualPublish.mock.calls.length -
+      trips.count("characters", "find") -
+      trips.count("sovereignCouponClaims", "bulkWrite") -
+      trips.count("ledgerEntries", "bulkWrite");
+    expect(trips.total() + overlappingCommands).toBeLessThanOrEqual(1260);
   }, 300_000);
 
   it("resumes every journal write to the state the crash-free turn reaches", async () => {

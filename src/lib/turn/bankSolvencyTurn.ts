@@ -7,7 +7,7 @@ import { ensureBankFailureResponseWindow } from "@/lib/crises/bankFailureRespons
  */
 import { ObjectId, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
-import type { BankCharter, BankLoan } from "@/lib/db/types/bank";
+import type { BankCharter } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
 import { getBankId } from "@/lib/centralBank/helpers";
@@ -16,6 +16,7 @@ import { savingsReadsAuthoritative } from "@/lib/banking/rules/policy";
 import { emitBankingAuditEvent } from "@/lib/banking/auditEvents";
 import { recordBankingStage } from "@/lib/banking/telemetry";
 import { archiveCharter } from "@/lib/banking/charterHistory";
+import { notifyBankFailure } from "@/lib/banking/failureNotice";
 import { getCashReserves } from "@/lib/banking/bankCash";
 import { turnMoveKey } from "@/lib/banking/moneyMove";
 import { settleTransition } from "@/lib/banking/settlementJournal";
@@ -28,17 +29,25 @@ import {
   markBook,
 } from "@/lib/banking/propTrading";
 import { getReserveRequirement } from "@/lib/banking/reserves";
+import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
 import { discountWindowStigma } from "@/lib/banking/discountWindow";
 import { isDepositTakingCharter } from "@/lib/banking/charterKinds";
 import { charterMay } from "@/lib/banking/rules/capabilities";
-import { bankEquity, RUN_FAILURE_COVER_FRACTION } from "@/lib/banking/rules/balanceSheet";
+import {
+  bankEquity,
+  borrowingsFromCharter,
+  cashBackedDeposits,
+  RUN_FAILURE_COVER_FRACTION,
+  totalBorrowings,
+} from "@/lib/banking/rules/balanceSheet";
 import {
   CONTAGION_PANIC_TURNS,
   FLIGHT_RATE_BY_BAND,
   depositFlight,
-  depositTakerFails,
+  depositTakerVerdict,
   propBankFails,
 } from "@/lib/banking/rules/solvency";
+import { notifyBankInsolvencyCure } from "@/lib/banking/insolvencyNotice";
 import { getCorporationsCollection } from "@/lib/db/collections/corporations";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
@@ -91,6 +100,10 @@ type EvalResult = {
   failed: boolean;
   fled: number;
   isDepositTaking: boolean;
+  /** Open cure window stamp, or null when the bank's equity is not negative. */
+  insolventSinceTurn: number | null;
+  /** The stamp the charter carried before this pass. */
+  insolventSinceBefore: number | null;
 };
 
 /**
@@ -142,12 +155,39 @@ export async function processBankSolvencyTurn(
   const summary: BankSolvencyTurnSummary = { ...ZERO_SUMMARY };
 
   if (candidates.length > 0) {
-    const reserveByCurrency = new Map<CurrencyCode, number>();
+    const currencies = [
+      ...new Set(candidates.map((corp) => corp.bankCharter!.currency as CurrencyCode)),
+    ];
+    const [reservePairs, loanExposureByBank] = await Promise.all([
+      Promise.all(
+        currencies.map(
+          async (currency) => [currency, await getReserveRequirement(db, currency)] as const
+        )
+      ),
+      loadLoanExposureByBank(db, candidates, turn),
+    ]);
+    const reserveByCurrency = new Map<CurrencyCode, number>(reservePairs);
     const evals: EvalResult[] = [];
+    const evaluated = new Map<string, NonNullable<Awaited<ReturnType<typeof evaluateOneBank>>>>();
+    const centralBankLocks = new KeyedQueue();
 
     const solvencyStarted = Date.now();
+    await runInLanes(candidates, 8, async (corp) => {
+      await centralBankLocks.run([`centralBanks:${corp.bankCharter!.currency}`], async () => {
+        const result = await evaluateOneBank(
+          db,
+          turn,
+          corp,
+          reserveByCurrency,
+          loanExposureByBank,
+          policy
+        );
+        if (!result) return;
+        evaluated.set(corp._id.toString(), result);
+      });
+    });
     for (const corp of candidates) {
-      const result = await evaluateOneBank(db, turn, corp, reserveByCurrency, policy);
+      const result = evaluated.get(corp._id.toString());
       if (!result) continue;
       evals.push(result.row);
       summary.banksEvaluated += 1;
@@ -232,6 +272,23 @@ export async function processBankSolvencyTurn(
       );
     }
 
+    // Cure-window stamps change rarely, so only the banks whose stamp moved are
+    // written, in one round trip.
+    const cureWrites = evals
+      .filter((row) => !row.failed && row.insolventSinceTurn !== row.insolventSinceBefore)
+      .map((row) => ({
+        updateOne: {
+          filter: { _id: row.corpId, "bankCharter.status": "active" as const },
+          update:
+            row.insolventSinceTurn === null
+              ? { $unset: { "bankCharter.insolventSinceTurn": "" as const } }
+              : { $set: { "bankCharter.insolventSinceTurn": row.insolventSinceTurn } },
+        },
+      }));
+    if (cureWrites.length > 0) {
+      await corporationsCollection(db).bulkWrite(cureWrites, { ordered: false });
+    }
+
     for (const [hex, panicTurns] of newlyPanicked) {
       summary.contagionTriggered += 1;
       await corporationsCollection(db).updateOne(
@@ -278,6 +335,7 @@ async function evaluateOneBank(
   turn: number,
   corp: Corporation,
   reserveByCurrency: Map<CurrencyCode, number>,
+  loanExposureByBank: Map<string, LoanExposure>,
   policy: BankingPolicySnapshot
 ): Promise<{ row: EvalResult; forcedLiquidation: boolean } | null> {
   const propEnabled = policy.propTrading;
@@ -287,6 +345,8 @@ async function evaluateOneBank(
     { _id: corp._id },
     {
       projection: {
+        name: 1,
+        userId: 1,
         countryId: 1,
         liquidCapital: 1,
         bankCharter: 1,
@@ -378,14 +438,9 @@ async function evaluateOneBank(
   }
   const reserveRatioRequired = reserveByCurrency.get(currency) ?? 0;
 
-  const [arrearsOutstanding, retailDefaultsLastTurn, interbankDefaultsLastTurn] = await Promise.all(
-    [
-      sumLoanOutstanding(db, corp._id, { status: "arrears" }),
-      sumLoanOutstanding(db, corp._id, { status: "defaulted", lastProcessedTurn: turn }),
-      sumInterbankDefaultsLastTurn(db, corp._id, turn),
-    ]
-  );
-  const defaultsLastTurn = retailDefaultsLastTurn + interbankDefaultsLastTurn;
+  const exposure = loanExposureByBank.get(corp._id.toString());
+  const arrearsOutstanding = exposure?.arrears ?? 0;
+  const defaultsLastTurn = (exposure?.retailDefaults ?? 0) + (exposure?.interbankDefaults ?? 0);
 
   const postedCapital = Math.max(0, charter.postedCapital ?? 0);
   const { confidence, band } = computeConfidence({
@@ -495,31 +550,50 @@ async function evaluateOneBank(
   });
 
   let fails = false;
+  let insolventSinceTurn: number | null = null;
   if (depositTaking) {
+    const playerDepositsAreLiabilities = savingsReadsAuthoritative(policy, currency);
+    const liveSheet = { ...charter, cashReserves, npcDeposits };
     // Cash-backed base only, matching bankingTurn's reserve requirement. Not
     // `+ postedCapital`: posted capital is a memo of cash already inside the
     // reserve balance, so adding it counted the same money twice.
-    fails = depositTakerFails({
+    const verdict = depositTakerVerdict({
+      turn,
       // Realized credit losses can exhaust equity before a cash run. Include
       // marked securities here: the conservative distribution-capital measure
       // deliberately excludes them, but purchased assets still back the estate.
       netAssets:
-        bankEquity(
-          { ...charter, cashReserves, npcDeposits },
-          {
-            playerDepositsAreLiabilities: savingsReadsAuthoritative(policy, currency),
-          }
-        ) + Math.max(0, charter.propBookMarkValue ?? 0),
+        bankEquity(liveSheet, { playerDepositsAreLiabilities }) +
+        Math.max(0, charter.propBookMarkValue ?? 0),
+      owed:
+        cashBackedDeposits(liveSheet, { playerDepositsAreLiabilities }) +
+        totalBorrowings(borrowingsFromCharter(charter)),
+      insolventSinceTurn: charter.insolventSinceTurn,
       priorBand,
       cashReserves,
       liquidSecurities: Math.max(0, charter.sovereignTreasuryMarkValue ?? 0),
       requiredLiquidity:
         reserveRatioRequired *
         (npcDeposits +
-          (savingsReadsAuthoritative(policy, currency)
-            ? Math.max(0, charter.playerDeposits ?? 0)
-            : 0)),
+          (playerDepositsAreLiabilities ? Math.max(0, charter.playerDeposits ?? 0) : 0)),
     });
+    fails = verdict.outcome === "fail";
+    if (verdict.outcome === "cure") {
+      insolventSinceTurn = verdict.insolventSinceTurn;
+      // A healthy-looking bank must never be closed without notice: the owner
+      // hears the size of the hole and the deadline the turn it opens.
+      if (typeof charter.insolventSinceTurn !== "number") {
+        await notifyBankInsolvencyCure(db, {
+          corporationId: corp._id,
+          bankName: live.name ?? corp.name,
+          userId: live.userId,
+          currency,
+          deficit: verdict.deficit,
+          openedTurn: verdict.insolventSinceTurn,
+          deadlineTurn: verdict.deadlineTurn,
+        });
+      }
+    }
   } else if (propRunning) {
     // Investment banks: red band + insolvent equity base.
     fails = propBankFails({ band, equityBase });
@@ -572,6 +646,13 @@ async function evaluateOneBank(
     if (failed.modifiedCount === 1) {
       await archiveCharter(db, corp._id, failedCharter, turn, "failed");
       await writeOffLenderSideInterbankOnFailure(db, corp._id, turn);
+      await notifyBankFailure(db, {
+        corporationId: corp._id,
+        bankName: corp.name,
+        userId: corp.userId,
+        turn,
+        depositTaking,
+      });
       emitBankingAuditEvent(
         {
           kind: "bank.failed",
@@ -621,6 +702,9 @@ async function evaluateOneBank(
       failed: fails,
       fled,
       isDepositTaking: depositTaking,
+      insolventSinceTurn,
+      insolventSinceBefore:
+        typeof charter.insolventSinceTurn === "number" ? charter.insolventSinceTurn : null,
     },
     forcedLiquidation,
   };
@@ -656,46 +740,63 @@ async function writeOffLenderSideInterbankOnFailure(
   );
 }
 
-async function sumLoanOutstanding(
-  db: Db,
-  bankCorporationId: ObjectId,
-  filter: { status: BankLoan["status"]; lastProcessedTurn?: number }
-): Promise<number> {
-  const match: Record<string, unknown> = {
-    bankCorporationId,
-    status: filter.status,
-    borrowerType: { $in: ["character", "corporation"] },
-  };
-  if (filter.lastProcessedTurn !== undefined) {
-    match.lastProcessedTurn = filter.lastProcessedTurn;
-  }
-  const rows = await bankLoansCollection(db)
-    .aggregate<{ total: number }>([
-      { $match: match },
-      { $group: { _id: null, total: { $sum: "$outstanding" } } },
-    ])
-    .toArray();
-  const total = rows[0]?.total ?? 0;
-  return typeof total === "number" && Number.isFinite(total) ? total : 0;
-}
+type LoanExposure = { arrears: number; retailDefaults: number; interbankDefaults: number };
 
-async function sumInterbankDefaultsLastTurn(
+async function loadLoanExposureByBank(
   db: Db,
-  lenderCorporationId: ObjectId,
+  candidates: readonly Corporation[],
   turn: number
-): Promise<number> {
-  const rows = await interbankLoansCollection(db)
-    .aggregate<{ total: number }>([
-      {
-        $match: {
-          lenderCorporationId,
-          status: "defaulted",
-          lastProcessedTurn: turn,
+): Promise<Map<string, LoanExposure>> {
+  const ids = candidates.map((corp) => corp._id);
+  const [retailRows, interbankRows] = await Promise.all([
+    bankLoansCollection(db)
+      .aggregate<{ _id: { bankCorporationId: ObjectId; status: string }; total: number }>([
+        {
+          $match: {
+            bankCorporationId: { $in: ids },
+            borrowerType: { $in: ["character", "corporation"] },
+            $or: [{ status: "arrears" }, { status: "defaulted", lastProcessedTurn: turn }],
+          },
         },
-      },
-      { $group: { _id: null, total: { $sum: "$outstanding" } } },
-    ])
-    .toArray();
-  const total = rows[0]?.total ?? 0;
-  return typeof total === "number" && Number.isFinite(total) ? total : 0;
+        {
+          $group: {
+            _id: { bankCorporationId: "$bankCorporationId", status: "$status" },
+            total: { $sum: "$outstanding" },
+          },
+        },
+      ])
+      .toArray(),
+    interbankLoansCollection(db)
+      .aggregate<{ _id: ObjectId; total: number }>([
+        {
+          $match: {
+            lenderCorporationId: { $in: ids },
+            status: "defaulted",
+            lastProcessedTurn: turn,
+          },
+        },
+        { $group: { _id: "$lenderCorporationId", total: { $sum: "$outstanding" } } },
+      ])
+      .toArray(),
+  ]);
+  const exposures = new Map<string, LoanExposure>();
+  const forBank = (id: string) => {
+    const existing = exposures.get(id);
+    if (existing) return existing;
+    const created = { arrears: 0, retailDefaults: 0, interbankDefaults: 0 };
+    exposures.set(id, created);
+    return created;
+  };
+  for (const row of retailRows) {
+    if (!row._id?.bankCorporationId) continue;
+    const exposure = forBank(String(row._id.bankCorporationId));
+    const total = Number.isFinite(row.total) ? row.total : 0;
+    if (row._id.status === "arrears") exposure.arrears = total;
+    if (row._id.status === "defaulted") exposure.retailDefaults = total;
+  }
+  for (const row of interbankRows) {
+    if (!row._id) continue;
+    forBank(String(row._id)).interbankDefaults = Number.isFinite(row.total) ? row.total : 0;
+  }
+  return exposures;
 }

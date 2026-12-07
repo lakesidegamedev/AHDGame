@@ -1,3 +1,8 @@
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (db: unknown) => Promise<unknown>) => work(db),
+  afterCommit: async (_db: unknown, work: () => unknown) => work(),
+}));
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
@@ -162,6 +167,9 @@ describe("executeCorporationBondRestructure", () => {
     db.collection("indexFunds").find.mockReturnValue(
       makeCursor([{ _id: fundId, name: "Index", anchorCurrencyCode: "USD" }])
     );
+    db.collection("indexFunds").bulkWrite.mockImplementation(async (ops: unknown[]) => ({
+      matchedCount: ops.length,
+    }));
     const defaults = await import("@/lib/bonds/corporateBondDefault");
     vi.mocked(defaults.sumDefaultedBondPrincipal).mockReturnValue(1000);
     const { executeCorporationBondRestructure } =

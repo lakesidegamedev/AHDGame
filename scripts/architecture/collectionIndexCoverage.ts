@@ -1,5 +1,13 @@
 /** New world collections need a bootstrap index plan or a reviewed primary-key policy. */
 export const PRIMARY_KEY_INDEX_POLICIES: Readonly<Record<string, string>> = {
+  bondMarketPools:
+    "One pool per currency, keyed by currency _id. Lifecycle and accounting passes also read the entire bounded currency roster.",
+  equityMarketPools:
+    "One pool per currency, keyed by currency _id. Lifecycle and accounting passes also read the entire bounded currency roster.",
+  policies:
+    "The authored policy catalogue is upserted by policy _id. The game endpoint reads the entire catalogue and setup counts it.",
+  speakerElections:
+    "One current election keyed by _id. Status and ballot predicates guard reads and writes to that singleton.",
   electoratePriorityOverrides:
     "Preserved admin-authored content keyed by country:region:dimension:group _id. Each save/delete uses one _id; region pages read only the bounded $in list of that region's authored bucket ids. No secondary scans or indexes; MongoDB supplies the _id index on first write.",
   producerEconomyTurnChunks:

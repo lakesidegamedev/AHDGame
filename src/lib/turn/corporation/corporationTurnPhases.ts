@@ -1,4 +1,6 @@
-import { runJournaledStepWithOutput, type JournalContext } from "./resume/journal";
+import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { type JournalContext } from "./resume/journal";
 import { settleCorporateTaxPriority } from "./corporateTaxPriority";
 import { loadTreasuryCashContext } from "@/lib/nationalization/treasuryLedger";
 import { dividendStockTaxReceipt } from "@/lib/budget/rules/capitalGainsTax";
@@ -7,15 +9,10 @@ import { fillPendingShareOrders } from "./shareOrders";
 import { trimCorporateBuyOrdersToReserve } from "./shareOrderReserveTrim";
 import { expireShareListings } from "./shareListings";
 import { snapshotMarketCap } from "./marketCapSnapshot";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import { ObjectId } from "mongodb";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import type {
-  Character,
-  Corporation,
-  FederalBudget,
-  StateBudget,
-  StateMetrics,
-} from "@/lib/db/types";
+import type { Character, Corporation, FederalBudget, StateBudget } from "@/lib/db/types";
 import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 import { GDP_DOMESTIC_CORPORATE_FACTOR, GDP_FOREIGN_CORPORATE_FACTOR } from "@/lib/budget/revenue";
 import { COUNTRY_CURRENCY_MAP, MARKET_MAKER_SPREAD } from "@/lib/constants/currencies";
@@ -53,14 +50,37 @@ export async function persistLabourIndices(args: {
   automationIndexByState: Map<string, number>;
   /** Stage 2: the prior values are captured once per turn so a rerun computes the same deltas. */
   journal?: JournalContext;
+  turn?: number;
+}): Promise<void> {
+  if (!args.wagesEnabled || args.labourWageIndexByState.size === 0) return;
+  const turn =
+    args.turn ??
+    args.journal?.turn ??
+    (
+      await gameStateCollection(args.db).findOne(
+        { _id: "current" },
+        { projection: { currentTurn: 1 } }
+      )
+    )?.currentTurn;
+  if (turn === undefined) throw new Error("Labour indices require a processing turn");
+  await withTurnValueSettlement(args.db, "corporate-labour-indices", turn, (db) =>
+    applyLabourIndices({ ...args, db })
+  );
+}
+
+async function applyLabourIndices(args: {
+  db: Db;
+  wagesEnabled: boolean;
+  labourWageIndexByState: Map<string, number>;
+  automationIndexByState: Map<string, number>;
 }): Promise<void> {
   const { db, wagesEnabled, labourWageIndexByState, automationIndexByState } = args;
   if (wagesEnabled && labourWageIndexByState.size > 0) {
     // v2-2/v2-3b: capture each state's PRIOR wage + automation index before
-    // this turn's overwrite (this is the corp turn — the only place that
+    // this turn's overwrite (this is the corp turn - the only place that
     // still has last turn's value) so the metric engine can Δ-passthrough the
     // changes into medianIncome / unemployment. Missing prior (cold start /
-    // labour just turned on) ⇒ delta 0 — no false first-turn signal.
+    // labour just turned on) ⇒ delta 0 - no false first-turn signal.
     // automationIndexByState shares its keyset with labourWageIndexByState by
     // construction (both accumulate inside the same per-sector conditional).
     const stateIds = Array.from(labourWageIndexByState.keys());
@@ -78,9 +98,7 @@ export async function persistLabourIndices(args: {
           "economic.automationIndex.value": 1,
         })
         .toArray();
-    const priorDocs = args.journal
-      ? await runJournaledStepWithOutput(args.journal, "labourPriors", "rerun", readPriors)
-      : await readPriors();
+    const priorDocs = await readPriors();
     const priorWageIndexByState = new Map(
       priorDocs.map((d) => [d._id, d.economic?.labourWageIndex?.value])
     );
@@ -334,7 +352,10 @@ export async function creditCorpDividends(args: {
     }
     // Route the skimmed cross-currency dividend spreads into the CB system after
     // the credits land (reserve slice → recipient corp's CB; revenue → payer CB).
-    await distributeConversionSpreadsBatch(db, corpDividendSpreadFees);
+    await distributeConversionSpreadsBatch(db, corpDividendSpreadFees, {
+      key: `corporation-dividend-fx:${turn ?? 0}`,
+      turn: turn ?? 0,
+    });
     if (corpDividendRecipientTxEntries.length > 0) {
       void emitTxBulk(db, corpDividendRecipientTxEntries, thresholds);
     }
@@ -389,7 +410,7 @@ export async function updateCorporateTaxBases(args: {
 
   // Federal tax bases: split domestic/foreign. Each side blends 75% GDP-derived floor
   // (scaled by its own factor, 6% domestic / 2% foreign of GDP) with 25% actual annualized
-  // corp income. A budget is written to if EITHER pool has contributions — the other side
+  // corp income. A budget is written to if EITHER pool has contributions - the other side
   // falls back to just the GDP-floor.
   const federalTaxBaseOps: AnyBulkWriteOperation<FederalBudget>[] = lookups.federalBudgets
     .filter(
@@ -466,7 +487,7 @@ export async function updateCorporateTaxBases(args: {
     }
   }
 
-  // Phase 4b: Diagnostic — per-turn split of annualized operating income by domestic/foreign.
+  // Phase 4b: Diagnostic - per-turn split of annualized operating income by domestic/foreign.
   // Staged post-split so we can eyeball the 75/25 bootstrap ratio settling toward actuals.
   // Remove or gate behind a flag if log volume becomes noisy.
   {
@@ -651,7 +672,7 @@ export async function emitCorporationTurnTx(args: {
         // via the npps bulkWrite above, they have no character/imperial name to
         // resolve, and emitCharRecipientTx skips them. The raw key here is the
         // unstripped "npp:<id>" string, so feeding it to new ObjectId() would
-        // throw BSONError and abort the entire corporation turn — skip it.
+        // throw BSONError and abort the entire corporation turn - skip it.
         continue;
       } else {
         allRegularIds.push(new ObjectId(id));
@@ -676,7 +697,7 @@ export async function emitCorporationTurnTx(args: {
   );
 
   // For dividend tx, we'd love to attribute each row to a single paying
-  // corp. The map shape doesn't carry that — `dividendPayments` is keyed by
+  // corp. The map shape doesn't carry that - `dividendPayments` is keyed by
   // recipient, not by source. We log the aggregate here and rely on
   // `corporationHistory.dividendPaidPerTurn` for the source-corp breakdown.
   // counterpartyName is left unset for the same reason.
@@ -752,6 +773,7 @@ export async function settleShareMarketTurn(args: {
   dividendTaxPaidByCountry: Map<string, Map<string, number>>;
   rng: () => number;
   mark: (phase: string) => void;
+  afterOrders?: () => void;
 }): Promise<void> {
   const {
     db,
@@ -763,6 +785,7 @@ export async function settleShareMarketTurn(args: {
     dividendTaxPaidByCountry,
     rng,
     mark,
+    afterOrders,
   } = args;
   // A company below its operating reserve gets escrow back from its unconfirmed
   // resting buy orders before they fill (shareOrderReserveTrim.ts).
@@ -770,6 +793,7 @@ export async function settleShareMarketTurn(args: {
   await fillPendingShareOrders(db, now, turn ?? 0, lookups.stockHoldingTaxStartTurn);
   await expireShareListings(db, now, turn ?? 0);
   mark("fillOrders+expireListings");
+  afterOrders?.();
   if (typeof turn === "number")
     await snapshotMarketCap(
       db,
@@ -781,7 +805,8 @@ export async function settleShareMarketTurn(args: {
       now,
       rng,
       dividendIncomeReceivedByCorpId,
-      dividendTaxPaidByCountry
+      dividendTaxPaidByCountry,
+      deferAfterTurn
     );
   mark("snapshotMarketCap");
 }

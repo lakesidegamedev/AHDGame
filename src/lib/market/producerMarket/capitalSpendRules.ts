@@ -18,17 +18,24 @@ import { deliveredFraction } from "@/lib/corporations/buildDelivery";
 import type { PublicPurchaseLine } from "./publicBuyerRules";
 
 /**
- * What building capacity buys: structures (construction services and building
- * materials), equipment (steel, electronics, vehicles) and software. Weights sum
- * to 1. Tunable.
+ * What building capacity buys: structures (construction services, building
+ * materials, timber), equipment (steel, electronics, vehicles, iron, plastics),
+ * software, and the energy, consulting and freight that go with a build. Weights
+ * sum to 1. Tunable.
  */
 export const CAPITAL_GOODS_BASKET: Readonly<Partial<Record<CommodityType, number>>> = {
-  construction_services: 0.4,
-  building_materials: 0.15,
+  construction_services: 0.28,
+  building_materials: 0.14,
   steel: 0.1,
-  electronics: 0.15,
-  vehicles: 0.1,
-  software: 0.1,
+  electronics: 0.1,
+  vehicles: 0.07,
+  software: 0.07,
+  timber: 0.07,
+  energy: 0.04,
+  consulting_services: 0.04,
+  freight: 0.04,
+  iron: 0.03,
+  plastics: 0.02,
 };
 
 export type BuildOrderWork = Pick<
@@ -60,7 +67,9 @@ export interface BuildingSector {
 /** Construction buyers per country: this turn's build work across the capital-goods basket. */
 export function investmentBuyerFunding(
   sectors: readonly BuildingSector[],
-  turn: number
+  turn: number,
+  /** Goods building work buys and their weights (sum 1); absent = CAPITAL_GOODS_BASKET. */
+  basket: Readonly<Partial<Record<CommodityType, number>>> = CAPITAL_GOODS_BASKET
 ): { countryId: string; fundingLocal: number; lines: PublicPurchaseLine[] }[] {
   const byCountry = new Map<string, Map<string, PublicPurchaseLine>>();
   for (const s of sectors) {
@@ -68,10 +77,7 @@ export function investmentBuyerFunding(
     const work = s.buildQueue.reduce((sum, o) => sum + buildWorkThisTurn(o, turn), 0);
     if (!(work > 0)) continue;
     const lines = byCountry.get(s.countryId) ?? new Map<string, PublicPurchaseLine>();
-    for (const [commodity, weight] of Object.entries(CAPITAL_GOODS_BASKET) as [
-      CommodityType,
-      number,
-    ][]) {
+    for (const [commodity, weight] of Object.entries(basket) as [CommodityType, number][]) {
       if (!(weight > 0)) continue;
       const local = isStateScopedCommodity(commodity);
       if (local && !s.stateId) continue; // nowhere to deliver a local service

@@ -1,10 +1,17 @@
 import type { Db } from "mongodb";
 import { runTensionTurn, type ColdWarTensionState } from "@/lib/coldwar/tension";
 import {
-  readStandingPressureSnapshot,
-  syncLimitedWarPressureClocks,
+  buildStandingPressureSnapshot,
+  conflictWarPressureInput,
+  syncLimitedWarPressureClocksFromRows,
   type StandingPressureSnapshot,
 } from "@/lib/coldwar/standingPressure";
+import { livingVietnamAsLegacyState } from "@/lib/livingConflict/vietnamCompat";
+import { listNuclearPrograms } from "@/lib/db/collections/nuclearPrograms";
+import { getConflictsCollection } from "@/lib/db/collections/conflicts";
+import { WAR_ACCLIMATION_HOT_INTENSITY } from "@/lib/coldwar/tension";
+import { crisesCollection } from "@/lib/db/repositories/crises";
+import type { Document } from "mongodb";
 import {
   BLOC_TENSION_FIRST_YEAR,
   blocDyadFloors,
@@ -33,12 +40,58 @@ export async function processColdWarTensionTurn(
   turn: number,
   gameState: { currentYear?: number }
 ): Promise<ColdWarTensionState | null> {
-  await syncLimitedWarPressureClocks(db, turn);
-  const snapshot = await readStandingPressureSnapshot(db, turn);
+  const [vietnam, activeCrises, programs, conflicts, alignments, embargoes] = await Promise.all([
+    livingVietnamAsLegacyState(db),
+    crisesCollection<Document>(db).countDocuments({ status: "active" }),
+    listNuclearPrograms(db),
+    getConflictsCollection(db)
+      .find(
+        { status: { $ne: "resolved" } },
+        { projection: { _id: 1, sideA: 1, sideB: 1, intensity: 1, limitedWarSinceTurn: 1 } }
+      )
+      .toArray(),
+    countryAlignmentsCollection(db)
+      .find({}, { projection: { entityId: 1, shares: 1, nonAligned: 1 } })
+      .toArray(),
+    tradeEmbargoesCollection(db)
+      .find(
+        {
+          $or: [
+            { expiresTurn: { $exists: false } },
+            { expiresTurn: null },
+            { expiresTurn: { $gte: turn } },
+          ],
+        } as never,
+        { projection: { sourceCountry: 1, targetCountry: 1 } }
+      )
+      .toArray(),
+  ]);
+  await syncLimitedWarPressureClocksFromRows(db, turn, conflicts);
+  const snapshot = buildStandingPressureSnapshot({
+    escalationLevel: vietnam.level,
+    activeCrises,
+    programs,
+    conflicts: conflicts.map((conflict) => {
+      const pressure = conflictWarPressureInput(conflict);
+      return {
+        ...pressure,
+        limitedWarSinceTurn:
+          (conflict.intensity ?? 0) >= WAR_ACCLIMATION_HOT_INTENSITY
+            ? undefined
+            : (conflict.limitedWarSinceTurn ?? turn),
+      };
+    }),
+    currentTurn: turn,
+  });
   if ((gameState.currentYear ?? 0) < BLOC_TENSION_FIRST_YEAR) {
     return runTensionTurn(db, turn, snapshot.pressures);
   }
-  return runTensionTurn(db, turn, snapshot.pressures, await loadBlocDyadFloors(db, turn, snapshot));
+  return runTensionTurn(
+    db,
+    turn,
+    snapshot.pressures,
+    blocFloorsFromRows(snapshot, alignments, embargoes)
+  );
 }
 
 /**
@@ -68,6 +121,14 @@ export async function loadBlocDyadFloors(
       )
       .toArray(),
   ]);
+  return blocFloorsFromRows(snapshot, alignments, embargoes);
+}
+
+function blocFloorsFromRows(
+  snapshot: Pick<StandingPressureSnapshot, "wars" | "nuclearCountries">,
+  alignments: CountryAlignment[],
+  embargoes: TradeEmbargo[]
+): Record<BlocPairId, number> {
   const rows = new Map(alignments.map((row) => [String(row.entityId), row]));
   // One embargo per country pair: a pair embargoed on five commodities is one
   // act of hostility, not five.

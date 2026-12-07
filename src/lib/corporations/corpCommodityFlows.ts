@@ -53,6 +53,7 @@ import {
   effectiveInputDemandRealPhase,
   inputDemandDeflator,
 } from "@/lib/market/inputDemandRealPhase";
+import { applyPrecursorRecipePull } from "@/lib/market/producerMarket/consumerEconomyRules";
 
 /** Market context for one commodity, from the latest global flow ledger row. */
 export interface CommodityMarketContext {
@@ -205,6 +206,8 @@ export interface CorpCommodityFlowContext {
   currentYear?: number | null;
   /** `gameConfig.commandEconomyEnabled`. */
   commandEconomyEnabled?: boolean | null;
+  /** Producer consumer-economy share (0..1) for precursor recipe pull (e.g. oil/steel for logistics). */
+  consumerShare?: number;
   /**
    * When set, input rows show what the plant bought last turn, the same
    * quantity the sector page shows, instead of the nameplate derivation.
@@ -391,10 +394,14 @@ export function computeSectorCommodityUnits(
       sector.priceLeg,
       effectiveInputDemandRealPhase(context.inputDemandRealPhase, plantsEnabled)
     );
+  const effectiveDemand =
+    (context.consumerShare ?? 0) > 0
+      ? applyPrecursorRecipePull(sector.sectorType, rates.demand, context.consumerShare ?? 0)
+      : rates.demand;
   if (context.globalPriceOf) {
     const bought = inputBoughtUnitsPerDay({
       revenueAnchor,
-      demandRates: rates.demand,
+      demandRates: effectiveDemand,
       bookedInputsPerDay: sector.inputsBookedPerDay,
       globalPriceOf: context.globalPriceOf,
     });
@@ -403,7 +410,7 @@ export function computeSectorCommodityUnits(
     }
     return { supply, demand, inMix };
   }
-  for (const [commodity, rate] of Object.entries(rates.demand) as [CommodityType, number][]) {
+  for (const [commodity, rate] of Object.entries(effectiveDemand) as [CommodityType, number][]) {
     if (!rate || rate <= 0) continue;
     const basePrice = COMMODITY_BASE_PRICES[commodity];
     if (!(basePrice > 0)) continue;

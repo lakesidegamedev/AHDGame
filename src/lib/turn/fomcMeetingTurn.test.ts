@@ -180,7 +180,7 @@ describe("processFomcMeetings — chair seat rollover", () => {
     await processFomcMeetings(db as unknown as Db, 219, 1956, new Date());
 
     const $set = setOf(db);
-    expect($set.vacancyAwaitingAutomaticSelection).toBeUndefined();
+    expect($set.vacancyAwaitingAutomaticSelection).toBe(false);
     expect($set.chairSelectionPending).toBeUndefined();
   });
 
@@ -903,3 +903,13 @@ describe("current policy at committee execution", () => {
     }
   );
 });
+
+// Formula/transport fixture; atomic monetary tests exercise the real settlement.
+vi.mock("./withTurnValueSettlement", () => ({
+  withTurnValueSettlement: async (
+    db: unknown,
+    _phase: string,
+    _turn: number,
+    work: (db: unknown) => unknown
+  ) => work(db),
+}));

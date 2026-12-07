@@ -121,6 +121,25 @@ export interface CorporationLookups {
   sovereignDefaultMarginByCorpId: Map<string, number>;
   // State-level margin modifiers derived from stateMetrics
   stateMetricsByState?: Map<string, import("@/lib/db/types").StateMetrics>;
+  /** Annual state healthcare budget spending (native currency), keyed by stateId. */
+  stateHealthcareSpendingByState?: Map<string, number>;
+  /** Annual state welfare / social / direct-payment spending (native currency), keyed by stateId. */
+  stateWelfareSpendingByState?: Map<string, number>;
+  /** Annual state transportation / infrastructure spending (native currency), keyed by stateId. */
+  stateTransportSpendingByState?: Map<string, number>;
+  /** State low/middle/high population income shares (from StateBudget.incomeTaxShares), keyed by stateId. */
+  stateIncomeSharesByState?: Map<string, import("@/lib/budget/rules/incomeTaxTiers").IncomeShares>;
+  /** State population (people), keyed by stateId. */
+  statePopulationByState?: Map<string, number>;
+  /**
+   * Per-turn scheduled public-float bond coupon split (native currency) derived
+   * from active non-defaulted bonds, separating corporate vs. sovereign float
+   * coupon inflows in `bondMarketPools`.
+   */
+  scheduledFloatBondCouponsByCurrency?: Map<
+    string,
+    { corporateLocal: number; sovereignLocal: number }
+  >;
   /**
    * SP4 §4a: per-region political margin overlays for LAW_COUNTRY_IDS regions
    * (marginAdapter.buildPoliticalBaseModifiers over each politicalMetrics doc).
@@ -150,6 +169,10 @@ export interface CorporationLookups {
   labourTightnessByState: Map<string, number>;
   /** Prior-turn desired-worker-weighted wage bid for each state. */
   labourDemandWageIndexByState?: Map<string, number>;
+  /** Modeled corporate economy share of macro GDP per country when sliding rebalance is active. */
+  econScaleByCountry?: Map<string, number>;
+  /** Sliding worker demand scale per country (`<= 1`) when sliding rebalance is active. */
+  econWorkerScaleByCountry?: Map<string, number>;
   crimeRateByState: Map<string, number>;
   broadbandByState: Map<string, number>;
   roadConditionByState: Map<string, number>;
@@ -218,7 +241,7 @@ export interface CorporationLookups {
    * count and gameConfig.managementOverheadPpPerDoubling. Absent = none.
    */
   managementOverheadPpByCorpId?: Map<string, number>;
-  /** gameConfig.fundedOverheadStage; absent = off. */
+  /** gameConfig.fundedOverheadStage; absent = on (1), 0 = off. */
   fundedOverheadStage?: number;
   /** gameConfig.fundedHeadcountStage; absent = off. */
   fundedHeadcountStage?: number;
@@ -229,7 +252,11 @@ export interface CorporationLookups {
    * outstanding bank construction-loan principal in anchor units. Absent = off.
    */
   honestBalanceSheetsStage?: number;
-  constructionLoanDebtByCorpId?: Map<string, number>;
+  corporateLoanDebtByCorpId?: Map<string, number>;
+  /** Scheduled bank-loan interest due this turn, per borrowing corporation, in ₳ (tax deductible & net-income drag). */
+  corporateLoanInterestAnchorByCorpId?: Map<string, number>;
+  /** Scheduled bank-loan total payment (interest + principal) due this turn, per corp, in ₳ (reserved before dividends). */
+  corporateLoanPaymentAnchorByCorpId?: Map<string, number>;
   /** Control-group root per corporation for the dumping guard; null/absent = per corporation. */
   dumpingGuardRootByCorpId?: Map<string, string> | null;
   /**
@@ -241,6 +268,13 @@ export interface CorporationLookups {
    * Running dominance cost (gameConfig.dominanceRunningCostScale): the scale and
    * each sector's control-group shares. Absent = off.
    */
+  /**
+   * Funded revenue effects (gameConfig.fundedRevenueEffects), monopoly charge
+   * (fundedMonopolyCharge) and dominance cost (fundedDominanceCost). Absent = on.
+   */
+  /** The funded market charges import tariffs itself (producerTariffStage >= 1). */
+  fundedTariffs?: boolean;
+  revenueEffects?: { enabled: boolean; monopolyCharge: boolean; dominanceCost: boolean };
   dominanceRunningCost?: {
     scale: number;
     localShareBySectorId: Map<string, number>;
@@ -483,6 +517,12 @@ export interface CorpSnapshot {
   corpId: ObjectId;
   revenue: number;
   totalCosts: number;
+  /**
+   * Stores' goods resold (₳/turn). The history records revenue at the full
+   * value of goods sold, so this is added to revenue and, as cost of goods, to
+   * costs; `revenue` and `totalCosts` here stay economic.
+   */
+  storeGoods?: number;
   /** Where `totalCosts` went (₳/turn); the parts sum to the total. */
   costBreakdown?: import("@/lib/corporations/rules/costBreakdown").CostBreakdown;
   /** Workers across the company's sectors this turn. */
@@ -490,6 +530,11 @@ export interface CorpSnapshot {
   /** Pre-tax operating income minus overhead, before bond flows and dividends (₳/turn). */
   incomePreDividends: number;
   income: number;
+  settledImfInterestPaid?: number;
+  settledImfInterestReceived?: number;
+  settledImfPrincipalPaid?: number;
+  settledImfPrincipalReceived?: number;
+  imfSettlementUnavailable?: boolean;
   /** Net operating cash delta in the corporation's liquid currency for this turn. */
   operatingCashIncomeLocal?: number;
   operatingCashLedgerOwnedBySettlement?: boolean;

@@ -92,7 +92,7 @@ describe("MarketPositionPanel NPP grouping", () => {
     expect(screen.getByText("Room to build (paid orders)")).toBeTruthy();
     // 123 units of measured demand at 25 units a plant: about 4 new plants.
     const room = screen.getByText(/^about 4 /);
-    expect(room.getAttribute("title")).toBe("123 units/day of unmet demand");
+    expect(room.getAttribute("title")).toBe("Room for 123 units/day of new capacity");
     expect(screen.queryByText(/320/)).toBeNull();
   });
 
@@ -128,7 +128,9 @@ describe("MarketPositionPanel NPP grouping", () => {
         }}
       />
     );
-    expect(screen.getByText("Buyers waiting for Electronics & Semiconductors")).toBeTruthy();
+    expect(
+      screen.getByText("Buyers waiting for Electronics & Semiconductors").getAttribute("title")
+    ).toBe("Room for 0 units/day of new capacity");
     expect(screen.queryByText(/^about 0 /)).toBeNull();
   });
 
@@ -144,6 +146,33 @@ describe("MarketPositionPanel NPP grouping", () => {
     );
     expect(screen.getByText("Estimate unavailable")).toBeTruthy();
     expect(screen.queryByText("8,000 units")).toBeNull();
+  });
+
+  it("shows unfilled paid orders even when the gap is smaller than a whole site", () => {
+    render(
+      <MarketPositionPanel
+        market={makeMarket([])}
+        sector={sector}
+        corporation={corporation}
+        financials={null}
+        room={{
+          measuredDemandGapUnits: 4,
+          unitsPerFacility: 25,
+          buildDemand: [
+            {
+              commodity: "electronics",
+              scope: "national",
+              funded: 100,
+              delivered: 95,
+              unmet: 5,
+              capacityUnits: 4,
+            },
+          ],
+        }}
+      />
+    );
+    expect(screen.getByText("Unfilled paid orders")).toBeTruthy();
+    expect(screen.queryByText("No buyers waiting")).toBeNull();
   });
 
   it("collapses the NPP field into one row and keeps its corps off screen", () => {
@@ -219,5 +248,95 @@ describe("MarketPositionPanel NPP grouping", () => {
   it("names the singular NPP holder rather than saying '1 corps'", () => {
     renderPanel([npp("Atlas Mining", 5.56)]);
     expect(screen.getByText("(1 corp)")).toBeTruthy();
+  });
+
+  it("shows unfilled regional orders when the sector itself has zero room", () => {
+    render(
+      <MarketPositionPanel
+        market={makeMarket([])}
+        sector={sector}
+        corporation={corporation}
+        financials={null}
+        room={{
+          measuredDemandGapUnits: 0,
+          roomHeldByOwnIdle: true,
+          unitsPerFacility: 5,
+          buildDemand: [
+            {
+              commodity: "real_estate_services",
+              scope: "regional",
+              funded: 24,
+              delivered: 0,
+              unmet: 24,
+              capacityUnits: 10,
+            },
+          ],
+        }}
+      />
+    );
+    expect(screen.getByText("Unfilled paid orders").getAttribute("title")).toBe(
+      "Room for 0 units/day of new capacity"
+    );
+  });
+});
+
+describe("MarketPositionPanel zero total market explanation", () => {
+  it("explains 0 total market and 0% share in compact Overview mode when paid orders went unfilled", () => {
+    render(
+      <MarketPositionPanel
+        market={{ ...makeMarket([]), totalMarket: 0, marketShare: 0 }}
+        corporation={corporation}
+        sector={sector}
+        financials={null}
+        compact
+        room={{
+          demandGapUnits: 0,
+          buildDemand: [
+            {
+              commodity: "real_estate_services",
+              scope: "regional",
+              funded: 354,
+              delivered: 0,
+              unmet: 354,
+              capacityUnits: 0,
+            },
+          ],
+        }}
+      />
+    );
+    const note = screen.getByTestId("market-zero-note").textContent ?? "";
+    expect(note).toContain("Total market measures producer revenue");
+    expect(note).toContain("Paid orders went unfilled");
+    expect(note).toContain("Pricing posture");
+  });
+
+  it("explains a rounded zero total alongside a positive share and fully filled orders", () => {
+    render(
+      <MarketPositionPanel
+        market={{ ...makeMarket([]), totalMarket: 0, marketShare: 25 }}
+        corporation={corporation}
+        sector={sector}
+        financials={null}
+        room={{
+          demandGapUnits: 0,
+          buildDemand: [
+            {
+              commodity: "healthcare_services",
+              scope: "regional",
+              funded: 100,
+              delivered: 100,
+              unmet: 0,
+              capacityUnits: 0,
+            },
+          ],
+        }}
+      />
+    );
+    const note = screen.getByTestId("market-zero-note").textContent ?? "";
+    expect(screen.getAllByText(/25(?:\.0)?%/).length).toBeGreaterThan(0);
+    expect(note).toContain("rounds small amounts to zero");
+    expect(note).not.toContain("share");
+    expect(note).not.toContain("unfilled");
+    expect(note).not.toContain("Pricing posture");
   });
 });

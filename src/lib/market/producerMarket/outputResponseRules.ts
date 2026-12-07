@@ -12,6 +12,8 @@
  * Pure: last receipt in, run share out.
  */
 
+import { isTemporaryMarginSqueeze } from "./profitabilityRules";
+
 export const OUTPUT_RUN_FLOOR = 0.1;
 /**
  * Probe run kept when gameConfig.producerLowUseCostStage >= 1: a plant that sells
@@ -298,9 +300,6 @@ export function floorRecoveryRunShare(
   return Math.max(next, Math.min(1, Math.min(FLOOR_RECOVERY_BAND, base + FLOOR_RECOVERY_STEP)));
 }
 
-/** Probe above last turn's sales, so a demand-planned plant keeps testing for more. */
-const DEMAND_PLAN_PROBE = 0.1;
-
 /**
  * Production follows demand (gameConfig.producerDemandPlanStage >= 1).
  *
@@ -382,7 +381,8 @@ export function demandPlanRunShare(
           : run;
     return Math.min(1, base * soldOutGrowth);
   }
-  const expectedSales = sold * (1 + DEMAND_PLAN_PROBE);
+  // Partial sell-through already proved demand did not take the full offer; do not probe higher.
+  const expectedSales = sold;
   const heldStock = Math.max(0, offered - sold);
   // A run the game cut (no cash, short inputs) is a stoppage, not lost demand:
   // read demand from the sell-through of what the plant did make, at the run it
@@ -390,7 +390,7 @@ export function demandPlanRunShare(
   const plannedShare = Math.min(1, Math.max(0, finite(prior.plannedRunShare ?? 0)));
   const cutSales =
     (prior.runCutBy?.length ?? 0) > 0 && plannedShare * active > produced
-      ? plannedShare * active * sellThrough * (1 + DEMAND_PLAN_PROBE)
+      ? plannedShare * active * sellThrough
       : 0;
   const planned = Math.max(0, Math.max(expectedSales, cutSales) - heldStock);
   return floorRecoveryRunShare(prior, floor, Math.max(floor, Math.min(1, planned / active)));
@@ -496,6 +496,11 @@ function planRecoveryRunShareCore(
      * below last turn's sales (see planRecoveryRunShare).
      */
     lossCutBelowSales?: boolean;
+    /**
+     * Consumer-economy resilience: absorb brief margin squeezes (high sell-through
+     * with positive gross value added) without forcing a shrinking-run spiral.
+     */
+    resilientProfitability?: boolean;
   } = {}
 ): number {
   const floor = options.floor ?? OUTPUT_RUN_FLOOR;
@@ -538,13 +543,12 @@ function planRecoveryRunShareCore(
       Math.max(base + PLAN_RECOVERY_STEP, base * (options.soldOutGrowth ?? 1 + OUTPUT_GROW_STEP))
     );
   if (options.demandPlan) {
-    // Partial sell-through: plan expected sales less held stock, as the demand
-    // plan does; a cut run reads demand at the run it planned.
-    const expectedSales = sold * (1 + DEMAND_PLAN_PROBE);
+    // Partial sell-through: plan last sales less held stock without probing higher.
+    const expectedSales = sold;
     const heldStock = Math.max(0, offered - sold);
     const cutSales =
       (prior.runCutBy?.length ?? 0) > 0 && base * active > produced
-        ? base * active * sellThrough * (1 + DEMAND_PLAN_PROBE)
+        ? base * active * sellThrough
         : 0;
     return clamp((Math.max(expectedSales, cutSales) - heldStock) / active);
   }
@@ -575,7 +579,16 @@ export function planRecoveryRunShare(
     const base = planBaseRunShare(prior, options.floor ?? OUTPUT_RUN_FLOOR);
     const unitCost =
       (signals?.unitMaterials ?? 0) + (signals?.unitWages ?? 0) + (signals?.unitSite ?? 0);
+    const squeeze =
+      options.resilientProfitability === true &&
+      signals != null &&
+      isTemporaryMarginSqueeze({
+        sellThrough: signals.sellThrough,
+        revenue: Number.isFinite(prior.revenue) ? prior.revenue : 0,
+        inputsConsumed: Number.isFinite(prior.inputsConsumed) ? prior.inputsConsumed : 0,
+      });
     if (
+      !squeeze &&
       signals &&
       base != null &&
       finiteSold(prior) > 0 &&

@@ -128,9 +128,10 @@ export function describeOpsCurrentEffect(
   }
 
   // mediaSpending
-  const parts = [`+${pct(t.favPerTurn ?? 0)}/turn favorability`];
+  const parts = [`+${pct(t.favPerTurn ?? 0)} base favorability per turn`];
   if ((t.oppoShieldPct ?? 0) > 0) {
     parts.push(`${pct((t.oppoShieldPct ?? 0) * 100)} incoming oppo blunted`);
   }
+  parts.push("Airtime buys earn the bonus in proportion to airtime delivered");
   return parts.join(" · ");
 }

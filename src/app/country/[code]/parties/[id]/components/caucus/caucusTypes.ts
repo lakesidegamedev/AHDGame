@@ -6,6 +6,8 @@ export interface CaucusListEntry {
   name: string;
   description: string;
   color: string;
+  logoUrl?: string | null;
+  ideology?: { economic: number; social: number } | null;
   discordInviteUrl: string | null;
   chairId: string | null;
   chairName: string | null;
@@ -69,6 +71,7 @@ export interface RecruitableNppOption {
 }
 
 export interface RecruitableNppResponse {
+  cooldownTurnsRemaining: number;
   items: RecruitableNppOption[];
   cooldownUntil: string | null;
 }
@@ -84,6 +87,7 @@ export interface CaucusDetail {
 export interface CaucusesTabProps {
   countryCode: string;
   partyId: string;
+  partyIdeology?: { economic: number; social: number };
   viewerCharacterId: string | null;
   currentTurn: number;
   isNationalParty: boolean;

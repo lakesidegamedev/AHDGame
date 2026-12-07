@@ -31,9 +31,18 @@ function balance(c: CommodityData): { label: string; tone: string; title?: strin
         }
       : { label: "Supplied in every state", tone: "text-success", title };
   }
-  const ratio = c.globalSupply / Math.max(c.globalDemand, 1e-9);
+  // Only new output decides a surplus: stock left from earlier turns is an
+  // overhang of its own, not plants making more than buyers order.
+  const stock = Math.max(0, Math.min(c.carriedStock ?? 0, c.globalSupply));
+  const ratio = (c.globalSupply - stock) / Math.max(c.globalDemand, 1e-9);
   if (ratio < 0.95) return { label: "Short", tone: "text-error" };
   if (ratio > 1.05) return { label: "Surplus", tone: "text-success" };
+  if (c.globalSupply / Math.max(c.globalDemand, 1e-9) > 1.05)
+    return {
+      label: "Old stock left",
+      tone: "text-muted",
+      title: `New output roughly matches orders. ${formatCount(stock)} of the supply is unsold stock from earlier turns.`,
+    };
   return { label: "Balanced", tone: "text-muted" };
 }
 
@@ -81,21 +90,21 @@ export function CommoditiesPanel({
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filter commodities"
             aria-label="Filter commodities"
-            className="h-8 w-full rounded-md border border-card-border bg-background px-2 text-[13px] text-foreground focus:border-foreground focus:outline-none sm:w-64"
+            className="h-8 w-full rounded-md border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none sm:w-64"
           />
           <Link
             href="/commodity/shortages"
-            className="text-xs font-medium text-primary hover:underline"
+            className="text-body-sm font-medium text-primary hover:underline"
           >
             Regional shortages →
           </Link>
         </div>
-        <p className="text-xs text-muted">
+        <p className="text-body-sm text-muted">
           Prices are world averages per unit, shown in {inputSymbol}. A commodity page for one
           country shows that country&apos;s own market price in its currency, so the two can differ.
         </p>
         <div className="overflow-x-auto rounded-xl border border-card-border bg-card shadow-card">
-          <table className="w-full min-w-[720px] text-sm">
+          <table className="w-full min-w-[720px] text-body">
             <thead>
               <tr className="border-b border-card-border text-left text-body-sm text-muted">
                 <th className="px-3 py-2 font-medium">Commodity</th>
@@ -128,7 +137,7 @@ export function CommoditiesPanel({
                     <td className="px-3 py-2 font-medium text-foreground">{c.label}</td>
                     <td className="px-3 py-2 text-right tabular-nums">
                       {formatPrice(c.globalPrice)}
-                      <span className="text-xs text-muted"> /{c.unit}</span>
+                      <span className="text-body-sm text-muted"> /{c.unit}</span>
                     </td>
                     <td
                       className={`px-3 py-2 text-right tabular-nums ${toneClass(base)}`}
@@ -137,7 +146,7 @@ export function CommoditiesPanel({
                       {pctText(base)}
                       {atPriceCap(c) && (
                         <span
-                          className="ml-1 text-xs text-muted"
+                          className="ml-1 text-body-sm text-muted"
                           title={[CAP_TITLE, premiumTitle(c)].filter(Boolean).join(" ")}
                         >
                           at price cap
@@ -161,7 +170,7 @@ export function CommoditiesPanel({
                       {c.backgroundEconomy &&
                         (c.backgroundEconomy.sold > 0 || c.backgroundEconomy.bought > 0) && (
                           <span
-                            className="block text-[10px]"
+                            className="block text-body-sm"
                             title="Included in the totals: the background economy's sales and purchases."
                           >
                             incl. background economy {formatCount(c.backgroundEconomy.sold)} sold /{" "}
@@ -169,10 +178,13 @@ export function CommoditiesPanel({
                           </span>
                         )}
                     </td>
-                    <td className={`px-3 py-2 text-xs font-medium ${bal.tone}`} title={bal.title}>
+                    <td
+                      className={`px-3 py-2 text-body-sm font-medium ${bal.tone}`}
+                      title={bal.title}
+                    >
                       {bal.label}
                     </td>
-                    <td className="px-3 py-2 text-right text-xs">
+                    <td className="px-3 py-2 text-right text-body-sm">
                       <Link
                         href={`/commodity/${c.commodity}`}
                         className="text-primary hover:underline"

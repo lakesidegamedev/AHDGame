@@ -8,6 +8,8 @@ import {
   openingHealthProxyReferences1991,
 } from "./openingSeed1991";
 import { collectResetMetricOwnerReadings } from "./collectOwnerReadings";
+import { loadTurnoutReadings } from "./loadTurnoutReadings";
+import { ObjectId } from "mongodb";
 import { refreshResetMetricBoard } from "./rules/refresh";
 import { advanceProductivity, type ProductivityState } from "./rules/productivity";
 import { reachabilityBoards } from "./testing/metricReachability";
@@ -15,6 +17,57 @@ import { reachabilityBoards } from "./testing/metricReachability";
 const boards = buildOpeningMetricSnapshots1991("test-world", 1);
 const opening = openingGrossPurchasingInputs1991();
 const lifeOpening = openingLifeCalibration1991();
+
+it("uses the persisted turnout observation as a cutoff while retaining legacy tallies", async () => {
+  const recentId = new ObjectId();
+  const legacyId = new ObjectId();
+  const findTallies = vi.fn().mockReturnValue({
+    toArray: async () => [
+      {
+        electionId: recentId,
+        resolvedAtTurn: 12,
+        totalVotes: { a: 20 },
+      },
+      { electionId: legacyId, totalVotes: { a: 30 } },
+    ],
+  });
+  const findElections = vi.fn().mockReturnValue({
+    toArray: async () => [
+      { _id: recentId, countryId: "US", electionType: "governor", state: "NY", endTurn: 12 },
+      { _id: legacyId, countryId: "US", electionType: "governor", state: "NY", endTurn: 9 },
+    ],
+  });
+  const db = {
+    collection: (name: string) => ({
+      find: name === "elections" ? findElections : findTallies,
+    }),
+  } as unknown as Db;
+  const receipts = await loadTurnoutReadings(db, {
+    turn: 13,
+    sourceTurn: 1,
+    afterTurn: 10,
+    countries: ["US"],
+    states: [{ _id: "NY", countryId: "US", votingEligiblePopulation: 100 }],
+  });
+  expect(findTallies.mock.calls[0]![0]).toEqual({
+    finalized: true,
+    $or: [
+      { resolvedAtTurn: { $gt: 10 } },
+      { resolvedAtTurn: { $exists: false } },
+      { resolvedAtTurn: { $type: "null" } },
+    ],
+  });
+  expect(findElections.mock.calls[0]![0]._id.$in).toEqual([recentId, legacyId]);
+  expect(receipts.get("NY")).toMatchObject({ turn: 12, ballots: 20 });
+  const withoutCheckpoint = await loadTurnoutReadings(db, {
+    turn: 13,
+    sourceTurn: 1,
+    countries: ["US"],
+    states: [{ _id: "NY", countryId: "US", votingEligiblePopulation: 100 }],
+  });
+  expect(findTallies.mock.calls[1]![0].$or[0].resolvedAtTurn).toEqual({ $gt: 0 });
+  expect(withoutCheckpoint.get("NY")).toEqual(receipts.get("NY"));
+});
 
 function mockOwnerSources(db: ReturnType<typeof createMockDb>) {
   db.collection("macroMetrics").find.mockReturnValue({

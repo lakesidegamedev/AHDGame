@@ -58,8 +58,14 @@ export interface ResponderView {
 }
 
 /** Why the viewer has no lever here, and who does. */
-export function noResponseText(responders: readonly ResponderView[]): string {
+export function noResponseText(
+  responders: readonly ResponderView[],
+  decisionClosed = false
+): string {
   if (responders.length === 0) {
+    if (decisionClosed) {
+      return "The response decision is closed. The crisis and its effects can continue.";
+    }
     return "Nobody can respond to this crisis directly. It runs its course and eases as its causes fade.";
   }
   const who = responders.map((r) => `${r.role.toLowerCase()} (${r.actions.join(", ")})`);

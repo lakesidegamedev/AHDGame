@@ -48,9 +48,13 @@ export const PARTY_FIELD_CONTRACT: PartyFieldContract = Object.freeze({
   tier: seed("Seed tier for the preset; the tier turn only moves it from there."),
   regimeStatus: seed(SEEDED),
   transactionApprovalMode: seed(SEEDED),
+  fundsApprovalPolicies: clear(WORLD),
   primaryCalendar: seed(SEEDED),
 
   chairId: reset(null, FRESH),
+  stateProxyBuildRevision: clear(WORLD),
+  interimChair: clear(WORLD),
+  interimChairVacancy: clear(WORLD),
   viceChairId: reset(null, FRESH),
   treasurerId: reset(null, FRESH),
   campaignerIds: reset([], FRESH),

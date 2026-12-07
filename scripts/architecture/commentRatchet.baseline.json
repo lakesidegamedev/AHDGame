@@ -9142,7 +9142,7 @@
       "narrativeLines": 1
     },
     "src/lib/indexFunds/fundCronRebalance.ts": {
-      "narrativeLines": 2
+      "narrativeLines": 1
     },
     "src/lib/indexFunds/fundFloatBuyBatch.integration.test.ts": {
       "narrativeLines": 1
@@ -10435,9 +10435,6 @@
       "narrativeLines": 2
     },
     "src/lib/api/commands/banking/corporation/[id]/handlers.ts": {
-      "narrativeLines": 1
-    },
-    "src/lib/api/commands/corporations/[id]/dissolve/handlers.ts": {
       "narrativeLines": 1
     },
     "src/lib/api/commands/admin/config/market/handlers.ts": {

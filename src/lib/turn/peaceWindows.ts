@@ -1,3 +1,5 @@
+import { withTurnValueSettlement } from "./withTurnValueSettlement";
+import { assertPreloadedSettlementWorld, readIdleTurnSettlement } from "./generalTenure";
 import type { Db, Filter } from "mongodb";
 import type { ConflictDoc } from "@/lib/db/types/conflict";
 import { getConflictsCollection } from "@/lib/db/collections/conflicts";
@@ -12,56 +14,67 @@ import { resolveConflict } from "@/lib/military/resolveConflict";
  */
 export async function resolvePeaceWindows(
   db: Db,
-  currentTurn: number
+  currentTurn: number,
+  expectedWorldId?: string
 ): Promise<{ resolved: number }> {
-  const lapsed = await getConflictsCollection(db)
-    .find({
-      status: "terms_pending",
-      "termsWindow.closesTurn": { $lte: currentTurn },
-    } as Filter<ConflictDoc>)
-    .toArray();
-
-  let resolved = 0;
-  for (const conflict of lapsed as ConflictDoc[]) {
-    const win = conflict.termsWindow;
-    // A window with no victor stamped cannot be resolved for anyone. Leave it and
-    // let an admin see it rather than picking a winner arbitrarily. Captured into a
-    // local so the checks below narrow the whole object, not just the one field.
-    if (!win || (win.victor !== "A" && win.victor !== "B")) continue;
-    const victor = win.victor;
-
-    // CLAIM the war before resolving it, exactly as `resolveColdWarHolds` does and
-    // for the same reason: the find above and the writes below are not atomic, and
-    // this project has had overlapping turn runs from a rolling deploy. Claiming on
-    // `status` is what makes the second runner's update match nothing, because it is
-    // the same field `resolveConflict` sets.
-    const claim = await getConflictsCollection(db).updateOne(
-      { _id: conflict._id, status: "terms_pending" } as Filter<ConflictDoc>,
-      { $set: { status: "resolved" } }
+  const phase = "peace-window-expiry";
+  const due: Filter<ConflictDoc> = {
+    status: "terms_pending",
+    "termsWindow.closesTurn": { $lte: currentTurn },
+  };
+  if (!(await getConflictsCollection(db).findOne(due, { projection: { _id: 1 } }))) {
+    return (
+      (await readIdleTurnSettlement<{ resolved: number }>(
+        db,
+        phase,
+        currentTurn,
+        expectedWorldId
+      )) ?? { resolved: 0 }
     );
-    if (claim.modifiedCount !== 1) continue;
+  }
+  return withTurnValueSettlement(db, phase, currentTurn, async (db) => {
+    await assertPreloadedSettlementWorld(db, expectedWorldId);
+    return settlePeaceWindows(db, currentTurn, due);
+  });
+}
 
-    // Stamp the settlement as a WHITE PEACE rather than leaving it absent. The war
-    // did end in a settlement; that settlement simply took nothing, and a zero
-    // indemnity is how the rest of the system already says so ("the same mechanism
-    // dialled to nothing"). Leaving it absent would also hide the war from the news
-    // wire, which only reports conflicts carrying a settlement.
-    await getConflictsCollection(db).updateOne(
-      { _id: conflict._id },
-      {
-        $set: {
-          settlement: {
-            term: { kind: "indemnity" as const, amount: 0, payer: win.target },
-            path: "dictated" as const,
-            imposedBy: win.imposer,
-            target: win.target,
-            turn: currentTurn,
+async function settlePeaceWindows(
+  db: Db,
+  currentTurn: number,
+  due: Filter<ConflictDoc>
+): Promise<{ resolved: number }> {
+  const lapsed = await getConflictsCollection(db).find(due).toArray();
+
+  const valid = lapsed.filter(
+    (conflict) =>
+      conflict.termsWindow &&
+      (conflict.termsWindow.victor === "A" || conflict.termsWindow.victor === "B")
+  );
+  if (!valid.length) return { resolved: 0 };
+  await getConflictsCollection(db).bulkWrite(
+    valid.map((conflict) => ({
+      updateOne: {
+        filter: { _id: conflict._id, status: "terms_pending" },
+        update: {
+          $set: {
+            status: "resolved" as const,
+            settlement: {
+              term: { kind: "indemnity" as const, amount: 0, payer: conflict.termsWindow!.target },
+              path: "dictated" as const,
+              imposedBy: conflict.termsWindow!.imposer,
+              target: conflict.termsWindow!.target,
+              turn: currentTurn,
+            },
           },
         },
-      }
-    );
-
-    await resolveConflict(db, conflict, victor, currentTurn, { endingType: "expiry" });
+      },
+    }))
+  );
+  let resolved = 0;
+  for (const conflict of valid) {
+    await resolveConflict(db, conflict, conflict.termsWindow!.victor, currentTurn, {
+      endingType: "expiry",
+    });
     resolved++;
   }
 

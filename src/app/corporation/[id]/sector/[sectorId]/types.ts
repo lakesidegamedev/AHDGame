@@ -1,3 +1,4 @@
+import type { SectorCrisisEffects } from "@/lib/crises/rules/sectorCrisisEffects";
 import type { SiteStatement } from "@/lib/corporations/rules/siteStatement";
 import type { SettledProductSales } from "@/lib/corporations/rules/settledProductSales";
 import type { UnsoldReading } from "@/lib/corporations/rules/unsoldReason";
@@ -173,6 +174,7 @@ export interface CommodityFlow {
   soldFractionBasis?: "settlement" | "estimate";
   /** CEO-only physical settlement, per turn. */
   settledSales?: SettledProductSales;
+  settledLanePrices?: { book: string; price: number }[];
   /** CEO-only: who bought outside sales (market-wide) and why the price sat where it did. */
   outsideBuyers?: import("@/lib/corporations/rules/outsideBuyerReading").OutsideBuyerReading;
   /**
@@ -440,6 +442,7 @@ export interface Margins {
   /** Active-crisis margin penalty (decaying disaster/infrastructure effects on
    *  sectors in this state). Negative pp; matches the turn-engine blend. */
   crisisMarginPenalty?: number;
+  crisisEffects?: SectorCrisisEffects;
   /** Active crises driving `crisisMarginPenalty`, for linking to the crisis page. */
   activeCrises?: { id: string; name: string }[];
   /** Strategy-aware state metric total. */
@@ -564,9 +567,18 @@ export interface FinancialVisibility {
   adminView?: boolean;
 }
 
-// Extractable resource capacities for this sector's state (units/turn).
+// Extractable resource capacities for this sector's state (units/day, 24 turns).
 // null = no capacity document (uncapped). 0 = deposits absent for that resource.
 export type StateResources = Partial<Record<string, number>> | null;
+
+/** Extraction prospecting yield preview inputs (sliding deposit & geology scaling). */
+export interface ExtractionProspectingContext {
+  storedStateResources: Partial<Record<string, number>>;
+  seededStateResources: Partial<Record<string, number>>;
+  rebalanceShare: number;
+  econScale?: number;
+  marketHeatByResource?: Partial<Record<string, number>>;
+}
 
 /**
  * Extraction only, per-resource deposit view for the sector's state.
@@ -632,6 +644,7 @@ export interface ForSaleInfo {
     | "insufficient_funds"
     | "merge_blocked"
     | "strategy_mismatch"
+    | "related_price"
     | "construction"
     | "not_ceo"
     | "actions_paused"
@@ -710,6 +723,8 @@ export interface PlantsData {
     unsold: number;
   };
 
+  /** A store's settled turn: goods bought, sold to households, markup, running costs. */
+  storeLedger?: import("@/lib/stores/rules/storeLedgerView").StoreLedgerView;
   /** Units handed free to the company's own sites; not sales and not unsold. */
   ownSiteUnits?: number | null;
   unsoldUnits: number | null;
@@ -839,10 +854,17 @@ export interface PlantsData {
       minorInputPremiumAnchor?: number;
       inventoryWriteOffAnchor?: number;
       managementOverheadAnchor?: number;
+      dominanceCostAnchor?: number;
       managementOverheadRecorded?: boolean;
     };
     internalSupplyDiscountAnchor?: number;
     internalSupplyIncomeAnchor?: number;
+    /** Funded turn: sales before revenue effects, ₳ per day. */
+    salesRevenueAnchor?: number;
+    /** Funded turn: the revenue effects that applied, in money. Sales plus these is revenue. */
+    revenueEffects?: { key: string; label: string; anchor: number }[];
+    /** Funded turn: government subsidy paid beside profit, ₳ per day. */
+    subsidyReceivedAnchor?: number;
     internalSupplyChargeAnchor?: number;
     /** Free transfers: own-site deliveries at this site's ask, ₳ per day. Not booked. */
     ownSiteMemoAnchor?: number;
