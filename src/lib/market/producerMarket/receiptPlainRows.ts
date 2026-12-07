@@ -8,13 +8,38 @@ const lookupGetter = Reflect.get(Object.prototype, "__lookupGetter__") as (
 
 const TRUSTED_PLAIN_ROWS = new WeakSet<object>();
 
-export function markTrustedPlainRows<T extends readonly unknown[]>(rows: T): T {
-  TRUSTED_PLAIN_ROWS.add(rows);
+export function markTrustedPlainRows<T extends readonly unknown[]>(
+  rows: T,
+  scope = TRUSTED_PLAIN_ROWS
+): T {
+  scope.add(rows);
   return rows;
 }
 
-export function hasTrustedPlainRows(rows: readonly unknown[]): boolean {
-  return rows.length > 0 && TRUSTED_PLAIN_ROWS.has(rows);
+export function hasTrustedPlainRows(rows: readonly unknown[], scope?: WeakSet<object>): boolean {
+  return rows.length > 0 && (TRUSTED_PLAIN_ROWS.has(rows) || scope?.has(rows) === true);
+}
+
+export function markTrustedPlainObject(value: object, scope: WeakSet<object>): void {
+  scope.add(value);
+}
+
+export function serializePlainObjectRows(
+  keys: readonly string[],
+  values: readonly unknown[],
+  start: number,
+  end: number
+): string {
+  const parts: string[] = [];
+  for (let i = start; i < end; i += 128) {
+    const properties: string[] = [];
+    for (let j = i; j < Math.min(i + 128, end); j++) {
+      const value = JSON.stringify(values[j]);
+      if (value !== undefined) properties.push(`${JSON.stringify(keys[j])}:${value}`);
+    }
+    parts.push(`{${properties.join(",")}}`);
+  }
+  return parts.join(",");
 }
 
 type ChunkArray = { $producerReceiptArray: string[]; count: number };
@@ -66,13 +91,16 @@ export function createPlainReceiptValidator(chunkBytes: number) {
     return true;
   }
 
-  return (rows: unknown[], start: number, end: number) => {
-    if (hasTrustedPlainRows(rows)) return true;
-    for (let i = start; i < end; i++)
-      if (!Object.hasOwn(rows, i) || lookupGetter.call(rows, i) || !canInline(rows[i]))
-        return false;
-    return true;
-  };
+  return Object.assign(
+    (rows: unknown[], start: number, end: number) => {
+      if (hasTrustedPlainRows(rows)) return true;
+      for (let i = start; i < end; i++)
+        if (!Object.hasOwn(rows, i) || lookupGetter.call(rows, i) || !canInline(rows[i]))
+          return false;
+      return true;
+    },
+    { canInline }
+  );
 }
 
 export async function stageDirectRows(

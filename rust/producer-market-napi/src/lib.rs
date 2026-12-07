@@ -1,5 +1,5 @@
-use napi::bindgen_prelude::{Buffer, Float64Array, Uint32Array, Uint8Array};
-use napi::{Error, Result};
+use napi::bindgen_prelude::{AsyncTask, Buffer, Float64Array, Uint32Array, Uint8Array};
+use napi::{Env, Error, JsString, Result, Task};
 use napi_derive::napi;
 use producer_market_core::{self as core, PreparedBinMarketCore};
 use rayon::prelude::*;
@@ -246,39 +246,518 @@ pub struct HashedCompressedChunk {
     pub data: Buffer,
 }
 
+pub struct EncodedChunk {
+    id: String,
+    data: Vec<u8>,
+}
+
+fn napi_chunks(chunks: Vec<EncodedChunk>) -> Vec<HashedCompressedChunk> {
+    chunks
+        .into_iter()
+        .map(|chunk| HashedCompressedChunk {
+            id: chunk.id,
+            data: chunk.data.into(),
+        })
+        .collect()
+}
+
 #[napi(js_name = "hash_and_compress_chunks")]
 pub fn hash_and_compress_chunks(
     chunks: Vec<Uint8Array>,
     level: i32,
 ) -> Result<Vec<HashedCompressedChunk>> {
     let slices: Vec<&[u8]> = chunks.iter().map(AsRef::as_ref).collect();
-    let encoded = core::pool().install(|| {
-        slices
+    compress_chunks(&slices, level)
+        .map(napi_chunks)
+        .map_err(Error::from_reason)
+}
+
+fn compress_chunks(
+    chunks: &[impl AsRef<[u8]> + Sync],
+    level: i32,
+) -> std::result::Result<Vec<EncodedChunk>, String> {
+    core::pool().install(|| {
+        chunks
             .par_iter()
             .map_init(
                 || zstd::bulk::Compressor::new(level),
-                |compressor, bytes| {
+                |compressor, chunk| {
+                    let bytes = chunk.as_ref();
                     let compressor = compressor.as_mut().map_err(|error| error.to_string())?;
-                    let id = format!("{:x}", Sha256::digest(bytes));
-                    let data = compressor
-                        .compress(bytes)
-                        .map_err(|error| error.to_string())?;
-                    Ok((id, data))
+                    Ok(EncodedChunk {
+                        id: format!("{:x}", Sha256::digest(bytes)),
+                        data: compressor
+                            .compress(bytes)
+                            .map_err(|error| error.to_string())?,
+                    })
                 },
             )
             .collect::<std::result::Result<Vec<_>, String>>()
-    });
-    let encoded = encoded.map_err(Error::from_reason)?;
-    Ok(encoded
-        .into_iter()
-        .map(|(id, data)| HashedCompressedChunk {
-            id,
-            data: data.into(),
-        })
-        .collect())
+    })
+}
+
+pub struct CompressChunks {
+    chunks: Vec<Vec<u8>>,
+    level: i32,
+}
+
+impl Task for CompressChunks {
+    type Output = Vec<EncodedChunk>;
+    type JsValue = Vec<HashedCompressedChunk>;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        compress_chunks(&self.chunks, self.level).map_err(Error::from_reason)
+    }
+
+    fn resolve(&mut self, _: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(napi_chunks(output))
+    }
+}
+
+#[napi(js_name = "hash_and_compress_chunks_async")]
+pub fn hash_and_compress_chunks_async(
+    chunks: Vec<Uint8Array>,
+    level: i32,
+) -> AsyncTask<CompressChunks> {
+    AsyncTask::new(CompressChunks {
+        chunks: chunks.iter().map(|bytes| bytes.to_vec()).collect(),
+        level,
+    })
+}
+
+#[napi(object)]
+pub struct BinaryFills {
+    pub fills_u32: Uint32Array,
+    pub fills_f64: Float64Array,
+    pub sup_offsets: Uint32Array,
+    pub sup_elems: Uint32Array,
+    pub order_ids: Vec<JsString>,
+    pub country_strings: Vec<JsString>,
+    pub state_strings: Vec<JsString>,
+    pub book_strings: Vec<JsString>,
+    pub offer_ids: Vec<JsString>,
+}
+
+#[napi(object)]
+pub struct FillChunkOptions {
+    pub rows_per_chunk: u32,
+    pub rows_per_segment: u32,
+    pub max_dictionary_bytes: u32,
+    pub level: i32,
+}
+
+pub struct EncodeBinaryFills {
+    fills: receipt::Fills,
+    options: FillChunkOptions,
+}
+
+impl Task for EncodeBinaryFills {
+    type Output = Option<Vec<EncodedChunk>>;
+    type JsValue = Option<Vec<HashedCompressedChunk>>;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        self.fills.encode(&self.options).map_err(Error::from_reason)
+    }
+
+    fn resolve(&mut self, _: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output.map(napi_chunks))
+    }
+}
+
+#[napi(js_name = "encode_binary_fills_chunks")]
+pub fn encode_binary_fills_chunks(
+    source: BinaryFills,
+    options: FillChunkOptions,
+) -> Result<AsyncTask<EncodeBinaryFills>> {
+    fn read_strings(strings: Vec<JsString>) -> Result<Vec<Vec<u16>>> {
+        strings
+            .into_iter()
+            .map(|string| {
+                let mut units: Vec<u16> = string.into_utf16()?.into();
+                units.pop();
+                Ok(units)
+            })
+            .collect()
+    }
+    Ok(AsyncTask::new(EncodeBinaryFills {
+        fills: receipt::Fills {
+            uints: source.fills_u32.to_vec(),
+            floats: source.fills_f64.to_vec(),
+            offsets: source.sup_offsets.to_vec(),
+            elements: source.sup_elems.to_vec(),
+            dictionaries: [
+                read_strings(source.order_ids)?,
+                read_strings(source.country_strings)?,
+                read_strings(source.state_strings)?,
+                read_strings(source.book_strings)?,
+                read_strings(source.offer_ids)?,
+            ],
+        },
+        options,
+    }))
 }
 
 #[napi(js_name = "backend_info")]
 pub fn backend_info() -> String {
     format!("napi:threads={}", core::pool().current_num_threads())
+}
+
+mod receipt {
+    use super::*;
+    use std::fmt::Write;
+
+    const MAGIC: &[u8; 5] = b"\0PRF1";
+    const OMITTED: u32 = u32::MAX;
+    const NAMES: [&str; 5] = ["orderIds", "countries", "states", "books", "supSetTable"];
+
+    pub(super) struct Fills {
+        pub uints: Vec<u32>,
+        pub floats: Vec<f64>,
+        pub offsets: Vec<u32>,
+        pub elements: Vec<u32>,
+        pub dictionaries: [Vec<Vec<u16>>; 5],
+    }
+
+    fn json_string(units: &[u16]) -> String {
+        let mut json = String::with_capacity(units.len() + 2);
+        json.push('"');
+        for value in char::decode_utf16(units.iter().copied()) {
+            match value {
+                Ok('"') => json.push_str("\\\""),
+                Ok('\\') => json.push_str("\\\\"),
+                Ok('\x08') => json.push_str("\\b"),
+                Ok('\x09') => json.push_str("\\t"),
+                Ok('\x0a') => json.push_str("\\n"),
+                Ok('\x0c') => json.push_str("\\f"),
+                Ok('\x0d') => json.push_str("\\r"),
+                Ok(c) if c < ' ' => write!(json, "\\u{:04x}", c as u32).unwrap(),
+                Ok(c) => json.push(c),
+                Err(e) => write!(json, "\\u{:04x}", e.unpaired_surrogate()).unwrap(),
+            }
+        }
+        json.push('"');
+        json
+    }
+
+    fn json_array<'a>(items: impl IntoIterator<Item = &'a str>) -> String {
+        let mut json = String::from("[");
+        for (index, item) in items.into_iter().enumerate() {
+            if index != 0 {
+                json.push(',');
+            }
+            json.push_str(item);
+        }
+        json.push(']');
+        json
+    }
+
+    struct Dictionaries {
+        values: [Vec<String>; 5],
+        ids: [Vec<[u32; 2]>; 5],
+        epoch: u32,
+    }
+
+    struct Segment {
+        start: usize,
+        header: Vec<u8>,
+        rows: Vec<[u32; 8]>,
+    }
+
+    #[derive(Debug)]
+    enum InvalidSegment {
+        Row,
+        DictionaryTooLarge,
+    }
+
+    impl Dictionaries {
+        fn new(values: [Vec<String>; 5]) -> Self {
+            let ids = values.each_ref().map(|column| vec![[0, 0]; column.len()]);
+            Self {
+                values,
+                ids,
+                epoch: 0,
+            }
+        }
+
+        fn segment(
+            &mut self,
+            fills: &Fills,
+            start: usize,
+            end: usize,
+            options: &FillChunkOptions,
+        ) -> std::result::Result<Segment, InvalidSegment> {
+            let max_dictionary = options.max_dictionary_bytes as usize;
+            let mut estimate = 64;
+            self.epoch += 1;
+            let epoch = self.epoch;
+            let mut values: [Vec<&str>; 5] = Default::default();
+            let mut rows = Vec::with_capacity(end - start);
+            for row in start..end {
+                let u = &fills.uints[row * 8..][..8];
+                let f = &fills.floats[row * 3..][..3];
+                let flags = u[1];
+                let tier = (flags >> 4) & 3;
+                let valid_float =
+                    |value: f64| value.is_finite() && value.to_bits() != (-0.0f64).to_bits();
+                if u[0] == OMITTED
+                    || flags & !63 != 0
+                    || flags & 8 != 0 && tier > 2
+                    || !valid_float(f[0])
+                    || !valid_float(f[1])
+                    || !(f[2].is_nan() || valid_float(f[2]))
+                {
+                    return Err(InvalidSegment::Row);
+                }
+                let mut intern = |column: usize, source: u32| {
+                    if source == OMITTED {
+                        return Some(OMITTED);
+                    }
+                    let value = self.values[column].get(source as usize)?;
+                    let [seen, id] = &mut self.ids[column][source as usize];
+                    if *seen != epoch {
+                        let target = &mut values[column];
+                        *id = target.len() as u32;
+                        *seen = epoch;
+                        target.push(value);
+                        estimate += value.len() + 1;
+                    }
+                    Some(*id)
+                };
+                let mapped = (|| {
+                    let order = intern(0, u[0])?;
+                    let seller = intern(1, u[2])?;
+                    let buyer = intern(1, u[3])?;
+                    let state = intern(2, u[4])?;
+                    let book = intern(3, u[5])?;
+                    let suppliers = intern(4, u[6])?;
+                    let home = if flags & 2 != 0 { buyer } else { OMITTED };
+                    let encoded_flags =
+                        (flags & 7) | if flags & 8 != 0 { (tier + 1) << 3 } else { 0 };
+                    Some([
+                        order,
+                        encoded_flags,
+                        seller,
+                        buyer,
+                        state,
+                        home,
+                        book,
+                        suppliers,
+                    ])
+                })();
+                rows.push(mapped.ok_or(InvalidSegment::Row)?);
+                if estimate > max_dictionary.saturating_sub(64_000) {
+                    break;
+                }
+            }
+            let mut header = Vec::from(MAGIC.as_slice());
+            header.extend_from_slice(b"\0{");
+            for (index, (name, values)) in NAMES.into_iter().zip(values).enumerate() {
+                if index != 0 {
+                    header.push(b',');
+                }
+                header.extend_from_slice(format!("\"{name}\":").as_bytes());
+                header.extend_from_slice(json_array(values).as_bytes());
+            }
+            header.push(b'}');
+            if header.len() > max_dictionary {
+                return Err(InvalidSegment::DictionaryTooLarge);
+            }
+            Ok(Segment {
+                start,
+                header,
+                rows,
+            })
+        }
+
+        fn append_range(
+            &mut self,
+            fills: &Fills,
+            start: usize,
+            end: usize,
+            options: &FillChunkOptions,
+            segments: &mut Vec<Segment>,
+        ) -> Option<usize> {
+            match self.segment(fills, start, end, options) {
+                Ok(segment) => {
+                    let next = start + segment.rows.len();
+                    segments.push(segment);
+                    Some(next)
+                }
+                Err(InvalidSegment::DictionaryTooLarge) if end - start > 1024 => {
+                    let mid = start + (end - start) / 2;
+                    let mut cursor = start;
+                    while cursor < mid {
+                        cursor = self.append_range(fills, cursor, mid, options, segments)?;
+                    }
+                    self.append_range(fills, cursor, end, options, segments)
+                }
+                Err(_) => None,
+            }
+        }
+    }
+
+    impl Fills {
+        pub(super) fn encode(
+            &self,
+            options: &FillChunkOptions,
+        ) -> std::result::Result<Option<Vec<EncodedChunk>>, String> {
+            let count = self.uints.len() / 8;
+            let chunk_size = options.rows_per_chunk as usize;
+            let segment_size = options.rows_per_segment as usize;
+            if count < 129
+                || self.uints.len() != count * 8
+                || self.floats.len() != count * 3
+                || chunk_size == 0
+                || segment_size == 0
+                || options.max_dictionary_bytes == 0
+            {
+                return Ok(None);
+            }
+            core::pool().install(|| {
+                let strings = self.dictionaries.each_ref().map(|values| {
+                    values
+                        .par_iter()
+                        .map(|units| json_string(units))
+                        .collect::<Vec<_>>()
+                });
+                let [orders, countries, states, books, offers] = strings;
+                let supplier_sets = self
+                    .offsets
+                    .par_windows(2)
+                    .map(|offsets| {
+                        let range = offsets[0] as usize..offsets[1] as usize;
+                        let ids = self
+                            .elements
+                            .get(range)?
+                            .iter()
+                            .map(|&id| offers.get(id as usize).map(String::as_str))
+                            .collect::<Option<Vec<_>>>()?;
+                        Some(json_array(ids))
+                    })
+                    .collect::<Option<Vec<_>>>();
+                let Some(supplier_sets) = supplier_sets else {
+                    return Ok(None);
+                };
+                let mut dictionaries =
+                    Dictionaries::new([orders, countries, states, books, supplier_sets]);
+                let mut segments = Vec::new();
+                let mut start = 0;
+                while start < count {
+                    let Some(next) = dictionaries.append_range(
+                        self,
+                        start,
+                        start.saturating_add(segment_size).min(count),
+                        options,
+                        &mut segments,
+                    ) else {
+                        return Ok(None);
+                    };
+                    start = next;
+                }
+                let chunks = segments
+                    .into_par_iter()
+                    .map(|segment| {
+                        let digest = Sha256::digest(&segment.header);
+                        let mut chunks = vec![segment.header];
+                        let data = segment
+                            .rows
+                            .par_chunks(chunk_size)
+                            .enumerate()
+                            .map(|(index, rows)| {
+                                let start = segment.start + index * chunk_size;
+                                let mut bytes = Vec::with_capacity(42 + rows.len() * 56);
+                                bytes.extend_from_slice(MAGIC);
+                                bytes.push(1);
+                                bytes.extend_from_slice(&digest);
+                                bytes.extend_from_slice(&(rows.len() as u32).to_le_bytes());
+                                for col in 0..8 {
+                                    for row in rows {
+                                        bytes.extend_from_slice(&row[col].to_le_bytes());
+                                    }
+                                }
+                                for col in 0..3 {
+                                    for row in start..start + rows.len() {
+                                        bytes.extend_from_slice(
+                                            &self.floats[row * 3 + col].to_le_bytes(),
+                                        );
+                                    }
+                                }
+                                bytes
+                            })
+                            .collect::<Vec<_>>();
+                        chunks.extend(data);
+                        compress_chunks(&chunks, options.level)
+                    })
+                    .collect::<std::result::Result<Vec<_>, _>>()?;
+                Ok(Some(chunks.into_iter().flatten().collect()))
+            })
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn compression_worker_preserves_order_and_hashes() {
+            let input: [&[u8]; 3] = [b"first", b"", b"third"];
+            let encoded = compress_chunks(&input, -3).unwrap();
+            for (chunk, bytes) in encoded.iter().zip(input) {
+                assert_eq!(format!("{:x}", Sha256::digest(bytes)), chunk.id);
+                assert_eq!(zstd::bulk::decompress(&chunk.data, 5).unwrap(), bytes);
+            }
+        }
+
+        #[test]
+        fn encodes_prf1_columns_and_dictionaries_with_raw_content_hashes() {
+            let utf16 = |s: &str| s.encode_utf16().collect::<Vec<_>>();
+            let row = [0, 0b10_1011, 0, 1, OMITTED, 0, 0, 0];
+            let fills = Fills {
+                uints: row.repeat(129),
+                floats: [2.5, 0.125, f64::NAN].repeat(129),
+                offsets: vec![0, 2],
+                elements: vec![1, 0],
+                dictionaries: [
+                    vec![vec![0xd800]],
+                    vec![utf16("US"), utf16("CA")],
+                    vec![],
+                    vec![utf16("x")],
+                    vec![utf16("😀"), utf16("\"\0")],
+                ],
+            };
+            let options = FillChunkOptions {
+                rows_per_chunk: 60,
+                rows_per_segment: 120,
+                max_dictionary_bytes: 3_500_000,
+                level: -3,
+            };
+            let chunks = fills.encode(&options).unwrap().unwrap();
+            let raw: Vec<_> = chunks
+                .iter()
+                .map(|chunk| {
+                    let plain = zstd::bulk::decompress(&chunk.data, 4096).unwrap();
+                    assert_eq!(format!("{:x}", Sha256::digest(&plain)), chunk.id);
+                    plain
+                })
+                .collect();
+            let expected = concat!(
+                "\0PRF1\0{\"orderIds\":[\"\\ud800\"],\"countries\":[\"US\",\"CA\"],",
+                "\"states\":[],\"books\":[\"x\"],\"supSetTable\":[[\"\\\"\\u0000\",\"😀\"]]}",
+            );
+            assert_eq!(raw[0], expected.as_bytes());
+            assert_eq!(raw[3], raw[0]);
+            for (i, count) in [(1, 60), (2, 60), (4, 9)] {
+                let bytes = &raw[i];
+                assert_eq!(bytes.len(), 42 + count * 56);
+                assert_eq!(&bytes[..6], b"\0PRF1\x01");
+                assert_eq!(&bytes[6..38], &Sha256::digest(&raw[0])[..]);
+                assert_eq!(&bytes[38..42], &(count as u32).to_le_bytes());
+                assert_eq!(&bytes[42 + count * 4..46 + count * 4], &27u32.to_le_bytes());
+                assert_eq!(
+                    &bytes[42 + count * 32..50 + count * 32],
+                    &2.5f64.to_le_bytes()
+                );
+            }
+        }
+    }
 }
