@@ -13,7 +13,7 @@ import { currentMoneyGrowth } from "@/lib/moneySupply/rules/growthSignal";
  *
  * Recalculates inflation each turn so the economic trends chart reflects
  * real-time changes in monetary policy, unemployment, GDP growth, fiscal
- * stance, tariffs, and wage growth — rather than showing a flat line
+ * stance, tariffs, and wage growth - rather than showing a flat line
  * between annual fiscal-year recalculations.
  *
  * Runs after nationalMetrics (so GDP growth / unemployment are current)
@@ -133,9 +133,7 @@ async function applyInflationRecalc(
   // exist once the turn has run; the half tick reads the last settled turn's.
   const priceTurn = halfStep ? turn - 1 : turn;
   const stats: InflationRecalcStats = { updated: 0, alreadyStepped: 0, rewound: 0 };
-  const halfStepOps: Array<{
-    updateOne: { filter: { _id: FederalBudget["_id"] }; update: { $set: Record<string, unknown> } };
-  }> = [];
+  const budgetOps: AnyBulkWriteOperation<FederalBudget>[] = [];
   const now = new Date();
 
   /**
@@ -177,7 +175,7 @@ async function applyInflationRecalc(
         inflationRate: { base: startInflation, written: newInflation },
         householdPriceIndex: { base: startIndex, written: householdPriceIndex },
       };
-      halfStepOps.push({
+      budgetOps.push({
         updateOne: {
           filter: { _id: budget._id },
           update: {
@@ -224,31 +222,22 @@ async function applyInflationRecalc(
       "economicFactors.householdPriceIndex": householdPriceIndex,
       "economicFactors.lastUpdated": new Date(),
     };
-    await (
-      await getFederalBudgetCollection(db)
-    ).updateOne(
-      { _id: budget._id },
-      stamped
-        ? { $set: set, $unset: { "subhourBase.inflation": "" } }
-        : {
-            $set: set,
-          }
-    );
+    budgetOps.push({
+      updateOne: {
+        filter: { _id: budget._id },
+        update: stamped ? { $set: set, $unset: { "subhourBase.inflation": "" } } : { $set: set },
+      },
+    });
     if (stamped) stats.rewound++;
     return true;
   };
 
   const banks = await centralBanksCollection(db).find({}).toArray();
-  // The half tick reads every budget once up front; it never self-heals a
-  // missing one (the turn does, through ensureFederalBudget).
-  const halfStepBudgets = halfStep
-    ? new Map(
-        (await (await getFederalBudgetCollection(db)).find({}).toArray()).map((b) => [
-          String(b._id),
-          b,
-        ])
-      )
-    : null;
+  const budgetCollection = await getFederalBudgetCollection(db);
+  const allBudgets = await budgetCollection.find({}).toArray();
+  if (banks.length === 0 && allBudgets.length === 0) return stats;
+  const budgetById = new Map(allBudgets.map((budget) => [String(budget._id), budget]));
+  const settledBudgets = new Set<string>();
 
   const gameStateDoc = await (await getGameStateCollection(db)).findOne({ _id: "current" });
   const preset = gameStateDoc?.preset ?? DEFAULT_SEED_PRESET;
@@ -293,7 +282,7 @@ async function applyInflationRecalc(
     loadTurnTariffInflationExposure(db, priceTurn),
   ]);
   // `annualizedM2GrowthPct` is null until the lookback window reaches a
-  // game-quarter (see MIN_MONEY_GROWTH_BASE_TURNS) — annualizing a stock jump
+  // game-quarter (see MIN_MONEY_GROWTH_BASE_TURNS) - annualizing a stock jump
   // over one or two turns raises the ratio to the 24th power. The consumer
   // below reads this through `finiteOr(..., gdpGrowth)`, which already treats a
   // non-number as "no signal" and falls back, so a null degrades to a zero
@@ -344,14 +333,14 @@ async function applyInflationRecalc(
   // pass below knows who it still has to recompute.
   const bankedCountries = new Set<string>();
   // Banks are independent (disjoint member sets, per-country budget writes),
-  // and so are the members within a bank — fan both levels out instead of the
+  // and so are the members within a bank - fan both levels out instead of the
   // old strictly serial walk.
   await Promise.all(
     banks.map(async (bank) => {
       const bankCountryId = bank.countryId as CountryId;
       if (!COUNTRY_CONFIGS[bankCountryId]) return;
 
-      // A shared bank (e.g. the ECB — one doc for all eurozone members, with
+      // A shared bank (e.g. the ECB - one doc for all eurozone members, with
       // `countryId` set to the anchor member) must recalculate EVERY member
       // country's inflation, not just the one recorded on the doc. Otherwise the
       // other members' inflation and wage growth freeze forever and crisis $inc
@@ -410,10 +399,12 @@ async function applyInflationRecalc(
             exchangeRateByCountry.get(countryId) ?? exchangeRateByCountry.get(currencyAnchorId);
           const forexPressure = calculateFxInflationPressure(fxDoc?.rateHistory ?? [], turn);
 
-          const budget = halfStepBudgets
-            ? (halfStepBudgets.get(String(getNationalBudgetId(countryId))) ?? null)
-            : await ensureFederalBudget(db, countryId, preset);
-          if (!budget) return;
+          const budgetId = String(getNationalBudgetId(countryId));
+          const budget =
+            budgetById.get(budgetId) ??
+            (halfStep ? null : await ensureFederalBudget(db, countryId, preset));
+          if (!budget || settledBudgets.has(String(budget._id))) return;
+          settledBudgets.add(String(budget._id));
 
           const nationalDocId = getNationalDocId(countryId);
           const nationalMetrics = nationalDocId ? nationalById.get(nationalDocId) : undefined;
@@ -423,7 +414,7 @@ async function applyInflationRecalc(
 
           // Bretton Woods exit (issue #7): post-float money growth is no longer
           // disciplined by convertibility. The regime is this turn's stored
-          // value — brettonWoodsTurn runs after this phase, so a same-turn
+          // value - brettonWoodsTurn runs after this phase, so a same-turn
           // suspension prices through starting next turn. Absent/pegged keeps
           // the pegged default, so flag-off worlds compute byte-identically.
           // Members without their own doc inherit the anchor's regime with the
@@ -460,7 +451,7 @@ async function applyInflationRecalc(
       if (membersUpdated > 0 && !halfStep) {
         // Persist current pressure so interestRateSnapshot can chart it without
         // re-aggregating. Stored as a percentage (×100) to match the chart's %
-        // y-axis convention. Keyed by the bank doc's _id — the previous
+        // y-axis convention. Keyed by the bank doc's _id - the previous
         // `{ _id: countryId }` write was a silent no-op for shared banks whose
         // _id ("ECB") differs from their countryId.
         pressureOps.push({
@@ -479,11 +470,10 @@ async function applyInflationRecalc(
   // unbounded. These countries have no monetary policy, so they take the plain
   // recompute: administered target for planned economies, else the ordinary
   // market model.
-  const unbanked = await (
-    await getFederalBudgetCollection(db)
-  )
-    .find({ countryId: { $nin: [...bankedCountries] } })
-    .toArray();
+  const unbanked = allBudgets.filter(
+    (budget) =>
+      !bankedCountries.has(String(budget.countryId)) && !settledBudgets.has(String(budget._id))
+  );
   await Promise.all(
     unbanked.map(async (budget) => {
       const countryId = budget.countryId as CountryId | undefined;
@@ -511,9 +501,7 @@ async function applyInflationRecalc(
     })
   );
 
+  if (budgetOps.length > 0) await budgetCollection.bulkWrite(budgetOps, { ordered: false });
   if (pressureOps.length) await centralBanksCollection(db).bulkWrite(pressureOps);
-  if (halfStepOps.length > 0) {
-    await (await getFederalBudgetCollection(db)).bulkWrite(halfStepOps, { ordered: false });
-  }
   return stats;
 }
