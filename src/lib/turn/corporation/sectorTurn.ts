@@ -1,4 +1,7 @@
-import { settleSectorAccounts } from "@/lib/turn/corporation/settleSectorAccounts";
+import {
+  processFundedSectorInline,
+  settleSectorAccounts,
+} from "@/lib/turn/corporation/settleSectorAccounts";
 import { operatingCrewFactor } from "@/lib/societyPressures/rules/automation";
 import { corporateGrowthWithPayables } from "./rules/corporateTaxPriority";
 /**
@@ -40,7 +43,7 @@ import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 
 import { allInputsAvailable, computeMarketTiers } from "./sectorTurn/marketTiers";
 import { computePlantsCapacity } from "./sectorTurn/plantsCapacity";
-import { accumulateMarginModifiers } from "./sectorTurn/marginStack";
+import { accumulateMarginModifiers, fundedInlineMargins } from "./sectorTurn/marginStack";
 import { resolvePlantsRevenue } from "./sectorTurn/plantsRevenue";
 import { computeGrowthAndRegulatory } from "./sectorTurn/sectorCosts";
 import {
@@ -130,7 +133,7 @@ function prepareProcessSector(
   // The ids are read by a dozen map lookups below; convert once per sector.
   const sectorId = sectorIdHex(sector._id);
   const sectorReceipt = fundedReceipt ?? env.fundedReceiptsBySectorId?.get(sectorId);
-  const corpId = corp._id.toString();
+  const corpId = sectorIdHex(corp._id);
   const operatingSectorType = sector.sectorType;
   const turnCache = getSectorTurnCache(env);
   const { basePrices } = turnCache;
@@ -440,8 +443,6 @@ function prepareProcessSector(
       constructionOrRetool: strategyRates.isTransitioning || (sector.buildQueue?.length ?? 0) > 0,
     });
   }
-  // (moved to computeMarketTiers: throughput coupling + downside floor)
-  // (moved to computeMarketTiers: capital tier + P1 nameplate units)
   // Plants tier: capacity is AUTHORITATIVE, not a haircut.
   //
   // Lazy per-sector flip migration - the first plants turn adopts
@@ -536,10 +537,6 @@ function prepareProcessSector(
     recessionCapacityFactor: lookups.recessionCapacityFactorByCountry?.get(sector.countryId ?? ""),
     wholePlants: lookups.wholePlantsOn === true,
   });
-  // (moved to computePlantsCapacity: plant ledger + owned-capacity advance)
-  // (moved to computePlantsCapacity: P5 paid basis of capacity)
-  // (moved to computePlantsCapacity: mix price, opex heal, retool ratios)
-  // (moved to computePlantsCapacity: nameplate revenue, ramp anchor + λ)
   // ─── Margin stack (tariffs / subsidies / supply / policy) ────────────────
   // Pure computation in `sectorTurn/marginStack.ts`; the orchestrator only
   // threads its inputs and consumes the legs. Runs before the revenue
@@ -568,7 +565,7 @@ function prepareProcessSector(
     revenueEffectLegs,
     dominanceCostPct,
     subsidyMod,
-  } = accumulateMarginModifiers({
+  } = (skipFundedRevenueMargin ? fundedInlineMargins : accumulateMarginModifiers)({
     corp,
     sector,
     sectorId,
@@ -715,25 +712,29 @@ function prepareProcessSector(
     contractProductionTargetBySectorId: market.contractProductionTargetBySectorId,
     // The same market each leg clears and realizes in (see clearing.ts):
     // state book for state-scoped outputs, else the sector's reachable book.
-    throttleLegPriceRatio: (commodity) =>
-      isStateScopedCommodity(commodity)
-        ? statePriceRatios?.get(commodity)
-        : countryPriceRatios?.get(commodity),
-    throttleLegBalance,
-    // The extraction "sold at least half" allowance reads the WIDE book. For a
-    // country-scoped output that is the same reachable book the sold-out leg
-    // reads, so it needs the same lift: an exporter's raw book pins demand to
-    // its supply, and without the foreign-demand lift the allowance is always
-    // zero however short the country's own buyers are.
-    throttleWideBalance: (commodity) =>
-      liftedThrottleBalance(
-        wideCommodityBalances.get(commodity),
-        isStateScopedCommodity(commodity) ? 0 : foreignDemand?.get(commodity)
-      ),
-    throttleLegMixWeight: (commodity) => {
-      strategy.mixWeights ??= commodityMixWeights(strategyRates.supply, basePrices);
-      return mixWeightFrom(strategy.mixWeights, commodity);
-    },
+    ...(!skipFundedRevenueMargin || clearing || sector.soldByCommodity
+      ? {
+          throttleLegPriceRatio: (commodity: CommodityType) =>
+            isStateScopedCommodity(commodity)
+              ? statePriceRatios?.get(commodity)
+              : countryPriceRatios?.get(commodity),
+          throttleLegBalance,
+          // The extraction "sold at least half" allowance reads the WIDE book. For a
+          // country-scoped output that is the same reachable book the sold-out leg
+          // reads, so it needs the same lift: an exporter's raw book pins demand to
+          // its supply, and without the foreign-demand lift the allowance is always
+          // zero however short the country's own buyers are.
+          throttleWideBalance: (commodity: CommodityType) =>
+            liftedThrottleBalance(
+              wideCommodityBalances.get(commodity),
+              isStateScopedCommodity(commodity) ? 0 : foreignDemand?.get(commodity)
+            ),
+          throttleLegMixWeight: (commodity: CommodityType) => {
+            strategy.mixWeights ??= commodityMixWeights(strategyRates.supply, basePrices);
+            return mixWeightFrom(strategy.mixWeights, commodity);
+          },
+        }
+      : {}),
   });
   if (capacityBindingEvent) {
     pendingCapacityBindingEvents.push(capacityBindingEvent);
@@ -795,25 +796,10 @@ function prepareProcessSector(
   // revenue above (the headcount basis) is deliberately unboosted.
   const hourlyRevenue =
     realizedHourlyRevenue * (lookups.productVentureBoostBySectorId?.get(sectorId) ?? 1);
-  // (moved to resolvePlantsRevenue: trade-exposure embargo legs)
-  // (moved to resolvePlantsRevenue: P3b extraction hard min)
-  // (moved to resolvePlantsRevenue: pre-plants counterfactual baseline)
   // P1 units telemetry: the production-side legs of the chain above - the ones
   // that gate how much the sector can physically make. The remaining legs
   // (clearingRevenueLeg, embargoRevenueFactor) are sales-side and stay on the
   // dollar side of the identity documented on computeSectorOutputUnits.
-  // (moved to resolvePlantsRevenue: tech output rate in capacity units)
-  // (moved to accumulateMarginModifiers: P3.5 disaster split partition)
-  // (moved to resolvePlantsRevenue: tonnage policy curve + production factor)
-  // (moved to resolvePlantsRevenue: banking split + contract production)
-  // (moved to resolvePlantsRevenue: derived revenue from produced output)
-  // (moved to resolvePlantsRevenue: launch-safety governor + arsenal leg)
-  // (moved to resolvePlantsRevenue: capacity-binding event, pushed above)
-  // (moved to accumulateMarginModifiers: tariffs, subsidies, supply scaling)
-  // (moved to accumulateMarginModifiers: export/macro/strategy/state metrics)
-  // (moved to accumulateMarginModifiers: dominance + negative-production)
-  // (moved to accumulateMarginModifiers: expropriation/alignment/disaster/total)
-  // (moved to accumulateMarginModifiers: SOE efficiency + effective margin)
   // Labour telemetry below reads raw state metrics directly; the political
   // board it also needs was hoisted next to the margin call above.
   const sectorMetrics = lookups.stateMetricsByState?.get(sector.stateId) ?? null;
@@ -964,57 +950,79 @@ function prepareProcessSector(
     plantsRampLambda,
   });
 
-  // ─── P3a: idle / mothball upkeep (plants only) ────────────────────────────
-  //
-  // Maintenance above is derived from REALIZED revenue, so it scales with
-  // utilization: a sector running its plants at 40% pays 40% of the
-  // maintenance and idle capacity is free to hold. Under plants that is no
-  // longer honest - capacity is a thing you BOUGHT and must keep, and an
-  // over-built sector should feel it.
-  //
-  // Cost basis becomes  utilization + IDLE_UPKEEP_FRACTION × (1 − utilization),
-  // implemented as an ADDITIVE charge on the idle units rather than a
-  // multiplier on `maintenance`, for two reasons: the multiplier form divides
-  // by utilization (undefined at 0, which is exactly the mothballed case), and
-  // the additive form prices idle units at nominal mix prices instead of
-  // inheriting the sales legs - an idle plant's upkeep does not fall because
-  // the market price of its output fell.
-  //
-  //   unitUpkeep = (mixPrice / TURNS_PER_DAY) × (1 − margin)   [per unit, hourly]
-  //
-  // FLIP IDENTITY: the flip turn seeds capacity at 1.1 × implied units, so
-  // utilization is ≈0.909 and this charge would be ≈2.7% of maintenance on flip
-  // day - a visible profit step on a tier whose promise is that the flip
-  // changes nothing. It is therefore faded in over the SAME governor ramp every
-  // other plants leg uses, anchored on `plantsStartTurn`: λ = 0 on the flip turn
-  // (exact no-op, existing flip-identity tests stay green) rising to 1 over
-  // `governorRampTurns`. DEVIATION from the plan's "fold it into the governor
-  // baseline": folding a cost into a REVENUE governor would have made the
-  // governor's revenue clamp mean two different things at once; ramping the
-  // charge itself is the same guarantee with one meaning per mechanism.
-  //
-  // A MOTHBALLED sector is not ramped - mothballing is a deliberate, explicit
-  // player action taken after the flip, so there is no continuity to protect.
-  //
-  // ─── TWO CORRECTIONS (measured on the live sandbox, turn 293) ─────────────
-  //
-  // 1. THE UNIT PRICE IS ANCHORED, not `(1 − margin_now)`. Pricing a FIXED
-  //    site/skeleton-crew cost off the live margin made it GROW as the margin
-  //    fell, so the world's most distressed sectors paid the most per idle
-  //    unit. Stamped once from the live margin on the sector's first plants
-  //    turn (`plantsUpkeepMarginBasisAnchor`) and then held, in exactly the
-  //    discipline `otherOpexPerUnitAnchor` uses. The stamping turn is unchanged
-  //    by construction - including for a mothballed sector, where the ramp is
-  //    deliberately not applied and so would not have hidden a step.
-  //
-  // 2. THE BASE IS OWNER-IDLE CAPACITY, not `capacity − producedUnits`. All 675
-  //    live sectors sat at `throughputFactor === 0.85` exactly, the launch
-  //    governor's floor: every plant in the world was input-starved, none was
-  //    over-built, and each was already losing that 15% off its top line
-  //    (`throughputFactor` is a term in `baselineHourlyRevenue`) before being
-  //    billed upkeep on the same 15% again.
-  //
-  // See `ownerIdleUnits` / `idleUpkeepUnitPrice` for the full rationale.
+  if (skipFundedRevenueMargin && sectorReceipt) {
+    return {
+      kind: "funded" as const,
+      context: {
+        sector,
+        plantsNameplateRevenue,
+        sectorCurrencyCode,
+        sectorFxRate,
+        plantsCapacity,
+        market,
+        clearing,
+        turn,
+        contractAchievableUnits,
+        newCurrentGrowthRate,
+        computedWorkers,
+        desiredWorkers,
+        staffingFactor,
+        newPolicyLevel,
+        newNegativeProductionTurns,
+        sprawlMod,
+        sectorCountryId,
+        embargoSuppressed,
+        embargoTradeExposureActive,
+        embargoExportExposure,
+        now,
+        capacityUtil,
+        capacityHaircutStartTurn,
+        priceRealization,
+        producedUnits,
+        currentTurn,
+        plantsStartTurn,
+        idleRetirement,
+        lossRun,
+        plantCrew,
+        idleCapacityRetiredUnits,
+        throughputStartTurn,
+        sectorId,
+        sectorLaborCost,
+        constructionInProgressAnchor,
+        plantsMixPrice,
+        inflationMod,
+        debtToGdpMod,
+        deficitMod,
+        stateMetricMargin,
+        hourlyGrowthCost,
+        corp,
+        lookups,
+        fundedSizeLegs,
+        embargoLegacyMothball,
+        fundedRegulatoryBurdenRate,
+        dominanceCostPct,
+        revenueEffectLegs,
+        nameplateHourlyGrowthCost,
+        nominalHourlyRevenue,
+        corpId,
+        plantsEnabled,
+        strategyRates,
+        basePrices,
+        newUnionization,
+        wagePerWorker,
+        newWorkerExpectationIndex,
+        newStrikeStartedAtTurn,
+        newStrikeCooldownUntilTurn,
+        sectorOps,
+        operatingCapacityTarget,
+        originalActivePercent,
+        currentYear,
+      },
+      receipt: sectorReceipt,
+    };
+  }
+  // Idle upkeep charges owner-idle capacity at a fixed mix-based site cost.
+  // Operating losses and temporary outages leave the unit cost unchanged.
   const { plantsUpkeepCost, plantsUpkeepMarginBasisLive, plantsUpkeepMarginBasisAnchor } =
     fundedReceiptPath
       ? {
@@ -1179,6 +1187,11 @@ function prepareProcessSector(
     },
   };
 }
+export type FundedInlineStageContext = Extract<
+  ReturnType<typeof prepareProcessSector>,
+  { kind: "funded" }
+>["context"];
+
 export type ProcessSectorStageContext = Extract<
   ReturnType<typeof prepareProcessSector>,
   { kind: "context" }
@@ -1186,6 +1199,12 @@ export type ProcessSectorStageContext = Extract<
 
 export function processSector(...args: Parameters<typeof prepareProcessSector>): SectorTurnResult {
   const prepared = prepareProcessSector(...args);
+  if (prepared.kind === "funded")
+    return processFundedSectorInline(
+      prepared.context,
+      prepared.receipt,
+      args[0].fundedValuationBySectorId
+    );
   const receipt = args[8] ?? args[0].fundedReceiptsBySectorId?.get(prepared.context.sectorId);
   return settleSectorAccounts(
     prepared.context,

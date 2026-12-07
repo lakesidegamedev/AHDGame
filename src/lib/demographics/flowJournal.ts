@@ -5,7 +5,11 @@ import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
  * resumeDemographicFlowReceipt completes partial writes without recomputing flows.
  */
 import { countyPopulationIdentity, freezeCountyPopulationPlans } from "@/lib/counties/projections";
-import { countyCountryForId, type CountyPopulation } from "@/lib/counties/rules";
+import {
+  COUNTY_COUNTRY_IDS,
+  countyCountryForId,
+  type CountyPopulation,
+} from "@/lib/counties/rules";
 import { randomUUID } from "node:crypto";
 import { BSON, ObjectId } from "mongodb";
 import { materializeRefugeeReceptionResults } from "@/lib/livingConflict/refugeeReception";
@@ -604,12 +608,21 @@ export async function loadDemographicFlowReceipt(
 export async function resumeDemographicFlowReceipt(
   db: Db,
   worldEpochId: string,
-  turn: number
+  turn: number,
+  gameStateRead?: Promise<{ worldEpochId?: string } | null>
 ): Promise<DemographicFlowStats | null> {
   assertEpochId(worldEpochId);
   assertTurn(turn);
-  await assertCurrentEpoch(db, worldEpochId);
-  const receipt = await loadDemographicFlowReceipt(db, worldEpochId, turn);
+  const epochRead = gameStateRead
+    ? gameStateRead.then((state) => {
+        if (state?.worldEpochId !== worldEpochId)
+          throw new Error("Demographic flow receipt belongs to a different or missing world epoch");
+      })
+    : assertCurrentEpoch(db, worldEpochId);
+  const [, receipt] = await Promise.all([
+    epochRead,
+    loadDemographicFlowReceipt(db, worldEpochId, turn),
+  ]);
   if (!receipt) return null;
   const completed = await materializeReceipt(db, receipt, undefined, undefined, worldEpochId);
   return completed.stats;
@@ -656,21 +669,33 @@ export async function freezeAndApplyDemographicFlowPlan(
   assertEpochId(input.worldEpochId);
   assertTurn(input.turn);
   assertStats(input.stats);
-  await assertCurrentEpoch(db, input.worldEpochId);
   const receiptId = demographicFlowBatchId(input.worldEpochId, input.turn);
-  const existing = await loadDemographicFlowReceipt(db, input.worldEpochId, input.turn);
+  const [, existing] = await Promise.all([
+    assertCurrentEpoch(db, input.worldEpochId),
+    loadDemographicFlowReceipt(db, input.worldEpochId, input.turn),
+  ]);
   if (existing)
     return (await materializeReceipt(db, existing, undefined, undefined, input.worldEpochId)).stats;
 
   const stateSnapshots = input.targetSnapshots?.states;
-  const frozen = await freezeCountyPopulationPlans(
-    db,
-    input.regions.map(freezeRegionInput),
-    stateSnapshots?.every((row): row is typeof row & { countryId: string } => row.countryId != null)
-      ? stateSnapshots
-      : undefined
-  );
-  const regions = frozen.regions.map(freezeRegionInput);
+  const frozenRegions = input.regions.map(freezeRegionInput);
+  const knownStates = stateSnapshots?.every(
+    (row): row is typeof row & { countryId: string } => row.countryId != null
+  )
+    ? stateSnapshots
+    : undefined;
+  const frozen =
+    knownStates &&
+    !knownStates.some(({ countryId }) =>
+      COUNTY_COUNTRY_IDS.some((countyCountryId) => countryId === countyCountryId)
+    )
+      ? { regions: frozenRegions, counties: undefined }
+      : await freezeCountyPopulationPlans(db, frozenRegions, knownStates);
+  const regions = frozen.counties
+    ? frozen.regions.map((region) =>
+        region.countyPopulationsAfter ? freezeRegionInput(region) : region
+      )
+    : frozen.regions;
   const projectionRegionIds = new Set(regions.map((region) => region.regionId));
   const refugeeReceptions = input.refugeeReceptions?.length
     ? structuredClone(input.refugeeReceptions)

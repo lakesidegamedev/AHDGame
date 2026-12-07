@@ -401,23 +401,25 @@ describe("internationalOrganizationsPhase", () => {
       find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
     } as never);
     vi.mocked(collections.getOrganizationLegislationCollection).mockResolvedValue({
-      // call 1: pending resolve → none; call 2: sanctions expiry → none;
-      // call 3: directive expiry → one expired directive; call 4: joint-statement
-      // expiry → none.
       find: vi
         .fn()
         .mockReturnValueOnce({ toArray: vi.fn().mockResolvedValue([]) })
-        .mockReturnValueOnce({ toArray: vi.fn().mockResolvedValue([]) })
         .mockReturnValueOnce({
-          toArray: vi
-            .fn()
-            .mockResolvedValue([
-              { _id: new ObjectId("507f1f77bcf86cd799439093"), directiveExpiresOnTurn: 5 },
-            ]),
+          toArray: vi.fn().mockResolvedValue([
+            {
+              _id: new ObjectId("507f1f77bcf86cd799439093"),
+              type: "directive",
+              directiveExpiresOnTurn: 5,
+            },
+          ]),
         })
         .mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
       updateOne: vi.fn(),
-      updateMany: legislationUpdateMany,
+      bulkWrite: vi.fn(async (ops: { updateMany: { filter: object; update: object } }[]) =>
+        Promise.all(
+          ops.map(({ updateMany }) => legislationUpdateMany(updateMany.filter, updateMany.update))
+        )
+      ),
     } as never);
     vi.mocked(collections.getOrganizationLeadershipElectionsCollection).mockResolvedValue({
       find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
@@ -563,7 +565,7 @@ describe("internationalOrganizationsPhase", () => {
       expect.anything(),
       "JO",
       10,
-      "UN aid to JO could not be disbursed — the fund was short.",
+      "UN aid to JO could not be disbursed \u2014 the fund was short.",
       expect.anything()
     );
   });
@@ -823,7 +825,7 @@ describe("internationalOrganizationsPhase", () => {
 
     await processInternationalOrganizationsTurn(stubDb("1953-default"), 10);
 
-    // Dues see only the enabled member — TR and JO are never in this list.
+    // Dues see only the enabled member - TR and JO are never in this list.
     expect(fund.chargeOrganizationDues).toHaveBeenCalledWith(
       expect.anything(),
       "NATO",

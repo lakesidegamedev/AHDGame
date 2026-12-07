@@ -1,3 +1,4 @@
+import { TurnLockLostError } from "@/lib/turn/turnLockHolder";
 import { refreshIncomeTaxShares } from "@/lib/budget/incomeTaxShares";
 import { expireGovernmentTenders } from "@/lib/governmentContracts/reservations";
 import { refreshOpenDefenceTenderMaxima } from "@/lib/governmentContracts/commands";
@@ -181,22 +182,36 @@ export function getResourceAndFinanceStartPhases(
         // same turn (via unionizationDriftTarget), sequencing after keeps the
         // read using last turn's persisted value, consistent with the rest of
         // the labour system's one-turn lag.
-        await runtime.runPhase("unionsTurn", () => processUnionsTurn(context.db, newTurn));
-        const partyInfluence = () =>
-          processPartyInfluenceTurn(characters, config, gameNow, newTurn);
-        if (nppPhaseCompletedSubhour(context, "nppUnionBehavior")) {
-          await runtime.markPhaseSkipped(
-            "nppUnionBehavior",
-            "conditional",
-            "handled in sub-hour tick"
-          );
-          await runtime.runPhase("partyInfluenceTurn", partyInfluence, { checkpoint: true });
-        } else {
-          await runParallelPhases(
-            runtime,
-            ["nppUnionBehavior", () => processNppUnionBehavior(context.db, newTurn)],
-            ["partyInfluenceTurn", partyInfluence]
-          );
+        const unionWork = runtime.runPhase("unionsTurn", () =>
+          processUnionsTurn(context.db, newTurn)
+        );
+        const influenceWork = runtime.runPhase(
+          "partyInfluenceTurn",
+          () => processPartyInfluenceTurn(characters, config, gameNow, newTurn),
+          { checkpoint: true }
+        );
+        const unionAndNpp = unionWork.then(async () => {
+          if (nppPhaseCompletedSubhour(context, "nppUnionBehavior")) {
+            await runtime.markPhaseSkipped(
+              "nppUnionBehavior",
+              "conditional",
+              "handled in sub-hour tick"
+            );
+          } else {
+            await runtime.runPhase(
+              "nppUnionBehavior",
+              () => processNppUnionBehavior(context.db, newTurn),
+              { checkpoint: true }
+            );
+          }
+        });
+        const unionOutcomes = await Promise.allSettled([unionAndNpp, influenceWork]);
+        for (const outcome of unionOutcomes) {
+          if (outcome.status === "rejected" && outcome.reason instanceof TurnLockLostError)
+            throw outcome.reason;
+        }
+        for (const outcome of unionOutcomes) {
+          if (outcome.status === "rejected") throw outcome.reason;
         }
 
         // Decolonization. Runs on the in-game year boundary only.

@@ -246,16 +246,6 @@ export async function runDemographicFlows(
   scope: "all" | "v2" = "all"
 ): Promise<{ regionsProcessed: number; circuitBreakerTrips: number }> {
   const worldEpochId = suppliedWorldEpochId ?? (await ensureDemographicWorldEpoch(db));
-  const prior = await resumeDemographicFlowReceipt(db, worldEpochId, turn);
-  if (prior) return prior;
-  // A missing receipt is safe to replan only when this marker proves the
-  // interrupted phase used freeze-before-write rather than the legacy path.
-  const attempt = await gameStateCollection(db).updateOne(
-    { _id: "current", worldEpochId },
-    { $set: { demographicFlowAttempt: { worldEpochId, turn } } }
-  );
-  if (attempt.matchedCount !== 1)
-    throw new Error("Population world identity changed before planning");
   // SP5: population/economic inputs live on macroMetrics; the healthcare
   // inputs (lifeExpectancy/preventableMortality) stay political - present for
   // non-playables on stateMetrics, absent for playables, which now resolve them
@@ -279,6 +269,7 @@ export async function runDemographicFlows(
   } as Record<string, 1>;
   const gameStatePromise = gameStateCollection(db).findOne<
     {
+      worldEpochId?: string;
       votingAgeEligible?: number;
       votingAgeEligibleByCountry?: Partial<Record<string, number>>;
       workingAgeEligible?: number;
@@ -293,6 +284,7 @@ export async function runDemographicFlows(
     { _id: "current" },
     {
       projection: {
+        worldEpochId: 1,
         votingAgeEligible: 1,
         votingAgeEligibleByCountry: 1,
         workingAgeEligible: 1,
@@ -308,6 +300,16 @@ export async function runDemographicFlows(
       },
     }
   );
+  const prior = await resumeDemographicFlowReceipt(db, worldEpochId, turn, gameStatePromise);
+  if (prior) return prior;
+  // A missing receipt is safe to replan only when this marker proves the
+  // interrupted phase used freeze-before-write rather than the legacy path.
+  const attempt = await gameStateCollection(db).updateOne(
+    { _id: "current", worldEpochId },
+    { $set: { demographicFlowAttempt: { worldEpochId, turn } } }
+  );
+  if (attempt.matchedCount !== 1)
+    throw new Error("Population world identity changed before planning");
   const scopedGameState = scope === "v2" ? await gameStatePromise : null;
   const scopedCountries =
     scope === "v2"

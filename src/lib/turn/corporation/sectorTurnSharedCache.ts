@@ -35,6 +35,30 @@ export function sectorIdHex(id: ObjectId): string {
   return hex;
 }
 
+export function turnCacheEntry<K, V>(
+  cache: { get(key: K): V | undefined; set(key: K, value: V): unknown },
+  key: K,
+  create: () => V
+): V {
+  let value = cache.get(key);
+  if (value === undefined) cache.set(key, (value = create()));
+  return value;
+}
+
+type MetricResult = ReturnType<typeof computeStateMetricMarginTotals>;
+type StateMargins = Map<string, Map<string, Map<string, Map<string, MetricResult>>>>;
+
+export function stateMarginCacheFor(
+  cache: StateMargins,
+  stateId: string,
+  countryId: string,
+  sectorType: string
+) {
+  const countries = turnCacheEntry(cache, stateId, () => new Map());
+  const types = turnCacheEntry(countries, countryId, () => new Map());
+  return turnCacheEntry(types, sectorType, () => new Map());
+}
+
 type SharedCacheInputs = Pick<
   SectorTurnEnv,
   "lookups" | "currentTurn" | "currentYear" | "techTreesEnabled" | "labour"
@@ -70,8 +94,12 @@ export function createSectorTurnSharedCache(input: SharedCacheInputs) {
     CorporateSector,
     { countryId: string; effects: ReturnType<typeof resolveSectorLabourProductionEffects> }
   >();
-  const disasters = new Map<string, ReturnType<typeof computeDisasterPenaltySplit>>();
-  const metrics = new Map<string, ReturnType<typeof computeStateMetricMarginTotals>>();
+  const disasters = new Map<
+    string,
+    Map<string, Map<string | null, ReturnType<typeof computeDisasterPenaltySplit>>>
+  >();
+  const metrics: StateMargins = new Map();
+  const metricTotals: StateMargins = new Map();
   const strategies = new Map<string, Map<string, ReturnType<typeof getEffectiveStrategyRates>>>();
   const advertisingStrategies = new Map<
     string,
@@ -113,28 +141,42 @@ export function createSectorTurnSharedCache(input: SharedCacheInputs) {
       return effects;
     },
     disasterPenaltyFor(sector: CorporateSector) {
-      const key = `${sector.stateId}|${sector.sectorType}|${sector.strategyId ?? ""}`;
-      let penalty = disasters.get(key);
-      if (!penalty) {
-        penalty = computeDisasterPenaltySplit(
+      const types = turnCacheEntry(disasters, sector.stateId, () => new Map());
+      const strategies = turnCacheEntry(types, sector.sectorType, () => new Map());
+      return turnCacheEntry(strategies, sector.strategyId ?? null, () =>
+        computeDisasterPenaltySplit(
           lookups.activeDisasterEffectsByState.get(sector.stateId) ?? [],
           { sectorType: sector.sectorType, strategyId: sector.strategyId ?? null },
           currentTurn,
           plantsEnabled
-        );
-        disasters.set(key, penalty);
-      }
-      return penalty;
+        )
+      );
     },
-    stateMetricMarginFor(stateId: string, facts: StateMetricMarginInput) {
-      if (facts.transitionFromStrategyId) return computeStateMetricMarginTotals(facts);
-      const key = `${stateId}|${facts.countryId ?? ""}|${facts.sectorType}|${facts.strategyId ?? "standard"}`;
-      let margin = metrics.get(key);
-      if (!margin) {
-        margin = computeStateMetricMarginTotals(facts);
-        metrics.set(key, margin);
-      }
-      return margin;
+    stateMetricMarginFor(stateId: string, facts: StateMetricMarginInput, skipBreakdown = false) {
+      if (facts.transitionFromStrategyId)
+        return computeStateMetricMarginTotals(facts, skipBreakdown);
+      return turnCacheEntry(
+        stateMarginCacheFor(
+          skipBreakdown ? metricTotals : metrics,
+          stateId,
+          facts.countryId ?? "",
+          facts.sectorType
+        ),
+        facts.strategyId ?? "standard",
+        () => computeStateMetricMarginTotals(facts, skipBreakdown)
+      );
+    },
+    stateMetricTotalsFor(
+      sector: CorporateSector,
+      countryId: string,
+      facts: () => StateMetricMarginInput
+    ) {
+      if (sector.transitionFromStrategyId) return computeStateMetricMarginTotals(facts(), true);
+      return turnCacheEntry(
+        stateMarginCacheFor(metricTotals, sector.stateId, countryId, sector.sectorType),
+        sector.strategyId ?? "standard",
+        () => computeStateMetricMarginTotals(facts(), true)
+      );
     },
     marginInputsFor(turnCache: TurnCache): MarginInputs {
       let inputs = marginsByTurnCache.get(turnCache);
