@@ -57,34 +57,105 @@ describe("chunked producer receipts", () => {
     expect("skipOutsideFirst" in restored.result.tradeReceipt.fills[0]).toBe(false);
   });
 
-  it("starts compressed chunk staging before serializing direct arrays", async () => {
-    let stagingStarted = false;
+  it("stages consecutive full batches across fills and tables and drains the tail", async () => {
     const fills = Array.from({ length: 129 }, (_, index) => ({
       orderId: `order:${index}`,
       kind: "sale" as const,
       unitPrice: 1,
       units: 1,
     }));
-    const targets = new Proxy(
-      Array.from({ length: 129 }, (_, index) => ({ id: `target:${index}` })),
-      {
-        get(target, key, receiver) {
-          if (key === "0" && !stagingStarted) throw new Error("Direct array read before staging");
-          return Reflect.get(target, key, receiver);
-        },
-      }
-    );
-    const source = { result: { tradeReceipt: { fills } }, targets };
+    const source = {
+      result: { tradeReceipt: { fills } },
+      ...Object.fromEntries(
+        Array.from({ length: 34 }, (_, table) => [
+          `table:${table}`,
+          Array.from({ length: 129 }, (_, row) => ({ id: `${table}:${row}`, amount: row })),
+        ])
+      ),
+      targets: Array.from({ length: 129 }, (_, index) => ({ id: `target:${index}` })),
+    };
+    const db = createInMemoryDb() as unknown as Db;
+    const batchSizes: number[] = [];
+    let active = 0;
+    let peak = 0;
     const encoded = await encodeReceiptAsync(source, undefined, {
       trustedPlain: true,
-      onCompressedBatch: async () => {
-        stagingStarted = true;
+      onCompressedBatch: async (chunks) => {
+        batchSizes.push(chunks.length);
+        peak = Math.max(peak, ++active);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        await stageReceiptChunks(db, chunks);
+        active--;
       },
     });
-    expect(stagingStarted).toBe(true);
-    const db = createInMemoryDb();
-    await stageReceiptChunks(db as unknown as Db, encoded.chunks);
-    expect(await decodeReceipt(db as unknown as Db, encoded)).toEqual(source);
+    expect(batchSizes).toEqual([32, 32, 7]);
+    expect(active).toBe(0);
+    expect(peak).toBeLessThanOrEqual(2);
+    expect(encoded.chunks).toHaveLength(71);
+    expect(await decodeReceipt(db, encoded)).toStrictEqual(source);
+  });
+
+  it("round trips chunked sector tail fields and binary close transfers", async () => {
+    const shared = Array.from({ length: 130 }, (_, i) => `supplier:${i}`);
+    const source = {
+      version: 1,
+      sectorTailFields: Object.fromEntries(
+        Array.from({ length: 8_272 }, (_, i) => [
+          `sector:${i}`,
+          {
+            "producerSettlement.zeroSalesCounted": true,
+            score: i / 7,
+            omitted: undefined,
+            ...(i % 1024 === 0 ? { shared, optional: { negativeZero: -0, nan: NaN } } : {}),
+          },
+        ])
+      ),
+      result: {
+        close: {
+          transfers: Array.from({ length: 180 }, (_, i) => ({
+            reason: "settlement",
+            fromAccountId: "source",
+            toAccountId: `target:${i}`,
+            amountAnchor: i / 4,
+          })),
+        },
+      },
+    };
+    const db = createInMemoryDb() as unknown as Db;
+    const encoded = await encodeReceiptAsync(source, undefined, {
+      trustedPlain: true,
+      onCompressedBatch: (chunks) => stageReceiptChunks(db, chunks),
+    });
+    const envelope = JSON.parse(decompress(encoded.payload).toString());
+    expect(Object.keys(envelope.value.sectorTailFields)).toEqual(["$producerReceiptObject"]);
+    const closeIds = envelope.value.result.close.transfers.$producerReceiptArray as string[];
+    expect(closeIds).toHaveLength(2);
+    expect(decompress(encoded.chunks.find((chunk) => chunk._id === closeIds[0])!.payload)[0]).toBe(
+      0
+    );
+    expect(await decodeReceipt(db, encoded)).toStrictEqual(JSON.parse(JSON.stringify(source)));
+  });
+
+  it("keeps native JSON semantics and reserved-field validation for direct arrays", async () => {
+    const rows = Array.from({ length: 130 }, (_, id) => ({
+      id,
+      nested: { negativeZero: -0, nan: NaN, infinity: Infinity, omitted: undefined },
+      list: [undefined, -Infinity, -0],
+    }));
+    const source = {
+      targets: rows,
+      capacities: rows,
+      request: { producers: rows },
+      result: { producers: rows },
+    };
+    const db = createInMemoryDb() as unknown as Db;
+    const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    await stageReceiptChunks(db, encoded.chunks);
+    expect(await decodeReceipt(db, encoded)).toStrictEqual(JSON.parse(JSON.stringify(source)));
+    const invalid = { targets: [...rows, { nested: { $producerReceiptFuture: undefined } }] };
+    await expect(encodeReceiptAsync(invalid, undefined, { trustedPlain: true })).rejects.toThrow(
+      "Reserved producer receipt field"
+    );
   });
 
   it("round trips own tier two in binary fills", async () => {

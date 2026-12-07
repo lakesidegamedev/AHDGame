@@ -1077,7 +1077,6 @@ export function advanceProducerEconomy(
         break;
       }
     }
-    // Refund the unearned share of wages and running costs before final clearing.
     const billedRunShare = new Map<string, number>();
     const dirtyHouseholds = new Set<string>();
     let spilloverDemand: ReturnType<typeof indexSpilloverDemand> | undefined;
@@ -1094,6 +1093,7 @@ export function advanceProducerEconomy(
         cash.set(recipient, cash.get(recipient)! - taken);
         if (taken > 0 && householdIds.has(recipient)) dirtyHouseholds.add(recipient);
         cash.set(p.accountId, cash.get(p.accountId)! + taken);
+        if (taken !== 0) preparedRef.current?.invalidateOpeningCash();
         credits.set(recipient, Math.max(0, (credits.get(recipient) ?? 0) - taken));
         return taken;
       };
