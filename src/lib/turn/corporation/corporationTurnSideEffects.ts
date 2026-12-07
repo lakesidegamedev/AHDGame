@@ -999,7 +999,9 @@ export async function runCorporationTurnSideEffects({
   mark("nppSupplyAgreements");
 
   const nppProspects = await runJournaledStepWithOutput(journal, "nppProspecting", "refuse", () =>
-    processNppProspecting(db, turn ?? 0, now)
+    processNppProspecting(db, turn ?? 0, now, {
+      prospectingEnabled: marketGovernorConfig?.prospectingEnabled === true,
+    })
   );
   if (nppProspects > 0) mark("nppProspecting");
 

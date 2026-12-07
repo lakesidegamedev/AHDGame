@@ -705,10 +705,11 @@ describe("settlement phase registration", () => {
 // The stub resolves every phase on a macrotask and records start/end events, so
 // phases launched together record both starts before either end.
 describe("independent phase overlaps", () => {
-  function recordingRuntime() {
+  function recordingRuntime(onPhase?: (name: string) => Promise<void> | void) {
     const events: string[] = [];
     const runPhase = vi.fn(async (name: string) => {
       events.push(`start:${name}`);
+      await onPhase?.(name);
       await new Promise((resolve) => setTimeout(resolve, 0));
       events.push(`end:${name}`);
       return null;
@@ -729,7 +730,14 @@ describe("independent phase overlaps", () => {
   }
 
   it("runs caucusTax with treasuryTurn, and both before nppFundGeneration", async () => {
-    const { runtime, idx } = recordingRuntime();
+    let marketStarted!: () => void;
+    const market = new Promise<void>((resolve) => {
+      marketStarted = resolve;
+    });
+    const { runtime, idx } = recordingRuntime((name) => {
+      if (name === "fundGeneration") return market;
+      if (name === "corporationTurn") marketStarted();
+    });
     const registry = getTurnPhaseRegistry();
     const resource = registry.find((phase) => phase.key === "resourceAndFinanceStart")!;
     const party = registry.find((phase) => phase.key === "demographicsAndPartySetup")!;
@@ -750,6 +758,10 @@ describe("independent phase overlaps", () => {
 
     expect(idx("start:treasuryTurn")).toBeLessThan(idx("end:caucusTax"));
     expect(idx("start:caucusTax")).toBeLessThan(idx("end:treasuryTurn"));
+    expect(idx("end:actionRefresh")).toBeLessThan(idx("start:fundGeneration"));
+    expect(idx("end:actionRefresh")).toBeLessThan(idx("start:corporationTurn"));
+    expect(idx("start:corporationTurn")).toBeLessThan(idx("end:fundGeneration"));
+    expect(idx("end:fundGeneration")).toBeLessThan(idx("start:caucusTax"));
     expect(idx("end:partyInfluenceTurn")).toBeLessThan(idx("start:caucusTax"));
     expect(idx("end:corporationTurn")).toBeLessThan(idx("start:treasuryTurn"));
     expect(idx("start:macroCountryTurn")).toBeLessThan(idx("end:bankingTurn"));
