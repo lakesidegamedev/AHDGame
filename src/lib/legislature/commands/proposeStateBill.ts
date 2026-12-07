@@ -1,3 +1,5 @@
+import type { SupplyPlan } from "@/lib/appropriations/rules";
+import { validateSupplyBillFiling } from "./validateSupplyBillFiling";
 import { insertOpenStateBill } from "@/lib/legislature/commands/insertOpenBill";
 import { withAtomicStatusResult } from "@/lib/api/withAtomicStatusResult";
 /**
@@ -37,6 +39,7 @@ import { regionalBudgetsCollection } from "@/lib/db/repositories/regionalBudgets
 const VOTING_DURATION_HOURS = 24;
 
 export interface ProposeStateBillInput {
+  supplyPlan?: SupplyPlan;
   title: string;
   summary: string;
   category?: string;
@@ -94,6 +97,10 @@ async function proposeStateBillInTransaction(
   const character = user.character;
   if (!character) {
     return { status: 400, body: { error: "No character found" } };
+  }
+
+  if (input.category === "appropriations" && adminOverride) {
+    return { status: 403, body: { error: "An appropriations bill requires a seated sponsor." } };
   }
 
   if (proposeViaPartyNpp && adminOverride) {
@@ -179,6 +186,14 @@ async function proposeStateBillInTransaction(
   const votingEndsAt = new Date(now.getTime() + VOTING_DURATION_HOURS * 3_600_000);
   const gameStateForTurn = await getGameState(db);
   const votingEndsOnTurn = (gameStateForTurn?.currentTurn ?? 0) + VOTING_DURATION_HOURS;
+  const supply = await validateSupplyBillFiling(
+    db,
+    { countryId, stateId },
+    gameStateForTurn?.currentTurn ?? 0,
+    input
+  );
+  if (!supply.ok) return supply.response;
+
   const validation = await validateStateBillProvisions(db, {
     countryId,
     stateId,
@@ -328,6 +343,7 @@ async function proposeStateBillInTransaction(
     legislationTypeId,
     effectDirection,
     provisions: sanitizedProvisions,
+    ...(supply.plan ? { supplyPlan: supply.plan } : {}),
     ...(npiCost > 0 ? { proposalNpiCost: npiCost } : {}),
     ...(proposalPartyStrength ? { proposalPartyStrength } : {}),
     ...(!(adminOverride && user.isAdmin)

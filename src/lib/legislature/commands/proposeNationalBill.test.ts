@@ -25,6 +25,17 @@ vi.mock("@/lib/countryAccess", () => ({
 
 import { proposeNationalBill } from "./proposeNationalBill";
 
+vi.mock("@/lib/appropriations/config", () => ({ appropriationsStartTurn: vi.fn(() => 1) }));
+vi.mock("@/lib/appropriations/service", () => ({
+  SupplyDocketUnavailable: class extends Error {},
+  loadSupplyDocket: vi.fn().mockResolvedValue({
+    periodStart: 1,
+    nextPeriodStart: 49,
+    programs: [{ programId: "welfare", title: "Income support", protected: false }],
+  }),
+  enactSupplyBill: vi.fn(),
+}));
+
 /**
  * Regression guard for Bug #0734: a seated CN delegate's bill was stored with
  * `currentChamber`/`originChamber` set to the *office type* ("npcDelegate")
@@ -193,6 +204,57 @@ describe("proposeNationalBill — origin/current chamber storage", () => {
     expect(bill.status).toBe("proposed");
     expect(bill.floorLeadershipGate).toBe(true);
     expect(bill.votingEndsOnTurn).toBeUndefined();
+  });
+
+  it("tables annual supply in the sponsor's chamber without issuing authority", async () => {
+    const service = await import("@/lib/appropriations/service");
+    const { authUser } = seatDelegate({ countryId: "US", officeType: "house" });
+    const result = await proposeNationalBill(db as unknown as Db, "US", authUser, {
+      title: "Annual supply",
+      summary: "Fund the coming period.",
+      chamber: "house",
+      category: "appropriations",
+      provisions: [],
+      supplyPlan: {
+        periodStart: 49,
+        kind: "annual",
+        lines: [{ programId: "welfare", percent: 75 }],
+      },
+    });
+    expect(result.status).toBe(201);
+    expect(insertedBill()).toMatchObject({
+      status: "proposed",
+      floorLeadershipGate: true,
+      originChamber: "house",
+      supplyPlan: {
+        periodStart: 49,
+        kind: "annual",
+        lines: [{ programId: "welfare", percent: 75, title: "Income support" }],
+      },
+    });
+    expect(service.loadSupplyDocket).toHaveBeenCalledWith(
+      expect.anything(),
+      { countryId: "US" },
+      5
+    );
+    expect(service.enactSupplyBill).not.toHaveBeenCalled();
+  });
+
+  it("leaves appropriations closed in a disabled world without charging the sponsor", async () => {
+    const { appropriationsStartTurn } = await import("@/lib/appropriations/config");
+    vi.mocked(appropriationsStartTurn).mockReturnValueOnce(null);
+    const { authUser } = seatDelegate({ countryId: "US", officeType: "house" });
+    const result = await proposeNationalBill(db as unknown as Db, "US", authUser, {
+      title: "Supply",
+      summary: "Continue current programs.",
+      chamber: "house",
+      category: "appropriations",
+      provisions: [],
+      supplyPlan: { periodStart: 1, kind: "continuation", lines: [] },
+    });
+    expect(result.status).toBe(409);
+    expect(db.collection("bills").insertOne).not.toHaveBeenCalled();
+    expect(db.collection("characters").updateOne).not.toHaveBeenCalled();
   });
 
   it("rejects ordinary joint bills that would skip the Senate", async () => {

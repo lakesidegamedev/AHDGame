@@ -93,6 +93,21 @@ describe("processDepartmentProgramSettlement", () => {
     });
   });
 
+  it("holds discretionary administration in a historical federal budget and persists its receipt", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    try {
+      const memory = seedDb();
+      delete memory.collection("federalBudget").docs[0].countryId;
+      const first = await processDepartmentProgramSettlement(memory as unknown as Db, 40, {});
+      expect(first).toMatchObject({ programsSettled: 1, authorityAccrued: 0, outlaid: 0 });
+      const budget = memory.collection("federalBudget").docs[0];
+      expect(budget.departmentAccounts.us_health_department.accruedThroughTurn).toBe(40);
+      expect(budget.treasuryBalance).toBe(10000);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("accrues and settles without touching treasury, then replays as a no-op", async () => {
     const memory = seedDb();
     const db = memory as unknown as Db;

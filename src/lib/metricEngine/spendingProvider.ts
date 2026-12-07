@@ -1,7 +1,18 @@
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import {
+  loadRegionalSupplyBudgets,
+  supplyProjection,
+} from "@/lib/appropriations/regionalSpendingInputs";
+import { fiscalSupply, suppliedCategories } from "@/lib/appropriations/rules/programFunding";
+import {
+  fundedRegionalSpending,
+  type StateSupplyBudget,
+  type RegionalSupplyBudget,
+} from "@/lib/appropriations/rules/regionalSpending";
 import type { Db } from "mongodb";
 import type { PreloadedMetricInput } from "./providers";
 import type { State } from "@/lib/db/types/state";
-import type { FederalBudget, StateBudget } from "@/lib/db/types/budget";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -76,11 +87,8 @@ const PUBLIC_CAPITAL_SOURCE_KEYS = [
 const publicCapitalSpend = (byCat: Record<string, number>): number =>
   PUBLIC_CAPITAL_SOURCE_KEYS.reduce((sum, key) => sum + num(byCat[key]), 0);
 
-type FederalSpendingRow = Pick<FederalBudget, "_id" | "countryId" | "gdp"> & {
-  spending?: Pick<FederalBudget["spending"], "byCategory">;
-};
-type StateSpendingRow = Pick<StateBudget, "_id"> & {
-  spending?: Pick<StateBudget["spending"], "byCategory">;
+type FederalSpendingRow = Pick<FederalBudget, "_id" | "countryId" | "gdp" | "legislativeSupply"> & {
+  spending?: Pick<FederalBudget["spending"], "byCategory" | "supplyPrograms">;
 };
 
 /**
@@ -96,10 +104,14 @@ export async function spendingProvider(
   preloaded?: {
     states?: PreloadedMetricInput<readonly Pick<State, "_id" | "countryId" | "population">[]>;
     federalBudgets?: PreloadedMetricInput<readonly FederalSpendingRow[]>;
-    stateBudgets?: PreloadedMetricInput<readonly StateSpendingRow[]>;
+    stateBudgets?: PreloadedMetricInput<readonly StateSupplyBudget[]>;
+    regionalBudgets?: PreloadedMetricInput<readonly RegionalSupplyBudget[]>;
+    turn?: number;
   }
 ): Promise<SpendingRollup> {
-  const [states, federalBudgets, stateBudgets] = await Promise.all([
+  const turn = preloaded?.turn ?? 0;
+  const start = appropriationsStartTurn();
+  const [states, federalBudgets, stateBudgets, regionalBudgets] = await Promise.all([
     preloaded?.states ??
       statesCollection(db)
         .find({})
@@ -111,14 +123,19 @@ export async function spendingProvider(
         .project<FederalSpendingRow>({
           countryId: 1,
           "spending.byCategory": 1,
+          ...supplyProjection(turn, start, false),
           gdp: 1,
         })
         .toArray(),
     preloaded?.stateBudgets ??
       stateBudgetsCollection(db)
         .find({})
-        .project<StateSpendingRow>({ "spending.byCategory": 1 })
+        .project<StateSupplyBudget>({
+          "spending.byCategory": 1,
+          ...supplyProjection(turn, start, true),
+        })
         .toArray(),
+    preloaded?.regionalBudgets ?? loadRegionalSupplyBudgets(db, turn, start),
   ]);
 
   const real = states.filter((s) => !NATIONAL_SCOPE_IDS.has(s._id));
@@ -141,7 +158,11 @@ export async function spendingProvider(
     const gdpPerCapita = num(fb.gdp) / pop;
     // No usable GDP → factor 1 (raw local per-capita, the uncalibrated behavior).
     if (gdpPerCapita > 0) normFactorByCountry.set(cid, US_REFERENCE_GDP_PER_CAPITA / gdpPerCapita);
-    const byCat = fb.spending?.byCategory ?? {};
+    const byCat = suppliedCategories(
+      fb.spending?.byCategory ?? {},
+      fb.spending?.supplyPrograms,
+      fiscalSupply(cid, fb.legislativeSupply, turn, start)
+    );
     federalCapitalPerCapita.set(cid, publicCapitalSpend(byCat) / pop);
     const rec: Partial<Record<SpendingCategory, number>> = {};
     for (const cat of SPENDING_CHANNEL_CATEGORIES) rec[cat] = channelSpend(byCat, cat) / pop;
@@ -152,14 +173,18 @@ export async function spendingProvider(
   const popByRegion = new Map(real.map((s) => [s._id, num(s.population)]));
   const statePerCapita = new Map<string, Partial<Record<SpendingCategory, number>>>();
   const stateCapitalPerCapita = new Map<string, number>();
-  for (const sb of stateBudgets) {
-    const pop = popByRegion.get(String(sb._id)) ?? 0;
+  for (const [stateId, byCat] of fundedRegionalSpending(
+    stateBudgets,
+    regionalBudgets,
+    turn,
+    start
+  )) {
+    const pop = popByRegion.get(stateId) ?? 0;
     if (pop <= 0) continue;
-    const byCat = sb.spending?.byCategory ?? {};
-    stateCapitalPerCapita.set(String(sb._id), publicCapitalSpend(byCat) / pop);
+    stateCapitalPerCapita.set(stateId, publicCapitalSpend(byCat) / pop);
     const rec: Partial<Record<SpendingCategory, number>> = {};
     for (const cat of SPENDING_CHANNEL_CATEGORIES) rec[cat] = channelSpend(byCat, cat) / pop;
-    statePerCapita.set(String(sb._id), rec);
+    statePerCapita.set(stateId, rec);
   }
 
   const perCapitaByRegion = new Map<string, Partial<Record<SpendingCategory, number>>>();

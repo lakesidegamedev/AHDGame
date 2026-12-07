@@ -37,6 +37,51 @@ function world(privateBankingEnabled = false) {
 }
 
 describe("treasury accrual stock-flow ownership", () => {
+  it.each([false, true])(
+    "accrues only funded national cash, replays once, and restores the voted level with a historic key=%s",
+    async (historic) => {
+      vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+      try {
+        const db = world();
+        const budget = db.collection("federalBudget").docs[0];
+        if (historic) delete budget.countryId;
+        budget.treasuryBalance = 1000;
+        budget.revenue = { total: 0 };
+        budget.spending = {
+          byCategory: { healthcare: 1440 },
+          total: 1440,
+          debtInterest: 0,
+          supplyPrograms: [
+            { programId: "clinic", category: "healthcare", annual: 480, protected: false },
+            { programId: "medicaid", category: "healthcare", annual: 960, protected: true },
+          ],
+        };
+        await processTreasuryTurn(40);
+        expect(budget.treasuryBalance).toBe(980);
+        await processTreasuryTurn(40);
+        expect(budget.treasuryBalance).toBe(980);
+        budget.legislativeSupply = {
+          revision: 1,
+          grants: [
+            {
+              periodStart: 40,
+              effectiveTurn: 41,
+              through: 87,
+              kind: "annual",
+              billId: "renewed",
+              lines: [{ programId: "clinic", percent: 150 }],
+            },
+          ],
+        };
+        await processTreasuryTurn(41);
+        expect(budget.treasuryBalance).toBe(945);
+        expect(budget.spending.total).toBe(1440);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+  );
+
   function fundedCouponWorld(maturityTurn: number, treasuryCashLocal: number) {
     const db = world(true);
     const bankId = new ObjectId("650000000000000000000081");

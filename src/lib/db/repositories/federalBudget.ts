@@ -1,6 +1,27 @@
+import { COUNTRY_CONFIGS } from "@/lib/constants/countriesTables";
 import type { Collection, Document } from "mongodb";
 import type { FederalBudget } from "../types";
 import type { CollectionSource } from "./source";
+
+export function nationalBudgetCountryFilter(countries: readonly string[]) {
+  return {
+    $or: [
+      { countryId: { $in: [...countries] } },
+      {
+        _id: { $in: countries.map((id) => (id === COUNTRY_CONFIGS.US.id ? "federal" : id)) },
+        countryId: { $exists: false },
+      },
+    ],
+  };
+}
+
+/** Canonical national keys also identify budgets saved before the country field existed. */
+export function withNationalBudgetCountry<T extends { _id: string; countryId?: string }>(
+  budget: T
+): T {
+  if (budget.countryId) return budget;
+  return { ...budget, countryId: budget._id === "federal" ? COUNTRY_CONFIGS.US.id : budget._id };
+}
 
 /**
  * Typed handle on the `federalBudget` collection. Every read and write of this

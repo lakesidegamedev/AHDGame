@@ -258,6 +258,7 @@ export async function finalizeStateBillEnactment(
     enactment: "Bill enactment hook failed (state bill):",
   });
   if (
+    bill.supplyPlan !== undefined ||
     (bill.provisions?.length ?? 0) > 0 ||
     (bill.legislationTypeId != null && bill.effectDirection != null)
   ) {

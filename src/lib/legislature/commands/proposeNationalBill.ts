@@ -1,3 +1,5 @@
+import type { SupplyPlan } from "@/lib/appropriations/rules";
+import { validateSupplyBillFiling } from "./validateSupplyBillFiling";
 import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { afterCommit } from "@/lib/db/sessionDb";
 import { withAtomicStatusResult } from "@/lib/api/withAtomicStatusResult";
@@ -61,6 +63,7 @@ const VOTING_DURATION_HOURS = 24;
 const VOTING_DURATION_MS = VOTING_DURATION_HOURS * 60 * 60 * 1000;
 
 export interface ProposeNationalBillInput {
+  supplyPlan?: SupplyPlan;
   title: string;
   summary: string;
   chamber: string;
@@ -207,7 +210,8 @@ async function proposeNationalBillInTransaction(
     };
   }
 
-  const isAdmin = authUser.isAdmin === true && !input.proposeViaPartyNpp;
+  const isSupply = category === "appropriations";
+  const isAdmin = !isSupply && authUser.isAdmin === true && !input.proposeViaPartyNpp;
   const officialFilter: Record<string, unknown> = {
     characterId: character._id,
     officeType: { $in: allowedOriginOfficeTypes },
@@ -219,7 +223,8 @@ async function proposeNationalBillInTransaction(
     ? null
     : await electedOfficialsCollection(db).findOne(officialFilter);
   const usingAdminOverride = isAdmin && !official;
-  const usingSovereignOverride = !input.proposeViaPartyNpp && mayRuleByDecree(character, countryId);
+  const usingSovereignOverride =
+    !isSupply && !input.proposeViaPartyNpp && mayRuleByDecree(character, countryId);
   if (isUsCongress && chamber === "joint" && !usingSovereignOverride) {
     return {
       status: 400,
@@ -264,6 +269,14 @@ async function proposeNationalBillInTransaction(
       sponsorChamberKey = memberChamberKey;
     }
   }
+
+  const supply = await validateSupplyBillFiling(
+    db,
+    { countryId },
+    gameState?.currentTurn ?? 0,
+    input
+  );
+  if (!supply.ok) return supply.response;
 
   // One-party-state guard: banned parties cannot propose bills. Admin
   // override does not bypass this (banning is itself an admin action;
@@ -741,6 +754,7 @@ async function proposeNationalBillInTransaction(
     votes: {},
     category,
     provisions: combinedProvisions,
+    ...(supply.plan ? { supplyPlan: supply.plan } : {}),
     ...(firstPolicy && {
       legislationTypeId: firstPolicy.legislationTypeId,
       effectDirection: firstPolicy.effectDirection,

@@ -37,6 +37,7 @@ export const PHASE_ROUND_TRIP_BUDGETS: Readonly<Record<string, number>> = {
   // reads. Debt-scan wrap adds at most one command; keep modest headroom.
   playerIncomeTax: 45,
   incomeTaxBases: 10,
+  legislativeSupply: 21,
   russianCouncilComposition: 100,
   // Every country bill lifecycle in play, each bounded by its own open bills.
   countryBillLifecycle: 3000,
@@ -47,7 +48,7 @@ export const PHASE_ROUND_TRIP_BUDGETS: Readonly<Record<string, number>> = {
   ministerialOrders: 2000,
   indexFunds: 18000,
   fiscalYear: 7000,
-  regionalDebtService: 9,
+  regionalDebtService: 12,
   nppUnionBehavior: 1500,
   nppActionProcessing: 10000,
   approvalSnapshot: 1500,

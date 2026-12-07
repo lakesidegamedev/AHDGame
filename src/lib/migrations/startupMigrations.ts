@@ -1,3 +1,4 @@
+import { migration as appropriationsPeriodIndexes } from "./entries/2026-12-07-appropriations-period-indexes";
 import { migration as fundedPricePaceDecouple } from "./entries/2026-12-01-funded-price-pace-decouple";
 import { migration as partyFundsVoteIndex } from "./entries/2026-11-30-party-funds-vote-index";
 import { migration as cnWikiPurgeAvailability } from "./entries/2026-11-26-cn-wiki-purge-availability";
@@ -167,6 +168,7 @@ export const REQUIRED_STARTUP_INDEX_MIGRATIONS: readonly Migration[] = [
   supplyAgreementPlanIndex,
   // Turn-phase probes on bonds and money moves stay bounded by live work.
   turnGrowthIndexes,
+  appropriationsPeriodIndexes,
   playerReadIndexes,
   crisisV2Indexes,
   crisisV2LeverIndexes,

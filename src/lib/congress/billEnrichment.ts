@@ -740,6 +740,7 @@ export function billToDetail(
     ),
     title: bill.title,
     summary: bill.summary,
+    ...(bill.supplyPlan ? { supplyPlan: bill.supplyPlan, supplyOutcome: bill.supplyOutcome } : {}),
     ...(bill.adminProposed ? { adminProposed: true } : {}),
     fullText: bill.fullText ?? null,
     stateId: bill.stateId ?? null,

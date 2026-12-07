@@ -1,6 +1,7 @@
 import type { FundingSemantics } from "@/lib/db/types/legislation";
 
 export interface RegionalProgramClaim {
+  category?: string;
   programId: string;
   legislationTypeId: string;
   policyOptionId: string;
@@ -11,6 +12,8 @@ export interface RegionalProgramClaim {
 }
 
 export interface RegionalProgramSettlement {
+  budgetCategory?: string;
+  standingSupply?: boolean;
   programId: string;
   legislationTypeId: string;
   policyOptionId: string;
@@ -148,6 +151,8 @@ export function settleRegionalBudget(input: {
   const programs = validClaims.map((claim): RegionalProgramSettlement => {
     const fundedAmount = allocations.get(claim.programId) ?? 0;
     return {
+      ...(claim.category ? { budgetCategory: claim.category } : {}),
+      ...(claim.fundingSemantics === "standing_mandatory" ? { standingSupply: true } : {}),
       programId: claim.programId,
       legislationTypeId: claim.legislationTypeId,
       policyOptionId: claim.policyOptionId,

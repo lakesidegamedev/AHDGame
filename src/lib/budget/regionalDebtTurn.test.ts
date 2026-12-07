@@ -6,6 +6,78 @@ import { processRegionalDebt } from "./regionalDebtTurn";
 vi.mock("@/lib/country/countryTier", () => ({
   loadCountryTiers: vi.fn(async () => ({ fullSimulationIds: ["US", "CA"] })),
 }));
+it.each([false, true])(
+  "holds annual regional payments and restores the voted amount with a historic key=%s",
+  async (historic) => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    try {
+      const db = createInMemoryDb() as unknown as Db;
+      const states = db.collection("stateBudgets");
+      const id = { _id: "TX" as never };
+      const base = { byCategory: { healthcare: 1440 }, total: 1440 };
+      const programs = Object.fromEntries(
+        [
+          ["clinic", 480],
+          ["medicaid", 960],
+        ].map(([name, amount]) => [
+          name,
+          {
+            programId: name,
+            legislationTypeId: name,
+            policyOptionId: "yes",
+            budgetCategory: "healthcare",
+            authorizedCost: amount,
+            fundedAmount: amount,
+            lastSettledTurn: 39,
+            validThroughTurn: 70,
+            obligationPriority: 5,
+          },
+        ])
+      );
+      await states.insertOne({
+        ...id,
+        ...(historic ? {} : { countryId: "US" }),
+        authorizedSpending: base,
+        spending: base,
+        regionalProgramSettlements: programs,
+        balance: 1000,
+        revenue: { total: 0 },
+      });
+      await processRegionalDebt(db, 40);
+      const closed = await states.findOne(id);
+      expect(closed?.balance).toBe(980);
+      expect(closed?.spending.byCategory.healthcare).toBe(960);
+      expect(closed?.regionalProgramSettlements.clinic.implementationFactor).toBe(0);
+      await processRegionalDebt(db, 40);
+      expect(await states.findOne(id)).toEqual(closed);
+      await states.updateOne(id, {
+        $set: {
+          legislativeSupply: {
+            revision: 1,
+            grants: [
+              {
+                periodStart: 40,
+                effectiveTurn: 41,
+                through: 87,
+                kind: "annual",
+                billId: "approved",
+                lines: [{ programId: "clinic", percent: 150 }],
+              },
+            ],
+          },
+        },
+      });
+      await processRegionalDebt(db, 41);
+      const reopened = await states.findOne(id);
+      expect(reopened?.spending.byCategory.healthcare).toBe(1680);
+      expect(reopened?.balance).toBe(945);
+      expect(reopened?.authorizedSpending).toEqual(base);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }
+);
+
 function fixture() {
   const db = createMockDb();
   const state = {

@@ -1,4 +1,5 @@
 import type { ObjectId } from "mongodb";
+import type { SupplyPlan, SupplyLine } from "@/lib/appropriations/rules";
 import type { MetricCategoryId } from "./stateMetrics";
 import type { CountryId } from "@/lib/constants/countries";
 import type { WarGoal } from "@/lib/military/warGoals";
@@ -476,7 +477,13 @@ export interface BillLifecycleReceipt {
   transitionedTo: Record<string, number>;
 }
 
+export interface FiledSupplyPlan extends SupplyPlan {
+  lines: (SupplyLine & { title?: string })[];
+}
+
 export interface Bill {
+  supplyPlan?: FiledSupplyPlan;
+  supplyOutcome?: "enacted" | "ineligible";
   confidenceDesignation?: {
     pmCharacterId: ObjectId;
     formedAt: Date;

@@ -1,6 +1,7 @@
 import type { CountryId } from "@/lib/constants/countries";
 import type { BillWhipPanelData } from "@/lib/congress/billWhipPanelData";
 import type { ProvisionDisplay } from "@/lib/legislature/provisionEnrichment";
+import type { Bill } from "@/lib/db/types";
 import type { VoteShiftPreview } from "@/lib/legislature/voteShiftPreview";
 
 export interface BillDetail {
@@ -13,6 +14,8 @@ export interface BillDetail {
   passRule?: { rule: "majority" | "twoThirds"; label: string };
   title: string;
   summary: string;
+  supplyPlan?: Bill["supplyPlan"];
+  supplyOutcome?: Bill["supplyOutcome"];
   adminProposed?: boolean;
   fullText: string | null;
   stateId: string | null;

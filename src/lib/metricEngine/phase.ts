@@ -14,6 +14,8 @@ import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { State } from "@/lib/db/types/state";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { supplyProjection } from "@/lib/appropriations/regionalSpendingInputs";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
@@ -235,6 +237,7 @@ function finite(value: unknown): number | undefined {
  * the state, budget and currency snapshots so every result uses the same inputs.
  */
 async function prepareRunMetricEngine(db: Db, turn: number) {
+  const supplyStart = appropriationsStartTurn();
   // SP5: prev values live in TWO stores post-split - macroMetrics carries
   // economic/population (+ economicModel) for every country; stateMetrics
   // carries the political categories for non-playables. Both are projected
@@ -318,6 +321,7 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
       "taxRates.tariffs": 1,
       "taxRates.foreignCorporateTax": 1,
       "spending.byCategory": 1,
+      ...supplyProjection(turn, supplyStart, false),
     })
     .toArray();
   const stateBudgetsPromise = stateBudgetsCollection(db)
@@ -327,6 +331,7 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
         projection: {
           "taxRates.salesTax": 1,
           "spending.byCategory": 1,
+          ...supplyProjection(turn, supplyStart, true),
           surplus: 1,
           stateGdp: 1,
           "financing.principal": 1,
@@ -437,6 +442,7 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
     // Per-region per-capita budget spend by category (P2 spending backbone). One
     // batched provider read; nodes consume it via {spending} inputs.
     spendingProvider(db, {
+      turn,
       states: statesPromise,
       federalBudgets: federalBudgetsPromise,
       stateBudgets: stateBudgetsPromise,

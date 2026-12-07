@@ -1,0 +1,16 @@
+---
+date: 2026-12-07
+title: Legislatures can fund annual programs and avert a shutdown
+summary: >-
+  Worlds with appropriations enabled can pass annual funding bills, adjust approved
+  programs, or extend funding for four turns. Missing a deadline suspends annual
+  programs in that jurisdiction. Statutory benefits and debt service continue.
+tags: [legislation, budget]
+badges: [major]
+areas: [frontend, backend]
+---
+
+Open Appropriations from the legislature or budget page to see the deadline, which
+programs rely on annual funding, and how a proposed bill would change their funding.
+Fully NPP governments renew their budgets. NPP legislatures with a player executive
+send a bill for assent. This feature is optional and defaults off.

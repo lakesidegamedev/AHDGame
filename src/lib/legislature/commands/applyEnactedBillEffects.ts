@@ -1,4 +1,7 @@
 import type { Db } from "mongodb";
+import { inferCountryIdFromStateId } from "@/lib/congress/resolveBillCountryId";
+import { billsCollection } from "@/lib/db/repositories/bills";
+import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
 import { onBillEnacted } from "@/lib/billEnactment";
 import { applyLegislationEffect } from "@/lib/legislationEffects";
 
@@ -16,6 +19,25 @@ export async function applyEnactedBillEffects(
   labels: { effect: string; enactment: string }
 ): Promise<void> {
   try {
+    if (bill.category === "appropriations" && bill.supplyPlan) {
+      const { enactSupplyBill } = await import("@/lib/appropriations/service");
+      const national = inferCountryIdFromStateId(bill.stateId ?? "federal");
+      const countryId = bill.countryId ?? national;
+      if (!countryId || (national && countryId !== national))
+        throw new Error("Invalid appropriations jurisdiction");
+      const scope = national ? { countryId } : { countryId, stateId: bill.stateId };
+      const result = await enactSupplyBill(
+        db,
+        scope,
+        currentTurn,
+        bill._id.toString(),
+        bill.supplyPlan
+      );
+      const supplyOutcome = result === "ineligible" ? "ineligible" : "enacted";
+      if (national)
+        await billsCollection(db).updateOne({ _id: bill._id }, { $set: { supplyOutcome } });
+      else await stateBillsCollection(db).updateOne({ _id: bill._id }, { $set: { supplyOutcome } });
+    }
     const legislationTypes = await applyLegislationEffect(db, bill, currentTurn);
     if (legislationTypes) await onBillEnacted(db, bill, currentTurn, legislationTypes);
     else await onBillEnacted(db, bill, currentTurn);

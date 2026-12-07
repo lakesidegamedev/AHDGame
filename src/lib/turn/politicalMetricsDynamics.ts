@@ -54,6 +54,11 @@ import {
 import { macroResidualFor } from "@/lib/politicalLegislation/macroResidual";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import { resolveGameYear } from "@/lib/era/era";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import {
+  loadRegionalSupplyBudgets,
+  supplyProjection,
+} from "@/lib/appropriations/regionalSpendingInputs";
 import { spendingProvider } from "@/lib/metricEngine/spendingProvider";
 import { governmentApprovalProvider, sectorRevenueTaxProvider } from "@/lib/metricEngine/providers";
 import type { SectorRevenueTaxPayload } from "@/lib/metricEngine/registry/economic";
@@ -182,6 +187,11 @@ export async function processPoliticalMetricsDynamics(
 }
 
 async function loadPoliticalMetricsInputs(db: Db, turnNumber: number, cadence = 1) {
+  const supplyStart = appropriationsStartTurn();
+  const regionalBudgets =
+    supplyStart !== null && turnNumber >= supplyStart
+      ? loadRegionalSupplyBudgets(db, turnNumber, supplyStart)
+      : undefined;
   const docsPromise = politicalMetricsCollection(db)
     .find(
       {},
@@ -204,11 +214,28 @@ async function loadPoliticalMetricsInputs(db: Db, turnNumber: number, cadence = 
   const federalBudgets = federalBudgetCollection(db)
     .find(
       {},
-      { projection: { countryId: 1, gdp: 1, "spending.byCategory": 1, departmentAccounts: 1 } }
+      {
+        projection: {
+          countryId: 1,
+          gdp: 1,
+          "spending.byCategory": 1,
+          departmentAccounts: 1,
+          ...supplyProjection(turnNumber, supplyStart, false),
+        },
+      }
     )
     .toArray();
   const stateBudgets = stateBudgetsCollection(db)
-    .find({}, { projection: { "spending.byCategory": 1, regionalProgramSettlements: 1 } })
+    .find(
+      {},
+      {
+        projection: {
+          "spending.byCategory": 1,
+          regionalProgramSettlements: 1,
+          ...supplyProjection(turnNumber, supplyStart, true),
+        },
+      }
+    )
     .toArray();
   const gameState = gameStateCollection(db).findOne(
     { _id: "current" },
@@ -230,7 +257,13 @@ async function loadPoliticalMetricsInputs(db: Db, turnNumber: number, cadence = 
     docsPromise.then((allDocs) =>
       loadPoliticalMetricsCountryInputs(db, turnNumber, allDocs, federalBudgets)
     ),
-    spendingProvider(db, { states, federalBudgets, stateBudgets }),
+    spendingProvider(db, {
+      states,
+      federalBudgets,
+      stateBudgets,
+      regionalBudgets,
+      turn: turnNumber,
+    }),
     governmentApprovalProvider(db),
     sectorRevenueTaxProvider(db, 0, { states, gameState, skipSalesTax: true }),
     gameState,
@@ -238,7 +271,14 @@ async function loadPoliticalMetricsInputs(db: Db, turnNumber: number, cadence = 
     loadNorthernIrelandSignal(db),
     loadTerrorismSignal(db),
     loadPandemicSignal(db),
-    loadRegionalDeliveryMultipliersByRegion(db, turnNumber, true, undefined, stateBudgets),
+    loadRegionalDeliveryMultipliersByRegion(
+      db,
+      turnNumber,
+      true,
+      undefined,
+      stateBudgets,
+      regionalBudgets
+    ),
     states,
   ]);
   if (!countryInputs) return null;

@@ -1,0 +1,218 @@
+import { createHash } from "node:crypto";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { getNationalDocId } from "@/lib/constants/nationalScope";
+import {
+  NATIONAL_TERMINAL_STATUSES,
+  STATE_TERMINAL_STATUSES,
+} from "@/lib/congress/billProposalLimits";
+import { getCountryStateCollection } from "@/lib/db/collections/countryState";
+import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
+import { isUsFloorLeadershipCountry } from "@/lib/countries/us/elections/floorLeadership";
+import { northernIrelandAssemblyAllows } from "@/lib/countries/uk/northernIreland/service";
+import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
+import { billsCollection } from "@/lib/db/repositories/bills";
+import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
+import { nppsCollection } from "@/lib/db/repositories/npps";
+import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
+import type { Bill, StateBill, ElectedOfficial } from "@/lib/db/types";
+import { caretakerBlocksBill } from "@/lib/elections/rules/caretaker";
+import { hasPartyNppSeats } from "@/lib/legislature/rules/partyNppProposal";
+import { NPP_BILL_VOTING_DURATION_HOURS } from "@/lib/nppAutonomy/constants";
+
+export interface BaselineBillTarget {
+  countryId: CountryId;
+  stateId?: string;
+  chamber: string;
+  officeType: string;
+  periodStart: number;
+}
+
+function seatKey(countryId: CountryId, office: string, state?: string) {
+  return JSON.stringify([countryId, office, state ?? null]);
+}
+
+export async function tableBaselineBills(db: Db, proposed: BaselineBillTarget[], turn: number) {
+  const northernIreland = proposed.find(
+    (t) => t.countryId === COUNTRY_CONFIGS.UK.id && t.stateId === "NIR"
+  );
+  const targets =
+    northernIreland && !(await northernIrelandAssemblyAllows(db, northernIreland.countryId, "NIR"))
+      ? proposed.filter((t) => t !== northernIreland)
+      : proposed;
+  if (!targets.length) return 0;
+  const nationalCountries = targets.filter((t) => !t.stateId).map((t) => t.countryId);
+  const offices = await electedOfficialsCollection(db)
+    .find(
+      {
+        isNPP: true,
+        nppId: { $ne: null },
+        $or: targets.map((t) => ({
+          ...officialsCountryScope(t.countryId),
+          officeType: t.officeType,
+          ...(t.stateId ? { state: t.stateId } : {}),
+        })),
+      },
+      { projection: { countryId: 1, officeType: 1, state: 1, nppId: 1, seatsHeld: 1 } }
+    )
+    .sort({ _id: 1 })
+    .toArray();
+  if (!offices.length) return 0;
+  const requested = new Set(targets.map((t) => seatKey(t.countryId, t.officeType, t.stateId)));
+  const candidates = new Map<string, ElectedOfficial[]>();
+  for (const office of offices) {
+    if (!hasPartyNppSeats(office.seatsHeld)) continue;
+    const country = office.countryId ?? "US";
+    const region = seatKey(country, office.officeType, office.state);
+    const key = requested.has(region) ? region : seatKey(country, office.officeType);
+    const seats = candidates.get(key) ?? [];
+    seats.push(office);
+    candidates.set(key, seats);
+  }
+  const ids = offices.flatMap((office) => (office.nppId ? [office.nppId] : []));
+  const countries = [...new Set(targets.map((t) => t.countryId))];
+  const [npps, governments, regimes, bannedParties, nationalSponsors, regionalSponsors] =
+    await Promise.all([
+      nppsCollection(db)
+        .find(
+          { _id: { $in: ids }, retiredAt: null, isTechnocrat: { $ne: true } },
+          { projection: { countryId: 1, name: 1, party: 1 } }
+        )
+        .toArray(),
+      nationalCountries.length
+        ? getGovernmentFormationsCollection(db)
+            .find({ _id: { $in: nationalCountries } }, { projection: { status: 1, caretaker: 1 } })
+            .toArray()
+        : [],
+      getCountryStateCollection(db)
+        .find({ _id: { $in: countries } }, { projection: { governmentType: 1 } })
+        .toArray(),
+      politicalPartiesCollection(db)
+        .find(
+          { countryId: { $in: countries }, regimeStatus: "banned" },
+          { projection: { countryId: 1, sequentialId: 1 } }
+        )
+        .toArray(),
+      nationalCountries.length
+        ? billsCollection(db)
+            .find(
+              { sponsorId: { $in: ids }, status: { $nin: NATIONAL_TERMINAL_STATUSES } },
+              { projection: { countryId: 1, sponsorId: 1 } }
+            )
+            .toArray()
+        : [],
+      targets.some((t) => t.stateId)
+        ? stateBillsCollection(db)
+            .find(
+              { sponsorNppId: { $in: ids }, status: { $nin: STATE_TERMINAL_STATUSES } },
+              { projection: { sponsorNppId: 1 } }
+            )
+            .toArray()
+        : [],
+    ]);
+  const actors = new Map(npps.map((npp) => [npp._id.toString(), npp]));
+  const caretakers = new Set(
+    governments.filter((g) => caretakerBlocksBill(g, "appropriations")).map((g) => g._id)
+  );
+  const oneParty = new Set(
+    countries.filter(
+      (c) =>
+        (regimes.find((r) => r._id === c)?.governmentType ?? COUNTRY_CONFIGS[c].governmentType) ===
+        "onePartyState"
+    )
+  );
+  const banned = new Set(
+    bannedParties
+      .filter((p) => oneParty.has(p.countryId))
+      .map((p) => `${p.countryId}:${p.sequentialId}`)
+  );
+  const busyNational = new Set(
+    nationalSponsors.map((b) => `${b.countryId ?? "US"}:${b.sponsorId}`)
+  );
+  const busyRegional = new Set(regionalSponsors.map((b) => b.sponsorNppId?.toString()));
+  const national: AnyBulkWriteOperation<Bill>[] = [];
+  const regional: AnyBulkWriteOperation<StateBill>[] = [];
+  const now = new Date();
+  const voting = {
+    votingStartedAt: now,
+    votingEndsAt: new Date(now.getTime() + NPP_BILL_VOTING_DURATION_HOURS * 3_600_000),
+    votingEndsOnTurn: turn + NPP_BILL_VOTING_DURATION_HOURS,
+  };
+  for (const { countryId, stateId, chamber, officeType, periodStart } of targets) {
+    if (!stateId && caretakers.has(countryId)) continue;
+    const seats = candidates.get(seatKey(countryId, officeType, stateId)) ?? [];
+    const seat = seats.find((s) => {
+      const id = s.nppId?.toString();
+      const actor = id ? actors.get(id) : undefined;
+      return (
+        actor &&
+        (actor.countryId ?? "US") === countryId &&
+        !banned.has(`${countryId}:${actor.party}`) &&
+        !(stateId ? busyRegional.has(id) : busyNational.has(`${countryId}:${id}`))
+      );
+    });
+    if (!seat?.nppId) continue;
+    const actor = actors.get(seat.nppId.toString())!;
+    // One durable filing per jurisdiction and fiscal year, including turn retries after a veto.
+    const identity = JSON.stringify(["baseline-supply", countryId, stateId ?? null, periodStart]);
+    const _id = new ObjectId(createHash("sha256").update(identity).digest("hex").slice(0, 24));
+    const common = {
+      _id,
+      countryId,
+      title: `Annual appropriations for turn ${periodStart}`,
+      summary: `Renew existing program funding for the fiscal year beginning on turn ${periodStart}.`,
+      category: "appropriations",
+      supplyPlan: { kind: "annual" as const, periodStart, lines: [] },
+      provisions: [],
+      sponsorName: actor.name,
+      sponsorParty: actor.party,
+      votesFor: 0,
+      votesAgainst: 0,
+      votesAbstain: 0,
+      votes: {},
+      proposedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    };
+    // The floor has no human members to notify. Executive notices are issued by the ordinary bill lifecycle.
+    if (stateId) {
+      const bill: StateBill = {
+        ...common,
+        ...voting,
+        stateId,
+        sponsorId: null,
+        sponsorNppId: actor._id,
+        nppId: actor._id,
+        isNPP: true,
+        status: "active",
+        votesFor: seat.seatsHeld ?? 1,
+        votes: { [`npp_${actor._id}`]: "for" },
+      };
+      regional.push({
+        updateOne: { filter: { _id }, update: { $setOnInsert: bill }, upsert: true },
+      });
+      busyRegional.add(actor._id.toString());
+    } else {
+      const bill: Bill = {
+        ...common,
+        stateId: getNationalDocId(countryId) ?? `${countryId.toLowerCase()}_national`,
+        originChamber: chamber,
+        currentChamber: chamber,
+        sponsorId: actor._id,
+        nppSponsored: true,
+        ...(isUsFloorLeadershipCountry(countryId)
+          ? { status: "proposed", floorLeadershipGate: true }
+          : { status: "active", ...voting }),
+      };
+      national.push({
+        updateOne: { filter: { _id }, update: { $setOnInsert: bill }, upsert: true },
+      });
+    }
+  }
+  const [countryBills, stateBills] = await Promise.all([
+    national.length ? billsCollection(db).bulkWrite(national) : undefined,
+    regional.length ? stateBillsCollection(db).bulkWrite(regional) : undefined,
+  ]);
+  return (countryBills?.upsertedCount ?? 0) + (stateBills?.upsertedCount ?? 0);
+}

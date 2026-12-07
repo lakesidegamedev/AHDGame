@@ -330,6 +330,7 @@ export interface EconomicGrowthFactors {
 }
 
 export interface FederalSpending {
+  supplyPrograms?: import("@/lib/appropriations/rules/programFunding").SupplyBudgetLine[];
   byCategory: Record<string, number>;
   stateGrants: number;
   debtInterest: number;
@@ -581,6 +582,7 @@ export interface BankSovereignClaim {
 }
 
 export interface FederalBudget {
+  legislativeSupply?: import("@/lib/appropriations/rules").SupplyState;
   /** Receipts of court-ordered compensation recoveries already credited, so a resumed recovery never credits twice. */
   appliedRecoveryCredits?: Record<string, Date>;
   /** Optional all-household control with explicit settled/model basis; never relabel forecasts or player-only receipts. Wiped with the world budget. */

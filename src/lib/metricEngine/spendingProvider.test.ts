@@ -3,6 +3,8 @@ import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { spendingProvider, US_REFERENCE_GDP_PER_CAPITA } from "./spendingProvider";
 
+vi.mock("@/lib/appropriations/config", () => ({ appropriationsStartTurn: vi.fn(() => null) }));
+
 describe("spendingProvider", () => {
   let db: MockDb;
   beforeEach(() => {
@@ -46,6 +48,77 @@ describe("spendingProvider", () => {
     expect(out.perCapitaByRegion.get("CA")?.defense).toBeCloseTo(2, 6);
     // TX: 1 (federal) + 0 (no state budget) = 1.
     expect(out.perCapitaByRegion.get("TX")?.education).toBeCloseTo(1, 6);
+  });
+
+  it("uses the funding ledger of each government for clinics, transit and protected benefits", async () => {
+    const { appropriationsStartTurn } = await import("@/lib/appropriations/config");
+    const { getFiscalCalendarConfig } = await import("@/lib/countrySystems/fiscalCalendar");
+    const { fiscalPeriod, grantSupply } = await import("@/lib/appropriations/rules");
+    const fiscalStart = getFiscalCalendarConfig("US").startTurnInYear;
+    const turn = 100;
+    const { periodStart } = fiscalPeriod(turn, fiscalStart);
+    const authority = grantSupply(
+      undefined,
+      { periodStart, kind: "annual", lines: [{ programId: "transit", percent: 50 }] },
+      turn,
+      fiscalStart,
+      "regional-supply"
+    );
+    const inputs = {
+      turn,
+      states: [
+        { _id: "PA", countryId: "US" as const, population: 10 },
+        { _id: "NY", countryId: "US" as const, population: 10 },
+      ],
+      federalBudgets: [
+        {
+          _id: "federal",
+          countryId: "US" as const,
+          gdp: 0,
+          spending: {
+            byCategory: { healthcare: 100, welfare: 200 },
+            supplyPrograms: [
+              { programId: "clinics", category: "healthcare", annual: 100, protected: false },
+            ],
+          },
+        },
+      ],
+      stateBudgets: [{ _id: "PA", countryId: "US", spending: { byCategory: { transport: 400 } } }],
+      regionalBudgets: [
+        {
+          _id: "PA",
+          countryId: "US",
+          legislativeSupply: authority,
+          programSettlements: {
+            transit: {
+              legislationTypeId: "transit",
+              policyOptionId: "open",
+              authorizedCost: 400,
+              budgetCategory: "transport",
+            },
+          },
+        },
+      ],
+    };
+    vi.mocked(appropriationsStartTurn).mockReturnValueOnce(null);
+    const opening = await spendingProvider(db as unknown as Db, inputs);
+    expect(opening.perCapitaByRegion.get("PA")).toMatchObject({
+      healthcare: 5,
+      social: 10,
+      infrastructure: 40,
+    });
+    vi.mocked(appropriationsStartTurn).mockReturnValueOnce(1);
+    const lapse = await spendingProvider(db as unknown as Db, inputs);
+    expect(lapse.perCapitaByRegion.get("PA")).toMatchObject({
+      healthcare: 0,
+      social: 10,
+      infrastructure: 20,
+    });
+    expect(lapse.perCapitaByRegion.get("NY")).toMatchObject({
+      healthcare: 0,
+      social: 10,
+      infrastructure: 0,
+    });
   });
 
   it("the social channel SUMS the social/welfare/socialSecurity byCategory keys (P3a)", async () => {

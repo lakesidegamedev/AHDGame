@@ -1,7 +1,10 @@
 import type { Db } from "mongodb";
 import type { FederalBudget } from "@/lib/db/types/budget";
-import type { GameState, LegislationType } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types";
 import { calculateFederalLawAnnualCosts } from "@/lib/budget/spending";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { loadSupplySources } from "@/lib/appropriations/supplySources";
+import { fiscalSupply } from "@/lib/appropriations/rules/programFunding";
 import { applyCountryDepartmentSettlements } from "@/lib/db/collections/departmentAccounts";
 import { buildCountryDepartmentSettlementPlan } from "@/lib/governmentFinance/generalizedSettlementPlan";
 import { withLawAdministration } from "@/lib/governmentFinance/lawAdministrationCatalog";
@@ -9,6 +12,10 @@ import type { DepartmentCountryId } from "@/lib/governmentFinance/departmentCata
 import { RESET_V2_COUNTRIES } from "@/lib/resetVersions/rules";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { resetSystemVersionsForCountry, type ResetVersionState } from "@/lib/resetVersions/rules";
+import {
+  nationalBudgetCountryFilter,
+  withNationalBudgetCountry,
+} from "@/lib/db/repositories/federalBudget";
 import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 
@@ -57,14 +64,14 @@ const GENERALIZED_BUDGET_PROJECTION = {
   baselineSpendingByCategory: 1,
   baselineStateGrants: 1,
   departmentAccounts: 1,
+  legislativeSupply: 1,
 } as const;
 
 async function loadGeneralizedBudgets(db: Db): Promise<FederalBudget[]> {
   return (await getFederalBudgetCollection(db))
-    .find(
-      { countryId: { $in: GENERALIZED_COUNTRIES } },
-      { projection: GENERALIZED_BUDGET_PROJECTION }
-    )
+    .find(nationalBudgetCountryFilter(GENERALIZED_COUNTRIES), {
+      projection: GENERALIZED_BUDGET_PROJECTION,
+    })
     .toArray();
 }
 
@@ -72,10 +79,9 @@ async function loadGeneralizedBudget(
   db: Db,
   countryId: DepartmentCountryId
 ): Promise<FederalBudget | null> {
-  return (await getFederalBudgetCollection(db)).findOne(
-    { countryId },
-    { projection: GENERALIZED_BUDGET_PROJECTION }
-  );
+  return (await getFederalBudgetCollection(db)).findOne(nationalBudgetCountryFilter([countryId]), {
+    projection: GENERALIZED_BUDGET_PROJECTION,
+  });
 }
 
 async function processGeneralizedDepartmentSettlement(
@@ -85,8 +91,11 @@ async function processGeneralizedDepartmentSettlement(
 ): Promise<DepartmentProgramTurnResult> {
   const budgets = (await loadGeneralizedBudgets(db)).filter(
     (budget) =>
-      resetSystemVersionsForCountry(gameState, RESET_V2_READY, String(budget.countryId)).cabinet !==
-      "v2"
+      resetSystemVersionsForCountry(
+        gameState,
+        RESET_V2_READY,
+        String(withNationalBudgetCountry(budget).countryId)
+      ).cabinet !== "v2"
   );
   if (budgets.length === 0) return emptyResult(true);
   const costResults = await Promise.all(
@@ -125,6 +134,7 @@ async function processGeneralizedDepartmentSettlement(
             }
           )
           .toArray();
+  const sources = await loadSupplySources(db, "national");
   const types = withLawAdministration(storedTypes);
   const enabledSeats = new Set(gameState.manuallyEnabledSeats ?? []);
   let countriesProcessed = 0;
@@ -136,7 +146,7 @@ async function processGeneralizedDepartmentSettlement(
   let skippedPrograms = 0;
 
   for (const { budget: initialBudget, costs } of costResults) {
-    const countryId = initialBudget.countryId as DepartmentCountryId;
+    const countryId = withNationalBudgetCountry(initialBudget).countryId as DepartmentCountryId;
     if (!GENERALIZED_COUNTRIES.includes(countryId)) continue;
     let budget = initialBudget;
     let finalPlan: ReturnType<typeof buildCountryDepartmentSettlementPlan> | null = null;
@@ -150,6 +160,9 @@ async function processGeneralizedDepartmentSettlement(
         countryId,
         turn,
         year: costs.eraYear,
+        supply: fiscalSupply(countryId, budget.legislativeSupply, turn, appropriationsStartTurn()),
+        supplyOwners: sources?.owners.get(countryId),
+        supersededSources: sources?.superseded.get(countryId),
         enabledSeats,
         accounts: budget.departmentAccounts ?? {},
         // Zero-cost options can still require administrative capacity and
@@ -173,7 +186,8 @@ async function processGeneralizedDepartmentSettlement(
         countryId,
         plan.openings,
         new Set(plan.createdDepartmentIds),
-        pending
+        pending,
+        budget.countryId ? undefined : budget._id
       );
       if (committed) {
         currentTurnSettlements = pending;

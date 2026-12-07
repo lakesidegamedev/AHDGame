@@ -192,14 +192,18 @@ export async function loadRegionalDeliveryMultipliersByRegion(
   currentTurn: number,
   enabled: boolean,
   regionIds?: readonly string[],
-  preloadedBudgets?: PromiseLike<readonly Pick<StateBudget, "_id" | "regionalProgramSettlements">[]>
+  preloadedBudgets?: PromiseLike<
+    readonly Pick<StateBudget, "_id" | "regionalProgramSettlements">[]
+  >,
+  preloadedRegions?: PromiseLike<readonly Pick<RegionalBudget, "_id" | "programSettlements">[]>
 ): Promise<Map<string, Map<string, number>>> {
   if (!enabled) return new Map();
   const filter = regionIds?.length ? { _id: { $in: [...regionIds] } } : {};
   const [regionalBudgets, stateBudgets] = await Promise.all([
-    regionalBudgetsCollection(db)
-      .find(filter, { projection: { programSettlements: 1 } })
-      .toArray(),
+    preloadedRegions ??
+      regionalBudgetsCollection(db)
+        .find(filter, { projection: { programSettlements: 1 } })
+        .toArray(),
     preloadedBudgets ??
       stateBudgetsCollection(db)
         .find(filter, { projection: { regionalProgramSettlements: 1 } })

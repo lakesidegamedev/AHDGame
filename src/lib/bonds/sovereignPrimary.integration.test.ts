@@ -185,6 +185,53 @@ describe("sovereign primary settlement", () => {
     expect(db.collection("bonds").docs).toHaveLength(1);
   });
 
+  it.each([
+    { enabled: false, expectedIssue: 200_000 },
+    // The maturity ladder places 27, 38 and 44 whole bonds on a 110,000 financing need.
+    { enabled: true, expectedIssue: 109_000 },
+  ])(
+    "funds the quarter's coupon and rollover with annual supply enabled=$enabled",
+    async ({ enabled, expectedIssue }) => {
+      vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", enabled ? "1" : "");
+      try {
+        const db = world();
+        const row = budget(db);
+        delete row.countryId;
+        row.debt.principal = 100_000;
+        row.spending = {
+          total: 1_000_000,
+          debtInterest: 40_000,
+          stateGrants: 0,
+          byCategory: { pensions: 600_000, education: 360_000 },
+        };
+        const holder = new ObjectId();
+        db.seed("bonds", [
+          {
+            _id: new ObjectId(),
+            issuerType: "sovereign",
+            countryId: "US",
+            currencyCode: "USD",
+            totalIssued: 100_000,
+            publicFloat: 0,
+            holders: [{ holderType: "character", holderId: holder, units: 100 }],
+            matured: false,
+            defaulted: false,
+            issuedAtTurn: TURN - 48,
+            maturityTurn: TURN + 5,
+            couponRate: 5,
+          },
+        ]);
+        await issueScheduledSovereignBondSeries(db as unknown as Db, TURN, NOW);
+        expect(principal(db)).toBe(100_000 + expectedIssue);
+        expect(face(db)).toBe(100_000 + expectedIssue);
+        expect(await issueScheduledSovereignBondSeries(db as unknown as Db, TURN, NOW)).toBe(0);
+        expect(face(db)).toBe(100_000 + expectedIssue);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+  );
+
   it("rollover financing preserves the old holders until ordinary maturity", async () => {
     const db = world();
     const holder = new ObjectId();

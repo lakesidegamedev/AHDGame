@@ -1,5 +1,7 @@
 "use client";
 
+import { SupplyBillTerms } from "@/components/budget/SupplyBillTerms";
+
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
@@ -254,6 +256,9 @@ function StateBillDetailContent() {
             </span>
           </div>
 
+          {bill.supplyPlan && (
+            <SupplyBillTerms plan={bill.supplyPlan} outcome={bill.supplyOutcome} />
+          )}
           <BillProvisionsSection provisions={bill.provisions} billCountry={bill.countryId}>
             <BillEffectsSection provisions={bill.provisions} />
           </BillProvisionsSection>

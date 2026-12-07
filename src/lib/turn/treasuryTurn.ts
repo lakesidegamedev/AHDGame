@@ -73,7 +73,10 @@ import {
   fiscalScaleClaimLoadBound,
   normalizeFiscalScaleStage,
 } from "@/lib/budget/rules/fiscalScale";
-import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import {
+  federalBudgetCollection,
+  withNationalBudgetCountry,
+} from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -86,6 +89,9 @@ const TREASURY_LANES = 12;
 /** Bank claims settle against bank escrows and currency insurance funds. */
 const bankClaimKey = (bankId: string) => `bankSovereignClaims:${bankId}`;
 const bankInsuranceKey = (currencyCode: string) => `bankInsurance:${currencyCode}`;
+
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { fiscalSupply, suppliedSpendingTotal } from "@/lib/appropriations/rules/programFunding";
 
 /**
  * The fields this phase reads off a budget, and nothing else.
@@ -107,6 +113,7 @@ function treasuryBudgetProjection(
     countryId: 1,
     currencyCode: 1,
     "revenue.total": 1,
+    ...(appropriationsStartTurn() !== null ? { legislativeSupply: 1 } : {}),
     spending: 1,
     "debt.principal": 1,
     taxRates: 1,
@@ -267,9 +274,10 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     forexEnabled,
     liveCountries,
     couponInputs,
-    allBudgets,
+    storedBudgets,
     sovereignBonds,
   ] = reads.value;
+  const allBudgets = storedBudgets.map(withNationalBudgetCountry);
   const gameStateDoc = seed.value;
   const preset = gameStateDoc?.preset ?? DEFAULT_SEED_PRESET;
   const ledgerShadow = config?.ledgerShadow === true;
@@ -580,7 +588,8 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     const expired = expires !== undefined && _turn >= expires && baseSpending !== undefined;
     const surplus = expired ? (b.revenue?.total ?? 0) - spending.total : b.surplus;
     const revenue = b.revenue?.total ?? 0;
-    const spendingTotal = spending?.total ?? 0;
+    const supply = fiscalSupply(b.countryId, b.legislativeSupply, _turn, appropriationsStartTurn());
+    const spendingTotal = suppliedSpendingTotal(spending, supply);
     const debtInterest = spending?.debtInterest ?? 0;
     const countryId = String(b.countryId ?? b._id);
     // A Cabinet-v2 country settles its revenue and department authority in
@@ -688,6 +697,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     const filter: Filter<FederalBudget> = {
       _id: b._id,
       treasuryBalance: b.treasuryBalance ?? null,
+      ...(supply ? { legislativeSupply: b.legislativeSupply ?? { $exists: false } } : {}),
       taxRates: b.taxRates ?? null,
       $expr: { $eq: [{ $ifNull: ["$taxRatePhaseIn", null] }, b.taxRatePhaseIn ?? null] },
       $or: [

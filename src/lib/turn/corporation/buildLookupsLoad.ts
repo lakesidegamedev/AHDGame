@@ -1,3 +1,4 @@
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { startExtractionIndependentReads } from "./buildLookupsExtraction";
 import { excludePendingFederationFirms } from "@/lib/world/succession/rules/pendingFirmActivity";
 import type { CorporateSector } from "@/lib/db/types";
@@ -476,6 +477,9 @@ export function loadCorporationFederalBudgets(db: Db, politicalMediaMarketEnable
           // outlay by category, converted from the budget's own currency.
           currencyCode: 1,
           "spending.byCategory": 1,
+          ...(appropriationsStartTurn() !== null
+            ? { legislativeSupply: 1, "spending.supplyPrograms": 1 }
+            : {}),
           ...(politicalMediaMarketEnabled === true
             ? {
                 treasuryCashLocal: 1,
@@ -905,6 +909,13 @@ export async function loadCorporationLookupInputs({
             countryId: 1,
             incomeTaxShares: 1,
             "spending.byCategory": 1,
+            ...(appropriationsStartTurn() !== null
+              ? {
+                  legislativeSupply: 1,
+                  "authorizedSpending.byCategory": 1,
+                  regionalProgramSettlements: 1,
+                }
+              : {}),
             "taxRates.domesticCorporateTax": 1,
             "taxRates.foreignCorporateTax": 1,
             "taxRates.incomeTaxHigh": 1,

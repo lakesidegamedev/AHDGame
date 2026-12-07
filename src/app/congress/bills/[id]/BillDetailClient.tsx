@@ -1,5 +1,7 @@
 "use client";
 
+import { SupplyBillTerms } from "@/components/budget/SupplyBillTerms";
+
 import { useState, useEffect, useCallback, useRef } from "react";
 import { trackAction } from "@/lib/observability/actionBreadcrumb";
 import { captureProductEvent } from "@/lib/analytics/capture";
@@ -545,6 +547,9 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
                 </div>
               )}
 
+            {bill.supplyPlan && (
+              <SupplyBillTerms plan={bill.supplyPlan} outcome={bill.supplyOutcome} />
+            )}
             {/* Provisions: what the bill would change, proposed vs current */}
             {(bill.provisions?.length ?? 0) > 0 && (
               <div className="min-w-0 rounded-xl border border-card-border bg-card p-5">

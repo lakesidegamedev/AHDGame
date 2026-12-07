@@ -10,7 +10,7 @@ import {
   openingLawFundingControl,
   type LawFundingControl,
 } from "@/lib/resetLegislation/rules/fundingControl";
-import { annualProgramFundingRequest } from "./programRequest";
+import { annualProgramFundingRequest, programFundingRequestPerTurn } from "./programRequest";
 
 function integerAmount(value: number, label: string): number {
   if (!Number.isSafeInteger(value) || value < 0) throw new Error(`Invalid ${label}`);
@@ -35,6 +35,7 @@ export function settleLiveDepartmentTurn(input: {
   authorityPaid: number;
   fundingControls?: Readonly<Record<string, LawFundingControl>>;
   activeFamilyIds?: readonly string[];
+  supplyByFamily?: Readonly<Record<string, number>>;
 }): LiveDepartmentTurnResult {
   const { account, turn } = input;
   if (!Number.isSafeInteger(turn) || turn <= account.sourceTurn) {
@@ -42,8 +43,9 @@ export function settleLiveDepartmentTurn(input: {
   }
   // Family schedules, rather than an independently rounded account total,
   // keep per-turn requests and paid authority aligned to the unit.
-  const scheduledAuthority = Object.values(account.familyAnnualDemand).reduce(
-    (sum, amount) => sum + includedAuthorityPerTurn(amount, turn),
+  const scheduledAuthority = Object.entries(account.familyAnnualDemand).reduce(
+    (sum, [id, amount]) =>
+      sum + programFundingRequestPerTurn(amount, input.supplyByFamily?.[id] ?? 100, turn),
     0
   );
   const authorityPaid = integerAmount(input.authorityPaid, "paid Cabinet authority");
@@ -110,7 +112,12 @@ export function settleLiveDepartmentTurn(input: {
       });
     const percent =
       fundingControl === "adjustable" ? (account.programAllocationPercents[familyId] ?? 100) : 100;
-    const requestedAnnual = annualProgramFundingRequest(baseAnnual, percent);
+    const supply = input.supplyByFamily?.[familyId] ?? 100;
+    const suppliedAnnual = annualProgramFundingRequest(baseAnnual, supply);
+    const requestedAnnual = annualProgramFundingRequest(
+      suppliedAnnual,
+      supply !== 100 ? Math.min(100, percent) : percent
+    );
     const basePeriod = includedAuthorityPerTurn(baseAnnual, turn);
     const requestedPeriod = includedAuthorityPerTurn(requestedAnnual, turn);
     return {
@@ -133,7 +140,8 @@ export function settleLiveDepartmentTurn(input: {
         programDemand: 1,
         sourceBreakdown: { workforce: 1, facilities: 0, systems: 0, efficiency: 0 },
       },
-      coverageRatio: basePeriod === 0 ? 1 : Math.min(1, requestedPeriod / basePeriod),
+      coverageRatio:
+        basePeriod === 0 ? Math.min(1, supply / 100) : Math.min(1, requestedPeriod / basePeriod),
       rampFactor: 1,
       createsArrearsOnShortfall: false,
     };

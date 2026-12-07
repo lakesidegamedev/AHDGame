@@ -182,6 +182,95 @@ function fixture() {
 
 describe("v2 treasury and paid Cabinet turn integration", () => {
   beforeEach(() => vi.clearAllMocks());
+  it("halts discretionary deliveries with opening cash, pays the statutory family and restores only future supply", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    try {
+      const { treasuries, accounts, budgets, run } = fixture();
+      Object.assign(budgets[0]!, { _id: "federal", countryId: undefined });
+      for (const treasury of treasuries) treasury.settledThroughTurn = 39;
+      for (const account of accounts) account.accruedThroughTurn = 39;
+      const us = accounts[0]!;
+      us.familyAnnualDemand.L16 = 480;
+      us.annualAuthority += 480;
+      us.balance = 100;
+      const at = (turn: number) => run({ gameState: { ...state, currentTurn: turn - 1 }, turn });
+      await at(40);
+      expect(us.lastProgramDelivery.L18).toEqual({
+        requested: 0,
+        outlaid: 0,
+        implementationFactor: 0,
+      });
+      expect(us.lastProgramDelivery.L16?.outlaid).toBe(10);
+      expect(us.unpaidAuthority).toBe(0);
+      expect(us.balance).toBe(100);
+      const frozen = structuredClone(us);
+      await at(40);
+      expect(us).toEqual(frozen);
+      Object.assign(budgets[0]!, {
+        legislativeSupply: {
+          revision: 1,
+          grants: [
+            {
+              periodStart: 40,
+              effectiveTurn: 41,
+              through: 87,
+              kind: "annual",
+              billId: "approved",
+              lines: [{ programId: "L18", percent: 50 }],
+            },
+          ],
+        },
+      });
+      us.programAllocationPercents.L18 = 200;
+      await at(41);
+      expect(us.lastProgramDelivery.L18).toEqual({
+        requested: 5,
+        outlaid: 5,
+        implementationFactor: 0.5,
+      });
+      expect(us.lastProgramDelivery.L16?.outlaid).toBe(10);
+      expect(us.unpaidAuthority).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it("uses the frozen sovereign supply receipt after an interrupted department write", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    try {
+      const { mock, treasuries, accounts, budgets, run } = fixture();
+      for (const treasury of treasuries) treasury.settledThroughTurn = 39;
+      for (const account of accounts) account.accruedThroughTurn = 39;
+      accounts[0]!.balance = 100;
+      const at = () => run({ gameState: { ...state, currentTurn: 39 }, turn: 40 });
+      mock
+        .collection("resetDepartmentAccounts")
+        .bulkWrite.mockRejectedValueOnce(new Error("interrupted"));
+      await expect(at()).rejects.toThrow("interrupted");
+      const closedCash = structuredClone(treasuries[0]);
+      Object.assign(budgets[0]!, {
+        legislativeSupply: {
+          revision: 1,
+          grants: [
+            {
+              periodStart: 40,
+              effectiveTurn: 40,
+              through: 87,
+              kind: "annual",
+              billId: "later",
+              lines: [],
+            },
+          ],
+        },
+      });
+      await at();
+      expect(accounts[0]!.lastProgramDelivery.L18?.outlaid).toBe(0);
+      expect(accounts[0]!.balance).toBe(100);
+      expect(treasuries[0]).toEqual(closedCash);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("does not duplicate a funded bond service liability or create spendable cash", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { treasuries, accounts, run } = fixture();

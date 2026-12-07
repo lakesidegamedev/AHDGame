@@ -30,6 +30,7 @@ import {
   loadPlantsBudgetContext,
   type PlantsBudgetContext,
 } from "./publicEnterpriseRevenue";
+import { loadSupplySources } from "@/lib/appropriations/supplySources";
 import { calculateFederalSpending } from "./spending";
 import { loadRefugeeServiceCosts } from "@/lib/livingConflict/refugeeReception";
 import { loadCapacityRepairSpending } from "@/lib/livingConflict/capacityDestruction";
@@ -109,7 +110,10 @@ export function applyEraRevenueCap(
 }
 
 import { initializeCapitalGainsTaxRates } from "./rules/capitalGainsTax";
-import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import {
+  federalBudgetCollection,
+  withNationalBudgetCountry,
+} from "@/lib/db/repositories/federalBudget";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -575,6 +579,7 @@ export async function refreshNationalBudgetRevenue(db: Db, budgetIds?: string[])
     refugeeServiceCosts,
     capacityRepairSpending,
     couponBooks,
+    supplySources,
   ] = await Promise.all([
     loadPlantsBudgetContext(db),
     getEraContext(db).catch(() => null),
@@ -588,6 +593,7 @@ export async function refreshNationalBudgetRevenue(db: Db, budgetIds?: string[])
     loadCapacityRepairSpending(db),
     // Debt interest on the coupons the stock carries, one read per pass.
     loadSovereignCouponBooks(db),
+    loadSupplySources(db, "national"),
   ]);
   const moneyWiringEnabled = moneyWiringConfig?.interstateMoneyWiringEnabled === true;
   const sourcedImportsByCountry = moneyWiringEnabled
@@ -598,7 +604,8 @@ export async function refreshNationalBudgetRevenue(db: Db, budgetIds?: string[])
   const backgroundSources =
     eraContext?.preset === BACKGROUND_NATION_PRESET ? await loadBackgroundBudgetSources(db) : null;
   const results = await Promise.all(
-    budgets.map(async (budget) => {
+    budgets.map(async (stored) => {
+      const budget = withNationalBudgetCountry(stored);
       const background = backgroundSources?.get(String(budget.countryId ?? budget._id));
       if (background && budget.debt) {
         const refresh = backgroundBudgetRefresh(
@@ -648,7 +655,8 @@ export async function refreshNationalBudgetRevenue(db: Db, budgetIds?: string[])
         debtService,
         eraContext ?? undefined,
         refugeeServiceCosts,
-        capacityRepairSpending
+        capacityRepairSpending,
+        supplySources
       );
       // First exposure for a country whose seed law book prices only part of
       // its government: fix the missing envelope as a share of GDP, once.
@@ -672,7 +680,8 @@ export async function refreshNationalBudgetRevenue(db: Db, budgetIds?: string[])
           debtService,
           eraContext ?? undefined,
           refugeeServiceCosts,
-          capacityRepairSpending
+          capacityRepairSpending,
+          supplySources
         );
       }
       const surplus = revenue.total - spending.total;

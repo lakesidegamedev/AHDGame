@@ -1,3 +1,4 @@
+import { SupplyDocketLink } from "@/components/budget/SupplyDocketLink";
 import type { Metadata } from "next";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { COUNTRY_DISPLAY_LABELS } from "@/lib/constants/countryDisplayLabels";
@@ -34,11 +35,14 @@ export default async function NationalBudgetPage({ params }: PageProps) {
     ? (countryId as keyof typeof COUNTRY_LABELS)
     : "US";
   return (
-    <NationalBudgetClient
-      countryId={countryId}
-      labels={COUNTRY_LABELS[labelsKey]}
-      treasuryIdentity={getTreasuryIdentity(countryId)}
-      executiveLabel={COUNTRY_DISPLAY_LABELS[countryId].executiveLabel}
-    />
+    <>
+      <SupplyDocketLink countryId={countryId} />
+      <NationalBudgetClient
+        countryId={countryId}
+        labels={COUNTRY_LABELS[labelsKey]}
+        treasuryIdentity={getTreasuryIdentity(countryId)}
+        executiveLabel={COUNTRY_DISPLAY_LABELS[countryId].executiveLabel}
+      />
+    </>
   );
 }

@@ -605,6 +605,7 @@ export async function getStateLegislatureBillDetail(
     countryId,
     title: bill.title,
     summary: bill.summary,
+    ...(bill.supplyPlan ? { supplyPlan: bill.supplyPlan, supplyOutcome: bill.supplyOutcome } : {}),
     ...(bill.adminProposed ? { adminProposed: true } : {}),
     sponsorId: bill.sponsorId?.toString() ?? null,
     ...(sponsorSequentialId != null ? { sponsorSequentialId } : {}),

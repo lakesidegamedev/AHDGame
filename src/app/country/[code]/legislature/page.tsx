@@ -1,3 +1,4 @@
+import { SupplyDocketLink } from "@/components/budget/SupplyDocketLink";
 import { NationalImpeachmentAction } from "@/components/legislation/NationalImpeachmentAction";
 import { NationalPartyBillAction } from "@/components/legislation/NationalPartyBillAction";
 import { notFound } from "next/navigation";
@@ -119,6 +120,7 @@ export default async function LegislaturePage({ params, searchParams }: PageProp
   return (
     <>
       {showUsCongress && <link rel="preload" href={photo} as="image" fetchPriority="high" />}
+      <SupplyDocketLink countryId={id} />
       <NationalPartyBillAction countryId={id} />
       <NationalImpeachmentAction countryId={id} />
       {showUsCongress ? (

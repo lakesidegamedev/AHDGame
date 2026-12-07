@@ -285,7 +285,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (parsed.data.proposeViaPartyNpp) {
+    if (parsed.data.proposeViaPartyNpp || parsed.data.category === "appropriations") {
       const freeze = await checkLegislationFreeze("US");
       if (!freeze.ok) return freeze.response;
     }

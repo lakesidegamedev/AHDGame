@@ -292,6 +292,17 @@ const europeanTreatyProvisionSchema = z.object({
   action: z.enum(["ratify", "reject"]),
 });
 
+export const supplyPlanSchema = z.strictObject({
+  periodStart: z.number().int().positive(),
+  kind: z.enum(["annual", "continuation"]),
+  lines: z.array(
+    z.strictObject({
+      programId: z.string().min(1),
+      percent: z.number().int().min(0).max(200),
+    })
+  ),
+});
+
 export const proposeBillSchema = z
   .object({
     title: moderatedBillTitle(),
@@ -300,7 +311,8 @@ export const proposeBillSchema = z
     // shared body schema country-neutral; each route validates the key against
     // its configured legislature after parsing.
     chamber: z.string().min(1, "Chamber required"),
-    category: z.enum(BILL_CATEGORIES),
+    category: z.union([z.enum(BILL_CATEGORIES), z.literal("appropriations")]),
+    supplyPlan: supplyPlanSchema.optional(),
     fullText: moderatedBillText(z.string()).optional(),
     provisions: z
       .array(
@@ -327,12 +339,21 @@ export const proposeBillSchema = z
     confirmElectionRisk: z.boolean().optional(),
     proposeViaPartyNpp: z.boolean().optional(),
   })
-  // Custom (flavor/roleplay) bills carry no provisions; every other category
-  // still requires at least one.
-  .refine((data) => data.category === "custom" || data.provisions.length >= 1, {
-    message: "At least 1 provision required",
-    path: ["provisions"],
-  });
+  .refine((data) => (data.category === "appropriations") === (data.supplyPlan !== undefined), {
+    message: "Only an appropriations bill can carry a funding plan, and it must include one.",
+    path: ["supplyPlan"],
+  })
+  .refine(
+    (data) =>
+      data.category === "appropriations"
+        ? data.provisions.length === 0
+        : data.category === "custom" || data.provisions.length >= 1,
+    {
+      message:
+        "Appropriations use funding lines only. Other substantive bills require a provision.",
+      path: ["provisions"],
+    }
+  );
 
 export const billActionSchema = z.union([
   z.object({ action: z.literal("designate_confidence") }),

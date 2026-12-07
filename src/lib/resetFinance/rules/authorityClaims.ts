@@ -1,5 +1,6 @@
 /** One claim roster for the live host and cash simulation. No extra spending ledger. */
 import { includedAuthorityPerTurn } from "@/lib/governmentFinance/rules/appropriation";
+import { programFundingRequestPerTurn } from "./programRequest";
 import type { CashAuthorityClaim } from "./cashTurn";
 import type {
   ResetDepartmentAccountSnapshot,
@@ -9,7 +10,8 @@ import type {
 export function buildResetAuthorityClaims(
   accounts: readonly ResetDepartmentAccountSnapshot[],
   reserve: ResetDepartmentContinuitySnapshot,
-  turn: number
+  turn: number,
+  supplyByAccount: ReadonlyMap<string, Readonly<Record<string, number>>> = new Map()
 ): CashAuthorityClaim[] {
   const ids = new Set<string>();
   const scheduled = (annual: number) => includedAuthorityPerTurn(annual, turn);
@@ -29,7 +31,16 @@ export function buildResetAuthorityClaims(
     return {
       id: account._id,
       category: account.externallySettled ? "mandatory" : "existing",
-      amount: annual.reduce((sum, value) => sum + scheduled(value), 0),
+      amount: Object.entries(account.familyAnnualDemand).reduce(
+        (sum, [id, annualDemand]) =>
+          sum +
+          programFundingRequestPerTurn(
+            annualDemand,
+            supplyByAccount.get(account._id)?.[id] ?? 100,
+            turn
+          ),
+        0
+      ),
     };
   });
   claims.push({

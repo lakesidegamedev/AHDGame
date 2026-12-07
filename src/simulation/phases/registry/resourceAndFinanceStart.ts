@@ -1,3 +1,6 @@
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { renewUnopposedSupply } from "@/lib/appropriations/automatic";
+import { TurnMustStopError } from "@/lib/turn/turnMustStop";
 import { isFiscalYearEnd } from "@/lib/budget/fiscalYear";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { TurnLockLostError } from "@/lib/turn/turnLockHolder";
@@ -94,6 +97,20 @@ export function getResourceAndFinanceStartPhases(
     {
       key: "resourceAndFinanceStart",
       async execute(context, runtime) {
+        const activation = appropriationsStartTurn();
+        if (activation !== null && context.newTurn >= activation) {
+          await runtime.runPhase("legislativeSupply", async () => {
+            try {
+              return await renewUnopposedSupply(
+                context.db,
+                context.newTurn,
+                context.gameState.preset
+              );
+            } catch (error) {
+              throw new TurnMustStopError("legislativeSupply", error);
+            }
+          });
+        }
         await runtime.runPhase("incomeTaxBases", () => refreshIncomeTaxShares(context.db));
         const {
           characters,
