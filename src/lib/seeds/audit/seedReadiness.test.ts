@@ -126,25 +126,46 @@ function soft(pass: boolean, msg: string): void {
 // Reference-file discovery (dynamic). import.meta.glob auto-detects era files,
 // so adding e.g. states1999.ts lights up its completeness cell with no edits.
 // ─────────────────────────────────────────────────────────────────────────────
-const CENSUS_FILES = import.meta.glob("../*.ts");
+const CENSUS_FILES: Record<string, () => Promise<unknown>> = {
+  ...import.meta.glob("../*.ts"),
+  ...import.meta.glob("../../countries/us/data/*.ts"),
+};
 const REF_FILES = import.meta.glob("../reference/*.ts");
-const REG_FILES = import.meta.glob("../registration/*.ts");
+const REG_FILES: Record<string, () => Promise<unknown>> = {
+  ...import.meta.glob("../registration/*.ts"),
+  ...import.meta.glob("../../countries/us/data/*.ts"),
+};
 
 const COUNTRY_FILES: Record<string, Record<string, () => Promise<unknown>>> = {
-  UK: import.meta.glob("../uk/*.ts"),
-  DE: import.meta.glob("../de/*.ts"),
+  UK: {
+    ...import.meta.glob("../uk/*.ts"),
+    ...import.meta.glob("../../countries/uk/data/*.ts"),
+  },
+  DE: {
+    ...import.meta.glob("../de/*.ts"),
+    ...import.meta.glob("../../countries/de/data/*.ts"),
+  },
   /**
-   * ⚠️ Japan's seed data moved to the country folder in D6, so this glob points
-   * outside seeds/. It is a BUILD-TIME glob, not an import path -- it contains
-   * no "seeds/jp" substring, so the sweep that repointed 73 importers could not
-   * see it, and an empty glob reports every Japan artifact as missing rather
-   * than failing to resolve.
+   * Japan's seed data moved to the country folder, so this glob points
+   * outside seeds/. It is a build-time glob, not an import path.
    */
   JP: import.meta.glob("../../countries/jp/data/*.ts"),
-  IE: import.meta.glob("../ie/*.ts"),
-  BR: import.meta.glob("../br/*.ts"),
-  CN: import.meta.glob("../cn/*.ts"),
-  NG: import.meta.glob("../ng/*.ts"),
+  IE: {
+    ...import.meta.glob("../ie/*.ts"),
+    ...import.meta.glob("../../countries/ie/data/*.ts"),
+  },
+  BR: {
+    ...import.meta.glob("../br/*.ts"),
+    ...import.meta.glob("../../countries/br/data/*.ts"),
+  },
+  CN: {
+    ...import.meta.glob("../cn/*.ts"),
+    ...import.meta.glob("../../countries/cn/data/*.ts"),
+  },
+  NG: {
+    ...import.meta.glob("../ng/*.ts"),
+    ...import.meta.glob("../../countries/ng/data/*.ts"),
+  },
 };
 /**
  * Glob keys are relative to THIS directory, and Japan's are no longer
@@ -170,13 +191,18 @@ function eraFile(base: string, era: EraId): string {
   return era === "2019" ? `${base}.ts` : `${base}${era}.ts`;
 }
 function hasCensus(era: EraId): boolean {
-  return `../${eraFile("stateCensusData", era)}` in CENSUS_FILES;
+  const filename = eraFile("stateCensusData", era);
+  return Object.keys(CENSUS_FILES).some((key) => key.endsWith(`/${filename}`));
 }
 function hasRef(base: string, era: EraId): boolean {
   return `../reference/${eraFile(base, era)}` in REF_FILES;
 }
 function hasReg(base: string, era: EraId): boolean {
-  return `../registration/${eraFile(base, era)}` in REG_FILES;
+  const filename = eraFile(base, era);
+  const usFilename = `us${filename[0].toUpperCase()}${filename.slice(1)}`;
+  return Object.keys(REG_FILES).some(
+    (key) => key.endsWith(`/${filename}`) || key.endsWith(`/${usFilename}`)
+  );
 }
 
 type ArtifactSpec = Record<string, (era: EraId) => boolean>;
