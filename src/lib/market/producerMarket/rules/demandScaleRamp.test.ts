@@ -67,27 +67,68 @@ describe("demandScaleRamp rules (M4 milestone plateaus + circuit breakers)", () 
     expect(out.residualWideEconomyFactor).toBeCloseTo(1 - out.demandScale, 8);
   });
 
-  it("keeps the normal capacity target when labor coverage is incomplete", () => {
+  it("bounds glide conservatively within the first plateau and blocks plateau unlocks when labor coverage is incomplete", () => {
     const cfg = normalizeDemandScaleRampConfig({
       demandScaleRampStage: 2,
       demandScaleRampGlideShare: 1,
+      demandScaleRampMaxRise: 0.1,
     });
-    const prev: DemandScaleRampCountryState = {
+    // Near the 1% ceiling, incomplete coverage does not climb to 1% and cannot unlock plateau 1.
+    const nearCeilingPrev: DemandScaleRampCountryState = {
       demandScale: 0.0098,
       plateauIndex: 0,
       greenStreakAtPlateau: 11,
       turn: 10,
     };
-    const incomplete = stepDemandScaleRamp(
-      prev,
+    const incompleteNearCeiling = stepDemandScaleRamp(
+      nearCeilingPrev,
       { ...CALM_TELEMETRY, laborCoverage: 0.5 },
       cfg,
       11
     );
-    const baseline = stepDemandScaleRamp(prev, CALM_TELEMETRY, { ...cfg, glideShare: 0 }, 11);
+    const fullNearCeiling = stepDemandScaleRamp(nearCeilingPrev, CALM_TELEMETRY, cfg, 11);
 
-    expect(incomplete.demandScale).toBe(baseline.demandScale);
-    expect(incomplete.nextState).toMatchObject({ plateauIndex: 0, greenStreakAtPlateau: 0 });
+    expect(incompleteNearCeiling.demandScale).toBeCloseTo(nearCeilingPrev.demandScale, 12);
+    expect(fullNearCeiling.demandScale).toBeCloseTo(0.01, 12);
+    expect(incompleteNearCeiling.nextState).toMatchObject({
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+    });
+
+    // Starting at low scale (like countries missing regional employment ledgers), incomplete coverage
+    // glides conservatively upward toward the 0.35x first-plateau band instead of stalling forever.
+    let lowState: DemandScaleRampCountryState = {
+      demandScale: 0.0005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 10,
+    };
+    for (let t = 11; t <= 40; t++) {
+      lowState = stepDemandScaleRamp(
+        lowState,
+        {
+          ...CALM_TELEMETRY,
+          activeCapacityGdpShare: 0.0005,
+          laborTightness: null,
+          laborCoverage: 0,
+        },
+        cfg,
+        t
+      ).nextState;
+    }
+    expect(lowState.demandScale).toBeGreaterThan(0.003);
+    expect(lowState.demandScale).toBeLessThan(0.0045);
+    expect(lowState.plateauIndex).toBe(0);
+    expect(lowState.greenStreakAtPlateau).toBe(0);
+
+    // Even if plateauIndex is already > 0, incomplete labor coverage never glides above plateau 0.
+    const abovePlateau0 = stepDemandScaleRamp(
+      { demandScale: 0.012, plateauIndex: 1, greenStreakAtPlateau: 0, turn: 10 },
+      { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.005, laborCoverage: 0.5 },
+      cfg,
+      11
+    );
+    expect(abovePlateau0.demandScale).toBeCloseTo(0.012, 12);
   });
 
   it("freezes scale and plateau unlocks under soft-freeze kill switch (paused = true) while still allowing cooling", () => {
@@ -576,25 +617,25 @@ it("reaches the 1% plateau within 48 turns when glide tuning is configured and s
   }
   expect(lastDecision.demandScale).toBeCloseTo(0.01, 6);
 
-  // Even partial brake heat (0 < brakeHeat < 1) immediately zeroes glideShare and falls back to capacityTarget.
+  // Moderate caution brake (brakeHeat = 0.5, severeOverheat = 0) zeroes glide and holds demandScale steady
+  // instead of ratcheting down -4%/turn and crashing newly built factories.
   const partialBrake = stepDemandScaleRamp(
     state,
     {
       ...CALM_TELEMETRY,
       activeCapacityGdpShare: 0.002,
       avgPriceRatio: 1.065,
-      medianPriceRatio: 1.065, // +6.5% drift => brakeHeat = 0.5
+      medianPriceRatio: 1.065, // +6.5% drift => brakeHeat = 0.5, severeOverheat = 0
       p90PriceRatio: 1.1,
     },
     cfg,
     49
   );
-  expect(partialBrake.brakeHeat).toBeGreaterThan(0);
-  expect(partialBrake.brakeHeat).toBeLessThan(1);
-  // Without binary snap-back, rawTarget would still glide 50% toward 0.01 (~0.006); binary snap drops straight to capacityTarget (~0.00235) and cools demand!
-  expect(partialBrake.demandScale).toBeLessThan(state.demandScale);
+  expect(partialBrake.brakeHeat).toBeCloseTo(0.5, 6);
+  expect(partialBrake.severeOverheat).toBe(0);
+  expect(partialBrake.demandScale).toBeCloseTo(state.demandScale, 12);
 
-  // If broad inflation accelerates sharply, glide immediately snaps back and cools demand.
+  // If broad inflation accelerates sharply (severeOverheat > 0), demand cools smoothly below prevScale.
   const overheated = stepDemandScaleRamp(
     state,
     {
@@ -608,7 +649,8 @@ it("reaches the 1% plateau within 48 turns when glide tuning is configured and s
     49
   );
   expect(overheated.brakeHeat).toBe(1);
-  expect(overheated.demandScale).toBeLessThan(state.demandScale);
+  expect(overheated.severeOverheat).toBeCloseTo(1, 12);
+  expect(overheated.demandScale).toBeCloseTo(state.demandScale * (1 - cfg.maxDropPerTurn), 12);
 });
 
 it("blocks plateau unlocks whenever shortage_breadth (or any brake) is active", () => {
@@ -640,7 +682,7 @@ it("blocks plateau unlocks whenever shortage_breadth (or any brake) is active", 
   expect(blocked.nextState.greenStreakAtPlateau).toBe(0);
 });
 
-it("tapers glideShare smoothly under mild brakeHeat (< 0.5) and snaps to 0 at tripwire heat (>= 0.5)", () => {
+it("tapers glideShare smoothly under mild brakeHeat (< 0.5) and holds steady at tripwire heat (>= 0.5) without severe overheat", () => {
   const cfg = normalizeDemandScaleRampConfig({
     demandScaleRampStage: 2,
     demandScaleRampMaxRise: 0.1,
@@ -657,16 +699,16 @@ it("tapers glideShare smoothly under mild brakeHeat (< 0.5) and snaps to 0 at tr
     maxPriceEma: 1.25,
     shortageShareEma: 0.1,
   };
-  // Mild heat (~0.25 from walletTurns = 2.5): glide tapers to ~50% rather than hard-stalling at capacityTarget.
+  // Mild heat (~0.25 from walletTurns = 2.9): glide tapers to ~50% rather than hard-stalling at capacityTarget.
   const mild = stepDemandScaleRamp(
     prev,
-    { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0018, householdWalletTurns: 2.5 },
+    { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0018, householdWalletTurns: 2.9 },
     cfg,
     11
   );
   const noGlide = stepDemandScaleRamp(
     prev,
-    { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0018, householdWalletTurns: 2.5 },
+    { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0018, householdWalletTurns: 2.9 },
     { ...cfg, glideShare: 0 },
     11
   );
@@ -674,21 +716,23 @@ it("tapers glideShare smoothly under mild brakeHeat (< 0.5) and snaps to 0 at tr
   expect(mild.tripwireReason).toBeNull();
   expect(mild.demandScale).toBeGreaterThan(noGlide.demandScale);
 
-  // At brakeHeat >= 0.5 (tripwire active): glide snaps cleanly to 0 and matches capacityTarget.
+  // At brakeHeat >= 0.5 (tripwire active, severeOverheat = 0): glide zeroes and demandScale holds at prev.demandScale.
   const atTripwire = stepDemandScaleRamp(
     prev,
-    { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0018, householdWalletTurns: 2.7 },
+    { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0018, householdWalletTurns: 3.1 },
     cfg,
     11
   );
   const atTripwireNoGlide = stepDemandScaleRamp(
     prev,
-    { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0018, householdWalletTurns: 2.7 },
+    { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0018, householdWalletTurns: 3.1 },
     { ...cfg, glideShare: 0 },
     11
   );
   expect(atTripwire.brakeHeat).toBeCloseTo(0.5, 6);
+  expect(atTripwire.severeOverheat).toBe(0);
   expect(atTripwire.tripwireReason).toBe("wallet_overhang");
+  expect(atTripwire.demandScale).toBeCloseTo(prev.demandScale, 12);
   expect(atTripwire.demandScale).toBeCloseTo(atTripwireNoGlide.demandScale, 12);
 });
 
@@ -788,4 +832,136 @@ it("widens tail-price deadband during broad disinflation while still catching ex
   );
   expect(extremeTailDuringDisinflation.brakeHeat).toBeGreaterThanOrEqual(0.5);
   expect(extremeTailDuringDisinflation.tripwireReason).toBe("tail_price_spike");
+});
+
+it("holds demandScale steady across sustained caution brakes and cools proportionally to severeOverheat", () => {
+  const cfg = normalizeDemandScaleRampConfig({
+    demandScaleRampStage: 2,
+    demandScaleRampMaxRise: 0.1,
+    demandScaleRampMaxLead: 0.35,
+    demandScaleRampGlideShare: 1,
+  });
+  let state: DemandScaleRampCountryState = {
+    demandScale: 0.008,
+    plateauIndex: 0,
+    greenStreakAtPlateau: 0,
+    turn: 447,
+    medianPriceEma: 1.0,
+    p90PriceEma: 1.1,
+    maxPriceEma: 1.25,
+    shortageShareEma: 0.15,
+  };
+
+  // Sustained caution-only brakes (wallet overhang + low fill rate during disinflation) hold scale at 0.008.
+  for (let t = 448; t < 458; t++) {
+    const res = stepDemandScaleRamp(
+      state,
+      {
+        ...CALM_TELEMETRY,
+        activeCapacityGdpShare: 0.002,
+        marketFillRate: 0.68,
+        householdWalletTurns: 3.4,
+      },
+      cfg,
+      t
+    );
+    expect(res.brakeHeat).toBeGreaterThanOrEqual(0.5);
+    expect(res.severeOverheat).toBe(0);
+    expect(res.demandScale).toBeCloseTo(0.008, 12);
+    state = res.nextState;
+  }
+
+  // Mild severeOverheat (+14% median price drift => severeOverheat = 0.25) cools gently at -1%/turn (0.04 * 0.25).
+  const mildOverheat = stepDemandScaleRamp(
+    state,
+    {
+      ...CALM_TELEMETRY,
+      activeCapacityGdpShare: 0.002,
+      avgPriceRatio: 1.14,
+      medianPriceRatio: 1.14,
+    },
+    cfg,
+    458
+  );
+  expect(mildOverheat.severeOverheat).toBeCloseTo(0.25, 6);
+  expect(mildOverheat.demandScale).toBeCloseTo(0.008 * (1 - cfg.maxDropPerTurn * 0.25), 12);
+});
+
+it("smooths fill-rate and shortage brakes during broad disinflation while preserving plateau unlock gates and inflationary sensitivity", () => {
+  const cfg = normalizeDemandScaleRampConfig({
+    demandScaleRampStage: 2,
+    demandScaleRampMaxRise: 0.1,
+    demandScaleRampMaxLead: 0.35,
+    demandScaleRampGlideShare: 1,
+    demandScaleRampHoldTurns: 12,
+    demandScaleRampPlateaus: [0.01, 0.05],
+  });
+  const prev: DemandScaleRampCountryState = {
+    demandScale: 0.003,
+    plateauIndex: 0,
+    greenStreakAtPlateau: 0,
+    turn: 465,
+    medianPriceEma: 1.2,
+    p90PriceEma: 3.0,
+    maxPriceEma: 4.5,
+    shortageShareEma: 0.22,
+  };
+
+  // Disinflation + 87.5% fill rate + 26% short services (live T466 profile): zero brakeHeat, climbs cleanly.
+  const disinflationClimb = stepDemandScaleRamp(
+    prev,
+    {
+      ...CALM_TELEMETRY,
+      activeCapacityGdpShare: 0.0015,
+      medianPriceRatio: 1.16,
+      p90PriceRatio: 3.1,
+      maxPriceRatio: 4.5,
+      marketFillRate: 0.875,
+      shortageGoodShare: 0.26,
+      householdWalletTurns: 2.5,
+    },
+    cfg,
+    466
+  );
+  expect(disinflationClimb.brakeHeat).toBe(0);
+  expect(disinflationClimb.tripwireReason).toBeNull();
+  expect(disinflationClimb.demandScale).toBeCloseTo(0.003 * 1.1, 12);
+
+  // Disinflation + 82% fill rate: glides smoothly to plateau 0, yet still cannot unlock plateau 1 (< 85% fill).
+  const blockedUnlock = stepDemandScaleRamp(
+    { ...prev, demandScale: 0.0098, greenStreakAtPlateau: 11 },
+    {
+      ...CALM_TELEMETRY,
+      activeCapacityGdpShare: 0.0095,
+      medianPriceRatio: 1.16,
+      p90PriceRatio: 3.1,
+      maxPriceRatio: 4.5,
+      marketFillRate: 0.82,
+      shortageGoodShare: 0.26,
+    },
+    cfg,
+    466
+  );
+  expect(blockedUnlock.brakeHeat).toBe(0);
+  expect(blockedUnlock.nextState.plateauIndex).toBe(0);
+  expect(blockedUnlock.nextState.greenStreakAtPlateau).toBe(0);
+
+  // Same 77% fill rate under positive price drift: promptly trips shortage_breadth and holds scale.
+  const inflationaryFillShortage = stepDemandScaleRamp(
+    prev,
+    {
+      ...CALM_TELEMETRY,
+      activeCapacityGdpShare: 0.0015,
+      medianPriceRatio: 1.22, // +1.67% positive drift
+      p90PriceRatio: 3.0,
+      maxPriceRatio: 4.5,
+      marketFillRate: 0.77,
+      shortageGoodShare: 0.22,
+    },
+    cfg,
+    466
+  );
+  expect(inflationaryFillShortage.brakeHeat).toBeGreaterThanOrEqual(0.5);
+  expect(inflationaryFillShortage.tripwireReason).toBe("shortage_breadth");
+  expect(inflationaryFillShortage.demandScale).toBeCloseTo(prev.demandScale, 12);
 });
