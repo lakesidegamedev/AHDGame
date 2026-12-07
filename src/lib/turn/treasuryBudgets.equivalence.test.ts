@@ -414,9 +414,9 @@ describe("treasury budgets substep equivalence", () => {
     expect(characterReads).toHaveBeenCalledTimes(50);
     expect(accrualPublish).toHaveBeenCalledTimes(1);
     expect(trips.count("federalBudget", "bulkWrite")).toBe(1);
-    // Grouped by budget for the payee locks, the oldest-open facts and the
-    // pool currencies; none of them reads a claim document per budget.
-    expect(trips.count("sovereignCouponClaims", "aggregate")).toBe(3);
+    // Grouped by budget for the oldest-open facts; pool currencies come from
+    // loaded claims and settleable keys are skipped for passable budgets.
+    expect(trips.count("sovereignCouponClaims", "aggregate")).toBe(1);
     // Keep the 1,259-command receipt budget plus one shared pool balance read.
     // A normal pool requires no extra read for each funded book.
     const overlappingCommands =

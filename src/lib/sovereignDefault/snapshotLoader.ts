@@ -55,10 +55,15 @@ export async function loadCountrySovereignSnapshot(
     .find({ countryId: countryCode as CountryId })
     .toArray();
 
-  const exchangeRate = await exchangeRatesCollection(db).findOne({ _id: countryCode });
+  const exchange = exchangeRatesCollection(db);
+  const recentRate = await exchange.findOne(
+    { _id: countryCode },
+    { projection: recentFxProjection }
+  );
+  const exchangeRate = needsFullFxHistory(recentRate, currentTurn)
+    ? await exchange.findOne({ _id: countryCode }, { projection: { rate: 1, rateHistory: 1 } })
+    : recentRate;
 
-  // Phase 3 — entity-participation inputs. Run in parallel since they're
-  // independent of each other and of the existing single-doc fetches above.
   const [entityHoldings, requiredIssuance] = await Promise.all([
     sumQualifyingEntitySovereignHoldings(db, countryCode),
     computeRequiredIssuance(db, countryCode, currentTurn),
@@ -201,9 +206,7 @@ export async function loadCountrySovereignSnapshots(
           politicalMetricsCollection(db)
             .find({ countryId: { $in: known } }, { projection: { countryId: 1, values: 1 } })
             .toArray(),
-          exchangeRatesCollection(db)
-            .find({ _id: { $in: known } } as never, { projection: { rate: 1, rateHistory: 1 } })
-            .toArray(),
+          loadExchangeRateHistory(db, known, currentTurn),
           corporationsCollection<{ _id: ObjectId }>(db).findOne(
             { imfInstitution: true },
             { projection: { _id: 1 } }
@@ -297,6 +300,35 @@ function computeTrust(boards: Array<Pick<PoliticalMetricsDoc, "values">>): numbe
   return Math.max(0, Math.min(1, sum / boards.length / 100));
 }
 
+const FX_HISTORY_SLICE = FX_DEPRECIATION_LOOKBACK_TURNS + 5;
+const recentFxProjection = { rate: 1, rateHistory: { $slice: -FX_HISTORY_SLICE } };
+
+function needsFullFxHistory(exchange: Pick<ExchangeRate, "rateHistory"> | null, turn: number) {
+  const history = exchange?.rateHistory;
+  const threshold = turn - FX_DEPRECIATION_LOOKBACK_TURNS;
+  // A truncated history wholly to either side of the threshold can hide the chosen rate.
+  return (
+    history?.length === FX_HISTORY_SLICE &&
+    (history[0].turn >= threshold || history[FX_HISTORY_SLICE - 1].turn < threshold)
+  );
+}
+
+async function loadExchangeRateHistory(db: Db, countryCodes: string[], currentTurn: number) {
+  const exchange = exchangeRatesCollection(db);
+  const recent = await exchange
+    .find({ _id: { $in: countryCodes } } as never, { projection: recentFxProjection })
+    .toArray();
+  const needsHistory = recent
+    .filter((rate) => needsFullFxHistory(rate, currentTurn))
+    .map(({ _id }) => _id);
+  if (!needsHistory.length) return recent;
+  const full = await exchange
+    .find({ _id: { $in: needsHistory } }, { projection: { rate: 1, rateHistory: 1 } })
+    .toArray();
+  const byId = new Map(full.map((rate) => [rate._id, rate]));
+  return recent.map((rate) => byId.get(rate._id) ?? rate);
+}
+
 function computeFxDepreciation(
   exchangeRate: Pick<ExchangeRate, "rate" | "rateHistory"> | null,
   currentTurn: number
@@ -305,7 +337,7 @@ function computeFxDepreciation(
     return 0;
   }
   const lookbackTurn = currentTurn - FX_DEPRECIATION_LOOKBACK_TURNS;
-  // Find the snapshot at or before lookbackTurn — fallback to oldest available
+  // Use the first snapshot within the window, or the oldest available.
   const sorted = [...exchangeRate.rateHistory].sort((a, b) => a.turn - b.turn);
   const past = sorted.find((s) => s.turn >= lookbackTurn) ?? sorted[0];
   if (!past || past.rate === 0) return 0;

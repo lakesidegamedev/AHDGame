@@ -10,7 +10,7 @@ interface CashGroup {
   legs: MoneyMoveLeg[];
 }
 
-const idKey = (id: unknown) => `${typeof id}:${String(id)}`;
+export const cashTargetKey = (id: unknown) => `${typeof id}:${String(id)}`;
 function balanceAt(row: Document, path: string): number {
   const value = path
     .split(".")
@@ -55,7 +55,7 @@ export async function preflightCashPrecisionWithTargets(
       paths: new Set(),
       legs: [],
     };
-    group.ids.set(idKey(id), id);
+    group.ids.set(cashTargetKey(id), id);
     group.paths.add(leg.path);
     group.legs.push(leg);
     groups.set(leg.collection, group);
@@ -89,9 +89,9 @@ async function checkCollectionCash(
     cursor.batchSize(name === "corporations" || name === "producerEconomyAccounts" ? 5000 : 1000);
   }
   const rows = await cursor.toArray();
-  const byId = new Map(rows.map((row) => [idKey(row._id), row]));
+  const byId = new Map(rows.map((row) => [cashTargetKey(row._id), row]));
   const valid = group.legs.every((leg) => {
-    const row = byId.get(idKey(leg.filter!._id));
+    const row = byId.get(cashTargetKey(leg.filter!._id));
     // Missing targets keep the journal's existing explicit recovery behavior.
     return (
       !row ||
