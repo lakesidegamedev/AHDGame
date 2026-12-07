@@ -669,6 +669,11 @@ export async function buildProducerTurnDemand(
     householdWallets,
     householdOpening,
     wageBillByWallet,
+    ownerKindByCompany,
+    cashByCorp,
+    firstWalletByCorp,
+    consumerOverlay,
+    stateBudgetsOn,
     ...input.demandScaleRampContext,
   });
   const effectivePublicPlantShareByCountry = new Map<string, number>();
