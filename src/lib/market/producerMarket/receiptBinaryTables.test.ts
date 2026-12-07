@@ -5,6 +5,7 @@ import {
   decodeBinaryTable,
   decodeBinaryTableDictionary,
   encodeBinaryTable,
+  jsonStringByteLength,
 } from "./receiptBinaryTables";
 
 function roundTrip(chunks: Buffer[]): Record<string, unknown>[] {
@@ -29,6 +30,24 @@ function roundTrip(chunks: Buffer[]): Record<string, unknown>[] {
 }
 
 describe("binary receipt tables", () => {
+  it("counts JSON bytes exactly for ASCII and escaped strings", () => {
+    const strings = ["", " ~offer:1", '"', "\\", "\n\u0000", "\u007f", "日本", "🎮", "\uD800"];
+    for (const value of strings) {
+      expect(jsonStringByteLength(value)).toBe(Buffer.byteLength(JSON.stringify(value)));
+    }
+  });
+
+  it("round trips wide tables with aligned column views and variable row widths", () => {
+    const rows = Array.from({ length: 129 }, (_, index) => {
+      const entries = Array.from({ length: index % 2 ? 14 : 12 }, (_, key) => [
+        `cell:${key}`,
+        (index + key) / 7,
+      ]);
+      return { id: `order:${index}`, ...Object.fromEntries(entries) };
+    });
+    expect(roundTrip(encodeBinaryTable(rows)!)).toStrictEqual(rows);
+  });
+
   it("reuses string list and group metadata across segments", () => {
     const values = Array.from({ length: 64 }, (_, index) => `offer-${index}`);
     let validations = 0;
