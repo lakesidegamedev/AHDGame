@@ -135,6 +135,14 @@ export async function seedBankingIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
+  await ensureIndex(
+    db,
+    MONEY_MOVE_COLLECTION,
+    { turn: 1, kind: 1, status: 1 },
+    { name: "bankMoneyMoves_turn_kind_status", background: true },
+    log
+  );
+
   // Funded sovereign coupon claims: the Treasury phase reads each country's
   // unpaid claims every turn, and unfunded arrears grow by one claim per bond.
   await ensureIndex(

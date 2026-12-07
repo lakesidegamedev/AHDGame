@@ -240,7 +240,9 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
         )
         .toArray(),
       treasuryCashLedgerEnabled ? loadCouponCashWitnessContext(db, rateByCurrency) : undefined,
-      treasuryCashLedgerEnabled ? loadSovereignCouponPriorPayouts(db) : Promise.resolve(undefined),
+      treasuryCashLedgerEnabled
+        ? loadSovereignCouponPriorPayouts(db, _turn)
+        : Promise.resolve(undefined),
       treasuryCashLedgerEnabled
         ? unfinishedSovereignCouponBatchClaimIds(db)
         : Promise.resolve<string[]>([]),
@@ -411,10 +413,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   // Shadow qualification validates the entire cohort before any cash accrues.
   // A missing rate cannot partially advance an earlier, valid treasury.
   if (ledgerShadow) for (const budget of budgets) valuationFor(budget);
-  const settleableClaimKeys =
-    treasuryCashLedgerEnabled && couponCashBounds.size > 0
-      ? await settleableSovereignCouponHolderKeys(db, couponCashBounds, receiptClaimIds)
-      : new Map<string, Set<string>>();
   // One preparation for the whole cohort. The queue read, the frozen-claim
   // install and the payee readiness are keyed by budget id, so they answer for
   // every country in one pass instead of one probe per country; the lanes are
@@ -436,6 +434,13 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       bonds: bondsByCountry.get(String(budget.countryId)) ?? [],
     });
   }
+  const preparedBudgetIds = new Set(passableBudgets.map(({ budget }) => String(budget._id)));
+  const fallbackCashBounds = new Map(
+    [...couponCashBounds].filter(([budgetId]) => !preparedBudgetIds.has(budgetId))
+  );
+  const settleableClaimKeys = fallbackCashBounds.size
+    ? await settleableSovereignCouponHolderKeys(db, fallbackCashBounds, receiptClaimIds)
+    : new Map<string, Set<string>>();
   const couponPass =
     treasuryCashLedgerEnabled && couponPrefetch
       ? await loadSovereignCouponPass(db, {
@@ -765,6 +770,16 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       // A refreshed budget may need payees outside the prepared pass.
       const prepared = attempt === 0 ? couponPass?.get(String(b._id)) : undefined;
       const bankCouponPlan = bankCouponPlanForBudget(b);
+      const id = String(b._id);
+      const bound = couponCashBounds.get(id);
+      if (attempt > 0 && preparedBudgetIds.has(id) && bound !== undefined) {
+        const keys = await settleableSovereignCouponHolderKeys(
+          db,
+          new Map([[id, bound]]),
+          receiptClaimIds
+        );
+        settleableClaimKeys.set(id, keys.get(id) ?? new Set());
+      }
       const completed = await lock.run(budgetLockKeys(b, prepared, bankCouponPlan), () =>
         settleBudget(b, prepared, bankCouponPlan)
       );

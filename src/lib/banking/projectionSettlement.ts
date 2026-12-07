@@ -6,6 +6,7 @@ import { reviveObjectIds } from "./settlementEncoding";
 import type { TransitionProjection } from "./rules/boundary";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
+import { bondsCollection } from "@/lib/db/repositories/bonds";
 import {
   settlementTargetSnapshot,
   rememberSettlementTarget,
@@ -38,18 +39,40 @@ interface Journal {
   projections?: ProjectionRecord[];
 }
 type Outcome = { ok: true; newlyApplied: boolean } | { ok: false; error: string };
+type BatchCollection = "bankLoans" | "bonds";
+type TargetId = string | number | ObjectId;
+type Delivery = {
+  id: TargetId;
+  receipt: Receipt;
+  filter: Filter<Target>;
+  update: UpdateFilter<Target> | Document[];
+};
 export interface LoanProjectionBatch {
   targets: Map<string, Target>;
   record: Journal;
   delivered: Array<{ id: unknown; receipt: Receipt }>;
 }
+interface ProjectionBatch {
+  collection: BatchCollection;
+  end: number;
+  writes: Delivery[];
+}
 const targetKey = (id: unknown) => `${typeof id}:${String(id)}`;
+const targetProjection = { [RECEIPT]: 1, [REVISION]: 1, settledKeys: 1 };
+
+const projectionBatchCollection = (db: Db, collection: BatchCollection) =>
+  collection === "bankLoans" ? bankLoansCollection<Target>(db) : bondsCollection<Target>(db);
+const projectionBatchLookupCollection = (db: Db, collection: BatchCollection) =>
+  collection === "bankLoans"
+    ? bankLoansCollection<Target & { _id: TargetId }>(db)
+    : bondsCollection<Target & { _id: TargetId }>(db);
 
 /** Read every loan target before its journal; CAS guards still serialize each write. */
 export async function prepareLoanProjectionBatch(
   db: Db,
   key: string,
-  projections: readonly TransitionProjection[]
+  projections: readonly TransitionProjection[],
+  existingRecord?: Journal | null
 ): Promise<LoanProjectionBatch | undefined> {
   const loans = projections.filter((p) => p.collection === "bankLoans" && isUpdateProjection(p));
   if (loans.length < 2 || loans.some(invalidProjectionTarget)) return undefined;
@@ -62,14 +85,17 @@ export async function prepareLoanProjectionBatch(
     .find(
       { _id: { $in: ids } },
       {
-        projection: { [RECEIPT]: 1, [REVISION]: 1, settledKeys: 1 },
+        projection: targetProjection,
       }
     )
     .toArray();
-  const record = await bankMoneyMovesCollection<Journal>(db).findOne(
-    { _id: key },
-    { projection: { projections: 1, status: 1 } }
-  );
+  const record =
+    existingRecord !== undefined
+      ? existingRecord
+      : await bankMoneyMovesCollection<Journal>(db).findOne(
+          { _id: key },
+          { projection: { projections: 1, status: 1 } }
+        );
   if (!record || record.status === "rejected") return undefined;
   return {
     targets: new Map(targets.map((target) => [targetKey(target._id), target])),
@@ -85,24 +111,19 @@ export async function flushLoanProjectionBatch(
   batch: LoanProjectionBatch | undefined
 ): Promise<void> {
   if (!batch?.delivered.length) return;
-  const marks: Record<string, unknown> = {};
-  const identities = batch.delivered.map(({ id, receipt }) => {
-    const path = `projections.${receipt.index}`;
-    marks[`${path}.applied`] = true;
-    marks[`${path}.appliedAt`] = new Date();
-    const identity =
-      id instanceof ObjectId
-        ? {
-            $or: [
-              { [`${path}.projection.filter._id`]: id },
-              { [`${path}.projection.filter._id`]: { $eq: { $oid: id.toHexString() } } },
-            ],
-          }
-        : { [`${path}.projection.filter._id`]: id };
-    return { [`${path}.projection.collection`]: "bankLoans", ...identity };
-  });
+  const now = new Date();
+  const marks = Object.fromEntries(
+    batch.delivered.flatMap(({ receipt: { index } }) => [
+      [`projections.${index}.applied`, true],
+      [`projections.${index}.appliedAt`, now],
+    ])
+  );
   const ack = await bankMoneyMovesCollection<Journal>(db).updateOne(
-    { _id: key, status: { $ne: "rejected" }, $and: identities },
+    {
+      _id: key,
+      status: { $ne: "rejected" },
+      $and: batch.delivered.map(({ id, receipt }) => projectionIdentity("bankLoans", id, receipt)),
+    },
     { $set: marks }
   );
   if (!ack.matchedCount) throw new Error("Loan projection batch requires journal reconciliation");
@@ -116,6 +137,128 @@ export async function flushLoanProjectionBatch(
   );
   batch.delivered.length = 0;
 }
+
+function readBatchTargets(db: Db, collection: BatchCollection, ids: TargetId[]) {
+  return projectionBatchLookupCollection(db, collection)
+    .find({ _id: { $in: ids } }, { projection: targetProjection })
+    .toArray();
+}
+
+/** Observe target generations before the journal CAS that reserves the frozen plan. */
+export async function prepareProjectionBatches(
+  db: Db,
+  key: string,
+  records: readonly ProjectionRecord[]
+): Promise<Map<number, ProjectionBatch>> {
+  const runs = new Map<number, { collection: BatchCollection; ids: TargetId[] }>();
+  const byCollection = new Map<BatchCollection, Map<string, TargetId>>();
+  for (let start = 0; start < records.length;) {
+    const collection = records[start].projection.collection;
+    if (collection !== "bonds") {
+      start++;
+      continue;
+    }
+    const ids = new Map<string, TargetId>();
+    for (let index = start; index < records.length; index++) {
+      const row = records[index];
+      const projection = row.projection;
+      if (
+        projection.collection !== collection ||
+        row.applied ||
+        row.appliedAt ||
+        row.receiptProtocol !== "protected_v1" ||
+        !isUpdateProjection(projection) ||
+        invalidProjectionTarget(projection)
+      )
+        break;
+      const id = reviveObjectIds(projection.filter)!._id as TargetId;
+      if (ids.has(targetKey(id))) break;
+      ids.set(targetKey(id), id);
+    }
+    if (ids.size >= 2) {
+      runs.set(start, { collection, ids: [...ids.values()] });
+      const cohort = byCollection.get(collection) ?? new Map<string, TargetId>();
+      for (const [k, id] of ids) cohort.set(k, id);
+      byCollection.set(collection, cohort);
+    }
+    start += Math.max(1, ids.size);
+  }
+  const snapshots = new Map(
+    await Promise.all(
+      [...byCollection].map(async ([collection, ids]) => {
+        const rows = await readBatchTargets(db, collection, [...ids.values()]);
+        return [collection, new Map(rows.map((row) => [targetKey(row._id), row]))] as const;
+      })
+    )
+  );
+  return new Map(
+    [...runs].map(([start, { collection, ids }]) => {
+      const targets = snapshots.get(collection)!;
+      const writes = ids.flatMap((id, offset) => {
+        const index = start + offset;
+        const row = targets.get(targetKey(id));
+        if (!row || row.pendingSettlementProjection) return [];
+        const write = planDelivery(key, index, records[index].projection, row);
+        return write ? [write] : [];
+      });
+      return [start, { collection, end: start + ids.length, writes }];
+    })
+  );
+}
+
+/** Only a matching receipt proves delivery when an unordered cohort has CAS misses. */
+export async function flushProjectionBatch(
+  db: Db,
+  key: string,
+  batch: ProjectionBatch
+): Promise<Set<number>> {
+  if (!batch.writes.length) return new Set();
+  const target = projectionBatchCollection(db, batch.collection);
+  for (const { id } of batch.writes) forgetSettlementTarget(db, "projection", batch.collection, id);
+  const written = await target.bulkWrite(
+    batch.writes.map(({ filter, update }) => ({ updateOne: { filter, update } })),
+    { ordered: false }
+  );
+  let delivered = batch.writes;
+  if (written.modifiedCount !== delivered.length) {
+    const rows = await projectionBatchLookupCollection(db, batch.collection)
+      .find({ _id: { $in: delivered.map(({ id }) => id) } }, { projection: { [RECEIPT]: 1 } })
+      .toArray();
+    const byId = new Map(rows.map((row) => [targetKey(row._id), row.pendingSettlementProjection]));
+    delivered = delivered.filter(({ id, receipt }) =>
+      isDeepStrictEqual(byId.get(targetKey(id)), receipt)
+    );
+  }
+  if (!delivered.length) return new Set();
+
+  const now = new Date();
+  const marks = Object.fromEntries(
+    delivered.flatMap(({ receipt: { index } }) => [
+      [`projections.${index}.applied`, true],
+      [`projections.${index}.appliedAt`, now],
+    ])
+  );
+  const ack = await bankMoneyMovesCollection<Journal>(db).updateOne(
+    {
+      _id: key,
+      status: { $ne: "rejected" },
+      $and: delivered.map(({ id, receipt }) => projectionIdentity(batch.collection, id, receipt)),
+    },
+    { $set: marks }
+  );
+  if (!ack.matchedCount) throw new Error("Projection batch requires journal reconciliation");
+  await projectionBatchLookupCollection(db, batch.collection).bulkWrite(
+    delivered.map(({ id, receipt }) => ({
+      updateOne: {
+        filter: { _id: id, [RECEIPT]: receipt },
+        update: { $unset: { [RECEIPT]: "" } },
+      },
+    })),
+    { ordered: false }
+  );
+  return new Set(delivered.map(({ receipt }) => receipt.index));
+}
+
 const reserved = (path: string) =>
   [RECEIPT, REVISION, "settledKeys", "_id"].some((p) => path === p || path.startsWith(`${p}.`));
 function reservedGuard(value: unknown): boolean {
@@ -182,6 +325,7 @@ export async function bindProjectionTargets(
   }
   return { projections: bound };
 }
+
 export function invalidProjectionTarget(projection: TransitionProjection): boolean {
   if (!isUpdateProjection(projection)) return false;
   if (projection.insert || (projection.update && projection.pipelineUpdate)) return true;
@@ -217,6 +361,21 @@ export function invalidProjectionTarget(projection: TransitionProjection): boole
   );
 }
 
+function projectionIdentity(collection: string, id: unknown, receipt: Receipt) {
+  const path = `projections.${receipt.index}`;
+  return {
+    [`${path}.projection.collection`]: collection,
+    ...(id instanceof ObjectId
+      ? {
+          $or: [
+            { [`${path}.projection.filter._id`]: id },
+            { [`${path}.projection.filter._id`]: { $eq: { $oid: id.toHexString() } } },
+          ],
+        }
+      : { [`${path}.projection.filter._id`]: id }),
+  };
+}
+
 async function acknowledge(
   db: Db,
   collection: string,
@@ -225,24 +384,15 @@ async function acknowledge(
 ): Promise<void> {
   const journal = bankMoneyMovesCollection<Journal>(db);
   const path = `projections.${receipt.index}`;
-  const identity =
-    id instanceof ObjectId
-      ? {
-          $or: [
-            { [`${path}.projection.filter._id`]: id },
-            { [`${path}.projection.filter._id`]: { $eq: { $oid: id.toHexString() } } },
-          ],
-        }
-      : { [`${path}.projection.filter._id`]: id };
+  const now = new Date();
   const ack = await journal.updateOne(
     {
       _id: receipt.key,
       status: { $ne: "rejected" },
       [`${path}.applied`]: { $ne: true },
-      [`${path}.projection.collection`]: collection,
-      ...identity,
+      ...projectionIdentity(collection, id, receipt),
     },
-    { $set: { [`${path}.applied`]: true, [`${path}.appliedAt`]: new Date() } }
+    { $set: { [`${path}.applied`]: true, [`${path}.appliedAt`]: now } }
   );
   if (!ack.matchedCount) {
     const saved = await journal.findOne(
@@ -261,6 +411,56 @@ async function acknowledge(
   await db
     .collection<Target>(collection)
     .updateOne({ _id: id, [RECEIPT]: receipt } as Filter<Target>, { $unset: { [RECEIPT]: "" } });
+}
+
+function planDelivery(
+  key: string,
+  index: number,
+  projection: TransitionProjection,
+  current: Target
+): Delivery | undefined {
+  const revision = current.settlementProjectionRevision ?? 0;
+  if (!Number.isSafeInteger(revision) || revision < 0 || revision >= Number.MAX_SAFE_INTEGER)
+    return undefined;
+  const filter = reviveObjectIds(projection.filter) as Document;
+  const update = reviveObjectIds(projection.update) as Document | undefined;
+  const pipeline = reviveObjectIds(projection.pipelineUpdate);
+  const stamp = `${key}#${index}`;
+  const receipt: Receipt = { key, index, generation: revision + 1 };
+  const guard = {
+    _id: filter._id,
+    [RECEIPT]: { $exists: false },
+    [REVISION]: Object.hasOwn(current, REVISION)
+      ? current.settlementProjectionRevision
+      : { $exists: false },
+  };
+  return {
+    id: filter._id,
+    receipt,
+    filter: { $and: [filter, guard] } as Filter<Target>,
+    update: pipeline
+      ? [
+          ...pipeline,
+          {
+            $set: {
+              [REVISION]: revision + 1,
+              [RECEIPT]: { $literal: receipt },
+              settledKeys: {
+                $slice: [
+                  { $concatArrays: [{ $ifNull: ["$settledKeys", []] }, { $literal: [stamp] }] },
+                  -SETTLED_KEYS_CAP,
+                ],
+              },
+            },
+          },
+        ]
+      : ({
+          ...update,
+          $inc: { ...update?.$inc, [REVISION]: 1 },
+          $set: { ...update?.$set, [RECEIPT]: receipt },
+          $push: { ...update?.$push, settledKeys: { $each: [stamp], $slice: -SETTLED_KEYS_CAP } },
+        } as UpdateFilter<Target>),
+  };
 }
 
 /** Read target before journal so a delayed writer cannot reuse a consumed generation. */
@@ -282,6 +482,7 @@ export async function applyProtectedProjection(
   const journal = bankMoneyMovesCollection<Journal>(db);
   const id = { _id: filter._id } as Filter<Target>;
   const stamp = `${key}#${index}`;
+  // bounded-cas-retry(maxAttempts=5): Reload after a competing projection consumes a target generation.
   for (let attempt = 0; attempt < 5; attempt++) {
     const cached = attempt === 0 && projection.collection === "bankLoans" ? batch : undefined;
     const previous =
@@ -293,7 +494,7 @@ export async function applyProtectedProjection(
       : previous
         ? previous.value
         : await target.findOne(id, {
-            projection: { [RECEIPT]: 1, [REVISION]: 1, settledKeys: 1 },
+            projection: targetProjection,
           });
     const record =
       cached?.record ??
@@ -309,8 +510,6 @@ export async function applyProtectedProjection(
       invalidProjectionTarget(saved.projection)
     )
       return { ok: false, error: "Projection target differs from its original journal" };
-    const update = reviveObjectIds(saved.projection.update) as Document | undefined;
-    const pipeline = reviveObjectIds(saved.projection.pipelineUpdate);
     const receipt = current?.pendingSettlementProjection;
     if (receipt) {
       await acknowledge(db, projection.collection, filter._id, receipt);
@@ -331,50 +530,18 @@ export async function applyProtectedProjection(
       await acknowledge(db, projection.collection, filter._id, { key, index, generation: 0 });
       return { ok: true, newlyApplied: false };
     }
-    const revision = current.settlementProjectionRevision ?? 0;
-    if (!Number.isSafeInteger(revision) || revision < 0 || revision >= Number.MAX_SAFE_INTEGER)
-      return { ok: false, error: "Projection target has an invalid generation" };
-    const guard = {
-      ...id,
-      [RECEIPT]: { $exists: false },
-      [REVISION]: Object.hasOwn(current, REVISION)
-        ? current.settlementProjectionRevision
-        : { $exists: false },
-    };
-    const delivered: Receipt = { key, index, generation: revision + 1 };
-    const write = await target.updateOne(
-      { $and: [originalFilter!, guard] } as Filter<Target>,
-      pipeline
-        ? [
-            ...pipeline,
-            {
-              $set: {
-                [REVISION]: revision + 1,
-                [RECEIPT]: { $literal: delivered },
-                settledKeys: {
-                  $slice: [
-                    { $concatArrays: [{ $ifNull: ["$settledKeys", []] }, { $literal: [stamp] }] },
-                    -SETTLED_KEYS_CAP,
-                  ],
-                },
-              },
-            },
-          ]
-        : ({
-            ...update,
-            $inc: { ...update?.$inc, [REVISION]: 1 },
-            $set: { ...update?.$set, [RECEIPT]: delivered },
-            $push: { ...update?.$push, settledKeys: { $each: [stamp], $slice: -SETTLED_KEYS_CAP } },
-          } as UpdateFilter<Target>)
-    );
+    const delivery = planDelivery(key, index, saved.projection, current);
+    if (!delivery) return { ok: false, error: "Projection target has an invalid generation" };
+    forgetSettlementTarget(db, "projection", projection.collection, filter._id);
+    const write = await target.updateOne(delivery.filter, delivery.update);
     if (write.matchedCount) {
       if (batch && projection.collection === "bankLoans")
-        batch.delivered.push({ id: filter._id, receipt: delivered });
+        batch.delivered.push({ id: filter._id, receipt: delivery.receipt });
       else {
-        await acknowledge(db, projection.collection, filter._id, delivered);
+        await acknowledge(db, projection.collection, filter._id, delivery.receipt);
         rememberSettlementTarget(db, "projection", projection.collection, filter._id, {
           _id: filter._id,
-          settlementProjectionRevision: delivered.generation,
+          settlementProjectionRevision: delivery.receipt.generation,
           settledKeys: [...(current.settledKeys ?? []), stamp].slice(-SETTLED_KEYS_CAP),
         });
       }
