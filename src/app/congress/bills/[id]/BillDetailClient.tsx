@@ -27,6 +27,7 @@ import { OverrideChamberBar } from "./components/OverrideChamberBar";
 import { DeadlineCountdown } from "./components/DeadlineCountdown";
 import { WhippedBadge } from "@/components/bills/WhippedBadge";
 import { BillWhipPanel } from "@/components/bills/BillWhipPanel";
+import { BillPledgePanel } from "@/components/bills/BillPledgePanel";
 import { BillDiscussionPanel } from "@/components/bills/BillDiscussionPanel";
 import { VoteSeatingChart } from "@/components/legislature/dispatch/VoteSeatingChart";
 import {
@@ -818,6 +819,9 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
                 </div>
               </div>
             )}
+
+            {/* Public information only: a pledge never binds the vote. */}
+            <BillPledgePanel billId={bill.id} />
 
             {/* Issue party whip — party leadership only */}
             <BillWhipPanel
