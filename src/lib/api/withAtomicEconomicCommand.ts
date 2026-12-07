@@ -10,16 +10,25 @@ class CommandRefused extends Error {
   }
 }
 
-/** Fence turn acquisition and roll back every rejected multi-document command. */
+type EconomicCommandOutcome = Response | { committedConflict: Response };
+
+/** Fence turn acquisition and roll back refusals unless the command records a conflict. */
 export async function withAtomicEconomicCommand(
   db: Db,
-  work: (transactionDb: Db) => Promise<Response>
+  work: (transactionDb: Db) => Promise<EconomicCommandOutcome>
 ): Promise<Response> {
   try {
     return await withSessionDb(db, async (transactionDb) => {
       const refusal = await fenceEconomicTurn(transactionDb);
       if (refusal) throw new CommandRefused(errorResponse(refusal.status, refusal.error));
-      const response = await work(transactionDb);
+      const outcome = await work(transactionDb);
+      if ("committedConflict" in outcome) {
+        if (outcome.committedConflict.status !== 409) {
+          throw new Error("A committed economic conflict must return HTTP 409");
+        }
+        return outcome.committedConflict;
+      }
+      const response = outcome;
       if (!response.ok) throw new CommandRefused(response);
       return response;
     });

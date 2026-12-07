@@ -576,7 +576,7 @@ describe("updateSupplyAgreement", () => {
 
   it("lets the other side accept a buyer-initiated offer", async () => {
     seedPendingAgreement(buyerId, 48);
-    const response = await update({ action: "accept" }, supplierId);
+    const response = await update({ action: "accept", reviewedRevision: 1 }, supplierId);
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -591,6 +591,31 @@ describe("updateSupplyAgreement", () => {
           expiresAtTurn: 68,
         }),
       })
+    );
+  });
+
+  it("requires a reviewed revision on acceptance", async () => {
+    seedPendingAgreement();
+    expect((await update({ action: "accept" })).status).toBe(400);
+    expect(db.collectionMocks.supplyAgreements.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("leaves an amended offer pending when the recipient reviewed an older revision", async () => {
+    seedPendingAgreement();
+    const agreements = db.collectionMocks.supplyAgreements;
+    const pending = await agreements.findOne();
+    agreements.findOne.mockResolvedValue({
+      ...pending,
+      currentOffer: { ...pending.currentOffer, revision: 2, volumeCap: 150 },
+      volumeCap: 150,
+    });
+
+    expect((await update({ action: "accept", reviewedRevision: 1 })).status).toBe(409);
+    expect(agreements.updateOne).not.toHaveBeenCalled();
+    expect((await update({ action: "accept", reviewedRevision: 2 })).status).toBe(200);
+    expect(agreements.updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "pending", "currentOffer.revision": 2 }),
+      expect.objectContaining({ $set: expect.objectContaining({ volumeCap: 150 }) })
     );
   });
 

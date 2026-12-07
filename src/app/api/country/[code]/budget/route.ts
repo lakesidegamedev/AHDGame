@@ -24,15 +24,13 @@ import { UK_LAWS } from "@/lib/politicalLegislation/laws/ukLaws";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getEnactedLevels } from "@/lib/politicalLegislation/enactedLevels";
-import type { Bill } from "@/lib/db/types/legislation";
 import {
   getBudgetForFiscalYear,
   upsertBudgetDraft,
-  tableBudgetWithBill,
+  compileAndTableBudget,
 } from "@/lib/db/collections/ukBudgets";
 import { validateBudget } from "@/lib/countries/uk/budget/budgetValidation";
 import {
-  buildAnnualBudgetProvisions,
   previewAnnualBudget,
   resolveAnnualBudgetAuthority,
 } from "@/lib/countries/uk/budget/annualBudget";
@@ -123,9 +121,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       getBudgetForFiscalYear(ctx.db, ctx.fiscalYear),
       federalBudgetCollection(ctx.db).findOne({ _id: "UK" }),
       getEnactedLevels(ctx.db, "UK"),
-      // The Budget's vote-vehicle bill (ticket #1268): without this the panel
-      // shows a bare "tabled" state while the Commons vote is pending and the
-      // Chancellor cannot tell the vote is progressing.
       billsCollection(ctx.db)
         .find(
           { countryId: "UK", category: "budget", budgetFiscalYear: ctx.fiscalYear },
@@ -226,31 +221,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
     }
 
     const now = new Date();
-    const draft = await upsertBudgetDraft(ctx.db, {
+    const draftInput = {
       fiscalYear: ctx.fiscalYear,
       chancellorCharacterId: ctx.character._id,
       taxRates,
       programLevels,
       now,
-    });
-    if (!draft.ok) return errorResponse(409, draft.error);
-
+    };
     if (action === "table") {
-      const compiled = await buildAnnualBudgetProvisions(ctx.db, { taxRates, programLevels });
-      if (!compiled.ok) return errorResponse(400, compiled.error);
-      const gameState = await getGameState(ctx.db);
-      const tabled = await tableBudgetWithBill(ctx.db, {
-        fiscalYear: ctx.fiscalYear,
-        chancellorCharacterId: ctx.character._id,
+      const tabled = await compileAndTableBudget(ctx.db, {
+        ...draftInput,
         chancellorName: ctx.character.name,
         chancellorParty: ctx.character.party != null ? String(ctx.character.party) : null,
-        currentTurn: gameState?.currentTurn ?? 0,
-        now,
-        provisions: compiled.provisions,
       });
-      if (!tabled.ok) return errorResponse(400, tabled.error);
-      // Hand the client the vote-vehicle bill id so the panel can link straight
-      // to the Commons vote (ticket #1268).
+      if (!tabled.ok) return errorResponse(tabled.status ?? 400, tabled.error);
       return NextResponse.json({
         ok: true,
         tabled: true,
@@ -258,6 +242,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
       });
     }
 
+    const draft = await upsertBudgetDraft(ctx.db, draftInput);
+    if (!draft.ok) return errorResponse(409, draft.error);
     return NextResponse.json({ ok: true, tabled: false });
   } catch (err) {
     return handleRouteError(err);

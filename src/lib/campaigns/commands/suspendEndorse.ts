@@ -1,18 +1,13 @@
 import type { AuthUserWithCharacter } from "@/lib/auth";
-import { badRequest, forbidden, notFound } from "@/lib/api/errors";
+import { badRequest, conflict, forbidden, notFound } from "@/lib/api/errors";
 import { assertSameCountry } from "@/lib/api/sameCountry";
 import { isCampaignNomineeUser } from "@/lib/campaigns/access";
 import { getGameTime } from "@/lib/time/gameTime";
 import { isCampaignUpgradeGeneralPhase } from "@/lib/elections/phases";
-import type {
-  Campaign,
-  Character,
-  Election,
-  ElectionCandidate,
-  NPP,
-  PlayerEndorsement,
-} from "@/lib/db/types";
-import { isActivePlayerEndorsementDuplicateKey } from "@/lib/elections/duplicateKey";
+import type { Character, ElectionCandidate } from "@/lib/db/types";
+import { transitionPlayerEndorsement } from "@/lib/elections/campaigns/supportEvents";
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { claimPlayerEndorsementLock } from "@/lib/elections/playerEndorsementLock";
 import { presidentialRulesetFor } from "@/lib/elections/presidentialRuleset";
 import {
   computeSuspendTransferFraction,
@@ -28,7 +23,6 @@ import { nppsCollection } from "@/lib/db/repositories/npps";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
-import { playerEndorsementsCollection } from "@/lib/db/repositories/playerEndorsements";
 
 async function getCurrentTurn(db: Db): Promise<number> {
   const gameState = await gameStateCollection<{ _id: string; currentTurn?: number }>(db).findOne({
@@ -37,12 +31,34 @@ async function getCurrentTurn(db: Db): Promise<number> {
   return gameState?.currentTurn ?? 0;
 }
 
-export async function suspendCampaignAndEndorse(params: {
+interface SuspendCampaignInput {
   db: Db;
   campaignId: ObjectId;
   endorsedElectionCandidateId: ObjectId;
   user: AuthUserWithCharacter & { hasCharacter: true; character: Character };
-}) {
+}
+
+export async function suspendCampaignAndEndorse(params: SuspendCampaignInput) {
+  const { db, campaignId, user } = params;
+  const campaign = await campaignsCollection(db).findOne({ _id: campaignId });
+  if (!campaign) throw notFound("Campaign not found");
+  if (
+    !user.isAdmin &&
+    !(await isCampaignNomineeUser(db, campaign, user.userId, user.character._id))
+  ) {
+    throw forbidden("Only the presidential nominee can suspend the campaign and endorse.");
+  }
+  const release = await claimPlayerEndorsementLock(db, campaign.candidateId, campaign.electionId);
+  if (!release) throw conflict("Your endorsement is already being updated. Try again.");
+
+  try {
+    return await withSessionDb(db, (db) => suspendCampaignInTransaction({ ...params, db }));
+  } finally {
+    await release();
+  }
+}
+
+async function suspendCampaignInTransaction(params: SuspendCampaignInput) {
   const { db, campaignId, endorsedElectionCandidateId, user } = params;
 
   const campaign = await campaignsCollection(db).findOne({ _id: campaignId });
@@ -108,8 +124,8 @@ export async function suspendCampaignAndEndorse(params: {
 
   const now = new Date();
   const turnNumber = await getCurrentTurn(db);
-  await electionCandidatesCollection(db).updateOne(
-    { _id: ownCandidate._id },
+  const claim = await electionCandidatesCollection(db).updateOne(
+    { _id: ownCandidate._id, status: "active", campaignSuspended: { $ne: true } },
     {
       $set: {
         campaignSuspended: true,
@@ -121,43 +137,17 @@ export async function suspendCampaignAndEndorse(params: {
     }
   );
 
-  // Register the suspend-endorse as a counted player endorsement so it feeds the
-  // endorsee's endorsement tally and per-turn campaign-action grant, in addition
-  // to the one-time strength/org transfer. Mirrors /endorse: deactivate any prior
-  // active endorsement by this character, then insert one keyed to the endorsed row.
-  await playerEndorsementsCollection(db).updateMany(
-    { characterId: ownCandidate.characterId, electionId: campaign.electionId, isActive: true },
-    { $set: { isActive: false, withdrawnAt: now } }
-  );
-  const suspendEndorsement: PlayerEndorsement = {
-    _id: new ObjectId(),
+  if (claim.modifiedCount !== 1) {
+    throw conflict("Your candidacy changed before the campaign could be suspended.");
+  }
+  await transitionPlayerEndorsement(db, {
     characterId: ownCandidate.characterId,
     characterName: ownCandidate.characterName,
     electionId: campaign.electionId,
-    candidateId: endorsedCandidate._id,
-    candidateName: endorsedCandidate.characterName,
-    isActive: true,
-    createdAt: now,
-  };
-  try {
-    await playerEndorsementsCollection(db).insertOne(suspendEndorsement);
-  } catch (error) {
-    // Idempotent: a concurrent write already left an active endorsement in place.
-    if (!isActivePlayerEndorsementDuplicateKey(error)) {
-      throw error;
-    }
-  }
+    candidate: endorsedCandidate,
+    now,
+  });
 
-  // One-time immediate transfer of campaign strength from suspender to endorsed.
-  // The suspender retains all existing votes but will not accumulate any further.
-  // The suspender's per-state character org is likewise contributed to the
-  // endorsed candidate in the vote calculation engine (see
-  // accumulatePresidentVoteTurn); no org is debited from the suspender. Both the
-  // CS transfer here and the org boost in the engine resolve their fraction off
-  // the SAME stamped ruleset (presidentialRulesetFor(election)), so a live race
-  // cannot see one path on "flat" and the other on "affinity". Under "flat"
-  // (v1/v2) the fraction is exactly the ceiling (today's 25%); under "affinity"
-  // it is scaled by how aligned the suspender and endorsee are.
   const endorsedLookupKey =
     endorsedCandidate.isNPP && endorsedCandidate.nppId
       ? endorsedCandidate.nppId.toString()
@@ -174,26 +164,16 @@ export async function suspendCampaignAndEndorse(params: {
     endorsedLookupKey,
   });
 
-  // Transfer campaign strength
-  const ownCampaignDoc = await campaignsCollection(db).findOne({
-    _id: campaignId,
-  });
-  if (ownCampaignDoc && (ownCampaignDoc.campaignStrength ?? 0) > 0) {
-    const cs = ownCampaignDoc.campaignStrength ?? 0;
-    const transfer = Math.floor(cs * transferFraction);
-    await campaignsCollection(db).updateOne(
-      { _id: ownCampaignDoc._id },
-      { $inc: { campaignStrength: -transfer } }
+  const transfer = Math.floor((campaign.campaignStrength ?? 0) * transferFraction);
+  if (transfer > 0) {
+    const credited = await campaignsCollection(db).updateOne(
+      { electionId: campaign.electionId, candidateId: new ObjectId(endorsedLookupKey) },
+      { $inc: { campaignStrength: transfer } }
     );
-    // Find the endorsed candidate's campaign by candidateId
-    const endorsedCampaign = await campaignsCollection(db).findOne({
-      electionId: campaign.electionId,
-      candidateId: new ObjectId(endorsedLookupKey),
-    });
-    if (endorsedCampaign) {
+    if (credited.modifiedCount === 1) {
       await campaignsCollection(db).updateOne(
-        { _id: endorsedCampaign._id },
-        { $inc: { campaignStrength: transfer } }
+        { _id: campaign._id },
+        { $inc: { campaignStrength: -transfer } }
       );
     }
   }
@@ -228,9 +208,8 @@ export async function suspendCampaignAndEndorse(params: {
 /**
  * Resolve the campaign-strength transfer fraction for a suspend-endorse. Under
  * "flat" mode the fraction is the ruleset ceiling and no positions are loaded
- * (byte-identical to the legacy hardcoded 0.25). Under "affinity" mode the
- * suspender/endorsee ideological positions and the coalition substrate are
- * loaded so the ceiling scales by alignment — mirroring the engine's org path.
+ * while "affinity" mode scales the ceiling using the same alignment inputs
+ * as the vote engine.
  */
 async function resolveSuspendTransferFraction(params: {
   db: Db;

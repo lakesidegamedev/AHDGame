@@ -22,10 +22,22 @@ vi.mock("@/lib/time/gameTime", () => ({ getGameTime: vi.fn() }));
 vi.mock("@/lib/elections/electionParamResolution", () => ({
   resolveElectionRouteParam: vi.fn(),
 }));
-vi.mock("@/lib/elections/campaigns/supportEvents", () => ({
-  applyEndorsementSupportBump: vi.fn().mockResolvedValue(1),
-}));
+vi.mock("@/lib/elections/campaigns/supportEvents", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/elections/campaigns/supportEvents")>();
+  return {
+    ...actual,
+    applyEndorsementSupportBump: vi.fn().mockResolvedValue(1),
+  };
+});
 vi.mock("@/lib/audit/recordAudit", () => ({ recordAudit: vi.fn() }));
+vi.mock("@/lib/db/sessionDb", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/db/sessionDb")>();
+  return {
+    ...actual,
+    boundSession: () => ({}) as never,
+    withSessionDb: async (db: unknown, work: (db: unknown) => Promise<unknown>) => work(db),
+  };
+});
 
 import { POST } from "./route";
 import { getDb } from "@/lib/mongodb";
@@ -84,19 +96,22 @@ function setupScenario(opts: SetupOpts): MockDb {
     effectiveNow: new Date("2026-08-24T00:00:00Z"),
   } as never);
 
-  // First findOne: the target candidacy row. Second findOne: own candidacy.
-  db.collectionMocks
-    .electionCandidates!.findOne.mockResolvedValueOnce({
-      _id: candidateRowOid,
-      electionId: electionOid,
-      characterId: endorsedCharOid,
-      characterName: "Lyndon B. Johnson",
-      party: opts.candidateParty,
-      status: "active",
-      isNPP: false,
-      support: 55,
-    })
-    .mockResolvedValue(null); // no own candidacy → not suspended
+  const targetCandidate = {
+    _id: candidateRowOid,
+    electionId: electionOid,
+    characterId: endorsedCharOid,
+    characterName: "Lyndon B. Johnson",
+    party: opts.candidateParty,
+    status: "active",
+    isNPP: false,
+    support: 55,
+  };
+  db.collectionMocks.electionCandidates!.findOne.mockImplementation(
+    async (filter?: Record<string, unknown>) => {
+      if (filter && "_id" in filter) return targetCandidate;
+      return null; // no own candidacy -> not suspended
+    }
+  );
 
   return db;
 }
