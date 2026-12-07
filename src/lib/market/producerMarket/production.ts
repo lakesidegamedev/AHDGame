@@ -1157,6 +1157,7 @@ export function advanceProducerEconomy(
     if (billedRunShare.size > 0 && householdIds.size > 0) rebuildConsumerOrders();
     clock.lap("billingMs");
     addStageTiming(timings, "planningTrialRuns", trialRuns);
+    const hasSpillover = (input.spilloverShare ?? 0) > 0 && householdIds.size > 0;
     let lastStorePassCutCredit = false;
     const clearProvisionalStore = () => {
       lastStorePassCutCredit = false;
@@ -1165,7 +1166,7 @@ export function advanceProducerEconomy(
       let costOf: (id: string) => number | undefined;
       if (ready) {
         trialRuns++;
-        const pass = ready.settleStorePass();
+        const pass = ready.settleStorePass(hasSpillover);
         for (const { id, index } of ready.creditAccounts)
           if (finalCutCredit(id, pass.accountCash(index))) lastStorePassCutCredit = true;
         costOf = (id) => {
@@ -1195,7 +1196,6 @@ export function advanceProducerEconomy(
       reuseStorePass = false
     ) => {
       spilloverUnits = new Map();
-      const hasSpillover = (input.spilloverShare ?? 0) > 0 && householdIds.size > 0;
       let fullMarket: ReturnType<typeof settleProducerMarket> | undefined;
       const clear = (preview: boolean, clean: boolean, seeded = false) =>
         preview ? previewClearing(seeded, clean) : (fullMarket = fullClearing(track, clean));
@@ -1315,8 +1315,7 @@ export function advanceProducerEconomy(
       reconcileStores &&
         storePassUnchanged &&
         !lastStorePassCutCredit &&
-        !hasFullSettlement &&
-        !((input.spilloverShare ?? 0) > 0 && householdIds.size > 0) &&
+        (!hasFullSettlement || hasSpillover) &&
         usePrepared
     );
     let { fullMarket: market, spillover } = settlement;

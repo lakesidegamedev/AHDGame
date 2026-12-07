@@ -2,6 +2,7 @@
 
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -132,18 +133,20 @@ pub fn feasible_production_sparse(
         }
     }
     let mut active_rows = vec![false; m];
+    let mut component_rows = vec![false; m];
     for i in 0..m {
         let mut row_pos_sum = 0.0;
-        let mut row_has_neg = false;
+        let mut has_negative = false;
         for &(_, coefficient) in &row_groups[i] {
-            row_has_neg |= coefficient < 0.0;
+            has_negative |= coefficient < 0.0;
             if coefficient > 0.0 {
                 row_pos_sum += coefficient;
             }
         }
-        active_rows[i] = row_has_neg
-            || !row_pos_sum.is_finite()
-            || row_pos_sum > available[i] - 1e-9 * available[i].max(1.0);
+        active_rows[i] =
+            !row_pos_sum.is_finite() || row_pos_sum > available[i] - 1e-9 * available[i].max(1.0);
+        // Keep component membership for objective scaling, solver choice and pivot limits.
+        component_rows[i] = active_rows[i] || has_negative;
     }
     let mut fractions = vec![0.0; g];
     let mut visited_groups = vec![false; g];
@@ -161,7 +164,7 @@ pub fn feasible_production_sparse(
             let gi = comp_groups[next_group];
             next_group += 1;
             for &(i, _) in &group_rows[gi] {
-                if !active_rows[i] || visited_rows[i] {
+                if !component_rows[i] || visited_rows[i] {
                     continue;
                 }
                 visited_rows[i] = true;
@@ -243,6 +246,24 @@ pub fn feasible_production_sparse(
             continue;
         }
 
+        let mut rhs_iter = rhs.into_iter();
+        let mut pivot_rhs = Vec::with_capacity(mc);
+        comp_rows.retain(|&i| {
+            let value = rhs_iter.next().unwrap();
+            if active_rows[i]
+                || !value.is_finite()
+                || !row_scale[i].is_finite()
+                || row_groups[i]
+                    .iter()
+                    .any(|&(_, coefficient)| !coefficient.is_finite())
+            {
+                pivot_rhs.push(value);
+                true
+            } else {
+                false
+            }
+        });
+        let mc = comp_rows.len();
         let width = gc + mc;
         let mut tableau = vec![0.0; mc * width];
         for local_i in 0..mc {
@@ -255,8 +276,15 @@ pub fn feasible_production_sparse(
                 }
             }
         }
-        let (comp_fractions, comp_non_converged) =
-            solve_tableau_from_bounds(gc, mc, tableau, rhs, &comp_values, limit - pivots, initial)?;
+        let (comp_fractions, comp_non_converged) = solve_tableau_from_bounds(
+            gc,
+            mc,
+            tableau,
+            pivot_rhs,
+            &comp_values,
+            limit - pivots,
+            initial,
+        )?;
         non_converged |= comp_non_converged;
         for (local_gi, &gi) in comp_groups.iter().enumerate() {
             fractions[gi] = comp_fractions[local_gi];
@@ -538,6 +566,30 @@ fn solve_tableau(
     )
 }
 
+fn set_support(bits: &mut [u64], index: usize, present: bool) {
+    let mask = 1 << (index % 64);
+    let word = &mut bits[index / 64];
+    if present {
+        *word |= mask;
+    } else {
+        *word &= !mask;
+    }
+}
+
+fn support_indices(bits: &[u64]) -> impl Iterator<Item = usize> + '_ {
+    bits.iter().enumerate().flat_map(|(word, &bits)| {
+        let mut remaining = bits;
+        std::iter::from_fn(move || {
+            if remaining == 0 {
+                return None;
+            }
+            let bit = remaining.trailing_zeros() as usize;
+            remaining &= remaining - 1;
+            Some(word * 64 + bit)
+        })
+    })
+}
+
 fn solve_tableau_from_bounds(
     n: usize,
     m: usize,
@@ -565,6 +617,22 @@ fn solve_tableau_from_bounds(
 
     let mut degenerate_streak = 0usize;
     let mut pivot_columns = Vec::with_capacity(64);
+    let mut pivot_rows = Vec::with_capacity(64);
+    let mut row_support = vec![vec![0; width.div_ceil(64)]; m];
+    let mut column_support = vec![vec![0; m.div_ceil(64)]; width];
+    for (i, row) in coefficients.chunks(width.max(1)).enumerate() {
+        for (j, &coefficient) in row.iter().enumerate() {
+            if coefficient != 0.0 {
+                set_support(&mut row_support[i], j, true);
+                set_support(&mut column_support[j], i, true);
+            }
+        }
+    }
+    let mut negative_zero_rows: BTreeSet<_> = values
+        .iter()
+        .enumerate()
+        .filter_map(|(i, value)| (value.to_bits() == (-0.0_f64).to_bits()).then_some(i))
+        .collect();
 
     for _pivot in 0..limit {
         let bland = degenerate_streak >= DEGENERATE_PIVOTS_BEFORE_BLAND;
@@ -598,7 +666,9 @@ fn solve_tableau_from_bounds(
 
         let mut step = upper(ent);
         let mut leaving: Option<usize> = None;
-        for i in 0..m {
+        pivot_rows.clear();
+        pivot_rows.extend(support_indices(&column_support[ent]));
+        for &i in &pivot_rows {
             let movement = coefficients[i * width + ent] * direction;
             let available = if movement > tolerance {
                 values[i] / movement
@@ -623,8 +693,21 @@ fn solve_tableau_from_bounds(
             degenerate_streak += 1;
         }
         let entering_value = nonbasic[ent] + direction * step;
-        for i in 0..m {
+        // Implicit zero movements matter only for a negative-zero RHS.
+        negative_zero_rows.retain(|&i| {
+            let coefficient = coefficients[i * width + ent];
+            if coefficient == 0.0 {
+                values[i] -= coefficient * direction * step;
+            }
+            values[i].to_bits() == (-0.0_f64).to_bits()
+        });
+        for &i in &pivot_rows {
             values[i] -= coefficients[i * width + ent] * direction * step;
+            if values[i].to_bits() == (-0.0_f64).to_bits() {
+                negative_zero_rows.insert(i);
+            } else {
+                negative_zero_rows.remove(&i);
+            }
         }
         let Some(lv) = leaving else {
             nonbasic[ent] = entering_value;
@@ -640,22 +723,33 @@ fn solve_tableau_from_bounds(
         let pivot_row = &mut coefficients[lv * width..(lv + 1) * width];
         let pivot_value = pivot_row[ent];
         pivot_columns.clear();
-        for (column, value) in pivot_row.iter_mut().enumerate() {
-            if *value != 0.0 {
-                *value /= pivot_value;
-                pivot_columns.push((column, *value));
+        for column in support_indices(&row_support[lv]) {
+            pivot_row[column] /= pivot_value;
+            pivot_columns.push((column, pivot_row[column]));
+        }
+        for &(column, value) in &pivot_columns {
+            if value == 0.0 {
+                set_support(&mut row_support[lv], column, false);
+                set_support(&mut column_support[column], lv, false);
             }
         }
-        for (i, row) in coefficients.chunks_exact_mut(width).enumerate() {
+        for &i in &pivot_rows {
             if i == lv {
                 continue;
             }
+            let row = &mut coefficients[i * width..(i + 1) * width];
             let factor = row[ent];
             if factor.abs() < 1e-15 {
                 continue;
             }
             for &(column, value) in &pivot_columns {
+                let was_present = row[column] != 0.0;
                 row[column] -= factor * value;
+                let present = row[column] != 0.0;
+                if was_present != present {
+                    set_support(&mut row_support[i], column, present);
+                    set_support(&mut column_support[column], i, present);
+                }
             }
         }
         let cost = reduced[ent];
@@ -665,6 +759,11 @@ fn solve_tableau_from_bounds(
             }
         }
         values[lv] = entering_value;
+        if entering_value.to_bits() == (-0.0_f64).to_bits() {
+            negative_zero_rows.insert(lv);
+        } else {
+            negative_zero_rows.remove(&lv);
+        }
         nonbasic[ent] = 0.0;
         is_basic[old_basic] = false;
         is_basic[ent] = true;
@@ -805,6 +904,56 @@ mod tests {
     #[test]
     fn negative_coefficients_use_simplex() {
         compare_solvers(&[6.0, 5.0, 4.0], &[(2.0, vec![4.0, -3.0, 2.0])], true);
+    }
+
+    #[test]
+    fn pruning_a_mixed_recipe_row_preserves_the_simplex_fraction_bits() {
+        let sparse = feasible_production_sparse(
+            &[0, 2, 4],
+            &[0, 1, 0, 1],
+            &[3.0, 0.1, 2.0, -0.1],
+            &[3.1, 1.0],
+            &[3.0, 1.0],
+            0,
+        )
+        .unwrap();
+        let fractions = sparse
+            .iter()
+            .map(|value| value.to_bits())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            fractions,
+            [1.0_f64.to_bits(), 0.050000000000000155_f64.to_bits(), 0]
+        );
+    }
+
+    #[test]
+    fn sparse_bipartite_cycles_keep_exact_optimal_fractions() {
+        let pairs = 48;
+        let mut columns = vec![0];
+        let mut row_indices = Vec::new();
+        let mut objectives = Vec::new();
+        for i in 0..pairs {
+            for (right, objective) in [(i, 3.0), ((i + 1) % pairs, 1.0)] {
+                row_indices.extend([i, pairs + right]);
+                columns.push(row_indices.len() as u32);
+                objectives.push(objective);
+            }
+        }
+        let solution = feasible_production_sparse(
+            &columns,
+            &row_indices,
+            &vec![1.0; row_indices.len()],
+            &vec![0.75; 2 * pairs as usize],
+            &objectives,
+            0,
+        )
+        .unwrap();
+        assert_eq!(solution[2 * pairs as usize].to_bits(), 0);
+        for fractions in solution[..2 * pairs as usize].chunks_exact(2) {
+            assert_eq!(fractions[0].to_bits(), 0.75_f64.to_bits());
+            assert_eq!(fractions[1].to_bits(), 0);
+        }
     }
 
     #[test]
