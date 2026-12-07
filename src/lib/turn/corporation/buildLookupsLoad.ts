@@ -580,7 +580,9 @@ export async function loadCorporationLookupInputs({
     ),
     1000
   ).toArray();
-  const resetScopeRead = statesRead.then((rows) => (rows.length > 0 ? rows : metricsRead));
+  const resetScopeRead: Promise<readonly { _id: unknown; countryId?: string }[]> = statesRead.then(
+    async (rows) => (rows.length > 0 ? rows : metricsRead)
+  );
   const earlyExtractionReads = gameState
     ? startExtractionIndependentReads(
         db,
