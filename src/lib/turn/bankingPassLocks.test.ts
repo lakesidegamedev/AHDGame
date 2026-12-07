@@ -45,7 +45,7 @@ it("preloads unique loan borrowers and leaves shared borrowers for live bank rea
     100
   );
   expect(loaded.loanBorrowers.characters.has(String(shared))).toBe(false);
-  expect(loaded.lockKeysByBank.get(String(banks[0]))).toContain(`characters:${shared}`);
-  expect(loaded.lockKeysByBank.get(String(banks[1]))).toContain(`characters:${shared}`);
+  expect(loaded.borrowerKeysByBank.get(String(banks[0]))).toContain(`characters:${shared}`);
+  expect(loaded.borrowerKeysByBank.get(String(banks[1]))).toContain(`characters:${shared}`);
   expect(reads).toHaveBeenCalledTimes(2);
 });

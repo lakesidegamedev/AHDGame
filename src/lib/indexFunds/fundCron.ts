@@ -18,11 +18,7 @@ import { settleBankFundSubscriptions } from "./subscriptions";
  */
 
 import { withBondPoolLedgerSnapshot } from "@/lib/bonds/marketPoolLedger";
-import {
-  recoverAllQueuedPayouts,
-  queuedRedemptionHolderKey,
-  loadQueuedPayoutAuditContext,
-} from "./queuedPayoutSettlement";
+import { recoverAllQueuedPayouts, loadQueuedPayoutAuditContext } from "./queuedPayoutSettlement";
 import { recoverAllFundFloatSettlements } from "./fundFloatSettlement";
 import { type FloatAuditContext } from "./fundFloatTradePlan";
 export { executeFundShareBuy, type FundShareBuyBatch } from "./fundFloatBuyExecution";
@@ -1146,54 +1142,50 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   const redemptionFailedFundIds = new Set<string>();
   let claimsLeft = claimsPerPass;
   let queuedFundsLeft = claimOrder.length;
-  // Queue rows, holder documents, rates and the audit context for every fund
-  // this pass will serve: one read each, instead of one set per fund.
-  const redemptionPassContext =
+  const holdingCorpIds = new Map(
+    claimOrder.flatMap((fundId) =>
+      (fundsById.get(fundId)?.holdings ?? []).map(
+        (holding) => [String(holding.corporationId), holding.corporationId] as const
+      )
+    )
+  );
+  const [redemptionPassContext, corps, pools] = await Promise.all([
     claimOrder.length > 0
-      ? await prepareQueuedRedemptionPass(
+      ? prepareQueuedRedemptionPass(
           db,
-          claimOrder.flatMap((fundId) => {
-            const fund = fundsById.get(fundId);
-            return fund ? [fund] : [];
-          }),
+          claimOrder.map((id) => fundsById.get(id)!),
           forexEnabled,
           undefined,
           loadPassAudit,
           exchangeRates
         )
-      : undefined;
+      : undefined,
+    holdingCorpIds.size > 0
+      ? corporationsCollection<CorpQuoteRow>(db)
+          .find(
+            { _id: { $in: [...holdingCorpIds.values()] } },
+            {
+              projection: {
+                _id: 1,
+                name: 1,
+                sharePrice: 1,
+                fundamentalSharePrice: 1,
+                publicFloat: 1,
+                totalShares: 1,
+                liquidCurrencyCode: 1,
+                countryId: 1,
+                shareBuybackMode: 1,
+              },
+            }
+          )
+          .toArray()
+      : Promise.resolve([]),
+    holdingCorpIds.size > 0 ? loadEquityPoolsByCurrency(db) : Promise.resolve(new Map()),
+  ]);
   if (redemptionPassContext) {
-    const holdingCorpIds = new Map(
-      claimOrder.flatMap((fundId) =>
-        (fundsById.get(fundId)?.holdings ?? []).map(
-          (holding) => [String(holding.corporationId), holding.corporationId] as const
-        )
-      )
-    );
-    const [corps, pools] = await Promise.all([
-      holdingCorpIds.size > 0
-        ? corporationsCollection<CorpQuoteRow>(db)
-            .find(
-              { _id: { $in: [...holdingCorpIds.values()] } },
-              {
-                projection: {
-                  _id: 1,
-                  name: 1,
-                  sharePrice: 1,
-                  fundamentalSharePrice: 1,
-                  publicFloat: 1,
-                  totalShares: 1,
-                  liquidCurrencyCode: 1,
-                  countryId: 1,
-                  shareBuybackMode: 1,
-                },
-              }
-            )
-            .toArray()
-        : Promise.resolve([]),
-      holdingCorpIds.size > 0 ? loadEquityPoolsByCurrency(db) : Promise.resolve(new Map()),
-    ]);
-    redemptionPassContext.corps = corps;
+    redemptionPassContext.corpById = new Map(corps.map((corp) => [String(corp._id), corp]));
+    redemptionPassContext.holderLocks = new KeyedQueue();
+    redemptionPassContext.equityLiquidityLocks = new KeyedQueue();
     redemptionPassContext.equityPools = pools;
     redemptionPassContext.fxByCurrency = ratesByCurrency;
     redemptionPassContext.turn = currentTurn;
@@ -1207,37 +1199,29 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     queuedFundsLeft--;
   }
   const activeRedemptions = new Set<Promise<void>>();
-  const holderLocks = new KeyedQueue();
   const redemptionOutcomes = await Promise.allSettled(
-    claimOrder.map((fundId) => {
-      const fund = fundsById.get(fundId)!;
-      const holders = new Set(
-        redemptionPassContext?.pendingByFundId.get(fundId)?.map(queuedRedemptionHolderKey)
+    claimOrder.map(async (fundId) => {
+      while (activeRedemptions.size >= REDEMPTION_FINALIZATION_LANES)
+        await Promise.race(activeRedemptions);
+      const work = processQueuedRedemptions(
+        db,
+        fundsById.get(fundId)!,
+        forexEnabled,
+        currentTurn,
+        true,
+        { claimsLeft: claimAllotments.get(fundId) ?? 0 },
+        redemptionPassContext
       );
-      return holderLocks.run([...holders], async () => {
-        while (activeRedemptions.size >= REDEMPTION_FINALIZATION_LANES)
-          await Promise.race(activeRedemptions);
-        const share = { claimsLeft: claimAllotments.get(fundId) ?? 0 };
-        const work = processQueuedRedemptions(
-          db,
-          fund,
-          forexEnabled,
-          currentTurn,
-          true,
-          share,
-          redemptionPassContext
-        );
-        const settled = work.then(
-          () => undefined,
-          () => undefined
-        );
-        activeRedemptions.add(settled);
-        try {
-          return { fundId, paid: await work };
-        } finally {
-          activeRedemptions.delete(settled);
-        }
-      });
+      const settled = work.then(
+        () => undefined,
+        () => undefined
+      );
+      activeRedemptions.add(settled);
+      try {
+        return { fundId, paid: await work };
+      } finally {
+        activeRedemptions.delete(settled);
+      }
     })
   );
   const changedRedemptionFundIds = new Set<string>();

@@ -1,5 +1,7 @@
 /** Queued payouts retain forward pricing, pro rata cash and their original settlement plan. */
 import { randomUUID } from "node:crypto";
+import type { KeyedQueue } from "@/lib/turn/settlementLanes";
+import { equityPoolCurrency } from "@/lib/equities/marketPool";
 import {
   type Db,
   type ObjectId,
@@ -63,7 +65,9 @@ export interface QueuedRedemptionPassContext {
   nppCurrencyById: Map<string, CurrencyCode>;
   fxRateByCurrency: Map<CurrencyCode, { rate: number; ok: boolean }>;
   audit: Awaited<ReturnType<typeof loadQueuedPayoutAuditContext>>;
-  corps?: readonly CorpQuoteRow[];
+  corpById?: ReadonlyMap<string, CorpQuoteRow>;
+  holderLocks?: KeyedQueue;
+  equityLiquidityLocks?: KeyedQueue;
   equityPools?: Map<CurrencyCode, EquityMarketPool>;
   fxByCurrency?: ReadonlyMap<CurrencyCode, number>;
   turn?: number;
@@ -254,17 +258,22 @@ export async function processQueuedRedemptions(
   // batch is flushed before anything that reads or moves fund cash on its own
   // (a liquidation sale or a single payout), when it is full, and at the end,
   // so every payout still lands in claim order against the same cash.
+  const holderLocks = context.holderLocks;
+  const lockPayout = <T>(
+    entries: readonly IndexFundRedemptionQueueEntry[],
+    settle: () => Promise<T>
+  ) => (holderLocks ? holderLocks.run(entries.map(queuedRedemptionHolderKey), settle) : settle());
   let batch: PayoutBatchMember[] = [];
   const flushBatch = async (refreshCash = true) => {
     if (!batch.length) return;
     const members = batch;
     batch = [];
-    const paidCount = await settleQueuedPayoutBatch(db, {
-      fund: fundState,
-      members,
-      turn: currentTurn,
-      audit,
-    });
+    const settle = () =>
+      settleQueuedPayoutBatch(db, { fund: fundState, members, turn: currentTurn, audit });
+    const paidCount = await lockPayout(
+      members.map(({ entry }) => entry),
+      settle
+    );
     paid += paidCount;
     if (!refreshCash) return;
     if (recoveryAlreadyRun && paidCount === members.length) {
@@ -383,14 +392,30 @@ export async function processQueuedRedemptions(
   if (Number.isFinite(totalNeedAnchor) && totalNeedAnchor > 0) {
     let remainingNeed = totalNeedAnchor;
     if (fundState.holdings.length > 0) {
-      const equitySale = await sellFundHoldingsForRedemptionCash(db, fundState, remainingNeed, {
-        note: "Queued redemption liquidity",
-        corps: context.corps,
-        equityPools: context.equityPools,
-        fxByCurrency: context.fxByCurrency,
-        audit,
-        turn: context.turn ?? currentTurn,
+      const corps =
+        context.corpById &&
+        fundState.holdings.flatMap(({ corporationId }) => {
+          const corp = context.corpById?.get(String(corporationId));
+          return corp ? [corp] : [];
+        });
+      const sellEquities = () =>
+        sellFundHoldingsForRedemptionCash(db, fundState, remainingNeed, {
+          note: "Queued redemption liquidity",
+          corps,
+          equityPools: context.equityPools,
+          fxByCurrency: context.fxByCurrency,
+          audit,
+          turn: context.turn ?? currentTurn,
+        });
+      const keys = (corps ?? []).flatMap((corp) => {
+        const currency = equityPoolCurrency(corp);
+        return context.equityPools?.has(currency)
+          ? [`corporations:${corp._id}`, `equityMarketPools:${currency}`]
+          : [`corporations:${corp._id}`];
       });
+      const equitySale = await (context.equityLiquidityLocks
+        ? context.equityLiquidityLocks.run(keys, sellEquities)
+        : sellEquities());
       remainingNeed = Math.max(0, remainingNeed - equitySale.cashRaisedAnchor);
     }
     if (remainingNeed > 0) {
@@ -669,21 +694,23 @@ export async function processQueuedRedemptions(
       }
     }
     await flushBatch();
-    const settled = await settleQueuedPayout(db, {
-      fund: fundState,
-      entry,
-      claimId,
-      paidAmount,
-      paidNative,
-      units: quote.redeemableUnits,
-      remainingUnits: quote.queuedUnits,
-      nav: redemptionNav,
-      turn: currentTurn,
-      forexEnabled,
-      nppCurrency: nppCurrencyById.get(entry.nppId?.toString() ?? "") ?? "USD",
-      audit,
-      holder: holderOf(entry),
-    });
+    const settled = await lockPayout([entry], () =>
+      settleQueuedPayout(db, {
+        fund: fundState,
+        entry,
+        claimId,
+        paidAmount,
+        paidNative,
+        units: quote.redeemableUnits,
+        remainingUnits: quote.queuedUnits,
+        nav: redemptionNav,
+        turn: currentTurn,
+        forexEnabled,
+        nppCurrency: nppCurrencyById.get(entry.nppId?.toString() ?? "") ?? "USD",
+        audit,
+        holder: holderOf(entry),
+      })
+    );
     if (!settled) {
       await restoreQueueClaim();
       continue;
