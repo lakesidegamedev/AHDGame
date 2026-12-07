@@ -1164,6 +1164,8 @@ export async function buildProducerTurnDemand(
     for (const o of backgroundOrders) o.eligibleOfferIds = eligible.get(o.id) ?? [];
   }
   let eligibleOffersByOrder: Record<string, readonly string[]> | undefined;
+  const tariffsOn = routes && (env.tariffStage ?? 0) >= 1 && (env.fundedBookStage ?? 0) >= 1;
+  const wideBuyerCountries = new Set<string>();
   if (routes) {
     const open = (c: string, from: string, to: string) =>
       routes.affinityFor(c as CommodityType, from as never, to as never) > 0;
@@ -1208,24 +1210,25 @@ export async function buildProducerTurnDemand(
       restrict(o, listFor(o.commodity, corpCountry.get(o.accountId) ?? ""));
     // Wider-economy buyers exclude background offers from their route lists.
     const backgroundOfferIds = new Set(backgroundOffers.map((o) => o.id));
-    const plantOffersByList = new WeakMap<readonly string[], readonly string[]>();
-    for (const o of wideEconomyOrders) {
-      if (o.book !== "world") continue;
-      const list = listFor(o.commodity, o.countryId ?? "");
-      if (!list) continue;
-      let plantOffers = plantOffersByList.get(list);
-      if (!plantOffers) {
-        plantOffers = list.filter((id) => !backgroundOfferIds.has(id));
-        plantOffersByList.set(list, plantOffers);
-      }
-      restrict(o, plantOffers);
+    const plantOffersByRoute = new Map<string, readonly string[] | undefined>();
+    for (const order of wideEconomyOrders) {
+      const country = order.countryId ?? "";
+      if (tariffsOn && country) wideBuyerCountries.add(country);
+      if (order.book !== "world") continue;
+      const key = `${order.commodity}|${country}`;
+      if (!plantOffersByRoute.has(key))
+        plantOffersByRoute.set(
+          key,
+          listFor(order.commodity, country)?.filter((id) => !backgroundOfferIds.has(id))
+        );
+      restrict(order, plantOffersByRoute.get(key));
     }
   }
 
   // Import tariffs (producerTariffStage): one rate per open route that can
   // carry a sale this turn. Needs the funded book's country tags.
   let importTariffs: ImportTariffTable | undefined;
-  if (routes && (env.tariffStage ?? 0) >= 1 && (env.fundedBookStage ?? 0) >= 1) {
+  if (tariffsOn && routes) {
     const sellerCountriesByCommodity = new Map<string, Set<string>>();
     for (const o of worldRouteOffers) {
       const set = sellerCountriesByCommodity.get(o.commodity) ?? new Set<string>();
@@ -1240,7 +1243,7 @@ export async function buildProducerTurnDemand(
         ...funding.map((f) => f.countryId),
         ...stateTransportFunding.map((s) => s.countryId),
         ...investmentFunding.map((f) => f.countryId),
-        ...wideEconomyOrders.flatMap((o) => (o.countryId ? [o.countryId] : [])),
+        ...wideBuyerCountries,
         ...backgroundOffers.flatMap((o) => (o.countryId ? [o.countryId] : [])),
         ...backgroundOrders.flatMap((o) => (o.countryId ? [o.countryId] : [])),
       ]),

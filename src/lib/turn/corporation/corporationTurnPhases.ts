@@ -774,6 +774,7 @@ export async function settleShareMarketTurn(args: {
   rng: () => number;
   mark: (phase: string) => void;
   afterOrders?: () => void;
+  publishMarketCap?: Parameters<typeof snapshotMarketCap>[9];
 }): Promise<void> {
   const {
     db,
@@ -786,6 +787,7 @@ export async function settleShareMarketTurn(args: {
     rng,
     mark,
     afterOrders,
+    publishMarketCap,
   } = args;
   // A company below its operating reserve gets escrow back from its unconfirmed
   // resting buy orders before they fill (shareOrderReserveTrim.ts).
@@ -806,7 +808,7 @@ export async function settleShareMarketTurn(args: {
       rng,
       dividendIncomeReceivedByCorpId,
       dividendTaxPaidByCountry,
-      deferAfterTurn
+      publishMarketCap ?? deferAfterTurn
     );
   mark("snapshotMarketCap");
 }

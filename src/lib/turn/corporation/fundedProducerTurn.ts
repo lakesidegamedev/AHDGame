@@ -1,6 +1,6 @@
 import { logger } from "@/lib/observability/logger";
 import { recordPhaseSubstep } from "@/lib/observability/phaseSubsteps";
-import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 import { recoverFloatPayoutMoves } from "./fundingRetryReconcile";
 import { producerMoveApplier } from "./producerMoveApplier";
 
@@ -8,12 +8,8 @@ export { producerMoveApplier } from "./producerMoveApplier";
 
 import { resumeFundedProducerTurn, snapshotFundedHost } from "./fundedProducerRecovery";
 import { reconcileExcludedEntrants } from "./reconcileExcludedEntrants";
-import {
-  settleFundedProducerTurn,
-  writeFundedTurnBatches,
-} from "@/lib/turn/corporation/settleFundedProducerTurn";
+import { settleFundedProducerTurn } from "./settleFundedProducerTurn";
 import { FISCAL_SCALE_STAGE, treasuryPublicFunding } from "@/lib/budget/rules/fiscalScale";
-import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { HOUSEHOLD_OPENING_TURNS } from "@/lib/market/producerMarket/householdOpeningRules";
 import {
@@ -47,7 +43,6 @@ import {
 } from "./demandScaleRampTurn";
 import type { ProducerSectorSettlement } from "@/lib/db/types/producerEconomy";
 import type { FundedReceipt } from "@/lib/market/producerMarket/fundedSectorRules";
-import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
 import { fundedFreightGaps } from "@/lib/market/producerMarket/fundedFreightDispatchRules";
 
 import {
@@ -90,20 +85,20 @@ import { withHeldCarry } from "@/lib/market/rules/publicCarryRelease";
 
 import { procurementSpill } from "@/lib/market/producerMarket/procurementSpillRules";
 
-import { newEntrantProducerBooks } from "@/lib/market/producerMarket/openingState";
-import { liveCarry, readPublicCarryIn } from "./fundedProducerOpening";
+import { liveCarry } from "./fundedProducerOpening";
 import { advanceFundedStateRuns, type StateAdvances } from "./stateRunAdvance";
 import { backgroundFundingByAccount } from "@/lib/market/producerMarket/backgroundTradeRules";
 
-import { fundedProducerReadBasis, startFundedProducerReads } from "./fundedProducerReads";
-import { loadBackgroundTraders } from "./backgroundTraders";
+import {
+  fundedProducerReadBasis,
+  prepareFundedProducerReads,
+  startFundedProducerReads,
+} from "./fundedProducerReads";
 import {
   createProducerWallets,
   producerWalletId,
   type ProducerWalletScope,
 } from "./producerMarketPhase";
-import { corporationsCollection } from "@/lib/db/repositories/corporations";
-import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 
 import { producerMarketOutcomesCollection } from "@/lib/db/repositories/producerMarketOutcomes";
 import { producerWideEconomyBaselineCollection } from "@/lib/db/repositories/producerWideEconomyBaseline";
@@ -111,8 +106,6 @@ import { settleHouseholdBankMoves } from "./settleHouseholdBankMoves";
 import { startHouseholdBankQuote } from "./fundedProducerBankQuote";
 import {
   WIDE_ECONOMY_BASELINE_TURNS,
-  WIDE_ECONOMY_SHORT_TURNS,
-  WIDE_ECONOMY_SURPLUS_TURNS,
   type WideEconomyBaseline,
   type WideEconomyMarketRow,
 } from "@/lib/market/producerMarket/wideEconomyRules";
@@ -202,7 +195,9 @@ async function prepareRunFundedProducerTurn(
     firstFundedTurn?: number;
     /** Hold private corporate receipts until Treasury withholding is settled. */
     withholdCorporateTax?: boolean;
-    earlyReads?: ReturnType<typeof startFundedProducerReads>;
+    earlyReads?: Omit<ReturnType<typeof startFundedProducerReads>, "prepareReads"> &
+      Partial<Pick<ReturnType<typeof startFundedProducerReads>, "prepareReads">>;
+    advanceReferences?: Parameters<typeof advanceFundedStateRuns>[4];
   },
   pending: Promise<unknown>[]
 ) {
@@ -255,92 +250,34 @@ async function prepareRunFundedProducerTurn(
   const wideEconomyOn = (input.env.wideEconomyStage ?? 0) >= 1;
   const prepareReadsStarted = performance.now();
   const earlyReads =
-    input.earlyReads ?? startFundedProducerReads(db, input, Promise.resolve(readBasis));
+    input.earlyReads ??
+    startFundedProducerReads(db, { ...input, preset: lookups.preset }, Promise.resolve(readBasis));
   const openingRead = earlyReads.opening;
-  const wideHistoryIdsOf = (openingTurn: number) =>
-    Array.from(
-      { length: Math.max(WIDE_ECONOMY_SHORT_TURNS, WIDE_ECONOMY_SURPLUS_TURNS) },
-      (_, i) => `${worldEpoch}:${openingTurn - i}`
+  const prepared =
+    earlyReads.prepareReads ??
+    prepareFundedProducerReads(
+      db,
+      { ...input, preset: lookups.preset },
+      Promise.resolve(readBasis),
+      openingRead
     );
+  const entrants = prepared.admitEntrants(lookups);
+  pending.push(Promise.allSettled([entrants]));
   const reads = Promise.all([
     openingRead,
     openingRead.then((openingTurn) =>
       reconcileExcludedEntrants(db, lookups, worldEpoch, turn, openingTurn)
     ),
-    loadBackgroundTraders(db, {
-      worldEpoch,
-      budgetCurrency: (countryId) => countryCurrency.get(countryId),
-      rates,
-    }),
-    carryShare > 0
-      ? openingRead.then((openingTurn) =>
-          readPublicCarryIn(
-            db,
-            worldEpoch,
-            openingTurn,
-            [...countryCurrency.keys()],
-            publicWallet,
-            (c) => rateOf(countryCurrency.get(c))
-          )
-        )
-      : Promise.resolve(undefined),
+    prepared.background,
+    prepared.publicCarryIn,
     earlyReads.householdSource,
     earlyReads.poolsAndBanks,
-    openingRead.then((openingTurn) =>
-      producerMarketOutcomesCollection<{
-        _id: string;
-        clearingPrices?: Record<string, number>;
-        laneClearingPrices?: Record<string, number>;
-        lanePostureAnchors?: Record<string, number>;
-        bookPressure?: Record<string, number>;
-        books?: FundedCountryBookRow[];
-      }>(db).findOne(
-        { _id: `${worldEpoch}:${openingTurn}` },
-        {
-          projection: {
-            clearingPrices: 1,
-            laneClearingPrices: 1,
-            lanePostureAnchors: 1,
-            bookPressure: 1,
-            ...(rampMeasureOn
-              ? { books: 1 }
-              : lookups.preset === "2027-default" && openingTurn === turn - 1
-                ? {
-                    books: {
-                      $filter: {
-                        input: { $ifNull: ["$books", []] },
-                        as: "book",
-                        cond: { $eq: ["$$book.commodity", "freight"] },
-                      },
-                    },
-                  }
-                : {}),
-          },
-        }
-      )
-    ),
+    prepared.lastOutcome,
     earlyReads.liveWallet,
     earlyReads.wideBaseline,
-    wideEconomyOn
-      ? openingRead.then((openingTurn) =>
-          producerMarketOutcomesCollection<{
-            _id: string;
-            wideShortage?: Record<string, number>;
-            wideSurplus?: Record<string, number>;
-          }>(db)
-            .find(
-              { _id: { $in: wideHistoryIdsOf(openingTurn) } },
-              { projection: { wideShortage: 1, wideSurplus: 1 } }
-            )
-            .toArray()
-        )
-      : [],
+    prepared.wideEconomyHistory,
     earlyReads.transit,
   ]);
-  const entrants = Promise.allSettled([
-    openingRead.then(() => admitNewProducerEntrants(db, lookups, worldEpoch, turn)),
-  ]);
-  pending.push(entrants);
   const [
     openingTurn,
     entrantOpeningTurns,
@@ -393,8 +330,7 @@ async function prepareRunFundedProducerTurn(
           .toArray()
       : Promise.resolve([]),
   ]);
-  const [entry] = await entrants;
-  if (entry.status === "rejected") throw entry.reason;
+  await entrants;
   if (postureHistory.status === "rejected") throw postureHistory.reason;
   if (baselineHistory.status === "rejected") throw baselineHistory.reason;
   const traders = background.traders;
@@ -579,7 +515,7 @@ async function prepareRunFundedProducerTurn(
   const treasuryPublicOn = (input.env.fiscalScaleStage ?? 0) >= FISCAL_SCALE_STAGE.TAX_AND_SPEND;
   let advances: Promise<StateAdvances>;
   const startAdvances = () => {
-    advances = advanceFundedStateRuns(db, advanceCtx, demand, lookups);
+    advances = advanceFundedStateRuns(db, advanceCtx, demand, lookups, input.advanceReferences);
     pending.push(Promise.allSettled([advances]));
   };
   if (!treasuryPublicOn) startAdvances();
@@ -663,7 +599,9 @@ async function prepareRunFundedProducerTurn(
   // the outlay being minted. Unspent funding returns to it at close.
   if (treasuryReady.status === "rejected") throw treasuryReady.reason;
   const treasuryFunded = treasuryReady.value;
-  const publicFunding = () =>
+  const publicFunding = (
+    apply: (...args: Parameters<ReturnType<typeof producerMoveApplier>>) => Promise<void>
+  ) =>
     treasuryFunded
       ? apply(
           treasuryPublicFundingMoves(
@@ -858,27 +796,29 @@ async function prepareRunFundedProducerTurn(
   // The opening snapshot must be durable before any household credit.
   const [[priorHouseholdMove, floatPayout], funding] = await Promise.all([
     householdFundingReads,
-    Promise.allSettled([
-      publicFunding().then(() => {
-        // Treasury advances and funded public buyers debit the same cash.
-        if (treasuryPublicOn) startAdvances();
-      }),
-      statePublicMoves.length > 0
-        ? apply(statePublicMoves, {
-            tolerateRejected: true,
-            statePublicBatchWorldEpoch: worldEpoch,
-          })
-        : undefined,
-      apply(batchProducerMoves(worldEpoch, turn, investmentMoves)),
-      apply(batchProducerMoves(worldEpoch, turn, backgroundMoves)),
-      rampMeasureOn && liveWalletSnapshot && !liveWalletSnapshot.fromPersistedSnapshot
-        ? persistRampOpeningWalletCashSnapshot(db, {
-            worldEpoch,
-            turn,
-            cashByCountry: liveWalletSnapshot.cashByCountry,
-          })
-        : undefined,
-    ]),
+    apply.withLedgerBatch((apply) =>
+      Promise.allSettled([
+        publicFunding(apply).then(() => {
+          // Treasury advances and funded public buyers debit the same cash.
+          if (treasuryPublicOn) startAdvances();
+        }),
+        statePublicMoves.length > 0
+          ? apply(statePublicMoves, {
+              tolerateRejected: true,
+              statePublicBatchWorldEpoch: worldEpoch,
+            })
+          : undefined,
+        apply(batchProducerMoves(worldEpoch, turn, investmentMoves)),
+        apply(batchProducerMoves(worldEpoch, turn, backgroundMoves)),
+        rampMeasureOn && liveWalletSnapshot && !liveWalletSnapshot.fromPersistedSnapshot
+          ? persistRampOpeningWalletCashSnapshot(db, {
+              worldEpoch,
+              turn,
+              cashByCountry: liveWalletSnapshot.cashByCountry,
+            })
+          : undefined,
+      ])
+    ),
   ]);
   for (const result of funding) if (result.status === "rejected") throw result.reason;
   if (priorHouseholdMove.status === "rejected") throw priorHouseholdMove.reason;
@@ -889,7 +829,9 @@ async function prepareRunFundedProducerTurn(
   };
   const creditIncome = async () => {
     if (parallelIncome && !priorHouseholdMove.value) {
-      await waitForWrites([apply(growthIncome), apply(spendingPower)]);
+      await apply.withLedgerBatch((apply) =>
+        waitForWrites([apply(growthIncome), apply(spendingPower)])
+      );
     } else {
       await apply(growthIncome);
       await apply(spendingPower);
@@ -1397,46 +1339,6 @@ export function planFundedClose(input: {
       });
   }
   return transfers;
-}
-
-/**
- * Corporations and sectors founded since the opening join the funded market
- * with empty producer books at the last settled turn. Anything carrying legacy
- * stock or arrears is left alone, so preparation still fails closed on it.
- */
-async function admitNewProducerEntrants(
-  db: Db,
-  lookups: CorporationLookups,
-  worldEpoch: string,
-  turn: number
-): Promise<void> {
-  const corpOps: AnyBulkWriteOperation<Corporation>[] = [];
-  const sectorOps: AnyBulkWriteOperation<CorporateSector>[] = [];
-  for (const corp of lookups.corporations) {
-    const sectors = lookups.sectorsByCorp.get(corp._id.toString()) ?? [];
-    if (sectors.length === 0) continue;
-    const books = newEntrantProducerBooks(corp, "corporation", worldEpoch, turn - 1);
-    if (books)
-      corpOps.push({
-        updateOne: {
-          filter: { _id: corp._id, producerPayables: { $exists: false } },
-          update: { $set: books },
-        },
-      });
-    for (const sector of sectors) {
-      const opening = newEntrantProducerBooks(sector, "sector", worldEpoch, turn - 1);
-      if (!opening || !("producerCapacity" in opening)) continue;
-      Object.assign(sector, opening);
-      sectorOps.push({
-        updateOne: {
-          filter: { _id: sector._id, producerCapacity: { $exists: false } },
-          update: { $set: opening },
-        },
-      });
-    }
-  }
-  if (corpOps.length > 0) await writeFundedTurnBatches(corporationsCollection(db), corpOps);
-  if (sectorOps.length > 0) await writeFundedTurnBatches(corporateSectorsCollection(db), sectorOps);
 }
 
 /** A configured sales-advance revenue share is used only inside (0, 1]. */
