@@ -55,6 +55,11 @@ import type { CorporateSector, Corporation } from "@/lib/db/types";
 import type { PoliticalMetricId } from "@/lib/politicalMetrics/types";
 import type { CorporationLookups } from "../types";
 import type { CommodityType } from "@/lib/constants/commodities";
+import {
+  createFundedRevenueLocation,
+  fundedMacroMargins,
+  type SectorTurnSharedCache,
+} from "../sectorTurnSharedCache";
 import type { getSectorTurnCache } from "./turnCache";
 
 export interface MarginStackInput {
@@ -121,6 +126,7 @@ export interface MarginStackInput {
    * to copy the whole lookups object per sector.
    */
   marginLevelTrimPp: number;
+  sharedCache?: SectorTurnSharedCache;
   disasterPenalty?: ReturnType<typeof computeDisasterPenaltySplit>;
   turnCache?: Pick<
     ReturnType<typeof getSectorTurnCache>,
@@ -195,6 +201,21 @@ function scaleCommodityRates<T extends Partial<Record<string, number>>>(
     out[commodity] = rate * multiplier;
   }
   return out ? (out as T) : rates;
+}
+
+function sectorMarginSupply({ sector, lookups, strategySupply, techEffects }: MarginStackInput) {
+  const { sectorType, stateId } = sector;
+  const supply = strategySupply ?? EMPTY_RATES;
+  return scaleCommodityRates(
+    sectorType === "extraction"
+      ? applyExtractionResourceCapacityToSupply(
+          sectorType,
+          supply,
+          lookups.stateResourceCapacityByState.get(stateId)
+        )
+      : supply,
+    techEffects.outputRateMult
+  );
 }
 
 const EMPTY_BALANCES: CorporationLookups["globalCommodityBalances"] = new Map();
@@ -319,7 +340,7 @@ function stateMetricMarginFor(
 ) {
   const { sector, lookups, sectorCountryId } = input;
   const operatingSectorType = sector.sectorType;
-  const stateMetricInput = {
+  const stateMetricInput = () => ({
     sectorType: operatingSectorType,
     strategyId: sector.strategyId ?? "standard",
     transitionFromStrategyId: sector.transitionFromStrategyId,
@@ -330,20 +351,24 @@ function stateMetricMarginFor(
     year: lookups.eraYear ?? null,
     // SP4 §4a: political margin overlay for playable regions.
     politicalBaseModifiers: lookups.politicalBaseModifiersByState?.get(sector.stateId) ?? null,
-  };
+  });
+  if (totalsOnly)
+    return (
+      input.sharedCache?.stateMetricTotalsFor(sector, sectorCountryId, stateMetricInput) ??
+      computeStateMetricMarginTotals(stateMetricInput(), true)
+    );
   return input.turnCache
-    ? input.turnCache.stateMetricMarginFor(sector.stateId, operatingSectorType, stateMetricInput)
-    : computeStateMetricMarginTotals(stateMetricInput, totalsOnly);
+    ? input.turnCache.stateMetricMarginFor(sector.stateId, operatingSectorType, stateMetricInput())
+    : computeStateMetricMarginTotals(stateMetricInput());
 }
 
 export function fundedInlineMargins(input: MarginStackInput) {
-  const { sector, lookups, sectorCountryId, plantsRampLambda } = input;
+  const { corp, sector, lookups, sectorCountryId, plantsRampLambda } = input;
+  const stateOwned = isStateOwned(corp);
   const { sprawlMod, monopolyChargePp, fundedSizeLegs, dominanceCostPctValue } = sectorSizeMargins(
     input,
-    isStateOwned(input.corp)
+    stateOwned
   );
-  const revenueEffectLegs: RevenueEffectLegs =
-    monopolyChargePp !== 0 ? { regulatoryBurden: monopolyChargePp } : {};
   const transitionProgress =
     input.strategyIsTransitioning && sector.transitionStartTurn != null
       ? Math.min(
@@ -351,20 +376,106 @@ export function fundedInlineMargins(input: MarginStackInput) {
           Math.max(0, ((input.turn ?? 0) - sector.transitionStartTurn) / STRATEGY_TRANSITION_TURNS)
         )
       : 0;
+  const disaster =
+    input.disasterPenalty ??
+    computeDisasterPenaltySplit(
+      lookups.activeDisasterEffectsByState.get(sector.stateId) ?? [],
+      { sectorType: sector.sectorType, strategyId: sector.strategyId ?? null },
+      input.currentTurn,
+      input.plantsEnabled
+    );
+  const disasterPhysicalRamped = disaster.productionPenalty * plantsRampLambda;
+  const revenueEffectLegs: RevenueEffectLegs = {};
+  let subsidyMod = 0;
+  let exportPremiumMod = 0;
+  if (lookups.revenueEffects?.enabled === true) {
+    const { sectorType, stateId } = sector;
+    const location =
+      input.sharedCache?.fundedRevenueLocationFor(sectorCountryId, stateId, sectorType) ??
+      createFundedRevenueLocation(lookups, sectorCountryId, stateId, sectorType);
+    const exportIntensity = input.embargoTradeExposureActive
+      ? undefined
+      : lookups.exportIntensityByCountry.get(sectorCountryId);
+    if (exportIntensity?.size) {
+      const supply = () => sectorMarginSupply(input);
+      exportPremiumMod =
+        input.turnCache?.exportPremiumFor(
+          sectorCountryId,
+          sector,
+          input.techEffects,
+          input.strategyIsTransitioning,
+          supply
+        ) ?? computeExportPremium(supply(), exportIntensity);
+    }
+    const strategy = input.strategyIsTransitioning
+      ? sector.transitionStartTurn != null
+        ? transitionProgress * STRATEGY_TRANSITION_MARGIN_PENALTY
+        : STRATEGY_TRANSITION_MARGIN_PENALTY
+      : 0;
+    Object.assign(revenueEffectLegs, {
+      stateSpecialization: location.stateSpecialization,
+      sectorTypeMatch: stateOwned
+        ? 0
+        : getSectorTypeMatchModifier(sectorType, corp.type, corp.secondaryType),
+      homeLocation: getHomeLocationMarginBonus(
+        stateId,
+        corp.headquartersState,
+        sector.countryId,
+        corp.countryId
+      ),
+      economicModel: location.economicModel,
+      strategy,
+      typeSwitch:
+        corp.typeSwitchTurn != null &&
+        input.turn != null &&
+        input.turn - corp.typeSwitchTurn < TYPE_SWITCH_PENALTY_TURNS
+          ? TYPE_SWITCH_MARGIN_PENALTY
+          : 0,
+    });
+    if (!lookups.fundedTariffs) {
+      revenueEffectLegs.domesticTariff =
+        sectorCountryId === input.corpCountry ? input.tariffMarket.domesticMalus : 0;
+      revenueEffectLegs.foreignTariff =
+        getForeignTariffMarginModifier(
+          input.tariffMarket.tariffs,
+          sectorCountryId,
+          sectorType,
+          input.corpCountry,
+          corp._id,
+          lookups.activeFtaPairs
+        ) *
+        (1 - input.techEffects.tariffShield);
+    }
+    Object.assign(revenueEffectLegs, {
+      exportPremium: exportPremiumMod,
+      expropriationRisk: stateOwned ? 0 : location.expropriationRisk,
+      disaster: disaster.marginPenalty + (disaster.productionPenalty - disasterPhysicalRamped),
+      regionalCondition: location.regionalCondition,
+      strike: input.strikeMarginModifier,
+    });
+    subsidyMod = location.subsidyFor(
+      input.subsidies ?? lookups.activeSubsidies,
+      corp.headquartersState,
+      input.corpCountry,
+      sector.strategyId
+    );
+  }
+  if (monopolyChargePp !== 0) revenueEffectLegs.regulatoryBurden = monopolyChargePp;
+  const macro =
+    input.sharedCache?.fundedMacroMarginsFor(sectorCountryId) ??
+    fundedMacroMargins(lookups, sectorCountryId);
   return {
     sprawlMod,
     fundedSizeLegs,
     revenueEffectLegs,
     dominanceCostPct: dominanceCostPctValue,
-    disasterOutputFactor: disasterProductionFactor(
-      (input.disasterPenalty?.productionPenalty ?? 0) * plantsRampLambda
-    ),
-    inflationMod: lookups.macroInflationByCountry.get(sectorCountryId) ?? 0,
-    debtToGdpMod: lookups.macroDebtToGdpByCountry.get(sectorCountryId) ?? 0,
-    deficitMod: lookups.macroDeficitByCountry.get(sectorCountryId) ?? 0,
+    disasterOutputFactor: disasterProductionFactor(disasterPhysicalRamped),
+    inflationMod: macro.inflationMod,
+    debtToGdpMod: macro.debtToGdpMod,
+    deficitMod: macro.deficitMod,
     stateMetricMargin: stateMetricMarginFor(input, transitionProgress, true),
     effectiveDemand: input.strategyDemand ?? EMPTY_RATES,
-    exportPremiumMod: 0,
+    exportPremiumMod,
     commodityMod: 0,
     surplusMod: 0,
     sectorTypeMatchMod: 0,
@@ -373,7 +484,7 @@ export function fundedInlineMargins(input: MarginStackInput) {
     nationalizedMarginPenalty: 0,
     effectiveMargin: 0,
     dominanceMarginPenalty: 0,
-    subsidyMod: 0,
+    subsidyMod,
   };
 }
 
@@ -384,7 +495,6 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     lookups,
     corpId,
     tariffMarket,
-    strategySupply,
     strategyDemand,
     strategyIsTransitioning,
     techEffects,
@@ -485,18 +595,7 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     skipFundedMarginSupply || embargoTradeExposureActive
       ? undefined
       : lookups.exportIntensityByCountry.get(sectorCountryId);
-  const supply = strategySupply ?? EMPTY_RATES;
-  const resolveSupply = () =>
-    scaleCommodityRates(
-      operatingSectorType === "extraction"
-        ? applyExtractionResourceCapacityToSupply(
-            operatingSectorType,
-            supply,
-            lookups.stateResourceCapacityByState.get(sector.stateId)
-          )
-        : supply,
-      techEffects.outputRateMult
-    );
+  const resolveSupply = () => sectorMarginSupply(input);
   const effectiveSupply = isFunded ? undefined : resolveSupply();
   const effectiveDemand = isFunded
     ? (strategyDemand ?? EMPTY_RATES)

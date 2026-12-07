@@ -77,24 +77,22 @@ describe("physical producer preparation", () => {
     const tech = NEUTRAL_TECH_EFFECTS;
     const first = prepareProducerPhysicalSector({
       ...input,
-      ...scratch,
+      scratch,
       resolvedTechEffects: tech,
-      strategyRatesCache: new Map(),
     }).prepared.plan;
     const second = prepareProducerPhysicalSector({
       ...input,
-      ...scratch,
+      scratch,
       resolvedTechEffects: tech,
-      strategyRatesCache: new Map(),
     }).prepared.plan;
     expect(second.inputs).toEqual(first.inputs);
     expect(second.outputs).toEqual(first.outputs);
-    expect(scratch.marketsByTech.get(tech)?.size).toBe(1);
+    expect(scratch.marketLocations.get(sector.stateId)?.size).toBe(1);
 
     const changed = prepareProducerPhysicalSector({
       ...input,
       sector: { ...sector, productionPolicyLevel: 20 },
-      ...scratch,
+      scratch,
       resolvedTechEffects: tech,
     }).prepared.plan;
     const uncached = prepareProducerPhysicalSector({
@@ -104,8 +102,7 @@ describe("physical producer preparation", () => {
     }).prepared.plan;
     expect(changed.inputs).toEqual(uncached.inputs);
     expect(changed.outputs).toEqual(uncached.outputs);
-    expect(scratch.marketsByTech.get(tech)?.size).toBe(1);
-    expect([...scratch.marketsByTech.get(tech)!.values()][0].quotesByDemandScale.size).toBe(2);
+    expect(scratch.marketLocations.get(sector.stateId)?.size).toBe(1);
 
     for (const location of [
       { stateId: "TX", countryId: "US" as const },
@@ -115,7 +112,7 @@ describe("physical producer preparation", () => {
       const cached = prepareProducerPhysicalSector({
         ...input,
         sector: locationSector,
-        ...scratch,
+        scratch,
         resolvedTechEffects: tech,
       }).prepared.plan;
       const fresh = prepareProducerPhysicalSector({
@@ -126,7 +123,31 @@ describe("physical producer preparation", () => {
       expect(cached.inputs).toEqual(fresh.inputs);
       expect(cached.outputs).toEqual(fresh.outputs);
     }
-    expect(scratch.marketsByTech.get(tech)?.size).toBe(3);
+    expect(scratch.marketLocations.get("CA")?.size).toBe(2);
+  });
+
+  it("shares the output market across plant vintages while keeping the input bid limits", () => {
+    const { input, sector } = fixture();
+    const scratch = createProducerPhysicalScratch();
+    const priceWithVintage = (capacityVintageYear: number, softwareFactor: number) => {
+      const facts = {
+        ...input,
+        sector: { ...sector, capacityVintageYear },
+        resolvedTechEffects: {
+          ...NEUTRAL_TECH_EFFECTS,
+          inputRateMult: { software: softwareFactor },
+        },
+      };
+      const cached = prepareProducerPhysicalSector({ ...facts, scratch });
+      expect(cached).toStrictEqual(prepareProducerPhysicalSector(facts));
+      return cached.prepared.plan;
+    };
+    const recent = priceWithVintage(1990, 1);
+    const old = priceWithVintage(1950, 3);
+    const outputRates = scratch.strategyRatesCache.get("financial")!.get("standard")!.recipe.supply;
+    expect(scratch.marketsByOutputRates.get(outputRates)?.size).toBe(1);
+    expect(old.outputs).toStrictEqual(recent.outputs);
+    expect(old.inputs).not.toStrictEqual(recent.inputs);
   });
 
   it("reuses normalized recipes for matching strategy, tech and policy inputs", () => {
@@ -137,18 +158,15 @@ describe("physical producer preparation", () => {
       inputRateMult: { software: 1.1 },
     };
     const scratch = createProducerPhysicalScratch();
-    const strategyRatesCache = new Map();
     const first = prepareProducerPhysicalSector({
       ...input,
-      ...scratch,
+      scratch,
       resolvedTechEffects: tech,
-      strategyRatesCache,
     }).prepared.plan;
     const second = prepareProducerPhysicalSector({
       ...input,
-      ...scratch,
+      scratch,
       resolvedTechEffects: tech,
-      strategyRatesCache,
     }).prepared.plan;
     expect(second.inputs).toEqual(first.inputs);
     expect(second.outputs).toEqual(first.outputs);
@@ -163,7 +181,7 @@ describe("physical producer preparation", () => {
     sector.producerCapacity!.turn = 19;
     sector.producerInventory!.turn = 19;
     const strategyRatesCache = new Map();
-    prepareProducerPhysicalSector({ ...input, strategyRatesCache });
+    prepareProducerPhysicalSector({ ...input, scratch: { strategyRatesCache } });
     expect(strategyRatesCache.size).toBe(1);
   });
   it("maps country-scoped plan books without changing the source sector", () => {
@@ -1181,7 +1199,6 @@ describe("physical producer preparation", () => {
       inputRateMult: { freight: 0.79 },
     };
     const scratch = createProducerPhysicalScratch();
-    const strategyRatesCache = new Map();
     const prepare = (oil: number, gas: number, productionPolicyLevel = 0) => {
       env.lookups.stateResourceCapacityByState.set(sector.stateId, { oil, natural_gas: gas });
       const facts = {
@@ -1189,7 +1206,7 @@ describe("physical producer preparation", () => {
         sector: { ...sector, productionPolicyLevel },
         resolvedTechEffects: tech,
       };
-      const cached = prepareProducerPhysicalSector({ ...facts, ...scratch, strategyRatesCache });
+      const cached = prepareProducerPhysicalSector({ ...facts, scratch });
       expect(cached).toStrictEqual(prepareProducerPhysicalSector(facts));
       return cached.prepared.plan;
     };
@@ -1197,7 +1214,6 @@ describe("physical producer preparation", () => {
     const full = prepare(1000, 1000);
     expect(prepare(700, 1500)).toStrictEqual(full);
     expect(scratch.normalizedRecipeCache.get(tech)?.size).toBe(1);
-    expect(scratch.marketsByTech.get(tech)?.size).toBe(1);
 
     const gasOnly = prepare(0, 1500);
     expect(gasOnly.outputs.map(({ commodity }) => commodity)).toEqual(["natural_gas"]);
@@ -1205,7 +1221,6 @@ describe("physical producer preparation", () => {
     const noResources = prepare(0, 0);
     expect(noResources.outputMultiplier).toBe(0);
     expect(scratch.normalizedRecipeCache.get(tech)?.size).toBe(4);
-    expect(scratch.marketsByTech.get(tech)?.size).toBe(3);
   });
 
   it("requires actual resource and unit-basis reconciliation instead of granting output", () => {

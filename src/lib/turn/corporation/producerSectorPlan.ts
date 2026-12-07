@@ -64,41 +64,72 @@ function defaultQuotePolicy(sector: SectorFacts, produced = true): ProducerQuote
 /** Preparation error for a sector with no physical stock yet; it produces nothing. */
 export const NO_PHYSICAL_CAPACITY = "Producer sector requires physical stock and paid basis";
 
-export function prepareProducerSector(input: {
-  worldEpoch: string;
-  turn: number;
-  sector: SectorFacts;
-  sectorIdHex?: string;
-  corpId?: string;
-  suspended?: boolean;
-  /** Resolved production method, including any product line or retool blend. */
-  recipe: Parameters<typeof producerRecipe>[0];
-  normalizedRecipe?: ReturnType<typeof producerRecipe>;
-  markets: ReadonlyMap<
-    CommodityType,
-    {
-      book: string;
-      referenceUnitPrice: number;
-      maximumInputUnitPrice: number;
+export function remapProducerStockBooks<T extends { book: string; commodity: string }>(
+  rows: T[],
+  bookFor: (book: string, commodity: string) => string
+): T[];
+export function remapProducerStockBooks<T extends { book: string; commodity: string }>(
+  rows: readonly T[],
+  bookFor: (book: string, commodity: string) => string
+): readonly T[];
+export function remapProducerStockBooks<T extends { book: string; commodity: string }>(
+  rows: readonly T[],
+  bookFor: (book: string, commodity: string) => string
+): readonly T[] {
+  let remapped: T[] | undefined;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const book = bookFor(row.book, row.commodity);
+    if (book !== row.book) {
+      remapped ??= rows.slice(0, i);
+      remapped.push({ ...row, book });
+    } else remapped?.push(row);
+  }
+  return remapped ?? rows;
+}
+
+type ProducerSectorRecipe =
+  | {
+      recipe: Parameters<typeof producerRecipe>[0];
+      normalizedRecipe?: ReturnType<typeof producerRecipe>;
     }
-  >;
-  /** Physical effects only, including staffing, disasters and branch allocation. */
-  outputMultiplier: number;
-  operatingRecipeRatio: number;
-  recessionCapacityFactor: number;
-  labourCost: number;
-  otherOperatingCost: number;
-  labourRecipientAccountId: string;
-  operatingRecipientAccountId: string;
-  /** gameConfig.wholePlantsStage on: capacity moves in whole plants. */
-  wholePlants?: boolean;
-  /**
-   * Last settled producer turn when it lags the previous turn because an
-   * economy step failed. A plant may open anywhere from it to the previous
-   * turn; absent means the previous turn exactly.
-   */
-  openingTurn?: number;
-}): { plan: ProductionPlan; target: ProducerSectorTarget } {
+  | { normalizedRecipe: ReturnType<typeof producerRecipe>; recipe?: never };
+
+export function prepareProducerSector(
+  input: {
+    worldEpoch: string;
+    turn: number;
+    sector: SectorFacts;
+    sectorIdHex?: string;
+    corpId?: string;
+    suspended?: boolean;
+    outputStock?: NonNullable<CorporateSector["producerInventory"]>["outputStock"];
+    markets: ReadonlyMap<
+      CommodityType,
+      {
+        book: string;
+        referenceUnitPrice: number;
+        maximumInputUnitPrice: number;
+      }
+    >;
+    /** Physical effects only, including staffing, disasters and branch allocation. */
+    outputMultiplier: number;
+    operatingRecipeRatio: number;
+    recessionCapacityFactor: number;
+    labourCost: number;
+    otherOperatingCost: number;
+    labourRecipientAccountId: string;
+    operatingRecipientAccountId: string;
+    /** gameConfig.wholePlantsStage on: capacity moves in whole plants. */
+    wholePlants?: boolean;
+    /**
+     * Last settled producer turn when it lags the previous turn because an
+     * economy step failed. A plant may open anywhere from it to the previous
+     * turn; absent means the previous turn exactly.
+     */
+    openingTurn?: number;
+  } & ProducerSectorRecipe
+): { plan: ProductionPlan; target: ProducerSectorTarget } {
   const { sector } = input;
   const generation = sector.producerCapacity;
   const inventory = sector.producerInventory;
@@ -161,7 +192,11 @@ export function prepareProducerSector(input: {
     recessionCapacityFactor: input.recessionCapacityFactor,
   });
   rememberProducerCapacityTransition(target, input.turn, activeFraction, capacity);
-  const recipe = input.normalizedRecipe ?? producerRecipe(input.recipe);
+  const recipe =
+    input.recipe === undefined
+      ? input.normalizedRecipe
+      : (input.normalizedRecipe ?? producerRecipe(input.recipe));
+  const outputStock = input.outputStock ?? inventory.outputStock;
   const marketFor = (commodity: CommodityType) => {
     const market = input.markets.get(commodity);
     if (
@@ -193,7 +228,7 @@ export function prepareProducerSector(input: {
   );
   let retained: Map<string, typeof inventory.outputStock> | undefined;
   if (!isStore) {
-    for (const stock of inventory.outputStock) {
+    for (const stock of outputStock) {
       if (stock.units === 0 || outputs.some((output) => output.commodity === stock.commodity))
         continue;
       retained ??= new Map();
@@ -261,7 +296,7 @@ export function prepareProducerSector(input: {
       labourRecipientAccountId: input.labourRecipientAccountId,
       operatingRecipientAccountId: input.operatingRecipientAccountId,
       inputStock: inventory.inputStock,
-      outputStock: isStore ? [] : inventory.outputStock,
+      outputStock: isStore ? [] : outputStock,
     },
   };
 }
