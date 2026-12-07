@@ -60,6 +60,7 @@ interface FixtureOptions {
   glideShare?: number;
   openingEmployment?: EmploymentState | null;
   failAfterConservedFunding?: boolean;
+  failAfterHouseholdFunding?: boolean;
   drainCentralBankBeforeConservedMove?: boolean;
 }
 
@@ -345,7 +346,7 @@ async function runRampFixtureTurn(options: FixtureOptions) {
       env,
     });
 
-  if (options.failAfterConservedFunding) {
+  if (options.failAfterConservedFunding || options.failAfterHouseholdFunding) {
     const ledger = memory.collection("ledgerEntries");
     const insert = ledger.insertMany.bind(ledger);
     let crashed = false;
@@ -353,7 +354,13 @@ async function runRampFixtureTurn(options: FixtureOptions) {
       const funded = memory
         .collection("bankMoneyMoves")
         .docs.some(
-          (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND && m.status === "applied"
+          (m) =>
+            m.status === "applied" &&
+            (options.failAfterHouseholdFunding
+              ? m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND ||
+                m.kind === "producer_household_transfer" ||
+                m.kind === "producer_household_bank_deposit"
+              : m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND)
         );
       if (!crashed && funded) {
         crashed = true;
@@ -1017,14 +1024,14 @@ it("reads live producerEconomyAccounts wallet balances safely, skips missing rat
   expect(cleanOverhang.outcomeDoc?.demandScaleRamp?.US?.tripwireReason).toBe("wallet_overhang");
   expect(cleanOverhang.outcomeDoc?.demandScaleRamp?.US?.brakeHeat).toBe(1);
 
-  // Full crash-retry after household transfers & conserved funding mutated wallets:
+  // Full crash-retry after household transfers & bank moves mutated wallets:
   // retry must read exact persisted pre-move opening balance, matching the clean run verbatim!
   const crashedOverhang = await runRampFixtureTurn({
     turn: 50,
     rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
     fiscalScaleStage: 0,
     openingHouseholdWalletCash: 1_000_000_000,
-    failAfterConservedFunding: true,
+    failAfterHouseholdFunding: true,
     priorRampState: {
       demandScale: 0.005,
       plateauIndex: 0,
@@ -1032,6 +1039,9 @@ it("reads live producerEconomyAccounts wallet balances safely, skips missing rat
       turn: 49,
     },
   });
+  expect(
+    crashedOverhang.bankMoves.filter((m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND)
+  ).toHaveLength(0);
   expect(crashedOverhang.outcomeDoc?.demandScaleRamp?.US?.householdWalletTurns).toBeCloseTo(
     cleanOverhang.outcomeDoc?.demandScaleRamp?.US?.householdWalletTurns ?? 0,
     6
@@ -1084,13 +1094,16 @@ it("reads live producerEconomyAccounts wallet balances safely, skips missing rat
     budgetCountries: new Set(["US"]),
   });
   expect(initial.fromPersistedSnapshot).toBe(false);
+  expect(initial.hasWalletBalances).toBe(true);
   expect(initial.cashByCountry.get("US")).toBeCloseTo(500, 6);
+  expect(initial.cashByWallet.get(usWalletId)).toBeCloseTo(500, 6);
   expect(initial.cashByCountry.has("XX")).toBe(false);
 
   await persistRampOpeningWalletCashSnapshot(db, {
     worldEpoch: "ep-snap",
     turn: 50,
     cashByCountry: initial.cashByCountry,
+    cashByWallet: initial.cashByWallet,
   });
   // Stored under its own _id so `{ _id: worldEpoch }` is untouched.
   expect(
@@ -1116,13 +1129,16 @@ it("reads live producerEconomyAccounts wallet balances safely, skips missing rat
     budgetCountries: new Set(["US"]),
   });
   expect(retried.fromPersistedSnapshot).toBe(true);
+  expect(retried.hasWalletBalances).toBe(true);
   expect(retried.cashByCountry.get("US")).toBeCloseTo(500, 6);
+  expect(retried.cashByWallet.get(usWalletId)).toBeCloseTo(500, 6);
 
   // Attempting to persist again on turn 50 must not overwrite the opening snapshot.
   await persistRampOpeningWalletCashSnapshot(db, {
     worldEpoch: "ep-snap",
     turn: 50,
     cashByCountry: new Map([["US", 1_450]]),
+    cashByWallet: new Map([[usWalletId, 1_450]]),
   });
   const stillOriginal = await loadLiveHouseholdWalletCashAnchorByCountry(db, {
     worldEpoch: "ep-snap",
@@ -1131,6 +1147,7 @@ it("reads live producerEconomyAccounts wallet balances safely, skips missing rat
     budgetCountries: new Set(["US"]),
   });
   expect(stillOriginal.cashByCountry.get("US")).toBeCloseTo(500, 6);
+  expect(stillOriginal.cashByWallet.get(usWalletId)).toBeCloseTo(500, 6);
 
   // Next turn (51) reads fresh live balances (1_450) instead of stale turn-50 snapshot.
   const nextTurn = await loadLiveHouseholdWalletCashAnchorByCountry(db, {
@@ -1141,6 +1158,7 @@ it("reads live producerEconomyAccounts wallet balances safely, skips missing rat
   });
   expect(nextTurn.fromPersistedSnapshot).toBe(false);
   expect(nextTurn.cashByCountry.get("US")).toBeCloseTo(1_450, 6);
+  expect(nextTurn.cashByWallet.get(usWalletId)).toBeCloseTo(1_450, 6);
 });
 
 it("keeps full lead multiplier on legacy high flat prices and honors opt-in glide knobs in Stage 2 ACTIVE", async () => {
@@ -1608,4 +1626,102 @@ it("wires settled operating income, cash-capped AI dividends, and pre-transfer o
   // Enacted state welfare strictly reduces householdWalletTurns further (pre-transfer cash numerator).
   expect(welfareTel?.householdWalletTurns).toBeLessThan(fullTel?.householdWalletTurns ?? 0);
   expect(welfareTel?.tripwireReason).toBeNull();
+});
+
+it("uses live household wallet cash instead of phantom 3x wages for bank deposits and spending-power caps", async () => {
+  const lowWallet = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    openingHouseholdWalletCash: 100_000,
+    priorRampState: {
+      demandScale: 0.005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  const lowBankDeposits = lowWallet.bankMoves.filter(
+    (m) => m.kind === "producer_household_bank_deposit" && m.status === "applied"
+  );
+  const lowSpendingPower = lowWallet.bankMoves.filter(
+    (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND && m.status === "applied"
+  );
+  expect(lowBankDeposits).toHaveLength(0);
+  expect(lowSpendingPower.length).toBeGreaterThan(0);
+
+  const highWallet = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    openingHouseholdWalletCash: 1_000_000_000,
+    priorRampState: {
+      demandScale: 0.005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  const highBankDeposits = highWallet.bankMoves.filter(
+    (m) => m.kind === "producer_household_bank_deposit" && m.status === "applied"
+  );
+  const highSpendingPower = highWallet.bankMoves.filter(
+    (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND && m.status === "applied"
+  );
+  expect(highBankDeposits.length).toBeGreaterThan(0);
+  expect(highSpendingPower).toHaveLength(0);
+});
+
+it("weights extractionCeilingBySector by active value added in evaluateDemandScaleRampForTurn", () => {
+  const corpId = new ObjectId();
+  const bigMineId = new ObjectId();
+  const smallMineIds = Array.from({ length: 12 }, () => new ObjectId());
+  const sectors = [
+    { _id: bigMineId, countryId: "US", producerSettlement: { profit: 5_000_000, turn: 49 } },
+    ...smallMineIds.map((_id) => ({
+      _id,
+      countryId: "US",
+      producerSettlement: { profit: 5_000, turn: 49 },
+    })),
+  ];
+  const lookups = {
+    preset: "2027-default",
+    corporations: [{ _id: corpId, countryId: "US" }],
+    sectorsByCorp: new Map([[corpId.toString(), sectors]]),
+    federalBudgets: [{ countryId: "US", currencyCode: "USD", spending: { byCategory: {} } }],
+    exchangeRatesByCurrency: new Map([["USD", 1]]),
+    priceRatioByCommodity: new Map([["food", 1.0]]),
+    stateMetricsByState: new Map([
+      ["US_CA", { labourEmployment: initializeEmployment(100_000, 5, 1_000, 49) }],
+    ]),
+  } as unknown as CorporationLookups;
+
+  const weighted = evaluateDemandScaleRampForTurn({
+    turn: 50,
+    env: {
+      demandScaleRampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+      demandScaleRampMax: 0.01,
+      demandScaleRampGlideShare: 1,
+      demandScaleRampMaxRise: 0.1,
+    } as unknown as ProducerPhysicalEnv,
+    lookups,
+    states: [{ _id: "US_CA", countryId: "US", gdp: 4_000_000, population: 40_000_000 }],
+    activePlantVaByState: new Map([["US_CA", 100_000_000]]),
+    extractionCeilingBySector: new Map([
+      [bigMineId.toString(), { utilization: 0.99, weight: 5_000_000 }],
+      ...smallMineIds.map((id) => [id.toString(), { utilization: 0.3, weight: 4_000 }] as const),
+    ]),
+    householdWallets: new Map([["w-ca", { accountId: "w-ca", stateId: "US_CA", countryId: "US" }]]),
+    householdOpening: new Map([["w-ca", 20_000_000]]),
+    wageBillByWallet: new Map([["w-ca", 50_000_000]]),
+    priorStateByCountry: {
+      US: { demandScale: 0.001, plateauIndex: 0, greenStreakAtPlateau: 0, turn: 49 },
+    },
+    liveHouseholdWalletCashAnchorByCountry: new Map([["US", 20_000_000]]),
+  });
+
+  const usTel = weighted?.telemetryByCountry.US;
+  expect(usTel?.extractionCeilingFactor).toBeGreaterThan(0.95);
+  expect(usTel?.tripwireReason).toBeNull();
+  expect(usTel?.demandScale).toBeCloseTo(0.0011, 8);
 });

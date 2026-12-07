@@ -209,6 +209,8 @@ export async function buildProducerTurnDemand(
     freightGapsByCountry?: ReadonlyMap<string, number>;
     /** Last turn's buyer pressure per lane (`commodity|book`: requested / delivered). */
     lastBookPressure?: Readonly<Record<string, number>>;
+    /** Authoritative pre-move household wallet cash by wallet id (anchor, live turns only). */
+    liveHouseholdWalletCashByWallet?: ReadonlyMap<string, number>;
     /** M4 demand-scale ramp prior state, prior books, and live household wallet balances. */
     demandScaleRampContext?: DemandScaleRampTurnContext;
   }
@@ -329,7 +331,7 @@ export async function buildProducerTurnDemand(
   >();
   const wageBillByWallet = new Map<string, number>();
   const activePlantVaByState = new Map<string, number>();
-  const extractionCeilingBySector = new Map<string, number>();
+  const extractionCeilingBySector = new Map<string, { utilization: number; weight: number }>();
   const activeConsumerOutputByState = new Map<string, number>();
   const spendingPowerPlants = new Map<string, SpendingPowerPlant[]>();
   const planCountry = new Map<string, string>();
@@ -391,7 +393,10 @@ export async function buildProducerTurnDemand(
         });
         const plan = prepared.plan;
         if (extractionCeilingFactor !== undefined)
-          extractionCeilingBySector.set(sectorId, extractionCeilingFactor);
+          extractionCeilingBySector.set(sectorId, {
+            utilization: extractionCeilingFactor,
+            weight: activeValueAddedAnchor,
+          });
         const freightGap = input.freightGapsByCountry?.get(sectorCountry);
         if (
           freightGap &&
@@ -588,9 +593,11 @@ export async function buildProducerTurnDemand(
   // A new run opens household wallets with a few turns of wages.
   let householdSeed = 0;
   const householdOpening = new Map<string, number>();
+  const liveWallets = input.liveHouseholdWalletCashByWallet;
   for (const w of householdWallets.values()) {
     const carried = carry?.accounts[w.accountId];
     if (carried != null) householdOpening.set(w.accountId, carried);
+    else if (liveWallets) householdOpening.set(w.accountId, liveWallets.get(w.accountId) ?? 0);
     else {
       const seed = HOUSEHOLD_OPENING_TURNS * (wageBillByWallet.get(w.accountId) ?? 0);
       householdOpening.set(w.accountId, seed);
