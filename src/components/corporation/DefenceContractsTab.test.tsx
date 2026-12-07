@@ -433,11 +433,10 @@ describe("DefenceContractsTab — requirements board", () => {
       }),
     });
 
-    expect(screen.getByText("Turns left")).toBeTruthy();
     const closing = screen.getByText("Rifle lots").closest("tr") as HTMLElement;
     const fresh = screen.getByText("Tank lots").closest("tr") as HTMLElement;
-    expect(within(closing).getByText("1")).toBeTruthy();
-    expect(within(fresh).getByText("7")).toBeTruthy();
+    expect(within(closing).getByText(/5 turns · 1 left/)).toBeTruthy();
+    expect(within(fresh).getByText(/5 turns · 7 left/)).toBeTruthy();
   });
 
   it("ranks the postings it can sign by value", () => {
