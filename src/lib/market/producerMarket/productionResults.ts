@@ -364,14 +364,13 @@ export function buildProducerOperatingResults({
   };
   /** Buyers' unfilled units by why this product's ask missed them; only when some stayed unsold. */
   const unservedFields = (
-    producerId: string,
+    offerId: string,
     commodity: string,
     book: string,
     sold: { offeredUnits: number; deliveredUnits: number }
   ) => {
     if (!(sold.offeredUnits - sold.deliveredUnits > 1e-9 * Math.max(1, sold.offeredUnits)))
       return {};
-    const offerId = JSON.stringify([producerId, "output", commodity]);
     const ask = postedOffers.get(offerId)?.unitPrice;
     if (ask == null) return {};
     const unservedBy = indexedUnservedByReason(`${commodity}\0${book}`, {
@@ -393,7 +392,13 @@ export function buildProducerOperatingResults({
     const maximum = physicalMaximum.get(p.id)!;
     return Math.min(maximum, storeResale.get(p.id) ?? maximum);
   };
-  const inputReceiptsOf = (p: ProductionPlan): InputReceipt[] => {
+  type InputStock = ReadonlyMap<string, PurchasedStock>;
+  type InputOrders = ReadonlyMap<string, string[]>;
+  const inputReceiptsOf = (
+    p: ProductionPlan,
+    stocks: InputStock,
+    orders: InputOrders
+  ): InputReceipt[] => {
     const maximum = inputRunMaximum(p);
     const minor =
       minorByPlan.get(p.id) ??
@@ -404,11 +409,8 @@ export function buildProducerOperatingResults({
     for (const [k, recipe] of p.inputs.entries()) {
       const need = maximum * recipe.unitsPerOutput;
       if (minor[k] || !(need > 0)) continue;
-      let stockUnits = 0;
-      for (let si = 0; si < p.inputStock.length; si++) {
-        if (p.inputStock[si].commodity === recipe.commodity) stockUnits += p.inputStock[si].units;
-      }
-      const ids = orderIdsForInput(p.id, recipe.commodity);
+      const stockUnits = stocks.get(recipe.commodity)?.units ?? 0;
+      const ids = orders.get(recipe.commodity)!;
       let boughtUnits = 0;
       let ownSiteUnits = 0;
       for (let oi = 0; oi < ids.length; oi++) {
@@ -496,7 +498,11 @@ export function buildProducerOperatingResults({
    * stock, purchases and unsold supply within its limit price cover the least
    * of its physical maximum run. Undefined when every input could have covered it.
    */
-  const bindingInputOf = (p: ProductionPlan): string | undefined => {
+  const bindingInputOf = (
+    p: ProductionPlan,
+    stocks: InputStock,
+    orders: InputOrders
+  ): string | undefined => {
     const maximum = inputRunMaximum(p);
     const minor =
       minorByPlan.get(p.id) ??
@@ -508,11 +514,8 @@ export function buildProducerOperatingResults({
     for (const [k, recipe] of p.inputs.entries()) {
       const need = maximum * recipe.unitsPerOutput;
       if (minor[k] || !(need > 0)) continue;
-      let stock = 0;
-      for (let si = 0; si < p.inputStock.length; si++) {
-        if (p.inputStock[si].commodity === recipe.commodity) stock += p.inputStock[si].units;
-      }
-      const ids = orderIdsForInput(p.id, recipe.commodity);
+      const stock = stocks.get(recipe.commodity)?.units ?? 0;
+      const ids = orders.get(recipe.commodity)!;
       let bought = 0;
       for (let oi = 0; oi < ids.length; oi++) {
         bought += ordersById.get(ids[oi])?.deliveredUnits ?? 0;
@@ -588,11 +591,23 @@ export function buildProducerOperatingResults({
       previous.value += stock.value;
       stocks.set(stock.commodity, previous);
     }
+    // Make do: the plant produces its settled plan and uses up to what it has
+    // of each input; a short input is used up rather than limiting output.
+    const produced = plannedById.get(p.id)!;
+    const inputMaximum = inputRunMaximum(p);
+    const inputCut =
+      billedRunShare.has(p.id) &&
+      (!storeResale.has(p.id) || produced < inputMaximum - 1e-9 * Math.max(1, inputMaximum));
+    const inputOrders = new Map(
+      p.inputs.map((recipe) => [recipe.commodity, orderIdsForInput(p.id, recipe.commodity)])
+    );
+    const inputReceipts = inputReceiptsOf(p, stocks, inputOrders);
+    const binding = inputCut ? bindingInputOf(p, stocks, inputOrders) : undefined;
     let purchases = 0;
     let internalSupplyCharge = 0;
     let valuationCharge = 0;
     for (const recipe of p.inputs) {
-      const ids = orderIdsForInput(p.id, recipe.commodity);
+      const ids = inputOrders.get(recipe.commodity)!;
       let boughtUnits = 0;
       let boughtCost = 0;
       let boughtInternalCost = 0;
@@ -617,13 +632,6 @@ export function buildProducerOperatingResults({
       for (const id of ids) valuationCharge += valuationValue?.chargeByOrder.get(id) ?? 0;
       stocks.set(recipe.commodity, stock);
     }
-    // Make do: the plant produces its settled plan and uses up to what it has
-    // of each input; a short input is used up rather than limiting output.
-    const produced = plannedById.get(p.id)!;
-    const inputMaximum = inputRunMaximum(p);
-    const inputCut =
-      billedRunShare.has(p.id) &&
-      (!storeResale.has(p.id) || produced < inputMaximum - 1e-9 * Math.max(1, inputMaximum));
     let consumed = 0;
     // A minor input the plant ran without is improvised at a premium, paid to
     // the site's operating payee (makeDoRules.ts). Unpaid premium is owed.
@@ -684,6 +692,32 @@ export function buildProducerOperatingResults({
       // Value-weighted share of this turn's output that went to stock unsold and stayed there.
       unsoldShare = 0;
     const products: ProducerOperatingResult["products"] = [];
+    const outputValue = p.outputs.reduce(
+      (sum, row) => sum + row.unitsPerOutput * row.referenceUnitPrice,
+      0
+    );
+    const openingStock = new Map<
+      string,
+      Map<
+        string,
+        {
+          units: number;
+          knownCost: boolean;
+          value: number;
+        }
+      >
+    >();
+    for (const stock of p.outputStock) {
+      let books = openingStock.get(stock.commodity);
+      if (!books) openingStock.set(stock.commodity, (books = new Map()));
+      let row = books.get(stock.book);
+      if (!row) books.set(stock.book, (row = { units: 0, knownCost: true, value: 0 }));
+      row.units += stock.units;
+      if (stock.units > 0) {
+        if (stock.quoteUnitCost == null) row.knownCost = false;
+        else row.value += stock.units * stock.quoteUnitCost;
+      }
+    }
     const outputStock = p.outputs.map((output) => {
       const offerId = JSON.stringify([p.id, "output", output.commodity]);
       const sold = offersById.get(offerId)!;
@@ -694,29 +728,20 @@ export function buildProducerOperatingResults({
       offeredUnits += sold.offeredUnits;
       soldUnits += sold.soldUnits;
       deliveredUnits += sold.deliveredUnits;
-      const opening = p.outputStock
-        .filter((s) => s.commodity === output.commodity && s.book === output.book)
-        .reduce((n, s) => n + s.units, 0);
-      const available = opening + produced * output.unitsPerOutput;
-      const openingRows = p.outputStock.filter(
-        (stock) =>
-          stock.commodity === output.commodity && stock.book === output.book && stock.units > 0
-      );
-      const outputValue = p.outputs.reduce(
-        (sum, row) => sum + row.unitsPerOutput * row.referenceUnitPrice,
-        0
-      );
+      const opening = openingStock.get(output.commodity)?.get(output.book);
+      const openingUnits = opening?.units ?? 0;
+      const available = openingUnits + produced * output.unitsPerOutput;
       const weight =
         outputValue > 0 ? (output.unitsPerOutput * output.referenceUnitPrice) / outputValue : 0;
       const made = produced * output.unitsPerOutput;
       // Preserve an unknown historical cost as unknown. A reference price or
       // this turn's fixed bill cannot manufacture the old stock's cost basis.
-      const knownOpeningCost = openingRows.every((stock) => stock.quoteUnitCost != null);
+      const knownOpeningCost = opening?.knownCost ?? true;
       const quoteUnitCost =
         available > 0 && knownOpeningCost && (made === 0 || outputValue > 0)
           ? cappedStockUnitCost(
               finite(
-                (openingRows.reduce((sum, stock) => sum + stock.units * stock.quoteUnitCost!, 0) +
+                ((opening?.value ?? 0) +
                   (made > 0
                     ? (consumed + minorInputPremium + p.labourCost + p.otherOperatingCost) * weight
                     : 0)) /
@@ -739,7 +764,7 @@ export function buildProducerOperatingResults({
         recentSoldOut != null
           ? Math.min(
               carried,
-              writeDownUnits(carried, stockCover(opening, recentSoldOut), {
+              writeDownUnits(carried, stockCover(openingUnits, recentSoldOut), {
                 coverTurns: input.stockCoverTurns ?? 0,
               })
             )
@@ -771,7 +796,7 @@ export function buildProducerOperatingResults({
           ? { captiveUnitValue: marketValue / sold.internalDeliveredUnits }
           : {}),
         realizedUnitPrice: sold.soldUnits > 0 ? sold.revenue / sold.soldUnits : null,
-        ...unservedFields(p.id, output.commodity, output.book, sold),
+        ...unservedFields(offerId, output.commodity, output.book, sold),
         ...soldToOf(sold.id),
         unsoldUnits: unsold,
         lostUnits: unsold - kept,
@@ -853,14 +878,8 @@ export function buildProducerOperatingResults({
       ...(p.priorGlutTurns != null ? { priorGlutTurns: p.priorGlutTurns } : {}),
       ...probeFields,
       ...(billedRunShare.has(p.id) ? { billedRunShare: billedRunShare.get(p.id)! } : {}),
-      ...(() => {
-        const inputReceipts = inputReceiptsOf(p);
-        return inputReceipts.length > 0 ? { inputReceipts } : {};
-      })(),
-      ...(() => {
-        const binding = inputCut ? bindingInputOf(p) : undefined;
-        return binding ? { bindingInput: binding } : {};
-      })(),
+      ...(inputReceipts.length > 0 ? { inputReceipts } : {}),
+      ...(binding ? { bindingInput: binding } : {}),
       ...(() => {
         const reasons: RunCutReason[] = [];
         if (

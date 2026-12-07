@@ -682,11 +682,13 @@ describe("prepared WASM market", () => {
       ["buy-food"]
     )!;
     try {
+      const cash = new Map([
+        ["supplier", 0],
+        ["buyer", 0],
+      ]);
+      const setCash = vi.spyOn(prepared, "setAccountCash");
       const bound = preparedMarket.bindPreparedProductionMarket(prepared, {
-        cash: new Map([
-          ["supplier", 0],
-          ["buyer", 0],
-        ]),
+        cash,
         credit,
         dirtyCreditIds,
         dirtyPlanIds: new Set<string>(),
@@ -700,6 +702,21 @@ describe("prepared WASM market", () => {
       });
       const result = bound.settleFullPass({ omitReceiptFills: true });
       expect(result.accounts.find((a) => a.id === "buyer")?.cash).toBeLessThan(0);
+
+      setCash.mockClear();
+      bound.settlePlanningCreditPass();
+      bound.settlePlanningCreditPass();
+      expect(setCash).not.toHaveBeenCalled();
+      cash.set("buyer", 3);
+      bound.invalidateOpeningCash();
+      const afterBilling = bound.settlePlanningCreditPass();
+      expect(afterBilling.accountCash(prepared.accountIndex("buyer")!)).toBe(-17);
+      expect(setCash.mock.calls).toEqual([
+        [0, 0],
+        [1, 3],
+      ]);
+      cash.set("buyer", 0);
+      bound.invalidateOpeningCash();
 
       let attempts = 0;
       const cutCredit = () => {

@@ -25,6 +25,19 @@ const listNames = new Set([
   "supplierOfferIds",
 ]);
 
+type SegmentReference = { json: string; segment: number; index: number };
+type EncodedList = SegmentReference & { byteLength: number };
+type EncodedGroup = SegmentReference & {
+  keys: string[];
+  limit: string;
+  id: string;
+  amount: number;
+};
+type TableReferences = {
+  lists: WeakMap<object, EncodedList>;
+  groups: WeakMap<object, EncodedGroup>;
+};
+
 export function isBinaryTableChunk(bytes: Buffer): boolean {
   return bytes.length >= 5 && bytes.subarray(0, 5).equals(MAGIC);
 }
@@ -33,7 +46,8 @@ function encodeBinaryTableSegment(
   rows: readonly unknown[],
   start: number,
   end: number,
-  validStringLists: WeakSet<readonly unknown[]>,
+  references: TableReferences,
+  segment: number,
   checkBudget?: () => void
 ): { chunks: Buffer[]; end: number } | "oversize" | null {
   const columns: Column[] = [];
@@ -44,12 +58,14 @@ function encodeBinaryTableSegment(
   const stringIds = new Map<string, number>();
   const lists: string[][] = [];
   const listIds = new Map<string, number>();
-  const listReferences = new WeakMap<object, number>();
   const groups: Header["groups"] = [];
   const groupIds = new Map<string, number>();
-  const encodedRows: { shape: number; cells: (number | null)[] }[] = [];
+  const rowShapes = new Uint32Array(end - start);
+  const rowOffsets = new Uint32Array(end - start);
+  let cells = new Float64Array((end - start) * 8);
+  let cellCount = 0;
   const shapeScratch: number[] = [];
-  const cellScratch: (number | null)[] = [];
+
   let headerEstimate = 64;
   let previousShape = -1;
   const intern = (value: string, values: string[], ids: Map<string, number>) => {
@@ -69,7 +85,7 @@ function encodeBinaryTableSegment(
     if (Object.getPrototypeOf(raw) !== Object.prototype) return null;
     const row = raw as Record<string, unknown>;
     shapeScratch.length = 0;
-    cellScratch.length = 0;
+    rowOffsets[rowIndex - start] = cellCount;
     for (const name in row) {
       if (!Object.hasOwn(row, name)) continue;
       if (name === "__proto__" || name.startsWith("$producerReceipt")) return null;
@@ -92,50 +108,72 @@ function encodeBinaryTableSegment(
         encoded = value ? 1 : 0;
       } else if (Array.isArray(value) && listNames.has(name)) {
         kind = "list";
-        let id = listReferences.get(value);
-        if (id === undefined) {
-          if (!validStringLists.has(value)) {
-            if (!value.every((cell) => typeof cell === "string")) return null;
-            validStringLists.add(value);
-          }
+        let cached = references.lists.get(value);
+        if (!cached) {
+          if (!value.every((cell) => typeof cell === "string")) return null;
           const json = JSON.stringify(value);
-          id = listIds.get(json);
+          cached = { json, byteLength: Buffer.byteLength(json), segment: 0, index: 0 };
+          references.lists.set(value, cached);
+        }
+        if (cached.segment !== segment) {
+          let id = listIds.get(cached.json);
           if (id === undefined) {
             id = lists.length;
             lists.push(value);
-            listIds.set(json, id);
-            headerEstimate += Buffer.byteLength(json) + 1;
+            listIds.set(cached.json, id);
+            headerEstimate += cached.byteLength + 1;
           }
-          listReferences.set(value, id);
+          cached.index = id;
+          cached.segment = segment;
         }
-        encoded = id;
+        encoded = cached.index;
       } else if (value && typeof value === "object" && groupNames.has(name)) {
-        if (Object.getPrototypeOf(value) !== Object.prototype) return null;
-        const group = value as Record<string, unknown>;
         const limit = name === "spendGroup" ? "maximumSpend" : "maximumUnits";
-        if (
-          Object.keys(group).length !== 2 ||
-          typeof group.id !== "string" ||
-          typeof group[limit] !== "number" ||
-          !Number.isFinite(group[limit]) ||
-          Object.is(group[limit], -0) ||
-          Object.keys(group).some((key) => key !== "id" && key !== limit)
-        )
-          return null;
-        kind = "group";
-        const json = JSON.stringify(group);
-        let id = groupIds.get(json);
-        if (id === undefined) {
-          id = groups.length;
-          groups.push({
-            keys: Object.keys(group),
-            id: intern(group.id as string, strings, stringIds),
-            amount: group[limit] as number,
-          });
-          headerEstimate += Buffer.byteLength(JSON.stringify(groups[id])) + 1;
-          groupIds.set(json, id);
+        let cached = references.groups.get(value);
+        if (!cached) {
+          if (Object.getPrototypeOf(value) !== Object.prototype) return null;
+          const group = value as Record<string, unknown>;
+          const keys = Object.keys(group);
+          const { id } = group;
+          const amount = group[limit];
+          if (
+            keys.length !== 2 ||
+            typeof id !== "string" ||
+            typeof amount !== "number" ||
+            !Number.isFinite(amount) ||
+            Object.is(amount, -0) ||
+            keys.some((key) => key !== "id" && key !== limit)
+          )
+            return null;
+          cached = {
+            json: JSON.stringify(group),
+            keys,
+            limit,
+            id,
+            amount,
+            segment: 0,
+            index: 0,
+          };
+          references.groups.set(value, cached);
         }
-        encoded = id;
+        if (cached.limit !== limit) return null;
+        kind = "group";
+        if (cached.segment !== segment) {
+          let id = groupIds.get(cached.json);
+          if (id === undefined) {
+            id = groups.length;
+            groups.push({
+              keys: cached.keys,
+              id: intern(cached.id, strings, stringIds),
+              amount: cached.amount,
+            });
+            headerEstimate += Buffer.byteLength(JSON.stringify(groups[id])) + 1;
+            groupIds.set(cached.json, id);
+          }
+          cached.index = id;
+          cached.segment = segment;
+        }
+        encoded = cached.index;
       } else return null;
       let column = columnIds.get(name);
       if (column === undefined) {
@@ -149,7 +187,12 @@ function encodeBinaryTableSegment(
         columns[column].kind = kind;
       } else if (columns[column].kind !== kind) return null;
       shapeScratch.push(column);
-      cellScratch.push(encoded);
+      if (cellCount === cells.length) {
+        const grown = new Float64Array(cells.length * 2);
+        grown.set(cells);
+        cells = grown;
+      }
+      cells[cellCount++] = encoded ?? NaN;
     }
     const previousColumns = shapes[previousShape];
     const sameShape =
@@ -169,7 +212,7 @@ function encodeBinaryTableSegment(
       }
     }
     previousShape = shapeId;
-    encodedRows.push({ shape: shapeId, cells: cellScratch.slice() });
+    rowShapes[rowIndex - start] = shapeId;
     if (headerEstimate > MAX_HEADER_BYTES - 64_000 && rowIndex + 1 < end) {
       end = rowIndex + 1;
       break;
@@ -193,30 +236,33 @@ function encodeBinaryTableSegment(
     shape.forEach((column, index) => (positions[column] = index));
     return positions;
   });
-  for (let chunkStart = 0; chunkStart < encodedRows.length; chunkStart += rowsPerChunk) {
-    const count = Math.min(rowsPerChunk, encodedRows.length - chunkStart);
+  const rowCount = end - start;
+  for (let chunkStart = 0; chunkStart < rowCount; chunkStart += rowsPerChunk) {
+    const count = Math.min(rowsPerChunk, rowCount - chunkStart);
     const uintCount = count * (1 + uintColumns.length);
     const floatStart = 48 + Math.ceil((uintCount * 4) / 8) * 8;
-    const chunk = Buffer.alloc(floatStart + count * floatColumns.length * 8);
+    const chunk = Buffer.allocUnsafe(floatStart + count * floatColumns.length * 8);
     MAGIC.copy(chunk);
     chunk[5] = 1;
     headerId.copy(chunk, 6);
     chunk.writeUInt32LE(count, 38);
+    chunk.fill(0, 42, 48);
+    chunk.fill(0, 48 + uintCount * 4, floatStart);
     const uints = new Uint32Array(uintCount);
     const floats = new Float64Array(count * floatColumns.length);
     for (let index = 0; index < count; index++) {
-      const row = encodedRows[chunkStart + index];
-      const positions = shapePositions[row.shape];
-      uints[index] = row.shape;
+      const shape = rowShapes[chunkStart + index];
+      const offset = rowOffsets[chunkStart + index];
+      const positions = shapePositions[shape];
+      uints[index] = shape;
       for (let col = 0; col < uintColumns.length; col++) {
         const position = positions[uintColumns[col]];
-        uints[count * (col + 1) + index] =
-          position < 0 ? OMITTED : (row.cells[position] ?? OMITTED);
+        const cell = position < 0 ? NaN : cells[offset + position];
+        uints[count * (col + 1) + index] = Number.isNaN(cell) ? OMITTED : cell;
       }
       for (let col = 0; col < floatColumns.length; col++) {
         const position = positions[floatColumns[col]];
-        const cell = position < 0 ? undefined : row.cells[position];
-        floats[count * col + index] = cell === null ? NaN : (cell ?? 0);
+        floats[count * col + index] = position < 0 ? 0 : cells[offset + position];
       }
     }
     if (LITTLE_ENDIAN) {
@@ -242,9 +288,10 @@ export function encodeBinaryTable(
   const segmentCount = Math.ceil(rows.length / 20_000);
   const segmentSize = Math.ceil(rows.length / segmentCount);
   const chunks: Buffer[] = [];
-  const validStringLists = new WeakSet<readonly unknown[]>();
+  const references: TableReferences = { lists: new WeakMap(), groups: new WeakMap() };
+  let segment = 0;
   const appendRange = (start: number, end: number): number | null => {
-    const encoded = encodeBinaryTableSegment(rows, start, end, validStringLists, checkBudget);
+    const encoded = encodeBinaryTableSegment(rows, start, end, references, ++segment, checkBudget);
     if (encoded === "oversize" && end - start > 256) {
       const mid = start + Math.floor((end - start) / 2);
       let cursor = appendRange(start, mid);

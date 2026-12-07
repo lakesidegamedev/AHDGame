@@ -29,7 +29,7 @@ function roundTrip(chunks: Buffer[]): Record<string, unknown>[] {
 }
 
 describe("binary receipt tables", () => {
-  it("validates a shared string list once across segments", () => {
+  it("reuses string list and group metadata across segments", () => {
     const values = Array.from({ length: 64 }, (_, index) => `offer-${index}`);
     let validations = 0;
     const shared = new Proxy(values, {
@@ -38,13 +38,25 @@ describe("binary receipt tables", () => {
         return Reflect.get(target, key, receiver);
       },
     });
+    let groupKeyReads = 0;
+    const spendGroup = new Proxy(
+      { maximumSpend: 10, id: "shared-spend" },
+      {
+        ownKeys(target) {
+          groupKeyReads++;
+          return Reflect.ownKeys(target);
+        },
+      }
+    );
     const rows = Array.from({ length: 20_001 }, (_, index) => ({
       id: `order-${index}`,
       eligibleOfferIds: shared,
+      spendGroup,
     }));
     const chunks = encodeBinaryTable(rows);
     expect(chunks).not.toBeNull();
     expect(validations).toBe(1);
+    expect(groupKeyReads).toBe(2);
     const decoded = roundTrip(chunks!);
     expect(decoded).toHaveLength(rows.length);
     expect(decoded[0]).toEqual(rows[0]);

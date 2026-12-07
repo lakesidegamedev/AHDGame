@@ -8,7 +8,6 @@ import { producerInputBidLimit } from "@/lib/market/producerMarket/inputBidRules
 import {
   ownDemandRunShare,
   withCaptiveDeliveries,
-  type CaptiveProduct,
 } from "@/lib/market/producerMarket/captiveDeliveryRules";
 import { plantPressure, shortageGrowth } from "@/lib/market/producerMarket/shortageGrowthRules";
 import { jointRunShare, lineSlices } from "@/lib/market/producerMarket/jointRunRules";
@@ -23,7 +22,9 @@ import type { InternalSupplyPolicy } from "@/lib/market/internalSupply/rules";
 import {
   COMMODITY_BASE_PRICES,
   COMMODITY_TYPES,
+  type ExtractableResource,
   eraScaledBasePrices,
+  EXTRACTABLE_RESOURCES,
   type CommodityType,
 } from "@/lib/constants/commodities";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
@@ -77,8 +78,6 @@ import {
   planRecoveryRunShare,
   glutTurnsThrough,
   OUTPUT_RUN_FLOOR,
-  type PriorReceipt,
-  type ReceiptLine,
 } from "@/lib/market/producerMarket/outputResponseRules";
 import {
   idleRetireActive,
@@ -402,6 +401,35 @@ export function producerRecipeCommodities(
   return commodities;
 }
 
+type CommodityRates = Partial<Record<CommodityType, number>>;
+type MarketBase = { book: string; ratio: number; referenceUnitPrice: number; cleared?: number };
+type ProducerMarkets = Map<
+  CommodityType,
+  { book: string; referenceUnitPrice: number; maximumInputUnitPrice: number }
+>;
+type MarketGroup = {
+  expectedOutputValuePerAnchor: number;
+  quotesByDemandScale: Map<number, ProducerMarkets>;
+};
+type WalletRecipients = {
+  scopes: ProducerWalletScope[];
+  labourId: string;
+  operatingId: string;
+};
+
+function resourceSupplySignature(
+  supply: CommodityRates,
+  resources: Partial<Record<ExtractableResource, number>>
+): number {
+  // Resource capacity filters the recipe by availability; its amount constrains the run separately.
+  let signature = 0;
+  for (let i = 0; i < EXTRACTABLE_RESOURCES.length; i++) {
+    const resource = EXTRACTABLE_RESOURCES[i];
+    if ((supply[resource] ?? 0) > 0 && (resources?.[resource] ?? 0) <= 0) signature |= 1 << i;
+  }
+  return signature;
+}
+
 export function createProducerPhysicalScratch(
   policyByCountry?: ProducerPhysicalEnv["lookups"]["automationPolicyByCountry"]
 ) {
@@ -412,16 +440,10 @@ export function createProducerPhysicalScratch(
       WeakMap<object, Map<number, Partial<Record<CommodityType, number>>>>
     >(),
     rateEntriesCache: new WeakMap<object, [string, number][]>(),
-    marketsByTech: new WeakMap<
-      object,
-      Map<
-        string,
-        Map<
-          CommodityType,
-          { book: string; referenceUnitPrice: number; maximumInputUnitPrice: number }
-        >
-      >
-    >(),
+    extractionSupplyCache: new WeakMap<CommodityRates, Map<number, CommodityRates>>(),
+    marketsByTech: new WeakMap<object, Map<string, MarketGroup>>(),
+    marketBaseCache: new Map<string, MarketBase>(),
+    walletRecipients: new Map<string, WalletRecipients>(),
     commodityScratch: new Set<string>(),
     automationFor: policyByCountry ? createSectorAutomationResolver(policyByCountry) : undefined,
     stateMetricMargins: new Map<string, ReturnType<typeof computeStateMetricMarginTotals>>(),
@@ -459,9 +481,10 @@ export function prepareProducerPhysicalSector(input: {
   commodityScratch?: Set<string>;
   automationFor?: ReturnType<typeof createSectorAutomationResolver>;
   stateMetricMargins?: ReturnType<typeof createProducerPhysicalScratch>["stateMetricMargins"];
-  marketBaseCache?: Map<string, { book: string; referenceUnitPrice: number; cleared?: number }>;
+  marketBaseCache?: Map<string, MarketBase>;
+  extractionSupplyCache?: ReturnType<typeof createProducerPhysicalScratch>["extractionSupplyCache"];
   disasterCache?: Map<string, ReturnType<typeof computeDisasterPenaltySplit>>;
-  walletIds?: Map<string, string>;
+  walletRecipients?: Map<string, WalletRecipients>;
   wagesEnabledLabour?: ProducerPhysicalEnv["labour"];
   countryBook?: boolean;
 }) {
@@ -477,19 +500,23 @@ export function prepareProducerPhysicalSector(input: {
   if (!countryId || !currency) throw new Error("Producer location requires a reconciled currency");
   if (!Number.isFinite(input.inputPriceHeadroom) || input.inputPriceHeadroom <= 0)
     throw new Error("Invalid producer input price headroom");
-  const scopes: ProducerWalletScope[] = [
-    { kind: "households", countryId, stateId: sector.stateId, currency },
-    { kind: "operatingPayee", countryId, stateId: sector.stateId, currency },
-  ];
-  const walletId = (scope: ProducerWalletScope) => {
-    const key = `${scope.kind}|${scope.countryId}|${scope.stateId ?? ""}|${scope.currency}`;
-    let id = input.walletIds?.get(key);
-    if (!id) {
-      id = producerWalletId(input.worldEpoch, scope);
-      input.walletIds?.set(key, id);
-    }
-    return id;
-  };
+  const walletKey = `${input.worldEpoch}|${countryId}|${sector.stateId}|${currency}`;
+  let recipients = input.walletRecipients?.get(walletKey);
+  if (!recipients) {
+    const household: ProducerWalletScope = {
+      kind: "households",
+      countryId,
+      stateId: sector.stateId,
+      currency,
+    };
+    const operating = { ...household, kind: "operatingPayee" as const };
+    recipients = {
+      scopes: [household, operating],
+      labourId: producerWalletId(input.worldEpoch, household),
+      operatingId: producerWalletId(input.worldEpoch, operating),
+    };
+    input.walletRecipients?.set(walletKey, recipients);
+  }
   const labour = resolveSectorLabourProductionEffects(
     env.labour,
     sector,
@@ -594,18 +621,33 @@ export function prepareProducerPhysicalSector(input: {
     });
   if (sector.transitionFromStrategyId && sector.retoolRescaleApplied !== true)
     throw new Error("Retooling requires a reconciled owned-unit basis");
-  if (operatingType === "extraction" && !lookups.stateResourceCapacityByState.has(sector.stateId))
-    throw new Error("Extraction requires a reconciled resource opening");
-  const resourceSupply = applyExtractionResourceCapacityToSupply(
-    operatingType,
-    recipe.supply,
-    lookups.stateResourceCapacityByState.get(sector.stateId)
-  );
+  let resourceSupply = recipe.supply;
+  let resourceSignature = 0;
+  if (operatingType === "extraction") {
+    const resources = lookups.stateResourceCapacityByState.get(sector.stateId);
+    if (resources === undefined && !lookups.stateResourceCapacityByState.has(sector.stateId))
+      throw new Error("Extraction requires a reconciled resource opening");
+    if (resources !== undefined) {
+      resourceSignature = resourceSupplySignature(recipe.supply, resources);
+      let bySignature = input.extractionSupplyCache?.get(recipe.supply);
+      if (!bySignature && input.extractionSupplyCache && strategyKey) {
+        bySignature = new Map();
+        input.extractionSupplyCache.set(recipe.supply, bySignature);
+      }
+      const cachedSupply = bySignature?.get(resourceSignature);
+      resourceSupply =
+        cachedSupply ??
+        applyExtractionResourceCapacityToSupply(operatingType, recipe.supply, resources);
+      if (!cachedSupply) bySignature?.set(resourceSignature, resourceSupply);
+    } else {
+      resourceSignature = -1;
+    }
+  }
   const supply = cachedScaledCommodityRates(
     resourceSupply,
     tech.outputRateMult,
     1,
-    operatingType === "extraction" ? undefined : input.scaledRatesCache
+    input.scaledRatesCache
   );
   const outputYield =
     (cachedCommodityEntries(supply, input.rateEntriesCache).reduce(
@@ -619,10 +661,11 @@ export function prepareProducerPhysicalSector(input: {
     sector.productionPolicy ?? 0
   );
   const policyOutput = getOutputMultiplier(policyLevel);
+  const demandScale = getInputMultiplier(policyLevel) / policyOutput;
   const demand = cachedScaledCommodityRates(
     recipe.demand,
     tech.inputRateMult,
-    getInputMultiplier(policyLevel) / policyOutput,
+    demandScale,
     input.scaledRatesCache
   );
   // Materials are billed against the full recipe basket, never the state's
@@ -635,72 +678,79 @@ export function prepareProducerPhysicalSector(input: {
     1,
     input.scaledRatesCache
   );
-  const cacheableMarkets =
-    strategyKey != null &&
-    operatingType !== "extraction" &&
-    (sector.producerInventory?.outputStock ?? []).every(
-      (stock) =>
-        stock.units <= 0 || stock.commodity in recipe.supply || stock.commodity in recipe.demand
-    );
-  const marketsKey = `${sector.stateId}|${countryId}|${strategyKey}|${policyLevel}|${input.inputPriceHeadroom}`;
+  const outputStock = sector.producerInventory ? sector.producerInventory.outputStock : [];
+  let cacheableMarkets = strategyKey != null;
+  let hasCountryStock = false;
+  for (const stock of outputStock) {
+    if (stock.book.startsWith("country:")) hasCountryStock = true;
+    if (
+      !(stock.units <= 0) &&
+      !(stock.commodity in recipe.supply || stock.commodity in recipe.demand)
+    )
+      cacheableMarkets = false;
+  }
+  const marketsKey = `${sector.stateId}|${countryId}|${strategyKey}|${resourceSignature}|${input.inputPriceHeadroom}`;
   let marketsForTech = cacheableMarkets ? input.marketsByTech?.get(tech) : undefined;
-  let markets = marketsForTech?.get(marketsKey);
+  let marketGroup = marketsForTech?.get(marketsKey);
+  let markets = marketGroup?.quotesByDemandScale.get(demandScale);
   if (!markets) {
     const prices = input.basePrices ?? eraScaledBasePrices(lookups.eraUnitScale);
-    const commodities = input.commodityScratch ?? new Set<string>();
-    commodities.clear();
-    for (const commodity in recipe.supply) commodities.add(commodity);
-    for (const commodity in recipe.demand) commodities.add(commodity);
-    for (const stock of sector.producerInventory?.outputStock ?? [])
-      if (stock.units > 0) commodities.add(stock.commodity);
-    // Economic willingness to pay: estimate expected revenue per unit of recipe
-    // output at current references so a profitable factory is not hard-blocked
-    // from buying a needed input (e.g. freight) by a stale 1.25x local reference.
-    let expectedOutputValuePerAnchor = 0;
-    for (const [k, rate] of cachedCommodityEntries(
-      outputYield > 0 ? supply : recipe.supply,
-      input.rateEntriesCache
-    )) {
-      if (typeof rate !== "number" || !(rate > 0)) continue;
-      const c = producerCommodity(k);
-      const scope = commodityBookScope(c);
-      const r =
-        scope === "state"
-          ? lookups.statePriceRatioByState?.get(sector.stateId)?.get(c)
-          : (lookups.reachablePriceRatioByCountry?.get(countryId)?.get(c) ??
-            lookups.statePriceRatioByState?.get(sector.stateId)?.get(c));
-      expectedOutputValuePerAnchor += rate * (r ?? lookups.priceRatioByCommodity.get(c) ?? 1);
+    const marketBaseFor = (commodity: CommodityType): MarketBase => {
+      const key = `${sector.stateId}|${countryId}|${commodity}`;
+      const cached = input.marketBaseCache?.get(key);
+      if (cached) return cached;
+      const stateRatio = lookups.statePriceRatioByState?.get(sector.stateId)?.get(commodity);
+      const ratio =
+        (commodityBookScope(commodity) === "state"
+          ? stateRatio
+          : (lookups.reachablePriceRatioByCountry?.get(countryId)?.get(commodity) ?? stateRatio)) ??
+        lookups.priceRatioByCommodity.get(commodity) ??
+        1;
+      const base = {
+        book: isStateScopedCommodity(commodity) ? `state:${sector.stateId}` : "world",
+        ratio,
+        referenceUnitPrice: prices[commodity] * ratio,
+        cleared:
+          (env.clearingReferenceStage ?? 0) >= 1
+            ? env.lastClearingPriceByCommodity?.get(commodity)
+            : undefined,
+      };
+      input.marketBaseCache?.set(key, base);
+      return base;
+    };
+    let expectedOutputValuePerAnchor = marketGroup?.expectedOutputValuePerAnchor;
+    if (expectedOutputValuePerAnchor === undefined) {
+      expectedOutputValuePerAnchor = 0;
+      for (const [key, rate] of cachedCommodityEntries(
+        outputYield > 0 ? supply : recipe.supply,
+        input.rateEntriesCache
+      )) {
+        if (typeof rate === "number" && rate > 0)
+          expectedOutputValuePerAnchor += rate * marketBaseFor(producerCommodity(key)).ratio;
+      }
+      if (cacheableMarkets && input.marketsByTech) {
+        marketGroup = { expectedOutputValuePerAnchor, quotesByDemandScale: new Map() };
+        if (!marketsForTech) {
+          marketsForTech = new Map();
+          input.marketsByTech.set(tech, marketsForTech);
+        }
+        marketsForTech.set(marketsKey, marketGroup);
+      }
     }
+    // Scale each rate before summing to preserve the bid cap's rounding.
     const totalDemandRate = cachedCommodityEntries(demand, input.rateEntriesCache).reduce<number>(
       (sum, [, r]) => sum + (typeof r === "number" && r > 0 ? r : 0),
       0
     );
-    markets = new Map<
-      CommodityType,
-      { book: string; referenceUnitPrice: number; maximumInputUnitPrice: number }
-    >();
+    const commodities = input.commodityScratch ?? new Set<string>();
+    commodities.clear();
+    for (const commodity in recipe.supply) commodities.add(commodity);
+    for (const commodity in recipe.demand) commodities.add(commodity);
+    for (const stock of outputStock) if (stock.units > 0) commodities.add(stock.commodity);
+    markets = new Map();
     for (const key of commodities) {
       const commodity = producerCommodity(key);
-      const scope = commodityBookScope(commodity);
-      const marketKey = `${sector.stateId}|${countryId}|${commodity}`;
-      let marketBase = input.marketBaseCache?.get(marketKey);
-      if (!marketBase) {
-        const ratio =
-          scope === "state"
-            ? lookups.statePriceRatioByState?.get(sector.stateId)?.get(commodity)
-            : (lookups.reachablePriceRatioByCountry?.get(countryId)?.get(commodity) ??
-              lookups.statePriceRatioByState?.get(sector.stateId)?.get(commodity));
-        marketBase = {
-          book: isStateScopedCommodity(commodity) ? `state:${sector.stateId}` : "world",
-          referenceUnitPrice:
-            prices[commodity] * (ratio ?? lookups.priceRatioByCommodity.get(commodity) ?? 1),
-          cleared:
-            (env.clearingReferenceStage ?? 0) >= 1
-              ? env.lastClearingPriceByCommodity?.get(commodity)
-              : undefined,
-        };
-        input.marketBaseCache?.set(marketKey, marketBase);
-      }
+      const marketBase = marketBaseFor(commodity);
       const inputRate = demand[commodity] ?? 0;
       const economicCapUnitPrice =
         inputRate > 0 && totalDemandRate > 0 && expectedOutputValuePerAnchor > 0
@@ -717,13 +767,7 @@ export function prepareProducerPhysicalSector(input: {
         }),
       });
     }
-    if (cacheableMarkets && input.marketsByTech) {
-      if (!marketsForTech) {
-        marketsForTech = new Map();
-        input.marketsByTech.set(tech, marketsForTech);
-      }
-      marketsForTech.set(marketsKey, markets);
-    }
+    marketGroup?.quotesByDemandScale.set(demandScale, markets);
   }
   const disasterEffects = lookups.activeDisasterEffectsByState.get(sector.stateId);
   const disasterKey = `${sector.stateId}|${sector.sectorType}|${sector.strategyId ?? ""}`;
@@ -746,14 +790,14 @@ export function prepareProducerPhysicalSector(input: {
     inputYieldSupply === recipe.supply
       ? baseRecipe
       : undefined;
-  if (!normalizedRecipe && strategyKey && operatingType !== "extraction") {
+  if (!normalizedRecipe && strategyKey && input.normalizedRecipeCache) {
     let byKey = input.normalizedRecipeCache?.get(tech);
-    if (!byKey && input.normalizedRecipeCache) {
+    if (!byKey) {
       byKey = new Map();
       input.normalizedRecipeCache.set(tech, byKey);
     }
-    const key = `${strategyKey}|${policyLevel}|${outputYield > 0}`;
-    normalizedRecipe = byKey?.get(key);
+    const key = `${strategyKey}|${resourceSignature}|${policyLevel}|${outputYield > 0}`;
+    normalizedRecipe = byKey.get(key);
     if (!normalizedRecipe) {
       normalizedRecipe = producerRecipe({
         supply: outputYield > 0 ? supply : recipe.supply,
@@ -762,14 +806,14 @@ export function prepareProducerPhysicalSector(input: {
         outputRateValueBasis,
         ...(outputYield > 0 ? { inputYieldSupply } : {}),
       });
-      byKey?.set(key, normalizedRecipe);
+      byKey.set(key, normalizedRecipe);
     }
   }
   const prepared = prepareProducerSector({
     worldEpoch: input.worldEpoch,
     turn: currentTurn,
     openingTurn,
-    sector: withStateBooks(sector),
+    sector: hasCountryStock ? remapStockToStateBooks(sector, sector.producerInventory!) : sector,
     // A site with no accessible resource still retains its recipe for selling
     // old goods. Its current physical output is zero, never a fallback yield.
     recipe: {
@@ -814,8 +858,8 @@ export function prepareProducerPhysicalSector(input: {
           : 0)),
     labourCost: 0,
     otherOperatingCost: 0,
-    labourRecipientAccountId: walletId(scopes[0]),
-    operatingRecipientAccountId: walletId(scopes[1]),
+    labourRecipientAccountId: recipients.labourId,
+    operatingRecipientAccountId: recipients.operatingId,
     wholePlants: env.wholePlants === true,
   });
   const { plan } = prepared;
@@ -935,14 +979,18 @@ export function prepareProducerPhysicalSector(input: {
   if (env.restartProbes && probeFailures != null && probeFailures > 0)
     plan.restartProbeFailures = probeFailures;
   // Leftover stock of lines the recipe no longer makes is still sold, but does not steer the run.
-  const liveLast = settledLast
-    ? !settledLast.products?.length
-      ? settledLast
-      : liveLineReceipt(
-          settledLast as PriorReceipt & { products?: (ReceiptLine & CaptiveProduct)[] },
-          new Set(plan.outputs.filter((o) => o.unitsPerOutput > 0).map((o) => o.commodity))
-        )
-    : null;
+  let liveLast = settledLast;
+  if (
+    settledLast?.products?.some(
+      (product) =>
+        !plan.outputs.some((o) => o.unitsPerOutput > 0 && o.commodity === product.commodity)
+    )
+  ) {
+    const liveCommodities = new Set<string>();
+    for (const output of plan.outputs)
+      if (output.unitsPerOutput > 0) liveCommodities.add(output.commodity);
+    liveLast = liveLineReceipt(settledLast, liveCommodities);
+  }
   const lastReceipt =
     liveLast && (env.captiveDeliveryStage ?? 0) >= 1 ? withCaptiveDeliveries(liveLast) : liveLast;
   const runPlan = (env.runPlanStage ?? 0) >= 1;
@@ -1243,7 +1291,7 @@ export function prepareProducerPhysicalSector(input: {
   return {
     prepared,
     hostCurrency: currency,
-    walletScopes: scopes,
+    walletScopes: recipients.scopes,
     headcount,
     payroll,
     policyLevel,
@@ -1265,7 +1313,15 @@ export function prepareProducerPhysicalSector(input: {
  */
 export function withStateBooks(sector: CorporateSector): CorporateSector {
   const inv = sector.producerInventory;
-  if (!inv || !inv.outputStock.some((r) => r.book.startsWith("country:"))) return sector;
+  return inv?.outputStock.some((r) => r.book.startsWith("country:"))
+    ? remapStockToStateBooks(sector, inv)
+    : sector;
+}
+
+function remapStockToStateBooks(
+  sector: CorporateSector,
+  inv: NonNullable<CorporateSector["producerInventory"]>
+): CorporateSector {
   return {
     ...sector,
     producerInventory: {

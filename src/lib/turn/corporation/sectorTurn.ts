@@ -141,6 +141,12 @@ function prepareProcessSector(
   const fundedReceiptPath =
     env.isFunded === true && (hasFundedReceipt || sectorReceipt != null) && plantsEnabled;
   const explicitPlantCostsEnabled = plantsEnabled && market.explicitPlantCostsEnabled === true;
+  const inlineFunded =
+    fundedReceiptPath &&
+    sectorReceipt != null &&
+    (lookups.fundedValuationStage ?? 0) >= 1 &&
+    !forceLegacyFundedRevenue;
+  const skipLegacyMargin = inlineFunded && explicitPlantCostsEnabled;
   const {
     brakedTargetRate,
     newCurrentGrowthRate,
@@ -556,6 +562,7 @@ function prepareProcessSector(
     currentTurn,
     plantsEnabled,
     plantsRampLambda,
+    skipLegacyMargin,
     newNegativeProductionTurns,
     newPolicyLevel,
     embargoTradeExposureActive,
@@ -843,20 +850,21 @@ function prepareProcessSector(
     (plantsNameplateRevenue * activeFraction * plantCrew * staffedShare * fundedShare) /
     TURNS_PER_DAY;
 
-  const payrollSpecializationMod = isStateOwned(corp)
-    ? 0
-    : specializationPayrollModifier(operatingSectorType, corp.type, corp.secondaryType);
-  const { payrollBasis, operatingSaving } = specializationMaintenance({
-    revenue: hourlyRevenue,
-    operatingMargin: effectiveMargin,
-    payrollMargin: softCapEffectiveMargin(
-      sector.profitMargin +
-        totalMarginMod +
-        nationalizedMarginPenalty -
-        sectorTypeMatchMod +
-        payrollSpecializationMod
-    ),
-  });
+  const specialization = skipLegacyMargin
+    ? undefined
+    : specializationMaintenance({
+        revenue: hourlyRevenue,
+        operatingMargin: effectiveMargin,
+        payrollMargin: softCapEffectiveMargin(
+          sector.profitMargin +
+            totalMarginMod +
+            nationalizedMarginPenalty -
+            sectorTypeMatchMod +
+            (isStateOwned(corp)
+              ? 0
+              : specializationPayrollModifier(operatingSectorType, corp.type, corp.secondaryType))
+        ),
+      });
   const {
     maintenance: maintenanceBeforeSpecialization,
     sectorLaborCost,
@@ -880,7 +888,9 @@ function prepareProcessSector(
     // Staff are paid for the staffed share of the scheduled run of active
     // capacity (crew floor applies), even when its output cannot sell. This
     // neutral basis also removes the legacy margin cap on payroll.
-    grossMaintenance: explicitPlantCostsEnabled ? explicitPayrollBasis : payrollBasis,
+    grossMaintenance: explicitPlantCostsEnabled
+      ? explicitPayrollBasis
+      : specialization!.payrollBasis,
     computedWorkers,
     techLaborCostMultiplier: techEffects.laborCostMultiplier,
     employerWageCostMultiplier: automation.wageCost,
@@ -891,7 +901,9 @@ function prepareProcessSector(
     pendingStrikeEvents,
   });
   // Apply operating savings after payroll has been priced at its existing basis.
-  const maintenance = maintenanceBeforeSpecialization - operatingSaving;
+  const maintenance = specialization
+    ? maintenanceBeforeSpecialization - specialization.operatingSaving
+    : 0;
   // ─── Growth cost (on realized revenue) + regulatory burden ────────────────
   // Pure computation in `sectorTurn/sectorCosts.ts`; names are unchanged.
   const {

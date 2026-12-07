@@ -207,6 +207,9 @@ export async function processCorporationTurn(
     mediaRegulationPolicy,
     [productVentureDomainsEnabled, politicalMediaOrders, advertisingEfficacyByCorpId],
     releasedVentureRows,
+    unionsById,
+    collectiveAgreementEffects,
+    industrialActionOutputFactorBySectorId,
   ] = await Promise.all([
     buildCorporationLookups(db, {
       plantsEnabled: plantsEnabledForMarketShare,
@@ -238,6 +241,9 @@ export async function processCorporationTurn(
       : Promise.resolve(null),
     postLookupInputs,
     releasedVentures,
+    buildUnionEffectsById(db, turn ?? gameState?.currentTurn ?? 0),
+    loadCollectiveAgreementEffects(db, turn ?? gameState?.currentTurn ?? 0),
+    loadIndustrialActionOutputFactors(db),
     resolvePhaseLookups(
       db,
       marketGovernorConfig,
@@ -317,25 +323,18 @@ export async function processCorporationTurn(
   // maintenance (resolved per sector inside processSectors from sectorType +
   // currentYear).
   const bannedUnionCountryIds = buildUnionsBannedByCountry(lookups.federalBudgets);
-  const [
-    unionsById,
-    collectiveAgreementEffects,
-    industrialActionOutputFactorBySectorId,
-    undergroundStrengthByCountrySector,
-  ] = await Promise.all([
-    buildUnionEffectsById(db, turn ?? gameState?.currentTurn ?? 0),
-    loadCollectiveAgreementEffects(db, turn ?? gameState?.currentTurn ?? 0),
-    loadIndustrialActionOutputFactors(db),
+  const [undergroundStrengthByCountrySector, minWageRatioByCountry] = await Promise.all([
     loadUndergroundStrengthByCountrySector(db, bannedUnionCountryIds),
-  ]);
-  const labour: LabourContext = {
-    wagesEnabled: true,
-    // minimumWageLawStage: the national minimum wage law in force sets the floor.
-    minWageRatioByCountry: await resolveMinWageRatioByCountry(
+    resolveMinWageRatioByCountry(
       db,
       lookups.federalBudgets,
       marketGovernorConfig?.minimumWageLawStage
     ),
+  ]);
+  const labour: LabourContext = {
+    wagesEnabled: true,
+    // minimumWageLawStage: the national minimum wage law in force sets the floor.
+    minWageRatioByCountry,
     unionsEnabled: true,
     fullEnabled: true,
     unionLawBiasByCountry: withAutomationUnionBias(
