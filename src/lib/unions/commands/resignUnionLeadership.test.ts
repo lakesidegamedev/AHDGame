@@ -123,7 +123,7 @@ describe("resignUnionLeadership", () => {
     const character = makeCharacter();
     const union = makeUnion(character._id);
     const db = createInMemoryDb();
-    db.seed("unions", [union]);
+    db.seed("unions", [union as unknown as Record<string, unknown>]);
     db.seed("characters", [{ ...character, unionLeaderOf: union._id }]);
     const oldVote = new ObjectId();
     const newVote = new ObjectId();

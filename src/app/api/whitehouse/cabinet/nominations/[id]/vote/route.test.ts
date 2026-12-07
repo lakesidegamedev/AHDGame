@@ -44,8 +44,9 @@ describe.each([
       votingEndsAt: new Date(1000),
       votingEndsOnTurn: 20,
     });
-    db.collection("electedOfficials").findOne.mockImplementation(async (filter) =>
-      filter.$or ? null : { officeType: "senate", countryId: "BR" }
+    db.collection("electedOfficials").findOne.mockImplementation(
+      async (filter: { $or?: unknown }) =>
+        filter.$or ? null : { officeType: "senate", countryId: "BR" }
     );
     expect((await submit()).status).toBe(403);
     expect(db.collection(collection).updateOne).not.toHaveBeenCalled();

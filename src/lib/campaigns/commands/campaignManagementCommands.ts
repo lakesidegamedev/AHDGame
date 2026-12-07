@@ -815,7 +815,10 @@ export async function fireRallyOneShot(params: {
       _id: candidate._id,
       status: "active",
       campaignSuspended: { $ne: true },
-      $or: [{ lastRallyTurn: null }, { lastRallyTurn: { $lt: currentTurn } }],
+      $or: [
+        { lastRallyTurn: null as unknown as undefined },
+        { lastRallyTurn: { $lt: currentTurn } },
+      ],
     },
     [
       {

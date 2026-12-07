@@ -3,7 +3,8 @@ import { allowedPropOpeningAssets } from "@/lib/banking/rules/propAssets";
 import { unbookedSovereignAssetIncome } from "@/lib/banking/rules/sovereignClaims";
 import { unbookedNamedLoanOriginationFees } from "@/lib/banking/rules/namedOriginationFees";
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
+import { ObjectId, type WithId } from "mongodb";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { getDb } from "@/lib/mongodb";
 import { withNoStore } from "@/lib/api/withNoStore";
 import { requireAuth } from "@/lib/api/requireAuth";
@@ -365,7 +366,11 @@ async function handleGET(_request: Request, { params }: RouteParams) {
               _id: { $in: [...corporateBorrowerIds].map((id) => new ObjectId(id)) },
               userId: new ObjectId(auth.user.userId),
             })
-            .project({ userId: 1, ceoId: 1, ceoType: 1, ceoVacant: 1, caretakerCeo: 1 })
+            .project<
+              WithId<
+                Pick<Corporation, "userId" | "ceoId" | "ceoType" | "ceoVacant" | "caretakerCeo">
+              >
+            >({ userId: 1, ceoId: 1, ceoType: 1, ceoVacant: 1, caretakerCeo: 1 })
             .toArray()
         : [];
     const viewerCorporationIds = new Set(
