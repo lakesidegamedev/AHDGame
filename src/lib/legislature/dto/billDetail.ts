@@ -15,6 +15,7 @@ export interface BillDetail {
   title: string;
   summary: string;
   supplyPlan?: Bill["supplyPlan"];
+  supplyStatement?: Bill["supplyStatement"];
   supplyOutcome?: Bill["supplyOutcome"];
   adminProposed?: boolean;
   fullText: string | null;

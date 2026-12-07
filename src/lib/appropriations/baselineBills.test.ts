@@ -72,7 +72,12 @@ describe("appropriations in partially player-run governments", () => {
         seatsHeld: 9,
       },
     ]);
+    const nationalReads = vi.spyOn(national, "find");
+    const regionalReads = vi.spyOn(regional, "find");
     expect(await renewUnopposedSupply(db, 4)).toBe(2);
+    // Each budget owner is read once for eligibility and once for both bills' spending schedules.
+    expect(nationalReads).toHaveBeenCalledTimes(2);
+    expect(regionalReads).toHaveBeenCalledTimes(2);
     const bills = db.collection("bills"),
       stateBills = db.collection("stateBills");
     expect(await bills.findOne({})).toMatchObject({
@@ -82,6 +87,7 @@ describe("appropriations in partially player-run governments", () => {
       sponsorId: nationalSponsor,
       votesFor: 0,
       supplyPlan: { kind: "annual", periodStart: 40, lines: [] },
+      supplyStatement: { asOfTurn: 4, proposalPeriodStart: 40, currencyCode: "USD" },
     });
     expect(await stateBills.findOne({})).toMatchObject({
       status: "active",
@@ -91,6 +97,7 @@ describe("appropriations in partially player-run governments", () => {
       votesFor: 3,
       votingEndsOnTurn: 28,
       supplyPlan: { periodStart: 40 },
+      supplyStatement: { asOfTurn: 4, proposalPeriodStart: 40, currencyCode: "USD" },
     });
     expect(await renewUnopposedSupply(db, 4)).toBe(0);
     expect(await national.findOne({ _id: "federal" })).not.toHaveProperty("legislativeSupply");

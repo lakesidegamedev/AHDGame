@@ -30,10 +30,10 @@ const categories = ["federalBudget", "stateBudgets", "regionalBudgets"] as const
 const fields: Record<string, string> = {
   gameState:
     "preset currentYear currentTurn resetWorldId resetVersionSeeds metricsSystemVersion legislationSystemVersion cabinetSystemVersion",
-  federalBudget: "countryId spending.byCategory spending.supplyPrograms",
+  federalBudget: "countryId currencyCode spending",
   stateBudgets:
-    "countryId authorizedSpending.byCategory spending.byCategory regionalProgramSettlements",
-  regionalBudgets: "countryId enactedBillCosts programSettlements",
+    "countryId authorizedSpending spending regionalProgramSettlements financing.annualInterest",
+  regionalBudgets: "countryId enactedBillCosts programSettlements subsidyCosts financing.annualInterest interestPayments",
   states: "countryId population gdp stateSenateSeats",
   enactedLaws:
     "countryId stateId scope legislationTypeId title budgetCategory budgetCost isGrant annualCostUsd gdpPerCapitaMultiplier annualCostPerCapita gdpCostFraction incomeCostFraction costModelV2 policyOptionIndex enactedAt repealedAt",
@@ -171,7 +171,16 @@ async function rehearse(db: Db) {
     Math.max(...[...fiscalStarts.values()].map((f) => fiscalPeriod(1, f).nextPeriodStart)) +
     2 * TURNS_PER_YEAR -
     1;
-  const opening = (await loadSupplyDocket(db, national, 1)).programs;
+  const openingDocket = await loadSupplyDocket(db, national, 1);
+  const opening = openingDocket.programs;
+  const booked = await db.collection<{ _id: string; spending: { total: number } }>("federalBudget").findOne(
+    { _id: "federal" },
+    { projection: { "spending.total": 1 } }
+  );
+  assert.equal(openingDocket.statement.baselineTotal, booked?.spending?.total);
+  assert(openingDocket.statement.baselineTotal && openingDocket.statement.baselineTotal > 0);
+  assert(openingDocket.statement.lines.some((line) => line.id === "interest"));
+  assert(openingDocket.statement.lines.some((line) => line.id === "grants"));
   const chosen = opening.find((p) => p.programId === "us.health.outcomes.primary");
   assert(
     chosen && !chosen.protected,

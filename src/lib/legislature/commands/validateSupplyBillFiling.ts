@@ -2,6 +2,7 @@ import type { Db } from "mongodb";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { validateDocketPlan, type SupplyPlan } from "@/lib/appropriations/rules";
 import type { CountryId } from "@/lib/constants/countries";
+import { projectSupplyStatement, type SupplyStatement } from "@/lib/appropriations/rules/statement";
 import type { FiledSupplyPlan } from "@/lib/db/types/legislation";
 import type { LegislatureCommandResult } from "./types";
 
@@ -19,7 +20,8 @@ export async function validateSupplyBillFiling(
   turn: number,
   input: SupplyFiling
 ): Promise<
-  { ok: true; plan?: FiledSupplyPlan } | { ok: false; response: LegislatureCommandResult }
+  | { ok: true; filing?: { supplyPlan: FiledSupplyPlan; supplyStatement: SupplyStatement } }
+  | { ok: false; response: LegislatureCommandResult }
 > {
   const reject = (status: number, error: string) => ({
     ok: false as const,
@@ -54,14 +56,17 @@ export async function validateSupplyBillFiling(
     const titles = new Map(docket.programs.map((program) => [program.programId, program.title]));
     return {
       ok: true,
-      plan: {
-        kind: input.supplyPlan.kind,
-        periodStart: input.supplyPlan.periodStart,
-        lines: input.supplyPlan.lines.map(({ programId, percent }) => ({
-          programId,
-          percent,
-          title: titles.get(programId),
-        })),
+      filing: {
+        supplyStatement: projectSupplyStatement(docket.statement, input.supplyPlan),
+        supplyPlan: {
+          kind: input.supplyPlan.kind,
+          periodStart: input.supplyPlan.periodStart,
+          lines: input.supplyPlan.lines.map(({ programId, percent }) => ({
+            programId,
+            percent,
+            title: titles.get(programId),
+          })),
+        },
       },
     };
   } catch (error) {

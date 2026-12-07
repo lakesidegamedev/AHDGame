@@ -86,36 +86,39 @@ export async function loadCountryBillOpenings(
   const opening = new Map<string, Bill[]>();
   if (!countryIds.size) return opening;
   const bills = await billsCollection(db)
-    .find({
-      $and: [
-        {
-          $or: [
-            { countryId: { $in: [...countryIds] } },
-            ...(countryIds.has("UK") ? [buildNationalBillCountryScopeFilter("UK")] : []),
-          ],
-        },
-        {
-          $or: [
-            {
-              status: {
-                $in: [
-                  "proposed",
-                  "active",
-                  "active_other",
-                  "active_both",
-                  "enrolled",
-                  "passed_origin",
-                  "veto_override",
-                  "cabinet_review",
-                  "override_shugiin",
-                ],
+    .find(
+      {
+        $and: [
+          {
+            $or: [
+              { countryId: { $in: [...countryIds] } },
+              ...(countryIds.has("UK") ? [buildNationalBillCountryScopeFilter("UK")] : []),
+            ],
+          },
+          {
+            $or: [
+              {
+                status: {
+                  $in: [
+                    "proposed",
+                    "active",
+                    "active_other",
+                    "active_both",
+                    "enrolled",
+                    "passed_origin",
+                    "veto_override",
+                    "cabinet_review",
+                    "override_shugiin",
+                  ],
+                },
               },
-            },
-            { "lifecycleReceipts.turn": turn },
-          ],
-        },
-      ],
-    })
+              { "lifecycleReceipts.turn": turn },
+            ],
+          },
+        ],
+      },
+      { projection: { supplyStatement: 0 } }
+    )
     .toArray();
   for (const bill of bills) {
     const country = bill.countryId ?? (bill.stateId?.startsWith("uk_") ? "UK" : undefined);
@@ -166,7 +169,10 @@ function readLifecycleStage(
   matchesStage: (bill: Bill) => boolean
 ): Promise<Bill[]> | Bill[] {
   const opening = countryBillOpenings.getStore();
-  if (!opening || result.billsProcessed > 0) return billsCollection(db).find(filter).toArray();
+  if (!opening || result.billsProcessed > 0)
+    return billsCollection(db)
+      .find(filter, { projection: { supplyStatement: 0 } })
+      .toArray();
   return (opening.get(config.country) ?? []).filter(
     (bill) =>
       bill.status === status &&
@@ -442,12 +448,15 @@ export async function runBillLifecycle(
   if (isUsFloorLeadershipCountry(config.country) && config.level === "national") {
     const processFloorChamber = async (chamber: "house" | "senate") => {
       const pending = await billsCollection(db)
-        .find({
-          countryId: "US",
-          floorLeadershipGate: true,
-          currentChamber: chamber,
-          status: { $in: ["proposed", "passed_origin"] },
-        })
+        .find(
+          {
+            countryId: "US",
+            floorLeadershipGate: true,
+            currentChamber: chamber,
+            status: { $in: ["proposed", "passed_origin"] },
+          },
+          { projection: { _id: 1 } }
+        )
         .sort({ proposedAt: 1, _id: 1 })
         .limit(100)
         .toArray();
@@ -459,13 +468,16 @@ export async function runBillLifecycle(
           { $inc: { floorVoteRevision: 1 } }
         );
         const bills = await billsCollection(tx)
-          .find({
-            _id: { $in: pending.map((bill) => bill._id) },
-            countryId: "US",
-            floorLeadershipGate: true,
-            currentChamber: chamber,
-            status: { $in: ["proposed", "passed_origin"] },
-          })
+          .find(
+            {
+              _id: { $in: pending.map((bill) => bill._id) },
+              countryId: "US",
+              floorLeadershipGate: true,
+              currentChamber: chamber,
+              status: { $in: ["proposed", "passed_origin"] },
+            },
+            { projection: { supplyStatement: 0 } }
+          )
           .toArray();
         if (!bills.length) return;
         const opened = await billsCollection(tx).bulkWrite(

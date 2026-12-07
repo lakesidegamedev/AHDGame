@@ -22,13 +22,39 @@ vi.mock("@/lib/resetLegislation/loadReviewedCatalog", () => ({
 }));
 
 vi.mock("@/lib/appropriations/config", () => ({ appropriationsStartTurn: () => 1 }));
-vi.mock("@/lib/appropriations/service", () => ({
-  SupplyDocketUnavailable: class extends Error {},
-  loadSupplyDocket: vi
-    .fn()
-    .mockResolvedValue({ periodStart: 97, nextPeriodStart: 145, programs: [] }),
-  enactSupplyBill: vi.fn(),
-}));
+vi.mock("@/lib/appropriations/service", async () => {
+  const { buildSupplyStatement } = await import("@/lib/appropriations/rules/statement");
+  const statement = buildSupplyStatement({
+    currencyCode: "CNY",
+    fiscalYear: 2027,
+    turn: 100,
+    startTurn: 1,
+    fiscalStart: 1,
+    book: {
+      basis: "state-budget",
+      baselineTotal: 300,
+      lines: [
+        {
+          id: "clinic",
+          programId: "clinic",
+          title: "Community clinic",
+          category: "healthcare",
+          kind: "annual",
+          source: "program",
+          baselineAnnual: 300,
+          fixed: false,
+        },
+      ],
+    },
+  });
+  return {
+    SupplyDocketUnavailable: class extends Error {},
+    loadSupplyDocket: vi
+      .fn()
+      .mockResolvedValue({ periodStart: 97, nextPeriodStart: 145, programs: [], statement }),
+    enactSupplyBill: vi.fn(),
+  };
+});
 
 const characterId = new ObjectId();
 
@@ -128,6 +154,15 @@ describe("proposeStateBill — industry subsidy bills", () => {
         stateId: "XB",
         status: "active",
         supplyPlan: supply.supplyPlan,
+        supplyStatement: expect.objectContaining({
+          asOfTurn: 100,
+          currencyCode: "CNY",
+          proposedTotal: 300,
+          proposalPeriodStart: 97,
+          lines: [
+            expect.objectContaining({ id: "clinic", proposedAnnual: 300, proposedPercent: 100 }),
+          ],
+        }),
       })
     );
     expect(service.loadSupplyDocket).toHaveBeenCalledWith(

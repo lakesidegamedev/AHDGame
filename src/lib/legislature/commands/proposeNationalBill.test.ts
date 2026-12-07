@@ -26,15 +26,54 @@ vi.mock("@/lib/countryAccess", () => ({
 import { proposeNationalBill } from "./proposeNationalBill";
 
 vi.mock("@/lib/appropriations/config", () => ({ appropriationsStartTurn: vi.fn(() => 1) }));
-vi.mock("@/lib/appropriations/service", () => ({
-  SupplyDocketUnavailable: class extends Error {},
-  loadSupplyDocket: vi.fn().mockResolvedValue({
-    periodStart: 1,
-    nextPeriodStart: 49,
-    programs: [{ programId: "welfare", title: "Income support", protected: false }],
-  }),
-  enactSupplyBill: vi.fn(),
-}));
+vi.mock("@/lib/appropriations/service", async () => {
+  const { buildSupplyStatement } = await import("@/lib/appropriations/rules/statement");
+  const programs = [{ programId: "benefit_outreach", title: "Benefit outreach", protected: false }];
+  const statement = buildSupplyStatement({
+    currencyCode: "USD",
+    fiscalYear: 2027,
+    turn: 5,
+    startTurn: 1,
+    fiscalStart: 1,
+    programs,
+    book: {
+      basis: "national-budget",
+      baselineTotal: 1200,
+      lines: [
+        {
+          id: "benefit_outreach",
+          programId: "benefit_outreach",
+          title: "Benefit outreach",
+          category: "welfare",
+          kind: "annual",
+          source: "program",
+          baselineAnnual: 1000,
+          fixed: false,
+        },
+        {
+          id: "benefits",
+          programId: null,
+          title: "Statutory benefits",
+          category: "welfare",
+          kind: "standing",
+          source: "obligation",
+          baselineAnnual: 200,
+          fixed: true,
+        },
+      ],
+    },
+  });
+  return {
+    SupplyDocketUnavailable: class extends Error {},
+    loadSupplyDocket: vi.fn().mockResolvedValue({
+      periodStart: 1,
+      nextPeriodStart: 49,
+      programs,
+      statement,
+    }),
+    enactSupplyBill: vi.fn(),
+  };
+});
 
 /**
  * Regression guard for Bug #0734: a seated CN delegate's bill was stored with
@@ -218,7 +257,7 @@ describe("proposeNationalBill — origin/current chamber storage", () => {
       supplyPlan: {
         periodStart: 49,
         kind: "annual",
-        lines: [{ programId: "welfare", percent: 75 }],
+        lines: [{ programId: "benefit_outreach", percent: 75 }],
       },
     });
     expect(result.status).toBe(201);
@@ -226,10 +265,21 @@ describe("proposeNationalBill — origin/current chamber storage", () => {
       status: "proposed",
       floorLeadershipGate: true,
       originChamber: "house",
+      supplyStatement: {
+        asOfTurn: 5,
+        proposalPeriodStart: 49,
+        baselineTotal: 1200,
+        currentTotal: 1200,
+        proposedTotal: 950,
+        lines: [
+          expect.objectContaining({ id: "benefit_outreach", proposedAnnual: 750 }),
+          expect.objectContaining({ id: "benefits", proposedAnnual: 200 }),
+        ],
+      },
       supplyPlan: {
         periodStart: 49,
         kind: "annual",
-        lines: [{ programId: "welfare", percent: 75, title: "Income support" }],
+        lines: [{ programId: "benefit_outreach", percent: 75, title: "Benefit outreach" }],
       },
     });
     expect(service.loadSupplyDocket).toHaveBeenCalledWith(

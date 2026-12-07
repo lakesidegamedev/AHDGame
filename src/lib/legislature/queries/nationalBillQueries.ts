@@ -271,7 +271,7 @@ export async function listNationalLegislatureBills(
   const [bills, total, parties] = await Promise.all([
     billsCollection(db)
       .find(billFilter)
-      .project<Bill>({ fullText: 0 })
+      .project<Bill>({ fullText: 0, supplyStatement: 0 })
       .sort({ proposedAt: -1 })
       .skip(skip)
       .limit(BILL_PAGE_LIMIT)

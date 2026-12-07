@@ -5,6 +5,7 @@ import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { regionalBudgetsCollection } from "@/lib/db/repositories/regionalBudgets";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { appropriationsStartTurn } from "./config";
+import { loadSupplyStatement } from "./statement";
 import { loadSupplyPrograms, type SupplyScope } from "./programs";
 import {
   grantSupply,
@@ -59,36 +60,35 @@ export async function loadSupplyDocket(db: Db, scope: SupplyScope, turn: number)
     throw new SupplyDocketUnavailable("Appropriations have not opened in this world.");
   const { budget } = await owningBudget(db, scope);
   const fiscalStart = getFiscalCalendarConfig(scope.countryId).startTurnInYear;
-  const programs = await loadSupplyPrograms(db, scope, turn);
+  const catalog = await loadSupplyPrograms(db, scope, turn);
   const status = supplyStatus(budget.legislativeSupply, turn, start, fiscalStart);
-  return {
-    ...status,
-    programs: programs.map((program) => ({
-      ...program,
-      percent: supplyPercent(
-        budget.legislativeSupply,
-        turn,
-        start,
-        fiscalStart,
-        program.programId,
-        program.protected
-      ),
-      currentPeriodPercent: renewalPercent(
-        budget.legislativeSupply,
-        status.periodStart,
-        turn,
-        program.programId,
-        program.protected
-      ),
-      nextPeriodPercent: renewalPercent(
-        budget.legislativeSupply,
-        status.nextPeriodStart,
-        turn,
-        program.programId,
-        program.protected
-      ),
-    })),
-  };
+  const programs = catalog.map((program) => ({
+    ...program,
+    percent: supplyPercent(
+      budget.legislativeSupply,
+      turn,
+      start,
+      fiscalStart,
+      program.programId,
+      program.protected
+    ),
+    currentPeriodPercent: renewalPercent(
+      budget.legislativeSupply,
+      status.periodStart,
+      turn,
+      program.programId,
+      program.protected
+    ),
+    nextPeriodPercent: renewalPercent(
+      budget.legislativeSupply,
+      status.nextPeriodStart,
+      turn,
+      program.programId,
+      program.protected
+    ),
+  }));
+  const statement = await loadSupplyStatement(db, scope, turn, undefined, programs);
+  return { ...status, programs, statement };
 }
 
 export async function enactSupplyBill(

@@ -66,7 +66,11 @@ export async function listStateLegislatureBills(
   }
 ): Promise<StateLegislatureBillsPage> {
   const [bills, parties] = await Promise.all([
-    stateBillsCollection(db).find({ stateId }).sort({ proposedAt: -1 }).limit(100).toArray(),
+    stateBillsCollection(db)
+      .find({ stateId }, { projection: { supplyStatement: 0 } })
+      .sort({ proposedAt: -1 })
+      .limit(100)
+      .toArray(),
     politicalPartiesCollection(db).find({ countryId }).toArray(),
   ]);
   const partyMap = new Map(parties.map((party) => [String(party.sequentialId), party]));
@@ -606,6 +610,7 @@ export async function getStateLegislatureBillDetail(
     title: bill.title,
     summary: bill.summary,
     ...(bill.supplyPlan ? { supplyPlan: bill.supplyPlan, supplyOutcome: bill.supplyOutcome } : {}),
+    ...(bill.supplyStatement ? { supplyStatement: bill.supplyStatement } : {}),
     ...(bill.adminProposed ? { adminProposed: true } : {}),
     sponsorId: bill.sponsorId?.toString() ?? null,
     ...(sponsorSequentialId != null ? { sponsorSequentialId } : {}),

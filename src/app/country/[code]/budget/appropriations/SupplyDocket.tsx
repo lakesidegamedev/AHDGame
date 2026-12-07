@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useGameEvents } from "@/hooks/useGameEvents";
+import { SupplyStatementTable } from "@/components/budget/SupplyStatementTable";
+import { MAX_SUPPLY_PERCENT } from "@/lib/appropriations/rules";
+import { projectSupplyStatement } from "@/lib/appropriations/rules/statement";
 import { supplyDocketUrl, type SupplyDocketView } from "@/lib/appropriations/docketView";
 import { BILL_PROPOSE_ACTION_COST } from "@shared/constants/legislation";
 import { apiErrorText } from "@/lib/errors/catalog";
@@ -62,7 +65,7 @@ export function SupplyDocket({ countryId, stateId }: { countryId: string; stateI
     ? regionLegislatureUrl(countryId, stateId)
     : legislatureUrl(countryId);
   return (
-    <main className="mx-auto max-w-4xl space-y-4 p-4 md:p-6">
+    <main className="mx-auto max-w-5xl space-y-4 p-4 md:p-6">
       <Link className="text-body-sm text-primary-ink underline" href={legislature}>
         Back to legislature
       </Link>
@@ -110,7 +113,9 @@ export function SupplyForm({
 }) {
   const { docket, sponsors } = view;
   const [periodStart, setPeriodStart] = useState(
-    docket.status === "shutdown" ? docket.periodStart : docket.nextPeriodStart
+    docket.status === "shutdown" || sponsors.length === 0
+      ? docket.periodStart
+      : docket.nextPeriodStart
   );
   const [kind, setKind] = useState<"annual" | "continuation">("annual");
   const [edits, setEdits] = useState<Record<string, string>>({});
@@ -125,22 +130,74 @@ export function SupplyForm({
   const sponsor = sponsors[sponsorIndex];
   const editable = kind === "annual" && Boolean(sponsor) && !billId;
   const billName = kind === "annual" ? "Annual appropriations" : "Continuing resolution";
+  const validRate = (value: string) =>
+    value.trim() !== "" &&
+    Number.isInteger(Number(value)) &&
+    Number(value) >= 0 &&
+    Number(value) <= MAX_SUPPLY_PERCENT;
   const lines =
     kind === "annual"
       ? docket.programs.flatMap((p) => {
           const input = edits[p.programId];
-          return !p.protected && input !== undefined && Number(input) !== p[baseline]
+          return !p.protected &&
+            input !== undefined &&
+            validRate(input) &&
+            Number(input) !== p[baseline]
             ? [{ programId: p.programId, percent: Number(input) }]
             : [];
         })
       : [];
+  const plan = { periodStart, kind, lines };
+  const statement = projectSupplyStatement(docket.statement, plan);
+  const programs = new Map(docket.programs.map((program) => [program.programId, program]));
   const jurisdiction = stateId
     ? regionApiSubUrl(countryId, stateId, "legislature/bills")
     : `${legislatureApiUrl(countryId)}/bills`;
 
+  function dismissFeedback() {
+    setError("");
+    setRisk(false);
+  }
+
+  function rateControl(programId: string | null) {
+    const program = programId === null ? undefined : programs.get(programId);
+    if (!editable || !program || program.protected) return null;
+    return (
+      <label className="mt-1 block whitespace-nowrap text-xs">
+        <input
+          className={`${control} w-20`}
+          aria-label={`Proposed rate for ${program.title}`}
+          type="number"
+          min={0}
+          max={MAX_SUPPLY_PERCENT}
+          step={1}
+          required
+          disabled={busy}
+          value={edits[program.programId] ?? program[baseline]}
+          onChange={(event) => {
+            const value = event.target.value;
+            dismissFeedback();
+            setEdits((previous) => ({ ...previous, [program.programId]: value }));
+          }}
+        />{" "}
+        %
+      </label>
+    );
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!sponsor || submitting.current || billId) return;
+    if (kind === "annual") {
+      const invalid = docket.programs.find((program) => {
+        const input = edits[program.programId];
+        return !program.protected && input !== undefined && !validRate(input);
+      });
+      if (invalid) {
+        setError(`Enter a whole rate from 0 to ${MAX_SUPPLY_PERCENT}% for ${invalid.title}.`);
+        return;
+      }
+    }
     submitting.current = true;
     setBusy(true);
     setError("");
@@ -156,7 +213,7 @@ export function SupplyForm({
               : "Authorize annual program funding at the rates set out in this bill.",
           category: "appropriations",
           provisions: [],
-          supplyPlan: { periodStart, kind, lines },
+          supplyPlan: plan,
           ...(stateId ? {} : { chamber: sponsor.chamber }),
           ...(sponsor.viaParty
             ? {
@@ -188,14 +245,7 @@ export function SupplyForm({
   }
 
   return (
-    <form
-      className="space-y-5"
-      onSubmit={submit}
-      onChange={() => {
-        setError("");
-        setRisk(false);
-      }}
-    >
+    <form className="space-y-5" onSubmit={submit}>
       <section
         className="rounded-xl border border-card-border bg-card p-4"
         aria-label="Current funding"
@@ -213,9 +263,11 @@ export function SupplyForm({
           </p>
         )}
       </section>
-      {sponsor && !billId && (
-        <fieldset disabled={busy} className="space-y-3">
-          <legend className="text-lg font-semibold">Propose funding</legend>
+      {!billId && (
+        <fieldset disabled={busy} className="space-y-3" onChange={dismissFeedback}>
+          <legend className="text-lg font-semibold">
+            {sponsor ? "Propose funding" : "Funding period"}
+          </legend>
           <div className="flex flex-wrap gap-4">
             <label className="flex flex-col gap-1">
               Fiscal period
@@ -227,21 +279,33 @@ export function SupplyForm({
                 }}
                 className={control}
               >
-                <option value={docket.periodStart}>Current, turn {docket.periodStart}</option>
-                <option value={docket.nextPeriodStart}>Next, turn {docket.nextPeriodStart}</option>
+                <option value={docket.periodStart}>
+                  Current
+                  {docket.statement?.currentFiscalYear != null &&
+                    ` FY ${docket.statement.currentFiscalYear}`}
+                  , turn {docket.periodStart}
+                </option>
+                <option value={docket.nextPeriodStart}>
+                  Next
+                  {docket.statement?.currentFiscalYear != null &&
+                    ` FY ${docket.statement.currentFiscalYear + 1}`}
+                  , turn {docket.nextPeriodStart}
+                </option>
               </select>
             </label>
-            <label className="flex flex-col gap-1">
-              Measure
-              <select
-                value={kind}
-                onChange={(e) => setKind(e.target.value === "annual" ? "annual" : "continuation")}
-                className={control}
-              >
-                <option value="annual">Annual appropriations</option>
-                <option value="continuation">Continuing resolution</option>
-              </select>
-            </label>
+            {sponsor && (
+              <label className="flex flex-col gap-1">
+                Measure
+                <select
+                  value={kind}
+                  onChange={(e) => setKind(e.target.value === "annual" ? "annual" : "continuation")}
+                  className={control}
+                >
+                  <option value="annual">Annual appropriations</option>
+                  <option value="continuation">Continuing resolution</option>
+                </select>
+              </label>
+            )}
             {sponsors.length > 1 && (
               <label className="flex flex-col gap-1">
                 Sponsor
@@ -259,76 +323,35 @@ export function SupplyForm({
               </label>
             )}
           </div>
-          {kind === "annual" ? (
-            <p className="text-body-sm">
-              Set each program as a percentage of its enacted level. Leave the rates as they are to
-              renew funding.
-            </p>
-          ) : (
-            <p className="text-body-sm">
-              Keep existing rates for up to four turns, ending no later than the close of the fiscal
-              period.
-            </p>
+          {sponsor &&
+            (kind === "annual" ? (
+              <p className="text-body-sm">
+                Set annual program rates from 0 to {MAX_SUPPLY_PERCENT}% of their enacted levels.
+                Leave the rates as they are to renew funding.
+              </p>
+            ) : (
+              <p className="text-body-sm">
+                Keep existing rates for up to four turns, ending no later than the close of the
+                fiscal period.
+              </p>
+            ))}
+          {sponsor && (
+            <a
+              href="#supply-filing"
+              className="inline-block text-body-sm text-primary-ink underline"
+            >
+              Jump to filing
+            </a>
           )}
         </fieldset>
       )}
-      <section className="rounded-xl border border-card-border bg-card p-4">
-        <h2 className="mb-2 text-lg font-semibold">Programs</h2>
-        {docket.programs.length === 0 ? (
-          <p>No programs are on this docket.</p>
-        ) : (
-          <table className="w-full text-left text-body-sm">
-            <thead>
-              <tr>
-                <th scope="col">Program</th>
-                <th scope="col">Active funding</th>
-                {editable && <th scope="col">Proposed rate</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {docket.programs.map((p) => (
-                <tr key={p.programId} className="border-t border-card-border">
-                  <th className="py-2 pr-2 font-medium" scope="row">
-                    {p.title}
-                    {p.protected && (
-                      <span className="block text-xs text-muted">Protected by law</span>
-                    )}
-                  </th>
-                  <td>{p.percent}%</td>
-                  {editable && (
-                    <td>
-                      {p.protected ? (
-                        "100% (protected)"
-                      ) : (
-                        <label>
-                          <input
-                            className={`${control} w-20`}
-                            aria-label={`Proposed rate for ${p.title}`}
-                            type="number"
-                            min={0}
-                            max={200}
-                            step={1}
-                            required
-                            disabled={busy}
-                            value={edits[p.programId] ?? p[baseline]}
-                            onChange={(e) =>
-                              setEdits((previous) => ({
-                                ...previous,
-                                [p.programId]: e.target.value,
-                              }))
-                            }
-                          />{" "}
-                          %
-                        </label>
-                      )}
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
+      <SupplyStatementTable
+        statement={statement}
+        plan={plan}
+        rateControl={
+          editable ? (line) => (line.editable ? rateControl(line.programId) : null) : undefined
+        }
+      />
       {error && (
         <p role="alert" className="text-error">
           {error}
@@ -347,7 +370,7 @@ export function SupplyForm({
           </Link>
         </p>
       ) : sponsor ? (
-        <div className="space-y-2">
+        <div className="space-y-2" id="supply-filing">
           <p className="text-body-sm text-muted">
             {sponsor.usesStateStrength
               ? "Filing spends regional party strength."

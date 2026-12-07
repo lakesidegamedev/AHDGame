@@ -548,7 +548,11 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
               )}
 
             {bill.supplyPlan && (
-              <SupplyBillTerms plan={bill.supplyPlan} outcome={bill.supplyOutcome} />
+              <SupplyBillTerms
+                plan={bill.supplyPlan}
+                outcome={bill.supplyOutcome}
+                statement={bill.supplyStatement}
+              />
             )}
             {/* Provisions: what the bill would change, proposed vs current */}
             {(bill.provisions?.length ?? 0) > 0 && (

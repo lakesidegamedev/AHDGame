@@ -350,7 +350,7 @@ export async function processStateBillTimers(
           ],
         },
         { $set: { status: chamberVote.closingStatus, updatedAt: now } },
-        { returnDocument: "before" }
+        { returnDocument: "before", projection: { supplyStatement: 0 } }
       );
       if (!claimed) return false;
       // Restore the original status so resolveStateBillVoting can compute
@@ -413,7 +413,7 @@ export async function processStateBillTimers(
             updatedAt: now,
           },
         },
-        { returnDocument: "before" }
+        { returnDocument: "before", projection: { supplyStatement: 0 } }
       );
       if (!claimed) return false;
       await recordStateBillStatusChange(
@@ -460,7 +460,7 @@ export async function processStateBillTimers(
           ],
         },
         { $set: { status: override.closingStatus, updatedAt: now } },
-        { returnDocument: "before" }
+        { returnDocument: "before", projection: { supplyStatement: 0 } }
       );
       if (!claimed) return false;
       const bill: StateBill = { ...claimed, status: override.status };

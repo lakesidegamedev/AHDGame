@@ -1,3 +1,4 @@
+import type { SupplyStatement } from "@/lib/appropriations/rules/statement";
 import type { ObjectId } from "mongodb";
 import type { SupplyPlan, SupplyLine } from "@/lib/appropriations/rules";
 import type { MetricCategoryId } from "./stateMetrics";
@@ -483,6 +484,7 @@ export interface FiledSupplyPlan extends SupplyPlan {
 
 export interface Bill {
   supplyPlan?: FiledSupplyPlan;
+  supplyStatement?: SupplyStatement;
   supplyOutcome?: "enacted" | "ineligible";
   confidenceDesignation?: {
     pmCharacterId: ObjectId;

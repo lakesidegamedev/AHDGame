@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { loadSupplyStatements } from "./statement";
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
@@ -139,7 +140,13 @@ export async function tableBaselineBills(db: Db, proposed: BaselineBillTarget[],
     votingEndsAt: new Date(now.getTime() + NPP_BILL_VOTING_DURATION_HOURS * 3_600_000),
     votingEndsOnTurn: turn + NPP_BILL_VOTING_DURATION_HOURS,
   };
-  for (const { countryId, stateId, chamber, officeType, periodStart } of targets) {
+  const filings: {
+    target: BaselineBillTarget;
+    seat: ElectedOfficial;
+    actor: (typeof npps)[number];
+  }[] = [];
+  for (const target of targets) {
+    const { countryId, stateId, officeType } = target;
     if (!stateId && caretakers.has(countryId)) continue;
     const seats = candidates.get(seatKey(countryId, officeType, stateId)) ?? [];
     const seat = seats.find((s) => {
@@ -154,6 +161,22 @@ export async function tableBaselineBills(db: Db, proposed: BaselineBillTarget[],
     });
     if (!seat?.nppId) continue;
     const actor = actors.get(seat.nppId.toString())!;
+    filings.push({ target, seat, actor });
+    if (stateId) busyRegional.add(actor._id.toString());
+  }
+  if (!filings.length) return 0;
+  const statements = await loadSupplyStatements(
+    db,
+    filings.map(({ target }) => ({
+      scope: { countryId: target.countryId, stateId: target.stateId },
+      turn,
+      plan: { kind: "annual", periodStart: target.periodStart, lines: [] },
+    }))
+  );
+  if (statements.length !== filings.length)
+    throw new Error("Incomplete NPP funding statement batch");
+  for (const [index, { target, seat, actor }] of filings.entries()) {
+    const { countryId, stateId, chamber, periodStart } = target;
     // One durable filing per jurisdiction and fiscal year, including turn retries after a veto.
     const identity = JSON.stringify(["baseline-supply", countryId, stateId ?? null, periodStart]);
     const _id = new ObjectId(createHash("sha256").update(identity).digest("hex").slice(0, 24));
@@ -164,6 +187,7 @@ export async function tableBaselineBills(db: Db, proposed: BaselineBillTarget[],
       summary: `Renew existing program funding for the fiscal year beginning on turn ${periodStart}.`,
       category: "appropriations",
       supplyPlan: { kind: "annual" as const, periodStart, lines: [] },
+      supplyStatement: statements[index],
       provisions: [],
       sponsorName: actor.name,
       sponsorParty: actor.party,
@@ -192,7 +216,6 @@ export async function tableBaselineBills(db: Db, proposed: BaselineBillTarget[],
       regional.push({
         updateOne: { filter: { _id }, update: { $setOnInsert: bill }, upsert: true },
       });
-      busyRegional.add(actor._id.toString());
     } else {
       const bill: Bill = {
         ...common,

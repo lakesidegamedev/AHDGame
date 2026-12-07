@@ -1,3 +1,4 @@
+import type { SupplyStatement } from "@/lib/appropriations/rules/statement";
 import type { ObjectId } from "mongodb";
 import type { OperatingSectorType } from "../../constants/corporations";
 import type { CountryId } from "../../constants/countries";
@@ -75,6 +76,7 @@ export type StateBillProvision =
 
 export interface StateBill {
   supplyPlan?: FiledSupplyPlan;
+  supplyStatement?: SupplyStatement;
   supplyOutcome?: "enacted" | "ineligible";
   _id: ObjectId;
   stateId: string;

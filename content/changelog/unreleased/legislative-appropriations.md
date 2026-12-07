@@ -12,5 +12,8 @@ areas: [frontend, backend]
 
 Open Appropriations from the legislature or budget page to see the deadline, which
 programs rely on annual funding, and how a proposed bill would change their funding.
+The spending statement includes unchanged programs, protected payments, transfers and
+interest. Compare each amendment with an unchanged renewal before filing. Voters see
+the same figures the sponsor filed.
 Fully NPP governments renew their budgets. NPP legislatures with a player executive
 send a bill for assent. This feature is optional and defaults off.

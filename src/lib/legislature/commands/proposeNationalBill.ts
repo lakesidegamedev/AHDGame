@@ -754,7 +754,7 @@ async function proposeNationalBillInTransaction(
     votes: {},
     category,
     provisions: combinedProvisions,
-    ...(supply.plan ? { supplyPlan: supply.plan } : {}),
+    ...supply.filing,
     ...(firstPolicy && {
       legislationTypeId: firstPolicy.legislationTypeId,
       effectDirection: firstPolicy.effectDirection,

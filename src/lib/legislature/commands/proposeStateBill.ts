@@ -343,7 +343,7 @@ async function proposeStateBillInTransaction(
     legislationTypeId,
     effectDirection,
     provisions: sanitizedProvisions,
-    ...(supply.plan ? { supplyPlan: supply.plan } : {}),
+    ...supply.filing,
     ...(npiCost > 0 ? { proposalNpiCost: npiCost } : {}),
     ...(proposalPartyStrength ? { proposalPartyStrength } : {}),
     ...(!(adminOverride && user.isAdmin)

@@ -257,7 +257,11 @@ function StateBillDetailContent() {
           </div>
 
           {bill.supplyPlan && (
-            <SupplyBillTerms plan={bill.supplyPlan} outcome={bill.supplyOutcome} />
+            <SupplyBillTerms
+              plan={bill.supplyPlan}
+              outcome={bill.supplyOutcome}
+              statement={bill.supplyStatement}
+            />
           )}
           <BillProvisionsSection provisions={bill.provisions} billCountry={bill.countryId}>
             <BillEffectsSection provisions={bill.provisions} />

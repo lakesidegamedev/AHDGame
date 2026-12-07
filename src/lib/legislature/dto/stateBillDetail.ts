@@ -10,6 +10,7 @@ export interface StateBillDetail {
   title: string;
   summary: string;
   supplyPlan?: StateBill["supplyPlan"];
+  supplyStatement?: StateBill["supplyStatement"];
   supplyOutcome?: StateBill["supplyOutcome"];
   adminProposed?: boolean;
   sponsorId?: string | null;
