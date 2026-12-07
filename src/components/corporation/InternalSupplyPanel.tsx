@@ -402,34 +402,60 @@ function FundedCommodityFlows({
     haulsByCommodity.set(h.commodity, list);
   }
 
+  // Union ownSites rows with any hauled commodities that had no ownSites row so
+  // cross-state hauls never disappear when filtering by "Cross-state" or "All".
+  const rowByCommodity = new Map<string, OwnSiteRow>(allRows.map((r) => [r.commodity, r]));
+  const combinedRows: OwnSiteRow[] = [...allRows];
+  for (const commodity of haulsByCommodity.keys()) {
+    if (!rowByCommodity.has(commodity)) {
+      combinedRows.push({
+        commodity,
+        madeUnits: 0,
+        ownSiteUnits: 0,
+        soldUnits: 0,
+        valueAnchor: 0,
+      });
+    }
+  }
+
   const totalHaulFreight = ownHauls.reduce((s, h) => s + h.units * h.freightPerUnitAnchor, 0);
   const fullInternalCount = internalRows.filter(
     (r) => r.madeUnits > 0 && r.ownSiteUnits / r.madeUnits >= 0.995
   ).length;
 
-  const visibleRows = [...(filter === "all" ? allRows : internalRows)]
-    .filter((r) => (filter === "hauls" ? haulsByCommodity.has(r.commodity) : true))
-    .sort((a, b) => {
-      const shareA = a.madeUnits > 0 ? a.ownSiteUnits / a.madeUnits : 0;
-      const shareB = b.madeUnits > 0 ? b.ownSiteUnits / b.madeUnits : 0;
-      return shareB - shareA || b.ownSiteUnits - a.ownSiteUnits;
-    });
+  const baseRows =
+    filter === "internal"
+      ? internalRows
+      : filter === "hauls"
+        ? combinedRows.filter((r) => haulsByCommodity.has(r.commodity))
+        : combinedRows;
+  const visibleRows = [...baseRows].sort((a, b) => {
+    const shareA = a.madeUnits > 0 ? a.ownSiteUnits / a.madeUnits : 0;
+    const shareB = b.madeUnits > 0 ? b.ownSiteUnits / b.madeUnits : 0;
+    return shareB - shareA || b.ownSiteUnits - a.ownSiteUnits;
+  });
 
   const kpis: FigureCell[] = [
     {
       key: "internal",
-      label: "Used internally",
+      label: t("flows.usedInternally"),
       value: `${internalRows.length} / ${allRows.length}`,
-      sub: fullInternalCount > 0 ? `${fullInternalCount} fully self-absorbed` : "Commodities",
+      sub:
+        fullInternalCount > 0
+          ? t("flows.fullySelfAbsorbed", { count: fullInternalCount })
+          : t("flows.commoditiesLabel"),
     },
     {
       key: "hauls",
-      label: "Cross-state hauls",
+      label: t("flows.crossStateHauls"),
       value: String(ownHauls.length),
       sub:
         ownHauls.length > 0
-          ? `${haulsByCommodity.size} commodities · ${anchorCost(totalHaulFreight)}/t freight`
-          : "All internal transfers local",
+          ? t("flows.crossStateMeta", {
+              commodities: haulsByCommodity.size,
+              freight: anchorCost(totalHaulFreight),
+            })
+          : t("flows.allTransfersLocal"),
     },
   ];
 
@@ -444,27 +470,38 @@ function FundedCommodityFlows({
           <p className="text-body-sm font-semibold text-foreground">
             {lastTurn ? t("ownSitesTurn", { turn: lastTurn }) : t("waiting")}
           </p>
-          {allRows.length > 0 && (
+          {combinedRows.length > 0 && (
             <Segmented
               options={[
-                { value: "internal" as const, label: `Internal (${internalRows.length})` },
-                { value: "all" as const, label: `All (${allRows.length})` },
+                {
+                  value: "internal" as const,
+                  label: t("flows.filterInternal", { count: internalRows.length }),
+                },
+                {
+                  value: "all" as const,
+                  label: t("flows.filterAll", { count: combinedRows.length }),
+                },
                 ...(ownHauls.length > 0
-                  ? [{ value: "hauls" as const, label: `Cross-state (${haulsByCommodity.size})` }]
+                  ? [
+                      {
+                        value: "hauls" as const,
+                        label: t("flows.filterCrossState", { count: haulsByCommodity.size }),
+                      },
+                    ]
                   : []),
               ]}
               value={filter}
               onChange={setFilter}
-              ariaLabel="Filter commodity flows"
+              ariaLabel={t("flows.filterLabel")}
             />
           )}
         </div>
 
-        {ownSites &&
+        {(ownSites || (filter === "hauls" && ownHauls.length > 0)) &&
           (internalRows.length === 0 && filter === "internal" ? (
             <p className="text-body-sm text-muted">{t("noOwnSiteUnits")}</p>
           ) : visibleRows.length === 0 ? (
-            <p className="text-body-sm text-muted">No commodities match this filter.</p>
+            <p className="text-body-sm text-muted">{t("flows.noMatchingFlows")}</p>
           ) : (
             <>
               <TableScroll>
@@ -475,9 +512,9 @@ function FundedCommodityFlows({
                       <Th>{t("commodity")}</Th>
                       <Th align="right">{t("made")}</Th>
                       <Th align="right">{t("toOwnSites")}</Th>
-                      <Th align="right">Internal share</Th>
+                      <Th align="right">{t("flows.internalShare")}</Th>
                       <Th align="right">{t("soldOutside")}</Th>
-                      <Th align="right">Cross-state</Th>
+                      <Th align="right">{t("flows.crossStateCol")}</Th>
                     </tr>
                   </thead>
                   <tbody>
@@ -553,11 +590,13 @@ function FundedCommodityFlows({
                                   ) : (
                                     <ChevronRight size={11} aria-hidden="true" />
                                   )}
-                                  {hauls.length} {hauls.length === 1 ? "route" : "routes"} ·{" "}
-                                  {anchorCost(avgFreight)}/u
+                                  {t("flows.routeSummary", {
+                                    count: hauls.length,
+                                    avgFreight: anchorCost(avgFreight),
+                                  })}
                                 </button>
                               ) : (
-                                <span className="text-body-sm text-muted">Local</span>
+                                <span className="text-body-sm text-muted">{t("flows.local")}</span>
                               )}
                             </Td>
                           </tr>
@@ -574,10 +613,11 @@ function FundedCommodityFlows({
                                         {h.originStateId} -&gt; {h.destStateId}
                                       </span>
                                       <span>
-                                        {units(h.units)} units ·{" "}
-                                        {anchorCost(h.freightPerUnitAnchor)}/u
-                                        {" · "}
-                                        total {anchorCost(h.units * h.freightPerUnitAnchor)}
+                                        {t("flows.routeLineDetail", {
+                                          units: units(h.units),
+                                          rate: anchorCost(h.freightPerUnitAnchor),
+                                          total: anchorCost(h.units * h.freightPerUnitAnchor),
+                                        })}
                                       </span>
                                     </div>
                                   ))}
@@ -631,10 +671,10 @@ function CrossStateHaulsTable({
           <thead>
             <tr>
               <Th>{t("commodity")}</Th>
-              <Th>Route</Th>
-              <Th align="right">Units</Th>
-              <Th align="right">Freight / unit</Th>
-              <Th align="right">Total freight</Th>
+              <Th>{t("flows.haulRouteCol")}</Th>
+              <Th align="right">{t("flows.haulUnitsCol")}</Th>
+              <Th align="right">{t("flows.haulFreightPerUnitCol")}</Th>
+              <Th align="right">{t("flows.haulTotalFreightCol")}</Th>
             </tr>
           </thead>
           <tbody>

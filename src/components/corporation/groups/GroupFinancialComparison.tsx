@@ -32,11 +32,7 @@ import type { GroupManagementView } from "./useGroupManagement";
 
 const tones = ["text-gold", "text-info", "text-secondary", "text-success"];
 const columns: ComparisonSort[] = ["name", "revenue", "costs", "income", "cash", "debt"];
-const BASIS_OPTIONS: ReadonlyArray<{ value: FinancialBasis; label: string; title?: string }> = [
-  { value: "turn", label: "Per turn", title: MONEY_PERIOD_HELP },
-  { value: "day", label: "Daily", title: MONEY_PERIOD_HELP },
-  { value: "annual", label: "Annual", title: MONEY_PERIOD_HELP },
-];
+const BASIS_KEYS: readonly FinancialBasis[] = ["turn", "day", "annual"];
 
 export function GroupFinancialComparison({
   data,
@@ -150,7 +146,11 @@ export function GroupFinancialComparison({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Segmented
-            options={BASIS_OPTIONS}
+            options={BASIS_KEYS.map((key) => ({
+              value: key,
+              label: t("periodShort." + key),
+              title: MONEY_PERIOD_HELP,
+            }))}
             value={basis}
             onChange={setBasis}
             ariaLabel={t("financialBasis")}
@@ -314,9 +314,12 @@ export function GroupFinancialComparison({
             {selected.length > 0 && (
               <tfoot>
                 <tr className="border-t border-card-border font-semibold">
-                  <Td align="left" numeric={false} className="font-semibold text-foreground">
+                  <th
+                    scope="row"
+                    className="whitespace-nowrap border-t border-card-border px-2 py-1.5 text-left text-body-sm font-semibold text-foreground"
+                  >
                     {t("selectedTotal")}
-                  </Td>
+                  </th>
                   <Td align="right" className="font-semibold">
                     {amount(totals.latest ? totals.latest.revenue * factor : null)}
                   </Td>

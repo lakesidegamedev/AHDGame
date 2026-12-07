@@ -11,7 +11,7 @@ import {
 } from "@/lib/constants/corporationsClient";
 import {
   MONEY_PERIODS,
-  MONEY_PERIOD_LABEL,
+  MONEY_PERIOD_HELP,
   MONEY_PERIOD_PER_LABEL,
   type MoneyPeriod,
 } from "@/lib/constants/moneyTimescale";
@@ -37,7 +37,11 @@ import type { RestructureModalState } from "./GroupRestructureModals";
 import styles from "./GroupPage.module.css";
 
 const colors = ["var(--gold)", "var(--info)", "var(--secondary)", "var(--success)"];
-const PERIOD_OPTIONS = MONEY_PERIODS.map((p) => ({ value: p, label: MONEY_PERIOD_LABEL[p] }));
+const PERIOD_KEY: Record<MoneyPeriod, "turn" | "day" | "annual"> = {
+  turn: "turn",
+  daily: "day",
+  annual: "annual",
+};
 const TURN_SCALE: Record<MoneyPeriod, number> = {
   turn: 1,
   daily: TURNS_PER_DAY,
@@ -207,7 +211,11 @@ export function GroupOverviewDashboard({
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Segmented
-              options={PERIOD_OPTIONS}
+              options={MONEY_PERIODS.map((p) => ({
+                value: p,
+                label: t("periodShort." + PERIOD_KEY[p]),
+                title: MONEY_PERIOD_HELP,
+              }))}
               value={period}
               onChange={setPeriod}
               ariaLabel={t("financialBasis")}

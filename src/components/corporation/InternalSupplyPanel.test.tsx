@@ -252,3 +252,35 @@ it("exposes the section anchor the CEO Office nav links to", async () => {
   await screen.findByText("Reserved supply, turn 12");
   expect(container.querySelector("#ceo-internal-supply")).toBeTruthy();
 });
+
+it("keeps hauled commodities with zero ownSiteUnits visible under the Cross-state filter", async () => {
+  fetcher.mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      ...view,
+      fundedMarket: true,
+      lastTurn: 20,
+      ownSites: {
+        turn: 20,
+        rows: [
+          { commodity: "energy", madeUnits: 240, ownSiteUnits: 200, soldUnits: 40, valueAnchor: 9 },
+          { commodity: "steel", madeUnits: 100, ownSiteUnits: 0, soldUnits: 100, valueAnchor: 5 },
+        ],
+      },
+      ownHaulTurn: 20,
+      ownHauls: [
+        {
+          commodity: "steel",
+          originStateId: "SC",
+          destStateId: "AK",
+          units: 50,
+          freightPerUnitAnchor: 12,
+        },
+      ],
+    }),
+  });
+  show();
+  await screen.findByText("Sent to your own sites, turn 20");
+  fireEvent.click(screen.getByRole("radio", { name: "Cross-state (1)" }));
+  expect(screen.getByRole("link", { name: "steel" })).toBeTruthy();
+});
