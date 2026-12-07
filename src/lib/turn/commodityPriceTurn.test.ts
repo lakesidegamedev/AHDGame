@@ -32,6 +32,8 @@ import { getDb } from "@/lib/mongodb";
 describe("commodityPriceTurn", () => {
   let mockDb: Db;
   let mockCollection: ReturnType<typeof vi.fn>;
+  let fallbackCollection: ReturnType<typeof vi.fn>;
+  let mockSectorFind: ReturnType<typeof vi.fn>;
   let mockBulkWrite: ReturnType<typeof vi.fn>;
   let mockInsertMany: ReturnType<typeof vi.fn>;
   let mockDeleteMany: ReturnType<typeof vi.fn>;
@@ -45,6 +47,8 @@ describe("commodityPriceTurn", () => {
     mockTradeUpdateOne = vi.fn().mockResolvedValue({});
     mockFind = vi.fn();
     mockCollection = vi.fn();
+    fallbackCollection = vi.fn();
+    mockSectorFind = vi.fn();
 
     mockDb = {
       collection: mockCollection,
@@ -58,7 +62,6 @@ describe("commodityPriceTurn", () => {
 
   function createChainableCursor(data: any[]) {
     return {
-      find: mockFind.mockReturnThis(),
       project: vi.fn().mockReturnThis(),
       sort: vi.fn().mockReturnThis(),
       limit: vi.fn().mockReturnThis(),
@@ -67,7 +70,6 @@ describe("commodityPriceTurn", () => {
     };
   }
 
-  /** Sets up the 11 positional mocks for the parallel fetches in processCommodityPriceTurn. */
   function setupMocks(
     overrides: {
       sectors?: any[];
@@ -84,33 +86,51 @@ describe("commodityPriceTurn", () => {
       productsEnabled?: boolean;
     } = {}
   ) {
-    mockCollection.mockReturnValueOnce({
-      find: vi.fn().mockReturnValue(
-        createChainableCursor([
-          { _id: "SCO", status: "active" },
-          { _id: "WAL", status: "active" },
-        ])
-      ),
+    const rowsByCollection: Record<string, unknown[]> = {
+      countryGameStates: [
+        { _id: "SCO", status: "active" },
+        { _id: "WAL", status: "active" },
+      ],
+      corporateSectors: overrides.sectors ?? [],
+      macroMetrics: overrides.stateMetrics ?? [],
+      corporations: overrides.corporations ?? [],
+      centralBanks: overrides.centralBanks ?? [],
+      states: overrides.states ?? [],
+      bonds: overrides.bonds ?? [],
+      federalBudget: overrides.federalBudgets ?? [],
+      exchangeRates: overrides.exchangeRates ?? [],
+      stateBudgets: overrides.stateBudgets ?? [],
+    };
+    mockCollection.mockImplementation((name: string) => {
+      const fallback = fallbackCollection(name);
+      if (name === "gameConfig") {
+        return {
+          ...fallback,
+          findOne: vi.fn().mockResolvedValue({
+            marketSystemMode: overrides.productsEnabled ? "plants" : "off",
+            productLinesV2Enabled: overrides.productsEnabled === true,
+          }),
+        };
+      }
+      if (name === "commodityPrices" || name in rowsByCollection) {
+        return {
+          ...fallback,
+          find: (filter: Record<string, unknown>, options: unknown) => {
+            mockFind(filter, options);
+            if (name === "corporateSectors") mockSectorFind(filter, options);
+            const rows =
+              name === "commodityPrices"
+                ? "nudgeTurn" in filter
+                  ? overrides.nudges
+                  : overrides.existingPrices
+                : rowsByCollection[name];
+            return createChainableCursor(rows ?? []);
+          },
+        };
+      }
+      return fallback;
     });
-    // Product maps are projected only after the existing gameConfig flag read.
-    mockCollection.mockReturnValueOnce({
-      findOne: vi.fn().mockResolvedValue({
-        marketSystemMode: overrides.productsEnabled === true ? "plants" : "off",
-        productLinesV2Enabled: overrides.productsEnabled === true,
-      }),
-    });
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.sectors ?? [])); // 1. sectors
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.stateMetrics ?? [])); // 2. stateMetrics
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.corporations ?? [])); // 3. corporations
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.centralBanks ?? [])); // 4. centralBanks
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.states ?? [])); // 5. states
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.bonds ?? [])); // 6. bonds
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.federalBudgets ?? [])); // 7. federalBudgets
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.exchangeRates ?? [])); // 8. exchangeRates
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.nudges ?? [])); // 9. nudgeDocs
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.existingPrices ?? [])); // 10. existingPrices
-    mockCollection.mockReturnValueOnce(createChainableCursor(overrides.stateBudgets ?? [])); // 11. stateBudgets
-    mockCollection.mockReturnValue({
+    fallbackCollection.mockReturnValue({
       bulkWrite: mockBulkWrite,
       insertMany: mockInsertMany,
       updateOne: mockTradeUpdateOne,
@@ -124,9 +144,7 @@ describe("commodityPriceTurn", () => {
       // hit gameConfig.findOne; default to null so every flag reads
       // as off, matching getMarketSystemMode("off") above.
       findOne: vi.fn().mockResolvedValue(null),
-      // Phase 6 influence-lever reads (FTA legislation, org memberships,
-      // tariffs, embargoes, embargo-bill reconcile) run after the positional
-      // reads; default to an empty chainable cursor.
+      // Trade context reads default to an empty cursor.
       find: vi.fn().mockReturnValue({
         sort: vi.fn().mockReturnThis(),
         toArray: vi.fn().mockResolvedValue([]),
@@ -135,6 +153,17 @@ describe("commodityPriceTurn", () => {
   }
 
   describe("processCommodityPriceTurn", () => {
+    it("starts prior commodity flows before the config-gated sector read", async () => {
+      setupMocks();
+      await processCommodityPriceTurn(100);
+
+      const collections = mockCollection.mock.calls.map(([name]) => name);
+      expect(collections).toContain("commodityFlows");
+      expect(collections.indexOf("commodityFlows")).toBeLessThan(
+        collections.indexOf("corporateSectors")
+      );
+    });
+
     it("writes the market snapshot before deferring corporation output and retention", async () => {
       const turn = 264;
       const pruneFilter = { turn: { $lt: 24 } };
@@ -194,7 +223,9 @@ describe("commodityPriceTurn", () => {
       expect(result.commoditiesUpdated).toBe(COMMODITY_TYPES.length);
       expect(result.statesWithActivity).toBe(0);
       expect(mockBulkWrite).toHaveBeenCalledTimes(2);
-      expect(mockFind.mock.calls[0]?.[1]?.projection).not.toHaveProperty("outputUnitsByCommodity");
+      expect(mockSectorFind.mock.calls[0]?.[1]?.projection).not.toHaveProperty(
+        "outputUnitsByCommodity"
+      );
     });
 
     it("projects the defense-diversion fields consumed by the supply ledger", async () => {
@@ -202,7 +233,7 @@ describe("commodityPriceTurn", () => {
 
       await processCommodityPriceTurn(100);
 
-      expect(mockFind.mock.calls[0]?.[1]?.projection).toMatchObject({
+      expect(mockSectorFind.mock.calls[0]?.[1]?.projection).toMatchObject({
         militaryDivertedFraction: 1,
         militaryDivertedTurn: 1,
       });
@@ -213,7 +244,7 @@ describe("commodityPriceTurn", () => {
 
       await processCommodityPriceTurn(100);
 
-      expect(mockFind.mock.calls[0]?.[1]?.projection).toMatchObject({});
+      expect(mockSectorFind.mock.calls[0]?.[1]?.projection).toMatchObject({});
     });
 
     it("projects exact product output only when the corporation product flag is on", async () => {
@@ -221,7 +252,7 @@ describe("commodityPriceTurn", () => {
 
       await processCommodityPriceTurn(100);
 
-      expect(mockFind.mock.calls[0]?.[1]?.projection).toMatchObject({
+      expect(mockSectorFind.mock.calls[0]?.[1]?.projection).toMatchObject({
         outputUnitsByCommodity: 1,
         outputAnchorByCommodity: 1,
         productQualityByCommodity: 1,
@@ -396,7 +427,7 @@ describe("commodityPriceTurn", () => {
         states: [{ _id: "pl_mz", countryId: "PL", gdp: 1_000_000 }],
         exchangeRates: [{ currencyCode: "USD", rate: 1.0 }],
       });
-      mockCollection.mockReturnValue({
+      fallbackCollection.mockReturnValue({
         bulkWrite: mockBulkWrite,
         insertMany: mockInsertMany,
         updateOne: mockTradeUpdateOne,
@@ -852,7 +883,7 @@ describe("commodityPriceTurn", () => {
       };
       /** Re-stub the catch-all so the preset read resolves to the 1953 world. */
       const withPreset1953 = () =>
-        mockCollection.mockReturnValue({
+        fallbackCollection.mockReturnValue({
           bulkWrite: mockBulkWrite,
           insertMany: mockInsertMany,
           updateOne: mockTradeUpdateOne,

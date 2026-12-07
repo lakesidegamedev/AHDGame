@@ -43,6 +43,8 @@ import { TURNS_PER_DAY, MS_PER_TURN } from "@/lib/constants/turnTime";
 import {
   placeFundShareBuyOrder,
   cancelFundShareOrdersBatch,
+  cancelFacilityQuoteChunk,
+  placeFacilityQuoteChunk,
   placeFundQuotesBatch,
   type PlaceFundShareBuyOrderInput,
 } from "@/lib/indexFunds/fundShareOrders";
@@ -349,6 +351,122 @@ export async function executeFundTargetFloatTrades(
   return { buys, sells, plan };
 }
 
+export type TargetQuoteStage = {
+  fund: IndexFund;
+  plan: ReturnType<typeof planFundTargetRebalance>;
+  shared?: FundRebalanceReads;
+};
+
+function staleTargetBidIds(fund: IndexFund, openBids: ShareOrder[], now: number): ObjectId[] {
+  const inBasket = new Set(fund.targetConstituents.map((target) => String(target.corporationId)));
+  return openBids
+    .filter(
+      (order) =>
+        !inBasket.has(String(order.corporationId)) ||
+        Math.floor((now - order.createdAt.getTime()) / MS_PER_TURN) >= INDEX_FUND_BID_MAX_OPEN_TURNS
+    )
+    .map((order) => order._id);
+}
+
+function buildTargetBids(
+  { fund, plan, shared }: TargetQuoteStage,
+  corpMap: ReadonlyMap<string, EligibleCorpRow>,
+  fxByCurrency: Map<CurrencyCode, number>,
+  openBids: ShareOrder[],
+  cancelledIds: ObjectId[],
+  turn: number
+): PlaceFundShareBuyOrderInput[] {
+  if (fund.mandate?.mode === "picked_stocks") return [];
+  const cancelled = new Set(cancelledIds.map(String));
+  const openBidCorpIds = new Set(
+    openBids
+      .filter((order) => !cancelled.has(String(order._id)))
+      .map((order) => String(order.corporationId))
+  );
+  return plan.bids.flatMap((leg) => {
+    const id = String(leg.corporationId);
+    const corp = corpMap.get(id);
+    return !corp || openBidCorpIds.has(id)
+      ? []
+      : [
+          {
+            fund,
+            corp,
+            shares: leg.shares,
+            limitPriceLocal: fundBidLimitPriceLocal(resolveShareExecutionPrice(corp)),
+            fxRate: fxRateForCorpFromMap(corp, fxByCurrency),
+            turn,
+            verifiedNotPickedStocks: true,
+            thresholds: shared?.txThresholds,
+            turnLengthMinutes: shared?.turnLengthMinutes,
+          },
+        ];
+  });
+}
+
+export function fundFxRateMap(
+  exchangeRates: Partial<Record<string, number>>
+): Map<CurrencyCode, number> {
+  return new Map(
+    Object.entries(exchangeRates).flatMap(([code, rate]) =>
+      typeof rate === "number" && rate > 0 ? [[code as CurrencyCode, rate] as const] : []
+    )
+  );
+}
+
+async function cancelTargetBids(
+  db: Db,
+  fund: IndexFund,
+  cancelIds: ObjectId[],
+  turn: number,
+  shared?: FundRebalanceReads
+): Promise<ObjectId[]> {
+  if (!cancelIds.length) return [];
+  try {
+    await cancelFundShareOrdersBatch(db, fund, cancelIds, turn, {
+      ledgerSink: [],
+      thresholds: shared?.txThresholds,
+      turnLengthMinutes: shared?.turnLengthMinutes,
+    });
+    return cancelIds;
+  } catch (err) {
+    console.error(
+      `[IndexFund] Failed to cancel stale/off-basket bids for ${fund._id}:`,
+      err instanceof Error ? err.message : err
+    );
+    return [];
+  }
+}
+
+async function placeTargetBids(
+  db: Db,
+  fund: IndexFund,
+  bids: PlaceFundShareBuyOrderInput[]
+): Promise<number> {
+  if (bids.length > 1) {
+    const batch = await placeFundQuotesBatch(
+      db,
+      fund,
+      bids.map((bid) => ({ bid })),
+      new Map(),
+      { sequentialCashDebits: true }
+    );
+    if (batch) return batch.results.filter(({ bid }) => bid?.ok).length;
+  }
+  let placed = 0;
+  for (const bid of bids) {
+    try {
+      if ((await placeFundShareBuyOrder(db, bid)).ok) placed++;
+    } catch (err) {
+      console.error(
+        `[IndexFund] Failed to place bid for corp ${bid.corp._id}:`,
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
+  return placed;
+}
+
 export async function finalizeFundTargetQuotes(
   db: Db,
   fund: IndexFund,
@@ -358,123 +476,134 @@ export async function finalizeFundTargetQuotes(
   currentTurn: number,
   shared?: FundRebalanceReads
 ): Promise<{ bidsPlaced: number; bidsCancelled: number }> {
-  const corpMap = new Map(corps.map((c) => [c._id.toString(), c]));
-  // Place/refresh standing premium bids for residual deficit not satisfiable from float.
-  let bidsPlaced = 0;
-  let bidsCancelled = 0;
-
-  // Build the canonical in-basket set from targetConstituents (not from plan.bids,
-  // which only contains corps with a residual deficit this turn and would wrongly
-  // classify float-covered in-basket corps as off-basket).
-  const inBasketIds = new Set(fund.targetConstituents.map((t) => t.corporationId.toString()));
-
-  // Cancel stale or off-basket open bids for this fund before placing new ones.
-  const allOpenFundBids =
+  const openBids =
     shared?.openBids ??
     (await shareOrdersCollection(db)
       .find({ placerFundId: fund._id, type: "buy", status: "open" })
       .toArray());
+  const cancelled = await cancelTargetBids(
+    db,
+    fund,
+    staleTargetBidIds(fund, openBids, Date.now()),
+    currentTurn,
+    shared
+  );
+  const bids = buildTargetBids(
+    { fund, plan, shared },
+    new Map(corps.map((corp) => [String(corp._id), corp])),
+    fundFxRateMap(exchangeRates),
+    openBids,
+    cancelled,
+    currentTurn
+  );
+  return { bidsPlaced: await placeTargetBids(db, fund, bids), bidsCancelled: cancelled.length };
+}
 
+export async function settleFundTargetQuoteStages(
+  db: Db,
+  stages: readonly TargetQuoteStage[],
+  corps: EligibleCorpRow[],
+  exchangeRates: Partial<Record<string, number>>,
+  turn: number,
+  errors: string[],
+  dirtyFunds: Set<string>
+): Promise<void> {
+  if (!stages.length) return;
+  const needsOpenBids = stages.filter(({ shared }) => !shared?.openBids);
+  const loadedBids = await loadOpenBuyBidsByFundId(
+    db,
+    needsOpenBids.map(({ fund }) => fund._id)
+  );
   const now = Date.now();
-  const cancelledBidIds = new Set<string>();
-  const cancelIds: ObjectId[] = [];
-  for (const order of allOpenFundBids) {
-    const ageInTurns = Math.floor((now - order.createdAt.getTime()) / MS_PER_TURN);
-    const corpIdStr = order.corporationId.toString();
-    const isOffBasket = !inBasketIds.has(corpIdStr);
-    const isStale = ageInTurns >= INDEX_FUND_BID_MAX_OPEN_TURNS;
-
-    if (isOffBasket || isStale) {
-      cancelIds.push(order._id);
+  const corpMap = new Map(corps.map((corp) => [String(corp._id), corp]));
+  const ratesByCurrency = fundFxRateMap(exchangeRates);
+  const audit = {
+    thresholds: stages[0].shared?.txThresholds,
+    turnLengthMinutes: stages[0].shared?.turnLengthMinutes,
+    ratesByCurrency,
+  };
+  const quotes = stages.map((stage) => {
+    const openBids = stage.shared?.openBids ?? loadedBids.get(String(stage.fund._id)) ?? [];
+    return { stage, openBids, orderIds: staleTargetBidIds(stage.fund, openBids, now) };
+  });
+  const cancelledByFund = new Map<string, ObjectId[]>();
+  const cancellations = quotes.filter(({ orderIds }) => orderIds.length);
+  const chunkSize = 32;
+  for (let offset = 0; offset < cancellations.length; offset += chunkSize) {
+    const chunk = cancellations.slice(offset, offset + chunkSize);
+    const groups = chunk.map(({ stage, orderIds }) => ({ fund: stage.fund, orderIds }));
+    let cancelled = false;
+    try {
+      cancelled = await cancelFacilityQuoteChunk(db, groups, turn, audit);
+    } catch (err) {
+      console.error("[IndexFund] Failed to cancel target bid chunk:", err);
+    }
+    for (const {
+      stage: { fund, shared },
+      orderIds,
+    } of chunk) {
+      // A retry only claims open orders, so a committed cancellation cannot refund twice.
+      const ids = cancelled ? orderIds : await cancelTargetBids(db, fund, orderIds, turn, shared);
+      cancelledByFund.set(String(fund._id), ids);
+      dirtyFunds.add(String(fund._id));
     }
   }
-  if (cancelIds.length) {
+
+  const placements = quotes.flatMap(({ stage, openBids }) => {
+    const { fund } = stage;
     try {
-      await cancelFundShareOrdersBatch(db, fund, cancelIds, currentTurn, {
-        ledgerSink: [],
-        thresholds: shared?.txThresholds,
-        turnLengthMinutes: shared?.turnLengthMinutes,
+      const bids = buildTargetBids(
+        stage,
+        corpMap,
+        ratesByCurrency,
+        openBids,
+        cancelledByFund.get(String(fund._id)) ?? [],
+        turn
+      );
+      return bids.length
+        ? [{ fund, fundId: fund._id, bids, placements: bids.map((bid) => ({ bid })) }]
+        : [];
+    } catch (err) {
+      errors.push(
+        `Fund ${fund.slug} rebalance: ${err instanceof Error ? err.message : String(err)}`
+      );
+      return [];
+    }
+  });
+  // Neighboring funds can bid on the same issuer, so place chunks in series.
+  for (let offset = 0; offset < placements.length; offset += chunkSize) {
+    const chunk = placements.slice(offset, offset + chunkSize);
+    try {
+      const settled = await placeFacilityQuoteChunk(db, chunk, {
+        ...audit,
+        sequentialCashDebits: true,
       });
-      for (const id of cancelIds) cancelledBidIds.add(String(id));
-      bidsCancelled = cancelIds.length;
+      if (settled) {
+        settled.forEach((rows, i) => {
+          if (rows.some(({ bid }) => bid?.ok)) dirtyFunds.add(String(chunk[i].fundId));
+        });
+        continue;
+      }
     } catch (err) {
-      console.error(
-        `[IndexFund] Failed to cancel stale/off-basket bids for ${fund._id}:`,
-        err instanceof Error ? err.message : err
-      );
+      for (const { fund } of chunk) {
+        dirtyFunds.add(String(fund._id));
+        errors.push(
+          `Fund ${fund.slug} rebalance: ${err instanceof Error ? err.message : String(err)}`
+        );
+      }
+      continue;
+    }
+    for (const { fund, bids } of chunk) {
+      dirtyFunds.add(String(fund._id));
+      try {
+        await placeTargetBids(db, fund, bids);
+      } catch (err) {
+        errors.push(
+          `Fund ${fund.slug} rebalance: ${err instanceof Error ? err.message : String(err)}`
+        );
+      }
     }
   }
-
-  // A4 perf: one FX map for the whole bid loop instead of a findOne per bid.
-  // `getCorpFxRate` hits `exchangeRates` (plus an era-fallback read) every call,
-  // and its own doc says to prefer the batch form inside loops. The cron already
-  // loaded the whole rate table once at the top of the run, so a per-bid query
-  // was re-reading data we were holding. At 50 constituents across every active
-  // fund that is hundreds of round trips a turn for a table that cannot change
-  // mid-pass.
-  const fxByCurrency = new Map<CurrencyCode, number>(
-    Object.entries(exchangeRates)
-      .filter(([, rate]) => typeof rate === "number" && rate > 0)
-      .map(([code, rate]) => [code as CurrencyCode, rate as number])
-  );
-
-  // Corps that still have an open bid after the cancellations above (to avoid
-  // stacking). Nothing else touches this fund's own bids inside the pass, so
-  // the first read minus what was cancelled is the second read.
-  const openBidCorpIds = new Set(
-    allOpenFundBids
-      .filter((order) => !cancelledBidIds.has(order._id.toString()))
-      .map((order) => order.corporationId.toString())
-  );
-
-  const bids: PlaceFundShareBuyOrderInput[] = [];
-  for (const leg of fund.mandate?.mode === "picked_stocks" ? [] : plan.bids) {
-    const corpId = String(leg.corporationId);
-    if (openBidCorpIds.has(corpId)) continue;
-    const corp = corpMap.get(corpId);
-    if (!corp) continue;
-    bids.push({
-      fund,
-      corp,
-      shares: leg.shares,
-      limitPriceLocal: fundBidLimitPriceLocal(resolveShareExecutionPrice(corp)),
-      fxRate: fxRateForCorpFromMap(corp, fxByCurrency),
-      turn: currentTurn,
-      verifiedNotPickedStocks: true,
-      thresholds: shared?.txThresholds,
-      turnLengthMinutes: shared?.turnLengthMinutes,
-    });
-  }
-
-  if (bids.length > 1) {
-    const batch = await placeFundQuotesBatch(
-      db,
-      fund,
-      bids.map((bid) => ({ bid })),
-      new Map(),
-      { sequentialCashDebits: true }
-    );
-    if (batch) {
-      bidsPlaced = batch.results.filter(({ bid }) => bid.ok).length;
-      return { bidsPlaced, bidsCancelled };
-    }
-  }
-
-  // A stale issuer or fund witness can reject the batch before it places any
-  // order. The single-order path can still place each unaffected bid.
-  for (const bid of bids) {
-    const corpIdStr = bid.corp._id.toString();
-    try {
-      if ((await placeFundShareBuyOrder(db, bid)).ok) bidsPlaced++;
-    } catch (err) {
-      console.error(
-        `[IndexFund] Failed to place bid for corp ${corpIdStr}:`,
-        err instanceof Error ? err.message : err
-      );
-    }
-  }
-
-  return { bidsPlaced, bidsCancelled };
 }
 
 export async function rebalanceFundToTarget(

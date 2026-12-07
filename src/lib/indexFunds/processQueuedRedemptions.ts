@@ -80,7 +80,8 @@ export async function prepareQueuedRedemptionPass(
   forexEnabled: boolean,
   loadedPending?: IndexFundRedemptionQueueEntry[],
   loadAudit: () => ReturnType<typeof loadQueuedPayoutAuditContext> = () =>
-    loadQueuedPayoutAuditContext(db)
+    loadQueuedPayoutAuditContext(db),
+  exchangeRates?: Partial<Record<string, number>>
 ): Promise<QueuedRedemptionPassContext> {
   const fundIds = funds.map((fund) => fund._id);
   const pending =
@@ -128,7 +129,7 @@ export async function prepareQueuedRedemptionPass(
       : Promise.resolve([]),
     loadHolders(charactersCollection<HolderRow>, characterIds),
     loadHolders(imperialCharactersCollection<HolderRow>, imperialCharacterIds),
-    forexEnabled && currencies.length > 0
+    forexEnabled && !exchangeRates && currencies.length > 0
       ? exchangeRatesCollection<{ currencyCode: CurrencyCode; rate: number }>(db)
           .find({ currencyCode: { $in: currencies } }, { projection: { currencyCode: 1, rate: 1 } })
           .toArray()
@@ -152,7 +153,7 @@ export async function prepareQueuedRedemptionPass(
   const byCurrency = new Map(rates.map((row) => [row.currencyCode, row.rate]));
   if (forexEnabled) {
     for (const currency of currencies) {
-      const rate = byCurrency.get(currency);
+      const rate = exchangeRates ? exchangeRates[currency] : byCurrency.get(currency);
       fxRateByCurrency.set(
         currency,
         typeof rate === "number" && Number.isFinite(rate) && rate > 0

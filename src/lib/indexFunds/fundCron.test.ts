@@ -16,7 +16,11 @@ import { INDEX_FUND_INITIAL_NAV } from "@/lib/indexFunds/unitAccounting";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { staggerPhase } from "@/lib/turn/staggerPhase";
 import { getFundById, updateFundNav } from "@/lib/indexFunds/fundQueries";
-import { executeFundTargetFloatTrades, finalizeFundTargetQuotes } from "./fundCronRebalance";
+import {
+  executeFundTargetFloatTrades,
+  finalizeFundTargetQuotes,
+  settleFundTargetQuoteStages,
+} from "./fundCronRebalance";
 
 // ---------------------------------------------------------------------------
 // Mocks for executeFundShareBuy (avoids a live MongoDB dependency)
@@ -127,6 +131,8 @@ vi.mock("@/lib/currency/corporationCapital", () => ({
 vi.mock("@/lib/indexFunds/fundShareOrders", () => ({
   placeFundShareBuyOrder: vi.fn().mockResolvedValue({ ok: true }),
   cancelFundShareOrdersBatch: vi.fn().mockResolvedValue(true),
+  cancelFacilityQuoteChunk: vi.fn().mockResolvedValue(true),
+  placeFacilityQuoteChunk: vi.fn().mockResolvedValue(null),
   placeFundQuotesBatch: vi.fn().mockResolvedValue(null),
 }));
 
@@ -145,7 +151,7 @@ vi.mock("@/lib/indexFunds/fundFloatAbsorptionPlan", () => ({
 // We only test the pure function recomputeNav here since the full cron
 // requires a MongoDB instance. The integration test would need a real DB.
 
-describe("fundCron — shouldRebalanceIndexFundConstituents", () => {
+describe("fundCron - shouldRebalanceIndexFundConstituents", () => {
   it("rebalances on first init when target constituents are empty", () => {
     expect(shouldRebalanceIndexFundConstituents(1, 0)).toBe(true);
     expect(shouldRebalanceIndexFundConstituents(0, 0)).toBe(true);
@@ -200,7 +206,7 @@ describe("fundCron — shouldRebalanceIndexFundConstituents", () => {
   });
 });
 
-describe("fundCron — shouldRunCrossFundRebalancing", () => {
+describe("fundCron - shouldRunCrossFundRebalancing", () => {
   it("runs only on financial-day boundaries (matching the rebalance cadence)", () => {
     expect(shouldRunCrossFundRebalancing(0)).toBe(false);
     expect(shouldRunCrossFundRebalancing(1)).toBe(false);
@@ -259,7 +265,7 @@ describe("fundCron: queued redemption claims", () => {
   });
 });
 
-describe("fundCron — recomputeNav", () => {
+describe("fundCron - recomputeNav", () => {
   const baseFund: IndexFund = {
     _id: new ObjectId(),
     slug: "us_top_25",
@@ -393,7 +399,7 @@ describe("fundCron — recomputeNav", () => {
   });
 });
 
-describe("fundCron — settled bond NAV", () => {
+describe("fundCron - settled bond NAV", () => {
   it("persists the marked NAV and backing after a dealer ask loss", async () => {
     const fundId = new ObjectId();
     vi.mocked(getFundById).mockResolvedValueOnce({
@@ -433,7 +439,7 @@ describe("fundCron — settled bond NAV", () => {
 // rebalanceFundToTarget tests
 // ---------------------------------------------------------------------------
 
-describe("fundCron — rebalanceFundToTarget", () => {
+describe("fundCron - rebalanceFundToTarget", () => {
   const fundId = new ObjectId();
   const overweightCorpId = new ObjectId();
   const underweightCorpId = new ObjectId();
@@ -592,7 +598,7 @@ describe("fundCron — rebalanceFundToTarget", () => {
   });
 });
 
-describe("fundCron — rebalanceConstituents", () => {
+describe("fundCron - rebalanceConstituents", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -651,14 +657,14 @@ describe("fundCron — rebalanceConstituents", () => {
 
     const mockDb = {} as unknown as import("mongodb").Db;
 
-    // Pass an empty corps array — the delisted corp is absent from candidates,
+    // Pass an empty corps array - the delisted corp is absent from candidates,
     // which is why findRemovedConstituentHoldings returns it as removed.
     await rebalanceConstituents(mockDb, fund, [], {}, 1);
 
     // The sale should have happened
     expect(sellFundHoldingsForRedemptionCash).toHaveBeenCalledOnce();
 
-    // The fund must NOT have been paused — setFundStatus should not be called
+    // The fund must NOT have been paused - setFundStatus should not be called
     // with "paused" / "constituent_delisted"
     const pauseCalls = vi
       .mocked(setFundStatus)
@@ -668,10 +674,10 @@ describe("fundCron — rebalanceConstituents", () => {
 });
 
 // ---------------------------------------------------------------------------
-// rebalanceFundToTarget — bid placement / cancellation tests (Task 8)
+// rebalanceFundToTarget - bid placement / cancellation tests (Task 8)
 // ---------------------------------------------------------------------------
 
-describe("fundCron — rebalanceFundToTarget bid logic", () => {
+describe("fundCron - rebalanceFundToTarget bid logic", () => {
   const fundId = new ObjectId();
   const inBasketCorpId = new ObjectId();
   const offBasketCorpId = new ObjectId();
@@ -764,6 +770,46 @@ describe("fundCron — rebalanceFundToTarget bid logic", () => {
     );
     expect(quotes.bidsPlaced).toBe(1);
     expect(placeFundShareBuyOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("batches stale cancellations and single target bids across funds", async () => {
+    const { cancelFacilityQuoteChunk, placeFacilityQuoteChunk, placeFundShareBuyOrder } =
+      await import("@/lib/indexFunds/fundShareOrders");
+    const db = buildBidMockDb([]) as unknown as DbArg;
+    const corps = [inBasketCorp as Parameters<typeof executeFundTargetFloatTrades>[2][number]];
+    const float = await executeFundTargetFloatTrades(db, baseFund, corps, {}, new Map(), 5);
+    expect(float).not.toBeNull();
+    const funds = [baseFund, { ...baseFund, _id: new ObjectId() }];
+    const stages = funds.map((fund) => ({
+      fund,
+      plan: float!.plan,
+      shared: {
+        openBids: [
+          {
+            _id: new ObjectId(),
+            corporationId: offBasketCorpId,
+            createdAt: new Date(),
+          } as import("@/lib/db/types").ShareOrder,
+        ],
+      },
+    }));
+    vi.mocked(placeFacilityQuoteChunk).mockResolvedValueOnce([
+      [{ bid: { ok: true } }],
+      [{ bid: { ok: true } }],
+    ]);
+    const errors: string[] = [];
+    const dirtyFunds = new Set<string>();
+
+    await settleFundTargetQuoteStages(db, stages, corps, { USD: 1 }, 5, errors, dirtyFunds);
+
+    expect(errors).toEqual([]);
+    expect(cancelFacilityQuoteChunk).toHaveBeenCalledOnce();
+    expect(vi.mocked(cancelFacilityQuoteChunk).mock.calls[0][1]).toHaveLength(2);
+    expect(
+      vi.mocked(placeFacilityQuoteChunk).mock.calls[0][1].map(({ placements }) => placements.length)
+    ).toEqual([1, 1]);
+    expect(placeFundShareBuyOrder).not.toHaveBeenCalled();
+    expect(dirtyFunds).toEqual(new Set(funds.map(({ _id }) => String(_id))));
   });
 
   it("places exactly one bid for underweight constituent with zero float", async () => {

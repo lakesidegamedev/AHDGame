@@ -1,6 +1,5 @@
 import { commodityPricingOpening } from "@/lib/turn/commodity/rules/pricingOpening";
 import type { CommodityPriceTurnResult } from "@/lib/turn/commodityPriceTurn";
-import { loadFinancialCrisisDemand } from "@/lib/livingConflict/financialDemand";
 
 import { buildDemandCapGaps } from "@/lib/market/rules/buildDemandCap";
 import type { CommodityPrice } from "@/lib/db/types";
@@ -85,17 +84,24 @@ import { organizationLegislationCollection } from "@/lib/db/repositories/organiz
 import { producerMarketOutcomesCollection } from "@/lib/db/repositories/producerMarketOutcomes";
 import type { ProcessCommodityPriceTurnStageContext } from "@/lib/turn/commodityPriceTurn";
 
-export async function loadCommodityTradeContext(db: Db, turn: number) {
-  await reconcileSignedEmbargoBills(db, turn);
+export async function loadCommodityTradeContext(
+  db: Db,
+  turn: number,
+  initialReads: Promise<unknown>
+) {
   return Promise.all([
     loadActiveFtaPairs(db),
     organizationMembershipsCollection(db)
       .find({}, { projection: { countryId: 1, organizationId: 1 } })
       .toArray(),
     tariffsCollection(db).find({}).toArray(),
-    tradeEmbargoesCollection(db)
-      .find({ $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gte: turn } }] })
-      .toArray(),
+    initialReads
+      .then(() => reconcileSignedEmbargoBills(db, turn))
+      .then(() =>
+        tradeEmbargoesCollection(db)
+          .find({ $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gte: turn } }] })
+          .toArray()
+      ),
     organizationLegislationCollection<{ directiveKey?: string }>(db)
       .find(
         {
@@ -122,16 +128,7 @@ export function loadFundedCommodityOutcomes(db: Db, worldEpoch: string | undefin
 export async function settleCommodityPrices(
   context: ProcessCommodityPriceTurnStageContext
 ): Promise<CommodityPriceTurnResult> {
-  const financialDemandRead = context.householdConsumptionEnabled
-    ? Promise.allSettled([
-        loadFinancialCrisisDemand(
-          context.db,
-          context.turn,
-          context.allCorporations,
-          context.federalBudgets
-        ),
-      ]).then(([result]) => result)
-    : null;
+  const { financialDemandRead } = context;
   context = {
     ...context,
     existingPrices: context.existingPrices.flatMap((price) => {
@@ -435,7 +432,7 @@ export async function settleCommodityPrices(
     await runFreightSettlementPhase(
       context.db,
       {
-        worldEpoch: context.presetState?.worldEpochId,
+        electricityNetworkRead: context.electricityNetworkRead,
         config: context.ledgerConfig,
         marketSystemMode: context.marketSystemMode,
         allStates: context.allStates,
@@ -643,6 +640,7 @@ export async function settleCommodityPrices(
       {
         marketSystemMode: context.marketSystemMode,
         worldEpoch: context.presetState?.worldEpochId ?? null,
+        prevFlowsRead: context.prevFlowsRead,
         global: context.global,
         byCountry,
         corporationIds: context.allCorporations.map((corporation) => corporation._id),
