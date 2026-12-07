@@ -54,15 +54,17 @@ export const BOARD_MAX_LOTS_PER_OFFER = Math.round(6 * LEGACY_LOT_SCALE);
  * keeps small contracts on the list: work a supplier with one short line can fund and
  * finish before the deadline.
  */
-export const BOARD_SMALL_ORDER_EVERY = 3;
+export const BOARD_SMALL_ORDER_EVERY = 2;
 
 /**
  * Ceiling on a small posting, in lots.
  *
- * An eighth of a legacy buy is a few turns for one small line. Without the ceiling a
- * small order on a large programme would still be a full tranche's worth of work.
+ * A full lot is already a large sum, so the small band is measured in a few lots, not a
+ * fraction of a tranche. Three lots keeps a posting in the hundreds of thousands to low
+ * millions at the lot prices the board actually pays, which is work one short line can
+ * fund and finish.
  */
-export const BOARD_SMALL_ORDER_MAX_LOTS = Math.max(1, Math.round(LEGACY_LOT_SCALE / 8));
+export const BOARD_SMALL_ORDER_MAX_LOTS = 3;
 
 /**
  * Board orders one corporation may hold at once.
@@ -465,12 +467,15 @@ export function generateBoardOffers(input: {
     if (pool.length === 0) continue;
 
     const seed = hash(`${input.countryId}:${input.turn}:${req.domain}:${i}`);
-    // Every third posting is a small order. It takes the cheapest platforms in the arm
-    // first, so a small plant is offered a launch boat or a truck company rather than a
-    // carrier refit, and the posting is sized down to match.
+    // Every other posting is a small order. It takes the cheapest platforms in the arm
+    // first, newest and best grade among them, so a small plant is offered a modern
+    // patrol boat or truck company rather than a carrier refit or a museum piece, and the
+    // posting is sized down to match.
     const small = i % BOARD_SMALL_ORDER_EVERY === BOARD_SMALL_ORDER_EVERY - 1;
     const candidates = small
-      ? [...pool].sort((a, b) => a.lots - b.lots).slice(0, Math.min(3, pool.length))
+      ? [...pool]
+          .sort((a, b) => a.lots - b.lots || b.grade - a.grade || b.fromYear - a.fromYear)
+          .slice(0, Math.min(3, pool.length))
       : pool;
     const programme: BoardProgramme = candidates[seed % candidates.length];
     // An arm badly under its reserve is worth rushing; a routine shortfall is not.
@@ -483,7 +488,7 @@ export function generateBoardOffers(input: {
     // A deficit order sizes itself from the shortfall; a modernisation order is a full
     // re-equipment tranche, because the store is already full of the old kit.
     const wanted = small
-      ? Math.max(1, Math.ceil(programme.lots / 8))
+      ? 1 + (seed % BOARD_SMALL_ORDER_MAX_LOTS)
       : req.basis === "deficit"
         ? Math.max(1, Math.ceil(req.deficitLots / 3))
         : Math.max(1, Math.ceil(programme.lots / 4));

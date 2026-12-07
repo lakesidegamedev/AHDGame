@@ -526,4 +526,15 @@ describe("small equipment programmes", () => {
       expect(pool.some((p) => p.lots <= Math.round(2 * LEGACY_LOT_SCALE))).toBe(true);
     }
   });
+
+  // The small band sorts cheapest first, so without current kit it would buy 1950s trucks
+  // in a 2027 world. Every arm needs a modern small platform for that tie-break to find.
+  it("keeps a modern small platform in every arm", () => {
+    for (const domain of ["ground", "air", "naval", "rocket", "marine", "space"] as const) {
+      const pool = programmesFor(2027, domain, 2);
+      expect(pool.some((p) => p.grade >= 2 && p.lots <= Math.round(2 * LEGACY_LOT_SCALE))).toBe(
+        true
+      );
+    }
+  });
 });
