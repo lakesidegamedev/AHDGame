@@ -1,7 +1,7 @@
 import { withTurnValueSettlement } from "./withTurnValueSettlement";
 import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { deferAfterTurn, drainDeferredTurnWork } from "./deferredTurnWork";
-import type { Db, ObjectId } from "mongodb";
+import type { AnyBulkWriteOperation, Db, ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type { Character, GameConfig } from "@/lib/db/types";
 import type { LeadershipRole } from "@/lib/db/types/leadership";
@@ -38,6 +38,8 @@ import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers
 import { awardOfficeHolderAchievements } from "@/lib/achievements/officeHolders";
 import { logger } from "../observability/logger";
 import { appendActionGrantLog } from "./actionGrantLog";
+import { runInLanes } from "./settlementLanes";
+import { TurnMustStopError } from "./turnMustStop";
 import {
   observeGovernmentAccountability,
   memberAccountabilityDrain,
@@ -69,6 +71,9 @@ import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtS
  */
 const DEFAULT_CHAIR_ACTION_BONUS = 3;
 const ACTOR_STAT_PHASE = "actor-stat-refresh";
+const NPP_DECAY_PENDING = "npp-decay-pending";
+const NPP_DECAY_APPLIED = "npp-decay-applied";
+let accountabilityBarrier: Promise<void> | undefined;
 
 function shallowEqual(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
@@ -106,10 +111,77 @@ export async function processActionRefresh(
   characters: Character[],
   config: GameConfig | null,
   now: Date,
-  turnNumber?: number
+  turnNumber?: number,
+  preloaded?: ReturnType<typeof preloadActionRefresh>
 ): Promise<void> {
-  const db = await getDb();
+  const { db, reads, observeAccountability } = await (preloaded ??
+    preloadActionRefresh(await getDb(), characters, turnNumber));
   const executives = new Map<CountryId, NationalExecutiveParty>();
+  const [preloadedActors, observedAccountability] = await Promise.allSettled([
+    reads,
+    observeAccountability(executives),
+  ]);
+  if (preloadedActors.status === "rejected") throw preloadedActors.reason;
+  if (observedAccountability.status === "rejected") throw observedAccountability.reason;
+  const { priorSettlement, roles, preloadedNpps, actors } = preloadedActors.value;
+  const accountability = observedAccountability.value;
+  const { turn, worldId, applied, pendingNppDecay, receiptId } = priorSettlement;
+  const { cabinetRows, chairRows } = roles;
+  if (applied && !pendingNppDecay) return;
+
+  const nppOps = buildDecayNppOps(executives, accountability, preloadedNpps, { worldId, turn });
+  const actorOps = buildActorStatUpdates(actors, config, now, turn, {
+    ...roles,
+    executives,
+    accountability,
+  });
+  // Keep the character grant atomic and resume interrupted NPP lanes from its receipt.
+  const result = pendingNppDecay
+    ? NPP_DECAY_PENDING
+    : await withTurnValueSettlement(db, ACTOR_STAT_PHASE, turn, async (txDb) => {
+        if (actorOps.length > 0) {
+          await charactersCollection(txDb).bulkWrite(actorOps, { ordered: false });
+        }
+        await afterCommit(txDb, async () => {
+          deferAfterTurn("actionRefresh:officeHolderAchievements", async () => {
+            await awardOfficeHolderAchievements(unboundDb(txDb), actors, {
+              cabinetRows,
+              chairRows,
+            });
+          });
+        });
+        return nppOps.length ? NPP_DECAY_PENDING : undefined;
+      });
+  if (result !== NPP_DECAY_PENDING) return;
+  try {
+    const laneCount = Math.min(4, nppOps.length);
+    const lanes = Array.from({ length: laneCount }, (_, index) =>
+      nppOps.slice(
+        Math.floor((index * nppOps.length) / laneCount),
+        Math.floor(((index + 1) * nppOps.length) / laneCount)
+      )
+    );
+    const npps = nppsCollection<Document>(db);
+    await runInLanes(lanes, lanes.length, async (ops) => {
+      await npps.bulkWrite(ops, { ordered: false });
+    });
+    const moves = bankMoneyMovesCollection<{ _id: string; result: string }>(db);
+    if (typeof moves.updateOne === "function") {
+      await moves.updateOne(
+        { _id: receiptId, result: NPP_DECAY_PENDING },
+        { $set: { result: NPP_DECAY_APPLIED } }
+      );
+    }
+  } catch (error) {
+    throw new TurnMustStopError("actionRefresh", error);
+  }
+}
+
+export async function preloadActionRefresh(
+  db: Db,
+  characters: readonly Character[],
+  turnNumber?: number
+) {
   const characterIds = characters.map((character) => character._id);
   // Preload all read-only role/accountability tables in parallel BEFORE
   // opening the settlement transaction (inside withTurnValueSettlement, the
@@ -117,8 +189,9 @@ export async function processActionRefresh(
   const cabinetSeatCharIds = characters
     .filter((c) => c.currentOffice && CABINET_OFFICE_TYPES.has(c.currentOffice.type))
     .map((c) => c._id);
-  // The prior turn's deferred accountability observations establish continuous party tenure.
-  await drainDeferredTurnWork();
+  // Only accountability and formation reads depend on the earlier turn's repairs.
+  const pendingAccountability = accountabilityBarrier;
+  if (pendingAccountability) void drainDeferredTurnWork();
   const gamePromise = gameStateCollection(db).findOne(
     { _id: "current" },
     { projection: { currentTurn: 1, preset: 1, resetWorldId: 1, worldEpochId: 1 } }
@@ -126,6 +199,7 @@ export async function processActionRefresh(
   const priorSettlementPromise = gamePromise.then(async (game) => {
     const turn = turnNumber ?? game?.currentTurn ?? 0;
     const worldId = String(game?.resetWorldId ?? game?.worldEpochId ?? "legacy");
+    const receiptId = `turn-value:${worldId}:${ACTOR_STAT_PHASE}:${turn}`;
     const previous = await bankMoneyMovesCollection<{
       _id: string;
       kind: string;
@@ -133,11 +207,11 @@ export async function processActionRefresh(
       turn: number;
       worldId: string;
       status: string;
+      result?: string;
     }>(db).findOne(
-      { _id: `turn-value:${worldId}:${ACTOR_STAT_PHASE}:${turn}` },
-      { projection: { kind: 1, phase: 1, turn: 1, worldId: 1, status: 1 } }
+      { _id: receiptId },
+      { projection: { kind: 1, phase: 1, turn: 1, worldId: 1, status: 1, result: 1 } }
     );
-    // A turn-scoped receipt covers both actor types in the combined settlement.
     if (
       previous &&
       (previous.kind !== "turn-value-settlement" ||
@@ -147,9 +221,15 @@ export async function processActionRefresh(
         previous.status !== "applied")
     )
       throw new Error("Turn value settlement proof requires reconciliation");
-    return { turn, worldId, applied: previous != null };
+    return {
+      turn,
+      worldId,
+      receiptId,
+      applied: previous != null,
+      pendingNppDecay: previous?.result === NPP_DECAY_PENDING,
+    };
   });
-  const nppsPromise = nppsCollection(db)
+  const nppsPromise = nppsCollection<ActionRefreshNpp>(db)
     .find(
       { retiredAt: null },
       {
@@ -160,6 +240,7 @@ export async function processActionRefresh(
           party: 1,
           politicalInfluence: 1,
           favorability: 1,
+          actionRefreshStamp: 1,
         },
       }
     )
@@ -182,51 +263,29 @@ export async function processActionRefresh(
         }
       )
       .toArray(),
-    governmentFormationsCollection(db)
-      .find(
-        {},
-        {
-          projection: {
-            _id: 1,
-            countryId: 1,
-            status: 1,
-            pmCharacterId: 1,
-            pmNppId: 1,
-            governingPartyId: 1,
-            formationType: 1,
-            coalitionPartyIds: 1,
-            coalitionId: 1,
-          },
-        }
-      )
-      .toArray(),
-  ]).then(([officials, formations]) => ({ officials, formations }));
-  const [
-    priorSettlement,
-    accountability,
-    chairRows,
-    justiceSeatRows,
-    congressLeaderRows,
-    presidingOfficerRows,
-    cabinetRows,
-    opposition,
-    ceoCandidates,
-    orgHeadIds,
-    partyChairOrgs,
-    electedRows,
-    preloadedNpps,
-    actors,
-  ] = await Promise.all([
-    priorSettlementPromise,
-    Promise.all([sharedRowsPromise, gamePromise, nppsPromise]).then(([rows, game, npps]) =>
-      observeGovernmentAccountability(db, executives, rows, {
-        game,
-        characterParty: new Map(
-          characters.map((character) => [String(character._id), character.party])
-        ),
-        nppParty: new Map(npps.map((npp) => [String(npp._id), npp.party])),
-      })
+    Promise.resolve(pendingAccountability).then(() =>
+      governmentFormationsCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              _id: 1,
+              countryId: 1,
+              status: 1,
+              pmCharacterId: 1,
+              pmNppId: 1,
+              governingPartyId: 1,
+              formationType: 1,
+              coalitionPartyIds: 1,
+              coalitionId: 1,
+            },
+          }
+        )
+        .toArray()
     ),
+  ]).then(([officials, formations]) => ({ officials, formations }));
+  const reads = Promise.all([
+    priorSettlementPromise,
     centralBanksCollection(db)
       .find({ chairCharacterId: { $in: characterIds } }, { projection: { chairCharacterId: 1 } })
       .toArray(),
@@ -257,42 +316,65 @@ export async function processActionRefresh(
       ) as Array<{ characterId: ObjectId; officeType: string; countryId?: CountryId }>;
     }),
     nppsPromise,
-    priorSettlementPromise.then(({ applied }) => (applied ? [] : loadActorStats(db, characterIds))),
-  ]);
+    loadActorStats(db, characterIds),
+  ]).then(
+    ([
+      priorSettlement,
+      chairRows,
+      justiceSeatRows,
+      congressLeaderRows,
+      presidingOfficerRows,
+      cabinetRows,
+      opposition,
+      ceoCandidates,
+      orgHeadIds,
+      partyChairOrgs,
+      electedRows,
+      preloadedNpps,
+      actors,
+    ]) => ({
+      priorSettlement,
+      preloadedNpps,
+      actors,
+      roles: {
+        chairRows,
+        justiceSeatRows,
+        congressLeaderRows,
+        presidingOfficerRows,
+        cabinetRows,
+        opposition,
+        ceoCandidates,
+        orgHeadIds,
+        partyChairOrgs,
+        electedRows,
+      },
+    })
+  );
+  void reads.catch(() => undefined);
 
-  const preloadedRoles: PreloadedActionRefreshRoles = {
-    executives,
-    accountability,
-    chairRows,
-    justiceSeatRows,
-    congressLeaderRows,
-    presidingOfficerRows,
-    cabinetRows,
-    opposition,
-    ceoCandidates,
-    orgHeadIds,
-    partyChairOrgs,
-    electedRows,
-  };
-
-  const { turn, applied } = priorSettlement;
-  if (applied) return;
-
-  const nppOps = buildDecayNppOps(executives, accountability, preloadedNpps);
-  const actorOps = buildActorStatUpdates(actors, config, now, turn, preloadedRoles);
-  await withTurnValueSettlement(db, ACTOR_STAT_PHASE, turn, async (txDb) => {
-    if (actorOps.length > 0) {
-      await charactersCollection(txDb).bulkWrite(actorOps, { ordered: false });
-    }
-    if (nppOps.length > 0) {
-      await nppsCollection<Document>(txDb).bulkWrite(nppOps, { ordered: false });
-    }
-    await afterCommit(txDb, async () => {
-      deferAfterTurn("actionRefresh:officeHolderAchievements", async () => {
-        await awardOfficeHolderAchievements(unboundDb(txDb), actors, { cabinetRows, chairRows });
+  return {
+    db,
+    reads,
+    // Observation may schedule writes, so keep it inside actionRefresh.
+    async observeAccountability(executives: Map<CountryId, NationalExecutiveParty>) {
+      const [rows, game, npps] = await Promise.all([sharedRowsPromise, gamePromise, nppsPromise]);
+      const accountability = await observeGovernmentAccountability(db, executives, rows, {
+        game,
+        characterParty: new Map(
+          characters.map((character) => [String(character._id), character.party])
+        ),
+        nppParty: new Map(npps.map((npp) => [String(npp._id), npp.party])),
       });
-    });
-  });
+      const barrier = new Promise<void>((resolve) => {
+        deferAfterTurn("actionRefresh:accountabilityBarrier", async () => resolve());
+      });
+      accountabilityBarrier = barrier;
+      void barrier.then(() => {
+        if (accountabilityBarrier === barrier) accountabilityBarrier = undefined;
+      });
+      return accountability;
+    },
+  };
 }
 
 interface PreloadedActionRefreshRoles {
@@ -645,17 +727,23 @@ function buildActorStatUpdates(
   return ops;
 }
 
+type ActionRefreshStamp = { worldId: string; turn: number };
+
+interface ActionRefreshNpp {
+  _id: ObjectId;
+  countryId?: string;
+  homeState?: string;
+  party?: string;
+  politicalInfluence?: number;
+  favorability?: number;
+  actionRefreshStamp?: ActionRefreshStamp;
+}
+
 function buildDecayNppOps(
   executives: Map<CountryId, NationalExecutiveParty>,
   accountability: Awaited<ReturnType<typeof observeGovernmentAccountability>>,
-  npps: Array<{
-    _id: ObjectId;
-    countryId?: string;
-    homeState?: string;
-    party?: string;
-    politicalInfluence?: number;
-    favorability?: number;
-  }>
+  npps: ActionRefreshNpp[],
+  stamp: ActionRefreshStamp
 ) {
   const influenceDecayMultiplier = (countryId: string | undefined, party: string | undefined) => {
     const executive = countryId ? executives.get(countryId as CountryId) : undefined;
@@ -665,11 +753,14 @@ function buildDecayNppOps(
   };
   // NPP stat decay mirrors player decay and keeps both stats in the 0-100 range.
 
-  const nppOps: {
-    updateOne: { filter: { _id: ObjectId }; update: { $set: Record<string, number> } };
-  }[] = [];
+  const nppOps: AnyBulkWriteOperation<Document>[] = [];
 
   for (const npp of npps) {
+    if (
+      npp.actionRefreshStamp?.worldId === stamp.worldId &&
+      npp.actionRefreshStamp.turn >= stamp.turn
+    )
+      continue;
     const currentInfluence = npp.politicalInfluence ?? 0;
     // NPPs floor at their seed value (10); the decay rate matches players, but
     // their weaker replenishment means the floor keeps them from bleeding to 0.
@@ -696,11 +787,18 @@ function buildDecayNppOps(
     if (newInfluence === npp.politicalInfluence && newFavorability === npp.favorability) continue;
     nppOps.push({
       updateOne: {
-        filter: { _id: npp._id },
+        filter: {
+          _id: npp._id,
+          $or: [
+            { "actionRefreshStamp.worldId": { $ne: stamp.worldId } },
+            { "actionRefreshStamp.turn": { $lt: stamp.turn } },
+          ],
+        },
         update: {
           $set: {
             politicalInfluence: newInfluence,
             favorability: newFavorability,
+            actionRefreshStamp: stamp,
           },
         },
       },

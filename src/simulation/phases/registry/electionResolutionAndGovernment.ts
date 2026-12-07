@@ -1,4 +1,7 @@
-import { preloadPrimarySnapshotTables } from "@/lib/turn/primarySnapshots";
+import {
+  preloadPrimarySnapshotRegions,
+  preloadPrimarySnapshotTables,
+} from "@/lib/turn/primarySnapshots";
 import { TurnLockLostError } from "@/lib/turn/turnLockHolder";
 import { processPlayerIncomeTax } from "@/lib/budget/playerIncomeTax";
 
@@ -74,6 +77,10 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
           withdrawInactiveCandidates(db, gameNow)
         );
 
+        const primaryRegions =
+          typeof db?.collection === "function"
+            ? preloadPrimarySnapshotRegions(db, gameNow, newTurn).catch(() => null)
+            : undefined;
         await runtime.runPhase("candidatePartySweep", async () => {
           const { sweepPartyMismatchedCandidates } = await import("@/lib/utils/electionCandidacy");
           await sweepPartyMismatchedCandidates();
@@ -87,7 +94,9 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
         );
         let primaryTables: ReturnType<typeof preloadPrimarySnapshotTables> | undefined;
         await runtime.runPhase("voteAccumulation", () => {
-          primaryTables = preloadPrimarySnapshotTables(db, gameNow, newTurn).catch(() => null);
+          primaryTables = preloadPrimarySnapshotTables(db, gameNow, newTurn, primaryRegions).catch(
+            () => null
+          );
           return accumulateGeneralElectionVotes(gameNow, newTurn);
         });
         phaseResults.voteAccumulation = { electionsProcessed: 0 };
