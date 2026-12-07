@@ -1,6 +1,6 @@
 /** Queued payouts retain forward pricing, pro rata cash and their original settlement plan. */
 import { randomUUID } from "node:crypto";
-import { KeyedQueue } from "@/lib/turn/settlementLanes";
+import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
 import { bondPoolCurrency } from "@/lib/bonds/marketPool";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { equityPoolCurrency } from "@/lib/equities/marketPool";
@@ -18,7 +18,16 @@ import { getFundById, listPendingRedemptions } from "./fundQueries";
 import { sellFundHoldingsForRedemptionCash } from "./fundRedemptionLiquidity";
 import type { CorpQuoteRow } from "./fundRedemptionLiquidity";
 import type { EquityMarketPool } from "@/lib/db/types";
-import { sellFundBondHoldingsForCash } from "@/lib/bonds/sellFundBondUnits";
+import {
+  BondSaleGuardMiss,
+  REDEMPTION_BOND_PROJECTION,
+  sellBondHoldingsAcrossFundsInTransaction,
+  sellFundBondHoldingsForCash,
+  type FundBondSaleRequest,
+  type RedemptionBond,
+  type SellFundBondsResult,
+} from "@/lib/bonds/sellFundBondUnits";
+import { isDuplicateKeyError } from "@/lib/api/errors";
 import { proRataRedemptionCashShare, quoteCashOnlyRedemption } from "./unitAccounting";
 import { remainingRedemptionUnits } from "./fundRedemptionQueue";
 import {
@@ -71,10 +80,7 @@ export interface QueuedRedemptionPassContext {
   corpById?: ReadonlyMap<string, CorpQuoteRow>;
   holderLocks?: KeyedQueue;
   equityLiquidityLocks?: KeyedQueue;
-  bondLiquidity?: () => Promise<{
-    currenciesByFund: Map<string, Set<CurrencyCode>>;
-    locks: KeyedQueue;
-  }>;
+  bondLiquidity?: ReturnType<typeof lazyRedemptionBondLiquidity>;
   equityPools?: Map<CurrencyCode, EquityMarketPool>;
   fxByCurrency?: ReadonlyMap<CurrencyCode, number>;
   turn?: number;
@@ -189,29 +195,116 @@ export function lazyRedemptionBondLiquidity(db: Db, fundIds: readonly ObjectId[]
 }
 
 async function loadRedemptionBondLiquidity(db: Db, fundIds: readonly ObjectId[]) {
-  const bonds = await bondsCollection(db)
+  const bonds = await bondsCollection<RedemptionBond>(db)
     .find(
-      {
-        matured: false,
-        defaulted: { $ne: true },
-        "holders.fundId": { $in: fundIds },
-      },
-      { projection: { currencyCode: 1, countryId: 1, "holders.fundId": 1, "holders.units": 1 } }
+      { matured: false, defaulted: { $ne: true }, "holders.fundId": { $in: fundIds } },
+      { projection: REDEMPTION_BOND_PROJECTION }
     )
     .toArray();
-  const currenciesByFund = new Map<string, Set<CurrencyCode>>();
+  const bondsByFund = new Map<string, RedemptionBond[]>();
   const queuedFunds = new Set(fundIds.map(String));
   for (const bond of bonds) {
     for (const holder of bond.holders) {
       if (!holder.fundId || !(holder.units > 0) || !queuedFunds.has(String(holder.fundId)))
         continue;
       const id = String(holder.fundId);
-      const currencies = currenciesByFund.get(id) ?? new Set<CurrencyCode>();
-      currencies.add(bondPoolCurrency(bond));
-      currenciesByFund.set(id, currencies);
+      const positions = bondsByFund.get(id) ?? [];
+      positions.push({ ...bond, holders: [holder] });
+      bondsByFund.set(id, positions);
     }
   }
-  return { currenciesByFund, locks: new KeyedQueue() };
+
+  type PendingSale = { request: FundBondSaleRequest } & ReturnType<
+    typeof Promise.withResolvers<SellFundBondsResult>
+  >;
+  const order = new Map(fundIds.map((id, i) => [String(id), i]));
+  let pending: PendingSale[] = [];
+  let scheduled = false;
+  const flush = async (rows: PendingSale[]) => {
+    rows.sort(
+      (a, b) => order.get(String(a.request.fund._id))! - order.get(String(b.request.fund._id))!
+    );
+    const waves: Array<{ rows: PendingSale[]; currencies: Set<CurrencyCode> }> = [];
+    for (const row of rows) {
+      const currencies = new Set(row.request.options?.bonds?.map(bondPoolCurrency));
+      const overlapping = waves.filter((wave) =>
+        [...currencies].some((currency) => wave.currencies.has(currency))
+      );
+      if (!overlapping.length) {
+        waves.push({ rows: [row], currencies });
+        continue;
+      }
+      const primary = overlapping[0]!;
+      primary.rows.push(row);
+      for (const currency of currencies) primary.currencies.add(currency);
+      for (const other of overlapping.slice(1)) {
+        primary.rows.push(...other.rows);
+        for (const currency of other.currencies) primary.currencies.add(currency);
+        waves.splice(waves.indexOf(other), 1);
+      }
+    }
+    await runInLanes(waves, 8, async ({ rows: wave }) => {
+      wave.sort(
+        (a, b) => order.get(String(a.request.fund._id))! - order.get(String(b.request.fund._id))!
+      );
+      try {
+        const results = await sellBondHoldingsAcrossFundsInTransaction(
+          db,
+          wave.map(({ request }) => request)
+        );
+        wave.forEach(({ resolve }, i) => resolve(results[i]!));
+      } catch (error) {
+        const code = (error as { code?: number })?.code;
+        if (
+          !(error instanceof BondSaleGuardMiss) &&
+          !isDuplicateKeyError(error) &&
+          code !== 20 &&
+          code !== 263 &&
+          code !== 303
+        ) {
+          for (const { reject } of wave) reject(error);
+          return;
+        }
+        for (const {
+          request: { fund, neededAnchor, now, options },
+          resolve,
+          reject,
+        } of wave) {
+          try {
+            resolve(await sellFundBondHoldingsForCash(db, fund, neededAnchor, now, options));
+          } catch (failure) {
+            reject(failure);
+          }
+        }
+      }
+    });
+  };
+  const drain = async () => {
+    while (pending.length) {
+      const wave = pending;
+      pending = [];
+      try {
+        await flush(wave);
+      } catch (error) {
+        for (const { reject } of wave) reject(error);
+      }
+    }
+    scheduled = false;
+  };
+  return {
+    sell(request: FundBondSaleRequest) {
+      const bonds = bondsByFund.get(String(request.fund._id));
+      if (!bonds?.length)
+        return Promise.resolve({ proceedsAnchor: 0, unitsSold: 0, bondsTouched: 0 });
+      const result = Promise.withResolvers<SellFundBondsResult>();
+      pending.push({ ...result, request: { ...request, options: { ...request.options, bonds } } });
+      if (!scheduled) {
+        scheduled = true;
+        setImmediate(() => void drain());
+      }
+      return result.promise;
+    },
+  };
 }
 
 export async function processQueuedRedemptions(
@@ -429,6 +522,8 @@ export async function processQueuedRedemptions(
   const totalNeedAnchor = budgetedUnits * fundState.quotedNav - availableCash;
   if (Number.isFinite(totalNeedAnchor) && totalNeedAnchor > 0) {
     let remainingNeed = totalNeedAnchor;
+    let equityCashRaised = 0;
+    let bondProceeds = 0;
     if (fundState.holdings.length > 0) {
       const corps =
         context.corpById &&
@@ -444,6 +539,7 @@ export async function processQueuedRedemptions(
           fxByCurrency: context.fxByCurrency,
           audit,
           turn: context.turn ?? currentTurn,
+          batchQueuedSales: true,
         });
       const keys = (corps ?? []).flatMap((corp) => {
         const currency = equityPoolCurrency(corp);
@@ -454,32 +550,29 @@ export async function processQueuedRedemptions(
       const equitySale = await (context.equityLiquidityLocks
         ? context.equityLiquidityLocks.run(keys, sellEquities)
         : sellEquities());
-      remainingNeed = Math.max(0, remainingNeed - equitySale.cashRaisedAnchor);
+      equityCashRaised = equitySale.cashRaisedAnchor;
+      remainingNeed = Math.max(0, remainingNeed - equityCashRaised);
     }
     if (remainingNeed > 0) {
-      const sellBonds = () =>
-        sellFundBondHoldingsForCash(db, fundState, remainingNeed, new Date(), {
-          turn: currentTurn,
-          thresholds: audit.thresholds,
-          operationKey: `redemption:${fund._id}:${currentTurn}`,
-          forexEnabled,
-          fxRates: context.fxByCurrency ? Object.fromEntries(context.fxByCurrency) : undefined,
-        });
+      const now = new Date();
+      const options = {
+        turn: currentTurn,
+        thresholds: audit.thresholds,
+        turnLengthMinutes: audit.turnLength,
+        operationKey: `redemption:${fund._id}:${currentTurn}`,
+        forexEnabled,
+        fxRates: context.fxByCurrency ? Object.fromEntries(context.fxByCurrency) : undefined,
+      };
       const liquidity = await context.bondLiquidity?.();
-      if (liquidity) {
-        const currencies = liquidity.currenciesByFund.get(String(fund._id));
-        if (currencies?.size)
-          await liquidity.locks.run(
-            [...currencies].map((ccy) => `bondMarketPools:${ccy}`),
-            sellBonds
-          );
-      } else {
-        await sellBonds();
-      }
+      const sale = liquidity
+        ? await liquidity.sell({ fund: fundState, neededAnchor: remainingNeed, now, options })
+        : await sellFundBondHoldingsForCash(db, fundState, remainingNeed, now, options);
+      bondProceeds = sale.proceedsAnchor;
     }
     holdingsLiquidityExhausted = true;
     bondLiquidityExhausted = true;
-    fundState = (await getFundById(db, fund._id)) ?? fundState;
+    if (equityCashRaised > 0 || bondProceeds > 0)
+      fundState = (await getFundById(db, fund._id)) ?? fundState;
     availableCash = fundState.cashAnchor;
   }
 

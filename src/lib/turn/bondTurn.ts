@@ -33,6 +33,10 @@ import {
   prepareSovereignPublicFloatNovationWave,
 } from "@/lib/bonds/sovereignMaturityWave";
 import { loadSovereignMaturityLiveTargets } from "@/lib/bonds/sovereignMaturityPayoutTargets";
+import {
+  applyNovatedWaveResidualsAndMaturedFace,
+  attachNovationQuotesToBonds,
+} from "@/lib/bonds/publicFloatSovereignNovation";
 import { getDb } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import type { Bond, Corporation, CentralBank, GameConfig } from "@/lib/db/types";
@@ -1010,7 +1014,18 @@ async function processBondTurnInScope(
   const { maturityWave, maturityPlans, liveTargets } = await preparedMaturities;
   const { budgetsWithBankClaims } = maturityWave;
   const lock = new KeyedQueue();
-  let preFrozenNovationQuotes = new Map<string, NonNullable<Bond["sovereignMaturityClaim"]>>();
+  const preFrozenNovationQuotes =
+    config?.sovereignRolloverConsolidationEnabled !== false
+      ? await prepareSovereignPublicFloatNovationWave(
+          db,
+          dueSovereignBonds,
+          maturityPlans,
+          maturityWave,
+          turn,
+          now
+        )
+      : new Map<string, NonNullable<Bond["sovereignMaturityClaim"]>>();
+  const waveBonds = attachNovationQuotesToBonds(dueSovereignBonds, preFrozenNovationQuotes);
 
   const settleDueSovereignBond = (
     bond: Bond,
@@ -1053,7 +1068,7 @@ async function processBondTurnInScope(
   const waveSettlement = await settleSovereignMaturityWaves(db, {
     turn,
     now,
-    dueSovereignBonds,
+    dueSovereignBonds: waveBonds,
     maturityPlans,
     wave: maturityWave,
     liveTargets,
@@ -1061,15 +1076,13 @@ async function processBondTurnInScope(
     lanes: SOVEREIGN_MATURITY_LANES,
   });
   const settledSovereign = waveSettlement.settled;
-  if (config?.sovereignRolloverConsolidationEnabled !== false)
-    preFrozenNovationQuotes = await prepareSovereignPublicFloatNovationWave(
-      db,
-      waveSettlement.perBond,
-      maturityPlans,
-      maturityWave,
-      turn,
-      now
-    );
+  const adjustedMaturedBonds = applyNovatedWaveResidualsAndMaturedFace(
+    waveBonds,
+    maturedBonds,
+    preFrozenNovationQuotes,
+    settledSovereign,
+    (id) => maturityPlans.get(id)?.treasuryValuation.anchorRate
+  );
   await runInLanes(
     interleaveByKey(waveSettlement.perBond, (bond) => bond.countryId ?? ""),
     SOVEREIGN_MATURITY_LANES,
@@ -1082,7 +1095,7 @@ async function processBondTurnInScope(
   );
 
   ({ bondsMatured } = await payMaturedBonds({
-    maturedBonds,
+    maturedBonds: adjustedMaturedBonds,
     config,
     sovereignMaturityCandidateIds,
     settledSovereign,

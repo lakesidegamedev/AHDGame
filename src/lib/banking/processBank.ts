@@ -1,11 +1,11 @@
 import { KeyedQueue } from "@/lib/turn/settlementLanes";
 import {
-  createBankStageBatcher,
-  type createDepositFlowBatcher,
+  type DepositFlowRequest,
+  type NpcBulkBookRequest,
+  type NpcBulkResult,
   requireFreshBankStageKeys,
   settleBankStageBatch,
   BankStageBatchGuardMiss,
-  serviceNpcBulkBook,
   type NpcBulkInput,
 } from "@/lib/banking/npcBulkLoanService";
 
@@ -14,6 +14,8 @@ import type { IncomePayoutReferenceContext } from "@/lib/budget/incomePayoutCont
 
 import type { ObjectId, Db, UpdateOneModel } from "mongodb";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
+import { isDuplicateKeyError } from "@/lib/api/errors";
+import { depositInsuranceFundsCollection } from "@/lib/db/repositories/depositInsuranceFunds";
 import { createHash } from "node:crypto";
 import { forgetSettlementTarget } from "@/lib/banking/settlementReadSnapshot";
 import type { BankingTransition } from "@/lib/banking/rules/boundary";
@@ -85,9 +87,6 @@ export type DepositTaker = {
 
 export type BankPassCaches = {
   referenceContext?: IncomePayoutReferenceContext;
-  depositFlows?: ReturnType<typeof createDepositFlowBatcher>;
-  insurancePremiums?: ReturnType<typeof createInsurancePremiumBatcher>;
-  publishBank?: ReturnType<typeof createBankPublicationBatcher>;
   deliveredDepositFlows?: ReadonlySet<string>;
   depositInterestEntries?: TxInput[];
   npcLoanInterestEntries?: TxInput[];
@@ -144,7 +143,17 @@ export type BankPassResult = {
   bankingIncome: number;
 };
 
-export async function processOneBank(
+export type BankPassStage =
+  | { stage: "depositFlow"; request?: DepositFlowRequest }
+  | {
+      stage: "premium";
+      request: PremiumRequest;
+      apply: (result: SettleInsurancePremiumResult) => void;
+    }
+  | { stage: "householdBook"; request: NpcBulkBookRequest; apply: (result: NpcBulkResult) => void }
+  | { stage: "publication"; write: UpdateOneModel<Corporation>; apply: (matched: boolean) => void };
+
+export async function* processOneBank(
   db: Db,
   turn: number,
   row: DepositTaker,
@@ -152,7 +161,7 @@ export async function processOneBank(
   policy: BankingPolicySnapshot,
   stageLocks: KeyedQueue = new KeyedQueue(),
   loanStage?: { ready: Promise<unknown>; release: () => void }
-): Promise<BankPassResult> {
+): AsyncGenerator<BankPassStage, BankPassResult, void> {
   const { corp, charter, rates } = row;
   const currency = charter.currency as CurrencyCode;
   const bankIdHex = corp._id.toString();
@@ -328,22 +337,26 @@ export async function processOneBank(
       flow.newlyAppliedProjections.includes(0)
     );
   };
-  if (!flowKeys.some((key) => caches.deliveredDepositFlows?.has(key))) {
-    if (caches.depositFlows && cb) {
-      await caches.depositFlows.add(`centralBanks:${cbDocId}`, {
-        bankId: corp._id,
-        cbDocId,
-        currency,
-        flowKeys,
-        openingPool,
-        plan: planDepositFlow,
-        apply: (delta) => applyDepositFlow(delta, true, true),
-        fallback: settleDepositFlow,
-      });
-    } else {
-      await stageLocks.run([`centralBanks:${cbDocId}`], settleDepositFlow);
-    }
-  }
+  yield {
+    stage: "depositFlow",
+    request: flowKeys.some((key) => caches.deliveredDepositFlows?.has(key))
+      ? undefined
+      : {
+          bankId: corp._id,
+          cbDocId,
+          currency,
+          flowKeys,
+          openingPool,
+          plan: planDepositFlow,
+          apply: (delta) => applyDepositFlow(delta, true, true),
+          setOpeningPool: cb
+            ? (pool) => {
+                cb.externalBroadMoney = pool;
+              }
+            : undefined,
+          fallback: settleDepositFlow,
+        },
+  };
 
   stageDone("funding");
 
@@ -598,22 +611,15 @@ export async function processOneBank(
       caches.initializedInsuranceFunds,
       caches.insuranceFundByCurrency
     );
-  const premiumKey = `depositInsuranceFunds:${currency}`;
-  if (premiumReceipt) caches.insurancePremiums?.seal(premiumKey);
-  const premium =
-    !premiumReceipt && premiumBasis.insuredDeposits > 0 && caches.insurancePremiums
-      ? await caches.insurancePremiums.add(premiumKey, {
-          input: premiumInput,
-          fallback: settlePremium,
-        })
-      : await (premiumReceipt || premiumBasis.insuredDeposits > 0
-          ? stageLocks.run([premiumKey], settlePremium)
-          : settlePremium());
-  result.premiumShortfall += premium.shortfall;
-  cashReserves = premium.cashReservesAfter ?? Math.max(0, cashReserves - premium.cashDebited);
-  if (premium.applied) {
-    result.insurancePremiumPaid += premium.premiumPaid;
-  }
+  yield {
+    stage: "premium",
+    request: { input: premiumInput, receipt: premiumReceipt, fallback: settlePremium },
+    apply: (premium) => {
+      result.premiumShortfall += premium.shortfall;
+      cashReserves = premium.cashReservesAfter ?? Math.max(0, cashReserves - premium.cashDebited);
+      if (premium.applied) result.insurancePremiumPaid += premium.premiumPaid;
+    },
+  };
 
   stageDone("insurancePremium");
 
@@ -648,16 +654,14 @@ export async function processOneBank(
   // Only cash-backed deposits can fund a loan; you cannot lend a pointer.
   const loanFundingCapacity =
     (npcDeposits + premiumBasis.playerCashDeposits) * (1 - premiumBasis.reserveRatioRequired);
-  caches.depositFlows?.seal(`centralBanks:${cbDocId}`);
-  const bulkResult = await stageLocks.run([`centralBanks:${cbDocId}`], () =>
-    serviceNpcBulkBook(
-      db,
-      turn,
-      corp._id,
-      charter.charteredTurn,
+  yield {
+    stage: "householdBook",
+    request: {
+      bankId: corp._id,
+      charteredTurn: charter.charteredTurn,
       currency,
-      rates.lendingRatePercent,
-      {
+      lendingRatePercent: rates.lendingRatePercent,
+      state: {
         loanFundingCapacity,
         primeRatePercent: cb?.primeRate ?? 0,
         cashReserves,
@@ -669,17 +673,17 @@ export async function processOneBank(
           (npcDeposits + premiumBasis.playerCashDeposits) * premiumBasis.reserveRatioRequired,
         lendingProfile: charter.lendingProfile,
       },
-      caches.npcBulkInputsByBank?.get(bankIdHex),
-      caches.txThresholds,
-      caches.npcLoanInterestEntries
-    )
-  );
-  cashReserves = bulkResult.cashReserves;
-  totalLoans = bulkResult.totalLoans;
-  result.loanInterestCollected += bulkResult.interestCollected;
-  result.loanOriginationFeesCollected += bulkResult.feesCollected;
-  result.defaultsWrittenOff += bulkResult.writtenOff;
-  result.npcBulkShortfall += bulkResult.shortfall;
+      preloaded: caches.npcBulkInputsByBank?.get(bankIdHex),
+      thresholds: caches.txThresholds,
+      interestEntries: caches.npcLoanInterestEntries,
+    },
+    apply: (bulkResult) => {
+      result.loanInterestCollected += bulkResult.interestCollected;
+      result.loanOriginationFeesCollected += bulkResult.feesCollected;
+      result.defaultsWrittenOff += bulkResult.writtenOff;
+      result.npcBulkShortfall += bulkResult.shortfall;
+    },
+  };
 
   stageDone("householdBook");
 
@@ -780,10 +784,18 @@ export async function processOneBank(
         updatedAt: new Date(),
       },
     };
-    const matched =
-      attempt === 0 && caches.publishBank
-        ? await caches.publishBank({ filter, update })
-        : (await corporations.updateOne(filter, update)).matchedCount === 1;
+    let matched = false;
+    if (attempt === 0) {
+      yield {
+        stage: "publication",
+        write: { filter, update },
+        apply: (value) => {
+          matched = value;
+        },
+      };
+    } else {
+      matched = (await corporations.updateOne(filter, update)).matchedCount === 1;
+    }
     if (matched) {
       published = true;
       break;
@@ -831,47 +843,76 @@ export async function processOneBank(
   return result;
 }
 
-export function createBankPublicationBatcher(db: Db) {
+export async function publishBankWave(
+  db: Db,
+  turn: number,
+  publications: Array<Extract<BankPassStage, { stage: "publication" }>>
+) {
+  if (!publications.length) return;
   const corporations = corporationsCollection(db);
-  const batcher = createBankStageBatcher(
-    new KeyedQueue(),
-    async (writes: UpdateOneModel<Corporation>[]) => {
-      const { matchedCount } =
-        writes.length === 1
-          ? await corporations.updateOne(writes[0]!.filter, writes[0]!.update)
-          : await corporations.bulkWrite(
-              writes.map((updateOne) => ({ updateOne })),
-              { ordered: false }
-            );
-      // The usual retry reads each charter when the bulk result cannot identify its misses.
-      return writes.map(() => matchedCount === writes.length);
-    }
+  if (publications.length === 1) {
+    const [{ write, apply }] = publications;
+    apply((await corporations.updateOne(write.filter, write.update)).matchedCount === 1);
+    return;
+  }
+  const { matchedCount } = await corporations.bulkWrite(
+    publications.map(({ write }) => ({ updateOne: write })),
+    { ordered: false }
   );
-  return (write: UpdateOneModel<Corporation>) => batcher.add("bank-publications", write);
+  if (matchedCount === publications.length) {
+    for (const publication of publications) publication.apply(true);
+    return;
+  }
+  const published = await corporations
+    .find(
+      {
+        _id: { $in: publications.map(({ write }) => write.filter._id as ObjectId) },
+        "bankCharter.lastBankingTurn": turn,
+      },
+      { projection: { _id: 1 } }
+    )
+    .toArray();
+  const publishedIds = new Set(published.map(({ _id }) => String(_id)));
+  for (const publication of publications)
+    publication.apply(publishedIds.has(String(publication.write.filter._id)));
 }
 
 type PremiumRequest = {
   input: SettleInsurancePremiumInput;
+  receipt: FrozenInsurancePremiumReceipt | null;
   fallback: () => Promise<SettleInsurancePremiumResult>;
 };
 
-export function createInsurancePremiumBatcher(
+export async function settleInsurancePremiumWave(
   db: Db,
   turn: number,
-  locks: KeyedQueue,
-  funds: Map<CurrencyCode, DepositInsuranceFund>
-) {
-  return createBankStageBatcher(locks, async (requests: PremiumRequest[]) => {
-    const currency = requests[0]!.input.currency;
-    const fund = funds.get(currency);
-    if (requests.length > 1 && fund) {
-      const results = await settlePremiumBatch(db, turn, fund, requests);
-      if (results) return results;
+  requests: PremiumRequest[],
+  funds: Map<CurrencyCode, DepositInsuranceFund>,
+  canBatch: boolean
+): Promise<SettleInsurancePremiumResult[]> {
+  const first = requests[0];
+  if (!first) return [];
+  const fund = funds.get(first.input.currency);
+  const insured = requests.filter(({ input }) => input.insuredDeposits > 0);
+  if (canBatch && fund && insured.length && requests.every(({ receipt }) => !receipt)) {
+    const settled = await settlePremiumBatch(db, turn, fund, insured);
+    if (settled) {
+      let i = 0;
+      return Promise.all(
+        requests.map(({ input, fallback }) =>
+          input.insuredDeposits > 0 ? settled[i++]! : fallback()
+        )
+      );
     }
-    const results: SettleInsurancePremiumResult[] = [];
-    for (const request of requests) results.push(await request.fallback());
-    return results;
-  });
+    const refreshed = await depositInsuranceFundsCollection(db).findOne({
+      _id: first.input.currency,
+    });
+    if (refreshed) funds.set(first.input.currency, refreshed);
+    else funds.delete(first.input.currency);
+  }
+  const results: SettleInsurancePremiumResult[] = [];
+  for (const request of requests) results.push(await request.fallback());
+  return results;
 }
 
 async function settlePremiumBatch(
@@ -1051,7 +1092,11 @@ async function settlePremiumBatch(
       );
     });
   } catch (error) {
-    if (error instanceof BankStageBatchGuardMiss && !boundSession(db)) return;
+    if (
+      (error instanceof BankStageBatchGuardMiss || isDuplicateKeyError(error)) &&
+      !boundSession(db)
+    )
+      return;
     throw error;
   }
   fund.balance = closing.balance;
