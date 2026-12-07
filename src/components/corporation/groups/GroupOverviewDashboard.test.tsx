@@ -66,9 +66,9 @@ describe("Group overview dashboard", () => {
     mount();
     const table = screen.getByRole("table", { name: "Revenue trend", hidden: true });
     expect(within(table).getAllByRole("row", { hidden: true })).toHaveLength(25);
-    fireEvent.click(screen.getByRole("button", { name: "12 turns" }));
+    fireEvent.click(screen.getByRole("radio", { name: "12 turns" }));
     expect(within(table).getAllByRole("row", { hidden: true })).toHaveLength(13);
-    fireEvent.click(screen.getByRole("button", { name: "48 turns" }));
+    fireEvent.click(screen.getByRole("radio", { name: "48 turns" }));
     expect(within(table).getAllByRole("row", { hidden: true })).toHaveLength(49);
   });
   it("shows unformalized controlled subsidiaries with a Formalize action and restructuring buttons for owners", () => {
