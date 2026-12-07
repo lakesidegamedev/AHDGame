@@ -1,3 +1,6 @@
+import { excludePendingFederationFirms } from "@/lib/world/succession/rules/pendingFirmActivity";
+import type { CorporateSector } from "@/lib/db/types";
+import { sectorIdHex } from "./sectorTurnSharedCache";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 /** The batched reads behind the corporation turn lookups. */
 import type { Db } from "mongodb";
@@ -49,6 +52,25 @@ type CorporationTurnOmittedField =
   | "mediaProductAdvertisingReceiptV1"
   | "mediaProductAdvertisingObligationsV1";
 
+const CORPORATION_NON_FUNDED_PROJECTION = {
+  bankPropBookRevision: 1,
+  booksExposedUntilTurn: 1,
+  brandColor: 1,
+  creditRatingComponents: 1,
+  lastAutoAttackTurn: 1,
+  lastAutoAttackedTurn: 1,
+  lastEscrowWithdrawalTurn: 1,
+  lastRenameTurn: 1,
+  lastShareholderAddressAt: 1,
+  logoSetByParent: 1,
+  poolSellAbsorbedLocal: 1,
+  poolSellAbsorbedTurn: 1,
+  primaryUnderwritingMandateRevision: 1,
+  shareMarketRevision: 1,
+  tradePolicyRevision: 1,
+  typeSwitchCooldownUntilTurn: 1,
+} as const;
+
 const CORPORATION_TURN_BASE_PROJECTION = {
   _id: 1,
   acquisitionSettlementId: 1,
@@ -65,7 +87,6 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   bankLoanInterestCurrencyByTurn: 1,
   bankLoanInterestPaidByTurn: 1,
   bankPrimaryFunding: 1,
-  bankPropBookRevision: 1,
   bankPropForexFee: 1,
   bankUnderwritingFunding: 1,
   bankUnderwritingIncomeByCurrency: 1,
@@ -73,8 +94,6 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   bondDefaultCreditPenaltyUntilTurn: 1,
   bondDefaultRefinanceCount: 1,
   bondSettlementInProgressAt: 1,
-  booksExposedUntilTurn: 1,
-  brandColor: 1,
   brandLoyalty: 1,
   brandPostureNorm: 1,
   budgetRevenueKey: 1,
@@ -92,7 +111,6 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   countryOwnerId: 1,
   createdAt: 1,
   creditCompositeSnapshot: 1,
-  creditRatingComponents: 1,
   creditRatingSnapshot: 1,
   creditSnapshotTurn: 1,
   dissolutionInProgressAt: 1,
@@ -131,26 +149,20 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   isPrimaryNationalCorporation: 1,
   isPrivate: 1,
   isSpinOff: 1,
-  lastAutoAttackTurn: 1,
-  lastAutoAttackedTurn: 1,
   lastCapitalInjectionTurn: 1,
-  lastDividendChange: 1,
-  lastEscrowWithdrawalTurn: 1,
   lastIpoTurn: 1,
   lastPrivatizationTurn: 1,
-  lastRenameTurn: 1,
   lastShareIssuance: 1,
   lastShareStructureTurn: 1,
-  lastShareholderAddressAt: 1,
   lastSpinOffTurn: 1,
   lastSubsidiarySectorTransferId: 1,
   legalStructure: 1,
   legalStructureChangeCooldownUntilTurn: 1,
+  lastDividendChange: 1,
   liquidCapital: 1,
   liquidCurrencyCode: 1,
   logisticsBudget: 1,
   logisticsStrength: 1,
-  logoSetByParent: 1,
   managementOverheadPp: 1,
   marketingBudget: 1,
   marketingStrength: 1,
@@ -176,13 +188,10 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   pendingFundedNationalization: 1,
   pendingOperatingCash: 1,
   pendingShareIssuance: 1,
-  poolSellAbsorbedLocal: 1,
-  poolSellAbsorbedTurn: 1,
   priceMultiplierRevision: 1,
   primaryPoolPlacements: 1,
   primaryUnderwritingIncomingFunding: 1,
   primaryUnderwritingMandate: 1,
-  primaryUnderwritingMandateRevision: 1,
   privatizationCooldownUntilTurn: 1,
   privatizedAtTurn: 1,
   producerPayables: 1,
@@ -198,7 +207,6 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   shareBuybackMode: 1,
   shareEscrowBalance: 1,
   shareIssuanceProceeds: 1,
-  shareMarketRevision: 1,
   sharePrice: 1,
   shareholders: 1,
   soe: 1,
@@ -219,17 +227,31 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   techDecadeLane: 1,
   tickerSymbol: 1,
   totalShares: 1,
-  tradePolicyRevision: 1,
   treasuryDrawCap: 1,
   treasuryDrawTurn: 1,
   treasuryDrawnThisTurn: 1,
   type: 1,
-  typeSwitchCooldownUntilTurn: 1,
   typeSwitchTurn: 1,
   unlockedTechNodeIds: 1,
   updatedAt: 1,
   userId: 1,
-} as const satisfies Record<Exclude<keyof Corporation, CorporationTurnOmittedField>, 1>;
+} as const satisfies Record<
+  Exclude<
+    keyof Corporation,
+    CorporationTurnOmittedField | keyof typeof CORPORATION_NON_FUNDED_PROJECTION
+  >,
+  1
+>;
+
+const SECTOR_NON_FUNDED_PROJECTION = {
+  displayName: 1,
+  dominanceMarginPenaltyPp: 1,
+  effectiveMarginModelled: 1,
+  freightBillingTurn: 1,
+  productLineOutputTurn: 1,
+  productLineSoldUnitsByCommodity: 1,
+  sprawlMarginPp: 1,
+} as const;
 
 const SECTOR_TURN_BASE_PROJECTION = {
   _id: 1,
@@ -274,9 +296,6 @@ const SECTOR_TURN_BASE_PROJECTION = {
   deliveryLimitedFreightClass: 1,
   demandIdleTurns: 1,
   demandThrottleFactor: 1,
-  displayName: 1,
-  dominanceMarginPenaltyPp: 1,
-  effectiveMarginModelled: 1,
   effectivePosture: 1,
   effectiveProfitMargin: 1,
   embargoExportExposure: 1,
@@ -285,7 +304,6 @@ const SECTOR_TURN_BASE_PROJECTION = {
   forSale: 1,
   freightBillingCharge: 1,
   freightBillingCredit: 1,
-  freightBillingTurn: 1,
   fundedLowSaleTurns: 1,
   growthRate: 1,
   idleCapacityRetiredUnits: 1,
@@ -369,10 +387,8 @@ const SECTOR_TURN_BASE_PROJECTION = {
   "producerSettlement.products.captiveUnitValue": 1,
   "producerSettlement.products.ownSiteDemandUnits": 1,
   producerZeroSalesTurns: 1,
-  productLineOutputTurn: 1,
   productLineOutputUnitsByCommodity: 1,
   productLineProjectId: 1,
-  productLineSoldUnitsByCommodity: 1,
   productionPolicy: 1,
   productionPolicyLevel: 1,
   profitMargin: 1,
@@ -390,7 +406,6 @@ const SECTOR_TURN_BASE_PROJECTION = {
   soldByCommodity: 1,
   soldFraction: 1,
   soldUnits: 1,
-  sprawlMarginPp: 1,
   startTurn: 1,
   stateId: 1,
   // A resumed funded turn can settle legacy inventory for a sector without a receipt.
@@ -473,6 +488,20 @@ export function loadCorporationFederalBudgets(db: Db, politicalMediaMarketEnable
 }
 
 /** Issues the parallel reads the lookups are built from. */
+export interface CorporationProductInputs {
+  corporations: Corporation[];
+  allSectors: CorporateSector[];
+  sectorsByCorp: Map<string, CorporateSector[]>;
+  manufacturingProductByCorpId: Map<string, ManufacturingProductProject>;
+  mediaProductProjectsByCorpId: Map<string, MediaProductProject[]>;
+}
+
+export interface CorporationProductReads {
+  sites: Promise<Pick<CorporationProductInputs, "corporations" | "sectorsByCorp">>;
+  manufacturing: Promise<CorporationProductInputs["manufacturingProductByCorpId"] | undefined>;
+  media: Promise<CorporationProductInputs["mediaProductProjectsByCorpId"] | undefined>;
+}
+
 export async function loadCorporationLookupInputs({
   db,
   options,
@@ -482,6 +511,8 @@ export async function loadCorporationLookupInputs({
   sectorReadReady,
   federalBudgetsRead,
   gameConfigRead,
+  onProductInputs,
+  allStateMetricsRead,
 }: {
   db: Db;
   gameState?: GameState | null;
@@ -505,6 +536,8 @@ export async function loadCorporationLookupInputs({
   sectorReadReady?: Promise<unknown>;
   federalBudgetsRead?: ReturnType<typeof loadCorporationFederalBudgets>;
   gameConfigRead: Promise<{ producerTariffStage?: number } | null>;
+  onProductInputs?: (reads: CorporationProductReads) => void;
+  allStateMetricsRead?: ReturnType<typeof findMergedRegionMetricsMany>;
 }) {
   const orgMembershipDocsPromise = organizationMembershipsCollection(db)
     .find({}, { projection: { countryId: 1, organizationId: 1 } })
@@ -525,6 +558,7 @@ export async function loadCorporationLookupInputs({
       {
         projection: {
           ...CORPORATION_TURN_BASE_PROJECTION,
+          ...(options?.funded ? {} : CORPORATION_NON_FUNDED_PROJECTION),
           ...(options?.mediaEditorialEnabled ? { editorialStance: 1 } : {}),
           ...(options?.productLinesV2Enabled
             ? {
@@ -565,32 +599,7 @@ export async function loadCorporationLookupInputs({
           .toArray()
       : [];
   });
-  const [
-    loadedCorporations,
-    ceoChars,
-    loadedSectors,
-    allStateMetrics,
-    commodityPrices,
-    centralBanks,
-    activeBonds,
-    federalBudgets,
-    stateBudgets,
-    allTariffs,
-    activeSubsidies,
-    states,
-    exchangeRateDocs,
-    stateResourceCapacityDocs,
-    activeFtaPairs,
-    latestTradeSnapshot,
-    orgMembershipDocs,
-    activeEmbargoDocs,
-    { worldPreset, eraUnitScale },
-    registeredCountries,
-    activeManufacturingProjects,
-    activeMediaProductProjects,
-  ] = await Promise.all([
-    corporationsRead,
-    ceoCharsRead,
+  const sectorsRead =
     // Rebase writes to sectors must finish before this snapshot.
     // Explicit schema fields keep unknown payload out of the hot turn read.
     // The construction and PnL documents are written by their own owners.
@@ -604,6 +613,7 @@ export async function loadCorporationLookupInputs({
               ...(options?.funded
                 ? {}
                 : {
+                    ...SECTOR_NON_FUNDED_PROJECTION,
                     foldedCapitalStock: 1,
                     foldedGrowthCost: 1,
                     foldedRevenue: 1,
@@ -644,10 +654,111 @@ export async function loadCorporationLookupInputs({
         ),
         10000
       ).toArray()
-    ),
+    );
+  const manufacturingRead =
+    options?.productLinesV2Enabled === true
+      ? manufacturingProductProjectsV2Collection<ManufacturingProductProject>(db)
+          .find(
+            { activeCorporationId: { $exists: true } },
+            { projection: activeManufacturingProductProjectProjection() }
+          )
+          .toArray()
+      : Promise.resolve([] as ManufacturingProductProject[]);
+  const mediaRead =
+    options?.mediaProductSlatesEnabled === true
+      ? mediaProductProjectsV1Collection<MediaProductProject>(db)
+          .find({ stage: { $in: ["development", "launch", "growth", "mature", "decline"] } })
+          .project<MediaProductProject>({
+            _id: 1,
+            corporationId: 1,
+            activeDevelopmentCorporationId: 1,
+            sectorId: 1,
+            kindId: 1,
+            title: 1,
+            allocationShare: 1,
+            stage: 1,
+            startedTurn: 1,
+            stageStartedTurn: 1,
+            lastProcessedTurn: 1,
+            developmentPaidAnchor: 1,
+            paidThresholdAnchor: 1,
+            elapsedDevelopmentTurns: 1,
+            elapsedThresholdTurns: 1,
+            developmentAdvertisingAnchor: 1,
+            developmentAdvertisingTurns: 1,
+            launchQuality: 1,
+            qualityBonus: 1,
+            productBrand: 1,
+          })
+          .toArray()
+      : Promise.resolve([] as MediaProductProject[]);
+  const sites = Promise.all([corporationsRead, sectorsRead]).then(([corporations, sectors]) => {
+    const { firms, facilities } = excludePendingFederationFirms(corporations, sectors);
+    const sectorsByCorp = new Map<string, CorporateSector[]>();
+    for (const sector of facilities) {
+      sectorIdHex(sector._id);
+      const key = sectorIdHex(sector.corporationId);
+      const list = sectorsByCorp.get(key);
+      if (list) list.push(sector);
+      else sectorsByCorp.set(key, [sector]);
+    }
+    return { corporations: firms, allSectors: facilities, sectorsByCorp };
+  });
+  const manufacturing = manufacturingRead.then(
+    (projects) => new Map(projects.map((project) => [project.corporationId, project]))
+  );
+  const media = mediaRead.then((projects) => {
+    const byCorpId = new Map<string, MediaProductProject[]>();
+    for (const project of projects) {
+      const list = byCorpId.get(project.corporationId);
+      if (list) list.push(project);
+      else byCorpId.set(project.corporationId, [project]);
+    }
+    return byCorpId;
+  });
+  const productInputsRead = Promise.all([sites, manufacturing, media]).then(
+    ([
+      cohort,
+      manufacturingProductByCorpId,
+      mediaProductProjectsByCorpId,
+    ]): CorporationProductInputs => ({
+      ...cohort,
+      manufacturingProductByCorpId,
+      mediaProductProjectsByCorpId,
+    })
+  );
+  onProductInputs?.({ sites, manufacturing, media });
+  const [
+    loadedCorporations,
+    ceoChars,
+    loadedSectors,
+    allStateMetrics,
+    commodityPrices,
+    centralBanks,
+    activeBonds,
+    federalBudgets,
+    stateBudgets,
+    allTariffs,
+    activeSubsidies,
+    states,
+    exchangeRateDocs,
+    stateResourceCapacityDocs,
+    activeFtaPairs,
+    latestTradeSnapshot,
+    orgMembershipDocs,
+    activeEmbargoDocs,
+    { worldPreset, eraUnitScale },
+    registeredCountries,
+    activeManufacturingProjects,
+    activeMediaProductProjects,
+    productInputs,
+  ] = await Promise.all([
+    corporationsRead,
+    ceoCharsRead,
+    sectorsRead,
     // Legacy-shaped view so the headline maps, condition modifiers, and the
     // margin engine's stored-value reads keep their single-doc shape.
-    findMergedRegionMetricsMany(db, {}, { projectFields: true }),
+    allStateMetricsRead ?? findMergedRegionMetricsMany(db, {}, { projectFields: true }),
     // Projected to the fields actually read by this file (and the
     // buildNationalCommodityBalances helper it feeds). commodityPrices
     // documents carry per-state supply/demand maps which can be large; the
@@ -837,41 +948,9 @@ export async function loadCorporationLookupInputs({
     ),
     eraRead,
     registeredCountriesRead,
-    options?.productLinesV2Enabled === true
-      ? manufacturingProductProjectsV2Collection<ManufacturingProductProject>(db)
-          .find(
-            { activeCorporationId: { $exists: true } },
-            { projection: activeManufacturingProductProjectProjection() }
-          )
-          .toArray()
-      : Promise.resolve([] as ManufacturingProductProject[]),
-    options?.mediaProductSlatesEnabled === true
-      ? mediaProductProjectsV1Collection<MediaProductProject>(db)
-          .find({ stage: { $in: ["development", "launch", "growth", "mature", "decline"] } })
-          .project<MediaProductProject>({
-            _id: 1,
-            corporationId: 1,
-            activeDevelopmentCorporationId: 1,
-            sectorId: 1,
-            kindId: 1,
-            title: 1,
-            allocationShare: 1,
-            stage: 1,
-            startedTurn: 1,
-            stageStartedTurn: 1,
-            lastProcessedTurn: 1,
-            developmentPaidAnchor: 1,
-            paidThresholdAnchor: 1,
-            elapsedDevelopmentTurns: 1,
-            elapsedThresholdTurns: 1,
-            developmentAdvertisingAnchor: 1,
-            developmentAdvertisingTurns: 1,
-            launchQuality: 1,
-            qualityBonus: 1,
-            productBrand: 1,
-          })
-          .toArray()
-      : Promise.resolve([] as MediaProductProject[]),
+    manufacturingRead,
+    mediaRead,
+    productInputsRead,
   ]);
   return {
     loadedCorporations,
@@ -879,6 +958,7 @@ export async function loadCorporationLookupInputs({
     loadedSectors,
     activeManufacturingProjects,
     activeMediaProductProjects,
+    productInputs,
     states,
     activeBonds,
     exchangeRateDocs,

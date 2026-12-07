@@ -1,3 +1,4 @@
+import { loadCountryBillOpenings, withCountryBillOpenings } from "@/lib/turn/billLifecycle/engine";
 import { processBillLifecycle } from "@/lib/billLifecycle";
 import { processStateBillTimers } from "@/lib/turn/billLifecycle/regionalEngine";
 import { processCabinetNominationLifecycle } from "@/lib/cabinetNominationLifecycle";
@@ -69,8 +70,17 @@ export function getBillsCampaignsAndActivityPhases(): TurnPhaseAdapter[] {
           ["billLifecycle", () => processBillLifecycle(realNow, billLifecycleContext)],
           [
             "countryBillLifecycle",
-            () =>
-              runCountryBillEntries(billEntries, realNow, billLifecycleContext, countryBillResults),
+            async () => {
+              const opening = await loadCountryBillOpenings(db, billCountries, newTurn, realNow);
+              return withCountryBillOpenings(opening, () =>
+                runCountryBillEntries(
+                  billEntries,
+                  realNow,
+                  billLifecycleContext,
+                  countryBillResults
+                )
+              );
+            },
           ],
           [
             "stateBillTimers",
@@ -212,14 +222,18 @@ export function getBillsCampaignsAndActivityPhases(): TurnPhaseAdapter[] {
               return processFieldOfficeUpkeep(db, newTurn);
             });
           })(),
-        ]);
+          runtime.runPhase("activityLogging", () => processActivityLogging(db, newTurn, config)),
+        ] as const);
         for (const lane of lanes) if (lane.status === "rejected") throw lane.reason;
 
         // In-game year for era-gated events (same formula as fiscalYearBoundary).
         const eventsCurrentYear =
           (gameState.startingYear ?? STARTING_YEAR) + Math.floor((newTurn - 1) / TURNS_PER_YEAR);
 
-        const [eventsResults, nppActionResult, activityLoggingResult] = await Promise.all([
+        const activityLogging = lanes[2];
+        const activityLoggingResult =
+          activityLogging.status === "fulfilled" ? activityLogging.value : null;
+        const [eventsResults, nppActionResult] = await Promise.all([
           (async () => {
             const playerRandomEventsResult = await runtime.runPhase("playerRandomEvents", () =>
               processPlayerRandomEventsTurn(db, newTurn, {
@@ -250,7 +264,6 @@ export function getBillsCampaignsAndActivityPhases(): TurnPhaseAdapter[] {
           runNppPhaseWithHourlyFallback(context, runtime, "nppActionProcessing", () =>
             processNppActions(db, newTurn)
           ),
-          runtime.runPhase("activityLogging", () => processActivityLogging(db, newTurn, config)),
         ]);
         if (eventsResults.playerRandomEventsResult) {
           phaseResults.playerRandomEvents = eventsResults.playerRandomEventsResult;

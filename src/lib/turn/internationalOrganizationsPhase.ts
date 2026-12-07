@@ -50,7 +50,7 @@ import {
   resolutionPasses,
   type OrgBallotKind,
 } from "@/lib/internationalOrganizations/resolutionRules";
-import { liftOrganizationSanctions } from "@/lib/internationalOrganizations/sanctions";
+import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
 import { chargeOrganizationDues } from "@/lib/internationalOrganizations/organizationFund";
 import { AGENCY_FUNDING_DURATION_TURNS } from "@/lib/constants/orgAgencies";
 import { loadUsdGdpByCountry } from "@/lib/internationalOrganizations/queries/worldOrganizations";
@@ -179,14 +179,19 @@ export async function processInternationalOrganizationsTurn(
 }
 
 async function processOrganizations(db: Db, currentTurn: number) {
-  await reconcileEuropeanTreatyLive(db, currentTurn);
   // Auto-found orgs whose founding year has arrived BEFORE any vote/proposal
   // handling, so a newly founded org exists for this turn's steps.
-  const [organizationsFounded, cashContext, tiers] = await Promise.all([
-    foundDueOrganizations(db, currentTurn),
+  const openingWork = [
+    reconcileEuropeanTreatyLive(db, currentTurn).then(() => foundDueOrganizations(db, currentTurn)),
     loadOrganizationCashContext(db, currentTurn),
     loadCountryTiers(db),
-  ]);
+  ] as const;
+  const [organizationsFounded, cashContext, tiers] = await Promise.all(openingWork).catch(
+    async (error: unknown) => {
+      await Promise.allSettled(openingWork);
+      throw error;
+    }
+  );
   // SP4: cast cooperative votes for autonomy-active member countries BEFORE
   // resolution, so disabled/econ-only members participate in unanimity/majority
   // instead of silently vetoing every membership proposal and FTA. No-op when
@@ -206,23 +211,14 @@ async function processOrganizations(db: Db, currentTurn: number) {
   );
   await reconcileAutonomousWarEntryBills(db);
   const electionsResolved = await resolveExpiredLeadershipElections(db, currentTurn, tiers);
-  const [sanctionsExpired, directivesExpired, jointStatementsExpired, agencyFundingExpired] =
-    await Promise.all([
-      expireActiveSanctions(db, currentTurn),
-      expireActiveDirectives(db, currentTurn),
-      expireActiveJointStatements(db, currentTurn),
-      expireActiveAgencyFunding(db, currentTurn),
-    ]);
+  const expiries = await expireActiveLegislation(db, currentTurn);
   const { duesCharged, tributeCharged } = await chargeAllOrganizationContributions(db, cashContext);
   return {
     organizationsFounded,
     proposalsResolved,
     legislationResolved,
     electionsResolved,
-    sanctionsExpired,
-    directivesExpired,
-    jointStatementsExpired,
-    agencyFundingExpired,
+    ...expiries,
     duesCharged,
     tributeCharged,
     autonomousVotesCast,
@@ -396,86 +392,46 @@ async function chargeAllOrganizationContributions(
   };
 }
 
-/**
- * Auto-lift sanctions resolutions whose term has elapsed: delete their
- * org-origin embargoes and mark the resolution terminated.
- */
-async function expireActiveSanctions(db: Db, currentTurn: number): Promise<number> {
+async function expireActiveLegislation(db: Db, currentTurn: number) {
   const col = await getOrganizationLegislationCollection(db);
-  const expired = await col
-    .find({ type: "sanctions", status: "active", sanctionsExpiresOnTurn: { $lte: currentTurn } })
-    .toArray();
-  if (expired.length === 0) return 0;
-  const now = new Date();
-  for (const r of expired) {
-    await liftOrganizationSanctions(db, r._id);
-    await col.updateOne({ _id: r._id }, { $set: { status: "terminated", terminatedAt: now } });
-    await captureDiplomaticExpiry(db, currentTurn, r);
-  }
-  return expired.length;
-}
-
-/**
- * Auto-terminate directives whose term has elapsed. No effect cleanup is needed:
- * the metric turn driver reads only `status:"active"` directives, so flipping the
- * status to "terminated" stops the nudge and the metric engine smooths the
- * affected metric back to its un-nudged target over subsequent turns.
- */
-async function expireActiveDirectives(db: Db, currentTurn: number): Promise<number> {
-  const col = await getOrganizationLegislationCollection(db);
-  const expired = await col
-    .find({ type: "directive", status: "active", directiveExpiresOnTurn: { $lte: currentTurn } })
-    .toArray();
-  if (expired.length === 0) return 0;
-  await col.updateMany(
-    { _id: { $in: expired.map((r) => r._id) } },
-    { $set: { status: "terminated", terminatedAt: new Date() } }
-  );
-  for (const item of expired) await captureDiplomaticExpiry(db, currentTurn, item);
-  return expired.length;
-}
-
-/**
- * Auto-terminate joint statements whose approval-effect term has elapsed. The
- * approval snapshot already filters by `jointStatementExpiresOnTurn`, so this is
- * a status-only cleanup (keeps the "in force" UI list accurate); no approval
- * write is needed - the effect simply stops being read.
- */
-async function expireActiveJointStatements(db: Db, currentTurn: number): Promise<number> {
-  const col = await getOrganizationLegislationCollection(db);
+  const due = { $lte: currentTurn };
   const expired = await col
     .find({
-      type: "joint_statement",
       status: "active",
-      jointStatementExpiresOnTurn: { $lte: currentTurn },
+      $or: [
+        { type: "sanctions", sanctionsExpiresOnTurn: due },
+        { type: "directive", directiveExpiresOnTurn: due },
+        { type: "joint_statement", jointStatementExpiresOnTurn: due },
+        { type: "fund_agency", agencyExpiresOnTurn: due },
+      ],
     })
     .toArray();
-  if (expired.length === 0) return 0;
-  await col.updateMany(
-    { _id: { $in: expired.map((r) => r._id) } },
-    { $set: { status: "terminated", terminatedAt: new Date() } }
-  );
-  for (const item of expired) await captureDiplomaticExpiry(db, currentTurn, item);
-  return expired.length;
-}
-
-/**
- * Auto-terminate funded agency programmes whose term has elapsed. Status-only
- * cleanup (the metric driver filters by `agencyExpiresOnTurn`); the member-wide
- * effect simply stops being read and the engine smooths the metrics back.
- */
-async function expireActiveAgencyFunding(db: Db, currentTurn: number): Promise<number> {
-  const col = await getOrganizationLegislationCollection(db);
-  const expired = await col
-    .find({ type: "fund_agency", status: "active", agencyExpiresOnTurn: { $lte: currentTurn } })
-    .toArray();
-  if (expired.length === 0) return 0;
-  await col.updateMany(
-    { _id: { $in: expired.map((r) => r._id) } },
-    { $set: { status: "terminated", terminatedAt: new Date() } }
-  );
-  for (const item of expired) await captureDiplomaticExpiry(db, currentTurn, item);
-  return expired.length;
+  const sanctions = expired.filter((resolution) => resolution.type === "sanctions");
+  if (sanctions.length) {
+    await tradeEmbargoesCollection(db).deleteMany({
+      origin: "organization",
+      sourceResolutionId: { $in: sanctions.map((resolution) => resolution._id) },
+    });
+  }
+  if (expired.length) {
+    const terminatedAt = new Date();
+    await col.bulkWrite([
+      {
+        updateMany: {
+          filter: { _id: { $in: expired.map((resolution) => resolution._id) }, status: "active" },
+          update: { $set: { status: "terminated", terminatedAt } },
+        },
+      },
+    ]);
+    for (const resolution of expired) await captureDiplomaticExpiry(db, currentTurn, resolution);
+  }
+  return {
+    sanctionsExpired: sanctions.length,
+    directivesExpired: expired.filter((resolution) => resolution.type === "directive").length,
+    jointStatementsExpired: expired.filter((resolution) => resolution.type === "joint_statement")
+      .length,
+    agencyFundingExpired: expired.filter((resolution) => resolution.type === "fund_agency").length,
+  };
 }
 
 async function resolveExpiredMembershipProposals(db: Db, currentTurn: number): Promise<number> {

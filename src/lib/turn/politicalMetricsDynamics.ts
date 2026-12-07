@@ -1,5 +1,4 @@
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
-import { withSessionDb } from "@/lib/db/sessionDb";
 import { appendTurnHistory } from "./rules/turnHistory";
 import { loadPandemicSignal } from "@/lib/livingConflict/pandemicSignal";
 import { pandemicPoliticalEffects } from "@/lib/livingConflict/rules/pandemic";
@@ -139,21 +138,32 @@ export async function processPoliticalMetricsDynamics(
   cadence = Math.max(1, Math.floor(cadence));
   const inputs = await loadPoliticalMetricsInputs(db, turnNumber, cadence);
   if (!inputs) return { countriesProcessed: 0, regionsDrifted: 0 };
-  const settle = (settlementDb: Db) =>
-    withTurnValueSettlement(settlementDb, "political-metric-dynamics", turnNumber, (txDb) =>
-      processPoliticalMetricsDynamicsWork(txDb, turnNumber, inputs, cadence)
+  if (expectedWorldId !== undefined && inputs.eraGameState?.worldEpochId !== expectedWorldId)
+    throw new Error("World changed before political metrics dynamics");
+  let verifiedEpoch = false;
+  const result = await withTurnValueSettlement(
+    db,
+    "political-metric-dynamics",
+    turnNumber,
+    async (txDb) => {
+      if (expectedWorldId !== undefined) {
+        const world = await gameStateCollection(txDb).findOne(
+          { _id: "current", worldEpochId: expectedWorldId },
+          { projection: { _id: 1 } }
+        );
+        if (!world) throw new Error("World changed before political metrics dynamics");
+        verifiedEpoch = true;
+      }
+      return processPoliticalMetricsDynamicsWork(txDb, turnNumber, inputs, cadence);
+    }
+  );
+  if (expectedWorldId !== undefined && !verifiedEpoch) {
+    const world = await gameStateCollection(db).findOne(
+      { _id: "current", worldEpochId: expectedWorldId },
+      { projection: { _id: 1 } }
     );
-  const result =
-    expectedWorldId === undefined
-      ? await settle(db)
-      : await withSessionDb(db, async (txDb) => {
-          const world = await gameStateCollection(txDb).findOne(
-            { _id: "current", worldEpochId: expectedWorldId },
-            { projection: { _id: 1 } }
-          );
-          if (!world) throw new Error("World changed before political metrics dynamics");
-          return settle(txDb);
-        });
+    if (!world) throw new Error("World changed before political metrics dynamics");
+  }
   if (result.allHistoryOps.length || result.allRegionHistoryOps.length) {
     const publish = async () => {
       await Promise.all([
@@ -202,7 +212,7 @@ async function loadPoliticalMetricsInputs(db: Db, turnNumber: number, cadence = 
     .toArray();
   const gameState = gameStateCollection(db).findOne(
     { _id: "current" },
-    { projection: { currentYear: 1, currentTurn: 1, startingYear: 1, preset: 1 } }
+    { projection: { currentYear: 1, currentTurn: 1, startingYear: 1, preset: 1, worldEpochId: 1 } }
   );
   const [
     countryInputs,
