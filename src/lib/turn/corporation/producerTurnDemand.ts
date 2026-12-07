@@ -576,12 +576,7 @@ export async function buildProducerTurnDemand(
       stateId: String(s._id),
       currency,
     };
-    const walletKey = `${scope.kind}|${scope.countryId}|${scope.stateId}|${scope.currency}`;
-    let accountId = walletIds.get(walletKey);
-    if (!accountId) {
-      accountId = producerWalletId(worldEpoch, scope);
-      walletIds.set(walletKey, accountId);
-    }
+    const accountId = producerWalletId(worldEpoch, scope);
     if (householdWallets.has(accountId)) continue;
     householdWallets.set(accountId, { accountId, stateId: scope.stateId, countryId });
     walletScopes.push(scope);
