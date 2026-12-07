@@ -987,6 +987,7 @@
         "active": "Active Bidding",
         "closed": "Bidding Closed",
         "awarded": "Awarded",
+        "contractors": "Top Contractors",
         "canceled": "Canceled"
       },
       "types": {

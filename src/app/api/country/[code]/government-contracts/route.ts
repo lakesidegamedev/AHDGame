@@ -25,7 +25,7 @@ export async function GET(request: Request, { params }: Context) {
     if (supplier !== "all" && !viewer)
       return errorResponse(401, "Sign in to filter contracts for your corporations.");
     if (
-      !["active", "closed", "awarded", "canceled"].includes(tab) ||
+      !["active", "closed", "awarded", "contractors", "canceled"].includes(tab) ||
       !["all", "defence", "extraction"].includes(type)
     )
       return errorResponse(400, "Invalid contract tab or type.");
