@@ -377,4 +377,130 @@ describe("subsidiary group restructuring & unformalized visibility", () => {
     });
     expect(again.ok).toBe(false);
   });
+
+  it("aborts a cash/wholly-owned merge at settlement if minority shares appeared during the window", async () => {
+    const start = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: jpmId.toString(),
+      toCorpId: parentId.toString(),
+      dealMode: "cash",
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(start.ok).toBe(true);
+    if (!start.ok) return;
+
+    // Simulate JPM issuing shares to a new minority shareholder during the 24-turn merge window.
+    await memory.collection("corporations").updateOne(
+      { _id: jpmId },
+      {
+        $set: {
+          totalShares: 12_000,
+          shareholders: [
+            { corporationId: parentId, shares: 10_000 },
+            { characterId: minorityCharId, shares: 2_000 },
+          ],
+        },
+      }
+    );
+
+    const settled = await settleDueGroupTransitions(
+      db,
+      [await loadCorp(parentId), await loadCorp(jpmId)],
+      start.endsTurn,
+      now
+    );
+    expect(settled.mergesCompleted).toBe(0);
+    expect(settled.aborted).toBe(1);
+    // Absorbed corp must survive so minority equity is never silently deleted.
+    expect(await memory.collection("corporations").findOne({ _id: jpmId })).not.toBeNull();
+    const parentAfter = await loadCorp(parentId);
+    expect(parentAfter.pendingGroupTransitions ?? []).toHaveLength(0);
+    const jpmAfter = await loadCorp(jpmId);
+    expect(jpmAfter.groupRestructuringPenalty?.mergeUntilTurn).toBeUndefined();
+  });
+
+  it("aborts a stock-for-stock merge at settlement if parent voting control would drop to 50% or below", async () => {
+    const start = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: bofaId.toString(),
+      toCorpId: jpmId.toString(),
+      dealMode: "stock",
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(start.ok).toBe(true);
+    if (!start.ok) return;
+
+    // Simulate BofA having dual-class voting control (parent holds >50% votes via superShares
+    // but only 20% economic equity) while JPM is at 55% parent-owned. Because BofA superShares
+    // do not carry over onto JPM, the stock rollover drops combined parent voting control <= 50%.
+    await memory.collection("corporations").updateOne(
+      { _id: jpmId },
+      {
+        $set: {
+          shareholders: [
+            { corporationId: parentId, shares: 5_500 },
+            { characterId: minorityCharId, shares: 4_500 },
+          ],
+        },
+      }
+    );
+    await memory.collection("corporations").updateOne(
+      { _id: bofaId },
+      {
+        $set: {
+          superShareMultiplier: 10,
+          shareholders: [
+            { corporationId: parentId, shares: 2_000, superShares: 2_000 },
+            { characterId: minorityCharId, shares: 8_000 },
+          ],
+        },
+      }
+    );
+
+    const settled = await settleDueGroupTransitions(
+      db,
+      [await loadCorp(parentId), await loadCorp(jpmId), await loadCorp(bofaId)],
+      start.endsTurn,
+      now
+    );
+    expect(settled.mergesCompleted).toBe(0);
+    expect(settled.aborted).toBe(1);
+    expect(await memory.collection("corporations").findOne({ _id: bofaId })).not.toBeNull();
+    const parentAfter = await loadCorp(parentId);
+    expect(parentAfter.pendingGroupTransitions ?? []).toHaveLength(0);
+  });
+
+  it("pulls the transition and clears penalties if a counterparty disappears before settlement", async () => {
+    const start = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: bofaId.toString(),
+      toCorpId: jpmId.toString(),
+      dealMode: "stock",
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(start.ok).toBe(true);
+    if (!start.ok) return;
+
+    // Simulate absorbed corp being dissolved before the merge finishes.
+    await memory.collection("corporations").deleteOne({ _id: bofaId });
+
+    const settled = await settleDueGroupTransitions(
+      db,
+      [await loadCorp(parentId), await loadCorp(jpmId)],
+      start.endsTurn,
+      now
+    );
+    expect(settled.mergesCompleted).toBe(0);
+    expect(settled.aborted).toBe(1);
+    const parentAfter = await loadCorp(parentId);
+    expect(parentAfter.pendingGroupTransitions ?? []).toHaveLength(0);
+    const jpmAfter = await loadCorp(jpmId);
+    expect(jpmAfter.groupRestructuringPenalty?.mergeUntilTurn).toBeUndefined();
+  });
 });

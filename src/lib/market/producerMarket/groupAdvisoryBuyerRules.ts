@@ -21,7 +21,15 @@ export interface CountryFundingRow {
   lines: PublicPurchaseLine[];
 }
 
-/** Builds per-country `financial_services` lines due on `turn`. */
+/**
+ * Builds per-country `financial_services` lines due on `turn`.
+ *
+ * Inside the producer clearing engine (`producerTurnDemand.ts`), every buyer
+ * account (`investmentBuyerFunding` in `capitalSpendRules.ts`, `stateTransportFunding`,
+ * and `refPrice`) is denominated in anchor despite `PublicPurchaseLine.amountLocal`
+ * keeping its legacy name. Keeping `perTurnAnchor` in anchor matches
+ * `investmentBuyerFunding` (`costPaidAnchor * weight`) and avoids double FX conversion.
+ */
 export function groupAdvisoryBuyerFunding(
   corporations: ReadonlyArray<{
     groupAdvisorySchedules?: readonly GroupAdvisoryScheduleInput[];

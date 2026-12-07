@@ -1026,14 +1026,24 @@ async function settleCorporationTurnPayoutsWork(
         "refuse",
         () => settleDueGroupTransitions(db, lookups.corporations, turn, now)
       );
-      if (settled.mergesCompleted > 0 || settled.transfersCompleted > 0) {
+      if (
+        settled.mergesCompleted > 0 ||
+        settled.transfersCompleted > 0 ||
+        settled.aborted > 0 ||
+        settled.failed > 0
+      ) {
+        if (settled.aborted > 0 || settled.failed > 0) {
+          console.warn(
+            `[corporationTurn] group restructuring: ${settled.mergesCompleted} merge(s), ${settled.transfersCompleted} transfer(s), ${settled.aborted} aborted, ${settled.failed} failed`
+          );
+        }
         corpAuditEntries.push({
           source: "turn",
           category: "corp",
           action: "corp.group_restructuring_settled",
           phase: "corporationTurn",
           subject: { type: "corpBatch", name: "subsidiary group restructuring" },
-          outcome: "ok",
+          outcome: settled.failed > 0 ? "error" : "ok",
           meta: settled,
         });
       }

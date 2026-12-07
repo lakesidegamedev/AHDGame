@@ -195,6 +195,7 @@ export async function POST(request: Request, { params }: Context) {
       return NextResponse.json({ ok: true, cooldownUntilTurn: res.cooldownUntilTurn });
     }
 
+    // full-read(corporations): formalizing a subsidiary checks shareholders, voting control, and parent eligibility on the full document.
     const target = await corporationsCollection(db).findOne({
       _id: new ObjectId(data.targetCorpId),
     });

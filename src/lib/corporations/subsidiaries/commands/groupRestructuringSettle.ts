@@ -15,7 +15,14 @@ import {
   settleConstructionBorrowerTransfers,
 } from "@/lib/banking/constructionBorrowerTransfer";
 import { consolidateOrTransferBankCharter } from "@/lib/banking/consolidateCharter";
+import { bankConsolidationConflict } from "@/lib/banking/rules/bankCharterConsolidation";
 import { cleanupShareMarketActivityForCorporations } from "@/lib/corporations/cleanupShareMarketActivity";
+import { acquirerOwnershipPercent } from "@/lib/corporations/corporateOwnership";
+import {
+  corporationWithReservedHoldings,
+  loadReservedCorporatePositions,
+  type ReservedCorporatePosition,
+} from "@/lib/corporations/reservedCorporateHoldings";
 import { recordCorporationExit } from "@/lib/corporations/exits/recordCorporationExit";
 import { referenceValuation } from "@/lib/corporations/commands/acquisitions/referenceValuation";
 import {
@@ -26,9 +33,17 @@ import {
 } from "@/lib/currency/corporationCapital";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { emitTx } from "@/lib/financialTxLog/emit";
-import { computeStockForStockCapTable, type CapTableHolder } from "../rules/restructuring";
+import { createNotifications, type NotificationInput } from "@/lib/notifications";
+import {
+  computeStockForStockCapTable,
+  type CapTableHolder,
+  type StockSwapCapTableResult,
+} from "../rules/restructuring";
 
 type PendingTransition = NonNullable<Corporation["pendingGroupTransitions"]>[number];
+type TransitionOutcome = "completed" | "aborted";
+
+const MAX_SETTLE_RETRY_ATTEMPTS = 3;
 
 function holderKeyOf(h: Shareholder): string | null {
   if (h.characterId) return `char:${h.characterId.toString()}`;
@@ -73,27 +88,175 @@ function toCapTableHolders(holders: readonly Shareholder[] | undefined): CapTabl
   return out;
 }
 
+function isWhollyOwnedByParent(
+  corp: Corporation,
+  reserved: ReservedCorporatePosition[],
+  parentId: ObjectId
+): boolean {
+  const effective = corporationWithReservedHoldings(corp, reserved);
+  if ((effective.publicFloat ?? 0) > 0) return false;
+  const pct = acquirerOwnershipPercent(parentId, effective);
+  if (pct < 99.99) return false;
+  for (const h of effective.shareholders ?? []) {
+    if (!(h.shares > 0)) continue;
+    if (!h.corporationId || !h.corporationId.equals(parentId)) return false;
+  }
+  return true;
+}
+
+/**
+ * Removes a transition that can no longer complete, clears active margin drag
+ * on surviving parties so the group is never soft-locked, and queues a parent
+ * CEO notification explaining why the restructuring was cancelled.
+ */
+async function abortTransition(
+  db: Db,
+  parent: Corporation,
+  tr: PendingTransition,
+  reason: string,
+  turn: number,
+  now: Date,
+  notifications: NotificationInput[]
+): Promise<void> {
+  const corps = corporationsCollection(db);
+  const penaltyIds = [tr.fromCorpId, tr.toCorpId]
+    .filter((id) => ObjectId.isValid(id))
+    .map((id) => new ObjectId(id));
+  const penaltyField =
+    tr.kind === "merge"
+      ? "groupRestructuringPenalty.mergeUntilTurn"
+      : "groupRestructuringPenalty.transferUntilTurn";
+
+  await corps.updateOne(
+    { _id: parent._id },
+    { $pull: { pendingGroupTransitions: { id: tr.id } }, $set: { updatedAt: now } }
+  );
+  if (penaltyIds.length > 0) {
+    await corps.updateMany(
+      { _id: { $in: penaltyIds } },
+      { $unset: { [penaltyField]: "" }, $set: { updatedAt: now } }
+    );
+  }
+
+  console.warn(
+    `[groupRestructuring] aborted ${tr.kind} transition ${tr.id} on turn ${turn} (parent=${parent._id.toString()}, from=${tr.fromCorpId}, to=${tr.toCorpId}): ${reason}`
+  );
+
+  if (parent.userId) {
+    const label = tr.kind === "merge" ? "Subsidiary merger" : "Sector transfer";
+    notifications.push({
+      userId: parent.userId,
+      type: "system",
+      title: `${label} cancelled: ${tr.fromName} to ${tr.toName}`,
+      message: `${label} from ${tr.fromName} to ${tr.toName} could not complete on turn ${turn}: ${reason}`,
+      metadata: {
+        corporationId: parent._id.toString(),
+        transitionId: tr.id,
+        kind: tr.kind,
+      },
+    });
+  }
+}
+
 async function completeTransferTransition(
   db: Db,
-  parentId: ObjectId,
+  parent: Corporation,
   tr: Extract<PendingTransition, { kind: "transfer" }>,
   turn: number,
-  now: Date
-): Promise<boolean> {
+  now: Date,
+  notifications: NotificationInput[]
+): Promise<TransitionOutcome> {
+  const parentId = parent._id;
   const corps = corporationsCollection(db);
+  if (!ObjectId.isValid(tr.fromCorpId) || !ObjectId.isValid(tr.toCorpId)) {
+    await abortTransition(
+      db,
+      parent,
+      tr,
+      "Invalid corporation reference.",
+      turn,
+      now,
+      notifications
+    );
+    return "aborted";
+  }
   const fromId = new ObjectId(tr.fromCorpId);
   const toId = new ObjectId(tr.toCorpId);
   const [fromCorp, toCorp] = await Promise.all([
     corps.findOne({ _id: fromId }),
     corps.findOne({ _id: toId }),
   ]);
-  if (!fromCorp || !toCorp) return false;
+  if (!fromCorp || !toCorp) {
+    await abortTransition(
+      db,
+      parent,
+      tr,
+      "One of the corporations no longer exists.",
+      turn,
+      now,
+      notifications
+    );
+    return "aborted";
+  }
+  if (fromCorp.countryOwnerId || toCorp.countryOwnerId) {
+    await abortTransition(
+      db,
+      parent,
+      tr,
+      "A participating corporation became state-owned.",
+      turn,
+      now,
+      notifications
+    );
+    return "aborted";
+  }
+
+  // Re-validate 100% parent ownership on every non-parent side before moving sectors.
+  const [fromReserved, toReserved] = await Promise.all([
+    fromId.equals(parentId) ? Promise.resolve([]) : loadReservedCorporatePositions(db, fromId),
+    toId.equals(parentId) ? Promise.resolve([]) : loadReservedCorporatePositions(db, toId),
+  ]);
+  if (!fromId.equals(parentId) && !isWhollyOwnedByParent(fromCorp, fromReserved, parentId)) {
+    await abortTransition(
+      db,
+      parent,
+      tr,
+      `${fromCorp.name} is no longer 100% owned by the parent corporation.`,
+      turn,
+      now,
+      notifications
+    );
+    return "aborted";
+  }
+  if (!toId.equals(parentId) && !isWhollyOwnedByParent(toCorp, toReserved, parentId)) {
+    await abortTransition(
+      db,
+      parent,
+      tr,
+      `${toCorp.name} is no longer 100% owned by the parent corporation.`,
+      turn,
+      now,
+      notifications
+    );
+    return "aborted";
+  }
 
   const sectorIds = tr.sectorIds.filter((id) => ObjectId.isValid(id)).map((id) => new ObjectId(id));
   const sectors = await corporateSectorsCollection(db)
     .find({ _id: { $in: sectorIds }, corporationId: fromId })
     .toArray();
-  if (sectors.length === 0) return false;
+  if (sectors.length === 0) {
+    await abortTransition(
+      db,
+      parent,
+      tr,
+      "None of the scheduled sectors remain on the source corporation.",
+      turn,
+      now,
+      notifications
+    );
+    return "aborted";
+  }
 
   const prepared = await prepareConstructionBorrowerTransfers(db, {
     sectors,
@@ -102,7 +265,11 @@ async function completeTransferTransition(
     operationKey: `group-transfer:${tr.id}`,
     turn,
   });
-  const constructionPlan = prepared.ok ? prepared.plan : undefined;
+  if (!prepared.ok) {
+    await abortTransition(db, parent, tr, prepared.error, turn, now, notifications);
+    return "aborted";
+  }
+  const constructionPlan = prepared.plan;
 
   const [srcFx, destFx] = await Promise.all([
     getCorpFxRate(db, fromCorp),
@@ -124,9 +291,7 @@ async function completeTransferTransition(
       constructionPlan
     );
   }
-  if (constructionPlan) {
-    await settleConstructionBorrowerTransfers(db, constructionPlan);
-  }
+  await settleConstructionBorrowerTransfers(db, constructionPlan);
 
   await corps.updateMany(
     { _id: { $in: [fromId, toId] } },
@@ -139,34 +304,186 @@ async function completeTransferTransition(
     { _id: parentId },
     { $pull: { pendingGroupTransitions: { id: tr.id } }, $set: { updatedAt: now } }
   );
-  return true;
+  return "completed";
 }
 
 async function completeMergeTransition(
   db: Db,
-  parentId: ObjectId,
+  parent: Corporation,
   tr: Extract<PendingTransition, { kind: "merge" }>,
   turn: number,
-  now: Date
-): Promise<boolean> {
+  now: Date,
+  notifications: NotificationInput[]
+): Promise<TransitionOutcome> {
+  const parentId = parent._id;
   const corps = corporationsCollection(db);
+  if (!ObjectId.isValid(tr.fromCorpId) || !ObjectId.isValid(tr.toCorpId)) {
+    await abortTransition(
+      db,
+      parent,
+      tr,
+      "Invalid corporation reference.",
+      turn,
+      now,
+      notifications
+    );
+    return "aborted";
+  }
   const fromId = new ObjectId(tr.fromCorpId);
   const toId = new ObjectId(tr.toCorpId);
+  const toIsParent = toId.equals(parentId);
   const [fromCorp, toCorp] = await Promise.all([
     corps.findOne({ _id: fromId }),
     corps.findOne({ _id: toId }),
   ]);
-  if (!fromCorp || !toCorp) return false;
+  if (!fromCorp || !toCorp) {
+    await abortTransition(
+      db,
+      parent,
+      tr,
+      "One of the merging corporations no longer exists.",
+      turn,
+      now,
+      notifications
+    );
+    return "aborted";
+  }
+  if (fromCorp.countryOwnerId || toCorp.countryOwnerId) {
+    await abortTransition(
+      db,
+      parent,
+      tr,
+      "A participating corporation became state-owned.",
+      turn,
+      now,
+      notifications
+    );
+    return "aborted";
+  }
 
-  // 1. Consolidate or transfer bank charter before touching the shell.
-  if (fromCorp.bankCharter) {
-    const bankRes = await consolidateOrTransferBankCharter(db, fromId, toId, turn, now);
-    if (!bankRes.ok) {
-      throw new Error(bankRes.error);
+  // Re-validate parent ownership and cap-table safety at settlement before moving any assets.
+  const [fromReserved, toReserved] = await Promise.all([
+    loadReservedCorporatePositions(db, fromId),
+    toIsParent ? Promise.resolve([]) : loadReservedCorporatePositions(db, toId),
+  ]);
+  const fromEffective = corporationWithReservedHoldings(fromCorp, fromReserved);
+  const toEffective = toIsParent ? toCorp : corporationWithReservedHoldings(toCorp, toReserved);
+  const fromPct = acquirerOwnershipPercent(parentId, fromEffective);
+  const toPct = toIsParent ? 100 : acquirerOwnershipPercent(parentId, toEffective);
+  if (fromPct <= 50) {
+    await abortTransition(
+      db,
+      parent,
+      tr,
+      `Parent corporation no longer holds majority voting control of ${fromCorp.name}.`,
+      turn,
+      now,
+      notifications
+    );
+    return "aborted";
+  }
+  if (!toIsParent && toPct <= 50) {
+    await abortTransition(
+      db,
+      parent,
+      tr,
+      `Parent corporation no longer holds majority voting control of ${toCorp.name}.`,
+      turn,
+      now,
+      notifications
+    );
+    return "aborted";
+  }
+
+  if (tr.dealMode !== "stock") {
+    if (!isWhollyOwnedByParent(fromCorp, fromReserved, parentId)) {
+      await abortTransition(
+        db,
+        parent,
+        tr,
+        `Minority shareholders appeared on ${fromCorp.name} during the merge window; aborting to protect their equity.`,
+        turn,
+        now,
+        notifications
+      );
+      return "aborted";
+    }
+  } else if (toIsParent || toCorp.isPrivate) {
+    await abortTransition(
+      db,
+      parent,
+      tr,
+      "Stock-for-stock rollover requires a public surviving subsidiary.",
+      turn,
+      now,
+      notifications
+    );
+    return "aborted";
+  }
+
+  const bankConflict = bankConsolidationConflict(fromCorp, toCorp);
+  if (bankConflict) {
+    await abortTransition(db, parent, tr, bankConflict, turn, now, notifications);
+    return "aborted";
+  }
+
+  const [fromVal, toVal] = await Promise.all([
+    referenceValuation(db, fromCorp),
+    referenceValuation(db, toCorp),
+  ]);
+  if (fromVal.debtAnchor > 0 || (fromCorp.liquidCapital ?? 0) < 0) {
+    await abortTransition(
+      db,
+      parent,
+      tr,
+      `${fromCorp.name} accrued outstanding bonds or negative cash during the merge window.`,
+      turn,
+      now,
+      notifications
+    );
+    return "aborted";
+  }
+  if (fromVal.portfolioAnchor > 0) {
+    await abortTransition(
+      db,
+      parent,
+      tr,
+      `${fromCorp.name} acquired investment holdings during the merge window.`,
+      turn,
+      now,
+      notifications
+    );
+    return "aborted";
+  }
+
+  let swapped: StockSwapCapTableResult | null = null;
+  if (tr.dealMode === "stock" && !toIsParent) {
+    swapped = computeStockForStockCapTable({
+      toTotalShares: toCorp.totalShares,
+      toPublicFloat: toCorp.publicFloat ?? 0,
+      toHolders: toCapTableHolders(toCorp.shareholders),
+      toValuationAnchor: Math.max(1, toVal.valuationAnchor),
+      fromTotalShares: fromCorp.totalShares,
+      fromPublicFloat: fromCorp.publicFloat ?? 0,
+      fromHolders: toCapTableHolders(fromCorp.shareholders),
+      fromValuationAnchor: Math.max(1, fromVal.valuationAnchor),
+      parentHolderKey: `corp:${parentId.toString()}`,
+      superShareMultiplier: toCorp.superShareMultiplier,
+    });
+    if (!(swapped.parentVotingPct > 50)) {
+      await abortTransition(
+        db,
+        parent,
+        tr,
+        `Stock-for-stock share rollover would leave parent voting control at ${swapped.parentVotingPct.toFixed(1)}% (must stay above 50%).`,
+        turn,
+        now,
+        notifications
+      );
+      return "aborted";
     }
   }
 
-  // 2. Relocate sectors, extraction contracts, and corporate loans.
   const sectors = await corporateSectorsCollection(db).find({ corporationId: fromId }).toArray();
   const prepared = await prepareConstructionBorrowerTransfers(db, {
     sectors,
@@ -175,7 +492,23 @@ async function completeMergeTransition(
     operationKey: `group-merge:${tr.id}`,
     turn,
   });
-  const constructionPlan = prepared.ok ? prepared.plan : undefined;
+  if (!prepared.ok) {
+    await abortTransition(db, parent, tr, prepared.error, turn, now, notifications);
+    return "aborted";
+  }
+  const constructionPlan = prepared.plan;
+
+  // 1. Consolidate or transfer bank charter before touching the shell.
+  if (fromCorp.bankCharter) {
+    const bankRes = await consolidateOrTransferBankCharter(db, fromId, toId, turn, now);
+    if (!bankRes.ok) {
+      await settleConstructionBorrowerTransfers(db, constructionPlan);
+      await abortTransition(db, parent, tr, bankRes.error, turn, now, notifications);
+      return "aborted";
+    }
+  }
+
+  // 2. Relocate sectors, extraction contracts, and corporate loans.
   const [srcFx, destFx] = await Promise.all([
     getCorpFxRate(db, fromCorp),
     getCorpFxRate(db, toCorp),
@@ -196,9 +529,7 @@ async function completeMergeTransition(
       constructionPlan
     );
   }
-  if (constructionPlan) {
-    await settleConstructionBorrowerTransfers(db, constructionPlan);
-  }
+  await settleConstructionBorrowerTransfers(db, constructionPlan);
   await assumeExtractionContracts(db, { fromId, toId, now });
   await assumeCorporateLoans(db, { fromId, toId });
 
@@ -211,7 +542,7 @@ async function completeMergeTransition(
       ? Math.round(anchorToCorpLiquidCapital(shellCashAnchor, toCorp, destFx))
       : 0;
 
-  // 4. Compute cap table update for stock-for-stock rollover (if applicable).
+  // 4. Apply stock-for-stock cap table update (pre-validated above).
   const toSet: Record<string, unknown> = {
     lastGroupMergeTurn: turn,
     updatedAt: now,
@@ -220,23 +551,7 @@ async function completeMergeTransition(
     "groupRestructuringPenalty.mergeUntilTurn": "",
   };
 
-  if (tr.dealMode === "stock" && !toId.equals(parentId)) {
-    const [fromVal, toVal] = await Promise.all([
-      referenceValuation(db, fromCorp),
-      referenceValuation(db, toCorp),
-    ]);
-    const swapped = computeStockForStockCapTable({
-      toTotalShares: toCorp.totalShares,
-      toPublicFloat: toCorp.publicFloat ?? 0,
-      toHolders: toCapTableHolders(toCorp.shareholders),
-      toValuationAnchor: Math.max(1, toVal.valuationAnchor),
-      fromTotalShares: fromCorp.totalShares,
-      fromPublicFloat: fromCorp.publicFloat ?? 0,
-      fromHolders: toCapTableHolders(fromCorp.shareholders),
-      fromValuationAnchor: Math.max(1, fromVal.valuationAnchor),
-      parentHolderKey: `corp:${parentId.toString()}`,
-      superShareMultiplier: toCorp.superShareMultiplier,
-    });
+  if (swapped) {
     toSet.totalShares = swapped.totalShares;
     toSet.publicFloat = swapped.publicFloat;
     toSet.shareholders = swapped.holders.map((h) =>
@@ -246,7 +561,7 @@ async function completeMergeTransition(
   }
 
   // 5. Apply resulting corporation design (subsidiary -> subsidiary merges).
-  if (tr.design && !toId.equals(parentId)) {
+  if (tr.design && !toIsParent) {
     toSet.name = tr.design.name;
     if (tr.design.brandColor) toSet.brandColor = tr.design.brandColor;
     toSet.type = tr.design.primaryType;
@@ -311,7 +626,7 @@ async function completeMergeTransition(
     { _id: parentId },
     { $pull: { pendingGroupTransitions: { id: tr.id } }, $set: { updatedAt: now } }
   );
-  return true;
+  return "completed";
 }
 
 /**
@@ -324,27 +639,74 @@ export async function settleDueGroupTransitions(
   corporations: readonly Corporation[],
   turn: number,
   now: Date
-): Promise<{ mergesCompleted: number; transfersCompleted: number; schedulesPruned: number }> {
+): Promise<{
+  mergesCompleted: number;
+  transfersCompleted: number;
+  aborted: number;
+  failed: number;
+  schedulesPruned: number;
+}> {
   let mergesCompleted = 0;
   let transfersCompleted = 0;
-  const pruneOps: AnyBulkWriteOperation<Corporation>[] = [];
+  let aborted = 0;
+  let failed = 0;
+  const bulkOps: AnyBulkWriteOperation<Corporation>[] = [];
+  const notifications: NotificationInput[] = [];
+  let schedulesPruned = 0;
 
   for (const corp of corporations) {
     const due = (corp.pendingGroupTransitions ?? []).filter((t) => t.endsTurn <= turn);
     for (const tr of due) {
-      if (tr.kind === "transfer") {
-        const done = await completeTransferTransition(db, corp._id, tr, turn, now);
-        if (done) transfersCompleted += 1;
-      } else if (tr.kind === "merge") {
-        const done = await completeMergeTransition(db, corp._id, tr, turn, now);
-        if (done) mergesCompleted += 1;
+      try {
+        if (tr.kind === "transfer") {
+          const outcome = await completeTransferTransition(db, corp, tr, turn, now, notifications);
+          if (outcome === "completed") transfersCompleted += 1;
+          else aborted += 1;
+        } else if (tr.kind === "merge") {
+          const outcome = await completeMergeTransition(db, corp, tr, turn, now, notifications);
+          if (outcome === "completed") mergesCompleted += 1;
+          else aborted += 1;
+        }
+      } catch (err) {
+        const nextAttempts = (tr.failedAttempts ?? 0) + 1;
+        console.error(
+          `[groupRestructuring] unexpected error settling ${tr.kind} transition ${tr.id} (attempt ${nextAttempts}/${MAX_SETTLE_RETRY_ATTEMPTS}):`,
+          err
+        );
+        if (nextAttempts >= MAX_SETTLE_RETRY_ATTEMPTS) {
+          await abortTransition(
+            db,
+            corp,
+            tr,
+            "Settlement failed repeatedly after an unexpected error.",
+            turn,
+            now,
+            notifications
+          );
+          aborted += 1;
+        } else {
+          failed += 1;
+          bulkOps.push({
+            updateOne: {
+              filter: { _id: corp._id },
+              update: {
+                $set: {
+                  "pendingGroupTransitions.$[t].failedAttempts": nextAttempts,
+                  updatedAt: now,
+                },
+              },
+              arrayFilters: [{ "t.id": tr.id }],
+            },
+          });
+        }
       }
     }
 
     const schedules = corp.groupAdvisorySchedules;
     if (schedules && schedules.some((s) => s.endTurn < turn)) {
       const kept = schedules.filter((s) => s.endTurn >= turn);
-      pruneOps.push({
+      schedulesPruned += 1;
+      bulkOps.push({
         updateOne: {
           filter: { _id: corp._id },
           update:
@@ -356,9 +718,18 @@ export async function settleDueGroupTransitions(
     }
   }
 
-  if (pruneOps.length > 0) {
-    await corporationsCollection(db).bulkWrite(pruneOps);
+  if (bulkOps.length > 0) {
+    await corporationsCollection(db).bulkWrite(bulkOps);
+  }
+  if (notifications.length > 0) {
+    await createNotifications(notifications, db);
   }
 
-  return { mergesCompleted, transfersCompleted, schedulesPruned: pruneOps.length };
+  return {
+    mergesCompleted,
+    transfersCompleted,
+    aborted,
+    failed,
+    schedulesPruned,
+  };
 }

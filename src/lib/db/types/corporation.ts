@@ -1142,6 +1142,7 @@ export interface Corporation {
         upfrontFeeAnchor: number;
         buyoutPaidAnchor: number;
         advisoryPerTurnAnchor: number;
+        failedAttempts?: number;
         design?: {
           name: string;
           isPrivate: boolean;
@@ -1168,6 +1169,7 @@ export interface Corporation {
         marginPenaltyPts: number;
         upfrontFeeAnchor: number;
         advisoryPerTurnAnchor: number;
+        failedAttempts?: number;
       }
   >;
   /** Conserved financial-services advisory purchase schedules funded by upfront restructuring fees. */
