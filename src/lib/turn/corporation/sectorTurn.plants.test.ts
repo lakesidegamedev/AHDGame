@@ -238,6 +238,44 @@ describe("funded receipt sector accounting", () => {
       expect(inline.fundedSubsidyReceived).toBe(131.25);
     }
   );
+  it("keeps crew, retirement and settlement-owned fields consistent without contracts", () => {
+    const corp = makeCorp();
+    const sector = makeSector({
+      capitalStock: 1000,
+      plantsStartTurn: 900,
+      currentGrowthRate: 0,
+      targetGrowthRate: 0,
+      producedUnits: 300,
+      soldUnits: 90,
+      demandIdleTurns: 8,
+      demandThrottleFactor: 0.4,
+      throughputFactor: 0.8,
+    });
+    const receipt = { turn: 1000, revenue: 1750, profit: 235, producedUnits: 35, soldUnits: 21 };
+    const run = (supplierContracts: Set<string>) => {
+      const env = makeEnv("plants", 1000);
+      env.isFunded = true;
+      env.lookups.fundedValuationStage = 1;
+      env.market.explicitPlantCostsEnabled = true;
+      env.fundedHeadcountBySectorId = new Map([
+        [sector._id.toHexString(), { desiredWorkers: 91, workers: 73 }],
+      ]);
+      createSectorTurnSharedCache({ ...env, plantsEnabled: true, supplierContracts });
+      const result = processFundedSector(env, corp, sector, 1, undefined, 1, receipt);
+      return { result, update: sectorUpdateOf(env) };
+    };
+    const withContracts = run(new Set([corp._id.toHexString()]));
+    const withoutContracts = run(new Set());
+    expect(withContracts.update.contractAchievableUnits).toBeGreaterThan(0);
+    expect(withoutContracts.result).toStrictEqual(withContracts.result);
+    expect(withoutContracts.update).toStrictEqual({
+      ...withContracts.update,
+      contractAchievableUnits: 0,
+    });
+    expect(withoutContracts.update).not.toHaveProperty("demandThrottleFactor");
+    expect(withoutContracts.update).not.toHaveProperty("throughputFactor");
+  });
+
   it("stamps funded sectors during the internal supply prepass", () => {
     const corp = makeCorp();
     const sector = makeSector({ capitalStock: 1000, plantsStartTurn: 900 });
