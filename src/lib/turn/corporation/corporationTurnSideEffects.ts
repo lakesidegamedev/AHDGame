@@ -614,115 +614,151 @@ export async function runCorporationTurnSideEffects({
   // Phase 3: Bulk write sector and corp updates
   // Every op is keyed by its sector `_id`; ops on one sector (the flip-turn
   // `$push` after the main update) stay together and in order.
-  await applyJournaledOps(
-    journal,
-    "sectorWrites",
-    sectorOps as AnyBulkWriteOperation<Document>[],
-    (chunk) =>
-      partitionedBulkWrite(
-        corporateSectorsCollection<Document>(db),
-        chunk,
-        journal.stage >= 2 ? 1 : 4
-      ),
-    { parallelById: true }
-  );
-  // After the sector writes, which carry each sector's own stamp: a sector
-  // founded before the next run catches its builds up from this turn.
-  if (typeof turn === "number") {
-    await gameStateCollection(db).updateOne(
-      { _id: "current" },
-      { $set: { buildDeliverySettledTurn: turn } }
-    );
-  }
-  mark("sectorBulkWrite");
-  const mediaAdvertisingPushedBuyerIds: string[] = [];
-  const manufacturingAdvertisingPushedBuyerIds: string[] = [];
-  for (const operation of corpOps) {
-    if (!("updateOne" in operation)) continue;
-    const update = operation.updateOne.update;
-    if (Array.isArray(update) || !update || !("$push" in update)) continue;
-    const pushed = update.$push as Record<string, unknown> | undefined;
-    const id = operation.updateOne.filter._id;
-    if (!(id instanceof ObjectId)) continue;
-    if (pushed?.mediaProductAdvertisingObligationsV1)
-      mediaAdvertisingPushedBuyerIds.push(id.toHexString());
-    if (pushed?.manufacturingProductAdvertisingObligationsV2)
-      manufacturingAdvertisingPushedBuyerIds.push(id.toHexString());
-  }
-  if (corpOps.length > 0 || manufacturingDevelopmentCashOps.length > 0) {
-    // Product development is capitalized separately, after operating P&L. The
-    // explicit sequence keeps its live cash guard from racing unordered corpOps.
-    await applyOperatingCashThenDevelopmentCash({
-      productLinesV2Enabled: lookups.productLinesV2Enabled,
-      db,
-      operations: manufacturingDevelopmentCashOps,
-      turn: typeof turn === "number" ? turn : 1,
-      corporations: lookups.corporations,
-      corpById: lookups.corpById,
-      advertisingFieldsProjected: true,
-      mediaAdvertisingPushedBuyerIds,
-      manufacturingAdvertisingPushedBuyerIds,
-      snapshots: corpSnapshots,
-      exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
-      bondsByCorpId: lookups.bondsByCorpId,
-      sectorsByCorp: lookups.sectorsByCorp,
-      corporateLoanDebtByCorpId: lookups.corporateLoanDebtByCorpId,
-      mediaProductSlatesEnabled,
+  const sectorPlan = Promise.withResolvers<void>();
+  const cashPlan = Promise.withResolvers<void>();
+  void sectorPlan.promise.catch(() => undefined);
+  void cashPlan.promise.catch(() => undefined);
+  const waitForCashPlan = () => {
+    sectorPlan.resolve();
+    return cashPlan.promise;
+  };
+  const waitForSectorPlan = () => {
+    cashPlan.resolve();
+    return sectorPlan.promise;
+  };
+  const writeSectors = async () => {
+    await applyJournaledOps(
       journal,
-      applyOperatingCashWrites: async () => {
-        if (corpOps.length === 0) return;
-        await applyCorporationCashWrites(
-          db,
-          corpOps as AnyBulkWriteOperation<Document>[],
-          foundingCashWitnesses,
-          reinvestmentCashWitnesses,
-          (plan) =>
-            applyJournaledOps(
-              journal,
-              "corporationCash",
-              plan,
-              (chunk) =>
-                partitionedBulkWrite(
-                  corporationsCollection<Document>(db),
-                  chunk,
-                  journal.stage >= 2 ? 1 : 4
-                ),
-              { parallelById: true }
-            )
+      "sectorWrites",
+      sectorOps as AnyBulkWriteOperation<Document>[],
+      async (chunk) => {
+        await waitForCashPlan();
+        await partitionedBulkWrite(
+          corporateSectorsCollection<Document>(db),
+          chunk,
+          journal.stage >= 2 ? 1 : 4
         );
-        mark("corpCashWrites");
-        if (treasuryCashLedgerEnabled) {
-          const { settleCorporateOperatingCash } = await import("./operatingCashSettlement");
-          const treasuryContext: TreasuryCashContext = {
-            turn: turn ?? gameState?.currentTurn ?? 1,
-            preset: gameState?.preset ?? DEFAULT_SEED_PRESET,
-            ledgerShadowEnabled: marketGovernorConfig?.ledgerShadow === true,
-            treasuryCashLedgerEnabled: true,
-            rates: lookups.exchangeRatesByCurrency,
-            treasuryCurrencies: new Map(
-              lookups.federalBudgets.map((budget) => [
-                String(budget.countryId),
-                snapshotTreasuryCurrency({
-                  countryId: String(budget.countryId),
-                  currencyCode: budget.currencyCode as CurrencyCode | undefined,
-                }),
-              ])
-            ),
-          };
-          await settleCorporateOperatingCash(
-            db,
-            corpSnapshots,
-            turn ?? gameState?.currentTurn ?? 1,
-            now,
-            undefined,
-            treasuryContext
-          );
-          mark("operatingCashSettlement");
-        }
       },
-    });
-    mark("developmentCash");
-  }
+      { parallelById: true }
+    );
+    await waitForCashPlan();
+    // After the sector writes, which carry each sector's own stamp: a sector
+    // founded before the next run catches its builds up from this turn.
+    if (typeof turn === "number") {
+      await gameStateCollection(db).updateOne(
+        { _id: "current" },
+        { $set: { buildDeliverySettledTurn: turn } }
+      );
+    }
+    mark("sectorBulkWrite");
+  };
+  const writeCash = async () => {
+    const mediaAdvertisingPushedBuyerIds: string[] = [];
+    const manufacturingAdvertisingPushedBuyerIds: string[] = [];
+    for (const operation of corpOps) {
+      if (!("updateOne" in operation)) continue;
+      const update = operation.updateOne.update;
+      if (Array.isArray(update) || !update || !("$push" in update)) continue;
+      const pushed = update.$push as Record<string, unknown> | undefined;
+      const id = operation.updateOne.filter._id;
+      if (!(id instanceof ObjectId)) continue;
+      if (pushed?.mediaProductAdvertisingObligationsV1)
+        mediaAdvertisingPushedBuyerIds.push(id.toHexString());
+      if (pushed?.manufacturingProductAdvertisingObligationsV2)
+        manufacturingAdvertisingPushedBuyerIds.push(id.toHexString());
+    }
+    if (corpOps.length > 0 || manufacturingDevelopmentCashOps.length > 0) {
+      // Product development is capitalized separately, after operating P&L. The
+      // explicit sequence keeps its live cash guard from racing unordered corpOps.
+      await applyOperatingCashThenDevelopmentCash({
+        productLinesV2Enabled: lookups.productLinesV2Enabled,
+        db,
+        operations: manufacturingDevelopmentCashOps,
+        turn: typeof turn === "number" ? turn : 1,
+        corporations: lookups.corporations,
+        corpById: lookups.corpById,
+        advertisingFieldsProjected: true,
+        mediaAdvertisingPushedBuyerIds,
+        manufacturingAdvertisingPushedBuyerIds,
+        snapshots: corpSnapshots,
+        exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
+        bondsByCorpId: lookups.bondsByCorpId,
+        sectorsByCorp: lookups.sectorsByCorp,
+        corporateLoanDebtByCorpId: lookups.corporateLoanDebtByCorpId,
+        mediaProductSlatesEnabled,
+        journal,
+        applyOperatingCashWrites: async () => {
+          if (corpOps.length === 0) return waitForSectorPlan();
+          await applyCorporationCashWrites(
+            db,
+            corpOps as AnyBulkWriteOperation<Document>[],
+            foundingCashWitnesses,
+            reinvestmentCashWitnesses,
+            (plan) =>
+              applyJournaledOps(
+                journal,
+                "corporationCash",
+                plan,
+                async (chunk) => {
+                  await waitForSectorPlan();
+                  await partitionedBulkWrite(
+                    corporationsCollection<Document>(db),
+                    chunk,
+                    journal.stage >= 2 ? 1 : 4
+                  );
+                },
+                { parallelById: true }
+              )
+          );
+          await waitForSectorPlan();
+          mark("corpCashWrites");
+          if (treasuryCashLedgerEnabled) {
+            const { settleCorporateOperatingCash } = await import("./operatingCashSettlement");
+            const treasuryContext: TreasuryCashContext = {
+              turn: turn ?? gameState?.currentTurn ?? 1,
+              preset: gameState?.preset ?? DEFAULT_SEED_PRESET,
+              ledgerShadowEnabled: marketGovernorConfig?.ledgerShadow === true,
+              treasuryCashLedgerEnabled: true,
+              rates: lookups.exchangeRatesByCurrency,
+              treasuryCurrencies: new Map(
+                lookups.federalBudgets.map((budget) => [
+                  String(budget.countryId),
+                  snapshotTreasuryCurrency({
+                    countryId: String(budget.countryId),
+                    currencyCode: budget.currencyCode as CurrencyCode | undefined,
+                  }),
+                ])
+              ),
+            };
+            await settleCorporateOperatingCash(
+              db,
+              corpSnapshots,
+              turn ?? gameState?.currentTurn ?? 1,
+              now,
+              undefined,
+              treasuryContext
+            );
+            mark("operatingCashSettlement");
+          }
+        },
+      });
+      mark("developmentCash");
+    } else await waitForSectorPlan();
+  };
+  // Both journals freeze their plans before either bulk applies, so recovery
+  // can replay both even if one lane has already changed the opening data.
+  const [sectorWrites, cashWrites] = await Promise.allSettled([
+    writeSectors().catch((error: unknown) => {
+      sectorPlan.reject(error);
+      throw error;
+    }),
+    writeCash().catch((error: unknown) => {
+      cashPlan.reject(error);
+      throw error;
+    }),
+  ]);
+  if (sectorWrites.status === "rejected") throw sectorWrites.reason;
+  if (cashWrites.status === "rejected") throw cashWrites.reason;
   if (productVentureDomainsEnabled.media || productVentureDomainsEnabled.manufacturing) {
     try {
       // Computer-run companies start their own products first; the debit,

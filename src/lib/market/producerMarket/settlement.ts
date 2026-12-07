@@ -879,19 +879,15 @@ export async function settleProducerTurn(
       // discard it, because a retry recomputes the same market against the same
       // ceiling. The phase timeout still bounds this tail and keeps late completion.
       const verificationPromise = verifyPhysicalTargets(db, payload);
-      void verificationPromise.catch(() => {});
-      const verification = await verificationPromise;
-      if (input.sectorTailFields)
-        payload.sectorTailFields = input.sectorTailFields(
-          payload.result,
-          verification.openingSectors,
-          payload.targets
-        );
+      const tail = verificationPromise.then((verification) =>
+        input.sectorTailFields?.(payload.result, verification.openingSectors, payload.targets)
+      );
       let stageMs = 0;
       let activeStages = 0;
       let stageStarted = 0;
-      const encoded = await encodeReceiptAsync(payload, undefined, {
+      const encoding = encodeReceiptAsync(payload, undefined, {
         trustedPlain: true,
+        sectorTailFields: tail,
         onCompressedBatch: async (chunks) => {
           if (activeStages++ === 0) stageStarted = performance.now();
           try {
@@ -901,6 +897,13 @@ export async function settleProducerTurn(
           }
         },
       });
+      const [verifiedTail, encodedReceipt] = await Promise.allSettled([tail, encoding]);
+      if (verifiedTail.status === "rejected") throw verifiedTail.reason;
+      if (encodedReceipt.status === "rejected") throw encodedReceipt.reason;
+      const verification = await verificationPromise;
+      const encoded = encodedReceipt.value;
+      const sectorTail = verifiedTail.value;
+      if (sectorTail !== undefined) payload.sectorTailFields = sectorTail;
       phaseSteps.mark("producerMarket.encodeReceipt");
       clock.lap("encodeReceiptMs");
       const candidate: ProducerTurnRecord = {
