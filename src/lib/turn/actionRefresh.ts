@@ -73,6 +73,9 @@ const ACTOR_STAT_PHASE = "actor-stat-refresh";
 function shallowEqual(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
   if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
+  if (left instanceof Date || right instanceof Date) {
+    return left instanceof Date && right instanceof Date && left.getTime() === right.getTime();
+  }
   const leftFields = Object.entries(left);
   const rightFields = Object.entries(right);
   return (
@@ -212,6 +215,7 @@ export async function processActionRefresh(
     partyChairOrgs,
     electedRows,
     preloadedNpps,
+    actors,
   ] = await Promise.all([
     priorSettlementPromise,
     Promise.all([sharedRowsPromise, gamePromise, nppsPromise]).then(([rows, game, npps]) =>
@@ -253,6 +257,7 @@ export async function processActionRefresh(
       ) as Array<{ characterId: ObjectId; officeType: string; countryId?: CountryId }>;
     }),
     nppsPromise,
+    priorSettlementPromise.then(({ applied }) => (applied ? [] : loadActorStats(db, characterIds))),
   ]);
 
   const preloadedRoles: PreloadedActionRefreshRoles = {
@@ -274,11 +279,19 @@ export async function processActionRefresh(
   if (applied) return;
 
   const nppOps = buildDecayNppOps(executives, accountability, preloadedNpps);
+  const actorOps = buildActorStatUpdates(actors, config, now, turn, preloadedRoles);
   await withTurnValueSettlement(db, ACTOR_STAT_PHASE, turn, async (txDb) => {
-    await refreshActorStats(txDb, characterIds, config, now, turn, preloadedRoles);
+    if (actorOps.length > 0) {
+      await charactersCollection(txDb).bulkWrite(actorOps, { ordered: false });
+    }
     if (nppOps.length > 0) {
       await nppsCollection<Document>(txDb).bulkWrite(nppOps, { ordered: false });
     }
+    await afterCommit(txDb, async () => {
+      deferAfterTurn("actionRefresh:officeHolderAchievements", async () => {
+        await awardOfficeHolderAchievements(unboundDb(txDb), actors, { cabinetRows, chairRows });
+      });
+    });
   });
 }
 
@@ -297,43 +310,44 @@ interface PreloadedActionRefreshRoles {
   electedRows: Array<{ characterId: ObjectId; officeType: string; countryId?: CountryId }>;
 }
 
-async function refreshActorStats(
-  db: Db,
-  characterIds: ObjectId[],
+async function loadActorStats(db: Db, characterIds: ObjectId[]): Promise<Character[]> {
+  return characterIds.length === 0
+    ? []
+    : await charactersCollection(db)
+        .find(
+          { _id: { $in: characterIds } },
+          {
+            projection: {
+              userId: 1,
+              countryId: 1,
+              homeState: 1,
+              party: 1,
+              currentOffice: 1,
+              stats: 1,
+              statXp: 1,
+              nationalInfluence: 1,
+              politicalInfluence: 1,
+              favorability: 1,
+              infamy: 1,
+              ceoNiTenure: 1,
+              ceoNiTier: 1,
+              roleActionBonus: 1,
+              positionNiBonus: 1,
+              politicalInfluenceDecayMultiplier: 1,
+              debateDecayAnchor: 1,
+            },
+          }
+        )
+        .toArray();
+}
+
+function buildActorStatUpdates(
+  characters: Character[],
   config: GameConfig | null,
   now: Date,
   currentTurn: number,
   preloaded: PreloadedActionRefreshRoles
-): Promise<void> {
-  const characters =
-    characterIds.length === 0
-      ? []
-      : await charactersCollection(db)
-          .find(
-            { _id: { $in: characterIds } },
-            {
-              projection: {
-                userId: 1,
-                countryId: 1,
-                homeState: 1,
-                party: 1,
-                currentOffice: 1,
-                stats: 1,
-                statXp: 1,
-                nationalInfluence: 1,
-                politicalInfluence: 1,
-                favorability: 1,
-                infamy: 1,
-                ceoNiTenure: 1,
-                ceoNiTier: 1,
-                roleActionBonus: 1,
-                positionNiBonus: 1,
-                politicalInfluenceDecayMultiplier: 1,
-                debateDecayAnchor: 1,
-              },
-            }
-          )
-          .toArray();
+) {
   const {
     executives,
     accountability,
@@ -593,6 +607,15 @@ async function refreshActorStats(
       })
     );
     if (Object.keys(changedStatFields).length === 0) continue;
+    const statKeys = ["stats", "statXp", "debateDecayAnchor"] as const;
+    const statGuards = Object.fromEntries(
+      statKeys
+        .filter((key) => Object.hasOwn(changedStatFields, key))
+        .map((key) => [key, character[key] === undefined ? { $exists: false } : character[key]])
+    );
+    for (const key of statKeys) {
+      if (!Object.hasOwn(changedStatFields, key)) delete setFields[key];
+    }
 
     ops.push({
       updateOne: {
@@ -612,33 +635,14 @@ async function refreshActorStats(
           infamy: character.infamy === undefined ? { $exists: false } : character.infamy,
           favorability:
             character.favorability === undefined ? { $exists: false } : character.favorability,
-          ...(character.stats === undefined
-            ? { stats: { $exists: false } }
-            : {
-                stats: character.stats,
-                statXp: character.statXp === undefined ? { $exists: false } : character.statXp,
-                debateDecayAnchor:
-                  character.debateDecayAnchor === undefined
-                    ? { $exists: false }
-                    : character.debateDecayAnchor,
-              }),
+          ...statGuards,
         },
         update: { $set: setFields },
       },
     });
   }
 
-  if (ops.length > 0) {
-    await charactersCollection(db).bulkWrite(ops, { ordered: false });
-  }
-
-  // Seat and chair achievements are awarded here, not on profile visits, so a
-  // holder who never opens their profile (or leaves before they do) still earns them.
-  await afterCommit(db, async () => {
-    deferAfterTurn("actionRefresh:officeHolderAchievements", async () => {
-      await awardOfficeHolderAchievements(unboundDb(db), characters, { cabinetRows, chairRows });
-    });
-  });
+  return ops;
 }
 
 function buildDecayNppOps(

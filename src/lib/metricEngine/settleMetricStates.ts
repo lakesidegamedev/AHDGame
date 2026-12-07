@@ -840,10 +840,10 @@ export async function settleMetricStates(
   writes: ReturnType<typeof buildMetricStateWrites>
 ): Promise<void> {
   if (writes.macroOps.length > 0) {
-    await macroMetricsCollection(db).bulkWrite(writes.macroOps);
+    await macroMetricsCollection(db).bulkWrite(writes.macroOps, { ordered: false });
   }
   if (writes.stateOps.length > 0) {
-    await statesCollection(db).bulkWrite(writes.stateOps);
+    await statesCollection(db).bulkWrite(writes.stateOps, { ordered: false });
   }
   await settleCapacityObligations(db, writes.settledCapacityIds);
 }

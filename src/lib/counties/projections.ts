@@ -95,12 +95,18 @@ export async function freezeCountyPopulationPlans(
       rows.reduce((n, c) => n + c.population, 0) !== state.population
     )
       throw new Error(`County populations not initialized or inconsistent for ${state._id}`);
+    const nextPopulation = inputs.get(state._id)!.stateAfter.population;
+    const currentPopulations = rows.map((c) => ({ id: c._id, population: c.population }));
+    if (nextPopulation === state.population) {
+      plans.set(state._id, currentPopulations);
+      continue;
+    }
     const refPopById = new Map(reference.map((r) => [r.id, r.population]));
     plans.set(
       state._id,
       advanceCountyPopulations(
-        rows.map((c) => ({ id: c._id, population: c.population })),
-        inputs.get(state._id)!.stateAfter.population,
+        currentPopulations,
+        nextPopulation,
         rows.map((c) => ({
           id: c._id,
           population: c.baselinePopulation ?? refPopById.get(c._id)!,

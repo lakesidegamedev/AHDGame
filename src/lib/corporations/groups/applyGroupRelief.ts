@@ -141,7 +141,17 @@ export async function applyGroupLossRelief(
 
   // Treasury compensation uses live quotes, including the authority's quote
   // for shared currencies. Corporation cash also accepts authored era rates.
-  const fxByCurrency = await loadFxRatesByCurrency(db);
+  const [fxByCurrency, budgets, ledger, thresholds] = await Promise.all([
+    loadFxRatesByCurrency(db),
+    federalBudgetCollection(db)
+      .find(
+        { countryId: { $in: [...byCountry.keys()] } },
+        { projection: { countryId: 1, currencyCode: 1 } }
+      )
+      .toArray(),
+    resolveTreasuryCashOptions(db),
+    preloaded?.thresholds ?? loadTxThresholds(db),
+  ]);
   const corpRates = new Map(preloaded?.exchangeRatesByCurrency);
   for (const [currency, rate] of fxByCurrency) corpRates.set(currency, rate);
   const missingRates = new Set(
@@ -160,20 +170,38 @@ export async function applyGroupLossRelief(
       if (rate !== undefined) corpRates.set(currency, rate);
     }
   }
-  const budgets = await federalBudgetCollection(db)
-    .find(
-      { countryId: { $in: [...byCountry.keys()] } },
-      { projection: { countryId: 1, currencyCode: 1 } }
-    )
-    .toArray();
   const budgetByCountry = new Map(budgets.map((budget) => [budget.countryId, budget]));
-  const ledger = await resolveTreasuryCashOptions(db);
-  const thresholds = preloaded?.thresholds ?? (await loadTxThresholds(db));
+  const currencyForCountry = (countryId: CountryId) =>
+    resolveCountryCurrencyCode(budgetByCountry.get(countryId) ?? { countryId }) ?? "USD";
+  const corpAmountFor = ({ corp, reliefAnchor }: ReliefCredit) =>
+    Math.round(
+      anchorToCorpLiquidCapital(reliefAnchor, corp, fxRateForCorpFromMap(corp, corpRates))
+    );
+  const creditEntry = (
+    { corp, countryId, reliefAnchor, lossesSurrenderedAnchor }: ReliefCredit,
+    amount: number
+  ): TxInput => ({
+    type: "corp_group_relief",
+    turn: currentTurn,
+    createdAt: now,
+    subjectType: "corporation",
+    subjectId: corp._id,
+    subjectName: corp.name,
+    amount,
+    currencyCode: resolveCorpLiquidCurrencyCode(corp) ?? "USD",
+    counterpartyType: "government",
+    counterpartyName: `${countryId} treasury`,
+    meta: {
+      kind: "group_loss_relief",
+      countryId,
+      reliefAnchor,
+      lossesSurrenderedAnchor,
+    },
+  });
   const settleCredit = async (credit: ReliefCredit) => {
-    const { corp, countryId, reliefAnchor, lossesSurrenderedAnchor } = credit;
+    const { corp, countryId, reliefAnchor } = credit;
     try {
-      const fxRate = fxRateForCorpFromMap(corp, corpRates);
-      const localAmount = Math.round(anchorToCorpLiquidCapital(reliefAnchor, corp, fxRate));
+      const localAmount = corpAmountFor(credit);
       if (localAmount <= 0) return;
 
       // Debit first, in the treasury's own currency: a refused funded debit
@@ -189,27 +217,10 @@ export async function applyGroupLossRelief(
           key: `group-relief:${currentTurn}:${corp._id.toString()}`,
           ledger,
         },
-        resolveCountryCurrencyCode(budgetByCountry.get(countryId) ?? { countryId }) ?? "USD"
+        currencyForCountry(countryId)
       );
       await creditCorpLiquidCapital(db, corp._id, localAmount);
-      credit.entry = {
-        type: "corp_group_relief",
-        turn: currentTurn,
-        createdAt: now,
-        subjectType: "corporation",
-        subjectId: corp._id,
-        subjectName: corp.name,
-        amount: localAmount,
-        currencyCode: resolveCorpLiquidCurrencyCode(corp) ?? "USD",
-        counterpartyType: "government",
-        counterpartyName: `${countryId} treasury`,
-        meta: {
-          kind: "group_loss_relief",
-          countryId,
-          reliefAnchor,
-          lossesSurrenderedAnchor,
-        },
-      };
+      credit.entry = creditEntry(credit, localAmount);
     } catch (err) {
       credit.error = `group relief ${corp.name}: ${err instanceof Error ? err.message : String(err)}`;
     }

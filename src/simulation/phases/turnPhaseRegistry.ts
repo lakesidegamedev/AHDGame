@@ -38,13 +38,7 @@ export function getTurnPhaseRegistry(): TurnPhaseAdapter[] {
     ReturnType<typeof startIndependentStateEffects>
   >();
   const drainStateEffects = (early: ReturnType<typeof startIndependentStateEffects>) =>
-    Promise.allSettled([
-      early.regional.uk,
-      early.regional.de,
-      early.unrelated,
-      early.stanceDrift,
-      early.executiveActionResets,
-    ]);
+    Promise.allSettled([...early.work, early.executiveActionResets]);
   for (const [index, phase] of government.entries()) {
     if (phase.key !== "electionCoverageAndSuccession" && phase.key !== "fiscalYearBoundary")
       continue;
@@ -102,16 +96,34 @@ export function getTurnPhaseRegistry(): TurnPhaseAdapter[] {
   const demographicsAndPartySetup = getDemographicsAndPartySetupPhases();
   const tail = financialTail[0]!;
   const partySetup = demographicsAndPartySetup[0]!;
-  const inFlight = new WeakMap<TurnExecutionContext, Promise<void>>();
-  function startPartySetup(context: TurnExecutionContext, runtime: TurnPhaseRuntime) {
-    const existing = inFlight.get(context);
-    if (existing) return existing;
-    const pending = Promise.resolve().then(() => partySetup.execute(context, runtime));
-    inFlight.set(context, pending);
-    void pending.catch(() => undefined);
-    return pending;
+  const bills = getBillsCampaignsAndActivityPhases();
+  function startOnce(execute: TurnPhaseAdapter["execute"]) {
+    const work = new WeakMap<TurnExecutionContext, Promise<void>>();
+    return {
+      start(context: TurnExecutionContext, runtime: TurnPhaseRuntime) {
+        const existing = work.get(context);
+        if (existing) return existing;
+        const pending = Promise.resolve().then(() => execute(context, runtime));
+        work.set(context, pending);
+        void pending.catch(() => undefined);
+        return pending;
+      },
+      work,
+    };
   }
-  const resourceAndFinance = getResourceAndFinanceStartPhases(startPartySetup);
+  const party = startOnce(partySetup.execute);
+  const billsWork = startOnce(bills[0]!.execute);
+  const election = government[0]!;
+  const electionWork = startOnce(election.execute);
+  const startPoliticalChain = (context: TurnExecutionContext, runtime: TurnPhaseRuntime) =>
+    party
+      .start(context, runtime)
+      .then(() => billsWork.start(context, runtime))
+      .then(() => electionWork.start(context, runtime));
+  const political = startOnce(startPoliticalChain);
+  bills[0] = { key: bills[0]!.key, execute: billsWork.start };
+  government[0] = { key: election.key, execute: electionWork.start };
+  const resourceAndFinance = getResourceAndFinanceStartPhases(party.start, political.start);
   const resource = resourceAndFinance[0]!;
   resourceAndFinance[0] = {
     key: resource.key,
@@ -120,8 +132,7 @@ export function getTurnPhaseRegistry(): TurnPhaseAdapter[] {
         await resource.execute(context, runtime);
         resourceReady.add(context);
       } catch (error) {
-        const party = inFlight.get(context);
-        if (party) await Promise.allSettled([party]);
+        await Promise.allSettled([party.work.get(context), political.work.get(context)]);
         throw error;
       }
     },
@@ -131,18 +142,18 @@ export function getTurnPhaseRegistry(): TurnPhaseAdapter[] {
     async execute(context, runtime) {
       const outcomes = await Promise.allSettled([
         tail.execute(context, runtime),
-        startPartySetup(context, runtime),
+        party.start(context, runtime),
       ]);
       for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
     },
   };
-  demographicsAndPartySetup[0] = { key: partySetup.key, execute: startPartySetup };
+  demographicsAndPartySetup[0] = { key: partySetup.key, execute: party.start };
   return [
     ...getExpiredBannedShareholderCleanupPhases(),
     ...resourceAndFinance,
     ...financialTail,
     ...demographicsAndPartySetup,
-    ...getBillsCampaignsAndActivityPhases(),
+    ...bills,
     ...government,
     ...getLedgerBalanceSnapshotPhases(),
   ];
