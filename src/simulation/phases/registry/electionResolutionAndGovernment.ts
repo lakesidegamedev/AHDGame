@@ -245,6 +245,13 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
       key: "electionCoverageAndSuccession",
       async execute(context, runtime) {
         const { db, gameNow, newTurn, phaseResults } = context;
+        // While the founding phase is active, the canonical spawners are
+        // SUPPRESSED: the founding races were spawned once at bootstrap, and
+        // re-running the ensure* battery would re-spawn cycle-0 races for seats
+        // that just resolved (never converging) and prematurely spawn the real
+        // cycle-1 before the offset lands. Reads the start-of-turn snapshot, so
+        // the turn that completes the phase still suppresses (resume next turn).
+        const foundingActive = context.gameState.preIteration?.active === true;
 
         const parallelCoverage = await Promise.allSettled([
           runtime.runPhase("internationalOrganizations", () =>
@@ -257,13 +264,6 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
             await runtime.runPhase("detectPreIterationComplete", () =>
               detectPreIterationComplete(db, newTurn)
             );
-            // While the founding phase is active, the canonical spawners are
-            // SUPPRESSED: the founding races were spawned once at bootstrap, and
-            // re-running the ensure* battery would re-spawn cycle-0 races for seats
-            // that just resolved (never converging) and prematurely spawn the real
-            // cycle-1 before the offset lands. Reads the start-of-turn snapshot, so
-            // the turn that completes the phase still suppresses (resume next turn).
-            const foundingActive = context.gameState.preIteration?.active === true;
 
             // Registered countries only: a dissolved country's spawners still run queries every turn, and a config-driven fallback could resurrect ghost races.
             const countryElections: Promise<unknown>[] = [];

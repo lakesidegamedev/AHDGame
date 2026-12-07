@@ -48,21 +48,7 @@ export function getBillsCampaignsAndActivityPhases(): TurnPhaseAdapter[] {
         // escalation drift) for ever. Background countries are skipped too:
         // their bill-lifecycle phases never start.
         const billCountries = new Set(await getFullSimulationCountryIds(db));
-        // These dispatchers also advance the country's regime when the floor is empty.
-        const politicalEffectCountries = [
-          "CN",
-          "RU",
-          "DD",
-          "PL",
-          "CS",
-          "HU",
-          "RO",
-          "BG",
-          "YU",
-          "UKR",
-          "BLR",
-          "BAL",
-        ];
+        const billEntries = selectCountryBillEntries(COUNTRY_BILL_PHASES, billCountries);
         const countryBillResults = new Map<string, unknown>();
         const billLifecycleContext = {
           db,
@@ -86,11 +72,6 @@ export function getBillsCampaignsAndActivityPhases(): TurnPhaseAdapter[] {
             "countryBillLifecycle",
             async () => {
               const opening = await loadCountryBillOpenings(db, billCountries, newTurn, realNow);
-              const activeCountries = new Set([
-                ...opening.keys(),
-                ...politicalEffectCountries.filter((country) => billCountries.has(country)),
-              ]);
-              const billEntries = selectCountryBillEntries(COUNTRY_BILL_PHASES, activeCountries);
               return withCountryBillOpenings(opening, () =>
                 runCountryBillEntries(
                   billEntries,
@@ -152,7 +133,7 @@ export function getBillsCampaignsAndActivityPhases(): TurnPhaseAdapter[] {
         phaseResults.ukJrSurpriseTurn = ukJrSurpriseResult ?? { spawned: false };
 
         const phaseResultsRecord = phaseResults as Record<string, unknown>;
-        for (const entry of selectCountryBillEntries(COUNTRY_BILL_PHASES, billCountries))
+        for (const entry of billEntries)
           phaseResultsRecord[entry.phaseName] =
             countryBillResults.get(entry.phaseName) ?? entry.emptyResult;
 
