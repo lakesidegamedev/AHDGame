@@ -6,6 +6,17 @@ const lookupGetter = Reflect.get(Object.prototype, "__lookupGetter__") as (
   key: string | number
 ) => (() => unknown) | undefined;
 
+const TRUSTED_PLAIN_ROWS = new WeakSet<object>();
+
+export function markTrustedPlainRows<T extends readonly unknown[]>(rows: T): T {
+  TRUSTED_PLAIN_ROWS.add(rows);
+  return rows;
+}
+
+export function hasTrustedPlainRows(rows: readonly unknown[]): boolean {
+  return rows.length > 0 && TRUSTED_PLAIN_ROWS.has(rows);
+}
+
 type ChunkArray = { $producerReceiptArray: string[]; count: number };
 
 export function createPlainReceiptValidator(chunkBytes: number) {
@@ -56,6 +67,7 @@ export function createPlainReceiptValidator(chunkBytes: number) {
   }
 
   return (rows: unknown[], start: number, end: number) => {
+    if (hasTrustedPlainRows(rows)) return true;
     for (let i = start; i < end; i++)
       if (!Object.hasOwn(rows, i) || lookupGetter.call(rows, i) || !canInline(rows[i]))
         return false;
@@ -67,7 +79,7 @@ export async function stageDirectRows(
   count: number,
   chunkBytes: number,
   serialize: (start: number, end: number) => string | undefined,
-  save: (bytes: Buffer) => string,
+  save: (bytes: Buffer, ids: string[]) => void,
   checkBudget?: () => void
 ): Promise<ChunkArray | undefined> {
   const ids: string[] = [];
@@ -77,7 +89,7 @@ export async function stageDirectRows(
   let sinceYield = 0;
   const flush = () => {
     if (!parts.length) return;
-    ids.push(save(Buffer.from(`[${parts.join(",")}]`)));
+    save(Buffer.from(`[${parts.join(",")}]`), ids);
     parts.length = 0;
     size = 2;
   };
