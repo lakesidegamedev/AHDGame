@@ -91,6 +91,9 @@ export interface DemandScaleRampTurnContext {
 
 export interface LiveHouseholdWalletCashSnapshot {
   cashByCountry: Map<string, number>;
+  cashByWallet: Map<string, number>;
+  /** True when `cashByWallet` holds authoritative per-wallet opening balances. */
+  hasWalletBalances: boolean;
   /** True when loaded from this turn's persisted pre-move opening snapshot (crash retry). */
   fromPersistedSnapshot: boolean;
 }
@@ -100,8 +103,8 @@ export function rampOpeningWalletSnapshotId(worldEpoch: string): string {
 }
 
 /**
- * Loads pre-move household wallet balances per budget country (anchor units) for
- * `wallet_overhang`. On crash retry, returns this turn's persisted pre-move
+ * Loads pre-move household wallet balances per budget country and per wallet
+ * (anchor units). On crash retry, returns this turn's persisted pre-move
  * opening snapshot so no same-turn household flow can skew the measurement.
  */
 export async function loadLiveHouseholdWalletCashAnchorByCountry(
@@ -118,14 +121,24 @@ export async function loadLiveHouseholdWalletCashAnchorByCountry(
     _id: string;
     turn?: number;
     byCountry?: Record<string, number>;
-  }>(db).findOne({ _id: snapshotId }, { projection: { turn: 1, byCountry: 1 } });
+    byWallet?: Record<string, number>;
+  }>(db).findOne({ _id: snapshotId }, { projection: { turn: 1, byCountry: 1, byWallet: 1 } });
   if (existingSnapshot?.turn === input.turn && existingSnapshot.byCountry) {
+    const hasWalletBalances = existingSnapshot.byWallet != null;
     return {
       cashByCountry: new Map(
         Object.entries(existingSnapshot.byCountry).filter(
           ([, v]) => typeof v === "number" && Number.isFinite(v) && v >= 0
         )
       ),
+      cashByWallet: hasWalletBalances
+        ? new Map(
+            Object.entries(existingSnapshot.byWallet!).filter(
+              ([, v]) => typeof v === "number" && Number.isFinite(v) && v >= 0
+            )
+          )
+        : new Map(),
+      hasWalletBalances,
       fromPersistedSnapshot: true,
     };
   }
@@ -143,6 +156,7 @@ export async function loadLiveHouseholdWalletCashAnchorByCountry(
     .toArray();
 
   const cashByCountry = new Map<string, number>();
+  const cashByWallet = new Map<string, number>();
   const missingCurrencies = new Set<string>();
   for (const acct of accounts) {
     const countryId = acct.countryId;
@@ -155,6 +169,7 @@ export async function loadLiveHouseholdWalletCashAnchorByCountry(
     }
     const anchor = Math.max(0, acct.cash ?? 0) / rate;
     cashByCountry.set(countryId, (cashByCountry.get(countryId) ?? 0) + anchor);
+    cashByWallet.set(String(acct._id), anchor);
   }
   if (missingCurrencies.size > 0) {
     logger.warn("demandScaleRamp", "skipped household wallets without observed exchange rate", {
@@ -162,7 +177,7 @@ export async function loadLiveHouseholdWalletCashAnchorByCountry(
       currencies: [...missingCurrencies].sort(),
     });
   }
-  return { cashByCountry, fromPersistedSnapshot: false };
+  return { cashByCountry, cashByWallet, hasWalletBalances: true, fromPersistedSnapshot: false };
 }
 
 /**
@@ -176,26 +191,30 @@ export async function persistRampOpeningWalletCashSnapshot(
     worldEpoch: string;
     turn: number;
     cashByCountry: ReadonlyMap<string, number>;
+    cashByWallet?: ReadonlyMap<string, number>;
   }
 ): Promise<void> {
   const snapshotId = rampOpeningWalletSnapshotId(input.worldEpoch);
   const byCountry = Object.fromEntries(input.cashByCountry);
+  const payload = {
+    worldEpoch: input.worldEpoch,
+    turn: input.turn,
+    byCountry,
+    ...(input.cashByWallet ? { byWallet: Object.fromEntries(input.cashByWallet) } : {}),
+  };
   const col = producerHouseholdSourceCollection<{
     _id: string;
     worldEpoch?: string;
     turn?: number;
     byCountry?: Record<string, number>;
+    byWallet?: Record<string, number>;
   }>(db);
   const updated = await col.updateOne(
     { _id: snapshotId, turn: { $ne: input.turn } },
-    { $set: { worldEpoch: input.worldEpoch, turn: input.turn, byCountry } }
+    { $set: payload }
   );
   if (updated.matchedCount === 0) {
-    await col.updateOne(
-      { _id: snapshotId },
-      { $setOnInsert: { worldEpoch: input.worldEpoch, turn: input.turn, byCountry } },
-      { upsert: true }
-    );
+    await col.updateOne({ _id: snapshotId }, { $setOnInsert: payload }, { upsert: true });
   }
 }
 
@@ -232,7 +251,10 @@ export function evaluateDemandScaleRampForTurn(input: {
   lookups: CorporationLookups;
   states: ReadonlyArray<{ _id: unknown; countryId?: string; gdp?: number; population?: number }>;
   activePlantVaByState: ReadonlyMap<string, number>;
-  extractionCeilingBySector?: ReadonlyMap<string, number>;
+  extractionCeilingBySector?: ReadonlyMap<
+    string,
+    number | { utilization: number; weight?: number }
+  >;
   householdWallets: ReadonlyMap<string, { accountId: string; stateId: string; countryId: string }>;
   /** Pre-transfer opening wallet cash per wallet (anchor). */
   householdOpening: ReadonlyMap<string, number>;
@@ -289,7 +311,11 @@ export function evaluateDemandScaleRampForTurn(input: {
 
   const sectorsByCountry = new Map<
     string,
-    Array<{ profit?: number | null; extractionUtilization?: number | null }>
+    Array<{
+      profit?: number | null;
+      extractionUtilization?: number | null;
+      extractionWeight?: number | null;
+    }>
   >();
   const operatingIncomeByCountry = new Map<string, number>();
   const profitRows: ProfitDistributionInput[] = [];
@@ -303,9 +329,11 @@ export function evaluateDemandScaleRampForTurn(input: {
       const list = sectorsByCountry.get(countryId) ?? [];
       const settlement = sector.producerSettlement;
       const profit = typeof settlement?.profit === "number" ? settlement.profit : null;
+      const extEntry = input.extractionCeilingBySector?.get(sector._id.toString());
       list.push({
         profit,
-        extractionUtilization: input.extractionCeilingBySector?.get(sector._id.toString()),
+        extractionUtilization: typeof extEntry === "number" ? extEntry : extEntry?.utilization,
+        extractionWeight: typeof extEntry === "number" ? undefined : extEntry?.weight,
       });
       sectorsByCountry.set(countryId, list);
       const settledPriorTurn =
