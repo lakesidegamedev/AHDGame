@@ -566,22 +566,7 @@ export async function processIndexFundDividendsBatch(
   return session ? work(db) : withTurnValueSettlement(db, "fund-dividends-batch", turn, work);
 }
 
-export async function prepareIndexFundDividendsBatch(
-  db: Db,
-  accruals: readonly FundDividendAccrualInput[],
-  options: FundDividendBatchOptions & { turn: number }
-): Promise<(db: Db) => Promise<void>> {
-  const valid = accruals.filter((a) => Number.isFinite(a.amountAnchor) && a.amountAnchor > 0);
-  if (valid.length === 0) return async () => {};
-  const forex = options.forexEnabled ?? isForexEnabled();
-  const { turn } = options;
-  // Fund unit supply and the holder list determine the payout allocation.
-  const uniqueFundIds = [...new Map(valid.map((a) => [a.fundId.toString(), a.fundId])).values()];
-  const loadHolderReferences = options.loadHolderReferences && !options.referenceContext;
-  const positionFundIds =
-    loadHolderReferences && accruals.length !== valid.length
-      ? [...new Map(accruals.map((a) => [a.fundId.toString(), a.fundId])).values()]
-      : uniqueFundIds;
+async function loadFundDividendHoldings(db: Db, fundIds: ObjectId[], positionFundIds: ObjectId[]) {
   const funds = indexFundsCollection<IndexFund>(db);
   const fundOptions = {
     projection: {
@@ -593,10 +578,10 @@ export async function prepareIndexFundDividendsBatch(
       unitSupply: 1,
     },
   };
-  const [fundDocs, positionDocs, forexEnabled] = await Promise.all([
-    uniqueFundIds.length === 1
-      ? funds.findOne({ _id: uniqueFundIds[0] }, fundOptions).then((f) => (f ? [f] : []))
-      : funds.find({ _id: { $in: uniqueFundIds } }, fundOptions).toArray(),
+  return Promise.all([
+    fundIds.length === 1
+      ? funds.findOne({ _id: fundIds[0] }, fundOptions).then((f) => (f ? [f] : []))
+      : funds.find({ _id: { $in: fundIds } }, fundOptions).toArray(),
     indexFundPositionsCollection<IndexFundPosition>(db)
       .find(
         { fundId: { $in: positionFundIds } },
@@ -613,6 +598,58 @@ export async function prepareIndexFundDividendsBatch(
         }
       )
       .toArray(),
+  ]);
+}
+
+const prefetchedDividendHoldings = new WeakMap<
+  ReadonlyMap<string, Corporation>,
+  { keys: Set<string>; task: ReturnType<typeof loadFundDividendHoldings> }
+>();
+
+/** Start the holding reads while the turn writes its operating cash. */
+export function prefetchFundDividendHoldings(
+  db: Db,
+  corpById: ReadonlyMap<string, Corporation>,
+  fundIds: ObjectId[]
+): Promise<void> {
+  const keys = new Set(fundIds.map((id) => id.toString()));
+  const task = loadFundDividendHoldings(db, fundIds, fundIds);
+  prefetchedDividendHoldings.set(corpById, { keys, task });
+  return task.then(
+    () => undefined,
+    () => {
+      prefetchedDividendHoldings.delete(corpById);
+    }
+  );
+}
+
+export async function prepareIndexFundDividendsBatch(
+  db: Db,
+  accruals: readonly FundDividendAccrualInput[],
+  options: FundDividendBatchOptions & { turn: number }
+): Promise<(db: Db, onTxTask?: (task: Promise<void>) => void) => Promise<void>> {
+  const valid = accruals.filter((a) => Number.isFinite(a.amountAnchor) && a.amountAnchor > 0);
+  if (valid.length === 0) return async () => {};
+  const forex = options.forexEnabled ?? isForexEnabled();
+  const { turn } = options;
+  // Fund unit supply and the holder list determine the payout allocation.
+  const uniqueFundIds = [...new Map(valid.map((a) => [a.fundId.toString(), a.fundId])).values()];
+  const loadHolderReferences = options.loadHolderReferences && !options.referenceContext;
+  const positionFundIds =
+    loadHolderReferences && accruals.length !== valid.length
+      ? [...new Map(accruals.map((a) => [a.fundId.toString(), a.fundId])).values()]
+      : uniqueFundIds;
+  const preload = options.corpById && prefetchedDividendHoldings.get(options.corpById);
+  if (options.corpById) prefetchedDividendHoldings.delete(options.corpById);
+  const sameFunds =
+    preload &&
+    uniqueFundIds.length === preload.keys.size &&
+    positionFundIds.length === uniqueFundIds.length &&
+    uniqueFundIds.every((id) => preload.keys.has(id.toString()));
+  const [[fundDocs, positionDocs], forexEnabled] = await Promise.all([
+    sameFunds
+      ? preload.task.catch(() => loadFundDividendHoldings(db, uniqueFundIds, positionFundIds))
+      : loadFundDividendHoldings(db, uniqueFundIds, positionFundIds),
     forex,
   ]);
   const fundById = new Map<string, IndexFund>(fundDocs.map((f) => [f._id.toString(), f]));
@@ -691,9 +728,10 @@ export async function prepareIndexFundDividendsBatch(
             .toArray()
         : Promise.resolve([] as Pick<ImperialCharacter, "_id" | "name">[]),
   ]);
-  return (db) =>
+  return (db, onTxTask) =>
     processIndexFundDividendsBatchWork(db, {
       ...options,
+      onNonCharacterTxTask: onTxTask ?? options.onNonCharacterTxTask,
       forexEnabled,
       referenceContext,
       preloadedFxRates,
@@ -1190,19 +1228,17 @@ async function processIndexFundDividendsBatchWork(
       turnLengthMinutes: referenceContext?.config?.turnLengthMinutes ?? 60,
       ratesByCurrency: ratesMap,
     };
-    if (characters.length > 0) await emitTxBulk(ledgerDb, characters, thresholds, emitOptions);
-    if (otherHolders.length > 0) {
-      const chunks: (typeof otherHolders)[] = [];
-      for (let start = 0; start < otherHolders.length; start += 2500)
-        chunks.push(otherHolders.slice(start, start + 2500));
-      const task = runInLanes(chunks, 4, (chunk) =>
-        emitTxBulk(ledgerDb, chunk, thresholds, emitOptions)
-      ).then(() => undefined);
-      if (options.onNonCharacterTxTask) {
-        void task.catch(() => undefined);
-        options.onNonCharacterTxTask(task);
-      } else await task;
-    }
+    const chunks: (typeof holderTxEntries)[] = characters.length > 0 ? [characters] : [];
+    for (let start = 0; start < otherHolders.length; start += 2500)
+      chunks.push(otherHolders.slice(start, start + 2500));
+    if (chunks.length === 0) return;
+    const task = runInLanes(chunks, 4, (chunk) =>
+      emitTxBulk(ledgerDb, chunk, thresholds, emitOptions)
+    );
+    if (options.onNonCharacterTxTask) {
+      void task.catch(() => undefined);
+      options.onNonCharacterTxTask(task);
+    } else await task;
   });
 }
 

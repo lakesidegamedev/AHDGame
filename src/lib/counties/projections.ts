@@ -55,30 +55,32 @@ export async function freezeCountyPopulationPlans(
       : [];
   });
   if (!states.length) return { regions };
-  const counties = await countiesCollection(db)
-    .find(
-      { stateId: { $in: states.map((s) => s._id) }, countryId: { $in: [...COUNTY_COUNTRY_IDS] } },
-      {
-        projection: {
-          _id: 1,
-          countryId: 1,
-          stateId: 1,
-          population: 1,
-          baselinePopulation: 1,
-          populationFlowStamp: 1,
-        },
-      }
-    )
-    .toArray();
+  const [counties, references] = await Promise.all([
+    countiesCollection(db)
+      .find(
+        { stateId: { $in: states.map((s) => s._id) }, countryId: { $in: [...COUNTY_COUNTRY_IDS] } },
+        {
+          projection: {
+            _id: 1,
+            countryId: 1,
+            stateId: 1,
+            population: 1,
+            baselinePopulation: 1,
+            populationFlowStamp: 1,
+          },
+        }
+      )
+      .toArray(),
+    Promise.all(
+      states.map((state) => loadPopulationSubdivisionReference(state._id, state.countryId))
+    ),
+  ]);
   const countiesByState = new Map<string, typeof counties>();
   for (const c of counties) {
     const list = countiesByState.get(c.stateId);
     if (list) list.push(c);
     else countiesByState.set(c.stateId, [c]);
   }
-  const references = await Promise.all(
-    states.map((state) => loadPopulationSubdivisionReference(state._id, state.countryId))
-  );
   const plans = new Map<string, ReturnType<typeof advanceCountyPopulations>>();
   const inputs = new Map(regions.map((r) => [r.regionId, r]));
   for (let si = 0; si < states.length; si++) {
