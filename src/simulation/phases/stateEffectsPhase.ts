@@ -39,6 +39,10 @@ import { processIntelligenceTurn } from "@/lib/turn/intelligenceTurn";
 import { processInvestorConfidenceDecay } from "@/lib/turn/investorConfidenceDecay";
 import { processStateOwnershipConcentration } from "@/lib/turn/stateOwnershipConcentration";
 import { runMetricEngine } from "@/lib/metricEngine/phase";
+import {
+  loadMacroSharedInputs,
+  type MacroSharedInputs,
+} from "@/lib/metricEngine/macroSharedInputs";
 import { hasPendingDemographicFlows, runDemographicFlows } from "@/lib/demographics/phase";
 import { runCensus } from "@/lib/turn/census";
 import { runStatehoodAdmission } from "@/lib/turn/statehood";
@@ -377,6 +381,7 @@ export async function executeStateEffectsAndNationalAggregation(
         : processMinisterialOrders(newTurn, gameNow);
     })
   );
+  let macroSharedInputs: Promise<MacroSharedInputs> | undefined;
   const [
     { crisisResult, crisisV2Result, navairResult, ministerialOrdersResult, policyResult },
     ,
@@ -401,29 +406,37 @@ export async function executeStateEffectsAndNationalAggregation(
       ukRegionalBudgetPromise,
       jpRegionalBudgetPromise,
     ]);
-    const policyEffectsPromise = (async () => {
-      const [[crisisResult, crisisV2Result, navairResult], [ministerialOrdersResult]] =
-        await Promise.all([
-          Promise.all([crisisTurnDone, crisisV2Done, navairDone]),
-          budgetPrerequisites,
-        ]);
-      const policyResult = await runtime.runPhase("policyEffects", () =>
-        getLegislationTypes().then((legislationTypes) =>
-          processStatePolicyEffects(db, legislationTypes, newTurn)
-        )
-      );
-      return { crisisResult, crisisV2Result, navairResult, ministerialOrdersResult, policyResult };
-    })();
-    // These phases share federal budget documents.
-    const intelligenceDone = budgetPrerequisites.then(() =>
+    const policyPrerequisites = Promise.all([
+      Promise.all([crisisTurnDone, crisisV2Done, navairDone]),
+      budgetPrerequisites,
+    ]);
+    const policyEffectsPromise = policyPrerequisites.then(
+      async ([[crisisResult, crisisV2Result, navairResult], [ministerialOrdersResult]]) => {
+        const policyResult = await runtime.runPhase("policyEffects", () =>
+          getLegislationTypes().then((legislationTypes) =>
+            processStatePolicyEffects(db, legislationTypes, newTurn)
+          )
+        );
+        return {
+          crisisResult,
+          crisisV2Result,
+          navairResult,
+          ministerialOrdersResult,
+          policyResult,
+        };
+      }
+    );
+    // Queue the parallel post-ministerial tail on the same barrier after policyEffects so
+    // policyEffects starts first and still overlaps these independent writers cleanly.
+    const intelligenceDone = policyPrerequisites.then(() =>
       runtime.runPhase("intelligenceTurn", () =>
         processIntelligenceTurn(db, newTurn, expectedWorldId)
       )
     );
-    const confidenceDone = intelligenceDone.then(() =>
+    const confidenceDone = policyPrerequisites.then(() =>
       runtime.runPhase("investorConfidenceDecay", () => processInvestorConfidenceDecay(newTurn))
     );
-    const ownershipDone = confidenceDone.then(async () => {
+    const ownershipDone = policyPrerequisites.then(async () => {
       const cadence = Math.max(1, Number(runtimeConfig.sociEveryTurns()) || 4);
       if (newTurn % cadence !== 3 % cadence && context.calendarTurn % TURNS_PER_YEAR !== 1) {
         await runtime.markPhaseSkipped(
@@ -437,7 +450,7 @@ export async function executeStateEffectsAndNationalAggregation(
         processStateOwnershipConcentration(newTurn)
       );
     });
-    const subsidyBudgetDone = ownershipDone.then(() =>
+    const subsidyBudgetDone = policyPrerequisites.then(() =>
       runtime.runPhase("subsidyBudget", () => processSubsidyBudget(db))
     );
     const cadence = (configured: string | undefined) =>
@@ -457,18 +470,21 @@ export async function executeStateEffectsAndNationalAggregation(
         crisisV2Done,
         ministerialOrdersDone,
         subsidyBudgetDone,
+        ownershipDone,
       ]);
       const politicalCadence = cadence(runtimeConfig.politicalMetricsEveryTurns());
       if (newTurn % politicalCadence !== 3 % politicalCadence) {
         await runtime.markPhaseSkipped("politicalMetricsDynamics", "conditional", "cadence");
         return null;
       }
-      return runtime.runPhase("politicalMetricsDynamics", () =>
-        processPoliticalMetricsDynamics(db, newTurn, politicalCadence, {
+      return runtime.runPhase("politicalMetricsDynamics", () => {
+        macroSharedInputs = loadMacroSharedInputs(db, true);
+        return processPoliticalMetricsDynamics(db, newTurn, politicalCadence, {
           expectedWorldId,
           deferHistory: deferAfterTurn,
-        })
-      );
+          macroSharedInputs,
+        });
+      });
     })();
     // Debt settlement rewrites the program delivery basis read by policy and political effects.
     const regionalDebtPrerequisites = Promise.all([
@@ -519,7 +535,7 @@ export async function executeStateEffectsAndNationalAggregation(
         return decay;
       })(),
       early.metricDecay,
-      subsidyBudgetDone,
+      settleStateEffects([intelligenceDone, confidenceDone, ownershipDone, subsidyBudgetDone]),
       ukRegionalBudgetPromise,
       jpRegionalBudgetPromise,
       deRegionalBudget,
@@ -597,7 +613,7 @@ export async function executeStateEffectsAndNationalAggregation(
     );
     const worldEpochId = gameState.worldEpochId;
     const [metricEngineResult, allCountryDemographicDue] = await settleStateEffects([
-      runtime.runPhase("metricEngine", () => runMetricEngine(db, newTurn)),
+      runtime.runPhase("metricEngine", () => runMetricEngine(db, newTurn, macroSharedInputs)),
       newTurn % demographicCadence === 1 % demographicCadence ||
       context.calendarTurn % TURNS_PER_YEAR === 1 ||
       !worldEpochId
