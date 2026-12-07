@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { Bond, Corporation } from "@/lib/db/types";
-import { buildCorporationLookups } from "./buildLookups";
+import { buildCorporationLookups, getCachedLookupStates } from "./buildLookups";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
@@ -177,6 +177,27 @@ describe("buildCorporationLookups : bond holdings", () => {
     expect(db.collectionMocks.resetMetricSnapshots!.find).toHaveBeenCalledOnce();
   });
 
+  it("loads the working-age population with the shared state projection", async () => {
+    const state = {
+      _id: "CA",
+      countryId: "US",
+      gdp: 842_000,
+      population: 1200,
+      workingAgePopulation: 760,
+    };
+    const states = db.collectionMocks.states.find;
+    states.mockReturnValue(makeCursor([state]));
+
+    const result = await buildCorporationLookups(db as unknown as Db);
+
+    expect(getCachedLookupStates(result)).toEqual([state]);
+    expect(states).toHaveBeenCalledOnce();
+    expect(states).toHaveBeenCalledWith(
+      {},
+      { projection: expect.objectContaining({ workingAgePopulation: 1 }) }
+    );
+  });
+
   it("builds an era clearing book for activated successor countries", async () => {
     db.collection("gameState").findOne.mockResolvedValue({
       _id: "current",
@@ -184,13 +205,22 @@ describe("buildCorporationLookups : bond holdings", () => {
       currentYear: 1953,
       startingYear: 1953,
     });
-    db.collection("countryGameStates").find.mockReturnValue(
+    const registry = db.collection("countryGameStates").find;
+    registry.mockReturnValue(
       makeCursor([
         { _id: "SCO", status: "active" },
         { _id: "WAL", status: "active" },
       ])
     );
     const result = await buildCorporationLookups(db as unknown as Db);
+    const curtainConfig = db.collectionMocks.gameConfig.findOne;
+    const curtainCall = curtainConfig.mock.calls.findIndex(
+      ([, options]) => options?.projection?.commandEconomyEnabled === 1
+    );
+    expect(curtainCall).toBeGreaterThanOrEqual(0);
+    expect(registry.mock.invocationCallOrder[0]).toBeLessThan(
+      curtainConfig.mock.invocationCallOrder[curtainCall]
+    );
     expect(result.countryClearingBooks?.has("SCO")).toBe(true);
     expect(result.countryClearingBooks?.has("WAL")).toBe(true);
   });

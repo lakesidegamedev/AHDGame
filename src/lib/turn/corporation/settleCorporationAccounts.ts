@@ -9,9 +9,7 @@ import type { Corporation } from "@/lib/db/types";
 import {
   computeCorporateCreditAtTurn,
   corporateCashArrearsAnchor,
-  sumCorporateSectorConstructionInProgress,
 } from "@/lib/bonds/corporateCredit";
-import { ceoOwnershipFraction } from "@/lib/corporations/ceoOwnership";
 import { TURNS_PER_DAY, getSectorRiskPremium } from "@/lib/constants/corporations";
 
 import { valuationCashAnchor } from "@/lib/corporations/honestBalanceSheets";
@@ -30,7 +28,6 @@ import { bankEquity } from "@/lib/banking/balanceSheet";
 import { bankNpvFromPerTurnIncome } from "@/lib/banking/valuation";
 import { bankIncomeIncludingUnbookedSovereignAssets } from "@/lib/banking/rules/sovereignClaims";
 
-import { indexFundOwnershipFraction } from "@/lib/corporations/indexOwnership";
 import { getCountryConfig } from "@/lib/constants/countries";
 import type { SectorCalculationsResult } from "@/lib/turn/corporation/types";
 import { imfFacilityPaymentAnchorPerTurn } from "@/lib/imf/imfFacilityFinancials";
@@ -73,9 +70,9 @@ export function settleCorporationAccounts(
 ): SectorCalculationsResult {
   const funded = context.funded;
 
-  for (const corp of context.lookups.corporations) {
-    processCorporationAccount(context, corp);
-  }
+  const corpMetadata = context.lookups.corporations.map((corp) =>
+    processCorporationAccount(context, corp)
+  );
 
   const legacySectorOps: typeof context.sectorOps = [];
   const fundedSectorOps: typeof context.sectorOps = [];
@@ -183,8 +180,7 @@ export function settleCorporationAccounts(
       // Snapshots must include the cash adjustment already queued in the bulk write.
       const snapshot = context.corpSnapshots[i];
       snapshot.operatingCashAdjustmentLocal = (snapshot.operatingCashAdjustmentLocal ?? 0) + delta;
-      const code = resolveCorpLiquidCurrencyCode(corp);
-      const rate = fxRateForCorpFromMap(corp, context.lookups.exchangeRatesByCurrency);
+      const { resolvedHomeCurrency: code, localFxRate: rate } = corpMetadata[i];
       snapshot.liquidCapital += delta;
       snapshot.liquidCapitalAnchorAfterIncome += corpCapitalToAnchor(delta, code, rate);
     }
@@ -194,6 +190,7 @@ export function settleCorporationAccounts(
     const corp = context.lookups.corporations[i];
     const corpId = corp._id.toString();
     const snapshot = context.corpSnapshots[i];
+    const metadata = corpMetadata[i];
     const creditPack = computeCorporateCreditAtTurn({
       liquidCapitalAnchor: snapshot.liquidCapitalAnchorAfterIncome,
       incomePerTurn: snapshot.income,
@@ -204,14 +201,10 @@ export function settleCorporationAccounts(
       bondDefaultCreditPenaltyUntilTurn: corp.bondDefaultCreditPenaltyUntilTurn,
       previousCompositeScore: corp.creditCompositeSnapshot ?? undefined,
       fxByCurrency: context.lookups.exchangeRatesByCurrency,
-      ceoOwnershipFraction: ceoOwnershipFraction(corp),
-      indexFundOwnershipFraction: indexFundOwnershipFraction(corp),
+      ceoOwnershipFraction: metadata.ceoOwnershipFraction,
+      indexFundOwnershipFraction: metadata.indexFundOwnershipFraction,
       isPrivate: corp.isPrivate ?? false,
-      constructionInProgressAnchor: sumCorporateSectorConstructionInProgress(
-        context.lookups.sectorsByCorp.get(corpId) ?? [],
-        corp._id,
-        context.currentTurn
-      ),
+      constructionInProgressAnchor: metadata.constructionInProgressAnchor,
       otherLiabilitiesAnchor:
         corporateCashArrearsAnchor({
           producerPayables: corp.producerPayables?.claims,
@@ -277,8 +270,8 @@ export function settleCorporationAccounts(
   const sharePriceInputs: SharePriceInput[] = context.lookups.corporations.map((corp, i) => {
     const s = context.corpSnapshots[i];
     const id = corp._id.toString();
-    const code = resolveCorpLiquidCurrencyCode(corp);
-    const rate = fxRateForCorpFromMap(corp, context.lookups.exchangeRatesByCurrency);
+    const metadata = corpMetadata[i];
+    const { resolvedHomeCurrency: code, localFxRate: rate } = metadata;
     const corpPrimeRate =
       (context.lookups.primeRateByCountry.get(corp.countryId) ??
         getCountryConfig(corp.countryId).centralBank.defaultPrimeRate) / 100;
@@ -324,9 +317,9 @@ export function settleCorporationAccounts(
       previousSharePrice: readCorpEconomicAnchor(corp.sharePrice ?? 0.1, code, rate),
       imfBailoutActive: corp.imfBailoutActive === true,
       lastShareStructureTurn: corp.lastShareStructureTurn ?? null,
-      ceoOwnershipFraction: ceoOwnershipFraction(corp),
+      ceoOwnershipFraction: metadata.ceoOwnershipFraction,
       // Suggestion #62: index-fund ownership earns a bounded price premium.
-      indexFundOwnershipFraction: indexFundOwnershipFraction(corp),
+      indexFundOwnershipFraction: metadata.indexFundOwnershipFraction,
       isPrivate: corp.isPrivate ?? false,
       subsidiaryCount: subsidiaryCountByParentId.get(id) ?? 0,
       techAssetValueAnchor: computeTechAssetValueAnchor(corp, context.currentYear),
@@ -342,8 +335,7 @@ export function settleCorporationAccounts(
     // finalPrices is anchor-denominated; convert to the corp's home currency
     // for DB persistence and the CorpSnapshot mirror that downstream snapshot
     // writers (marketCapSnapshot.ts) consume.
-    const code = resolveCorpLiquidCurrencyCode(corp);
-    const rate = fxRateForCorpFromMap(corp, context.lookups.exchangeRatesByCurrency);
+    const { resolvedHomeCurrency: code, localFxRate: rate } = corpMetadata[i];
     const priceAnchor =
       finalPrices.get(id) ?? readCorpEconomicAnchor(corp.sharePrice ?? 0.1, code, rate);
     const priceLocal = writeCorpEconomicLocal(priceAnchor, code, rate);

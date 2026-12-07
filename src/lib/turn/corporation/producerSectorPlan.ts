@@ -186,15 +186,18 @@ export function prepareProducerSector(input: {
       };
     }
   );
-  if (!isStore && inventory.outputStock.length > 0) {
-    const currentOutputs = new Set(outputs.map((output) => output.commodity));
-    const retained = new Map<string, typeof inventory.outputStock>();
+  let retained: Map<string, typeof inventory.outputStock> | undefined;
+  if (!isStore) {
     for (const stock of inventory.outputStock) {
-      if (stock.units === 0 || currentOutputs.has(stock.commodity)) continue;
-      const rows = retained.get(stock.commodity) ?? [];
-      rows.push(stock);
-      retained.set(stock.commodity, rows);
+      if (stock.units === 0 || outputs.some((output) => output.commodity === stock.commodity))
+        continue;
+      retained ??= new Map();
+      const rows = retained.get(stock.commodity);
+      if (rows) rows.push(stock);
+      else retained.set(stock.commodity, [stock]);
     }
+  }
+  if (retained) {
     for (const [name, rows] of [...retained].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
       if (!COMMODITY_SET.has(name) || !isStorable(name as CommodityType))
         throw new Error("Unrecognized retained producer goods");

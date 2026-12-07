@@ -104,7 +104,8 @@ describe("physical producer preparation", () => {
     }).prepared.plan;
     expect(changed.inputs).toEqual(uncached.inputs);
     expect(changed.outputs).toEqual(uncached.outputs);
-    expect(scratch.marketsByTech.get(tech)?.size).toBe(2);
+    expect(scratch.marketsByTech.get(tech)?.size).toBe(1);
+    expect([...scratch.marketsByTech.get(tech)!.values()][0].quotesByDemandScale.size).toBe(2);
 
     for (const location of [
       { stateId: "TX", countryId: "US" as const },
@@ -125,7 +126,7 @@ describe("physical producer preparation", () => {
       expect(cached.inputs).toEqual(fresh.inputs);
       expect(cached.outputs).toEqual(fresh.outputs);
     }
-    expect(scratch.marketsByTech.get(tech)?.size).toBe(4);
+    expect(scratch.marketsByTech.get(tech)?.size).toBe(3);
   });
 
   it("reuses normalized recipes for matching strategy, tech and policy inputs", () => {
@@ -1156,6 +1157,55 @@ describe("physical producer preparation", () => {
       // recipe test pins the resulting bill to the resource share.
       expect(row.unitsPerOutput).toBeCloseTo(fullRow.unitsPerOutput, 12);
     }
+  });
+
+  it("reuses extraction recipes by resource availability and preserves policy quotes", () => {
+    const { input, env, sector } = fixture();
+    sector.sectorType = "extraction";
+    sector.strategyId = "oil_gas";
+    env.lookups.reachablePriceRatioByCountry = new Map([
+      [
+        "US",
+        new Map<CommodityType, number>([
+          ["oil", 1.37],
+          ["freight", 1.61],
+        ]),
+      ],
+    ]);
+    env.lookups.statePriceRatioByState = new Map([
+      [sector.stateId, new Map<CommodityType, number>([["freight", 1.05]])],
+    ]);
+    const tech = {
+      ...NEUTRAL_TECH_EFFECTS,
+      outputRateMult: { oil: 1.13, natural_gas: 0.87 },
+      inputRateMult: { freight: 0.79 },
+    };
+    const scratch = createProducerPhysicalScratch();
+    const strategyRatesCache = new Map();
+    const prepare = (oil: number, gas: number, productionPolicyLevel = 0) => {
+      env.lookups.stateResourceCapacityByState.set(sector.stateId, { oil, natural_gas: gas });
+      const facts = {
+        ...input,
+        sector: { ...sector, productionPolicyLevel },
+        resolvedTechEffects: tech,
+      };
+      const cached = prepareProducerPhysicalSector({ ...facts, ...scratch, strategyRatesCache });
+      expect(cached).toStrictEqual(prepareProducerPhysicalSector(facts));
+      return cached.prepared.plan;
+    };
+
+    const full = prepare(1000, 1000);
+    expect(prepare(700, 1500)).toStrictEqual(full);
+    expect(scratch.normalizedRecipeCache.get(tech)?.size).toBe(1);
+    expect(scratch.marketsByTech.get(tech)?.size).toBe(1);
+
+    const gasOnly = prepare(0, 1500);
+    expect(gasOnly.outputs.map(({ commodity }) => commodity)).toEqual(["natural_gas"]);
+    prepare(0, 1500, 16);
+    const noResources = prepare(0, 0);
+    expect(noResources.outputMultiplier).toBe(0);
+    expect(scratch.normalizedRecipeCache.get(tech)?.size).toBe(4);
+    expect(scratch.marketsByTech.get(tech)?.size).toBe(3);
   });
 
   it("requires actual resource and unit-basis reconciliation instead of granting output", () => {
