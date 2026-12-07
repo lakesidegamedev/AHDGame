@@ -1,3 +1,4 @@
+import { sectorIdHex } from "./sectorTurnSharedCache";
 import {
   consolidatedTaxScale,
   type SectorTaxAssessment,
@@ -75,7 +76,7 @@ function prepareProcessCorporationAccount(
   const resolvedHomeCurrency = resolveCorpLiquidCurrencyCode(corp);
   const localFxRate = fxRateForCorpFromMap(corp, context.lookups.exchangeRatesByCurrency);
 
-  const corpId = corp._id.toString();
+  const corpId = sectorIdHex(corp._id);
   // Sector tech-tree bonuses (decade-gated R&D unlocks) — derived once per corp
   // from its unlocked node set. Inert (neutral 0pp / ×1) when the feature gate
   // is off. See lib/constants/techTree.
@@ -119,7 +120,7 @@ function prepareProcessCorporationAccount(
   }> = [];
 
   for (const sector of sectors) {
-    if (sector.buildQueue?.length && sector.corporationId.toString() === corpId)
+    if (sector.buildQueue?.length && sectorIdHex(sector.corporationId) === corpId)
       constructionInProgressAnchor += sectorConstructionInProgressAnchor(
         sector,
         context.currentTurn
@@ -135,7 +136,7 @@ function prepareProcessCorporationAccount(
       corp,
       context.lookups.exchangeRatesByCurrency
     );
-    const sectorIdStr = sector._id.toString();
+    const sectorIdStr = sectorIdHex(sector._id);
     const fundedReceipt = context.funded?.receiptsBySectorId.get(sectorIdStr);
     const inlineFunded =
       fundedReceipt != null &&
@@ -152,7 +153,9 @@ function prepareProcessCorporationAccount(
             sectors.length,
             sectorCurrencyCode,
             sectorFxRate,
-            fundedReceipt!
+            fundedReceipt!,
+            sectorIdStr,
+            corpId
           )
         : processSector(
             context.sectorTurnEnv,
@@ -161,7 +164,11 @@ function prepareProcessCorporationAccount(
             sectors.length,
             sectorCurrencyCode,
             sectorFxRate,
-            context.sectorTurnEnv.isFunded === true && fundedReceipt != null
+            context.sectorTurnEnv.isFunded === true && fundedReceipt != null,
+            false,
+            undefined,
+            sectorIdStr,
+            corpId
           ));
     const fundedResult = fundedReceipt
       ? inlineFunded
@@ -373,7 +380,7 @@ function prepareProcessCorporationAccount(
     context.marketingSpendAnchorByBuyerId.set(corpId, hourlyMarketing);
   }
 
-  const heldBonds = context.lookups.bondsHeldByCorpId.get(corp._id.toString()) ?? [];
+  const heldBonds = context.lookups.bondsHeldByCorpId.get(corpId) ?? [];
   const perTurnBondCouponIncome = perTurnBondCouponIncomeAsHolder(
     heldBonds,
     context.lookups.exchangeRatesByCurrency
@@ -450,7 +457,7 @@ function prepareProcessCorporationAccount(
   // Bond amounts denominate in bond.currencyCode (Task 18B); both helpers
   // normalize to ₳ via lookups.exchangeRatesByCurrency so the corp's
   // income math stays anchor-consistent across cross-currency holdings.
-  const issuerBonds = context.lookups.bondsByCorpId.get(corp._id.toString());
+  const issuerBonds = context.lookups.bondsByCorpId.get(corpId);
   const perTurnBondInterestExpense = perTurnIssuerBondInterestExpense(
     issuerBonds,
     context.lookups.exchangeRatesByCurrency
@@ -458,9 +465,9 @@ function prepareProcessCorporationAccount(
   const isNationalEnterprise = !!corp.countryOwnerId;
   const perTurnBondDragOnNetIncome = isNationalEnterprise ? 0 : perTurnBondInterestExpense;
   const perTurnBankLoanInterestAnchor =
-    context.lookups.corporateLoanInterestAnchorByCorpId?.get(corp._id.toString()) ?? 0;
+    context.lookups.corporateLoanInterestAnchorByCorpId?.get(corpId) ?? 0;
   const perTurnBankLoanPaymentAnchor =
-    context.lookups.corporateLoanPaymentAnchorByCorpId?.get(corp._id.toString()) ?? 0;
+    context.lookups.corporateLoanPaymentAnchorByCorpId?.get(corpId) ?? 0;
   // Interest a corporation pays on its own bonds and bank loans is deductible:
   // it is a corp-level cost, apportioned across sectors by revenue share like
   // other overhead. Coupon income earned as a holder stays taxable below.
@@ -528,7 +535,7 @@ function prepareProcessCorporationAccount(
       (isDomestic
         ? (context.lookups.domesticStateCorpTaxRateByState.get(s.stateId) ?? 0)
         : (context.lookups.foreignStateCorpTaxRateByState.get(s.stateId) ?? 0));
-    sectorTaxAssessments.set(s.sectorId.toHexString(), {
+    sectorTaxAssessments.set(sectorIdHex(s.sectorId), {
       turn: context.currentTurn,
       national: (sectorTaxable * federalRate) / 100,
       regional: (sectorTaxable * stateRate) / 100,
@@ -662,7 +669,7 @@ function prepareProcessCorporationAccount(
     }
     const opening = openingCarryforward(corp.taxLossCarryforward, context.currentTurn);
     if (carry.closing !== opening || corp.taxLossCarryforward?.turn === context.currentTurn) {
-      context.lossCarryforwardByCorpId.set(corp._id.toString(), {
+      context.lossCarryforwardByCorpId.set(corpId, {
         anchor: carry.closing,
         turn: context.currentTurn,
         before: opening,
@@ -671,9 +678,9 @@ function prepareProcessCorporationAccount(
   }
 
   for (const s of sectorResults) {
-    const assessment = sectorTaxAssessments.get(s.sectorId.toHexString());
+    const assessment = sectorTaxAssessments.get(sectorIdHex(s.sectorId));
     if (!assessment) continue;
-    context.sectorTaxAssessmentsById.set(s.sectorId.toHexString(), {
+    context.sectorTaxAssessmentsById.set(sectorIdHex(s.sectorId), {
       ...assessment,
       national: assessment.national * finalCarryScale,
       regional: assessment.regional * finalCarryScale,
@@ -691,7 +698,7 @@ function prepareProcessCorporationAccount(
 
   // Capture realized margin for Business-Acumen growth tiering (CEO success).
   context.profitMarginByCorpId.set(
-    corp._id.toString(),
+    corpId,
     corpRevenue > 0 ? netIncomeBeforeDividends / corpRevenue : 0
   );
 

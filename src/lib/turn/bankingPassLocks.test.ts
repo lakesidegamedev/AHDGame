@@ -1,6 +1,17 @@
 import { expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
+import {
+  createDepositFlowBatcher,
+  loadBatchedDepositFlows,
+} from "@/lib/banking/npcBulkLoanService";
+import { turnMoveKey } from "@/lib/banking/moneyMove";
+import { KeyedQueue } from "./settlementLanes";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import type { BankingTransition } from "@/lib/banking/rules/boundary";
 import { loadBankPassLocksAndDepositors } from "./bankingPassLocks";
 
 it("preloads unique loan borrowers and leaves shared borrowers for live bank reads", async () => {
@@ -49,3 +60,99 @@ it("preloads unique loan borrowers and leaves shared borrowers for live bank rea
   expect(loaded.borrowerKeysByBank.get(String(banks[1]))).toContain(`characters:${shared}`);
   expect(reads).toHaveBeenCalledTimes(2);
 });
+
+it.each([true, false])(
+  "preserves individual deposit flow keys and rolls back a missed wave guard (%s)",
+  async (secondBankActive) => {
+    const { db, memory } = createTransactionalMemoryDb();
+    const turn = 40;
+    const cbDocId = "US";
+    const currency = "USD";
+    const bankIds = [new ObjectId(), new ObjectId()];
+    memory.seed("centralBanks", [{ _id: cbDocId, externalBroadMoney: 100 }]);
+    memory.seed(
+      "corporations",
+      bankIds.map((_id, index) => ({
+        _id,
+        bankCharter: {
+          status: index === 0 || secondBankActive ? "active" : "failed",
+          cashReserves: 50,
+          npcDeposits: 20,
+        },
+      }))
+    );
+    const batcher = createDepositFlowBatcher(db, turn, new KeyedQueue());
+    const fallback = vi.fn(async () => {});
+    const apply = vi.fn();
+    const flowKeys = bankIds.map((bankId) => turnMoveKey("npc-deposit-in", String(bankId), turn));
+    await Promise.all(
+      bankIds.map((_id, index) => {
+        const delta = 10 + index;
+        const bank = { _id, "bankCharter.status": "active" };
+        const transition: BankingTransition = {
+          key: flowKeys[index]!,
+          kind: "npc_deposit_flow",
+          turn,
+          currency,
+          legs: [
+            {
+              kind: "debit",
+              amount: delta,
+              collection: "centralBanks",
+              filter: { _id: cbDocId },
+              path: "externalBroadMoney",
+              note: "household cash",
+            },
+            {
+              kind: "credit",
+              amount: delta,
+              collection: "corporations",
+              filter: bank,
+              path: "bankCharter.cashReserves",
+              note: "vault cash",
+            },
+          ],
+          projections: [
+            {
+              collection: "corporations",
+              filter: bank,
+              update: { $inc: { "bankCharter.npcDeposits": delta } },
+              note: "household deposits",
+            },
+          ],
+          event: { kind: "account.deposited", command: "bank.household.flow", amount: delta },
+        };
+        return batcher.add("centralBanks:US", {
+          bankId: _id,
+          cbDocId,
+          currency,
+          flowKeys: [transition.key],
+          openingPool: () => 100,
+          apply,
+          fallback,
+          plan: () => ({ delta, transition }),
+        });
+      })
+    );
+    const pool = await centralBanksCollection(db).findOne({ _id: cbDocId });
+    const banks = await corporationsCollection(db)
+      .find({ _id: { $in: bankIds } })
+      .toArray();
+    const wave = await bankMoneyMovesCollection(db)
+      .find({ kind: "npc_deposit_flow_batch" })
+      .toArray();
+    expect(pool?.externalBroadMoney).toBe(secondBankActive ? 79 : 100);
+    expect(banks.map((row) => row.bankCharter?.cashReserves)).toEqual(
+      secondBankActive ? [60, 61] : [50, 50]
+    );
+    expect(banks.map((row) => row.bankCharter?.npcDeposits)).toEqual(
+      secondBankActive ? [30, 31] : [20, 20]
+    );
+    expect(wave).toHaveLength(secondBankActive ? 1 : 0);
+    expect(await loadBatchedDepositFlows(db, turn)).toEqual(
+      new Set(secondBankActive ? flowKeys : [])
+    );
+    expect(apply).toHaveBeenCalledTimes(secondBankActive ? 2 : 0);
+    expect(fallback).toHaveBeenCalledTimes(secondBankActive ? 0 : 2);
+  }
+);

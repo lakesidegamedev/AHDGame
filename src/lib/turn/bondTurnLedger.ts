@@ -1,7 +1,8 @@
 import { ObjectId, type Db, type Document } from "mongodb";
-import { loadTxThresholds, emitTxBulk } from "@/lib/financialTxLog/emit";
+import { loadTxThresholds, emitTxBulk, type TxInput } from "@/lib/financialTxLog/emit";
 import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
-import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
+import { taxablePlayerIncome } from "@/lib/budget/rules/incomeTaxTiers";
+import type { FinancialTxLogEntry, TxThresholds } from "@/lib/db/types/financialTxLog";
 import type { Bond, Character } from "@/lib/db/types";
 import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 
@@ -13,6 +14,8 @@ import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 import { bondHistoryCollection } from "@/lib/db/repositories/bondHistory";
 import { withTurnValueSettlement } from "./withTurnValueSettlement";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { deferAfterTurn } from "./deferredTurnWork";
 
 // Tx log entry accumulators (resolved to names + emitted after all phases).
 // `charId` carries the holder id in string form for batched name lookup;
@@ -334,18 +337,115 @@ export async function emitBondTurnLedger(args: {
       meta: { treasuryCashMovement: false },
     }));
 
-    // Bond coupon rows must be durable before the phase returns. The admin
-    // ledger and suspect scan run in the same turn pipeline immediately after
-    // bondTurn; fire-and-forget emission can be dropped when the cron/request
-    // lifecycle closes, leaving holders paid but the audit trail empty.
+    const rows: TxInput[] = [...resolvedCharEntries, ...govEntries];
+    const immediate = rows.filter(isTaxableBondIncome);
+    const deferred = rows.filter((entry) => !isTaxableBondIncome(entry));
     await withTurnValueSettlement(db, "bond-financial-log", turn, async (txDb) => {
-      await emitTxBulk(txDb, [...resolvedCharEntries, ...govEntries], thresholds, {
-        ratesByCurrency: args.fxByCurrency,
+      if (immediate.length)
+        await emitTxBulk(txDb, immediate, thresholds, {
+          ratesByCurrency: args.fxByCurrency,
+          turnLengthMinutes,
+        });
+      await stageTurnFinancialLog(txDb, {
+        source: "bond",
+        turn,
+        entries: deferred,
+        thresholds,
         turnLengthMinutes,
+        rates: [...args.fxByCurrency],
       });
       return true;
     });
   } else {
     await withTurnValueSettlement(db, "bond-financial-log", turn, async () => true);
+  }
+}
+
+function isTaxableBondIncome(entry: TxInput): boolean {
+  return entry.subjectType === "character" && taxablePlayerIncome(entry.type);
+}
+
+type TurnFinancialLog = {
+  source: "bond" | "fund";
+  turn: number;
+  entries: TxInput[];
+  thresholds: TxThresholds;
+  turnLengthMinutes: number;
+  rates?: [string, number][];
+};
+
+type PendingFinancialLog = Omit<TurnFinancialLog, "source"> & {
+  _id: string;
+  kind: "deferred-turn-financial-log";
+  status: "deferred";
+  source: TurnFinancialLog["source"];
+  createdAt: Date;
+};
+
+/** Queue report rows in the same commit as their settlement proof. */
+export async function stageTurnFinancialLog(db: Db, log: TurnFinancialLog): Promise<void> {
+  const { entries, ...metadata } = log;
+  if (!entries.length) return;
+  const group = new ObjectId().toHexString();
+  const createdAt = new Date();
+  const chunks = Array.from({ length: Math.ceil(entries.length / 500) }, (_, index) => ({
+    ...metadata,
+    _id: `turn-financial-log:${group}:${String(index).padStart(6, "0")}`,
+    kind: "deferred-turn-financial-log" as const,
+    status: "deferred" as const,
+    createdAt,
+    entries: entries.slice(index * 500, (index + 1) * 500),
+  }));
+  await bankMoneyMovesCollection<PendingFinancialLog>(db).insertMany(chunks);
+}
+
+/** A failed drain leaves its durable queue rows for the next turn. */
+export function deferTurnFinancialLog(db: Db, source: TurnFinancialLog["source"], turn: number) {
+  deferAfterTurn(`${source}Turn.financialLog`, () => flushTurnFinancialLog(db, source, turn));
+}
+
+export async function flushTurnFinancialLog(
+  db: Db,
+  source: TurnFinancialLog["source"],
+  turn: number
+): Promise<void> {
+  const pending = await bankMoneyMovesCollection<PendingFinancialLog>(db)
+    .find({ kind: "deferred-turn-financial-log", status: "deferred", source, turn: { $lte: turn } })
+    .sort({ turn: 1, _id: 1 })
+    .toArray();
+  const groups = new Map<string, PendingFinancialLog[]>();
+  for (const row of pending) {
+    const group = row._id.slice(0, row._id.lastIndexOf(":"));
+    const chunks = groups.get(group) ?? [];
+    chunks.push(row);
+    groups.set(group, chunks);
+  }
+  for (const [sourceKey, chunks] of groups) {
+    const [first] = chunks;
+    const ids = chunks.map((row) => row._id);
+    await withTurnValueSettlement(
+      db,
+      "deferred-financial-log",
+      first.turn,
+      async (tx) => {
+        const removed = await bankMoneyMovesCollection<PendingFinancialLog>(tx).deleteMany({
+          _id: { $in: ids },
+        });
+        if (removed.deletedCount === 0) return false;
+        if (removed.deletedCount !== ids.length)
+          throw new Error("Deferred financial log group changed");
+        await emitTxBulk(
+          tx,
+          chunks.flatMap((row) => row.entries),
+          first.thresholds,
+          {
+            ratesByCurrency: first.rates ? new Map(first.rates) : undefined,
+            turnLengthMinutes: first.turnLengthMinutes,
+          }
+        );
+        return true;
+      },
+      { sourceKey }
+    );
   }
 }

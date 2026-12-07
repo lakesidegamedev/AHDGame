@@ -77,6 +77,7 @@ import {
   type BondMaturityFlow,
 } from "./bondTurnHelpers";
 import {
+  deferTurnFinancialLog,
   emitBondTurnLedger,
   prepareBondTurnLedger,
   snapshotBondHistory,
@@ -226,7 +227,10 @@ export async function processBondTurn(
 ): Promise<BondTurnResult> {
   const db = await getDb();
   const previous = await readTurnValueSettlement<BondTurnResult>(db, "bond-turn-complete", turn);
-  if (previous.applied) return previous.result!;
+  if (previous.applied) {
+    deferTurnFinancialLog(db, "bond", turn);
+    return previous.result!;
+  }
   try {
     const result = await withSovereignPricingSnapshot(() =>
       withSettlementReadSnapshot(() => processBondTurnInScope(db, turn, previous.worldId, config))
@@ -238,6 +242,7 @@ export async function processBondTurn(
       async () => result,
       { sourceKey: String(turn), expectedWorldId: previous.worldId }
     );
+    deferTurnFinancialLog(db, "bond", turn);
     deferAfterTurn("bondTurn.frozenInputCleanup", async () => {
       await bankMoneyMovesCollection(db).deleteMany({
         kind: "frozen-bond-turn-input",
@@ -247,7 +252,6 @@ export async function processBondTurn(
     });
     return completed;
   } catch (error) {
-    // A competing completed host may have retired its temporary input chunks.
     const winner = await readTurnValueSettlement<BondTurnResult>(db, "bond-turn-complete", turn);
     if (winner.applied && winner.worldId === previous.worldId) return winner.result!;
     throw error;
@@ -312,13 +316,13 @@ async function processBondTurnInScope(
         )
       : null;
   const authoritativeRates = poolLedgerContext?.rates ?? treasuryCashRates;
-  const poolAndImf = async () => {
-    await processBondMarketPoolTurn(db, turn, now, poolLedgerContext);
-    steps.mark("marketPools");
-    await processSovereignImfFacilityPayments(db, turn);
-    steps.mark("imfPayments");
-  };
-  const beforeRecoveryWrite = poolAndImf();
+  // Pool appetite reads fiscal metrics; IMF servicing changes facility balances.
+  const beforeRecoveryWrite = waitForBondWork([
+    processBondMarketPoolTurn(db, turn, now, poolLedgerContext),
+    processSovereignImfFacilityPayments(db, turn),
+  ]).then(() => {
+    steps.mark("marketPools+imfPayments");
+  });
   await waitForBondWork([
     beforeRecoveryWrite,
     processSovereignRecoveryTurn(db, turn, beforeRecoveryWrite),
@@ -452,11 +456,8 @@ async function processBondTurnInScope(
   const ledgerInputs = prepareBondTurnLedger(db, activeBonds);
   void ledgerInputs.catch(() => undefined);
 
-  // Get all issuing corporations
   const corporateBonds = activeBonds.filter(isCorporateBond);
   const corpIds = [...new Set(corporateBonds.map((bond) => bond.corporationId.toString()))];
-  // Holder corps may differ from issuer corps - include any corp that receives
-  // coupon or maturity cash this turn so we can convert to each's home currency.
   const holderCorpIds = new Set<string>();
   for (const bond of activeBonds) {
     for (const h of bond.holders)
@@ -619,6 +620,33 @@ async function processBondTurnInScope(
     const ccy = fundCurrencyById.get(fundIdStr);
     return ccy ? (ccy as CurrencyCode) : null;
   }
+
+  const preparedMaturities = maturityInputs.then(
+    async ([maturityWave, poolCashPerFaceByCountry]) => {
+      const { buildSovereignMaturityPlan } = createSovereignMaturityPlanner({
+        gameState,
+        authoritativeRates,
+        maturityWave,
+        poolCashPerFaceByCountry,
+        fxByCurrency,
+        forexEnabled,
+        turn,
+        now,
+        corpMap,
+        fundLedgerCurrency,
+      });
+
+      const { maturityPlans, waveLegs } = planSovereignMaturityWave(
+        dueSovereignBonds,
+        buildSovereignMaturityPlan
+      );
+      // One read per holder kind for the whole wave, not one per bond.
+      const liveTargets =
+        waveLegs.length === 0 ? undefined : await loadSovereignMaturityLiveTargets(db, waveLegs);
+      return { maturityWave, maturityPlans, liveTargets };
+    }
+  );
+  void preparedMaturities.catch(() => undefined);
   // Cash owed to each currency's bond market pool for the units it holds
   // (`publicFloat`). Issuers already pay for those units: corporate coupon and
   // maturity cost below count float units, and the sovereign budget carries
@@ -979,36 +1007,10 @@ async function processBondTurnInScope(
 
   steps.mark("defaultsAndRollback");
 
-  // ── Phase 5: Settle matured bonds ─────────────────────────────────────────
-  // Sovereign maturities settle first. A country's whole wave of maturing bonds
-  // moves as one funding debit and a run of batched payouts; the chains the wave
-  // cannot express (pool novation, rollover, bank lots, half-applied receipts,
-  // a short Treasury) keep the per-bond path in bounded lanes. The loop below
-  // emits their ledger rows in the original bond order.
-  const [maturityWave, poolCashPerFaceByCountry] = await maturityInputs;
-  const budgetsWithBankClaims = maturityWave.budgetsWithBankClaims;
+  const { maturityWave, maturityPlans, liveTargets } = await preparedMaturities;
+  const { budgetsWithBankClaims } = maturityWave;
   const lock = new KeyedQueue();
-  const { buildSovereignMaturityPlan } = createSovereignMaturityPlanner({
-    gameState,
-    authoritativeRates,
-    maturityWave,
-    poolCashPerFaceByCountry,
-    fxByCurrency,
-    forexEnabled,
-    turn,
-    now,
-    corpMap,
-    fundLedgerCurrency,
-  });
-
-  const { maturityPlans, waveLegs } = planSovereignMaturityWave(
-    dueSovereignBonds,
-    buildSovereignMaturityPlan
-  );
   let preFrozenNovationQuotes = new Map<string, NonNullable<Bond["sovereignMaturityClaim"]>>();
-  // One read per holder kind for the whole wave, not one per bond.
-  const liveTargets =
-    waveLegs.length === 0 ? undefined : await loadSovereignMaturityLiveTargets(db, waveLegs);
 
   const settleDueSovereignBond = (
     bond: Bond,
@@ -1048,9 +1050,6 @@ async function processBondTurnInScope(
       })
     );
   };
-  // One Treasury's maturities settle as one funding move and a run of batched
-  // payouts. Whatever a wave cannot express returns to the per-bond path below,
-  // in bond order, exactly as it ran before.
   const waveSettlement = await settleSovereignMaturityWaves(db, {
     turn,
     now,
@@ -1297,7 +1296,6 @@ async function processBondTurnInScope(
     }
   }
   let bondHistorySnapshots = 0;
-  // Each reporting lane owns a separate collection and drains before the phase can fail.
   const reportSteps = [
     [
       "tail.bondHistory",

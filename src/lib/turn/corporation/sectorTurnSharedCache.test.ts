@@ -128,7 +128,7 @@ describe("shared funded sector inputs", () => {
         inputPriceHeadroom: 1.25,
         resolvedTechEffects: tech,
         sharedCache,
-        ...createProducerPhysicalScratch(),
+        scratch: createProducerPhysicalScratch(),
       });
       return { prepared, demand: env.labourDemandByState, wages: env.wageIndexByState };
     };

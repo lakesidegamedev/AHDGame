@@ -26,6 +26,16 @@ const listNames = new Set([
   "supplierOfferIds",
 ]);
 
+const fixedTableNames = new Set(["orders", "offers", "orderOutcomes", "cashChanges", "transfers"]);
+
+type ShapeNode = { next: Map<number, ShapeNode>; id?: number };
+
+function sameShape(left: readonly number[], right: readonly number[]): boolean {
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) if (left[i] !== right[i]) return false;
+  return true;
+}
+
 type SegmentReference = { json: string; segment: number; index: number };
 type EncodedList = SegmentReference & { byteLength: number };
 type EncodedGroup = SegmentReference & {
@@ -58,15 +68,16 @@ function encodeBinaryTableSegment(
   end: number,
   references: TableReferences,
   segment: number,
+  fixedTable: boolean,
   checkBudget?: () => void
-): { chunks: Buffer[]; headerId: string; end: number } | "oversize" | null {
+): { chunks: Buffer[]; headerId: string; end: number } | null {
   const columns: Column[] = [];
   const columnIds = new Map<string, number>();
   const shapes: number[][] = [];
-  const shapeIds = new Map<string, number>();
+  const shapeIds: ShapeNode = { next: new Map() };
   const strings: string[] = [];
   const stringIds = new Map<string, number>();
-  const lists: string[][] = [];
+  const lists: string[] = [];
   const listIds = new Map<string, number>();
   const groups: Header["groups"] = [];
   const groupIds = new Map<string, number>();
@@ -79,8 +90,11 @@ function encodeBinaryTableSegment(
   let cellCount = 0;
   const shapeScratch: number[] = [];
 
-  let headerEstimate = 64;
+  let headerEstimate = 6 + '{"columns":[],"shapes":[],"strings":[],"lists":[],"groups":[]}'.length;
   let previousShape = -1;
+  let previousKeys: string[] = [];
+  let previousColumns: number[] = [];
+  const changedColumns: { index: number; kind: Kind; nullable?: true }[] = [];
   const intern = (value: string, values: string[], ids: Map<string, number>) => {
     let id = ids.get(value);
     if (id === undefined) {
@@ -97,13 +111,28 @@ function encodeBinaryTableSegment(
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     if (Object.getPrototypeOf(raw) !== Object.prototype) return null;
     const row = raw as Record<string, unknown>;
+    const columnCount = columns.length;
+    const shapeCount = shapes.length;
+    const stringCount = strings.length;
+    const listCount = lists.length;
+    const groupCount = groups.length;
+    changedColumns.length = 0;
     shapeScratch.length = 0;
     rowOffsets[rowIndex - start] = cellCount;
-    for (const name in row) {
-      if (!Object.hasOwn(row, name)) continue;
-      if (name === "__proto__" || name.startsWith("$producerReceipt")) return null;
+    const keys = Object.keys(row);
+    let knownShape = fixedTable && keys.length > 0 && keys.length === previousKeys.length;
+    for (let i = 0; knownShape && i < keys.length; i++) knownShape = keys[i] === previousKeys[i];
+    for (let i = 0; i < keys.length; i++) {
+      const name = keys[i];
+      if (!knownShape && (name === "__proto__" || name.startsWith("$producerReceipt"))) return null;
       const value = row[name];
-      if (value === undefined) continue;
+      if (value === undefined) {
+        if (knownShape) {
+          knownShape = false;
+          for (let j = 0; j < i; j++) shapeScratch.push(previousColumns[j]);
+        }
+        continue;
+      }
       let kind: Kind;
       let encoded: number | null;
       if (value === null) {
@@ -132,7 +161,7 @@ function encodeBinaryTableSegment(
           let id = listIds.get(cached.json);
           if (id === undefined) {
             id = lists.length;
-            lists.push(value);
+            lists.push(cached.json);
             listIds.set(cached.json, id);
             headerEstimate += cached.byteLength + 1;
           }
@@ -193,7 +222,7 @@ function encodeBinaryTableSegment(
         }
         encoded = cached.index;
       } else return null;
-      let column = columnIds.get(name);
+      let column = knownShape ? previousColumns[i] : columnIds.get(name);
       if (column === undefined) {
         column = columns.length;
         columnIds.set(name, column);
@@ -204,12 +233,19 @@ function encodeBinaryTableSegment(
           kind.length +
           (kind === "null" ? ',"nullable":true'.length : 0) +
           1;
-      } else if (kind === "null") {
-        columns[column].nullable = true;
-      } else if (columns[column].kind === "null") {
-        columns[column].kind = kind;
-      } else if (columns[column].kind !== kind) return null;
-      shapeScratch.push(column);
+      } else {
+        const definition = columns[column];
+        if (kind === "null" && !definition.nullable) {
+          changedColumns.push({ index: column, kind: definition.kind });
+          definition.nullable = true;
+          headerEstimate += ',"nullable":true'.length;
+        } else if (kind !== "null" && definition.kind === "null") {
+          changedColumns.push({ index: column, kind: "null", nullable: true });
+          definition.kind = kind;
+          headerEstimate += kind.length - "null".length;
+        } else if (kind !== "null" && definition.kind !== kind) return null;
+      }
+      if (!knownShape) shapeScratch.push(column);
       if (cellCount === cells.length) {
         const grown = new Float64Array(Math.max(end - start, cells.length * 2));
         grown.set(cells);
@@ -217,34 +253,61 @@ function encodeBinaryTableSegment(
       }
       cells[cellCount++] = encoded ?? NaN;
     }
-    const previousColumns = shapes[previousShape];
-    const sameShape =
-      previousColumns !== undefined &&
-      previousColumns.length === shapeScratch.length &&
-      shapeScratch.every((column, index) => column === previousColumns[index]);
-    let shapeId = sameShape ? previousShape : undefined;
-    if (shapeId === undefined || shapeId < 0) {
-      const shapeKey = shapeScratch.join(",");
-      shapeId = shapeIds.get(shapeKey);
-      if (shapeId === undefined) {
-        shapeId = shapes.length;
-        const shape = shapeScratch.slice();
-        shapes.push(shape);
-        shapeIds.set(shapeKey, shapeId);
-        headerEstimate += shapeKey.length + 3;
+    let shapeId = previousShape;
+    if (!knownShape && (shapeId < 0 || !sameShape(shapeScratch, shapes[shapeId]))) {
+      let node = shapeIds;
+      let shapeBytes = 3;
+      for (const column of shapeScratch) {
+        let next = node.next.get(column);
+        if (!next) {
+          next = { next: new Map() };
+          node.next.set(column, next);
+        }
+        node = next;
+        shapeBytes += String(column).length + 1;
       }
+      if (node.id === undefined) {
+        node.id = shapes.length;
+        shapes.push(shapeScratch.slice());
+        headerEstimate += shapeBytes;
+      }
+      shapeId = node.id;
+    }
+    if (!knownShape && fixedTable && keys.length > 0 && keys.length === shapeScratch.length) {
+      previousKeys = keys;
+      previousColumns = shapes[shapeId];
+    } else if (!knownShape) {
+      previousKeys = [];
+      previousColumns = [];
     }
     previousShape = shapeId;
     rowShapes[rowIndex - start] = shapeId;
+    if (headerEstimate > MAX_HEADER_BYTES) {
+      if (rowIndex === start) return null;
+      // The current row belongs to the next dictionary. No encoded rows need to be rebuilt.
+      for (const { index, kind, nullable } of changedColumns) {
+        columns[index].kind = kind;
+        if (nullable) columns[index].nullable = true;
+        else delete columns[index].nullable;
+      }
+      columns.length = columnCount;
+      shapes.length = shapeCount;
+      strings.length = stringCount;
+      lists.length = listCount;
+      groups.length = groupCount;
+      end = rowIndex;
+      break;
+    }
     if (headerEstimate > MAX_HEADER_BYTES - 64_000 && rowIndex + 1 < end) {
       end = rowIndex + 1;
       break;
     }
   }
-  const header: Header = { columns, shapes, strings, lists, groups };
-  const headerBytes = Buffer.from(JSON.stringify(header));
-  if (headerBytes.length + 6 > MAX_HEADER_BYTES) return "oversize";
-  const first = Buffer.concat([MAGIC, Buffer.from([0]), headerBytes]);
+  const header = JSON.stringify({ columns, shapes, strings }).slice(0, -1);
+  const first = Buffer.concat([
+    MAGIC,
+    Buffer.from(`\0${header},"lists":[${lists.join(",")}],"groups":${JSON.stringify(groups)}}`),
+  ]);
   const headerId = createHash("sha256").update(first).digest();
   const uintColumns = columns.flatMap((column, index) => (column.kind === "number" ? [] : [index]));
   const floatColumns = columns.flatMap((column, index) =>
@@ -307,7 +370,8 @@ function encodeBinaryTableSegment(
 export function encodeBinaryTable(
   rows: readonly unknown[],
   checkBudget?: () => void,
-  onChunk?: (chunk: Buffer, id?: string) => void
+  onChunk?: (chunk: Buffer, id?: string) => void,
+  tableName?: string
 ): Buffer[] | null {
   if (rows.length < 129) return null;
   // Dictionary boundaries are part of the content hash.
@@ -316,26 +380,24 @@ export function encodeBinaryTable(
   const chunks: Buffer[] = [];
   const references: TableReferences = { lists: new WeakMap(), groups: new WeakMap() };
   let segment = 0;
-  const appendRange = (start: number, end: number): number | null => {
-    const encoded = encodeBinaryTableSegment(rows, start, end, references, ++segment, checkBudget);
-    if (encoded === "oversize" && end - start > 256) {
-      const mid = start + Math.floor((end - start) / 2);
-      let cursor = appendRange(start, mid);
-      while (cursor !== null && cursor < mid) cursor = appendRange(cursor, mid);
-      return cursor === null ? null : appendRange(cursor, end);
-    }
-    if (!encoded || encoded === "oversize") return null;
+  const fixedTable = tableName !== undefined && fixedTableNames.has(tableName);
+  for (let start = 0; start < rows.length;) {
+    const encoded = encodeBinaryTableSegment(
+      rows,
+      start,
+      Math.min(start + segmentSize, rows.length),
+      references,
+      ++segment,
+      fixedTable,
+      checkBudget
+    );
+    if (!encoded) return null;
     if (onChunk)
       encoded.chunks.forEach((bytes, index) =>
         onChunk(bytes, index === 0 ? encoded.headerId : undefined)
       );
     else chunks.push(...encoded.chunks);
-    return encoded.end;
-  };
-  for (let start = 0; start < rows.length;) {
-    const next = appendRange(start, Math.min(start + segmentSize, rows.length));
-    if (next === null) return null;
-    start = next;
+    start = encoded.end;
   }
   return chunks;
 }

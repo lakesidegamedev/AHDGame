@@ -70,10 +70,10 @@ export function resolveSectorLabourProductionEffects(
   >,
   stateLabourTightness?: number,
   stateDemandWageIndex?: number,
-  sectorCountryId?: string
+  sectorCountryId?: string,
+  sectorId = sector._id.toHexString()
 ): SectorLabourProductionEffects {
-  const protectedByAgreement =
-    labour.noStrikeProtectedSectorIds?.has(sector._id.toString()) === true;
+  const protectedByAgreement = labour.noStrikeProtectedSectorIds?.has(sectorId) === true;
   const banned =
     sectorCountryId !== undefined && labour.unionsBannedByCountry?.has(sectorCountryId) === true;
   // Settlement takes effect before this turn's revenue is calculated. The
@@ -86,7 +86,7 @@ export function resolveSectorLabourProductionEffects(
     !banned;
   const rawIndustrialActionFactor =
     labour.unionsEnabled === true
-      ? labour.industrialActionOutputFactorBySectorId?.get(sector._id.toString())
+      ? labour.industrialActionOutputFactorBySectorId?.get(sectorId)
       : undefined;
   const industrialActionFactor =
     typeof rawIndustrialActionFactor === "number" && Number.isFinite(rawIndustrialActionFactor)
@@ -241,6 +241,7 @@ export interface SectorLabourEconomicsInput {
   labour: LabourContext;
   payrollOnly?: boolean;
   sector: CorporateSector;
+  sectorId?: string;
   sectorCountryId: string;
   currentTurn: number;
   currentYear?: number;
@@ -292,6 +293,7 @@ export function resolveSectorLabourEconomics({
   marketRecoveryStage,
   labour,
   sector,
+  sectorId = sector._id.toHexString(),
   sectorCountryId,
   currentTurn,
   currentYear,
@@ -317,7 +319,7 @@ export function resolveSectorLabourEconomics({
   // the field again when the agreement expires, so the term length would
   // carry no meaning and pay would only ever ratchet up.
   const negotiatedWageFloor =
-    labour.collectiveAgreementWageFloorBySectorId?.get(sector._id.toString()) ?? WAGE_LEVEL_MIN;
+    labour.collectiveAgreementWageFloorBySectorId?.get(sectorId) ?? WAGE_LEVEL_MIN;
   const wageLevel = Math.max(clampWageLevel(sector.wageLevel ?? 1), negotiatedWageFloor);
   const floorMultiplier = minWageFloorMultiplier(
     sector.sectorType,
@@ -433,7 +435,7 @@ export function resolveSectorLabourEconomics({
       unionizationThreshold: lawAdjustedUnionizationThreshold(unionLawBias),
     }),
     unionsBanned,
-    noStrikeProtected: labour.noStrikeProtectedSectorIds?.has(sector._id.toString()) === true,
+    noStrikeProtected: labour.noStrikeProtectedSectorIds?.has(sectorId) === true,
     strikeSoftening,
   });
   if (strikeStep.unionizationBump > 0) {
@@ -441,7 +443,7 @@ export function resolveSectorLabourEconomics({
   }
   if (strikeStep.event) {
     pendingStrikeEvents.push({
-      sectorId: sector._id.toString(),
+      sectorId: sectorId,
       sectorType: sector.sectorType,
       countryId: sectorCountryId,
       event: strikeStep.event,
