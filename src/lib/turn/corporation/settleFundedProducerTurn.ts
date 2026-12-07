@@ -11,6 +11,8 @@ import {
   type NewHouseholdIncomeRow,
 } from "@/lib/market/producerMarket/newHouseholdIncomeRules";
 import {
+  backgroundSpendForReceipt,
+  summarizeBinaryReceiptFills,
   wideEconomyLaneShortage,
   wideEconomyLaneSurplus,
 } from "@/lib/market/producerMarket/wideEconomyRules";
@@ -73,7 +75,11 @@ import {
 
 import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
 
-import type { SettlementClose } from "@/lib/market/producerMarket/settlement";
+import {
+  fundedBuildOps,
+  publishIdleProducerSectors,
+  type SettlementClose,
+} from "@/lib/market/producerMarket/settlement";
 import {
   recordLevyReceipts,
   sweepBatches,
@@ -88,7 +94,6 @@ import {
   type CaptiveProduct,
 } from "@/lib/market/producerMarket/captiveDeliveryRules";
 import { bookPressure, plantPressure } from "@/lib/market/producerMarket/shortageGrowthRules";
-import { fundedShortageBuildOps } from "@/lib/turn/corporation/sectorTurn/shortageBuildSpeedup";
 import { fundedRecipePressure } from "@/lib/market/producerMarket/fundedRestartRules";
 
 import { laneKeyOf } from "@/lib/market/producerMarket/laneKey";
@@ -112,10 +117,6 @@ import { producerPublicCarryCollection } from "@/lib/db/repositories/producerPub
 import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
 import { producerMarketOutcomesCollection } from "@/lib/db/repositories/producerMarketOutcomes";
 import { fundedBuyerDemandRows } from "@/lib/market/producerMarket/fundedBuyerDemandRules";
-import {
-  rustBinaryFillViews,
-  type ProducerTradeReceipt,
-} from "@/lib/market/producerMarket/producerQuotes";
 import { recordPhaseSubstep } from "@/lib/observability/phaseSubsteps";
 import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import type { RunFundedProducerTurnStageContext } from "@/lib/turn/corporation/fundedProducerTurn";
@@ -151,35 +152,7 @@ export async function writeFundedTurnBatches<T extends Document>(
   });
 }
 
-export function backgroundSpendForReceipt(
-  receipt: ProducerTradeReceipt,
-  backgroundAccountIds: ReadonlySet<string>
-): Map<string, number> {
-  const backgroundOrderAccount = new Map(
-    receipt.orders
-      .filter((order) => backgroundAccountIds.has(order.accountId))
-      .map((order) => [order.id, order.accountId])
-  );
-  const spent = new Map<string, number>();
-  const add = (orderId: string, units: number, unitPrice: number) => {
-    const accountId = backgroundOrderAccount.get(orderId);
-    if (!accountId) return;
-    const amount = units * unitPrice;
-    if (amount > 0) spent.set(accountId, (spent.get(accountId) ?? 0) + amount);
-  };
-  const binary = rustBinaryFillViews.get(receipt.fills);
-  if (binary) {
-    for (let i = 0; i < receipt.fills.length; i++) {
-      const u = i * 8;
-      const f = i * 3;
-      const order = receipt.orders[binary.fillsU32[u]];
-      if (order) add(order.id, binary.fillsF64[f + 1], binary.fillsF64[f]);
-    }
-  } else {
-    for (const fill of receipt.fills) add(fill.orderId, fill.units, fill.unitPrice);
-  }
-  return spent;
-}
+export { backgroundSpendForReceipt };
 
 export async function settleFundedProducerTurn(
   context: RunFundedProducerTurnStageContext
@@ -337,7 +310,7 @@ export async function settleFundedProducerTurn(
       const grants =
         (result.close?.meta?.grantBySector as Record<string, number> | undefined) ?? {};
       const captive = (context.input.env.captiveDeliveryStage ?? 0) >= 1;
-      return Object.fromEntries(
+      const fields = Object.fromEntries(
         targets.map((target) => {
           const id = target.sectorId;
           const producer = byProducer.get(target.producerId)!;
@@ -384,6 +357,14 @@ export async function settleFundedProducerTurn(
           ];
         })
       );
+      return {
+        ...fields,
+        idleSectorPublication: {
+          sectorIds: context.idleSectorIds.join(","),
+          openingTurn: context.openingTurn,
+          buildFactor: context.input.env.shortageBuildFactor,
+        },
+      };
     },
   });
 
@@ -696,82 +677,38 @@ async function completeFundedPublication(
       ? bookPressure(settled.result.orderOutcomes ?? [])
       : undefined;
   const pressureByBookNow = pressureNow ? new Map(Object.entries(pressureNow)) : undefined;
-  const idleSectors = new Map<string, CorporateSector>();
-  if (context.idleSectorIds.length > 0) {
-    const idleIds = new Set(context.idleSectorIds);
-    for (const sectors of context.lookups.sectorsByCorp.values())
-      for (const sector of sectors) {
-        const id = sector._id.toHexString();
-        if (idleIds.has(id)) idleSectors.set(id, sector);
-      }
-  }
-  const idleThroughput = fundedInputThroughput(null);
-  const idleIds = [...new Set(context.idleSectorIds)].filter((id) => {
-    const sector = idleSectors.get(id);
-    return !(
-      sector?.producerCapacity?.worldEpoch === context.worldEpoch &&
-      sector.producerCapacity.turn === context.turn &&
-      sector.producerInventory?.worldEpoch === context.worldEpoch &&
-      sector.producerInventory.turn === context.turn &&
-      sector.throughputFactor === idleThroughput.throughputFactor &&
-      sector.throughputBindingInput === idleThroughput.throughputBindingInput
-    );
-  });
-  const idleChunks: string[][] = [];
-  for (let i = 0; i < idleIds.length; i += 500) idleChunks.push(idleIds.slice(i, i + 500));
-  if (buildSpeedupOn && pressureNow) {
-    sectorUpdates.push(
-      ...(fundedShortageBuildOps({
-        sectors: settled.closingSectors
-          .filter((s) =>
-            s.buildQueue?.some((o) => o.accelerated !== true && o.onlineTurn > context.turn + 1)
-          )
-          .map((s) => {
-            const r = s.producerSettlement;
-            return {
-              _id: s._id,
-              buildQueue: s.buildQueue,
-              mothballed: s.mothballed,
-              pressure:
-                r && r.turn === context.turn
-                  ? plantPressure(
-                      (r as { products?: Parameters<typeof plantPressure>[0] }).products,
-                      pressureByBookNow
-                    )
-                  : undefined,
-            };
+  const sectorsWritten = Promise.allSettled(
+    settled.result.sectorWritesCoalesced
+      ? []
+      : [
+          timedTail("corporateSectorsWrites", async () => {
+            if (buildSpeedupOn)
+              sectorUpdates.push(
+                ...(fundedBuildOps(
+                  settled.closingSectors,
+                  pressureByBookNow,
+                  context.turn,
+                  buildFactor
+                ) as AnyBulkWriteOperation<CorporateSector>[])
+              );
+            const writes = await Promise.allSettled([
+              writeFundedTurnBatches(sectorDocs, sectorUpdates),
+              publishIdleProducerSectors(context.db, context.worldEpoch, context.turn, {
+                ids: context.idleSectorIds,
+                openingTurn: context.openingTurn,
+              }),
+            ]);
+            for (const write of writes) if (write.status === "rejected") throw write.reason;
           }),
-        currentTurn: context.turn,
-        factor: buildFactor,
-        now: new Date(),
-      }) as AnyBulkWriteOperation<CorporateSector>[])
-    );
-  }
-  const sectorsWritten = Promise.allSettled([
-    timedTail("corporateSectorsWrites", async () => {
-      const writes = await Promise.allSettled([
-        writeFundedTurnBatches(sectorDocs, sectorUpdates),
-        runInLanes(idleChunks, 8, async (chunk) => {
-          await sectorDocs.updateMany(
-            {
-              _id: { $in: chunk.map((id) => new ObjectId(id)) },
-              "producerCapacity.worldEpoch": context.worldEpoch,
-              "producerCapacity.turn": { $gte: context.openingTurn, $lt: context.turn },
-            },
-            {
-              $set: {
-                producerCapacity: { worldEpoch: context.worldEpoch, turn: context.turn },
-                "producerInventory.worldEpoch": context.worldEpoch,
-                "producerInventory.turn": context.turn,
-                ...idleThroughput,
-              },
-            }
-          );
-        }),
-      ]);
-      for (const write of writes) if (write.status === "rejected") throw write.reason;
-    }),
-  ]);
+        ]
+  );
+  const receipt = settled.result.tradeReceipt;
+  const backgroundAccounts = new Set(context.traders.map((trader) => trader.accountId));
+  const binaryFills = summarizeBinaryReceiptFills(
+    receipt,
+    backgroundAccounts,
+    wideEconomyWallets.length > 0
+  );
   const tariffMeta = settled.result.close?.meta?.importTariffs as
     (TariffClose["meta"] & { paidByAccount: Record<string, number> }) | undefined;
   const tariffPaidBy = tariffMeta?.paidByAccount ?? {};
@@ -785,10 +722,8 @@ async function completeFundedPublication(
           closingCash: new Map(
             settled.result.accounts.map((a) => [a.id, a.cash + (tariffPaidBy[a.id] ?? 0)])
           ),
-          spentByAccount: backgroundSpendForReceipt(
-            settled.result.tradeReceipt,
-            new Set(context.traders.map((trader) => trader.accountId))
-          ),
+          spentByAccount:
+            binaryFills?.spent ?? backgroundSpendForReceipt(receipt, backgroundAccounts),
         })
       : null;
   const {
@@ -973,13 +908,16 @@ async function completeFundedPublication(
   const wideAccountIds = new Set(wideEconomyWallets.map(([id]) => id));
   const isWideAccount = (id: string) => wideAccountIds.has(id);
   const wideShortage = wideRan
-    ? wideEconomyLaneShortage({
-        outcomes: settled.result.orderOutcomes ?? [],
-        orders: settled.result.tradeReceipt.orders,
-        fills: settled.result.tradeReceipt.fills,
-        isWideAccount,
-        laneKey: laneKeyOf,
-      })
+    ? wideEconomyLaneShortage(
+        {
+          outcomes: settled.result.orderOutcomes ?? [],
+          orders: receipt.orders,
+          fills: receipt.fills,
+          isWideAccount,
+          laneKey: laneKeyOf,
+        },
+        binaryFills?.seeded
+      )
     : null;
   const wideSurplus = wideRan
     ? wideEconomyLaneSurplus({
@@ -1224,7 +1162,9 @@ async function completeFundedPublication(
         worldEpoch: context.worldEpoch,
         turn: context.turn,
         rows,
-        regionalGovernmentPurchases: regionalGovernmentPurchases(settled.result.tradeReceipt),
+        regionalGovernmentPurchases: binaryFills
+          ? binaryFills.government
+          : regionalGovernmentPurchases(receipt),
         buyerDemand: fundedBuyerDemandRows(settled.result.orderOutcomes ?? [], TURNS_PER_DAY),
         ...((context.input.env.clearingReferenceStage ?? 0) >= 1 ? { clearingPrices } : {}),
         laneClearingPrices,

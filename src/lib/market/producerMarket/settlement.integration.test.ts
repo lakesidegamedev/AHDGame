@@ -244,6 +244,56 @@ describe("frozen producer turn settlement", () => {
     expect(sector).toMatchObject({ producerSettlement: { zeroSalesCounted: true } });
     expect(sector.lastDecommission).toEqual({ turn: 1, retiredBookAnchor: 2, grantAnchor: 0 });
   });
+  it("replays accelerated builds when idle sector publication needs a retry", async () => {
+    const { memory, input, db } = fixture();
+    const [sector] = memory.collection("corporateSectors").docs;
+    const queue = [{ startTurn: 0, onlineTurn: 10, unitsOrdered: 1, costPaidAnchor: 10 }];
+    sector.buildQueue = queue;
+    input.targets[0].capacity.buildQueue = queue;
+    input.production.externalOrders = [
+      {
+        id: "shortage",
+        accountId: "households",
+        commodity: "goods",
+        book: "world",
+        units: 100,
+        maximumUnitPrice: 3,
+      },
+    ];
+    const idleId = "dddddddddddddddddddddddd";
+    memory.seed("corporateSectors", [
+      {
+        _id: new ObjectId(idleId),
+        producerCapacity: { worldEpoch: "example", turn: 0 },
+        producerInventory: { worldEpoch: "example", turn: 0, inputStock: [], outputStock: [] },
+      },
+    ]);
+    input.sectorTailFields = () => ({
+      idleSectorPublication: {
+        sectorIds: [idleId, sectorId].join(","),
+        openingTurn: 0,
+        buildFactor: 0.5,
+      },
+    });
+    const faulty = withInjectedCrash(memory, {
+      collection: "corporateSectors",
+      op: "updateMany",
+      onCall: 1,
+    });
+    await expect(settleProducerTurn(faulty.db, input)).rejects.toThrow("crash");
+    expect(sector.buildQueue).toMatchObject([{ onlineTurn: 6, accelerated: true }]);
+    input.sectorTailFields = () => {
+      throw new Error("Frozen writes must be reused");
+    };
+    const result = await settleProducerTurn(db, input);
+    expect(result.sectorWritesCoalesced).toBe(true);
+    expect(sector.buildQueue).toMatchObject([{ onlineTurn: 6, accelerated: true }]);
+    expect(memory.collection("corporateSectors").docs[1]).toMatchObject({
+      producerCapacity: { worldEpoch: "example", turn: 1 },
+      producerInventory: { worldEpoch: "example", turn: 1 },
+      throughputFactor: 1,
+    });
+  });
   it("accepts equivalent legacy inventory books while rejecting changed stock", () => {
     const countryInventory = {
       outputStock: [{ commodity: "construction_services", book: "country:US", units: 4 }],

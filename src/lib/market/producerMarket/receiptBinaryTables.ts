@@ -59,7 +59,7 @@ function encodeBinaryTableSegment(
   references: TableReferences,
   segment: number,
   checkBudget?: () => void
-): { chunks: Buffer[]; end: number } | "oversize" | null {
+): { chunks: Buffer[]; headerId: string; end: number } | "oversize" | null {
   const columns: Column[] = [];
   const columnIds = new Map<string, number>();
   const shapes: number[][] = [];
@@ -301,13 +301,13 @@ function encodeBinaryTableSegment(
     }
     chunks.push(chunk);
   }
-  return { chunks, end };
+  return { chunks, headerId: headerId.toString("hex"), end };
 }
 
 export function encodeBinaryTable(
   rows: readonly unknown[],
   checkBudget?: () => void,
-  onChunk?: (chunk: Buffer) => void
+  onChunk?: (chunk: Buffer, id?: string) => void
 ): Buffer[] | null {
   if (rows.length < 129) return null;
   // Dictionary boundaries are part of the content hash.
@@ -325,7 +325,10 @@ export function encodeBinaryTable(
       return cursor === null ? null : appendRange(cursor, end);
     }
     if (!encoded || encoded === "oversize") return null;
-    if (onChunk) encoded.chunks.forEach(onChunk);
+    if (onChunk)
+      encoded.chunks.forEach((bytes, index) =>
+        onChunk(bytes, index === 0 ? encoded.headerId : undefined)
+      );
     else chunks.push(...encoded.chunks);
     return encoded.end;
   };

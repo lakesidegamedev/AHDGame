@@ -96,7 +96,7 @@ import { procurementSpill } from "@/lib/market/producerMarket/procurementSpillRu
 
 import { newEntrantProducerBooks } from "@/lib/market/producerMarket/openingState";
 import { liveCarry, readProducerOpeningTurn, readPublicCarryIn } from "./fundedProducerOpening";
-import { advanceStateRuns } from "./stateRunAdvance";
+import { advanceFundedStateRuns, type StateAdvances } from "./stateRunAdvance";
 import { backgroundFundingByAccount } from "@/lib/market/producerMarket/backgroundTradeRules";
 
 import { loadBackgroundTraders } from "./backgroundTraders";
@@ -211,7 +211,8 @@ async function prepareRunFundedProducerTurn(
     firstFundedTurn?: number;
     /** Hold private corporate receipts until Treasury withholding is settled. */
     withholdCorporateTax?: boolean;
-  }
+  },
+  pending: Promise<unknown>[]
 ) {
   const { lookups, worldEpoch, turn } = input;
   const openingTurn = await readProducerOpeningTurn(db, worldEpoch, turn);
@@ -285,18 +286,7 @@ async function prepareRunFundedProducerTurn(
 
   // All pre-demand reads are independent; run them in one parallel batch.
   const prepareReadsStarted = performance.now();
-  const [
-    entrantOpeningTurns,
-    background,
-    publicCarryIn,
-    householdSourceDoc,
-    poolsAndBanks,
-    lastOutcome,
-    liveWalletSnapshot,
-    storedWideEconomyBaseline,
-    wideEconomyHistory,
-    publicTransitReads,
-  ] = await Promise.all([
+  const reads = Promise.all([
     reconcileExcludedEntrants(db, lookups, worldEpoch, turn, openingTurn),
     loadBackgroundTraders(db, {
       worldEpoch,
@@ -410,9 +400,22 @@ async function prepareRunFundedProducerTurn(
       ? prefetchPublicTransitReads(db, worldEpoch, turn)
       : undefined,
   ]);
+  const entrants = Promise.allSettled([admitNewProducerEntrants(db, lookups, worldEpoch, turn)]);
+  pending.push(entrants);
+  const [
+    entrantOpeningTurns,
+    background,
+    publicCarryIn,
+    householdSourceDoc,
+    poolsAndBanks,
+    lastOutcome,
+    liveWalletSnapshot,
+    storedWideEconomyBaseline,
+    wideEconomyHistory,
+    publicTransitReads,
+  ] = await reads;
   recordPhaseSubstep("fundedProducer.prepareReads", performance.now() - prepareReadsStarted);
-  const [entrants, postureHistory, baselineHistory] = await Promise.allSettled([
-    admitNewProducerEntrants(db, lookups, worldEpoch, turn),
+  const [postureHistory, baselineHistory] = await Promise.allSettled([
     lastOutcome && !lastOutcome.lanePostureAnchors
       ? producerMarketOutcomesCollection<{
           _id: string;
@@ -450,7 +453,8 @@ async function prepareRunFundedProducerTurn(
           .toArray()
       : Promise.resolve([]),
   ]);
-  if (entrants.status === "rejected") throw entrants.reason;
+  const [entry] = await entrants;
+  if (entry.status === "rejected") throw entry.reason;
   if (postureHistory.status === "rejected") throw postureHistory.reason;
   if (baselineHistory.status === "rejected") throw baselineHistory.reason;
   const traders = background.traders;
@@ -619,6 +623,20 @@ async function prepareRunFundedProducerTurn(
     throw new Error(
       `Funded producer turn could not prepare ${failed.length} sector(s): ${[...new Set(failed.map((f) => f.reason))].slice(0, 5).join("; ")}`
     );
+  const advanceCtx = {
+    worldEpoch,
+    turn,
+    now: new Date(),
+    rates,
+    treasuryCurrency: countryCurrency.get.bind(countryCurrency),
+  };
+  const treasuryPublicOn = (input.env.fiscalScaleStage ?? 0) >= FISCAL_SCALE_STAGE.TAX_AND_SPEND;
+  let advances: Promise<StateAdvances>;
+  const startAdvances = () => {
+    advances = advanceFundedStateRuns(db, advanceCtx, demand, lookups);
+    pending.push(Promise.allSettled([advances]));
+  };
+  if (!treasuryPublicOn) startAdvances();
   const publicScopes = demand.funding.map((f) => publicScope(f.countryId));
   const statePublicScopes = (demand.stateTransportFunding ?? []).map((s) =>
     statePublicScope(s.countryId, s.stateId)
@@ -674,9 +692,7 @@ async function prepareRunFundedProducerTurn(
   // The projected Treasury balances are independent of producer wallet creation.
   const [walletsReady, treasuryReady] = await Promise.allSettled([
     createProducerWallets(db, worldEpoch, walletScopes),
-    (input.env.fiscalScaleStage ?? 0) >= FISCAL_SCALE_STAGE.TAX_AND_SPEND
-      ? loadTreasuryFundingBudgets(db)
-      : null,
+    treasuryPublicOn ? loadTreasuryFundingBudgets(db) : null,
   ]);
   if (walletsReady.status === "rejected") throw walletsReady.reason;
 
@@ -858,7 +874,10 @@ async function prepareRunFundedProducerTurn(
           )
         )
       : undefined,
-    publicFunding(),
+    publicFunding().then(() => {
+      // Treasury advances and funded public buyers debit the same cash.
+      if (treasuryPublicOn) startAdvances();
+    }),
     statePublicMoves.length > 0
       ? apply(statePublicMoves, {
           tolerateRejected: true,
@@ -1273,19 +1292,7 @@ async function prepareRunFundedProducerTurn(
     };
   };
 
-  // Advance operating cash before producers plan, so state firms can run before remitting profits.
-  const stateCorpIds = new Set(
-    [...demand.ownerKindByCompany].flatMap(([id, kind]) => (kind === "state" ? [id] : []))
-  );
-  const advanceCtx = {
-    worldEpoch,
-    turn,
-    now: new Date(),
-    rates,
-    treasuryCurrency: (countryId: string) => countryCurrency.get(countryId),
-  };
-  // Advances touch corporations and Treasury cash; deposits touch household wallets and banks.
-  const [bankDeposits, advances] = await Promise.allSettled([
+  const [bankDeposits, advanced] = await Promise.allSettled([
     (async () => {
       const started = performance.now();
       try {
@@ -1294,20 +1301,10 @@ async function prepareRunFundedProducerTurn(
         recordPhaseSubstep("fundedProducer.settleBankDeposits", performance.now() - started);
       }
     })(),
-    (async () => {
-      const started = performance.now();
-      try {
-        return await advanceStateRuns(db, advanceCtx, {
-          plans: demand.preparedSectors.map((p) => p.plan),
-          stateCorpIds,
-        });
-      } finally {
-        recordPhaseSubstep("fundedProducer.advanceStateRuns", performance.now() - started);
-      }
-    })(),
+    advances!,
   ]);
   if (bankDeposits.status === "rejected") throw bankDeposits.reason;
-  if (advances.status === "rejected") throw advances.reason;
+  if (advanced.status === "rejected") throw advanced.reason;
   const hostContext = {
     advanceCtx,
     apply,
@@ -1335,7 +1332,7 @@ async function prepareRunFundedProducerTurn(
     rateOf,
     scopeById,
     shortageOn,
-    stateAdvances: advances.value,
+    stateAdvances: advanced.value,
     tariffCollector,
     tariffScopes,
     traders,
@@ -1354,14 +1351,17 @@ export type RunFundedProducerTurnStageContext = Extract<
 >["context"];
 
 export async function runFundedProducerTurn(
-  ...args: Parameters<typeof prepareRunFundedProducerTurn>
+  ...args: [db: Db, input: Parameters<typeof prepareRunFundedProducerTurn>[1]]
 ): Promise<FundedProducerTurnResult> {
   const resumedAt = performance.now();
   const resumed = await resumeFundedProducerTurn(...args);
   recordPhaseSubstep("fundedProducer.resume", performance.now() - resumedAt);
   if (resumed) return resumed;
   const preparedAt = performance.now();
-  const prepared = await prepareRunFundedProducerTurn(...args);
+  const pending: Promise<unknown>[] = [];
+  const prepared = await prepareRunFundedProducerTurn(...args, pending).finally(() =>
+    Promise.all(pending)
+  );
   recordPhaseSubstep("fundedProducer.prepare", performance.now() - preparedAt);
   return settleFundedProducerTurn(prepared.context);
 }

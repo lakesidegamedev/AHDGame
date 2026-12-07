@@ -26,13 +26,21 @@ import {
   witnessTreasuryCash,
   type TreasuryCashOptions,
 } from "@/lib/nationalization/treasuryLedger";
-import { snapshotCorporationCurrency } from "@/lib/ledger/balanceSnapshot";
+import {
+  snapshotCorporationCurrency,
+  snapshotTreasuryCurrency,
+} from "@/lib/ledger/balanceSnapshot";
 import type { ProducerPayable } from "@/lib/market/producerMarket/payablesRules";
 import type { ProductionPlan } from "@/lib/market/producerMarket/production";
 import {
   stateRunAdvanceReturn,
   stateRunAdvances,
 } from "@/lib/market/producerMarket/stateRunAdvanceRules";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
+import { recordPhaseSubstep } from "@/lib/observability/phaseSubsteps";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
+import type { CorporationLookups } from "./types";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
@@ -122,9 +130,6 @@ async function loadStateCorps(
           producerPayables: 1,
           countryOwnerId: 1,
           countryId: 1,
-          pendingMoneyMoveReceipt: 1,
-          moneyMoveRevision: 1,
-          settledKeys: 1,
         },
       }
     )
@@ -274,6 +279,73 @@ async function treasuryCashByCountry(
   );
 }
 
+type AdvanceInput = { plans: readonly ProductionPlan[]; stateCorpIds: ReadonlySet<string> };
+
+export async function advanceFundedStateRuns(
+  db: Db,
+  ctx: StateRunAdvanceContext,
+  demand: {
+    preparedSectors: readonly { plan: ProductionPlan }[];
+    ownerKindByCompany: ReadonlyMap<string, string>;
+  },
+  lookups: Pick<CorporationLookups, "preset" | "federalBudgets">
+): Promise<StateAdvances> {
+  const started = performance.now();
+  try {
+    const stateCorpIds = new Set(
+      [...demand.ownerKindByCompany].flatMap(([id, kind]) => (kind === "state" ? [id] : []))
+    );
+    if (!stateCorpIds.size) return new Map();
+    const ledger = gameConfigCollection(db)
+      .findOne(
+        { _id: "default" },
+        { projection: { ledgerShadow: 1, treasuryCashLedgerEnabled: 1 } }
+      )
+      .then(async (config) => {
+        const ledgerShadowEnabled = config?.ledgerShadow === true;
+        const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
+        // The producer lookup also includes authored rates for operating cash.
+        const rates = ledgerShadowEnabled
+          ? new Map(
+              (
+                await exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
+                  .find({}, { projection: { currencyCode: 1, rate: 1 } })
+                  .toArray()
+              ).map(({ currencyCode, rate }) => [currencyCode, rate])
+            )
+          : ctx.rates;
+        return (ctx.ledger = {
+          context:
+            ledgerShadowEnabled || treasuryCashLedgerEnabled
+              ? {
+                  turn: ctx.turn,
+                  preset: lookups.preset ?? DEFAULT_SEED_PRESET,
+                  rates,
+                  treasuryCurrencies: new Map(
+                    lookups.federalBudgets.map((budget) => [
+                      budget.countryId,
+                      snapshotTreasuryCurrency({
+                        countryId: budget.countryId,
+                        currencyCode: budget.currencyCode as CurrencyCode | undefined,
+                      }),
+                    ])
+                  ),
+                  ledgerShadowEnabled,
+                  treasuryCashLedgerEnabled,
+                }
+              : null,
+        });
+      });
+    return await advanceStateRuns(db, ctx, {
+      plans: demand.preparedSectors.map(({ plan }) => plan),
+      stateCorpIds,
+      ledger,
+    });
+  } finally {
+    recordPhaseSubstep("fundedProducer.advanceStateRuns", performance.now() - started);
+  }
+}
+
 /**
  * Advance every state company the cash its full run needs, before the market
  * plans. Returns the anchor each company was advanced (frozen on a retry).
@@ -281,7 +353,7 @@ async function treasuryCashByCountry(
 export async function advanceStateRuns(
   db: Db,
   ctx: StateRunAdvanceContext,
-  input: { plans: readonly ProductionPlan[]; stateCorpIds: ReadonlySet<string> }
+  input: AdvanceInput & { ledger?: Promise<TreasuryCashOptions> }
 ): Promise<StateAdvances> {
   const advanced: StateAdvances = new Map();
   const ids = [...input.stateCorpIds].sort();
@@ -292,7 +364,7 @@ export async function advanceStateRuns(
       db,
       ids.map((id) => stateAdvanceKey(ctx.worldEpoch, ctx.turn, id))
     ),
-    resolveTreasuryCashOptions(db, ctx.ledger),
+    input.ledger ?? resolveTreasuryCashOptions(db, ctx.ledger),
   ]);
   const rateOf = (code: string | null | undefined) => {
     const r = code ? ctx.rates.get(code as CurrencyCode) : undefined;
