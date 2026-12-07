@@ -105,6 +105,7 @@ import {
 import type { SpendingPowerPlant } from "@/lib/market/producerMarket/householdSpendingPowerRules";
 import { clampWageLevel } from "@/lib/labour/laborCost";
 import { producerWalletId } from "./producerWallets";
+import { getSectorTurnSharedCache, sectorIdHex } from "./sectorTurnSharedCache";
 import { createSectorTechEffectsResolver } from "./sectorTurn/sectorTechEffects";
 import { isolatedShadowEnv } from "./producerShadowEnv";
 import { buildWorldRouteOffers } from "./producerWorldRouting";
@@ -206,7 +207,7 @@ export async function buildProducerTurnDemand(
     demandScaleRampContext?: DemandScaleRampTurnContext;
   }
 ) {
-  const { worldEpoch, carry } = input;
+  const { worldEpoch, carry, lookups } = input;
   const publicAccountId = input.publicAccountId ?? ((countryId: string) => `public:${countryId}`);
   const statePublicAccountId =
     input.statePublicAccountId ??
@@ -222,19 +223,8 @@ export async function buildProducerTurnDemand(
     [];
   const legacyBySectorId = legacyPnlBySectorId(input.sectorOps);
   const env = isolatedShadowEnv(input.env);
-  const techEffectsFor = createSectorTechEffectsResolver({
-    lookups: env.lookups,
-    techTreesEnabled: env.techTreesEnabled,
-    currentYear: env.currentYear,
-  });
-  const strategyRatesCache = new Map<
-    string,
-    NonNullable<
-      Parameters<typeof prepareProducerPhysicalSector>[0]["strategyRatesCache"]
-    > extends Map<string, infer Rates>
-      ? Rates
-      : never
-  >();
+  const sharedCache = getSectorTurnSharedCache(lookups, env);
+  const techEffectsFor = sharedCache?.techEffectsFor ?? createSectorTechEffectsResolver(env);
   const physicalScratch = createProducerPhysicalScratch(env.lookups?.automationPolicyByCountry);
   const disasterCache = new Map<
     string,
@@ -271,7 +261,6 @@ export async function buildProducerTurnDemand(
   // Omit tags outside the funded book to preserve receipt compatibility.
   const tagCountry = (countryId: string | undefined) =>
     (env.fundedBookStage ?? 0) >= 1 && countryId ? { countryId } : {};
-  const { lookups } = input;
   const statesRead =
     getCachedLookupStates(lookups) ??
     statesCollection(db)
@@ -355,7 +344,9 @@ export async function buildProducerTurnDemand(
   const hostRateByCurrency = legacyBySectorId.size ? new Map<CurrencyCode, number>() : null;
   const buildingSectors: BuildingSector[] = [];
   for (const corp of lookups.corporations) {
-    for (const sector of lookups.sectorsByCorp.get(corp._id.toString()) ?? []) {
+    const corpId = corp._id.toString();
+    const internalSupplyPolicy = pricingPolicies?.get(corpId)?.policy;
+    for (const sector of lookups.sectorsByCorp.get(corpId) ?? []) {
       const sectorCountry = String(sector.countryId ?? corp.countryId ?? "");
       if (sector.buildQueue?.length)
         buildingSectors.push({
@@ -363,8 +354,8 @@ export async function buildProducerTurnDemand(
           stateId: String(sector.stateId ?? ""),
           buildQueue: sector.buildQueue,
         });
+      const sectorId = sectorIdHex(sector._id);
       try {
-        const sectorId = sector._id.toString();
         const openedSector = shadowOpeningSector(
           sector,
           worldEpoch,
@@ -383,13 +374,14 @@ export async function buildProducerTurnDemand(
           worldEpoch,
           env,
           corporation: corp,
-          internalSupplyPolicy: pricingPolicies?.get(corp._id.toString())?.policy,
+          internalSupplyPolicy,
           sector: openedSector,
+          sectorId,
+          sharedCache,
           inputPriceHeadroom: PRICE_HEADROOM,
           basePrices: base,
           resolvedTechEffects:
             env.currentYear != null ? techEffectsFor(corp, openedSector) : undefined,
-          strategyRatesCache,
           ...physicalScratch,
           disasterCache,
           wagesEnabledLabour,
@@ -541,7 +533,7 @@ export async function buildProducerTurnDemand(
         skipped++;
         const reason = error instanceof Error ? error.message : String(error);
         skipReasons[reason] = (skipReasons[reason] ?? 0) + 1;
-        skippedSectors.push({ sectorId: sector._id.toString(), reason });
+        skippedSectors.push({ sectorId, reason });
       }
     }
   }

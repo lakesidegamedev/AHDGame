@@ -1,4 +1,5 @@
 /** Prepare work, recipes and plant constraints before any product money is moved. */
+import { sectorIdHex, type SectorTurnSharedCache } from "./sectorTurnSharedCache";
 import { STORE_THROUGHPUT_BASIS } from "@/lib/stores/rules/storeRules";
 import { costPlusUnitCosts } from "@/lib/market/costPlusPricing/rules";
 import { legacyTechContextFromLookups } from "./sectorTurn/legacyTechContext";
@@ -409,7 +410,7 @@ type ProducerMarkets = Map<
 >;
 type MarketGroup = {
   expectedOutputValuePerAnchor: number;
-  quotesByDemandScale: Map<number, ProducerMarkets>;
+  quotesByDemandScale: Map<number, Map<number, ProducerMarkets>>;
 };
 type WalletRecipients = {
   scopes: ProducerWalletScope[];
@@ -430,10 +431,23 @@ function resourceSupplySignature(
   return signature;
 }
 
+/** Recipe and quote caches use one turn's rules and market inputs. */
 export function createProducerPhysicalScratch(
   policyByCountry?: ProducerPhysicalEnv["lookups"]["automationPolicyByCountry"]
 ) {
   return {
+    strategyRatesCache: new Map<
+      string,
+      Map<
+        string,
+        {
+          strategyRates: ReturnType<typeof getEffectiveStrategyRates>;
+          recipe: ReturnType<typeof getEffectiveStrategyRates>;
+          outputRateValueBasis: number;
+          baseRecipe: ReturnType<typeof producerRecipe>;
+        }
+      >
+    >(),
     normalizedRecipeCache: new WeakMap<object, Map<string, ReturnType<typeof producerRecipe>>>(),
     scaledRatesCache: new WeakMap<
       object,
@@ -460,20 +474,14 @@ export function prepareProducerPhysicalSector(input: {
   corporation: Corporation;
   internalSupplyPolicy?: InternalSupplyPolicy;
   sector: CorporateSector;
+  sectorId?: string;
+  sharedCache?: SectorTurnSharedCache;
   /** One buyer policy, shared across sectors; supplied by the world host. */
   inputPriceHeadroom: number;
   /** Shared era prices for this preparation call; site price ratios remain local. */
   basePrices?: Readonly<Record<CommodityType, number>>;
   resolvedTechEffects?: ReturnType<typeof getSectorTechEffectsForYear>;
-  strategyRatesCache?: Map<
-    string,
-    {
-      strategyRates: ReturnType<typeof getEffectiveStrategyRates>;
-      recipe: ReturnType<typeof getEffectiveStrategyRates>;
-      outputRateValueBasis: number;
-      baseRecipe: ReturnType<typeof producerRecipe>;
-    }
-  >;
+  strategyRatesCache?: ReturnType<typeof createProducerPhysicalScratch>["strategyRatesCache"];
   normalizedRecipeCache?: WeakMap<object, Map<string, ReturnType<typeof producerRecipe>>>;
   scaledRatesCache?: ReturnType<typeof createProducerPhysicalScratch>["scaledRatesCache"];
   rateEntriesCache?: ReturnType<typeof createProducerPhysicalScratch>["rateEntriesCache"];
@@ -488,13 +496,12 @@ export function prepareProducerPhysicalSector(input: {
   wagesEnabledLabour?: ProducerPhysicalEnv["labour"];
   countryBook?: boolean;
 }) {
-  const { env, corporation: corp, sector } = input;
+  const { env, corporation: corp, sector, sharedCache } = input;
+  const sectorId = input.sectorId ?? sectorIdHex(sector._id);
   const { lookups, currentTurn, currentYear } = env;
   // The last settled receipt steers this run, even when missed turns sit between.
   const openingTurn =
-    env.producerOpeningTurnsBySector?.get(sector._id.toHexString()) ??
-    env.producerOpeningTurn ??
-    currentTurn - 1;
+    env.producerOpeningTurnsBySector?.get(sectorId) ?? env.producerOpeningTurn ?? currentTurn - 1;
   const countryId = sector.countryId ?? corp.countryId;
   const currency = resolveSectorHostCurrencyCode(sector, corp);
   if (!countryId || !currency) throw new Error("Producer location requires a reconciled currency");
@@ -517,13 +524,15 @@ export function prepareProducerPhysicalSector(input: {
     };
     input.walletRecipients?.set(walletKey, recipients);
   }
-  const labour = resolveSectorLabourProductionEffects(
-    env.labour,
-    sector,
-    lookups.labourTightnessByState.get(sector.stateId),
-    lookups.labourDemandWageIndexByState?.get(sector.stateId),
-    countryId
-  );
+  const labour =
+    sharedCache?.labourProductionFor(sector, countryId) ??
+    resolveSectorLabourProductionEffects(
+      env.labour,
+      sector,
+      lookups.labourTightnessByState.get(sector.stateId),
+      lookups.labourDemandWageIndexByState?.get(sector.stateId),
+      countryId
+    );
   const operatingType = sector.sectorType;
   const transitionTech =
     input.resolvedTechEffects ??
@@ -552,11 +561,18 @@ export function prepareProducerPhysicalSector(input: {
     !sector.transitionFromStrategyId ||
     sector.transitionStartTurn == null ||
     currentTurn - sector.transitionStartTurn >= STRATEGY_TRANSITION_TURNS
-      ? `${sector.sectorType}|${sector.strategyId ?? "standard"}|${currentYear ?? ""}|${lookups.preset ?? ""}|${lookups.hardwareInputReliefStartTurn ?? ""}|${env.advertisingInput === true}`
+      ? `${sector.sectorType}|${sector.strategyId ?? "standard"}`
       : null;
-  const cachedStrategy = strategyKey ? input.strategyRatesCache?.get(strategyKey) : undefined;
+  const strategyId = sector.strategyId ?? "standard";
+  let strategyGroup = strategyKey ? input.strategyRatesCache?.get(operatingType) : undefined;
+  if (strategyKey && input.strategyRatesCache && !strategyGroup) {
+    strategyGroup = new Map();
+    input.strategyRatesCache.set(operatingType, strategyGroup);
+  }
+  const cachedStrategy = strategyGroup?.get(strategyId);
   const strategyRates =
     cachedStrategy?.strategyRates ??
+    sharedCache?.strategyRatesFor(sector, currentTurn, env.advertisingInput === true) ??
     getEffectiveStrategyRates(
       sector.sectorType,
       sector.strategyId ?? "standard",
@@ -612,8 +628,8 @@ export function prepareProducerPhysicalSector(input: {
     Object.values(recipe.supply).reduce<number>((sum, value) => sum + (value ?? 0), 0);
   const baseRecipe =
     cachedStrategy?.baseRecipe ?? producerRecipe({ ...recipe, eraUnitScale: lookups.eraUnitScale });
-  if (strategyKey && !cachedStrategy)
-    input.strategyRatesCache?.set(strategyKey, {
+  if (!cachedStrategy)
+    strategyGroup?.set(strategyId, {
       strategyRates,
       recipe,
       outputRateValueBasis,
@@ -689,10 +705,11 @@ export function prepareProducerPhysicalSector(input: {
     )
       cacheableMarkets = false;
   }
-  const marketsKey = `${sector.stateId}|${countryId}|${strategyKey}|${resourceSignature}|${input.inputPriceHeadroom}`;
+  const marketsKey = `${sector.stateId}|${countryId}|${strategyKey}|${resourceSignature}`;
   let marketsForTech = cacheableMarkets ? input.marketsByTech?.get(tech) : undefined;
   let marketGroup = marketsForTech?.get(marketsKey);
-  let markets = marketGroup?.quotesByDemandScale.get(demandScale);
+  let quotesByHeadroom = marketGroup?.quotesByDemandScale.get(demandScale);
+  let markets = quotesByHeadroom?.get(input.inputPriceHeadroom);
   if (!markets) {
     const prices = input.basePrices ?? eraScaledBasePrices(lookups.eraUnitScale);
     const marketBaseFor = (commodity: CommodityType): MarketBase => {
@@ -767,12 +784,16 @@ export function prepareProducerPhysicalSector(input: {
         }),
       });
     }
-    marketGroup?.quotesByDemandScale.set(demandScale, markets);
+    if (marketGroup && !quotesByHeadroom) {
+      quotesByHeadroom = new Map();
+      marketGroup.quotesByDemandScale.set(demandScale, quotesByHeadroom);
+    }
+    quotesByHeadroom?.set(input.inputPriceHeadroom, markets);
   }
-  const disasterEffects = lookups.activeDisasterEffectsByState.get(sector.stateId);
   const disasterKey = `${sector.stateId}|${sector.sectorType}|${sector.strategyId ?? ""}`;
-  let disaster = input.disasterCache?.get(disasterKey);
+  let disaster = sharedCache?.disasterPenaltyFor(sector) ?? input.disasterCache?.get(disasterKey);
   if (!disaster) {
+    const disasterEffects = lookups.activeDisasterEffectsByState.get(sector.stateId);
     disaster = disasterEffects?.length
       ? computeDisasterPenaltySplit(
           disasterEffects,
@@ -809,7 +830,12 @@ export function prepareProducerPhysicalSector(input: {
       byKey.set(key, normalizedRecipe);
     }
   }
+  const suspended =
+    lookups.corporateEmbargoSuppression?.has(`${countryId}|${corp.countryId}`) === true &&
+    lookups.embargoTradeExposureEnabled !== true;
   const prepared = prepareProducerSector({
+    suspended,
+    sectorIdHex: sectorId,
     worldEpoch: input.worldEpoch,
     turn: currentTurn,
     openingTurn,
@@ -957,10 +983,6 @@ export function prepareProducerPhysicalSector(input: {
       if (Object.keys(costs).length) plan.costPlusUnitCostByOutput = costs;
     }
   }
-  const suspended =
-    lookups.corporateEmbargoSuppression?.has(`${countryId}|${corp.countryId}`) === true &&
-    lookups.embargoTradeExposureEnabled !== true;
-  if (suspended) plan.activeFraction = 0;
   const nominalDaily = plan.capacityUnits * TURNS_PER_DAY * baseRecipe.nominalAnchorPerCapacityUnit;
   // Output follows price: last turn's own settled receipt sets this turn's run.
   const priorReceipt = sector.producerSettlement;
@@ -1123,7 +1145,7 @@ export function prepareProducerPhysicalSector(input: {
   const extraction =
     operatingType === "extraction"
       ? activeCapacityConstraintFactor(
-          lookups.extractionCapacityUtilBySector.get(sector._id.toHexString())?.utilization ?? 0,
+          lookups.extractionCapacityUtilBySector.get(sectorId)?.utilization ?? 0,
           plan.activeFraction
         )
       : 1;
@@ -1133,34 +1155,33 @@ export function prepareProducerPhysicalSector(input: {
   const politicalBoard = lookups.politicalBoardByState?.get(sector.stateId);
   const politicalSoe = politicalBoard ? politicalSoeInputs(politicalBoard) : null;
   const soeMandate = stateOwned ? resolveSectorMandate(corp, sector) : null;
-  const strategyId = sector.strategyId ?? "standard";
   const metricKey =
-    input.stateMetricMargins && !sector.transitionFromStrategyId
+    !sharedCache && input.stateMetricMargins && !sector.transitionFromStrategyId
       ? `${sector.stateId}|${countryId}|${operatingType}|${strategyId}`
       : undefined;
   const cachedMetric =
     metricKey === undefined ? undefined : input.stateMetricMargins?.get(metricKey);
+  const metricFacts = {
+    sectorType: operatingType,
+    strategyId,
+    transitionFromStrategyId: sector.transitionFromStrategyId,
+    transitionProgress:
+      sector.transitionFromStrategyId && sector.transitionStartTurn != null
+        ? Math.min(
+            1,
+            Math.max(0, (currentTurn - sector.transitionStartTurn) / STRATEGY_TRANSITION_TURNS)
+          )
+        : 0,
+    stateMetrics: metrics ?? null,
+    countryId,
+    year: lookups.eraYear ?? null,
+    politicalBaseModifiers: lookups.politicalBaseModifiersByState?.get(sector.stateId) ?? null,
+  };
   const regionalMetric =
     cachedMetric ??
-    computeStateMetricMarginTotals(
-      {
-        sectorType: operatingType,
-        strategyId,
-        transitionFromStrategyId: sector.transitionFromStrategyId,
-        transitionProgress:
-          sector.transitionFromStrategyId && sector.transitionStartTurn != null
-            ? Math.min(
-                1,
-                Math.max(0, (currentTurn - sector.transitionStartTurn) / STRATEGY_TRANSITION_TURNS)
-              )
-            : 0,
-        stateMetrics: metrics ?? null,
-        countryId,
-        year: lookups.eraYear ?? null,
-        politicalBaseModifiers: lookups.politicalBaseModifiersByState?.get(sector.stateId) ?? null,
-      },
-      true
-    );
+    (sharedCache && !sector.transitionFromStrategyId
+      ? sharedCache.stateMetricMarginFor(sector.stateId, metricFacts)
+      : computeStateMetricMarginTotals(metricFacts, true));
   if (!cachedMetric && metricKey !== undefined)
     input.stateMetricMargins?.set(metricKey, regionalMetric);
   const organisational = organisationalOutputFactor({

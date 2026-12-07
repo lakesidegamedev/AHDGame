@@ -728,6 +728,21 @@ function recordEconomyBreakdown(timings: StageTimings): void {
   );
 }
 
+const preparedCapacityTransitions = new WeakMap<
+  ProducerSectorTarget,
+  { turn: number; activeFraction: number; closing: ReturnType<typeof advanceProducerCapacity> }
+>();
+
+/** Keep the prepared transition in memory so it cannot change the frozen target or its digest. */
+export function rememberProducerCapacityTransition(
+  target: ProducerSectorTarget,
+  turn: number,
+  activeFraction: number,
+  closing: ReturnType<typeof advanceProducerCapacity>
+): void {
+  preparedCapacityTransitions.set(target, { turn, activeFraction, closing });
+}
+
 export async function settleProducerTurn(
   db: Db,
   input: {
@@ -787,15 +802,19 @@ export async function settleProducerTurn(
     const capacities = input.targets.map((target) => {
       const plan = plans.get(target.producerId);
       if (!plan) throw new Error("Missing physical producer plan");
+      const prepared = preparedCapacityTransitions.get(target);
       return {
         producerId: target.producerId,
-        closing: advanceProducerCapacity({
-          state: target.capacity,
-          turn,
-          activeFraction: plan.activeFraction,
-          operatingRecipeRatio: target.operatingRecipeRatio,
-          recessionCapacityFactor: target.recessionCapacityFactor,
-        }),
+        closing:
+          prepared?.turn === turn && Object.is(prepared.activeFraction, plan.activeFraction)
+            ? prepared.closing
+            : advanceProducerCapacity({
+                state: target.capacity,
+                turn,
+                activeFraction: plan.activeFraction,
+                operatingRecipeRatio: target.operatingRecipeRatio,
+                recessionCapacityFactor: target.recessionCapacityFactor,
+              }),
       };
     });
     const capacityByProducer = new Map(capacities.map((row) => [row.producerId, row.closing]));

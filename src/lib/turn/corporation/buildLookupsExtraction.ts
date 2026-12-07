@@ -29,6 +29,7 @@ import {
 import { buildSlidingDepositContextForState } from "@/lib/extraction/slidingDepositContext";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { getExtractionOutputScaleEnabled } from "@/lib/market/featureFlag";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { extractionRevenueAnchorOf } from "@/lib/extraction/revenueAnchor";
 import {
   getExtractionContractsCollection,
@@ -121,13 +122,20 @@ export function startExtractionIndependentReads(
   db: Db,
   gameState: import("@/lib/db/types").GameState | null,
   productionTurn: number | undefined,
-  scarTurn: number
+  scarTurn: number,
+  extractionOutputScaleEnabled?: boolean
 ) {
   const resetCountries = RESET_V2_COUNTRIES.filter(
     (country) => resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
   );
   const climateProfile = climateProfileForStartingYear(gameState?.startingYear);
   return {
+    outputScaleEnabled:
+      extractionOutputScaleEnabled === undefined
+        ? gameConfigCollection(db)
+            .findOne({ _id: "default" }, { projection: { extractionOutputScaleEnabled: 1 } })
+            .then(getExtractionOutputScaleEnabled)
+        : Promise.resolve(extractionOutputScaleEnabled),
     activeContracts: getExtractionContractsCollection(db).then((collection) =>
       collection.find(activeExtractionContractFilter()).toArray()
     ),
@@ -298,7 +306,7 @@ export async function buildExtractionAndPortfolioLookups({
     const extractionStateIds = [...new Set(extractionSectors.map((s) => s.stateId))];
     const extractionStateIdSet = new Set(extractionStateIds);
     const [extractionOutputScaleEnabled, activeContracts] = await Promise.all([
-      getExtractionOutputScaleEnabled(),
+      preloadedReads?.outputScaleEnabled ?? getExtractionOutputScaleEnabled(),
       preloadedReads
         ? preloadedReads.activeContracts.then((contracts) =>
             contracts.filter((contract) => extractionStateIdSet.has(contract.stateId))
