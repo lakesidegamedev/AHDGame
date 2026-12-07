@@ -38,8 +38,6 @@ import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers
 import { awardOfficeHolderAchievements } from "@/lib/achievements/officeHolders";
 import { logger } from "../observability/logger";
 import { appendActionGrantLog } from "./actionGrantLog";
-import { runInLanes } from "./settlementLanes";
-import { TurnMustStopError } from "./turnMustStop";
 import {
   observeGovernmentAccountability,
   memberAccountabilityDrain,
@@ -71,8 +69,6 @@ import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtS
  */
 const DEFAULT_CHAIR_ACTION_BONUS = 3;
 const ACTOR_STAT_PHASE = "actor-stat-refresh";
-const NPP_DECAY_PENDING = "npp-decay-pending";
-const NPP_DECAY_APPLIED = "npp-decay-applied";
 let accountabilityBarrier: Promise<void> | undefined;
 
 function shallowEqual(left: unknown, right: unknown): boolean {
@@ -125,9 +121,9 @@ export async function processActionRefresh(
   if (observedAccountability.status === "rejected") throw observedAccountability.reason;
   const { priorSettlement, roles, preloadedNpps, actors } = preloadedActors.value;
   const accountability = observedAccountability.value;
-  const { turn, worldId, applied, pendingNppDecay, receiptId } = priorSettlement;
+  const { turn, worldId, applied } = priorSettlement;
   const { cabinetRows, chairRows } = roles;
-  if (applied && !pendingNppDecay) return;
+  if (applied) return;
 
   const nppOps = buildDecayNppOps(executives, accountability, preloadedNpps, { worldId, turn });
   const actorOps = buildActorStatUpdates(actors, config, now, turn, {
@@ -135,46 +131,22 @@ export async function processActionRefresh(
     executives,
     accountability,
   });
-  // Keep the character grant atomic and resume interrupted NPP lanes from its receipt.
-  const result = pendingNppDecay
-    ? NPP_DECAY_PENDING
-    : await withTurnValueSettlement(db, ACTOR_STAT_PHASE, turn, async (txDb) => {
-        if (actorOps.length > 0) {
-          await charactersCollection(txDb).bulkWrite(actorOps, { ordered: false });
-        }
-        await afterCommit(txDb, async () => {
-          deferAfterTurn("actionRefresh:officeHolderAchievements", async () => {
-            await awardOfficeHolderAchievements(unboundDb(txDb), actors, {
-              cabinetRows,
-              chairRows,
-            });
-          });
-        });
-        return nppOps.length ? NPP_DECAY_PENDING : undefined;
-      });
-  if (result !== NPP_DECAY_PENDING) return;
-  try {
-    const laneCount = Math.min(4, nppOps.length);
-    const lanes = Array.from({ length: laneCount }, (_, index) =>
-      nppOps.slice(
-        Math.floor((index * nppOps.length) / laneCount),
-        Math.floor(((index + 1) * nppOps.length) / laneCount)
-      )
-    );
-    const npps = nppsCollection<Document>(db);
-    await runInLanes(lanes, lanes.length, async (ops) => {
-      await npps.bulkWrite(ops, { ordered: false });
-    });
-    const moves = bankMoneyMovesCollection<{ _id: string; result: string }>(db);
-    if (typeof moves.updateOne === "function") {
-      await moves.updateOne(
-        { _id: receiptId, result: NPP_DECAY_PENDING },
-        { $set: { result: NPP_DECAY_APPLIED } }
-      );
+  await withTurnValueSettlement(db, ACTOR_STAT_PHASE, turn, async (txDb) => {
+    if (actorOps.length > 0) {
+      await charactersCollection(txDb).bulkWrite(actorOps, { ordered: false });
     }
-  } catch (error) {
-    throw new TurnMustStopError("actionRefresh", error);
-  }
+    if (nppOps.length > 0) {
+      await nppsCollection<Document>(txDb).bulkWrite(nppOps, { ordered: false });
+    }
+    await afterCommit(txDb, async () => {
+      deferAfterTurn("actionRefresh:officeHolderAchievements", async () => {
+        await awardOfficeHolderAchievements(unboundDb(txDb), actors, {
+          cabinetRows,
+          chairRows,
+        });
+      });
+    });
+  });
 }
 
 export async function preloadActionRefresh(
@@ -207,10 +179,9 @@ export async function preloadActionRefresh(
       turn: number;
       worldId: string;
       status: string;
-      result?: string;
     }>(db).findOne(
       { _id: receiptId },
-      { projection: { kind: 1, phase: 1, turn: 1, worldId: 1, status: 1, result: 1 } }
+      { projection: { kind: 1, phase: 1, turn: 1, worldId: 1, status: 1 } }
     );
     if (
       previous &&
@@ -224,9 +195,7 @@ export async function preloadActionRefresh(
     return {
       turn,
       worldId,
-      receiptId,
       applied: previous != null,
-      pendingNppDecay: previous?.result === NPP_DECAY_PENDING,
     };
   });
   const nppsPromise = nppsCollection<ActionRefreshNpp>(db)

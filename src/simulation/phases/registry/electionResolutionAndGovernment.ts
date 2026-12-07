@@ -79,7 +79,9 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
 
         const primaryRegions =
           typeof db?.collection === "function"
-            ? preloadPrimarySnapshotRegions(db, gameNow, newTurn).catch(() => null)
+            ? Promise.resolve()
+                .then(() => preloadPrimarySnapshotRegions(db, gameNow, newTurn))
+                .catch(() => null)
             : undefined;
         await runtime.runPhase("candidatePartySweep", async () => {
           const { sweepPartyMismatchedCandidates } = await import("@/lib/utils/electionCandidacy");

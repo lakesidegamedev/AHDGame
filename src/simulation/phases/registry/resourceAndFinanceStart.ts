@@ -1,7 +1,6 @@
 import { isFiscalYearEnd } from "@/lib/budget/fiscalYear";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { TurnLockLostError } from "@/lib/turn/turnLockHolder";
-import { TurnMustStopError } from "@/lib/turn/turnMustStop";
 import { refreshIncomeTaxShares } from "@/lib/budget/incomeTaxShares";
 import { expireGovernmentTenders } from "@/lib/governmentContracts/reservations";
 import { refreshOpenDefenceTenderMaxima } from "@/lib/governmentContracts/commands";
@@ -108,8 +107,9 @@ export function getResourceAndFinanceStartPhases(
         } = context;
         const refreshInputs =
           typeof context.db?.collection === "function"
-            ? preloadActionRefresh(context.db, characters, newTurn)
+            ? Promise.resolve().then(() => preloadActionRefresh(context.db, characters, newTurn))
             : undefined;
+        void refreshInputs?.catch(() => undefined);
         const refreshReadOutcome = refreshInputs?.then((preloaded) => preloaded.reads);
         void refreshReadOutcome?.catch(() => undefined);
         try {
@@ -136,15 +136,9 @@ export function getResourceAndFinanceStartPhases(
             ? Promise.resolve().then(() => preloadFundGenerationInputs(context.db, stateMap))
             : undefined;
         void fundInputs?.catch(() => undefined);
-        const actionRefresh = runtime.runPhase("actionRefresh", async () => {
-          try {
-            await processActionRefresh(characters, config, gameNow, newTurn, refreshInputs);
-          } catch (error) {
-            if (error instanceof TurnLockLostError || error instanceof TurnMustStopError)
-              throw error;
-            throw new TurnMustStopError("actionRefresh", error);
-          }
-        });
+        const actionRefresh = runtime.runPhase("actionRefresh", () =>
+          processActionRefresh(characters, config, gameNow, newTurn, refreshInputs)
+        );
         const funds = actionRefresh.then(() =>
           runtime.runPhase("fundGeneration", () =>
             processFundGeneration(
