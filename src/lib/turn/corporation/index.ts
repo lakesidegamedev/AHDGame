@@ -412,7 +412,7 @@ export async function processCorporationTurn(
   // the bare commodity for a corporation-wide agreement, `commodity@stateId`
   // for a state-scoped one (freight), so a state contract is reserved,
   // produced and settled against that one state's plants.
-  const contractedByCorpCommodity = loadedSupplyAgreements
+  let contractedByCorpCommodity = loadedSupplyAgreements
     ? new Map<string, Map<string, number>>()
     : undefined;
   const settleableAgreements = loadedSupplyAgreements?.agreements;
