@@ -26,26 +26,6 @@ export interface ExpenseFeeOutcome {
   suspended: number;
 }
 
-export async function refreshFeeBondPrincipal(
-  db: Db,
-  funds: IndexFund[],
-  rates: Partial<Record<string, number>>,
-  preloaded: ReadonlyMap<string, number>,
-  changed: ReadonlySet<string>
-) {
-  const reprice = funds.filter(
-    (fund) =>
-      fund.sponsorCorporationId &&
-      fund.expenseRatioAnnual &&
-      (changed.has(String(fund._id)) || !preloaded.has(String(fund._id)))
-  );
-  if (!reprice.length) return preloaded;
-  const fresh = await sumFundBondHoldingsByFundId(db, reprice, rates);
-  const merged = new Map(preloaded);
-  for (const fund of reprice) merged.set(String(fund._id), fresh.get(String(fund._id)) ?? 0);
-  return merged;
-}
-
 /**
  * Required transaction: fee receipts, both cash legs and the replay guard commit
  * together. A standalone database refuses this operation without moving money.

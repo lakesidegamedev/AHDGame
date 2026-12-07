@@ -16,10 +16,10 @@ import {
   prepareMarketMakerTrade,
   type MarketMakerTradeParams,
 } from "./marketMaker";
-import { marketMakerReceiptKey, marketMakerReceiptPlan } from "./marketMakerReceipt";
+import { marketReceiptKey, marketMakerReceiptPlan } from "./marketMakerReceipt";
 
 type CouponTrade = MarketMakerTradeParams & { commandId: string; source: "auto_coupon" };
-type ReserveTarget = Document & { _id: string };
+type ReserveTarget = Document & { _id: string; settledKeys?: string[] };
 
 export async function executeCouponFxWave(db: Db, trades: readonly CouponTrade[]) {
   const replay = async (rows: readonly CouponTrade[]) => {
@@ -31,7 +31,7 @@ export async function executeCouponFxWave(db: Db, trades: readonly CouponTrade[]
   if (trades.length < 2 || boundSession(db) || typeof db.client?.startSession !== "function")
     return replay(trades);
 
-  const keys = trades.map(marketMakerReceiptKey);
+  const keys = trades.map(marketReceiptKey);
   const [characters, receipts] = await Promise.all([
     charactersCollection(db)
       .find(
@@ -69,7 +69,7 @@ export async function executeCouponFxWave(db: Db, trades: readonly CouponTrade[]
         },
         now
       );
-      const key = marketMakerReceiptKey(trade);
+      const key = marketReceiptKey(trade);
       const flows = plan.effect.flows as ValueLeg[];
       const originalCurrencies = new Set(plan.effect.flows.map(({ currency }) => currency));
       if (

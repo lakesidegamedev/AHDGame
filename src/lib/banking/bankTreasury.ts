@@ -2,6 +2,7 @@ import type { UpdateOneModel } from "mongodb";
 import { ObjectId, type Db } from "mongodb";
 import { boundedParallelMap } from "@/lib/indexFunds/boundedParallelMap";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { Corporation } from "@/lib/db/types";
 import type { Bond } from "@/lib/db/types/bond";
 import type { BankCharter, BankTreasuryTradeReceipt } from "@/lib/db/types/bank";
 import type { BankingPolicySnapshot } from "@/lib/banking/rules/policy";

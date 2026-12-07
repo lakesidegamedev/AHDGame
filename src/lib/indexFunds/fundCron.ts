@@ -1,4 +1,4 @@
-import { refreshFeeBondPrincipal } from "./sponsorship/expenseFees";
+import { refreshFeeBondPrincipal } from "./fundCronRebalance";
 import { createQueuedPayoutWave } from "./queuedPayoutWave";
 import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
 import { settleBankFundSubscriptions } from "./subscriptions";

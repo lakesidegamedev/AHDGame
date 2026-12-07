@@ -13,6 +13,17 @@ import {
   requireFreshBankStageKeys,
 } from "./npcBulkLoanService";
 import type { BankingTransition } from "./rules/boundary";
+import { bondsCollection } from "@/lib/db/repositories/bonds";
+import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { equityMarketPoolsCollection } from "@/lib/db/repositories/equityMarketPools";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
+import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
+import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
+import { actionAuditLogCollection } from "@/lib/db/repositories/actionAuditLog";
+import { indexFundTransactionsCollection } from "@/lib/db/repositories/indexFundTransactions";
+import { shareTradeHistoryCollection } from "@/lib/db/repositories/shareTradeHistory";
 
 const financeTargets = new Set([
   "bonds",
@@ -34,14 +45,43 @@ const clearTarget = {
   pendingSettlementProjection: { $exists: false },
 };
 
-type Target = Document & { _id: ObjectId | string };
+type Target = Document & { _id: ObjectId | string; settledKeys?: string[] };
 type TargetWrite = AnyBulkWriteOperation<Target>;
 const isIdentity = (id: unknown): id is Target["_id"] =>
   typeof id === "string" || id instanceof ObjectId;
 const stamps = (key: string) => ({ settledKeys: { $each: [key], $slice: -SETTLED_KEYS_CAP } });
 
+function waveTargetCollection(tx: Db, collection: string) {
+  switch (collection) {
+    case "bonds":
+      return bondsCollection<Target>(tx);
+    case "bondMarketPools":
+      return bondMarketPoolsCollection<Target>(tx);
+    case "federalBudget":
+      return federalBudgetCollection<Target>(tx);
+    case "equityMarketPools":
+      return equityMarketPoolsCollection<Target>(tx);
+    case "corporations":
+      return corporationsCollection<Target>(tx);
+    case "indexFunds":
+      return indexFundsCollection<Target>(tx);
+    case "financialTxLog":
+      return financialTxLogCollection<Target>(tx);
+    case "ledgerEntries":
+      return ledgerEntriesCollection<Target>(tx);
+    case "actionAuditLog":
+      return actionAuditLogCollection<Target>(tx);
+    case "indexFundTransactions":
+      return indexFundTransactionsCollection<Target>(tx);
+    case "shareTradeHistory":
+      return shareTradeHistoryCollection<Target>(tx);
+    default:
+      throw new BankStageBatchGuardMiss();
+  }
+}
+
 async function publishTargets(tx: Db, collection: string, rows: TargetWrite[]) {
-  const saved = await tx.collection<Target>(collection).bulkWrite(rows, { ordered: true });
+  const saved = await waveTargetCollection(tx, collection).bulkWrite(rows, { ordered: true });
   if (saved.matchedCount + saved.insertedCount !== rows.length) throw new BankStageBatchGuardMiss();
 }
 

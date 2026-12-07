@@ -34,7 +34,10 @@ import {
   sellFundHoldingShares,
 } from "@/lib/indexFunds/fundRedemptionLiquidity";
 import { computeHoldingsValueAnchor } from "@/lib/indexFunds/fundAllocation";
-import { sumFundBondHoldingsValueAnchor } from "@/lib/bonds/fundBondHoldings";
+import {
+  sumFundBondHoldingsByFundId,
+  sumFundBondHoldingsValueAnchor,
+} from "@/lib/bonds/fundBondHoldings";
 import { resolveFundMandate } from "./mandate";
 import {
   holdingsNeedMarkToMarketRefresh,
@@ -984,4 +987,24 @@ export async function resolveListingWaivers(
     return loadActiveWaiverIds(db, turn);
   if (waivers.status === "rejected") throw waivers.reason;
   return waivers.value;
+}
+
+export async function refreshFeeBondPrincipal(
+  db: Db,
+  funds: IndexFund[],
+  rates: Partial<Record<string, number>>,
+  preloaded: ReadonlyMap<string, number>,
+  changed: ReadonlySet<string>
+) {
+  const reprice = funds.filter(
+    (fund) =>
+      fund.sponsorCorporationId &&
+      fund.expenseRatioAnnual &&
+      (changed.has(String(fund._id)) || !preloaded.has(String(fund._id)))
+  );
+  if (!reprice.length) return preloaded;
+  const fresh = await sumFundBondHoldingsByFundId(db, reprice, rates);
+  const merged = new Map(preloaded);
+  for (const fund of reprice) merged.set(String(fund._id), fresh.get(String(fund._id)) ?? 0);
+  return merged;
 }
