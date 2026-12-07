@@ -1,3 +1,7 @@
+import { loadFinancialCrisisDemand } from "@/lib/livingConflict/financialDemand";
+import { commodityFlowsCollection } from "@/lib/db/repositories/commodityFlows";
+import { producerEconomyTurnsCollection } from "@/lib/db/repositories/producerEconomyTurns";
+import type { ElectricityNetwork } from "@/lib/electricityNetwork/rules/types";
 import {
   loadCommodityTradeContext,
   loadFundedCommodityOutcomes,
@@ -177,128 +181,125 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
   // same round trip: `registeredIds` is exactly what getRegisteredCountryIds
   // returned, and `backgroundIds` names the countries whose book comes from
   // their macro economy (#5702). Empty on every world without the flag.
-  const [countryTiers, ledgerConfig] = await Promise.all([
-    loadCountryTiers(db),
-    gameConfigCollection(db).findOne(
-      { _id: "default" },
-      {
-        projection: {
-          marketSystemMode: 1,
-          productLinesV2Enabled: 1,
-          commandEconomyEnabled: 1,
-          commodityNominalPriceIndex: 1,
-          commodityNominalPriceIndexTurn: 1,
-          stateGdpAnchorPhaseStartTurn: 1,
-          tradeConvergenceFullStartTurn: 1,
-          householdConsumptionPerCapita: 1,
-          commodityScarcityDriftEnabled: 1,
-          stockCoverCapEnabled: 1,
-          producerFundedBookStage: 1,
-          canonicalFreightBillingEnabled: 1,
-          shortageResponsiveSourcingEnabled: 1,
-          freightSettlementRampStartTurn: 1,
-          freightSettlementRampTurns: 1,
-          ownFreightFirstStage: 1,
-          extractionOutputScaleEnabled: 1,
-          demographicsDemandEnabled: 1,
-          householdConsumptionEnabled: 1,
-          commodityFixStage: 1,
-          marketRecoveryStage: 1,
-          inputDemandRealPhaseStartTurn: 1,
-          producerPriceMaxMove: 1,
-          producerScarcityMaxMove: 1,
-          producerPriceMaxMultiplier: 1,
-          producerSoftPriceCeilingStage: 1,
-          producerExtractionRebalanceStage: 1,
-          producerExtractionRebalanceStartTurn: 1,
-          producerExtractionCapacityRebasedTurn: 1,
-        },
-      }
-    ),
+  const countryTiersRead = Promise.allSettled([loadCountryTiers(db)]).then(([result]) => result);
+  const ledgerConfigRead = gameConfigCollection(db).findOne(
+    { _id: "default" },
+    {
+      projection: {
+        marketSystemMode: 1,
+        productLinesV2Enabled: 1,
+        commandEconomyEnabled: 1,
+        commodityNominalPriceIndex: 1,
+        commodityNominalPriceIndexTurn: 1,
+        stateGdpAnchorPhaseStartTurn: 1,
+        tradeConvergenceFullStartTurn: 1,
+        householdConsumptionPerCapita: 1,
+        commodityScarcityDriftEnabled: 1,
+        stockCoverCapEnabled: 1,
+        producerFundedBookStage: 1,
+        canonicalFreightBillingEnabled: 1,
+        shortageResponsiveSourcingEnabled: 1,
+        freightSettlementRampStartTurn: 1,
+        freightSettlementRampTurns: 1,
+        ownFreightFirstStage: 1,
+        extractionOutputScaleEnabled: 1,
+        demographicsDemandEnabled: 1,
+        householdConsumptionEnabled: 1,
+        commodityFixStage: 1,
+        marketRecoveryStage: 1,
+        inputDemandRealPhaseStartTurn: 1,
+        producerPriceMaxMove: 1,
+        producerScarcityMaxMove: 1,
+        producerPriceMaxMultiplier: 1,
+        producerSoftPriceCeilingStage: 1,
+        producerExtractionRebalanceStage: 1,
+        producerExtractionRebalanceStartTurn: 1,
+        producerExtractionCapacityRebasedTurn: 1,
+      },
+    }
+  );
+  const marketSystemModeRead = ledgerConfigRead.then(getMarketSystemMode);
+  const modifierReads = Promise.allSettled([
+    loadActiveSectorDemandModifierPctMap(db, turn),
+    loadActiveSectorOutputDemandModifierPctMap(db, turn),
   ]);
-  const countries = countryTiers.registeredIds;
-  const backgroundCountryIds = new Set<string>(countryTiers.backgroundIds);
-  const marketSystemMode = await getMarketSystemMode(ledgerConfig);
-  const plantsLedgerEnabled = marketAtLeast(marketSystemMode, "plants");
-  const productsEnabled = ledgerConfig?.productLinesV2Enabled === true && plantsLedgerEnabled;
+  const prevFlowsRead = Promise.allSettled([
+    commodityFlowsCollection(db)
+      .find({ turn: turn - 1 }, { projection: { commodity: 1, stockUnits: 1 } })
+      .toArray(),
+  ]).then(([result]) => result);
 
   // Fetch all owned sectors, GDP growth data, corporations, central banks, states, and budgets in parallel
-  const allSectorsRead = corporateSectorsCollection(db)
-    .find(
-      {},
-      {
-        projection: {
-          sectorType: 1,
-          revenue: 1,
-          // Realized price leg (clearing factor / sold fraction) for the
-          // input-demand deflator (src/lib/market/inputDemandRealPhase.ts).
-          clearingFactor: 1,
-          soldFraction: 1,
-          countryId: 1,
-          stateId: 1,
-          corporationId: 1,
-          strategyId: 1,
-          transitionFromStrategyId: 1,
-          transitionStartTurn: 1,
-          productionPolicyLevel: 1,
-          // Plants tier: real production, capacity, cold/embargo state.
-          producedUnits: 1,
-          soldUnits: 1,
-          capitalStock: 1,
-          operatingCapacityUnits: 1,
-          mothballed: 1,
-          embargoSuspended: 1,
-          embargoExportExposure: 1,
-          extractionRebalanceBasisAppliedTurn: 1,
-          militaryDivertedFraction: 1,
-          militaryDivertedTurn: 1,
-          ...(productsEnabled
-            ? {
-                outputUnitsByCommodity: 1,
-                outputAnchorByCommodity: 1,
-                productQualityByCommodity: 1,
-              }
-            : {}),
-        },
-      }
-    )
-    .toArray();
+  const allSectorsRead = Promise.all([ledgerConfigRead, marketSystemModeRead]).then(
+    ([config, mode]) => {
+      const productsEnabled =
+        config?.productLinesV2Enabled === true && marketAtLeast(mode, "plants");
+      return corporateSectorsCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              sectorType: 1,
+              revenue: 1,
+              // Realized price leg (clearing factor / sold fraction) for the
+              // input-demand deflator (src/lib/market/inputDemandRealPhase.ts).
+              clearingFactor: 1,
+              soldFraction: 1,
+              countryId: 1,
+              stateId: 1,
+              corporationId: 1,
+              strategyId: 1,
+              transitionFromStrategyId: 1,
+              transitionStartTurn: 1,
+              productionPolicyLevel: 1,
+              // Plants tier: real production, capacity, cold/embargo state.
+              producedUnits: 1,
+              soldUnits: 1,
+              capitalStock: 1,
+              operatingCapacityUnits: 1,
+              mothballed: 1,
+              embargoSuspended: 1,
+              embargoExportExposure: 1,
+              extractionRebalanceBasisAppliedTurn: 1,
+              militaryDivertedFraction: 1,
+              militaryDivertedTurn: 1,
+              ...(productsEnabled
+                ? {
+                    outputUnitsByCommodity: 1,
+                    outputAnchorByCommodity: 1,
+                    productQualityByCommodity: 1,
+                  }
+                : {}),
+            },
+          }
+        )
+        .toArray();
+    }
+  );
   const extractionRead = Promise.allSettled([
-    allSectorsRead.then((sectors) => {
-      const stateIds = [
-        ...new Set(
-          sectors
-            .filter((sector) => sector.sectorType === "extraction")
-            .map((sector) => sector.stateId)
-        ),
-      ];
-      if (stateIds.length === 0) return null;
-      return Promise.all([
-        stateResourceCapacityCollection(db)
-          .find(
-            { stateId: { $in: stateIds } },
-            {
-              projection: {
-                stateId: 1,
-                countryId: 1,
-                resources: 1,
-                extractedUnits: 1,
-                extractionDepletionTurn: 1,
-                extractionOpeningUnits: 1,
-              },
-            }
-          )
-          .toArray(),
-        extractionContractsCollection(db)
-          .find(
-            { stateId: { $in: stateIds }, ...activeExtractionContractFilter() },
-            { projection: { stateId: 1, corporationId: 1, resource: 1, share: 1 } }
-          )
-          .toArray(),
-      ] as const);
-    }),
+    Promise.all([
+      stateResourceCapacityCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              stateId: 1,
+              countryId: 1,
+              resources: 1,
+              extractedUnits: 1,
+              extractionDepletionTurn: 1,
+              extractionOpeningUnits: 1,
+            },
+          }
+        )
+        .toArray(),
+      extractionContractsCollection(db)
+        .find(activeExtractionContractFilter(), {
+          projection: { stateId: 1, corporationId: 1, resource: 1, share: 1 },
+        })
+        .toArray(),
+    ] as const),
   ]).then(([result]) => result);
-  // Start the opening reads together before the dependent extraction and trade reads.
   const initialReads = Promise.all([
     allSectorsRead,
     macroMetricsCollection(db)
@@ -402,9 +403,9 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
       }
     ),
   ]);
-  const tradeContextRead = Promise.allSettled([loadCommodityTradeContext(db, turn)]).then(
-    ([result]) => result
-  );
+  const tradeContextRead = Promise.allSettled([
+    loadCommodityTradeContext(db, turn, initialReads),
+  ]).then(([result]) => result);
   const [
     allSectors,
     allStateMetrics,
@@ -419,12 +420,36 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
     allStateBudgets,
     presetState,
   ] = await initialReads;
+  const ledgerConfig = await ledgerConfigRead;
+  const marketSystemMode = await marketSystemModeRead;
+  const plantsLedgerEnabled = marketAtLeast(marketSystemMode, "plants");
+  const householdConsumptionEnabled = await getHouseholdConsumptionEnabled(ledgerConfig);
+  const financialDemandRead = householdConsumptionEnabled
+    ? Promise.allSettled([
+        loadFinancialCrisisDemand(db, turn, allCorporations, federalBudgets),
+      ]).then(([result]) => result)
+    : null;
+  const electricityNetworkRead = Promise.allSettled([
+    marketAtLeast(marketSystemMode, "ledger") && presetState?.worldEpochId
+      ? producerEconomyTurnsCollection<{ _id: string; electricityNetwork?: ElectricityNetwork }>(db)
+          .findOne(
+            { _id: `${presetState.worldEpochId}:${turn}` },
+            { projection: { electricityNetwork: 1 } }
+          )
+          .then((frozen) => frozen?.electricityNetwork)
+      : undefined,
+  ]).then(([result]) => result);
+
   const producerPathRead = readProducerPathClaim(db, presetState?.worldEpochId, turn);
   const fundedOutcomeRead = Promise.allSettled([
     producerPathRead.then((path) =>
       path === "funded" ? loadFundedCommodityOutcomes(db, presetState?.worldEpochId, turn) : null
     ),
   ]).then(([result]) => result);
+  const countryTiers = await countryTiersRead;
+  if (countryTiers.status === "rejected") throw countryTiers.reason;
+  const countries = countryTiers.value.registeredIds;
+  const backgroundCountryIds = new Set<string>(countryTiers.value.backgroundIds);
   // Build set of natcorp corporation IDs (country-owned enterprises)
   const natcorpIds = new Set(
     allCorporations
@@ -543,17 +568,13 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
   // Structural extraction-shortage stabilizer (audit t873): boosts extraction
   // supply per-resource. Read once and threaded into both the capacity-check
   // input (below) and the raw S/D accumulation so the two stay consistent.
-  const [
-    extractionOutputScaleEnabled,
-    demographicsDemandEnabled,
-    householdConsumptionEnabled,
-    producerPath,
-  ] = await Promise.all([
-    getExtractionOutputScaleEnabled(ledgerConfig),
-    getDemographicsDemandEnabled(ledgerConfig),
-    getHouseholdConsumptionEnabled(ledgerConfig),
-    producerPathRead,
-  ]);
+  const [extractionOutputScaleEnabled, demographicsDemandEnabled, producerPath] = await Promise.all(
+    [
+      getExtractionOutputScaleEnabled(ledgerConfig),
+      getDemographicsDemandEnabled(ledgerConfig),
+      producerPathRead,
+    ]
+  );
   const fixStageCfg = ledgerConfig;
   const extractionRebalanceShare = resolveLiveExtractionRebalanceShare(fixStageCfg, turn);
   const extractionCapacityRebased = isExtractionCapacityRebased(fixStageCfg);
@@ -578,16 +599,13 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
   // Pre-compute extraction capacity multipliers
   const extractionSectors = sectorData.filter((s) => s.sectorType === "extraction");
   let extractionMultipliers: Map<string, Partial<Record<ExtractableResource, number>>> | undefined;
-  const modifierReads = Promise.allSettled([
-    loadActiveSectorDemandModifierPctMap(db, turn),
-    loadActiveSectorOutputDemandModifierPctMap(db, turn),
-  ]);
-
   if (extractionSectors.length > 0) {
     const extractionResult = await extractionRead;
     if (extractionResult.status === "rejected") throw extractionResult.reason;
-    if (!extractionResult.value) throw new Error("Missing extraction inputs");
-    const [capacityDocs, activeContracts] = extractionResult.value;
+    const extractionStateIds = new Set(extractionSectors.map((sector) => sector.stateId));
+    const [capacityRows, contractRows] = extractionResult.value;
+    const capacityDocs = capacityRows.filter((row) => extractionStateIds.has(row.stateId));
+    const activeContracts = contractRows.filter((row) => extractionStateIds.has(row.stateId));
 
     const extractionInputs = buildExtractionRevenueInputs(
       extractionSectors,
@@ -771,6 +789,9 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
       marketSystemMode,
       roadConditionByState,
       supplyByCorporation,
+      financialDemandRead,
+      electricityNetworkRead,
+      prevFlowsRead,
       tradeContextRead,
       fundedOutcomeRead,
     },

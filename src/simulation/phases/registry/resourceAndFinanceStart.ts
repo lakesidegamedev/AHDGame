@@ -5,7 +5,7 @@ import { getEraContext } from "@/lib/era/context";
 
 import { processActionRefresh } from "@/lib/turn/actionRefresh";
 import { processCaucusTax } from "@/lib/turn/caucusTax";
-import { processFundGeneration } from "@/lib/turn/fundGeneration";
+import { preloadFundGenerationInputs, processFundGeneration } from "@/lib/turn/fundGeneration";
 
 import { shouldPauseFoundingCrisisOpenings } from "@/lib/crises/rules/foundingCrisisPause";
 import { processAutoDisasterTurn } from "@/lib/turn/autoDisasterTurn";
@@ -123,11 +123,23 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
             processExtractionAutoStrategy(context.db, newTurn, gameState)
           ),
           (async () => {
+            const fundInputs =
+              typeof context.db?.collection === "function"
+                ? Promise.resolve().then(() => preloadFundGenerationInputs(context.db, stateMap))
+                : undefined;
+            void fundInputs?.catch(() => undefined);
             await runtime.runPhase("actionRefresh", () =>
               processActionRefresh(characters, config, gameNow, newTurn)
             );
             return runtime.runPhase("fundGeneration", () =>
-              processFundGeneration(characters, gameNow, stateMap, gameState.forexEnabled, newTurn)
+              processFundGeneration(
+                characters,
+                gameNow,
+                stateMap,
+                gameState.forexEnabled,
+                newTurn,
+                fundInputs
+              )
             );
           })(),
         ]);

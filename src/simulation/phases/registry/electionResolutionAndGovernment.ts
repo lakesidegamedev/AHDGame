@@ -1,3 +1,4 @@
+import { TurnLockLostError } from "@/lib/turn/turnLockHolder";
 import { processPlayerIncomeTax } from "@/lib/budget/playerIncomeTax";
 
 import { processCampaignSpendReset } from "@/lib/elections/campaigns/campaignSpendReset";
@@ -94,20 +95,34 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
         // tally, and the field starts the next turn-tick interval at 0
         // ready to accumulate player upgrades + new maintenance writes.
         // Timers update race status and the spend reset updates campaign rows.
-        const [campaignSpendResetResult] = await runParallelPhases(
-          runtime,
-          ["campaignSpendReset", () => processCampaignSpendReset(db, newTurn)],
-          ["electionTimers", () => advanceElectionTimers(gameNow, newTurn, async () => {})]
+        const spendReset = runtime.runPhase(
+          "campaignSpendReset",
+          () => processCampaignSpendReset(db, newTurn),
+          { checkpoint: true }
         );
+        const snapshots = runtime
+          .runPhase(
+            "electionTimers",
+            () => advanceElectionTimers(gameNow, newTurn, async () => {}),
+            {
+              checkpoint: true,
+            }
+          )
+          .then(() =>
+            runtime.runPhase("primarySnapshots", () => recordPrimarySnapshots(gameNow, newTurn))
+          );
+        const [spendOutcome, snapshotOutcome] = await Promise.allSettled([spendReset, snapshots]);
+        for (const outcome of [spendOutcome, snapshotOutcome]) {
+          if (outcome.status === "rejected" && outcome.reason instanceof TurnLockLostError)
+            throw outcome.reason;
+        }
+        if (spendOutcome.status === "rejected") throw spendOutcome.reason;
+        if (snapshotOutcome.status === "rejected") throw snapshotOutcome.reason;
         phaseResults.campaignSpendReset = {
-          campaignsReset: campaignSpendResetResult?.campaignsReset ?? 0,
+          campaignsReset: spendOutcome.value?.campaignsReset ?? 0,
         };
         phaseResults.electionTimers = { electionsAdvanced: 0 };
-
-        const snapshotResult = await runtime.runPhase("primarySnapshots", () =>
-          recordPrimarySnapshots(gameNow, newTurn)
-        );
-        phaseResults.primarySnapshots = { snapshotsTaken: snapshotResult ?? 0 };
+        phaseResults.primarySnapshots = { snapshotsTaken: snapshotOutcome.value ?? 0 };
 
         const generalResolved = await runtime.runPhase("electionResolution", async () => {
           const resolved = await resolveGeneralElections(gameNow);

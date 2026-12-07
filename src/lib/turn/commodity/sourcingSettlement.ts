@@ -1,4 +1,3 @@
-import { producerEconomyTurnsCollection } from "@/lib/db/repositories/producerEconomyTurns";
 import type { ElectricityNetwork } from "@/lib/electricityNetwork/rules/types";
 import type { Db } from "mongodb";
 import type { State } from "@/lib/db/types/state";
@@ -27,7 +26,7 @@ import { sourcingNetworkLoadCollection } from "@/lib/db/repositories/sourcingNet
 import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 
 export interface FreightSettlementInputs {
-  worldEpoch?: string;
+  electricityNetworkRead: Promise<PromiseSettledResult<ElectricityNetwork | undefined>>;
   config: Pick<
     GameConfig,
     | "canonicalFreightBillingEnabled"
@@ -113,22 +112,15 @@ export async function runFreightSettlementPhase(
   let persistSourcing: (() => Promise<void>) | undefined;
 
   if (marketAtLeast(marketSystemMode, "ledger")) {
-    const frozen = inputs.worldEpoch
-      ? await producerEconomyTurnsCollection<{
-          _id: string;
-          electricityNetwork?: ElectricityNetwork;
-        }>(db).findOne(
-          { _id: `${inputs.worldEpoch}:${turn}` },
-          { projection: { electricityNetwork: 1 } }
-        )
-      : null;
+    const electricityNetwork = await inputs.electricityNetworkRead;
+    if (electricityNetwork.status === "rejected") throw electricityNetwork.reason;
     const sourcingStates = allStates
       .filter((s) => !NATIONAL_SCOPE_IDS.has(s._id) && stateToCountry.has(s._id))
       .map((s) => ({ stateId: s._id, countryId: s.countryId as CountryId }));
     const tariffCache = new Map<string, number>();
     const blockedCache = new Map<string, boolean>();
     freightSettlement = settleFreightNetwork({
-      electricityNetwork: frozen?.electricityNetwork,
+      electricityNetwork: electricityNetwork.value,
       states: sourcingStates,
       byState,
       byCountry,
