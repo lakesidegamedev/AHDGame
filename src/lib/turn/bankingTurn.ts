@@ -301,23 +301,34 @@ async function runBankingTurn(
   const summary: BankingTurnSummary = { ...ZERO_BANKING_TURN_SUMMARY, recovery };
   steps.mark("load");
 
-  // Banks settle in bounded lanes. Each holds every document its pass writes:
-  // itself, its currency's household pool (which the pass also reads through
-  // the shared in-memory central bank, so same-currency banks keep their
-  // order), the currency's insurance fund, and each depositor and borrower.
-  // A depositor saving in two currencies at two banks orders those banks.
-  // The per-bank reads that do not depend on the bank's pass. All are
-  // turn-level snapshots, so hoisting them cannot reorder a money movement.
   const passCaches: BankPassCaches = {
     npcShareByBankId,
     cbById,
     premiumReceiptByKey: new Map(),
     npcLoanInterestEntries: [],
+    namedLoanEntries: [],
   };
-  let lockKeysByBank: Map<string, string[]>;
+  let referenceContextPromise: ReturnType<typeof loadIncomePayoutReferenceContext> | undefined;
+  const locksPromise = loadBankPassLocksAndDepositors(
+    db,
+    turn,
+    depositTakers,
+    policy.savingsAccounts === "authoritative"
+      ? (depositors) => {
+          if (!depositors.length) return;
+          referenceContextPromise = loadIncomePayoutReferenceContext(
+            db,
+            depositors.map(({ _id }) => ({ characterId: _id, ownerCollection: "characters" })),
+            turn
+          );
+          void referenceContextPromise.catch(() => undefined);
+        }
+      : undefined
+  );
+  let locksAndDepositors: Awaited<typeof locksPromise>;
   if (options.batchPerBankReads !== false && depositTakers.length > 0) {
     const [
-      locksAndDepositors,
+      cohortLocks,
       sectors,
       txThresholds,
       eraUnitScale,
@@ -326,7 +337,7 @@ async function runBankingTurn(
       npcBulkInputs,
       premiumReceipts,
     ] = await Promise.all([
-      loadBankPassLocksAndDepositors(db, turn, depositTakers),
+      locksPromise,
       corporateSectorsCollection(db)
         .find(
           {
@@ -364,6 +375,7 @@ async function runBankingTurn(
       ),
       premiumReceiptPromise,
     ]);
+    locksAndDepositors = cohortLocks;
     passCaches.premiumReceiptByKey = premiumReceipts;
     passCaches.npcBulkInputsByBank = npcBulkInputs;
     passCaches.turnLengthMinutes = turnLengthMinutes;
@@ -374,8 +386,6 @@ async function runBankingTurn(
       passCaches.loadLegacyInterestAudit = () =>
         (audit ??= loadLegacyInterestAudit(db, [...byCurrency.keys()], txThresholds));
     }
-    lockKeysByBank = locksAndDepositors.lockKeysByBank;
-    passCaches.depositorsByBankKey = locksAndDepositors.depositorsByBankKey;
     passCaches.namedLoansByBank = locksAndDepositors.namedLoansByBank;
     passCaches.loanBorrowers = locksAndDepositors.loanBorrowers;
     const byBank = new Map<string, CorporateSector[]>();
@@ -391,34 +401,13 @@ async function runBankingTurn(
     passCaches.txThresholds = txThresholds;
     passCaches.eraUnitScale = eraUnitScale;
   } else {
-    const [locksAndDepositors, premiumReceipts] = await Promise.all([
-      loadBankPassLocksAndDepositors(db, turn, depositTakers),
-      premiumReceiptPromise,
-    ]);
+    const [cohortLocks, premiumReceipts] = await Promise.all([locksPromise, premiumReceiptPromise]);
+    locksAndDepositors = cohortLocks;
     passCaches.premiumReceiptByKey = premiumReceipts;
-    lockKeysByBank = locksAndDepositors.lockKeysByBank;
-    passCaches.depositorsByBankKey = locksAndDepositors.depositorsByBankKey;
   }
-  let referenceContextPromise: ReturnType<typeof loadIncomePayoutReferenceContext> | undefined;
-  if (policy.savingsAccounts === "authoritative" && passCaches.depositorsByBankKey) {
-    const depositorTargets = new Map<
-      string,
-      { characterId: import("mongodb").ObjectId; ownerCollection: "characters" }
-    >();
-    for (const rows of passCaches.depositorsByBankKey.values())
-      for (const depositor of rows)
-        depositorTargets.set(depositor._id.toHexString(), {
-          characterId: depositor._id,
-          ownerCollection: "characters",
-        });
-    if (depositorTargets.size > 0)
-      referenceContextPromise = loadIncomePayoutReferenceContext(
-        db,
-        [...depositorTargets.values()],
-        turn
-      );
-    passCaches.depositInterestEntries = [];
-  }
+  passCaches.depositorsByBankKey = locksAndDepositors.depositorsByBankKey;
+  passCaches.borrowerKeysByBank = locksAndDepositors.borrowerKeysByBank;
+  if (policy.savingsAccounts === "authoritative") passCaches.depositInterestEntries = [];
   const [insuredCaps, insuranceFunds, referenceContext] = await Promise.all([
     insuredCapPromise,
     insuranceFundPromise,
@@ -428,8 +417,19 @@ async function runBankingTurn(
   passCaches.insuredCapByCurrency = new Map(insuredCaps);
   passCaches.insuranceFundByCurrency = new Map(insuranceFunds);
   const stageLocks = new KeyedQueue();
-  const runBank = async (row: DepositTaker) => {
-    const bankResult = await processOneBank(db, turn, row, passCaches, policy, stageLocks);
+  const runBank = async (
+    row: DepositTaker,
+    loanStage?: { ready: Promise<unknown>; release: () => void }
+  ) => {
+    const bankResult = await processOneBank(
+      db,
+      turn,
+      row,
+      passCaches,
+      policy,
+      stageLocks,
+      loanStage
+    );
     summary.banksProcessed += 1;
     summary.depositInterestPaid += bankResult.depositInterestPaid;
     summary.depositInterestShortfall += bankResult.depositInterestShortfall;
@@ -441,31 +441,33 @@ async function runBankingTurn(
     summary.premiumShortfall += bankResult.premiumShortfall;
   };
   const bankLocks = new KeyedQueue();
-  const running = new Set<Promise<void>>();
-  let failed = false;
-  const outcomes = await Promise.allSettled(
-    interleaveByKey(depositTakers, (row) => row.charter.currency).map((row) =>
-      bankLocks.run(lockKeysByBank.get(String(row.corp._id)) ?? [], async () => {
-        while (!failed && running.size >= BANKING_LANES) await Promise.race(running);
-        if (failed) return;
+  const borrowerTails = new Map<string, Promise<void>>();
+  const orderedBanks = interleaveByKey(depositTakers, (row) => row.charter.currency).map((row) => {
+    const id = String(row.corp._id);
+    const borrowerKeys = locksAndDepositors.borrowerKeysByBank.get(id) ?? [];
+    if (!borrowerKeys.length) return { row, id };
 
-        // Only a bank whose account locks are ready occupies a settlement lane.
-        const work = runBank(row);
-        const done = work.catch(() => {
-          failed = true;
-        });
-        running.add(done);
-        try {
-          await work;
-        } finally {
-          running.delete(done);
-        }
-      })
-    )
-  );
+    // Competing lenders keep their pass order even if one reaches loan servicing first.
+    const ready = Promise.all(borrowerKeys.map((key) => borrowerTails.get(key)));
+    const { promise, resolve: release } = Promise.withResolvers<void>();
+    for (const key of borrowerKeys) borrowerTails.set(key, promise);
+    return { row, id, loanStage: { ready, release } };
+  });
+  const [depositTakerOutcome] = await Promise.allSettled([
+    runInLanes(orderedBanks, BANKING_LANES, async ({ row, id, loanStage }) => {
+      try {
+        await bankLocks.run(locksAndDepositors.bankKeysByBank.get(id) ?? [], () =>
+          runBank(row, loanStage)
+        );
+      } finally {
+        loanStage?.release();
+      }
+    }),
+  ]);
   const interestEntries = [
     ...(passCaches.depositInterestEntries ?? []),
     ...(passCaches.npcLoanInterestEntries ?? []),
+    ...(passCaches.namedLoanEntries ?? []),
   ];
   const publishInterest = (async () => {
     if (interestEntries.length > 0)
@@ -480,7 +482,7 @@ async function runBankingTurn(
   })();
   void publishInterest.catch(() => undefined);
   try {
-    for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
+    if (depositTakerOutcome.status === "rejected") throw depositTakerOutcome.reason;
 
     steps.mark("depositTakers");
 

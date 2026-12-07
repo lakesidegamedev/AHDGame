@@ -181,6 +181,28 @@ export async function snapshotBondHistory(args: {
   return updatedBonds.length;
 }
 
+export async function prepareBondTurnLedger(db: Db, bonds: readonly Bond[]) {
+  const imperialIds = new Map<string, ObjectId>();
+  for (const bond of bonds)
+    for (const holder of bond.holders)
+      if (holder.imperialCharacterId)
+        imperialIds.set(String(holder.imperialCharacterId), holder.imperialCharacterId);
+
+  const [thresholds, turnLengthMinutes, imperialNames] = await Promise.all([
+    loadTxThresholds(db),
+    loadTurnLengthMinutes(db),
+    imperialIds.size
+      ? imperialCharactersCollection(db)
+          .find({ _id: { $in: [...imperialIds.values()] } })
+          .project<Pick<ImperialCharacter, "_id" | "name">>({ _id: 1, name: 1 })
+          .toArray()
+      : [],
+  ]);
+  const imperialNameById = new Map<string, string>([...imperialIds.keys()].map((id) => [id, ""]));
+  for (const row of imperialNames) imperialNameById.set(String(row._id), row.name);
+  return { thresholds, turnLengthMinutes, imperialNameById };
+}
+
 /**
  * Emit bond_coupon / bond_maturity for character holders + gov_coupon_payment.
  */
@@ -191,12 +213,14 @@ export async function emitBondTurnLedger(args: {
   fxByCurrency: ReadonlyMap<CurrencyCode, number>;
   turn: number;
   now: Date;
+  prepared?: ReturnType<typeof prepareBondTurnLedger>;
   corpNameById?: ReadonlyMap<string, string>;
   charNameById?: ReadonlyMap<string, string>;
   fundNameById?: ReadonlyMap<string, string>;
 }): Promise<void> {
   const { db, txBondEntries, govCouponByCountry, turn, now } = args;
   if (txBondEntries.length > 0 || govCouponByCountry.size > 0) {
+    const prepared = await args.prepared;
     // Resolve names. Imperial holders live in imperialCharacters, regulars in
     // characters; pre-fix the resolver only queried `characters`, so imperial
     // bond_coupon/bond_maturity rows shipped with subjectName="" and rendered
@@ -216,7 +240,7 @@ export async function emitBondTurnLedger(args: {
           .map((e) => e.charId)
           .filter(Boolean)
       ),
-    ];
+    ].filter((id) => !prepared?.imperialNameById.has(id!));
     const corpSubjectIds = [
       ...new Set(
         txBondEntries
@@ -239,8 +263,8 @@ export async function emitBondTurnLedger(args: {
       corpNameDocs,
       fundNameDocs,
     ] = await Promise.all([
-      loadTxThresholds(db),
-      loadTurnLengthMinutes(db),
+      prepared?.thresholds ?? loadTxThresholds(db),
+      prepared?.turnLengthMinutes ?? loadTurnLengthMinutes(db),
       regularCharIds.length > 0
         ? charactersCollection(db)
             .find({ _id: { $in: regularCharIds.map((id) => new ObjectId(id!)) } })
@@ -270,9 +294,8 @@ export async function emitBondTurnLedger(args: {
       regularNameDocs.map((c) => [c._id.toString(), c.name as string])
     );
     for (const [id, name] of args.charNameById ?? []) regularNameById.set(id, name);
-    const imperialNameById = new Map(
-      imperialNameDocs.map((c) => [c._id.toString(), c.name as string])
-    );
+    const imperialNameById = new Map(prepared?.imperialNameById);
+    for (const row of imperialNameDocs) imperialNameById.set(String(row._id), row.name);
 
     const corpNameById = new Map(corpNameDocs.map((c) => [c._id.toString(), c.name as string]));
     for (const [id, name] of args.corpNameById ?? []) corpNameById.set(id, name);

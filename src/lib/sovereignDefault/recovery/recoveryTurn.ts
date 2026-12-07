@@ -22,7 +22,8 @@ export interface RecoveryTurnReport {
 
 export async function processSovereignRecoveryTurn(
   db: Db,
-  currentTurn: number
+  currentTurn: number,
+  beforeWrite?: Promise<void>
 ): Promise<RecoveryTurnReport> {
   const recovering = await federalBudgetCollection(db)
     .find(
@@ -72,6 +73,7 @@ export async function processSovereignRecoveryTurn(
 
   const report = { countriesEvaluated: recovering.length, countriesExited };
   if (ops.length === 0) return report;
+  if (beforeWrite) await beforeWrite;
   return withTurnValueSettlement(db, "sovereign-recovery", currentTurn, async (tx) => {
     await federalBudgetCollection(tx).bulkWrite(ops);
     await afterCommit(tx, () => {

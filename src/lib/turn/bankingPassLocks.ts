@@ -28,27 +28,37 @@ export async function loadBankPassLocksAndDepositors(
   depositTakers: readonly {
     corp: Pick<Corporation, "_id">;
     charter: Pick<BankCharter, "currency">;
-  }[]
+  }[],
+  onDepositorsLoaded?: (depositors: readonly PreloadedDepositor[]) => void
 ): Promise<{
-  lockKeysByBank: Map<string, string[]>;
+  bankKeysByBank: Map<string, string[]>;
+  borrowerKeysByBank: Map<string, string[]>;
   depositorsByBankKey: Map<string, PreloadedDepositor[]>;
   namedLoansByBank: Map<string, BankLoan[]>;
   loanBorrowers: PreloadedLoanBorrowers;
 }> {
-  const keys = new Map<string, string[]>();
+  const bankKeysByBank = new Map<string, string[]>();
+  const borrowerKeysByBank = new Map<string, string[]>();
   const depositorsByBankKey = new Map<string, PreloadedDepositor[]>();
   const namedLoansByBank = new Map<string, BankLoan[]>();
   const bankIdsByCurrency = new Map<string, string[]>();
   for (const { corp, charter } of depositTakers) {
     const currency = charter.currency as CurrencyCode;
     const bankId = corp._id.toString();
-    keys.set(bankId, [`corporations:${bankId}`]);
+    bankKeysByBank.set(bankId, [`corporations:${bankId}`]);
+    borrowerKeysByBank.set(bankId, []);
     depositorsByBankKey.set(`${currency}:${bankId}`, []);
     bankIdsByCurrency.set(currency, [...(bankIdsByCurrency.get(currency) ?? []), bankId]);
   }
   const loanBorrowers: PreloadedLoanBorrowers = { characters: new Map(), corporations: new Map() };
   if (!depositTakers.length)
-    return { lockKeysByBank: keys, depositorsByBankKey, namedLoansByBank, loanBorrowers };
+    return {
+      bankKeysByBank,
+      borrowerKeysByBank,
+      depositorsByBankKey,
+      namedLoansByBank,
+      loanBorrowers,
+    };
   const [depositors, loans] = await Promise.all([
     charactersCollection(db)
       .find(
@@ -66,7 +76,11 @@ export async function loadBankPassLocksAndDepositors(
           },
         }
       )
-      .toArray(),
+      .toArray()
+      .then((rows) => {
+        onDepositorsLoaded?.(rows);
+        return rows;
+      }),
     bankLoansCollection<BankLoan>(db)
       .find({
         bankCorporationId: { $in: depositTakers.map((row) => row.corp._id) },
@@ -80,7 +94,6 @@ export async function loadBankPassLocksAndDepositors(
     const holders = (depositor.currencyBalances?.savingsHolder ?? {}) as Record<string, unknown>;
     for (const [currency, bankIdRaw] of Object.entries(holders)) {
       const bankId = String(bankIdRaw);
-      keys.get(bankId)?.push(`characters:${depositor._id.toString()}`);
       if (typeof bankIdRaw === "string")
         depositorsByBankKey.get(`${currency}:${bankId}`)?.push(depositor);
     }
@@ -92,7 +105,12 @@ export async function loadBankPassLocksAndDepositors(
     namedLoansByBank.set(bankId, bankLoans);
     if (!loan.borrowerId) continue;
     const collection = loan.borrowerType === "character" ? "characters" : "corporations";
-    keys.get(bankId)?.push(`${collection}:${String(loan.borrowerId)}`);
+    const borrowerId = String(loan.borrowerId);
+    const key = `${collection}:${borrowerId}`;
+    borrowerKeysByBank.get(bankId)?.push(key);
+    // A peer bank's charter and corporate cash share one document and journal revision.
+    if (collection === "corporations" && bankKeysByBank.has(borrowerId))
+      bankKeysByBank.get(bankId)?.push(key);
   }
   const banksByBorrower = new Map<string, Set<string>>();
   for (const loan of loans) {
@@ -133,5 +151,11 @@ export async function loadBankPassLocksAndDepositors(
   ]);
   loanBorrowers.characters = new Map(characters.map((row) => [String(row._id), row]));
   loanBorrowers.corporations = new Map(corporations.map((row) => [String(row._id), row]));
-  return { lockKeysByBank: keys, depositorsByBankKey, namedLoansByBank, loanBorrowers };
+  return {
+    bankKeysByBank,
+    borrowerKeysByBank,
+    depositorsByBankKey,
+    namedLoansByBank,
+    loanBorrowers,
+  };
 }

@@ -247,12 +247,22 @@ export async function sellFundHoldingsForRedemptionCash(
       ? [await loadCorps(), await loadPools(), await loadAudit(), await loadFx()]
       : await Promise.all([loadCorps(), loadPools(), loadAudit(), loadFx()]);
   const corpMap = new Map(corps.map((c) => [c._id.toString(), c]));
-
-  const pricedHoldings: HoldingSaleInput[] = [];
-  for (const holding of holdingsToSell) {
-    const corp = corpMap.get(holding.corporationId.toString());
-    if (!corp) continue;
+  const quoteHolding = async (holding: IndexFundHolding) => {
+    const id = holding.corporationId.toString();
+    const corp = corpMap.get(id);
+    if (!corp) return undefined;
+    const pool = pools.get(equityPoolCurrency(corp));
+    const cashLocal = pool?.cashLocal;
     const quote = await loadEquityQuote(settlementDb, corp, { pools });
+    return { holding, corp, quote, cashLocal };
+  };
+  const quotes = await Promise.all(holdingsToSell.map(quoteHolding));
+  const quoteByCorp = new Map<string, NonNullable<(typeof quotes)[number]>>();
+  const pricedHoldings: HoldingSaleInput[] = [];
+  for (const priced of quotes) {
+    if (!priced) continue;
+    const { holding, corp, quote } = priced;
+    quoteByCorp.set(holding.corporationId.toString(), priced);
     const executionPrice = quote.bidPriceLocal;
     if (!Number.isFinite(executionPrice) || executionPrice <= 0) continue;
     const fxRate = fxRateForCorpFromMap(corp, fxByCurrency);
@@ -289,6 +299,13 @@ export async function sellFundHoldingsForRedemptionCash(
   let salesExecuted = 0;
   const saleUndos: Array<() => Promise<void>> = [];
   const turn = options?.turn ?? (await getCurrentTurn(settlementDb));
+  const loadGeneration = async () => {
+    const current = await indexFundsCollection<SettlementFund>(settlementDb).findOne(
+      { _id: fund._id },
+      { projection: { floatSettlementGeneration: 1 } }
+    );
+    return current?.floatSettlementGeneration;
+  };
   for (const sale of plan) {
     if (cashRaisedAnchor >= cashNeededAnchor) break;
 
@@ -300,16 +317,14 @@ export async function sellFundHoldingsForRedemptionCash(
       note: options?.note,
       fxByCurrency,
       pools,
+      pricing: quoteByCorp.get(sale.corporationId.toString()),
       audit,
       expectedGeneration: settlementGeneration,
     });
-    if (!saleResult) {
-      // A compensated refusal consumes a generation but must not block other holdings.
-      const current = await indexFundsCollection<SettlementFund>(settlementDb).findOne(
-        { _id: fund._id },
-        { projection: { floatSettlementGeneration: 1 } }
-      );
-      settlementGeneration = current?.floatSettlementGeneration ?? settlementGeneration;
+    if (!saleResult || !("proceedsAnchor" in saleResult)) {
+      // A compensated sale already knows the generation its claim consumed.
+      settlementGeneration =
+        saleResult?.settlementGeneration ?? (await loadGeneration()) ?? settlementGeneration;
       continue;
     }
 
@@ -363,6 +378,7 @@ type OneHoldingSaleOptions = {
    * otherwise each read the same document again.
    */
   pools?: Map<CurrencyCode, EquityMarketPool>;
+  pricing?: { quote: Awaited<ReturnType<typeof loadEquityQuote>>; cashLocal?: number };
 };
 
 type OneHoldingSaleResult = {
@@ -385,10 +401,14 @@ async function executeOneHoldingSale(
   sale: { corporationId: ObjectId; sharesToSell: number; pricePerShareAnchor: number },
   turn: number,
   options?: OneHoldingSaleOptions
-): Promise<OneHoldingSaleResult | null> {
+): Promise<OneHoldingSaleResult | { settlementGeneration: number } | null> {
   const settlementDb = fundSettlementDb(db, options?.session);
   const pools = options?.pools ?? (await loadEquityPoolsByCurrency(settlementDb));
-  const quote = await loadEquityQuote(settlementDb, corp, { pools });
+  const pricing = options?.pricing;
+  const quote =
+    pricing && pricing.cashLocal === pools.get(equityPoolCurrency(corp))?.cashLocal
+      ? pricing.quote
+      : await loadEquityQuote(settlementDb, corp, { pools });
   const issuerFunded = options?.settlementCounterparty === "issuer";
   if (!issuerFunded && quote.active && sale.sharesToSell > quote.bidDepthShares) return null;
   const executionPrice = issuerFunded ? resolveShareExecutionPrice(corp) : quote.bidPriceLocal;
@@ -424,12 +444,14 @@ async function executeOneHoldingSale(
   });
   if (!prepared || !(await claimFundFloatPlan(settlementDb, prepared.fund, prepared.plan)))
     return null;
-  if (!(await settleFundFloatPlan(settlementDb, fund._id, prepared.plan))) return null;
+  const settlementGeneration = (prepared.fund.floatSettlementGeneration ?? 0) + 1;
+  if (!(await settleFundFloatPlan(settlementDb, fund._id, prepared.plan)))
+    return { settlementGeneration };
   applyFundFloatPoolCash(pools, prepared.plan);
   return {
     proceedsAnchor,
     updatedHoldings: prepared.plan.holdingsAfter,
-    settlementGeneration: (prepared.fund.floatSettlementGeneration ?? 0) + 1,
+    settlementGeneration,
     ...(options?.session
       ? {}
       : {
@@ -499,6 +521,7 @@ export async function sellFundHoldingShares(
     const pool = await readEquityPool(settlementDb, currency);
     if (pool) pools.set(currency, pool);
   }
+  const cashLocal = pools.get(currency)?.cashLocal;
   const quote = await loadEquityQuote(settlementDb, corp, { pools });
   const issuerFunded = options?.settlementCounterparty === "issuer";
   const sharesToSell = Math.min(
@@ -541,10 +564,11 @@ export async function sellFundHoldingShares(
         (await loadFloatAuditContext(settlementDb, options?.session, options?.thresholds)),
       fxByCurrency,
       pools,
+      pricing: { quote, cashLocal },
     }
   );
 
-  if (!saleResult) {
+  if (!saleResult || !("proceedsAnchor" in saleResult)) {
     return { cashRaisedAnchor: 0, sharesSold: 0, salesExecuted: 0 };
   }
 
