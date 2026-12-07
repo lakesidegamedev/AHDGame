@@ -19,6 +19,7 @@ export const preparedbinmarket_read_planning_outputs: (a: number) => [number, nu
 export const preparedbinmarket_set_contract_pairs: (a: number, b: number, c: number) => [number, number];
 export const preparedbinmarket_set_flags: (a: number, b: number, c: number) => void;
 export const preparedbinmarket_set_trade_flow_kinds: (a: number, b: number, c: number, d: number) => [number, number];
+export const preparedbinmarket_settle_compact_credit: (a: number, b: number) => [number, number, number, number];
 export const preparedbinmarket_settle_compact_preview: (a: number, b: number) => [number, number, number, number];
 export const preparedbinmarket_settle_credit: (a: number) => [number, number, number, number];
 export const preparedbinmarket_settle_full: (a: number, b: number) => [number, number, number, number];

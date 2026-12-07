@@ -83,6 +83,29 @@ describe("binary receipt tables", () => {
     expect(decoded[20_000]).toEqual(rows[20_000]);
   });
 
+  it("preserves bytes on fixed tables when optional fields disappear or change position", () => {
+    const rows = Array.from({ length: 500 }, (_, i) => {
+      if (i % 7 === 0) return { change: i, accountId: `account:${i}` };
+      return { accountId: `account:${i}`, change: i % 11 === 0 ? undefined : i };
+    });
+    const fixed = encodeBinaryTable(rows, undefined, undefined, "cashChanges");
+    expect(fixed).toStrictEqual(encodeBinaryTable(rows));
+    expect(roundTrip(fixed!)).toStrictEqual(JSON.parse(JSON.stringify(rows)));
+  });
+
+  it("starts a new dictionary before a single large list crosses the header budget", () => {
+    const shared = ["x".repeat(1_750_000)];
+    const other = ["y".repeat(1_750_000)];
+    const rows = Array.from({ length: 130 }, (_, i) => ({
+      id: `order:${i}`,
+      eligibleOfferIds: i < 100 ? shared : other,
+      countryId: i < 100 ? null : "US",
+    }));
+    const chunks = encodeBinaryTable(rows, undefined, undefined, "orders")!;
+    expect(chunks.filter((chunk) => chunk[5] === 0)).toHaveLength(2);
+    expect(roundTrip(chunks)).toStrictEqual(rows);
+  });
+
   it("preserves heterogeneous shapes, omitted values and key order", () => {
     const rows = Array.from({ length: 150 }, (_, index) => {
       if (index % 3 === 0) return { id: `row-${index}`, amount: null, active: true };

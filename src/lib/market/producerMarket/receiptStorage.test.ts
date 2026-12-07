@@ -406,7 +406,7 @@ describe("chunked producer receipts", () => {
     expect(Object.keys(fills)).toEqual([]);
   });
 
-  it("halves oversized binary order headers and round trips their rows", async () => {
+  it("splits oversized binary order headers and round trips their rows", async () => {
     const eligibleOfferIds = ["offer:a", "offer:b"];
     const orders = Array.from({ length: 20_000 }, (_, i) => ({
       id: `order:${i}:${"x".repeat(220)}`,
@@ -920,6 +920,39 @@ describe("chunked producer receipts", () => {
     const db = asMongoDb(createInMemoryDb());
     await stageReceiptChunks(db, encoded.chunks);
     expect(await decodeReceipt(db, encoded)).toEqual(source);
+  });
+
+  it("stages wide producer rows and nested close metadata", async () => {
+    const inputs = Array.from({ length: 40 }, (_, i) => ({
+      commodity: `commodity:${i}`,
+      units: i,
+    }));
+    const producers = Array.from({ length: 130 }, (_, i) => ({ id: `producer:${i}`, inputs }));
+    const attribution = producers.map(({ id }) => ({ id, sales: { households: 12, public: 15 } }));
+    const stores = producers.map(({ id }) => ({ id, value: 17 }));
+    const scopeById = producers.map(({ id }) => [id, { currency: "USD", kind: "households" }]);
+    const retiredBookBySector = Object.fromEntries(producers.map(({ id }) => [id, 100]));
+    const source = {
+      request: { producers },
+      result: {
+        producers,
+        countryBookAttribution: attribution,
+        storeSales: { stores },
+        close: { meta: { fundedHost: { scopeById }, retiredBookBySector } },
+      },
+    };
+    const options = { trustedPlain: true };
+    const encoded = await encodeReceiptAsync(source, undefined, options);
+    sameContent(encoded, await encodeReceiptAsync(source, undefined, options));
+    expect(encoded.chunks.map(({ _id }) => _id)).toContain(
+      createHash("sha256").update(JSON.stringify(producers)).digest("hex")
+    );
+    expect(encoded.chunks.map(({ _id }) => _id)).toContain(
+      createHash("sha256").update(JSON.stringify(scopeById)).digest("hex")
+    );
+    const db = asMongoDb(createInMemoryDb());
+    await stageReceiptChunks(db, encoded.chunks);
+    expect(await decodeReceipt(db, encoded)).toStrictEqual(source);
   });
 
   it("keeps the original direct-array chunk boundaries across yielded batches", async () => {

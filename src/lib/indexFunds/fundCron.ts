@@ -25,6 +25,9 @@ export { executeFundShareBuy, type FundShareBuyBatch } from "./fundFloatBuyExecu
 import {
   processQueuedRedemptions,
   prepareQueuedRedemptionPass,
+  publishFundSnapshots,
+  type CronFundSnapshot,
+  lazyRedemptionBondLiquidity,
   QUEUED_REDEMPTION_CLAIMS_PER_PASS,
 } from "./processQueuedRedemptions";
 export {
@@ -39,8 +42,14 @@ import {
 import { assertTransactionSupportAtBoot } from "@/lib/db/transactionSupport";
 import { recordPhaseSubstep, substepMarker } from "@/lib/observability/phaseSubsteps";
 import { ObjectId, type Db } from "mongodb";
-import type { IndexFund, IndexFundSnapshot, IndexFundTransaction } from "@/lib/db/types";
-import { indexFundSnapshotsCollection } from "@/lib/db/repositories/indexFundSnapshots";
+import type { IndexFund, IndexFundTransaction } from "@/lib/db/types";
+import { currentTurnPhase } from "@/lib/observability/mongoRoundTrips";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
+import {
+  deferTurnFinancialLog,
+  flushTurnFinancialLog,
+  stageTurnFinancialLog,
+} from "@/lib/turn/bondTurnLedger";
 import {
   listFundsByIds,
   listActiveFunds,
@@ -238,15 +247,6 @@ async function publishReadyFundNavs(db: Db, prepared: NavPreparation[]): Promise
   });
 }
 
-/**
- * Run the full index-fund cron cycle.
- *
- * Pass 1 marks holdings and recomputes NAV; Pass 2 recomputes constituents
- * on the financial-day cadence; Pass 3 two-sided rebalances (including float
- * buys); Pass 3b cross-fund market; Pass 3c redemptions and snapshot;
- * Step 6 NPP cohort investing; Step 7
- * sponsored fees and wind-down.
- */
 export interface IndexFundCronOptions {
   currentTurn?: number;
   heavyPassCadence?: "alternating" | "every-turn";
@@ -428,6 +428,8 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     errors: [],
   };
   const currentTurn = options?.currentTurn ?? 0;
+  const deferReporting = currentTurnPhase() === "indexFunds";
+  if (deferReporting) deferTurnFinancialLog(db, "fund", currentTurn);
   const { deployBondReserves, refreshEquityQuotes } = getIndexFundHeavyPasses(options);
 
   // Env-gated pass-level timing (SIM_CORP_TIMING=1), same mechanism as the
@@ -435,7 +437,6 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   const timingOn = workerConfig.simCorpTiming();
   const passTimings: Array<[string, number]> = [];
   let _tPrev = timingOn ? Date.now() : 0;
-  // Always feeds the persisted phase sub-steps.
   const steps = substepMarker();
   const mark = (label: string): void => {
     steps.mark(label);
@@ -669,10 +670,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     return result;
   }
 
-  // Pass 1b: deploy bond reserves in the original stable fund order. Funds
-  // compete for shared public float, so the loop stays sequential; the issue
-  // read, the rating table and the pool snapshot are loaded once for the pass
-  // and followed with each settled purchase, instead of one scan per fund.
+  // Reserve deployments compete for public float in stable fund order.
   let bondCandidates = lazyFundBondCandidates(db);
   let bondPools: Map<CurrencyCode, BondMarketPool> | undefined;
   let bondFxRates: Promise<Partial<Record<CurrencyCode, number>>> | undefined;
@@ -733,11 +731,17 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
           if (!session) throw new Error("Cross-fund bond batch requires a transaction");
           await settleBondPurchasesAcrossFundsInTransaction(unboundDb(tx), session, planned);
           await insertFundTransactionsBulk(tx, transactions);
-          if (ledgerEntries.length > 0)
-            await emitTxBulk(tx, ledgerEntries, bondDeployThresholds, { turnLengthMinutes });
+          await stageTurnFinancialLog(tx, {
+            source: "fund",
+            turn: currentTurn,
+            entries: ledgerEntries,
+            thresholds: bondDeployThresholds,
+            turnLengthMinutes,
+          });
         });
       } catch (error) {
         if (!(error instanceof BondBatchGuardMiss)) throw error;
+        recordPhaseSubstep(error.message, 0);
         crossFundBondResults.clear();
         bondCandidates = lazyFundBondCandidates(db);
         bondPools = await loadBondPoolsByCurrency(db);
@@ -821,7 +825,6 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     }
   }
 
-  // Publish every deployed fund's NAV in one read and one bulk write.
   if (bondLedgerEntries.length > 0) {
     try {
       await emitTxBulk(db, bondLedgerEntries, bondDeployThresholds, { turnLengthMinutes });
@@ -1127,11 +1130,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     const fund = settledFunds.get(String(id));
     return fund ? [fund] : [];
   });
-  // Snapshots are upserts keyed by (fund, turn); one bulk write replaces one per fund.
-  type CronFundSnapshot = Omit<IndexFundSnapshot, "_id" | "targetConstituents"> &
-    Partial<Pick<IndexFundSnapshot, "targetConstituents">>;
   const fundSnapshots: CronFundSnapshot[] = [];
-  // Rotate a shared claim budget so large queues cannot starve smaller ones.
   const fundsById = new Map(funds.map((f) => [f._id.toString(), f]));
   const claimsPerPass = options?.queuedRedemptionClaimsPerPass ?? QUEUED_REDEMPTION_CLAIMS_PER_PASS;
   const claimOrder = orderQueuedRedemptionFunds(
@@ -1187,6 +1186,10 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     redemptionPassContext.holderLocks = new KeyedQueue();
     redemptionPassContext.equityLiquidityLocks = new KeyedQueue();
     redemptionPassContext.equityPools = pools;
+    redemptionPassContext.bondLiquidity = lazyRedemptionBondLiquidity(
+      db,
+      claimOrder.map((id) => fundsById.get(id)!._id)
+    );
     redemptionPassContext.fxByCurrency = ratesByCurrency;
     redemptionPassContext.turn = currentTurn;
   }
@@ -1292,28 +1295,18 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     }
   }
 
-  const snapshotWork = (async () => {
-    try {
-      if (fundSnapshots.length > 0)
-        await indexFundSnapshotsCollection<CronFundSnapshot>(db).bulkWrite(
-          fundSnapshots.map((snapshot) => ({
-            updateOne: {
-              filter: { fundId: snapshot.fundId, turn: snapshot.turn },
-              update: { $set: { ...snapshot, createdAt: snapshot.createdAt } },
-              upsert: true,
-            },
-          })),
-          { ordered: false }
-        );
-    } catch (err) {
-      result.errors.push(`Fund snapshots: ${err instanceof Error ? err.message : String(err)}`);
-    }
-
-    recordPhaseSubstep(
-      "pass3c-redemptions+snapshot.snapshots",
-      performance.now() - snapshotsStartedAt
-    );
-  })();
+  const publishSnapshots = () => publishFundSnapshots(db, fundSnapshots);
+  if (deferReporting && fundSnapshots.length)
+    deferAfterTurn("indexFunds.snapshots", publishSnapshots);
+  const snapshotWork = deferReporting
+    ? undefined
+    : publishSnapshots().catch((err: unknown) => {
+        result.errors.push(`Fund snapshots: ${err instanceof Error ? err.message : String(err)}`);
+      });
+  recordPhaseSubstep(
+    "pass3c-redemptions+snapshot.snapshots",
+    performance.now() - snapshotsStartedAt
+  );
   mark("pass3c-redemptions+snapshot");
   // Step 6: one NPP cohort invests each turn with its full interval budget.
   const { processNPPFundInvestments, NPP_FUND_INVESTMENT_INTERVAL } =
@@ -1358,7 +1351,6 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   }
   mark("step6-nppInvesting");
 
-  // Fees touch active funds and wind-downs touch winding-down funds.
   await Promise.all([
     (async () => {
       try {
@@ -1424,6 +1416,8 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   }
   mark("step8-equityLiquidity");
   await snapshotWork;
+  if (!deferReporting && crossFundBondResults.size)
+    await flushTurnFinancialLog(db, "fund", currentTurn);
 
   if (timingOn) {
     const total = passTimings.reduce((s, [, ms]) => s + ms, 0);

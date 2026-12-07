@@ -266,13 +266,19 @@ pub fn feasible_production_sparse(
         let mc = comp_rows.len();
         let width = gc + mc;
         let mut tableau = vec![0.0; mc * width];
+        let mut support = TableauSupport::new(gc, mc);
         for local_i in 0..mc {
             tableau[local_i * width + gc + local_i] = 1.0;
+            support.set(local_i, gc + local_i, true);
         }
         for (local_gi, &gi) in comp_groups.iter().enumerate() {
             for &(i, coefficient) in &group_rows[gi] {
                 if let Ok(local_i) = comp_rows.binary_search(&i) {
-                    tableau[local_i * width + local_gi] = coefficient / row_scale[i];
+                    let value = coefficient / row_scale[i];
+                    tableau[local_i * width + local_gi] = value;
+                    if value != 0.0 {
+                        support.set(local_i, local_gi, true);
+                    }
                 }
             }
         }
@@ -284,6 +290,7 @@ pub fn feasible_production_sparse(
             &comp_values,
             limit - pivots,
             initial,
+            support,
         )?;
         non_converged |= comp_non_converged;
         for (local_gi, &gi) in comp_groups.iter().enumerate() {
@@ -555,6 +562,7 @@ fn solve_tableau(
     objectives: &[f64],
     maximum_pivots: Option<usize>,
 ) -> Result<(Vec<f64>, bool), String> {
+    let support = TableauSupport::from_coefficients(n, m, &coefficients);
     solve_tableau_from_bounds(
         n,
         m,
@@ -563,6 +571,7 @@ fn solve_tableau(
         objectives,
         maximum_pivots.unwrap_or_else(|| default_pivot_limit(n + m)),
         vec![0.0; n],
+        support,
     )
 }
 
@@ -590,6 +599,45 @@ fn support_indices(bits: &[u64]) -> impl Iterator<Item = usize> + '_ {
     })
 }
 
+struct TableauSupport {
+    rows: Vec<Vec<u64>>,
+    columns: Vec<Vec<u64>>,
+}
+
+impl TableauSupport {
+    fn new(n: usize, m: usize) -> Self {
+        let width = n + m;
+        Self {
+            rows: vec![vec![0; width.div_ceil(64)]; m],
+            columns: vec![vec![0; m.div_ceil(64)]; width],
+        }
+    }
+
+    fn from_coefficients(n: usize, m: usize, coefficients: &[f64]) -> Self {
+        let mut support = Self::new(n, m);
+        for (i, row) in coefficients.chunks((n + m).max(1)).enumerate() {
+            for (j, &coefficient) in row.iter().enumerate() {
+                if coefficient != 0.0 {
+                    support.set(i, j, true);
+                }
+            }
+        }
+        support
+    }
+
+    #[inline]
+    fn set(&mut self, row: usize, column: usize, present: bool) {
+        set_support(&mut self.rows[row], column, present);
+        set_support(&mut self.columns[column], row, present);
+    }
+}
+
+#[inline]
+fn improving(reduced: f64, bound: f64) -> bool {
+    let direction = if bound == 0.0 { 1.0 } else { -1.0 };
+    reduced * direction > SIMPLEX_TOLERANCE
+}
+
 fn solve_tableau_from_bounds(
     n: usize,
     m: usize,
@@ -598,6 +646,7 @@ fn solve_tableau_from_bounds(
     objectives: &[f64],
     limit: usize,
     mut nonbasic: Vec<f64>,
+    mut support: TableauSupport,
 ) -> Result<(Vec<f64>, bool), String> {
     let width = n + m;
     let mut basic: Vec<usize> = (0..m).map(|i| n + i).collect();
@@ -618,14 +667,10 @@ fn solve_tableau_from_bounds(
     let mut degenerate_streak = 0usize;
     let mut pivot_columns = Vec::with_capacity(64);
     let mut pivot_rows = Vec::with_capacity(64);
-    let mut row_support = vec![vec![0; width.div_ceil(64)]; m];
-    let mut column_support = vec![vec![0; m.div_ceil(64)]; width];
-    for (i, row) in coefficients.chunks(width.max(1)).enumerate() {
-        for (j, &coefficient) in row.iter().enumerate() {
-            if coefficient != 0.0 {
-                set_support(&mut row_support[i], j, true);
-                set_support(&mut column_support[j], i, true);
-            }
+    let mut entering_candidates = vec![0; width.div_ceil(64)];
+    for j in 0..n {
+        if improving(reduced[j], nonbasic[j]) {
+            set_support(&mut entering_candidates, j, true);
         }
     }
     let mut negative_zero_rows: BTreeSet<_> = values
@@ -639,10 +684,7 @@ fn solve_tableau_from_bounds(
         let mut entering: Option<usize> = None;
         let mut direction = 1.0_f64;
         let mut improvement = tolerance;
-        for j in 0..width {
-            if is_basic[j] {
-                continue;
-            }
+        for j in support_indices(&entering_candidates) {
             let d = if nonbasic[j] == 0.0 { 1.0 } else { -1.0 };
             let imp = reduced[j] * d;
             if imp > improvement {
@@ -667,7 +709,7 @@ fn solve_tableau_from_bounds(
         let mut step = upper(ent);
         let mut leaving: Option<usize> = None;
         pivot_rows.clear();
-        pivot_rows.extend(support_indices(&column_support[ent]));
+        pivot_rows.extend(support_indices(&support.columns[ent]));
         for &i in &pivot_rows {
             let movement = coefficients[i * width + ent] * direction;
             let available = if movement > tolerance {
@@ -711,6 +753,11 @@ fn solve_tableau_from_bounds(
         }
         let Some(lv) = leaving else {
             nonbasic[ent] = entering_value;
+            set_support(
+                &mut entering_candidates,
+                ent,
+                improving(reduced[ent], entering_value),
+            );
             continue;
         };
         let old_basic = basic[lv];
@@ -723,14 +770,13 @@ fn solve_tableau_from_bounds(
         let pivot_row = &mut coefficients[lv * width..(lv + 1) * width];
         let pivot_value = pivot_row[ent];
         pivot_columns.clear();
-        for column in support_indices(&row_support[lv]) {
+        for column in support_indices(&support.rows[lv]) {
             pivot_row[column] /= pivot_value;
             pivot_columns.push((column, pivot_row[column]));
         }
         for &(column, value) in &pivot_columns {
             if value == 0.0 {
-                set_support(&mut row_support[lv], column, false);
-                set_support(&mut column_support[column], lv, false);
+                support.set(lv, column, false);
             }
         }
         for &i in &pivot_rows {
@@ -747,8 +793,7 @@ fn solve_tableau_from_bounds(
                 row[column] -= factor * value;
                 let present = row[column] != 0.0;
                 if was_present != present {
-                    set_support(&mut row_support[i], column, present);
-                    set_support(&mut column_support[column], i, present);
+                    support.set(i, column, present);
                 }
             }
         }
@@ -756,6 +801,13 @@ fn solve_tableau_from_bounds(
         if cost != 0.0 {
             for &(column, value) in &pivot_columns {
                 reduced[column] -= cost * value;
+                if !is_basic[column] {
+                    set_support(
+                        &mut entering_candidates,
+                        column,
+                        improving(reduced[column], nonbasic[column]),
+                    );
+                }
             }
         }
         values[lv] = entering_value;
@@ -767,6 +819,12 @@ fn solve_tableau_from_bounds(
         nonbasic[ent] = 0.0;
         is_basic[old_basic] = false;
         is_basic[ent] = true;
+        set_support(&mut entering_candidates, ent, false);
+        set_support(
+            &mut entering_candidates,
+            old_basic,
+            improving(reduced[old_basic], nonbasic[old_basic]),
+        );
         basic[lv] = ent;
     }
 
@@ -1006,11 +1064,21 @@ mod tests {
             &mut initial,
             limit,
         );
+        let support = TableauSupport::from_coefficients(n, m, &tableau);
         let actual = if complete || pivots == limit {
             (initial, pivots == limit)
         } else {
-            solve_tableau_from_bounds(n, m, tableau, rhs, objectives, limit - pivots, initial)
-                .unwrap()
+            solve_tableau_from_bounds(
+                n,
+                m,
+                tableau,
+                rhs,
+                objectives,
+                limit - pivots,
+                initial,
+                support,
+            )
+            .unwrap()
         };
         assert_eq!(actual.1, expected.1);
         for (&a, &b) in actual.0.iter().zip(&expected.0) {

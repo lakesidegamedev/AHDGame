@@ -478,14 +478,20 @@ export class PreparedRustMarket {
     return this.planning;
   }
 
-  settleCreditPass() {
+  settleCreditPass(includeSeededFills?: boolean) {
     this.lastCompactOutput = false;
     this.setWholeUnits(true);
     const flags =
       (this.baseFlags & ~HF_TRACK_INTERNAL_DELIV) | HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES;
     this.flushPatches();
     this.wasmMarket.set_flags(flags, true);
-    const values = this.wasmMarket.settle_credit();
+    const values =
+      includeSeededFills === undefined
+        ? this.wasmMarket.settle_credit()
+        : (this.wasmMarket.settle_compact_credit?.(includeSeededFills) ??
+          this.wasmMarket.settle_store(includeSeededFills));
+    if (includeSeededFills !== undefined)
+      this.lastCompactOutput = includeSeededFills ? "storeWithSeededFills" : "store";
     return { accountCash: (index: number) => values[index] };
   }
 
@@ -864,9 +870,9 @@ export function bindPreparedProductionMarket(
       return market.settleCompactPreviewPass(includeSeededFills);
     },
     readLastCompactPreviewPass: () => market.readLastCompactPreviewPass(),
-    settleCreditPass: () => {
+    settleCreditPass: (includeSeededFills?: boolean) => {
       patchCash();
-      return market.settleCreditPass();
+      return market.settleCreditPass(includeSeededFills);
     },
     settlePlanningCreditPass: () => {
       patchCash();

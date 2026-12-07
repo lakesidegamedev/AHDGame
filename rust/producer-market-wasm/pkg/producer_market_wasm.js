@@ -202,6 +202,19 @@ class PreparedBinMarket {
      * @param {boolean} seeded_fills
      * @returns {Float64Array}
      */
+    settle_compact_credit(seeded_fills) {
+        const ret = wasm.preparedbinmarket_settle_compact_credit(this.__wbg_ptr, seeded_fills);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @param {boolean} seeded_fills
+     * @returns {Float64Array}
+     */
     settle_compact_preview(seeded_fills) {
         const ret = wasm.preparedbinmarket_settle_compact_preview(this.__wbg_ptr, seeded_fills);
         if (ret[3]) {

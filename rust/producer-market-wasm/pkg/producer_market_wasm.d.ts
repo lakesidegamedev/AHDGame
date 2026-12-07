@@ -19,6 +19,7 @@ export class PreparedBinMarket {
     set_contract_pairs(pairs: Uint32Array): void;
     set_flags(hflags: number, whole_units_enabled: boolean): void;
     set_trade_flow_kinds(order_kinds: Uint32Array, kind_count: number): void;
+    settle_compact_credit(seeded_fills: boolean): Float64Array;
     settle_compact_preview(seeded_fills: boolean): Float64Array;
     settle_credit(): Float64Array;
     settle_full(flags: number): Uint8Array;

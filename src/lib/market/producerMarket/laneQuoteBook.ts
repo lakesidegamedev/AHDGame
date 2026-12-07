@@ -115,6 +115,9 @@ export function laneDemandExcept(book: CompiledQuoteBook, sellerAccountId: strin
   return result;
 }
 
+let excludedBefore = new Float64Array(0);
+let excludedAfter = new Float64Array(0);
+
 export function quoteProducerOnLaneBook(
   input: Parameters<typeof quoteProducer>[0],
   book: CompiledQuoteBook | undefined,
@@ -286,27 +289,30 @@ export function quoteProducerOnLaneBook(
           : lookup(ownPrice)[1];
     if (Number.isFinite(floorReach) && cheaper >= floorReach) return noSaleQuote();
   }
-  let excludedSupply: { before: Float64Array; after: Float64Array } | undefined;
-  const supplyExcept = () => {
-    if (excludedSupply) return excludedSupply;
-    const excludedBefore = new Float64Array(book.supplyPrices.length + 1);
-    const excludedAfter = new Float64Array(book.supplyPrices.length + 1);
-    for (let i = 0; i < book.supplyPrices.length; i++) {
-      const current = book.supplyPrices[i];
-      const volume = Math.max(0, book.supplyVolumes[i] - (current === ownPrice ? ownUnits : 0));
-      excludedBefore[i + 1] = excludedBefore[i] + volume;
-    }
-    for (let i = book.supplyPrices.length - 1; i >= 0; i--) {
-      const current = book.supplyPrices[i];
-      excludedAfter[i] =
-        excludedAfter[i + 1] +
-        Math.max(0, book.supplyVolumes[i] - (current === ownPrice ? ownUnits : 0));
-    }
-    excludedSupply = { before: excludedBefore, after: excludedAfter };
-    return excludedSupply;
-  };
+  let excludedSupplyReady = false;
   const exactAt = (price: number, reach = lookup(price)[0]): ReturnType<typeof quoteProducer> => {
-    const excluded = supplyExcept();
+    const length = book.supplyPrices.length;
+    if (!excludedSupplyReady) {
+      if (excludedBefore.length <= length) {
+        const capacity = Math.max(length + 1, excludedBefore.length * 2);
+        excludedBefore = new Float64Array(capacity);
+        excludedAfter = new Float64Array(capacity);
+      }
+      excludedBefore[0] = 0;
+      excludedAfter[length] = 0;
+      for (let i = 0; i < length; i++) {
+        const current = book.supplyPrices[i];
+        const volume = Math.max(0, book.supplyVolumes[i] - (current === ownPrice ? ownUnits : 0));
+        excludedBefore[i + 1] = excludedBefore[i] + volume;
+      }
+      for (let i = length - 1; i >= 0; i--) {
+        const current = book.supplyPrices[i];
+        excludedAfter[i] =
+          excludedAfter[i + 1] +
+          Math.max(0, book.supplyVolumes[i] - (current === ownPrice ? ownUnits : 0));
+      }
+      excludedSupplyReady = true;
+    }
     let lo = 0;
     let hi = book.supplyPrices.length;
     while (lo < hi) {
@@ -314,8 +320,8 @@ export function quoteProducerOnLaneBook(
       if (book.supplyPrices[mid] < price) lo = mid + 1;
       else hi = mid;
     }
-    const before = excluded.before[lo];
-    const after = excluded.after[lo];
+    const before = excludedBefore[lo];
+    const after = excludedAfter[lo];
     const tied =
       book.supplyPrices[lo] === price
         ? Math.max(0, book.supplyVolumes[lo] - (ownPrice === price ? ownUnits : 0))

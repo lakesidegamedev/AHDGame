@@ -547,62 +547,15 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   const couponBatchClose: CouponBatchCloseOp[] = [];
   const accrualPublications: TreasuryAccrualPublication[] = [];
   const lock = new KeyedQueue();
-  const settleBudget = async (
+  const accrueBudget = async (
     b: FederalBudget,
-    preparedCoupons: PreparedSovereignCouponSettlement | undefined,
     bankCouponPlan: ReturnType<typeof bankCouponPlanForBudget>
-  ): Promise<boolean> => {
-    if (!liveCountries.has(String(b.countryId ?? b._id))) {
-      if (treasuryCashLedgerEnabled && owesCoupons(b)) {
-        // No bonds are passed, so nothing new is frozen and the rate is unused.
-        await settleFundedSovereignCoupons(db, b, {
-          turn: _turn,
-          bonds: [],
-          anchorRate: b.sovereignCouponClaims?.[0]?.anchorRate ?? 0,
-          forexEnabled,
-          corporateQuotes: corporationQuotes,
-          cashWitness: couponCashWitness,
-          priorPayouts,
-          lockedCashBoundLocal: couponCashBounds.get(String(b._id)),
-          prefetch: couponPrefetch,
-        });
-      }
-      return true;
-    }
+  ) => {
+    if (!liveCountries.has(String(b.countryId ?? b._id)))
+      return { budget: b, live: false, accrued: false };
     if (b.treasuryAccrual) {
       accrualPublications.push({ budget: b, receipt: b.treasuryAccrual });
-      if (b.treasuryAccrual.turn >= _turn) {
-        if (b.bankSovereignClaims?.length) {
-          await settleBankSovereignClaims(db, b, _turn);
-        }
-        if (treasuryCashLedgerEnabled) {
-          const valuation = valuationFor(b);
-          if (!Number.isFinite(valuation.anchorRate) || (valuation.anchorRate ?? 0) <= 0)
-            throw new Error(
-              `Cannot fund sovereign coupon claims for ${b.countryId}: missing native FX quote`
-            );
-          const coupons = await settleFundedSovereignCoupons(db, b, {
-            turn: _turn,
-            bonds: bondsByCountry.get(String(b.countryId)) ?? [],
-            anchorRate: valuation.anchorRate!,
-            forexEnabled,
-            corporateQuotes: corporationQuotes,
-            cashWitness: couponCashWitness,
-            priorPayouts,
-            lockedCashBoundLocal: couponCashBounds.get(String(b._id)),
-            prefetch: couponPrefetch,
-            prepared: preparedCoupons,
-            fiscalScale: debtSplitScale(String(b._id)),
-            ...(debtSplitScale(String(b._id)) !== undefined
-              ? { claimLoadLimit: FISCAL_SCALE_CLAIM_LOAD_LIMIT }
-              : {}),
-            ...(groupedCouponAccrual ? { groupedAccrual: true } : {}),
-          });
-          if (coupons.batchClose) couponBatchClose.push(...coupons.batchClose);
-          if (preparedCoupons && coupons.completed) pruneCouponBudgets.push(String(b._id));
-        }
-        return true;
-      }
+      if (b.treasuryAccrual.turn >= _turn) return { budget: b, live: true, accrued: false };
     }
     // Initialize missing fiscal accrual at zero. Bond principal is a separate position.
     let current = b.treasuryBalance;
@@ -743,88 +696,105 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
         ...(Object.keys(rampUnset).length > 0 ? { $unset: rampUnset } : {}),
       }
     );
-    if (applied.matchedCount === 1) {
-      accrualPublications.push({ budget: b, receipt });
-      if (bankSovereignClaims.length > 0) {
-        await settleBankSovereignClaims(
-          db,
-          { _id: b._id, countryId: b.countryId, bankSovereignClaims },
-          _turn
-        );
-      }
-      if (treasuryCashLedgerEnabled) {
-        const valuation = valuationFor(b);
-        if (!Number.isFinite(valuation.anchorRate) || (valuation.anchorRate ?? 0) <= 0)
-          throw new Error(
-            `Cannot fund sovereign coupon claims for ${b.countryId}: missing native FX quote`
-          );
-        const coupons = await settleFundedSovereignCoupons(
-          db,
-          {
-            _id: b._id,
-            countryId: b.countryId,
-            sovereignCouponClaims: b.sovereignCouponClaims,
-            sovereignCouponFrozenThrough: b.sovereignCouponFrozenThrough,
-          },
-          {
-            turn: _turn,
-            bonds: bondsByCountry.get(String(b.countryId)) ?? [],
-            anchorRate: valuation.anchorRate!,
-            forexEnabled,
-            corporateQuotes: corporationQuotes,
-            cashWitness: couponCashWitness,
-            priorPayouts,
-            lockedCashBoundLocal: couponCashBounds.get(String(b._id)),
-            prefetch: couponPrefetch,
-            prepared: preparedCoupons,
-            knownTreasuryCashLocal:
-              bankSovereignClaims.length === 0 ? b.treasuryCashLocal : undefined,
-            fiscalScale: debtSplitScale(String(b._id)),
-            ...(debtSplitScale(String(b._id)) !== undefined
-              ? { claimLoadLimit: FISCAL_SCALE_CLAIM_LOAD_LIMIT }
-              : {}),
-            ...(groupedCouponAccrual ? { groupedAccrual: true } : {}),
-          }
-        );
-        if (coupons.batchClose) couponBatchClose.push(...coupons.batchClose);
-        if (preparedCoupons && coupons.completed) pruneCouponBudgets.push(String(b._id));
-      }
-      countriesProcessed += 1;
-      return true;
-    }
-    return false;
+    if (applied.matchedCount !== 1) return null;
+    accrualPublications.push({ budget: b, receipt });
+    return { budget: { ...b, bankSovereignClaims }, live: true, accrued: true };
   };
-  const settleBudgetWithRetry = async (initial: FederalBudget): Promise<void> => {
+  const accrueBudgetWithRetry = async (initial: FederalBudget) => {
     let b = initial;
     for (let attempt = 0; attempt < 4; attempt++) {
-      // A refreshed budget may need payees outside the prepared pass.
-      const prepared = attempt === 0 ? couponPass?.get(String(b._id)) : undefined;
       const bankCouponPlan = bankCouponPlanForBudget(b);
-      const id = String(b._id);
-      const bound = couponCashBounds.get(id);
-      if (attempt > 0 && preparedBudgetIds.has(id) && bound !== undefined) {
-        const keys = await settleableSovereignCouponHolderKeys(
-          db,
-          new Map([[id, bound]]),
-          receiptClaimIds
-        );
-        settleableClaimKeys.set(id, keys.get(id) ?? new Set());
-      }
-      const completed = await lock.run(budgetLockKeys(b, prepared, bankCouponPlan), () =>
-        settleBudget(b, prepared, bankCouponPlan)
-      );
-      if (completed) return;
+      const accrued = await accrueBudget(b, bankCouponPlan);
+      if (accrued) return { ...accrued, bankCouponPlan, usePrepared: attempt === 0 };
       const refreshed = await reloadTreasuryBudgetForRetry(db, b._id, treasuryCashLedgerEnabled);
       if (!refreshed) throw new Error(`Treasury budget ${b._id} disappeared during accrual`);
       b = refreshed;
-      if (attempt === 3) throw new Error(`Treasury accrual ${b._id}:${_turn} could not claim cash`);
     }
+    throw new Error(`Treasury accrual ${b._id}:${_turn} could not claim cash`);
   };
-  await runInLanes(
-    interleaveByKey(budgets, (b) => resolveCountryCurrencyCode(b) ?? "USD"),
-    TREASURY_LANES,
-    settleBudgetWithRetry
-  );
+  const orderedBudgets = interleaveByKey(budgets, (b) => resolveCountryCurrencyCode(b) ?? "USD");
+  const accruedBudgets = new Map<string, Awaited<ReturnType<typeof accrueBudgetWithRetry>>>();
+  await runInLanes(orderedBudgets, TREASURY_LANES, async (budget) => {
+    accruedBudgets.set(String(budget._id), await accrueBudgetWithRetry(budget));
+  });
+  await runInLanes(orderedBudgets, TREASURY_LANES, async (initial) => {
+    const {
+      budget: b,
+      live,
+      accrued,
+      bankCouponPlan,
+      usePrepared,
+    } = accruedBudgets.get(String(initial._id))!;
+    const id = String(b._id);
+    const prepared = usePrepared ? couponPass?.get(id) : undefined;
+    const bound = couponCashBounds.get(id);
+    if (!usePrepared && preparedBudgetIds.has(id) && bound !== undefined) {
+      const keys = await settleableSovereignCouponHolderKeys(
+        db,
+        new Map([[id, bound]]),
+        receiptClaimIds
+      );
+      settleableClaimKeys.set(id, keys.get(id) ?? new Set());
+    }
+    if (!live && !(treasuryCashLedgerEnabled && owesCoupons(b))) return;
+    if (live && !treasuryCashLedgerEnabled && !b.bankSovereignClaims?.length) {
+      if (accrued) countriesProcessed++;
+      return;
+    }
+    await lock.run(budgetLockKeys(b, prepared, bankCouponPlan), async () => {
+      if (!live) {
+        await settleFundedSovereignCoupons(db, b, {
+          turn: _turn,
+          bonds: [],
+          anchorRate: b.sovereignCouponClaims?.[0]?.anchorRate ?? 0,
+          forexEnabled,
+          corporateQuotes: corporationQuotes,
+          cashWitness: couponCashWitness,
+          priorPayouts,
+          lockedCashBoundLocal: bound,
+          prefetch: couponPrefetch,
+        });
+        return;
+      }
+      if (b.bankSovereignClaims?.length)
+        await settleBankSovereignClaims(
+          db,
+          accrued
+            ? { _id: b._id, countryId: b.countryId, bankSovereignClaims: b.bankSovereignClaims }
+            : b,
+          _turn
+        );
+      if (treasuryCashLedgerEnabled) {
+        const { anchorRate } = valuationFor(b);
+        if (!Number.isFinite(anchorRate) || (anchorRate ?? 0) <= 0)
+          throw new Error(
+            `Cannot fund sovereign coupon claims for ${b.countryId}: missing native FX quote`
+          );
+        const coupons = await settleFundedSovereignCoupons(db, b, {
+          turn: _turn,
+          bonds: bondsByCountry.get(String(b.countryId)) ?? [],
+          anchorRate: anchorRate!,
+          forexEnabled,
+          corporateQuotes: corporationQuotes,
+          cashWitness: couponCashWitness,
+          priorPayouts,
+          lockedCashBoundLocal: bound,
+          prefetch: couponPrefetch,
+          prepared,
+          knownTreasuryCashLocal:
+            accrued && !b.bankSovereignClaims?.length ? b.treasuryCashLocal : undefined,
+          fiscalScale: debtSplitScale(id),
+          ...(debtSplitScale(id) !== undefined
+            ? { claimLoadLimit: FISCAL_SCALE_CLAIM_LOAD_LIMIT }
+            : {}),
+          ...(groupedCouponAccrual ? { groupedAccrual: true } : {}),
+        });
+        if (coupons.batchClose) couponBatchClose.push(...coupons.batchClose);
+        if (prepared && coupons.completed) pruneCouponBudgets.push(id);
+      }
+      if (accrued) countriesProcessed++;
+    });
+  });
   const publications = [
     publishTreasuryAccrualReceipts(db, accrualPublications),
     flushSovereignCouponBatchClose(db, couponBatchClose).then(() =>
