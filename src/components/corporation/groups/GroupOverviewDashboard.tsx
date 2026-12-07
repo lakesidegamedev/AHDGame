@@ -323,29 +323,29 @@ export function GroupOverviewDashboard({
                                 {m.name}
                               </Link>
                               {m.isRoot ? (
-                                <span className="rounded-[3px] border border-primary/70 px-1.5 py-px font-mono text-[11px] font-medium text-foreground">
+                                <span className="rounded-[3px] border border-primary/70 px-1.5 py-px font-mono text-body-sm font-medium text-foreground">
                                   {t("parentLabel")}
                                 </span>
                               ) : m.tickerSymbol ? (
-                                <span className="rounded-[3px] border border-card-border px-1.5 py-px font-mono text-[11px] text-muted">
+                                <span className="rounded-[3px] border border-card-border px-1.5 py-px font-mono text-body-sm text-muted">
                                   {m.tickerSymbol}
                                 </span>
                               ) : null}
                               {unformalized && (
                                 <span
-                                  className="cursor-help rounded-[3px] border border-warning/50 px-1.5 py-px text-[11px] font-medium text-warning"
+                                  className="cursor-help rounded-[3px] border border-warning/50 px-1.5 py-px text-body-sm font-medium text-warning"
                                   title="Majority-owned (>50% voting), not yet formalized into the group for tax relief, group supply, or directives. Click Formalize to enroll it."
                                 >
                                   Unformalized
                                 </span>
                               )}
                               {m.bankCharter && (
-                                <span className="rounded-[3px] border border-success/50 px-1.5 py-px font-mono text-[11px] text-success">
+                                <span className="rounded-[3px] border border-success/50 px-1.5 py-px font-mono text-body-sm text-success">
                                   {m.bankCharter.currency} Bank
                                 </span>
                               )}
                             </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted">
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-body-sm text-muted">
                               <span>{t(m.operator === "npp" ? "npp" : "player")}</span>
                               <span aria-hidden="true">·</span>
                               {!m.isRoot && parent ? (
@@ -375,7 +375,7 @@ export function GroupOverviewDashboard({
                                   return (
                                     <span
                                       key={s.id}
-                                      className={`rounded-[3px] border px-1.5 py-0.5 font-mono text-[11px] ${
+                                      className={`rounded-[3px] border px-1.5 py-0.5 font-mono text-body-sm ${
                                         moving
                                           ? "border-primary text-primary"
                                           : off

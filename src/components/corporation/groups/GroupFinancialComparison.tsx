@@ -194,7 +194,7 @@ export function GroupFinancialComparison({
                 }
               />
               <span className="truncate">{m.name}</span>
-              <span className={`shrink-0 text-[10px] ${tone(m.id)}`} aria-hidden="true">
+              <span className={`shrink-0 text-body-sm ${tone(m.id)}`} aria-hidden="true">
                 ●
               </span>
             </label>
@@ -266,7 +266,7 @@ export function GroupFinancialComparison({
                         >
                           {row.name}
                         </Link>
-                        <small className="mt-0.5 block text-[11px] text-muted">
+                        <small className="mt-0.5 block text-body-sm text-muted">
                           {!m.isRoot && m.parentControl
                             ? t("parentVotingControl", {
                                 parent:

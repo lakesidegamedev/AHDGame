@@ -546,7 +546,7 @@ function FundedCommodityFlows({
                                   onClick={() =>
                                     setExpandedCommodity(isExpanded ? null : r.commodity)
                                   }
-                                  className="inline-flex items-center gap-1 rounded-[3px] border border-card-border px-1.5 py-0.5 font-mono text-[11px] text-foreground hover:bg-card-elevated"
+                                  className="inline-flex items-center gap-1 rounded-[3px] border border-card-border px-1.5 py-0.5 font-mono text-body-sm text-foreground hover:bg-card-elevated"
                                 >
                                   {isExpanded ? (
                                     <ChevronDown size={11} aria-hidden="true" />
@@ -557,7 +557,7 @@ function FundedCommodityFlows({
                                   {anchorCost(avgFreight)}/u
                                 </button>
                               ) : (
-                                <span className="text-[11px] text-muted">Local</span>
+                                <span className="text-body-sm text-muted">Local</span>
                               )}
                             </Td>
                           </tr>
@@ -568,7 +568,7 @@ function FundedCommodityFlows({
                                   {hauls.map((h, idx) => (
                                     <div
                                       key={idx}
-                                      className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-muted"
+                                      className="flex flex-wrap items-center justify-between gap-2 font-mono text-body-sm text-muted"
                                     >
                                       <span className="text-foreground">
                                         {h.originStateId} -&gt; {h.destStateId}
