@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import {
   loadPriorCreditRatings,
@@ -70,7 +70,7 @@ describe("snapshotMarketCap deferred publication", () => {
     ]);
     const jobs: Array<() => Promise<void>> = [];
     await snapshotMarketCap(
-      memory as unknown as Db,
+      memory as typeof memory & Db,
       5,
       [corp],
       [snapshot],
@@ -99,7 +99,7 @@ describe("snapshotMarketCap deferred publication", () => {
       { _id: new ObjectId(), turn: 3, globalMarketCap: 1000, globalMarketIndex: 1000 },
     ]);
     await snapshotMarketCap(
-      inline as unknown as Db,
+      inline as typeof inline & Db,
       5,
       [corp],
       [snapshot],
@@ -237,6 +237,44 @@ describe("foldDividendTaxIntoTaxMaps (#3115)", () => {
 });
 
 describe("loadPriorCreditRatings", () => {
+  it("uses immediate ratings and queries only missing or unrated corporations", async () => {
+    const memory = createInMemoryDb();
+    const rated = new ObjectId();
+    const unrated = new ObjectId();
+    const gap = new ObjectId();
+    const history = memory.seed("corporationHistory", [
+      { corporationId: unrated, turn: 8, creditRating: "A" },
+      { corporationId: unrated, turn: 9 },
+      { corporationId: gap, turn: 7, creditRating: "BBB" },
+    ]);
+    const aggregate = vi.spyOn(history, "aggregate");
+
+    const ratings = await loadPriorCreditRatings(
+      memory as typeof memory & Db,
+      [rated, unrated, gap],
+      10,
+      [{ corporationId: rated, creditRating: "AA" }, { corporationId: unrated }]
+    );
+
+    expect(ratings).toEqual(
+      new Map([
+        [rated.toHexString(), "AA"],
+        [gap.toHexString(), "BBB"],
+        [unrated.toHexString(), "A"],
+      ])
+    );
+    expect(aggregate.mock.calls.map(([pipeline]) => pipeline[0])).toEqual([
+      { $match: { corporationId: { $in: [gap] }, turn: { $lt: 10 } } },
+      {
+        $match: {
+          corporationId: { $in: [unrated] },
+          turn: { $lt: 10 },
+          creditRating: { $exists: true, $type: "string" },
+        },
+      },
+    ]);
+  });
+
   it("returns each corporation's most recent string rating, looking past unrated rows", async () => {
     const memory = createInMemoryDb();
     const rated = new ObjectId();
@@ -253,7 +291,7 @@ describe("loadPriorCreditRatings", () => {
       { _id: new ObjectId(), corporationId: untracked, turn: 10, creditRating: "C" },
     ]);
 
-    const ratings = await loadPriorCreditRatings(memory as unknown as Db, [
+    const ratings = await loadPriorCreditRatings(memory as typeof memory & Db, [
       rated,
       unratedLatest,
       neverRated,
@@ -265,7 +303,7 @@ describe("loadPriorCreditRatings", () => {
     });
     expect(
       Object.fromEntries(
-        await loadPriorCreditRatings(memory as unknown as Db, [rated, unratedLatest], 10)
+        await loadPriorCreditRatings(memory as typeof memory & Db, [rated, unratedLatest], 10)
       )
     ).toEqual({
       [rated.toString()]: "A",

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { jsonStringByteLength } from "./receiptBinaryTables";
 
 const MAGIC = Buffer.from([0, 0x50, 0x52, 0x46, 0x31]);
 const OMITTED = 0xffffffff;
@@ -96,7 +97,7 @@ function encodeRustBinaryFills(
         target.push(values[sourceId]);
         const bytes =
           ids.byteLengths[sourceId] ||
-          (ids.byteLengths[sourceId] = Buffer.byteLength(JSON.stringify(values[sourceId])) + 1);
+          (ids.byteLengths[sourceId] = jsonStringByteLength(values[sourceId]) + 1);
         dictionaryEstimate += bytes;
       }
       return ids.mappedId[sourceId];
@@ -281,7 +282,7 @@ export function encodeBinaryFills(
         maps[name].set(value, found);
         let bytes = name === "orderIds" ? orderByteLengths.get(value) : undefined;
         if (bytes === undefined) {
-          bytes = Buffer.byteLength(JSON.stringify(value)) + 1;
+          bytes = jsonStringByteLength(value) + 1;
           if (name === "orderIds") orderByteLengths.set(value, bytes);
         }
         dictionaryEstimate += bytes;

@@ -31,6 +31,7 @@ import { processImfBailoutPayments } from "@/lib/turn/imfBailoutTurn";
 
 import { refreshNationalBudgetRevenue } from "@/lib/budget/revenue";
 import { loadExchangeRatesMap } from "@/lib/lineOfCredit/netWorth";
+import { eraRateForCurrency } from "@/lib/currency/rules/currencyRates";
 import { toInternalUnits } from "@/lib/lineOfCredit/locMath";
 import { type IncomeCredit, creditIncomeAfterTax } from "@/lib/budget/incomePayout";
 import { taxableDistribution } from "@/lib/budget/rules/incomePayout";
@@ -93,11 +94,14 @@ export async function insertNppNewSectors(
 export async function settleCorporationTurnPayouts(
   args: Parameters<typeof settleCorporationTurnPayoutsWork>[0]
 ) {
-  const nonCharacterDividendTxTasks: Promise<void>[] = [];
+  const ledgerTasks: Promise<void>[] = [];
   try {
-    return await settleCorporationTurnPayoutsWork(args, nonCharacterDividendTxTasks);
-  } finally {
-    await Promise.all(nonCharacterDividendTxTasks);
+    const result = await settleCorporationTurnPayoutsWork(args, ledgerTasks);
+    await Promise.all(ledgerTasks);
+    return result;
+  } catch (error) {
+    await Promise.allSettled(ledgerTasks);
+    throw error;
   }
 }
 
@@ -186,7 +190,7 @@ async function settleCorporationTurnPayoutsWork(
     forexEnabled: boolean;
     resilienceStage?: number;
   },
-  nonCharacterDividendTxTasks: Promise<void>[]
+  ledgerTasks: Promise<void>[]
 ) {
   const journal: JournalContext = {
     db,
@@ -335,16 +339,28 @@ async function settleCorporationTurnPayoutsWork(
   // Grouped by fund and run concurrently; within a fund accruals stay sequential
   // because they touch the same fund cash/positions and ordering must be exact.
   mark("rdInnovations");
-  await runJournaledStep(journal, "fundDividends", "refuse", () =>
-    settleFundDividendAccruals(db, fundDividendAccruals, turn, {
-      forexEnabled,
-      exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
-      corpById: lookups.corpById,
-      thresholds,
-      onNonCharacterTxTask:
-        journal.stage < 2 ? (task) => nonCharacterDividendTxTasks.push(task) : undefined,
-    })
-  );
+  const fundCashReady = Promise.withResolvers<void>();
+  const fundDividendsTask = runJournaledStep(journal, "fundDividends", "refuse", async () => {
+    let nonCharacterTxTask: Promise<void> | undefined;
+    try {
+      await settleFundDividendAccruals(db, fundDividendAccruals, turn, {
+        forexEnabled,
+        exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
+        corpById: lookups.corpById,
+        thresholds,
+        onNonCharacterTxTask: (task) => {
+          nonCharacterTxTask = task;
+        },
+      });
+      // Let payouts consume the committed balances while the fund journal
+      // still waits for the remaining ledger entries.
+      fundCashReady.resolve();
+    } finally {
+      await nonCharacterTxTask;
+    }
+  });
+  ledgerTasks.push(fundDividendsTask);
+  await Promise.race([fundCashReady.promise, fundDividendsTask]);
   mark("fundDividends");
   // Phase 3c: Credit dividends to corporate shareholders, see
   // creditCorpDividends (FX spread skim, 50% dividend-received deduction tax,
@@ -528,7 +544,12 @@ async function settleCorporationTurnPayoutsWork(
             stateTaxPaid: snap.stateTaxPaid,
           })),
           turn,
-          now
+          now,
+          {
+            corporations: lookups.corporations,
+            exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
+            thresholds,
+          }
         )
       );
       if (relief.corpsCredited > 0) {
@@ -657,13 +678,29 @@ async function settleCorporationTurnPayoutsWork(
     currencyIncomeFaceByCharacterId.set(id, new Map(currMap));
   }
   mark("paymentAggregation");
-  const ratesForLoc = await loadExchangeRatesMap(db);
+  const payoutCurrencies = new Set<CurrencyCode>();
+  for (const amounts of charPayments.values()) {
+    for (const [currency, amount] of amounts) {
+      if (amount > 0) payoutCurrencies.add(currency);
+    }
+  }
+  const ambiguousLocCurrencies = new Set(
+    [...payoutCurrencies].filter((currency) => {
+      const rate = lookups.exchangeRatesByCurrency.get(currency);
+      return rate !== undefined && rate === eraRateForCurrency(currency, lookups.preset);
+    })
+  );
+  // LOC earnings use live quotes. The turn map can also contain an authored
+  // quote, distinguishable only by checking the live rows.
+  const liveLocRates = ambiguousLocCurrencies.size ? await loadExchangeRatesMap(db) : undefined;
   const currencyIncomeInternalByCharacterId = new Map<string, number>();
   for (const [charIdStr, currencyAmounts] of charPayments) {
     let internal = 0;
     for (const [currency, amount] of currencyAmounts) {
       if (amount <= 0) continue;
-      const rate = ratesForLoc[currency];
+      const rate = ambiguousLocCurrencies.has(currency)
+        ? liveLocRates?.[currency]
+        : lookups.exchangeRatesByCurrency.get(currency);
       if (!rate || rate <= 0) continue;
       internal += toInternalUnits(amount, rate);
     }
@@ -802,6 +839,37 @@ async function settleCorporationTurnPayoutsWork(
   }
 
   mark("marketMakerDividendConv");
+  // Emit corp_revenue / corp_tax_paid (per corp), corp_salary / corp_dividend
+  // (per character) and gov_tax_revenue (per country) ledger rows, see
+  // emitCorporationTurnTx for the Phase-3 split rationale and tax fold-in.
+  // Ledger rows dedupe on their key, so a repeat after an interruption is safe.
+  let turnLedgerTask: Promise<void> | undefined;
+  const startTurnLedger = () => {
+    if (turnLedgerTask) return turnLedgerTask;
+    turnLedgerTask = runJournaledStep(journal, "emitTx", "rerun", () =>
+      emitCorporationTurnTx({
+        db,
+        lookups,
+        corpSnapshots,
+        ceoSalaryPayments,
+        dividendPayments: taxableDividendPayments,
+        passThroughTaxedDividendPayments,
+        dividendTaxPaidByCountry,
+        capitalDividendPayments:
+          lookups.stockHoldingTaxStartTurn !== undefined &&
+          (turn ?? 0) >= lookups.stockHoldingTaxStartTurn
+            ? capitalDividendPayments
+            : undefined,
+        turn,
+        now,
+        thresholds,
+        incomeTaxAtSource: true,
+      })
+    );
+    void turnLedgerTask.catch(() => undefined);
+    ledgerTasks.push(turnLedgerTask);
+    return turnLedgerTask;
+  };
   await runJournaledStep(journal, "shareMarketTurn", "refuse", () =>
     settleShareMarketTurn({
       db,
@@ -813,33 +881,12 @@ async function settleCorporationTurnPayoutsWork(
       dividendTaxPaidByCountry,
       rng: makeSeededRng(`marketCapCandle:${turn}${CORP_TURN_RNG_SALT}`),
       mark,
+      afterOrders: startTurnLedger,
     })
   );
 
-  // Emit corp_revenue / corp_tax_paid (per corp), corp_salary / corp_dividend
-  // (per character) and gov_tax_revenue (per country) ledger rows, see
-  // emitCorporationTurnTx for the Phase-3 split rationale and tax fold-in.
-  // Ledger rows dedupe on their key, so a repeat after an interruption is safe.
-  await runJournaledStep(journal, "emitTx", "rerun", () =>
-    emitCorporationTurnTx({
-      db,
-      lookups,
-      corpSnapshots,
-      ceoSalaryPayments,
-      dividendPayments: taxableDividendPayments,
-      passThroughTaxedDividendPayments,
-      dividendTaxPaidByCountry,
-      capitalDividendPayments:
-        lookups.stockHoldingTaxStartTurn !== undefined &&
-        (turn ?? 0) >= lookups.stockHoldingTaxStartTurn
-          ? capitalDividendPayments
-          : undefined,
-      turn,
-      now,
-      thresholds,
-      incomeTaxAtSource: true,
-    })
-  );
+  // Dissolution votes and nationalizations stamp the existing transaction rows.
+  await Promise.all([startTurnLedger(), fundDividendsTask]);
   mark("emitTx(revenue/salary/tax)");
 
   // Phase 9: Auto-finalize due/certain shareholder votes, then send closing reminders.

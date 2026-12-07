@@ -52,9 +52,9 @@ const CHUNK_DECODE_LIMIT = 2 * TABLE_CHUNK_BYTES;
 const COMPRESSION_LANES = 8;
 const STAGE_BATCH_SIZE = 32;
 const STAGE_LANES = 2;
-const ZSTD_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: 1 } };
+const ZSTD_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: -1 } };
+const ZSTD_DOCUMENT_FALLBACK = { params: { [constants.ZSTD_c_compressionLevel]: 1 } };
 const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
-const encode = (json: string | Buffer) => zstdCompressSync(json, ZSTD_OPTIONS).toString("base64");
 const compressAsync = promisify(zstdCompress);
 const chunkBytes = (payload: Binary | string): Buffer => {
   if (typeof payload === "string") return Buffer.from(payload, "base64");
@@ -292,7 +292,7 @@ function prepareReceipt(
     initialChunkIds?: readonly string[];
     preencodedTables?: WeakMap<unknown[], { $producerReceiptArray: string[]; count: number }>;
   }
-): { json: string; chunks: RawChunk[]; ids: string[] } {
+) {
   const chunkIds = new Set<string>(options?.initialChunkIds);
   const chunks: RawChunk[] = [];
   const stringListChunks = new Map<string, { $producerReceiptArray: string[]; count: number }>();
@@ -319,7 +319,7 @@ function prepareReceipt(
   }
   let inspected = 0;
   function canSerializeDirectly(item: unknown, depth = 0): boolean {
-    if ((inspected++ & 1023) === 0) checkBudget?.();
+    if (checkBudget && (inspected++ & 1023) === 0) checkBudget();
     if (!item || typeof item !== "object")
       return typeof item !== "bigint" && typeof item !== "function" && typeof item !== "symbol";
     if (depth > 32 || "toJSON" in item) return false;
@@ -350,8 +350,7 @@ function prepareReceipt(
       "$producerReceiptTable" in record
     )
       return false;
-    for (const key in record) {
-      if (!Object.hasOwn(record, key)) continue;
+    for (const key of Object.keys(record)) {
       if (key === "__proto__" || (key[0] === "$" && key.startsWith("$producerReceipt")))
         return false;
       const cell = record[key];
@@ -399,14 +398,25 @@ function prepareReceipt(
       start += count;
     }
   }
-  function stageSectorTail(item: object) {
-    const pairs = Object.entries(item);
-    if (pairs.length <= 128) return undefined;
+  function stageSectorTail(item: Record<string, unknown>) {
+    const keys = Object.keys(item);
+    if (keys.length <= 128) return undefined;
     const fragments: JsonRows[] = [];
-    for (let start = 0; start < pairs.length;) {
-      let count = Math.min(128, pairs.length - start);
+    for (let start = 0; start < keys.length;) {
+      let count = Math.min(128, keys.length - start);
       for (;;) {
-        const fragment = Object.fromEntries(pairs.slice(start, start + count));
+        const fragment: Record<string, unknown> = {};
+        for (let index = start; index < start + count; index++) {
+          const key = keys[index];
+          if (key === "__proto__")
+            Object.defineProperty(fragment, key, {
+              value: item[key],
+              enumerable: true,
+              writable: true,
+              configurable: true,
+            });
+          else fragment[key] = item[key];
+        }
         const body = JSON.stringify(canSerializeDirectly(fragment) ? fragment : visit(fragment));
         const bytes = Buffer.byteLength(body) + 1;
         if (bytes + 2 <= ARRAY_CHUNK_BYTES) {
@@ -533,6 +543,8 @@ function prepareReceipt(
           return preencoded;
         }
         if (options?.trustedPlain && item !== binaryFills) {
+          // A nested list may already have a chunk id or require its own
+          // chunk. Keeping that boundary also keeps the manifest hash stable.
           if (directArrays.has(item) && canSerializeDirectly(item)) {
             const marker = {
               $producerReceiptArray: saveBatches(directBatches(item)),
@@ -721,7 +733,7 @@ function prepareReceipt(
       )
         throw new Error("Reserved producer receipt field");
       if (item === sectorTailFields && item !== value && !("toJSON" in item)) {
-        const marker = stageSectorTail(item);
+        const marker = stageSectorTail(rec);
         if (marker) return marker;
       }
       let copy: Record<string, unknown> | undefined;
@@ -789,17 +801,20 @@ function prepareReceipt(
     return copy ?? item;
   }
   const root = value !== null && typeof value === "object" ? visit(value) : value;
-  // One complete dependency manifest keeps decoding a single batched read,
-  // even when a chunk contains references to another chunk.
-  const ids = [...chunkIds];
-  const json = JSON.stringify({
-    $producerReceiptVersion: 2,
-    chunks: ids,
-    value: root,
-  });
-  if (Buffer.byteLength(json) > ROOT_DECODE_LIMIT)
-    throw new Error("Producer receipt manifest exceeds limit");
-  return { json, chunks, ids };
+  return (tail?: Record<string, unknown>) => {
+    let completed = root;
+    if (tail !== undefined) {
+      sectorTailFields = tail;
+      completed = { ...(root as Record<string, unknown>), sectorTailFields: visit(tail) };
+    }
+    // One complete dependency manifest keeps decoding a single batched read,
+    // even when a chunk contains references to another chunk.
+    const ids = [...chunkIds];
+    const json = JSON.stringify({ $producerReceiptVersion: 2, chunks: ids, value: completed });
+    if (Buffer.byteLength(json) > ROOT_DECODE_LIMIT)
+      throw new Error("Producer receipt manifest exceeds limit");
+    return { json, chunks, ids };
+  };
 }
 
 function finishReceipt(json: string, payload: string, chunks: ReceiptChunk[]): EncodedReceipt {
@@ -810,11 +825,13 @@ function finishReceipt(json: string, payload: string, chunks: ReceiptChunk[]): E
 
 export function encodeReceipt(value: unknown, checkBudget?: () => void): EncodedReceipt {
   const chunks: ReceiptChunk[] = [];
-  const { json, chunks: rawChunks } = prepareReceipt(value, checkBudget);
+  const { json, chunks: rawChunks } = prepareReceipt(value, checkBudget)();
   for (const { id, bytes } of rawChunks)
     chunks.push(newChunk(id, new Binary(zstdCompressSync(bytes, ZSTD_OPTIONS))));
   checkBudget?.();
-  const payload = encode(json);
+  let payload = zstdCompressSync(json, ZSTD_OPTIONS).toString("base64");
+  if (payload.length > DOCUMENT_LIMIT)
+    payload = zstdCompressSync(json, ZSTD_DOCUMENT_FALLBACK).toString("base64");
   checkBudget?.();
   return finishReceipt(json, payload, chunks);
 }
@@ -825,9 +842,13 @@ export async function encodeReceiptAsync(
   options?: {
     trustedPlain?: boolean;
     onCompressedBatch?: (chunks: ReceiptChunk[]) => Promise<void>;
+    // Preparation can proceed while verification supplies the final root field.
+    sectorTailFields?: Promise<Record<string, unknown> | undefined>;
   }
 ): Promise<EncodedReceipt> {
   const chunks = new Map<string, ReceiptChunk>();
+  const tail = options?.sectorTailFields;
+  void tail?.catch(() => undefined);
   const scheduled = new Set<string>();
   const writeBatch = options?.onCompressedBatch;
   const completed: ReceiptChunk[] = [];
@@ -956,13 +977,14 @@ export async function encodeReceiptAsync(
         }
       }
     }
-    ({ json, ids: manifestIds } = prepareReceipt(value, checkBudget, {
+    const finish = prepareReceipt(value, checkBudget, {
       trustedPlain: options?.trustedPlain,
       ...(preencodedBinary !== undefined ? { preencodedBinary } : {}),
       initialChunkIds: preencodedBinary?.$producerReceiptArray,
       preencodedTables,
       onChunk: scheduleChunk,
-    }));
+    });
+    ({ json, ids: manifestIds } = finish(tail ? await tail : undefined));
   } finally {
     await Promise.all(lanes);
     await flush(1);
@@ -972,7 +994,9 @@ export async function encodeReceiptAsync(
   if (writeFailure) throw writeFailure.error;
   const orderedChunks = manifestIds.map((id) => chunks.get(id)!);
   checkBudget?.();
-  const payload = (await compressAsync(json, ZSTD_OPTIONS)).toString("base64");
+  let payload = (await compressAsync(json, ZSTD_OPTIONS)).toString("base64");
+  if (payload.length > DOCUMENT_LIMIT)
+    payload = (await compressAsync(json, ZSTD_DOCUMENT_FALLBACK)).toString("base64");
   checkBudget?.();
   return finishReceipt(json, payload, orderedChunks);
 }

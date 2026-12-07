@@ -6,6 +6,7 @@ import { creditIncomeAfterTax, type IncomeCredit } from "@/lib/budget/incomePayo
 import {
   loadIncomePayoutReferenceContext,
   type IncomePayoutReferenceContext,
+  type IncomePayoutSellerRef,
 } from "@/lib/budget/incomePayoutContext";
 import type { TxThresholds } from "@/lib/db/types";
 import { emitTxBulk } from "@/lib/financialTxLog/emit";
@@ -85,6 +86,13 @@ export type DividendPassThroughResult = {
   holdersPaid: number;
 };
 
+function fundDividendSeller(position: IndexFundPosition): IncomePayoutSellerRef | undefined {
+  if (position.holderKind === "character" && position.characterId)
+    return { characterId: position.characterId, ownerCollection: "characters" };
+  if (position.holderKind === "imperial_character" && position.imperialCharacterId)
+    return { characterId: position.imperialCharacterId, ownerCollection: "imperialCharacters" };
+}
+
 export async function loadFundDividendIncomeContext(
   db: Db,
   accruals: readonly FundDividendAccrualInput[],
@@ -101,48 +109,9 @@ export async function loadFundDividendIncomeContext(
       { projection: { holderKind: 1, characterId: 1, imperialCharacterId: 1 } }
     )
     .toArray();
-  const credits: IncomeCredit[] = positions.flatMap((position) => {
-    const imperial = position.holderKind === "imperial_character";
-    const characterId = imperial ? position.imperialCharacterId : position.characterId;
-    return characterId
-      ? [
-          {
-            characterId,
-            ownerCollection: imperial ? ("imperialCharacters" as const) : ("characters" as const),
-            currency: "USD" as const,
-            gross: 0,
-            income: 0,
-          },
-        ]
-      : [];
-  });
+  const credits = positions.map(fundDividendSeller).filter((seller) => seller !== undefined);
   if (credits.length === 0) return undefined;
   return loadIncomePayoutReferenceContext(db, credits, turn);
-}
-
-export async function loadFundDividendNppCountries(
-  db: Db,
-  accruals: readonly FundDividendAccrualInput[]
-): Promise<Map<string, { _id: ObjectId; countryId: CountryId }>> {
-  const fundIds = [...new Map(accruals.map((row) => [row.fundId.toString(), row.fundId])).values()];
-  const positions = await indexFundPositionsCollection<IndexFundPosition>(db)
-    .find(
-      { fundId: { $in: fundIds }, holderKind: "npp", units: { $gt: 0 } },
-      { projection: { nppId: 1 } }
-    )
-    .toArray();
-  const ids = [
-    ...new Map(
-      positions.flatMap((position) =>
-        position.nppId ? [[position.nppId.toString(), position.nppId] as const] : []
-      )
-    ).values(),
-  ];
-  if (ids.length === 0) return new Map();
-  const rows = await nppsCollection<{ _id: ObjectId; countryId: CountryId }>(db)
-    .find({ _id: { $in: ids } }, { projection: { _id: 1, countryId: 1 } })
-    .toArray();
-  return new Map(rows.map((row) => [row._id.toString(), row]));
 }
 
 function actorsCover(
@@ -579,33 +548,21 @@ export async function processIndexFundDividendsBatch(
     corpById?: ReadonlyMap<string, Corporation>;
     thresholds?: TxThresholds;
     referenceContext?: IncomePayoutReferenceContext;
+    loadHolderReferences?: boolean;
     onNonCharacterTxTask?: (task: Promise<void>) => void;
     nppById?: ReadonlyMap<string, { _id: ObjectId; countryId: CountryId }>;
   }
 ): Promise<void> {
   if (accruals.length === 0) return;
   const turn = options?.turn ?? (await getCurrentTurn(db));
-  const [referenceContext, nppById] = !boundSession(db)
-    ? await Promise.all([
-        options?.referenceContext ?? loadFundDividendIncomeContext(db, accruals, turn),
-        options?.nppById ?? loadFundDividendNppCountries(db, accruals),
-      ])
-    : [options?.referenceContext, options?.nppById];
-  return boundSession(db)
-    ? processIndexFundDividendsBatchWork(db, accruals, {
-        ...options,
-        turn,
-        referenceContext,
-        nppById,
-      })
-    : withTurnValueSettlement(db, "fund-dividends-batch", turn, (transactionDb) =>
-        processIndexFundDividendsBatchWork(transactionDb, accruals, {
-          ...options,
-          turn,
-          referenceContext,
-          nppById,
-        })
-      );
+  const session = boundSession(db);
+  const work = (transactionDb: Db) =>
+    processIndexFundDividendsBatchWork(transactionDb, accruals, {
+      ...options,
+      turn,
+      loadHolderReferences: options?.loadHolderReferences ?? !session,
+    });
+  return session ? work(db) : withTurnValueSettlement(db, "fund-dividends-batch", turn, work);
 }
 async function processIndexFundDividendsBatchWork(
   db: Db,
@@ -619,10 +576,13 @@ async function processIndexFundDividendsBatchWork(
   const { turn } = options;
   const now = new Date();
 
-  // Prefetch all distinct funds, all their positions, and all FX rates in one
-  // batched round trip instead of N per-fund queries and per-currency rate reads
-  // (which run strictly serially inside a session-bound settlement transaction).
+  // Use the settlement snapshot for fund cash and the ordered holder list.
   const uniqueFundIds = [...new Map(valid.map((a) => [a.fundId.toString(), a.fundId])).values()];
+  const loadHolderReferences = options.loadHolderReferences && !options.referenceContext;
+  const positionFundIds =
+    loadHolderReferences && accruals.length !== valid.length
+      ? [...new Map(accruals.map((a) => [a.fundId.toString(), a.fundId])).values()]
+      : uniqueFundIds;
   const funds = indexFundsCollection<IndexFund>(db);
   const fundOptions = {
     projection: {
@@ -634,36 +594,26 @@ async function processIndexFundDividendsBatchWork(
       unitSupply: 1,
     },
   };
-  const [fundDocs, positionDocs, preloadedFxRates] = await Promise.all([
+  const fundDocs =
     uniqueFundIds.length === 1
-      ? funds.findOne({ _id: uniqueFundIds[0] }, fundOptions).then((f) => (f ? [f] : []))
-      : funds.find({ _id: { $in: uniqueFundIds } }, fundOptions).toArray(),
-    indexFundPositionsCollection<IndexFundPosition>(db)
-      .find(
-        { fundId: { $in: uniqueFundIds } },
-        {
-          projection: {
-            fundId: 1,
-            holderKind: 1,
-            characterId: 1,
-            imperialCharacterId: 1,
-            corporationId: 1,
-            nppId: 1,
-            units: 1,
-          },
-        }
-      )
-      .toArray(),
-    forexEnabled
-      ? options.exchangeRatesByCurrency || options.referenceContext
-        ? Promise.resolve(
-            Object.fromEntries(
-              options.exchangeRatesByCurrency ?? options.referenceContext!.rates
-            ) as Partial<Record<CurrencyCode, number>>
-          )
-        : loadFxRatesRecord(db)
-      : Promise.resolve({} as Partial<Record<CurrencyCode, number>>),
-  ]);
+      ? await funds.findOne({ _id: uniqueFundIds[0] }, fundOptions).then((f) => (f ? [f] : []))
+      : await funds.find({ _id: { $in: uniqueFundIds } }, fundOptions).toArray();
+  const positionDocs = await indexFundPositionsCollection<IndexFundPosition>(db)
+    .find(
+      { fundId: { $in: positionFundIds } },
+      {
+        projection: {
+          fundId: 1,
+          holderKind: 1,
+          characterId: 1,
+          imperialCharacterId: 1,
+          corporationId: 1,
+          nppId: 1,
+          units: 1,
+        },
+      }
+    )
+    .toArray();
   const fundById = new Map<string, IndexFund>(fundDocs.map((f) => [f._id.toString(), f]));
   // Collect payable positions in cursor order, since the cap consumes the remaining payout.
   const positionsByFund = new Map<string, IndexFundPosition[]>();
@@ -671,7 +621,12 @@ async function processIndexFundDividendsBatchWork(
   const charIds = new Map<string, ObjectId>();
   const impIds = new Map<string, ObjectId>();
   const nppIds = new Map<string, ObjectId>();
+  const incomeSellers: IncomePayoutSellerRef[] = [];
   for (const position of positionDocs) {
+    if (loadHolderReferences && position.units > 0) {
+      const seller = fundDividendSeller(position);
+      if (seller) incomeSellers.push(seller);
+    }
     const key = position.fundId.toString();
     if (!fundById.has(key) || position.holderKind === "fund_reserve" || position.units <= 0)
       continue;
@@ -687,6 +642,17 @@ async function processIndexFundDividendsBatchWork(
     if (position.holderKind === "npp" && position.nppId)
       nppIds.set(position.nppId.toString(), position.nppId);
   }
+  const referenceContext =
+    options.referenceContext ??
+    (incomeSellers.length
+      ? await loadIncomePayoutReferenceContext(db, incomeSellers, turn)
+      : undefined);
+  const rates = options.exchangeRatesByCurrency ?? referenceContext?.rates;
+  const preloadedFxRates: Partial<Record<CurrencyCode, number>> = !forexEnabled
+    ? {}
+    : rates
+      ? Object.fromEntries(rates)
+      : await loadFxRatesRecord(db);
   const [corpDocs, charDocs, impDocs, nppDocs, fundFxRates] = await Promise.all([
     corpIds.size && !options.corpById
       ? corporationsCollection(db)
@@ -696,15 +662,15 @@ async function processIndexFundDividendsBatchWork(
           )
           .toArray()
       : Promise.resolve([] as Corporation[]),
-    actorsCover([...charIds.values()], options.referenceContext?.regularActors)
-      ? Promise.resolve(options.referenceContext!.regularActors)
+    actorsCover([...charIds.values()], referenceContext?.regularActors)
+      ? Promise.resolve(referenceContext!.regularActors)
       : charIds.size
         ? charactersCollection(db)
             .find({ _id: { $in: [...charIds.values()] } }, { projection: { _id: 1, name: 1 } })
             .toArray()
         : Promise.resolve([] as Pick<Character, "_id" | "name">[]),
-    actorsCover([...impIds.values()], options.referenceContext?.imperialActors)
-      ? Promise.resolve(options.referenceContext!.imperialActors)
+    actorsCover([...impIds.values()], referenceContext?.imperialActors)
+      ? Promise.resolve(referenceContext!.imperialActors)
       : impIds.size
         ? imperialCharactersCollection(db)
             .find({ _id: { $in: [...impIds.values()] } }, { projection: { _id: 1, name: 1 } })
@@ -1101,7 +1067,7 @@ async function processIndexFundDividendsBatchWork(
     );
   }
 
-  // Bulk writes — one round-trip per collection.
+  // Bulk writes, one round-trip per collection.
   const fundOps = [...fundCashInc.values()]
     .filter((e) => e.amt !== 0)
     .map((e) => ({
@@ -1123,7 +1089,7 @@ async function processIndexFundDividendsBatchWork(
     now,
     holderTxEntries,
     forexEnabled,
-    options.referenceContext
+    referenceContext
   );
   const nppOps = [...nppInc.values()].map((e) => ({
     updateOne: {
@@ -1161,8 +1127,8 @@ async function processIndexFundDividendsBatchWork(
     const characters = holderTxEntries.filter((entry) => entry.subjectType === "character");
     const otherHolders = holderTxEntries.filter((entry) => entry.subjectType !== "character");
     const emitOptions = {
-      turnLengthMinutes: options.referenceContext?.config?.turnLengthMinutes ?? 60,
-      ratesByCurrency: options.exchangeRatesByCurrency ?? options.referenceContext?.rates,
+      turnLengthMinutes: referenceContext?.config?.turnLengthMinutes ?? 60,
+      ratesByCurrency: rates,
     };
     if (characters.length > 0) await emitTxBulk(ledgerDb, characters, thresholds, emitOptions);
     if (otherHolders.length > 0) {

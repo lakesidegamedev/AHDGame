@@ -125,23 +125,36 @@ export function foldDividendTaxIntoTaxMaps(
 export async function loadPriorCreditRatings(
   db: Db,
   corporationIds: ObjectId[],
-  beforeTurn?: number
+  beforeTurn?: number,
+  immediate: readonly Pick<CorporationHistory, "corporationId" | "creditRating">[] = []
 ): Promise<Map<string, string>> {
   const history = corporationHistoryCollection(db);
-  const latestRows = await history
-    .aggregate<{ _id: ObjectId; lastRating?: unknown }>([
-      {
-        $match: {
-          corporationId: { $in: corporationIds },
-          ...(beforeTurn === undefined ? {} : { turn: { $lt: beforeTurn } }),
-        },
-      },
-      { $sort: { corporationId: 1, turn: -1 } },
-      { $group: { _id: "$corporationId", lastRating: { $first: "$creditRating" } } },
-    ])
-    .toArray();
+  const wanted = new Set(corporationIds.map((id) => id.toString()));
+  const found = new Set<string>();
   const ratings = new Map<string, string>();
   const unrated: ObjectId[] = [];
+  for (const row of immediate) {
+    const id = row.corporationId.toString();
+    if (!wanted.has(id) || found.has(id)) continue;
+    found.add(id);
+    if (typeof row.creditRating === "string") ratings.set(id, row.creditRating);
+    else unrated.push(row.corporationId);
+  }
+  const missing = corporationIds.filter((id) => !found.has(id.toString()));
+  const latestRows = missing.length
+    ? await history
+        .aggregate<{ _id: ObjectId; lastRating?: unknown }>([
+          {
+            $match: {
+              corporationId: { $in: missing },
+              ...(beforeTurn === undefined ? {} : { turn: { $lt: beforeTurn } }),
+            },
+          },
+          { $sort: { corporationId: 1, turn: -1 } },
+          { $group: { _id: "$corporationId", lastRating: { $first: "$creditRating" } } },
+        ])
+        .toArray()
+    : [];
   for (const row of latestRows) {
     if (typeof row.lastRating === "string") ratings.set(row._id.toString(), row.lastRating);
     else unrated.push(row._id);
@@ -241,6 +254,29 @@ export async function snapshotMarketCap(
     // still survive. One grouped query gives us the prior survivor universe
     // without a query per corporation.
     const indexCorpIds = corporations.map((corp) => corp._id);
+    const snapshotIds = corpSnapshots.map((snapshot) => snapshot.corpId);
+    const priorIds = [
+      ...new Map([...indexCorpIds, ...snapshotIds].map((id) => [id.toString(), id])).values(),
+    ];
+    const history = corporationHistoryCollection(db);
+    const hasFind = typeof history.find === "function";
+    const immediateRows =
+      hasFind && priorIds.length
+        ? history
+            .find(
+              { corporationId: { $in: priorIds }, turn: turn - 1 },
+              {
+                projection: {
+                  corporationId: 1,
+                  marketCap: 1,
+                  currencyCode: 1,
+                  fxRateAtWrite: 1,
+                  creditRating: 1,
+                },
+              }
+            )
+            .toArray()
+        : Promise.resolve([]);
     const [previousMarketCapRow, previousSurvivorRows, prevRatingByCorp] = await Promise.all([
       marketCapHistoryCollection(db).findOne(
         { turn: { $lt: turn } },
@@ -260,29 +296,16 @@ export async function snapshotMarketCap(
       ),
       indexCorpIds.length > 0
         ? (async () => {
-            const history = corporationHistoryCollection(db);
             type PriorCap = {
               _id: ObjectId;
               marketCap: number;
               currencyCode?: CurrencyCode;
               fxRateAtWrite?: number;
             };
-            const hasFind = typeof history.find === "function";
-            const immediate = hasFind
-              ? await history
-                  .find(
-                    { corporationId: { $in: indexCorpIds }, turn: turn - 1 },
-                    {
-                      projection: {
-                        corporationId: 1,
-                        marketCap: 1,
-                        currencyCode: 1,
-                        fxRateAtWrite: 1,
-                      },
-                    }
-                  )
-                  .toArray()
-              : [];
+            const indexIds = new Set(indexCorpIds.map((id) => id.toString()));
+            const immediate = (await immediateRows).filter((row) =>
+              indexIds.has(row.corporationId.toString())
+            );
             const found = new Set(immediate.map((row) => row.corporationId.toString()));
             const missing = indexCorpIds.filter((id) => !found.has(id.toString()));
             const older = missing.length
@@ -317,12 +340,8 @@ export async function snapshotMarketCap(
             ];
           })()
         : Promise.resolve([]),
-      corpSnapshots.length > 0
-        ? loadPriorCreditRatings(
-            db,
-            corpSnapshots.map((snapshot) => snapshot.corpId),
-            turn
-          )
+      snapshotIds.length > 0
+        ? immediateRows.then((rows) => loadPriorCreditRatings(db, snapshotIds, turn, rows))
         : new Map<string, string>(),
     ]);
 
