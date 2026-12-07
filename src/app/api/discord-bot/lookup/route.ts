@@ -16,7 +16,6 @@ import type {
   State,
   ElectionCandidate,
   Election,
-  InvestorRankingSnapshot,
 } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -29,6 +28,29 @@ import { usersCollection } from "@/lib/db/repositories/users";
 import { investorRankingSnapshotsCollection } from "@/lib/db/repositories/investorRankingSnapshots";
 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+
+const characterProjection = {
+  _id: 1,
+  userId: 1,
+  name: 1,
+  bio: 1,
+  countryId: 1,
+  party: 1,
+  homeState: 1,
+  currentOffice: 1,
+  politicalInfluence: 1,
+  nationalInfluence: 1,
+  favorability: 1,
+  infamy: 1,
+  "currencyBalances.campaign": 1,
+  funds: 1,
+  actions: 1,
+  donorBaseLevel: 1,
+  policies: 1,
+  avatarUrl: 1,
+  sequentialId: 1,
+  createdAt: 1,
+};
 
 // GET /api/discord-bot/lookup — Returns full character profile data looked up by name or Discord ID.
 // Auth: requireAdminOrApiKey
@@ -60,17 +82,23 @@ export async function GET(request: Request) {
 
     if (discordId) {
       // Find user by Discord ID, then their character
-      const user = await usersCollection(db).findOne({ discordId });
+      const user = await usersCollection(db).findOne({ discordId }, { projection: { _id: 1 } });
       if (user) {
-        const char = await charactersCollection(db).findOne({ userId: user._id });
+        const char = await charactersCollection(db).findOne(
+          { userId: user._id },
+          { projection: characterProjection }
+        );
         if (char) characters = [char];
       }
     } else if (name) {
       // Search by character name (case-insensitive, partial match)
       characters = await charactersCollection(db)
-        .find({
-          name: { $regex: escapeRegex(name), $options: "i" },
-        })
+        .find(
+          {
+            name: { $regex: escapeRegex(name), $options: "i" },
+          },
+          { projection: characterProjection }
+        )
         .limit(5)
         .toArray();
     }
@@ -107,16 +135,19 @@ export async function GET(request: Request) {
     const [parties, states, userDocs, activeCandidacies] = await Promise.all([
       partyLookups.length > 0
         ? politicalPartiesCollection(db)
-            .find({
-              $or: partyLookups.map((l) => ({
-                countryId: l.countryId,
-                sequentialId: l.sequentialId,
-              })),
-            })
+            .find(
+              {
+                $or: partyLookups.map((l) => ({
+                  countryId: l.countryId,
+                  sequentialId: l.sequentialId,
+                })),
+              },
+              { projection: { countryId: 1, sequentialId: 1, name: 1, color: 1 } }
+            )
             .toArray()
         : Promise.resolve([]),
       statesCollection(db)
-        .find({ _id: { $in: stateIds } })
+        .find({ _id: { $in: stateIds } }, { projection: { _id: 1, name: 1 } })
         .toArray(),
       usersCollection<UserProjection>(db)
         .find({ _id: { $in: userIds } })
