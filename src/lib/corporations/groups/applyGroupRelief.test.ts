@@ -2,20 +2,25 @@ import { ObjectId } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Corporation } from "@/lib/db/types";
 import { DEFAULT_TX_THRESHOLDS } from "@/lib/db/types/financialTxLog";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { emitTxBulk } from "@/lib/financialTxLog/emit";
 
 const parentId = new ObjectId();
 const subId = new ObjectId();
+const secondPayerId = new ObjectId();
 
 const creditCorpLiquidCapital = vi.fn();
 const debitTreasuryCompensation = vi.fn();
 
 vi.mock("./groupMembership", () => {
   const membership = () => ({
-    membersByRootId: new Map([[parentId.toString(), [parentId.toString(), subId.toString()]]]),
+    membersByRootId: new Map([
+      [parentId.toString(), [parentId.toString(), subId.toString(), secondPayerId.toString()]],
+    ]),
     rootByCorpId: new Map([
       [parentId.toString(), parentId.toString()],
       [subId.toString(), parentId.toString()],
+      [secondPayerId.toString(), parentId.toString()],
     ]),
   });
   return {
@@ -25,6 +30,7 @@ vi.mock("./groupMembership", () => {
 });
 vi.mock("@/lib/currency/corporationCapital", () => ({
   anchorToCorpLiquidCapital: (amount: number) => amount,
+  anchorToCorpCapital: (amount: number) => amount,
   fxRateForCorpFromMap: vi.fn((_corp, rates: ReadonlyMap<string, number>) => rates.get("USD")),
   loadFxRatesByCurrency: vi.fn(async () => new Map([["USD", 1]])),
   resolveCorpLiquidCurrencyCode: () => "USD",
@@ -90,6 +96,47 @@ describe("applyGroupLossRelief", () => {
     expect(emitTxBulk).not.toHaveBeenCalled();
   });
 
+  it("commits an affordable country batch only once on replay", async () => {
+    const { memory, db } = createTransactionalMemoryDb();
+    memory.seed("corporations", [
+      ...corporations.map((corp) => ({ ...corp, liquidCapital: 0 })),
+      { _id: secondPayerId, name: "Second payer", countryId: "US", liquidCapital: 0 },
+    ]);
+    const credits = [
+      ...snapshots,
+      {
+        corpId: secondPayerId,
+        incomePreDividends: 1_000_000,
+        federalTaxPaid: 200_000,
+        stateTaxPaid: 0,
+      },
+    ];
+    memory.seed("federalBudget", [
+      { _id: "federal", countryId: "US", currencyCode: "USD", treasuryBalance: 500_000 },
+    ]);
+    const writes = vi.spyOn(memory.collection("corporations"), "bulkWrite");
+    const now = new Date();
+    const [result, replay] = [
+      await applyGroupLossRelief(db, credits, 10, now),
+      await applyGroupLossRelief(db, credits, 10, now),
+    ];
+
+    expect(result.corpsCredited).toBe(2);
+    expect(replay).toEqual(result);
+    expect(debitTreasuryCompensation).toHaveBeenCalledTimes(1);
+    expect(debitTreasuryCompensation.mock.calls[0]?.[5]).toMatchObject({
+      flow: "group_loss_relief",
+      key: "group-relief:10:country:us",
+    });
+    expect(creditCorpLiquidCapital).not.toHaveBeenCalled();
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(writes.mock.calls[0]?.[0]).toHaveLength(2);
+    expect(debitTreasuryCompensation.mock.calls[0]?.[2]).toBe(result.totalReliefAnchor);
+    const balance = memory
+      .collection("corporations")
+      .docs.reduce((sum, corp) => sum + Number(corp.liquidCapital), 0);
+    expect(balance).toBe(result.totalReliefAnchor);
+  });
   it("uses the supplied corporations and emits a bulk receipt for successful credits", async () => {
     const now = new Date();
     const result = await applyGroupLossRelief(db, snapshots, 10, now, {

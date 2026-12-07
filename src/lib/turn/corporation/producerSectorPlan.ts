@@ -61,6 +61,8 @@ function defaultQuotePolicy(sector: SectorFacts, produced = true): ProducerQuote
   };
 }
 
+const EMPTY_PLAN_ROWS = Object.freeze([]);
+
 /** Preparation error for a sector with no physical stock yet; it produces nothing. */
 export const NO_PHYSICAL_CAPACITY = "Producer sector requires physical stock and paid basis";
 
@@ -95,6 +97,45 @@ type ProducerSectorRecipe =
     }
   | { normalizedRecipe: ReturnType<typeof producerRecipe>; recipe?: never };
 
+type ProducerSectorMarkets = ReadonlyMap<
+  CommodityType,
+  { book: string; referenceUnitPrice: number; maximumInputUnitPrice: number }
+>;
+
+function producerMarketFor(markets: ProducerSectorMarkets, commodity: CommodityType) {
+  const market = markets.get(commodity);
+  if (
+    !market ||
+    !market.book ||
+    !Number.isFinite(market.referenceUnitPrice) ||
+    market.referenceUnitPrice < 0 ||
+    !Number.isFinite(market.maximumInputUnitPrice) ||
+    market.maximumInputUnitPrice < 0
+  )
+    throw new Error("Missing valued producer market");
+  return market;
+}
+
+/** Input rows depend only on the valued recipe and its book routing. */
+export function producerPlanInputs(
+  recipe: ReturnType<typeof producerRecipe>,
+  markets: ProducerSectorMarkets,
+  bookFor?: (book: string, commodity: CommodityType) => string
+): ProductionPlan["inputs"] {
+  if (!recipe.inputs.length) return EMPTY_PLAN_ROWS;
+  const inputs: ProductionPlan["inputs"][number][] = [];
+  for (const { commodity, unitsPerOutput } of recipe.inputs) {
+    const market = producerMarketFor(markets, commodity);
+    inputs.push({
+      commodity,
+      unitsPerOutput,
+      book: bookFor ? bookFor(market.book, commodity) : market.book,
+      maximumUnitPrice: market.maximumInputUnitPrice,
+    });
+  }
+  return inputs;
+}
+
 export function prepareProducerSector(
   input: {
     worldEpoch: string;
@@ -103,15 +144,9 @@ export function prepareProducerSector(
     sectorIdHex?: string;
     corpId?: string;
     suspended?: boolean;
-    outputStock?: NonNullable<CorporateSector["producerInventory"]>["outputStock"];
-    markets: ReadonlyMap<
-      CommodityType,
-      {
-        book: string;
-        referenceUnitPrice: number;
-        maximumInputUnitPrice: number;
-      }
-    >;
+    outputStock?: Readonly<NonNullable<CorporateSector["producerInventory"]>["outputStock"]>;
+    markets: ProducerSectorMarkets;
+    planInputs?: ProductionPlan["inputs"];
     /** Physical effects only, including staffing, disasters and branch allocation. */
     outputMultiplier: number;
     operatingRecipeRatio: number;
@@ -197,25 +232,14 @@ export function prepareProducerSector(
       ? input.normalizedRecipe
       : (input.normalizedRecipe ?? producerRecipe(input.recipe));
   const outputStock = input.outputStock ?? inventory.outputStock;
-  const marketFor = (commodity: CommodityType) => {
-    const market = input.markets.get(commodity);
-    if (
-      !market ||
-      !market.book ||
-      !Number.isFinite(market.referenceUnitPrice) ||
-      market.referenceUnitPrice < 0 ||
-      !Number.isFinite(market.maximumInputUnitPrice) ||
-      market.maximumInputUnitPrice < 0
-    )
-      throw new Error("Missing valued producer market");
-    return market;
-  };
   // A store resells goods bought by households' orders; it offers nothing to the book.
   const isStore = sector.sectorType === "retail";
-  const outputs: ProductionPlan["outputs"][number][] = (isStore ? [] : recipe.outputs).map(
-    ({ commodity, unitsPerOutput }) => {
-      const market = marketFor(commodity);
-      return {
+  let outputs: ProductionPlan["outputs"][number][] | undefined;
+  if (!isStore && recipe.outputs.length > 0) {
+    outputs = [];
+    for (const { commodity, unitsPerOutput } of recipe.outputs) {
+      const market = producerMarketFor(input.markets, commodity);
+      outputs.push({
         commodity,
         unitsPerOutput,
         book: market.book,
@@ -223,13 +247,13 @@ export function prepareProducerSector(
           sector.producerQuotes?.[commodity] ?? defaultQuotePolicy(sector, unitsPerOutput > 0),
         referenceUnitPrice: market.referenceUnitPrice,
         storable: isStorable(commodity),
-      };
+      });
     }
-  );
+  }
   let retained: Map<string, typeof inventory.outputStock> | undefined;
   if (!isStore) {
     for (const stock of outputStock) {
-      if (stock.units === 0 || outputs.some((output) => output.commodity === stock.commodity))
+      if (stock.units === 0 || outputs?.some((output) => output.commodity === stock.commodity))
         continue;
       retained ??= new Map();
       const rows = retained.get(stock.commodity);
@@ -242,14 +266,14 @@ export function prepareProducerSector(
       if (!COMMODITY_SET.has(name) || !isStorable(name as CommodityType))
         throw new Error("Unrecognized retained producer goods");
       const commodity = name as CommodityType;
-      const market = marketFor(commodity);
+      const market = producerMarketFor(input.markets, commodity);
       if (rows.some((stock) => stock.book !== market.book))
         throw new Error("Retained stock requires market-scope reconciliation");
       const units = rows.reduce((sum, stock) => sum + stock.units, 0);
       const retainedUnitCost = rows.every((stock) => stock.quoteUnitCost != null)
         ? rows.reduce((sum, stock) => sum + stock.units * stock.quoteUnitCost!, 0) / units
         : undefined;
-      outputs.push({
+      (outputs ??= []).push({
         commodity,
         unitsPerOutput: 0,
         book: market.book,
@@ -269,23 +293,16 @@ export function prepareProducerSector(
       capacityUnits: capacity.capacityUnits,
       activeFraction,
       outputMultiplier: input.outputMultiplier,
-      inputs: recipe.inputs.map(({ commodity, unitsPerOutput }) => {
-        const market = marketFor(commodity);
-        return {
-          commodity,
-          unitsPerOutput,
-          book: market.book,
-          maximumUnitPrice: market.maximumInputUnitPrice,
-        };
-      }),
-      outputs,
+      inputs: input.planInputs ?? producerPlanInputs(recipe, input.markets),
+      outputs: outputs ?? EMPTY_PLAN_ROWS,
       ...(isStore
         ? {
             store: {
               resaleValuePerRunUnit:
                 recipe.outputs.reduce(
                   (sum, { commodity, unitsPerOutput }) =>
-                    sum + unitsPerOutput * marketFor(commodity).referenceUnitPrice,
+                    sum +
+                    unitsPerOutput * producerMarketFor(input.markets, commodity).referenceUnitPrice,
                   0
                 ) * STORE_THROUGHPUT_MULTIPLE,
             },
@@ -296,7 +313,7 @@ export function prepareProducerSector(
       labourRecipientAccountId: input.labourRecipientAccountId,
       operatingRecipientAccountId: input.operatingRecipientAccountId,
       inputStock: inventory.inputStock,
-      outputStock: isStore ? [] : outputStock,
+      outputStock: isStore ? EMPTY_PLAN_ROWS : outputStock,
     },
   };
 }

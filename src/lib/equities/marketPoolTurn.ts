@@ -81,7 +81,7 @@ export async function processEquityMarketPoolTurn(
   };
   if (pools.length === 0) return result;
 
-  const latestByCurrency = await latestMoneySupplyByCurrency(db, result.activeCurrencies);
+  const latestByCurrency = await latestMoneySupplyByCurrency(db, result.activeCurrencies, turn);
   const updates: AnyBulkWriteOperation<EquityMarketPool>[] = [];
   const sweeps: { currency: CurrencyCode; amount: number }[] = [];
   for (const pool of pools) {
@@ -126,7 +126,7 @@ export async function processEquityMarketPoolTurn(
   }
 
   const debited = new Set<CurrencyCode>();
-  await runInLanes(sweeps, 4, async ({ currency, amount }) => {
+  await runInLanes(sweeps, 16, async ({ currency, amount }) => {
     const debit = await debitEquityPoolGated(db, currency, amount, "sweepOut", now);
     if (debit.ok) debited.add(currency);
   });

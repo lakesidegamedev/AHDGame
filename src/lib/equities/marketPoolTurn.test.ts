@@ -46,17 +46,21 @@ describe("equity market pool turn", () => {
         { _id: "GBP", cashLocal: 200, targetCashLocal: 10, lifetime: {} },
       ],
     });
-    db.collectionMocks.moneySupplySnapshots.aggregate.mockReturnValue({
+    db.collectionMocks.moneySupplySnapshots.find.mockReturnValue({
       toArray: async () => [
-        { _id: "USD", m2: 10_000, turn: 583 },
-        { _id: "GBP", m2: 20_000, turn: 583 },
+        { currencyCode: "USD", m2: 10_000, turn: 583 },
+        { currencyCode: "GBP", m2: 20_000, turn: 583 },
       ],
     });
     const result = await processEquityMarketPoolTurn(db as unknown as Db, 584, new Date());
     expect(result.poolsProcessed).toBe(2);
     expect(result.activeCurrencies).toEqual(["USD", "GBP"]);
     expect(result.sweptLocalByCurrency).toEqual({});
-    expect(db.collectionMocks.moneySupplySnapshots.aggregate).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks.moneySupplySnapshots.find).toHaveBeenCalledWith(
+      { currencyCode: { $in: ["USD", "GBP"] }, turn: { $in: [584, 583] } },
+      expect.anything()
+    );
+    expect(db.collectionMocks.moneySupplySnapshots.aggregate).not.toHaveBeenCalled();
     expect(db.collectionMocks.equityMarketPools.bulkWrite).toHaveBeenCalledWith(
       [
         {

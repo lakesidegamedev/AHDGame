@@ -100,6 +100,17 @@ export async function processCorporationTurn(
   turn?: number,
   _options: CorporationTurnOptions = {}
 ): Promise<CorporationTurnResult> {
+  const pending: Promise<unknown>[] = [];
+  return processCorporationTurnWithProducts(turn, _options, pending).finally(() =>
+    Promise.all(pending)
+  );
+}
+
+async function processCorporationTurnWithProducts(
+  turn: number | undefined,
+  _options: CorporationTurnOptions,
+  pending: Promise<unknown>[]
+): Promise<CorporationTurnResult> {
   const db = await getDb();
   const now = new Date();
   const phaseStartedAt = Date.now();
@@ -252,7 +263,6 @@ export async function processCorporationTurn(
     productLinesV2Enabled,
     onProductInputs: (reads) => {
       earlyProducts = processProducts(reads);
-      void earlyProducts.catch(() => {});
     },
     gameConfig: marketGovernorConfig,
     extractionOutputScaleEnabled: marketGovernorConfig?.extractionOutputScaleEnabled === true,
@@ -262,7 +272,7 @@ export async function processCorporationTurn(
     sectorReadReady,
     federalBudgetsRead,
   });
-  async function processProducts(reads: CorporationProductReads) {
+  function processProducts(reads: CorporationProductReads) {
     const currentYear = gameState?.currentYear;
     const work = [
       mediaProductSlatesEnabled && typeof currentYear === "number"
@@ -305,13 +315,10 @@ export async function processCorporationTurn(
           )
         : undefined,
     ] as const;
-    const [startedNppProjects, ventureBoosts] = await Promise.all(work).catch(
-      async (error: unknown) => {
-        await Promise.allSettled(work);
-        throw error;
-      }
-    );
-    return { startedNppProjects, ventureBoosts };
+    const mediaReady = Promise.allSettled([work[0]]);
+    const settled = Promise.allSettled(work);
+    pending.push(settled);
+    return { mediaReady, settled };
   }
   const productsRead =
     earlyProducts ??
@@ -338,7 +345,6 @@ export async function processCorporationTurn(
     buildUnionEffectsById(db, turn ?? gameState?.currentTurn ?? 0),
     loadCollectiveAgreementEffects(db, turn ?? gameState?.currentTurn ?? 0),
     loadIndustrialActionOutputFactors(db),
-    productsRead,
     labourLawsRead,
     supplyAgreementsRead,
     releasedVentures,
@@ -356,7 +362,6 @@ export async function processCorporationTurn(
     unionsById,
     collectiveAgreementEffects,
     industrialActionOutputFactorBySectorId,
-    { startedNppProjects, ventureBoosts },
     { bannedUnionCountryIds, undergroundStrengthByCountrySector, minWageRatioByCountry },
     loadedSupplyAgreements,
   ] = await Promise.all(lookupWork).catch(async (error: unknown) => {
@@ -367,23 +372,34 @@ export async function processCorporationTurn(
   Object.assign(lookups, phaseLookups);
   // Where an unstamped sector's build deliveries catch up from (#5169).
   lookups.worldBuildsSettledTurn = gameState?.buildDeliverySettledTurn;
-  if (
-    mediaProductSlatesEnabled &&
-    lookups.mediaProductProjectsByCorpId &&
-    typeof gameState?.currentYear === "number"
-  ) {
-    for (const project of startedNppProjects) {
-      const development = lookups.mediaProductDevelopmentByCorpId ?? new Map();
-      development.set(project.corporationId, project);
-      lookups.mediaProductDevelopmentByCorpId = development;
-      const bySector = lookups.mediaProductProjectsBySectorId ?? new Map();
-      const sectorProjects = bySector.get(project.sectorId) ?? [];
-      sectorProjects.push(project);
-      bySector.set(project.sectorId, sectorProjects);
-      lookups.mediaProductProjectsBySectorId = bySector;
+  const applyStartedMediaProjects = (
+    startedNppProjects: Awaited<ReturnType<typeof startNppMediaProductsV1>>
+  ) => {
+    if (
+      mediaProductSlatesEnabled &&
+      lookups.mediaProductProjectsByCorpId &&
+      typeof gameState?.currentYear === "number"
+    ) {
+      for (const project of startedNppProjects) {
+        const development = lookups.mediaProductDevelopmentByCorpId ?? new Map();
+        development.set(project.corporationId, project);
+        lookups.mediaProductDevelopmentByCorpId = development;
+        const bySector = lookups.mediaProductProjectsBySectorId ?? new Map();
+        const sectorProjects = bySector.get(project.sectorId) ?? [];
+        sectorProjects.push(project);
+        bySector.set(project.sectorId, sectorProjects);
+        lookups.mediaProductProjectsBySectorId = bySector;
+      }
     }
-  }
-  if (ventureBoosts) lookups.productVentureBoostBySectorId = ventureBoosts;
+  };
+  const applyProductLookups = async () => {
+    const [media, boosts, manufacturing] = await productsRead.settled;
+    if (media.status === "rejected") throw media.reason;
+    if (boosts.status === "rejected") throw boosts.reason;
+    if (manufacturing.status === "rejected") throw manufacturing.reason;
+    if (producerPath !== "funded") applyStartedMediaProjects(media.value);
+    if (boosts.value) lookups.productVentureBoostBySectorId = boosts.value;
+  };
   const currentYear = gameState?.currentYear;
   // Soft-budget gate for the turn path (see sectorTurn's affordability brake and
   // nppInsolvencyDissolution, which already exempts planned economies). Read off
@@ -512,6 +528,12 @@ export async function processCorporationTurn(
       liveFromTurn: marketGovernorConfig?.producerMarketLiveFromTurn,
     }),
   ]);
+  if (producerPath === "legacy") await applyProductLookups();
+  else if (mediaProductSlatesEnabled) {
+    const [media] = await productsRead.mediaReady;
+    if (media.status === "rejected") throw media.reason;
+    applyStartedMediaProjects(media.value);
+  }
   // The producer path is read here, before the clearing pre-pass, so a funded
   // turn can skip legacy-only clearing work. It is claimed below, before any
   // producer money moves.
@@ -816,6 +838,7 @@ export async function processCorporationTurn(
       techTreesEnabled: true,
       labour,
       plantsEnabled: market.plantsEnabled,
+      supplierContracts: new Set(settleableAgreements?.map((row) => row.supplierCorpId)),
     });
     funded = await runFundedProducerTurn(db, {
       withholdCorporateTax: treasuryCashLedgerEnabled,
@@ -845,6 +868,7 @@ export async function processCorporationTurn(
     });
     mark("fundedProducerMarket");
   }
+  if (producerPath === "funded") await applyProductLookups();
   const politicalMediaSettlementPlans =
     funded && settleFundedAds ? settleFundedAds(funded.advertisingProducts) : legacyAdPlans;
   if (politicalMediaSettlementPlans.length > 0) {

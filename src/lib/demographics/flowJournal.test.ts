@@ -320,8 +320,8 @@ describe("demographic flow journal", () => {
       expectedRegionCount: 2,
     });
     await drainDeferredTurnWork();
-    // Only the unpublished orphan remains.
-    expect(collection(db, DEMOGRAPHIC_FLOW_PROJECTIONS).docs).toHaveLength(1);
+    // Both unpublished shards remain inert.
+    expect(collection(db, DEMOGRAPHIC_FLOW_PROJECTIONS).docs).toHaveLength(2);
   });
 
   it("rejects stale target stamps before writing any region", async () => {

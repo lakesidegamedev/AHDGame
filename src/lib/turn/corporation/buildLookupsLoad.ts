@@ -1,3 +1,4 @@
+import { startExtractionIndependentReads } from "./buildLookupsExtraction";
 import { excludePendingFederationFirms } from "@/lib/world/succession/rules/pendingFirmActivity";
 import type { CorporateSector } from "@/lib/db/types";
 import { sectorIdHex } from "./sectorTurnSharedCache";
@@ -387,8 +388,6 @@ const SECTOR_TURN_BASE_PROJECTION = {
   "producerSettlement.products.captiveUnitValue": 1,
   "producerSettlement.products.ownSiteDemandUnits": 1,
   producerZeroSalesTurns: 1,
-  productLineOutputUnitsByCommodity: 1,
-  productLineProjectId: 1,
   productionPolicy: 1,
   productionPolicyLevel: 1,
   profitMargin: 1,
@@ -521,6 +520,7 @@ export async function loadCorporationLookupInputs({
         omitBuildQueue?: boolean;
         plantsEnabled?: boolean;
         explicitPlantCostsEnabled?: boolean;
+        extractionOutputScaleEnabled?: boolean;
         productionTurn?: number;
         moneyWiringEnabled?: boolean;
         productLinesV2Enabled?: boolean;
@@ -539,6 +539,19 @@ export async function loadCorporationLookupInputs({
   onProductInputs?: (reads: CorporationProductReads) => void;
   allStateMetricsRead?: ReturnType<typeof findMergedRegionMetricsMany>;
 }) {
+  const metricsRead =
+    allStateMetricsRead ?? findMergedRegionMetricsMany(db, {}, { projectFields: true });
+  const earlyExtractionReads = gameState
+    ? startExtractionIndependentReads(
+        db,
+        gameState,
+        options?.productionTurn,
+        options?.productionTurn ?? gameState.currentTurn,
+        options?.extractionOutputScaleEnabled,
+        metricsRead
+      )
+    : undefined;
+  if (earlyExtractionReads) void Promise.allSettled(Object.values(earlyExtractionReads));
   const orgMembershipDocsPromise = organizationMembershipsCollection(db)
     .find({}, { projection: { countryId: 1, organizationId: 1 } })
     .toArray();
@@ -614,6 +627,8 @@ export async function loadCorporationLookupInputs({
                 ? {}
                 : {
                     ...SECTOR_NON_FUNDED_PROJECTION,
+                    productLineOutputUnitsByCommodity: 1,
+                    productLineProjectId: 1,
                     foldedCapitalStock: 1,
                     foldedGrowthCost: 1,
                     foldedRevenue: 1,
@@ -758,7 +773,7 @@ export async function loadCorporationLookupInputs({
     sectorsRead,
     // Legacy-shaped view so the headline maps, condition modifiers, and the
     // margin engine's stored-value reads keep their single-doc shape.
-    allStateMetricsRead ?? findMergedRegionMetricsMany(db, {}, { projectFields: true }),
+    metricsRead,
     // Projected to the fields actually read by this file (and the
     // buildNationalCommodityBalances helper it feeds). commodityPrices
     // documents carry per-state supply/demand maps which can be large; the
@@ -779,9 +794,13 @@ export async function loadCorporationLookupInputs({
             stateSupply: 1,
             stateDemand: 1,
             stateInputAvailability: 1,
-            statePlacedSupply: 1,
-            stateDeliveryLimitedSupply: 1,
-            stateOwnerDeliveryLimited: 1,
+            ...(options?.funded
+              ? {}
+              : {
+                  statePlacedSupply: 1,
+                  stateDeliveryLimitedSupply: 1,
+                  stateOwnerDeliveryLimited: 1,
+                }),
             nationalSupply: 1,
             nationalDemand: 1,
             reachablePrices: 1,
@@ -977,5 +996,6 @@ export async function loadCorporationLookupInputs({
     allTariffs,
     stateResourceCapacityDocs,
     activeSubsidies,
+    earlyExtractionReads,
   };
 }

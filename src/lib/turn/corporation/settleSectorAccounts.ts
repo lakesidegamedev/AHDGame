@@ -242,7 +242,8 @@ function finishFundedSector(
   result: SectorTurnResult,
   sectorUpdateDoc: SectorUpdateOp["updateOne"]["update"],
   fundedReceipt: FundedReceipt,
-  fundedValuationBySectorId?: Map<string, ReturnType<typeof fundedSectorValuation>>
+  fundedValuationBySectorId?: Map<string, ReturnType<typeof fundedSectorValuation>>,
+  settlementFieldsOmitted = false
 ): SectorTurnResult {
   const fundedResult = fundedSectorResult(result, fundedReceipt);
   const fundedValue = fundedSectorValuation({
@@ -260,7 +261,8 @@ function finishFundedSector(
     fundedResult,
     context.sectorCurrencyCode ? context.sectorFxRate : 1,
     TURNS_PER_DAY,
-    fundedValue.profitHistory
+    fundedValue.profitHistory,
+    settlementFieldsOmitted
   );
   stampedFundedUpdates.add(sectorUpdateDoc);
   return fundedResult;
@@ -1155,5 +1157,5 @@ export function processFundedSectorInline(
     stateId: context.sector.stateId,
     countryId: context.sectorCountryId,
   };
-  return finishFundedSector(context, result, updateDoc, receipt, fundedValuationBySectorId);
+  return finishFundedSector(context, result, updateDoc, receipt, fundedValuationBySectorId, true);
 }
