@@ -64,7 +64,9 @@ import { processBankingTurnV2 } from "@/simulation/engine/v2/bankingTurn";
 
 import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
 import type { TurnPhaseAdapter } from "@/simulation/engine/types";
-export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
+export function getResourceAndFinanceStartPhases(
+  startPartySetup?: TurnPhaseAdapter["execute"]
+): TurnPhaseAdapter[] {
   return [
     {
       key: "resourceAndFinanceStart",
@@ -217,8 +219,12 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
             processNppFundGeneration(context.db, newTurn, stateMap)
           )
         );
-        // The banking join observes this promise after the independent finance work.
-        void nppFundPromise.catch(() => undefined);
+        // Caucus tax and NPP funding finish before party work can spend those funds.
+        const partySetupStart = nppFundPromise.then((result) => {
+          void startPartySetup?.(context, runtime);
+          return result;
+        });
+        void partySetupStart.catch(() => undefined);
         let financeResults;
         try {
           financeResults = await Promise.all([
@@ -235,7 +241,7 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
             ),
           ]);
         } catch (error) {
-          await Promise.allSettled([nppFundPromise]);
+          await Promise.allSettled([partySetupStart]);
           throw error;
         }
         const [
@@ -360,7 +366,7 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
               });
               return { macroCountryResult, sphereSponsorResult };
             })(),
-            nppFundPromise,
+            partySetupStart,
           ]
         );
         if (nppFundResult) phaseResults.nppFundGeneration = nppFundResult;
@@ -426,18 +432,21 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
 
         const captureV2SovereignCash =
           resetSystemVersionsFrom(context.gameState, RESET_V2_READY).cabinet === "v2";
-        const [bondTurnResult, commodityResult] = await Promise.all([
-          runtime.runPhase("bondTurn", () =>
-            processBondTurn(newTurn, {
-              treasuryCashLedgerEnabled: context.config?.treasuryCashLedgerEnabled,
-              captureSovereignCashProceeds: captureV2SovereignCash,
-              fiscalScaleStage: context.config?.fiscalScaleStage,
-              sovereignRolloverConsolidationEnabled:
-                context.config?.sovereignRolloverConsolidationEnabled,
-            })
-          ),
-          runtime.runPhase("commodityPrices", () => processCommodityPriceTurn(newTurn)),
-        ]);
+        const [bondTurnResult, commodityResult] = await runParallelPhases(
+          runtime,
+          [
+            "bondTurn",
+            () =>
+              processBondTurn(newTurn, {
+                treasuryCashLedgerEnabled: context.config?.treasuryCashLedgerEnabled,
+                captureSovereignCashProceeds: captureV2SovereignCash,
+                fiscalScaleStage: context.config?.fiscalScaleStage,
+                sovereignRolloverConsolidationEnabled:
+                  context.config?.sovereignRolloverConsolidationEnabled,
+              }),
+          ],
+          ["commodityPrices", () => processCommodityPriceTurn(newTurn)]
+        );
         if (captureV2SovereignCash && runtime.isPhaseEligible?.("bondTurn") === false) {
           // A phase predicate (sim profile, timed economy pause) kept bondTurn
           // from running, so there are no sovereign flows to settle this turn.

@@ -3,6 +3,7 @@
  * NPPs, other funds, and players can absorb them (mirror of absorption buys).
  */
 
+import { boundSession } from "@/lib/db/sessionDb";
 import type { ClientSession, Db, ObjectId } from "mongodb";
 import type { Corporation, IndexFundHolding } from "@/lib/db/types";
 import { resolveShareExecutionPrice } from "@/lib/corporations/marketExecution";
@@ -222,26 +223,29 @@ export async function sellFundHoldingsForRedemptionCash(
 
   const corpIds = holdingsToSell.map((h) => h.corporationId);
   const settlementDb = fundSettlementDb(db, options?.session);
-  const [corps, pools, audit, fxByCurrency] = await Promise.all([
+  const loadCorps = () =>
     options?.corps ??
-      corporationsCollection<CorpQuoteRow>(settlementDb)
-        .find({ _id: { $in: corpIds } })
-        .project<CorpQuoteRow>({
-          _id: 1,
-          name: 1,
-          sharePrice: 1,
-          fundamentalSharePrice: 1,
-          publicFloat: 1,
-          totalShares: 1,
-          liquidCurrencyCode: 1,
-          countryId: 1,
-          shareBuybackMode: 1,
-        })
-        .toArray(),
-    options?.equityPools ?? loadEquityPoolsByCurrency(settlementDb),
-    options?.audit ?? loadFloatAuditContext(settlementDb, options?.session),
-    options?.fxByCurrency ?? loadFxRatesByCurrency(settlementDb),
-  ]);
+    corporationsCollection<CorpQuoteRow>(settlementDb)
+      .find({ _id: { $in: corpIds } })
+      .project<CorpQuoteRow>({
+        _id: 1,
+        name: 1,
+        sharePrice: 1,
+        fundamentalSharePrice: 1,
+        publicFloat: 1,
+        totalShares: 1,
+        liquidCurrencyCode: 1,
+        countryId: 1,
+        shareBuybackMode: 1,
+      })
+      .toArray();
+  const loadPools = () => options?.equityPools ?? loadEquityPoolsByCurrency(settlementDb);
+  const loadAudit = () => options?.audit ?? loadFloatAuditContext(settlementDb, options?.session);
+  const loadFx = () => options?.fxByCurrency ?? loadFxRatesByCurrency(settlementDb);
+  const [corps, pools, audit, fxByCurrency] =
+    options?.session || boundSession(settlementDb)
+      ? [await loadCorps(), await loadPools(), await loadAudit(), await loadFx()]
+      : await Promise.all([loadCorps(), loadPools(), loadAudit(), loadFx()]);
   const corpMap = new Map(corps.map((c) => [c._id.toString(), c]));
 
   const pricedHoldings: HoldingSaleInput[] = [];

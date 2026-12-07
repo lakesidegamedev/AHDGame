@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { TAX_BASE_GROWTH_PREMIUM_CAP } from "@/lib/budget/revenue";
@@ -40,7 +39,7 @@ describe("processFiscalBaseGrowth", () => {
     vi.clearAllMocks();
     db = createMockDb();
     const { getDb } = await import("@/lib/mongodb");
-    vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+    vi.mocked(getDb).mockResolvedValue(db as never);
 
     function setup<T>(name: string, data: T[]) {
       db.collection(name);
@@ -88,8 +87,8 @@ describe("processFiscalBaseGrowth", () => {
     const { processFiscalBaseGrowth } = await import("./fiscalBaseGrowth");
     await processFiscalBaseGrowth(1);
 
-    const calls = db.collectionMocks.federalBudget!.updateOne.mock.calls;
-    const basesSet = calls.find((c) => c[1]?.$set?.taxBases)?.[1].$set.taxBases;
+    const ops = db.collectionMocks.federalBudget!.bulkWrite.mock.calls[0]?.[0];
+    const basesSet = ops[0].updateOne.update.$set.taxBases;
     expect(basesSet.taxableIncome).toBeCloseTo(1000 * (1 + 3 / 100 / TURNS_PER_YEAR), 6);
     expect(basesSet.importValue).toBeCloseTo(400 * (1 + 2 / 100 / TURNS_PER_YEAR), 6);
     // NOT the full annual jump
@@ -99,8 +98,8 @@ describe("processFiscalBaseGrowth", () => {
   it("compounds four growth steps on a four-turn cadence", async () => {
     const { processFiscalBaseGrowth } = await import("./fiscalBaseGrowth");
     await processFiscalBaseGrowth(4, 4);
-    const calls = db.collectionMocks.federalBudget!.updateOne.mock.calls;
-    const basesSet = calls.find((call) => call[1]?.$set?.taxBases)?.[1].$set.taxBases;
+    const ops = db.collectionMocks.federalBudget!.bulkWrite.mock.calls[0]?.[0];
+    const basesSet = ops[0].updateOne.update.$set.taxBases;
     expect(basesSet.taxableIncome).toBeCloseTo(1000 * (1 + 3 / 100 / TURNS_PER_YEAR) ** 4, 6);
   });
 
@@ -108,9 +107,8 @@ describe("processFiscalBaseGrowth", () => {
     const { processFiscalBaseGrowth } = await import("./fiscalBaseGrowth");
     await processFiscalBaseGrowth(1);
 
-    const calls = db.collectionMocks.federalBudget!.updateOne.mock.calls;
-    const factorSet = calls.find((c) => c[1]?.$set?.["economicFactors.wageGrowth"] != null)?.[1]
-      .$set;
+    const ops = db.collectionMocks.federalBudget!.bulkWrite.mock.calls[0]?.[0];
+    const factorSet = ops[0].updateOne.update.$set;
     expect(factorSet["economicFactors.wageGrowth"]).toBe(3);
     expect(factorSet["economicFactors.tradeGrowth"]).toBe(2);
     // gdpGrowth is mirrored every turn too; it used to be an annual snapshot
@@ -140,9 +138,8 @@ describe("processFiscalBaseGrowth", () => {
     });
     const { processFiscalBaseGrowth } = await import("./fiscalBaseGrowth");
     await processFiscalBaseGrowth(1);
-    const calls = db.collectionMocks.federalBudget!.updateOne.mock.calls;
-    const factorSet = calls.find((c) => c[1]?.$set?.["economicFactors.gdpGrowth"] != null)?.[1]
-      .$set;
+    const ops = db.collectionMocks.federalBudget!.bulkWrite.mock.calls[0]?.[0];
+    const factorSet = ops[0].updateOne.update.$set;
     expect(factorSet["economicFactors.gdpGrowth"]).toBeCloseTo(-5, 9);
   });
 
@@ -154,10 +151,14 @@ describe("processFiscalBaseGrowth", () => {
     expect(revenue.calculateFederalRevenue).toHaveBeenCalledWith(
       expect.anything(),
       expect.anything(),
-      "federal"
+      "federal",
+      expect.objectContaining({
+        taxBases: expect.objectContaining({ taxableIncome: expect.any(Number) }),
+      })
     );
-    const calls = db.collectionMocks.federalBudget!.updateOne.mock.calls;
-    expect(calls.some((c) => c[1]?.$set?.revenue?.total === 42)).toBe(true);
+    const ops = db.collectionMocks.federalBudget!.bulkWrite.mock.calls[0]?.[0];
+    expect(ops[0].updateOne.update.$set.revenue.total).toBe(42);
+    expect(db.collectionMocks.federalBudget!.bulkWrite).toHaveBeenCalledOnce();
   });
 
   it("grows state bases by the STATE's own per-turn factors", async () => {
@@ -170,7 +171,7 @@ describe("processFiscalBaseGrowth", () => {
     //
     // `TAX_BASE_GROWTH_PREMIUM_CAP` does NOT bind here, and that is the point of
     // leaving this expectation at the raw 6: the ceiling is nominal GDP growth
-    // plus the premium — CA's gdpGrowth 3 + inflation 2 + 2 = 7 — so an ordinary
+    // plus the premium - CA's gdpGrowth 3 + inflation 2 + 2 = 7 - so an ordinary
     // wage rate passes through untouched. The cap is a guard against divergence,
     // not a tax on normal growth (#1323).
     expect(6).toBeLessThan(3 + 2 + TAX_BASE_GROWTH_PREMIUM_CAP);
@@ -184,9 +185,8 @@ describe("processFiscalBaseGrowth", () => {
     const { processFiscalBaseGrowth } = await import("./fiscalBaseGrowth");
     await processFiscalBaseGrowth(1);
     expect(db.collectionMocks.corporateSectors!.find).not.toHaveBeenCalled();
-    const calls = db.collectionMocks.federalBudget!.updateOne.mock.calls;
-    const factorSet = calls.find((c) => c[1]?.$set?.["economicFactors.wageGrowth"] != null)?.[1]
-      .$set;
+    const ops = db.collectionMocks.federalBudget!.bulkWrite.mock.calls[0]?.[0];
+    const factorSet = ops[0].updateOne.update.$set;
     expect(factorSet["economicFactors.wageGrowth"]).toBe(3);
   });
 
@@ -227,9 +227,8 @@ describe("processFiscalBaseGrowth", () => {
       { "producerSettlement.turn": 7 },
       expect.objectContaining({ projection: expect.any(Object) })
     );
-    const calls = db.collectionMocks.federalBudget!.updateOne.mock.calls;
-    const factorSet = calls.find((c) => c[1]?.$set?.["economicFactors.wageGrowth"] != null)?.[1]
-      .$set;
+    const ops = db.collectionMocks.federalBudget!.bulkWrite.mock.calls[0]?.[0];
+    const factorSet = ops[0].updateOne.update.$set;
     // Neutral 3 + 0.3 x (4.5 - 2.5) = 3.6, no previous rate to smooth against.
     expect(factorSet["economicFactors.wageGrowth"]).toBeCloseTo(3.6, 9);
   });

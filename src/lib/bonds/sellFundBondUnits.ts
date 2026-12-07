@@ -9,19 +9,23 @@ import { isForexEnabled } from "@/lib/currency/featureFlag";
  * nothing and the redemption waits.
  */
 
-import { ObjectId, type Db, type UpdateFilter } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db, type Document } from "mongodb";
 import { createHash } from "node:crypto";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { indexFundTransactionsCollection } from "@/lib/db/repositories/indexFundTransactions";
 import type { Bond, IndexFund } from "@/lib/db/types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { corpCapitalToAnchor, loadFxRatesRecord } from "@/lib/currency/corporationCapital";
-import { bondPoolCurrency, debitBondPoolGated, loadBondQuote } from "@/lib/bonds/marketPool";
+import {
+  bondPoolCurrency,
+  debitBondPoolGated,
+  loadBondPoolsByCurrency,
+  loadBondQuote,
+} from "@/lib/bonds/marketPool";
 import { emitTx, loadTxThresholds } from "@/lib/financialTxLog/emit";
 import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
-import type { Document } from "mongodb";
 
 export interface SellFundBondsResult {
   proceedsAnchor: number;
@@ -29,7 +33,7 @@ export interface SellFundBondsResult {
   bondsTouched: number;
 }
 
-function fxFor(rates: Record<string, number>, currency: CurrencyCode): number | null {
+function fxFor(rates: Partial<Record<string, number>>, currency: CurrencyCode): number | null {
   const rate = rates[currency];
   return Number.isFinite(rate) && rate! > 0 ? rate! : null;
 }
@@ -78,66 +82,113 @@ export async function sellFundBondHoldingsForCash(
   const thresholds =
     options?.turn !== undefined ? (options?.thresholds ?? (await loadTxThresholds(db))) : undefined;
 
-  let remainingAnchor = neededAnchor;
-  for (const { bond, units: held } of positions) {
-    if (remainingAnchor <= 0) break;
-    const currency = bondPoolCurrency(bond);
-    const rate = forexEnabled ? fxFor(fxRates, currency) : 1;
-    if (rate == null) continue;
-    const quote = await loadBondQuote(db, bond);
-    if (!(quote.bidPerUnit > 0)) continue;
-    const neededLocal = remainingAnchor * rate;
-    const wantUnits = Math.min(held, Math.ceil(neededLocal / quote.bidPerUnit));
-    const units = Math.min(wantUnits, quote.depthUnitsAtBid);
-    if (units <= 0) continue;
-    const proceedsLocal = Math.round(units * quote.bidPerUnit * 100) / 100;
+  try {
+    return await withSessionDb(db, async (tx) => {
+      const pools = await loadBondPoolsByCurrency(tx);
+      const receipts = indexFundTransactionsCollection(tx);
+      const totals = { ...result };
+      const receiptIdFor = (bond: Bond) =>
+        new ObjectId(
+          createHash("sha256")
+            .update(
+              `fund-bond-sale:${fund._id}:${bond._id}:${options?.operationKey ?? `${options?.turn ?? now.getTime()}:${neededAnchor}`}`
+            )
+            .digest("hex")
+            .slice(0, 24)
+        );
+      const [witnessed, openBonds] = await Promise.all([
+        receipts
+          .find(
+            { _id: { $in: positions.map(({ bond }) => receiptIdFor(bond)) } },
+            { projection: { amountAnchor: 1, units: 1 } }
+          )
+          .toArray(),
+        bondsCollection(tx)
+          .find(
+            {
+              _id: { $in: positions.map(({ bond }) => bond._id) },
+              matured: false,
+              defaulted: { $ne: true },
+              sovereignMaturityClaim: { $exists: false },
+            },
+            { projection: { _id: 1, holders: 1 } }
+          )
+          .toArray(),
+      ]);
+      const byId = new Map(witnessed.map((receipt) => [String(receipt._id), receipt]));
+      const heldInTxByBondId = new Map(
+        openBonds.map((openBond) => [
+          String(openBond._id),
+          openBond.holders.find((h) => h.fundId?.toString() === fund._id.toString())?.units ?? 0,
+        ])
+      );
+      const bondIncOps: AnyBulkWriteOperation<Bond>[] = [];
+      const bondPullOps: AnyBulkWriteOperation<Document>[] = [];
+      const receiptDocs: Array<Parameters<typeof receipts.insertOne>[0]> = [];
+      const pendingLedgerTxs: Array<{
+        ledgerId: ObjectId;
+        tx: Parameters<typeof emitTx>[1];
+      }> = [];
+      let newlySoldAnchor = 0;
+      let remainingAnchor = neededAnchor;
+      for (const { bond, units: held } of positions) {
+        if (remainingAnchor <= 0) break;
+        const currency = bondPoolCurrency(bond);
+        const rate = forexEnabled ? fxFor(fxRates, currency) : 1;
+        if (rate == null) continue;
+        const quote = await loadBondQuote(tx, bond, { pools });
+        if (!(quote.bidPerUnit > 0)) continue;
+        const neededLocal = remainingAnchor * rate;
+        const wantUnits = Math.min(held, Math.ceil(neededLocal / quote.bidPerUnit));
+        const units = Math.min(wantUnits, quote.depthUnitsAtBid);
+        if (units <= 0) continue;
+        const proceedsLocal = Math.round(units * quote.bidPerUnit * 100) / 100;
 
-    const receiptId = new ObjectId(
-      createHash("sha256")
-        .update(
-          `fund-bond-sale:${fund._id}:${bond._id}:${options?.operationKey ?? `${options?.turn ?? now.getTime()}:${neededAnchor}`}`
-        )
-        .digest("hex")
-        .slice(0, 24)
-    );
-    const ledgerId = new ObjectId(
-      createHash("sha256").update(`ledger:${receiptId}`).digest("hex").slice(0, 24)
-    );
-    const proceedsAnchor = corpCapitalToAnchor(proceedsLocal, currency, rate);
-    let sale: { proceedsAnchor: number; units: number } | null;
-    try {
-      sale = await withSessionDb(db, async (tx) => {
-        const receipts = indexFundTransactionsCollection(tx);
-        const prior = await receipts.findOne({ _id: receiptId });
-        if (prior) return { proceedsAnchor: prior.amountAnchor ?? 0, units: prior.units ?? 0 };
+        const receiptId = receiptIdFor(bond);
+        const ledgerId = new ObjectId(
+          createHash("sha256").update(`ledger:${receiptId}`).digest("hex").slice(0, 24)
+        );
+        const proceedsAnchor = corpCapitalToAnchor(proceedsLocal, currency, rate);
+        const prior = byId.get(String(receiptId));
+        if (prior) {
+          const proceeds = prior.amountAnchor ?? 0;
+          remainingAnchor -= proceeds;
+          totals.proceedsAnchor += proceeds;
+          totals.unitsSold += prior.units ?? 0;
+          totals.bondsTouched++;
+          continue;
+        }
         // A holding and the pool's bid cash cannot disappear without the fund's proceeds.
-        const current = await bondsCollection(tx).findOne(
-          {
-            _id: bond._id,
-            matured: false,
-            defaulted: { $ne: true },
-            sovereignMaturityClaim: { $exists: false },
-            holders: { $elemMatch: { fundId: fund._id, units: { $gte: units } } },
-          },
-          { projection: { _id: 1 } }
-        );
-        if (!current) return null;
+        const heldInTx = heldInTxByBondId.get(String(bond._id)) ?? 0;
+        if (heldInTx < units) continue;
         const debit = await debitBondPoolGated(tx, currency, proceedsLocal, "salesOut", now);
-        if (!debit.ok) return null;
-        const released = await bondsCollection(tx).updateOne(
-          { _id: bond._id, holders: { $elemMatch: { fundId: fund._id, units: { $gte: units } } } },
-          { $inc: { "holders.$.units": -units, publicFloat: units }, $set: { updatedAt: now } }
-        );
-        if (released.modifiedCount !== 1) throw new Error("Bond position changed during sale");
-        await bondsCollection(tx).updateOne({ _id: bond._id }, {
-          $pull: { holders: { fundId: fund._id, units: { $lte: 0 } } },
-        } as unknown as UpdateFilter<Bond>);
-        const paid = await indexFundsCollection<Document>(tx).updateOne(
-          { _id: fund._id },
-          { $inc: { cashAnchor: proceedsAnchor }, $set: { updatedAt: now } }
-        );
-        if (paid.matchedCount !== 1) throw new Error("Fund disappeared during bond sale");
-        await receipts.insertOne({
+        if (!debit.ok) continue;
+        const pool = pools.get(currency);
+        if (pool) pool.cashLocal = debit.cashAfter;
+        bondIncOps.push({
+          updateOne: {
+            filter: {
+              _id: bond._id,
+              holders: { $elemMatch: { fundId: fund._id, units: { $gte: units } } },
+            },
+            update: {
+              $inc: { "holders.$.units": -units, publicFloat: units },
+              $set: { updatedAt: now },
+            },
+          },
+        });
+        if (heldInTx - units <= 0) {
+          bondPullOps.push({
+            updateOne: {
+              filter: { _id: bond._id },
+              update: {
+                $pull: { holders: { fundId: fund._id, units: { $lte: 0 } } },
+              },
+            },
+          });
+        }
+        newlySoldAnchor += proceedsAnchor;
+        receiptDocs.push({
           _id: receiptId,
           fundId: fund._id,
           kind: "bond_sale",
@@ -148,9 +199,9 @@ export async function sellFundBondHoldingsForCash(
           createdAt: now,
         });
         if (options?.turn !== undefined) {
-          const emitted = await emitTx(
-            tx,
-            {
+          pendingLedgerTxs.push({
+            ledgerId,
+            tx: {
               type: "bond_sell",
               turn: options.turn,
               createdAt: now,
@@ -169,24 +220,37 @@ export async function sellFundBondHoldingsForCash(
                 source: "redemption-liquidity",
               },
             },
-            thresholds,
-            { _id: ledgerId }
-          );
+          });
+        }
+        remainingAnchor -= proceedsAnchor;
+        totals.proceedsAnchor += proceedsAnchor;
+        totals.unitsSold += units;
+        totals.bondsTouched++;
+      }
+      if (bondIncOps.length > 0) {
+        const released = await bondsCollection(tx).bulkWrite(bondIncOps, { ordered: false });
+        if (released.modifiedCount !== bondIncOps.length) {
+          throw new Error("Bond position changed during sale");
+        }
+        if (bondPullOps.length > 0) {
+          await bondsCollection<Document>(tx).bulkWrite(bondPullOps, { ordered: false });
+        }
+        const paid = await indexFundsCollection<Document>(tx).updateOne(
+          { _id: fund._id },
+          { $inc: { cashAnchor: newlySoldAnchor }, $set: { updatedAt: now } }
+        );
+        if (paid.matchedCount !== 1) throw new Error("Fund disappeared during bond sale");
+        await receipts.insertMany(receiptDocs);
+        for (const pending of pendingLedgerTxs) {
+          const emitted = await emitTx(tx, pending.tx, thresholds, { _id: pending.ledgerId });
           if (emitted === "failed") throw new Error("Bond sale witness could not commit");
         }
-        return { proceedsAnchor, units };
-      });
-    } catch (error) {
-      // Standalone worlds retain their holdings and let the redemption wait.
-      const code = (error as { code?: number })?.code;
-      if (code === 20 || code === 263 || code === 303) continue;
-      throw error;
-    }
-    if (!sale) continue;
-    remainingAnchor -= sale.proceedsAnchor;
-    result.proceedsAnchor += sale.proceedsAnchor;
-    result.unitsSold += sale.units;
-    result.bondsTouched++;
+      }
+      return totals;
+    });
+  } catch (error) {
+    const code = (error as { code?: number })?.code;
+    if (code === 20 || code === 263 || code === 303) return result;
+    throw error;
   }
-  return result;
 }

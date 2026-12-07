@@ -234,7 +234,7 @@ async function processOrganizations(db: Db, currentTurn: number) {
  * Auto-found built-in orgs whose foundedYear has been reached in a game that
  * started BEFORE that year (orgs with foundedYear <= preset start were seeded
  * at reset). The vacant leadership row is the "already founded" marker, so
- * this is idempotent. Orgs found EMPTY — membership is never automatic; the
+ * this is idempotent. Orgs found EMPTY - membership is never automatic; the
  * first applicants use the empty-org accession waiver (orgVoteExempt).
  * Broadcasts a founding news event to every player-enabled country.
  */
@@ -349,16 +349,17 @@ async function chargeAllOrganizationContributions(
     allPayers.add(m.countryId as CountryId);
   }
 
-  const gdpByCountry = await loadUsdGdpByCountry(db, [...allPayers]);
+  const [gdpByCountry, tributePreset] = await Promise.all([
+    loadUsdGdpByCountry(db, [...allPayers]),
+    [...orgIds].some((orgId) => orgId in ORG_TRIBUTE_RATES_ANNUAL)
+      ? (cashContext?.preset ?? loadWorldPreset(db))
+      : null,
+  ]);
   // Cheapest gate first, exactly as `chargeOrganizationTribute` does it: only
   // organisations named in the tribute table can levy it at all, so a world
   // with none never pays for the preset round-trip.
-  let presetPromise: Promise<string> | null = null;
-  const leviesTributeFor = async (orgId: string): Promise<boolean> => {
-    if (!(orgId in ORG_TRIBUTE_RATES_ANNUAL)) return false;
-    presetPromise ??= loadWorldPreset(db);
-    return orgTributeRateAnnual(orgId, await presetPromise) > 0;
-  };
+  const leviesTributeFor = (orgId: string): boolean =>
+    tributePreset !== null && orgTributeRateAnnual(orgId, tributePreset) > 0;
 
   const budgetQueue = new KeyedQueue();
   const results: Array<{ duesCharged: number; tributeCharged: number }> = [];
@@ -368,7 +369,7 @@ async function chargeAllOrganizationContributions(
       .map((member) => `federalBudget:${member.countryId}`);
     results.push(
       await budgetQueue.run([`organizationFund:${orgId}`, ...memberKeys], async () => {
-        const duesPayers = (await leviesTributeFor(orgId))
+        const duesPayers = leviesTributeFor(orgId)
           ? (votersByOrg.get(orgId) ?? [])
           : [...(votersByOrg.get(orgId) ?? []), ...(nonVotersByOrg.get(orgId) ?? [])];
         const memberGdpUsd = duesPayers.map((countryId) => ({
@@ -379,12 +380,12 @@ async function chargeAllOrganizationContributions(
           memberGdpUsd.length > 0
             ? await chargeOrganizationDues(db, orgId, memberGdpUsd, { context: cashContext })
             : 0;
-        const tribute = await chargeOrganizationTribute(db, orgId, access, {
-          context: cashContext,
-        });
+        const tribute = leviesTributeFor(orgId)
+          ? await chargeOrganizationTribute(db, orgId, access, { context: cashContext })
+          : null;
         return {
           duesCharged: dues > 0 ? 1 : 0,
-          tributeCharged: tribute.collectedLocal > 0 ? 1 : 0,
+          tributeCharged: (tribute?.collectedLocal ?? 0) > 0 ? 1 : 0,
         };
       })
     );
@@ -438,7 +439,7 @@ async function expireActiveDirectives(db: Db, currentTurn: number): Promise<numb
  * Auto-terminate joint statements whose approval-effect term has elapsed. The
  * approval snapshot already filters by `jointStatementExpiresOnTurn`, so this is
  * a status-only cleanup (keeps the "in force" UI list accurate); no approval
- * write is needed — the effect simply stops being read.
+ * write is needed - the effect simply stops being read.
  */
 async function expireActiveJointStatements(db: Db, currentTurn: number): Promise<number> {
   const col = await getOrganizationLegislationCollection(db);
@@ -505,7 +506,7 @@ async function resolveExpiredMembershipProposals(db: Db, currentTurn: number): P
       // unanimous "yes" it was never entitled to cast, which is what keeps
       // unanimity workable once an alliance takes on clients. An NPP-governed
       // member is silent for the same practical reason and is excluded on the same
-      // grounds — see `ballotVotingMembers`.
+      // grounds - see `ballotVotingMembers`.
       const voters = (
         await ballotVotingMembers(db, proposal.organizationId, "membership_proposal")
       ).filter((m: string) => m !== proposingCountryId);
@@ -525,7 +526,7 @@ async function resolveExpiredMembershipProposals(db: Db, currentTurn: number): P
 
       // Unanimous current members must vote "yes". Abstain or no-vote counts as
       // non-approval. Empty voter set (e.g., applying to a 0-member org) cannot
-      // succeed under unanimity — `ballotPasses` blocks a zero-size ballot rather
+      // succeed under unanimity - `ballotPasses` blocks a zero-size ballot rather
       // than silently admitting, so only the founding waiver reads through.
       let approved = false;
       if (voters.length === 0) {
@@ -646,7 +647,7 @@ async function resolveExpiredOrganizationLegislation(
         // The roll is kind-aware. A declaration or join-conflict resolution is
         // player-enabled members only: it asks a member to consent to a war it is
         // not otherwise in, and silence under unanimity would veto it. Everything else here seats the
-        // modelled NPP bloc too — majority resolutions, where a silence costs a yes
+        // modelled NPP bloc too - majority resolutions, where a silence costs a yes
         // rather than vetoing, and FTAs, which are unanimous but voted only by their
         // own named parties, each ratifying an agreement it is itself signing.
         // Either way the agreement still *binds* every party once ratified, so only
@@ -656,7 +657,7 @@ async function resolveExpiredOrganizationLegislation(
         const votingParties = parties.filter((p): p is CountryId => voterSet.has(p));
         // Close-time ballots (active mode): fill a silent autonomy-active voter
         // before the tally. An FTA is voted by its parties, any other resolution by
-        // the whole voting roll — the same split resolutionPasses applies.
+        // the whole voting roll - the same split resolutionPasses applies.
         await fillSilentBallots(
           db,
           [item],
@@ -706,7 +707,7 @@ async function resolveExpiredOrganizationLegislation(
           // Resolution effects land on countries the game models; a macro-tier
           // member has no economy or metrics for a sanction or an aid package to
           // touch.
-          // Effects land on every member the game models, voting or not — a client
+          // Effects land on every member the game models, voting or not - a client
           // state is still bound by its bloc's sanctions.
           const effectMembers = (await getMembers(db, item.organizationId)).filter(
             (m): m is CountryId => m in COUNTRY_CONFIGS
@@ -714,7 +715,7 @@ async function resolveExpiredOrganizationLegislation(
           // THREE different rolls, and they are three because they answer three
           // different questions. `effectMembers` is bound by the result (sanctions
           // and aid reach a client state too). `members`, computed above, is who
-          // VOTED. `legislating` is who can be asked to pass a bill about it — the
+          // VOTED. `legislating` is who can be asked to pass a bill about it - the
           // one join_conflict needs, and the reason it is not `members`: an NPP
           // government is off the unanimity ballot because it cannot be relied on to
           // vote before the deadline, which is no reason to spare it the war it is
@@ -886,7 +887,7 @@ async function resolveExpiredLeadershipElections(
         if (v.vote === "yes") yes++;
       }
       // A majority of the voting roll seats the chair. Falling short leaves the
-      // seat unchanged — the org continues operating with the prior holder (or
+      // seat unchanged - the org continues operating with the prior holder (or
       // vacant) until a future election decides.
       const elected = ballotPasses("leadership_election", members.length, yes);
 

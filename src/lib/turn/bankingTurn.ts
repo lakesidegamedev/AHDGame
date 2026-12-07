@@ -467,138 +467,153 @@ async function runBankingTurn(
     ...(passCaches.depositInterestEntries ?? []),
     ...(passCaches.npcLoanInterestEntries ?? []),
   ];
-  if (interestEntries.length > 0)
-    await emitTxBulk(db, interestEntries, passCaches.txThresholds ?? (await loadTxThresholds(db)), {
-      turnLengthMinutes: passCaches.turnLengthMinutes,
-    });
-  for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
+  const publishInterest = (async () => {
+    if (interestEntries.length > 0)
+      await emitTxBulk(
+        db,
+        interestEntries,
+        passCaches.txThresholds ?? (await loadTxThresholds(db)),
+        {
+          turnLengthMinutes: passCaches.turnLengthMinutes,
+        }
+      );
+  })();
+  void publishInterest.catch(() => undefined);
+  try {
+    for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
 
-  steps.mark("depositTakers");
+    steps.mark("depositTakers");
 
-  // Lock borrowers across the live loan-book pass and the dead-bank batch.
-  // The dead-bank batch can debit a borrower without invoking its per-loan callback.
-  const borrowerRows =
-    loanBookOnly.length > 0
-      ? await bankLoansCollection<BankLoan>(db)
-          .find(
-            {
-              status: { $in: ["current", "arrears"] },
-              lastProcessedTurn: { $ne: turn },
-              borrowerType: { $in: ["character", "corporation"] },
-            },
-            { projection: { bankCorporationId: 1, borrowerId: 1, borrowerType: 1 } }
-          )
-          .toArray()
-      : [];
-  const loanBookIds = new Set(loanBookOnly.map((row) => String(row.corp._id)));
-  const activeBankIds = new Set(corps.map((corp) => String(corp._id)));
-  const borrowerKeysByBank = new Map<string, string[]>();
-  const deadBorrowerKeys: string[] = [];
-  for (const loan of borrowerRows) {
-    if (!loan.borrowerId) continue;
-    const key = `${loan.borrowerType === "character" ? "characters" : "corporations"}:${loan.borrowerId}`;
-    const bankId = String(loan.bankCorporationId);
-    if (loanBookIds.has(bankId)) {
-      const keys = borrowerKeysByBank.get(bankId) ?? [];
-      keys.push(key);
-      borrowerKeysByBank.set(bankId, keys);
-    } else if (!activeBankIds.has(bankId)) deadBorrowerKeys.push(key);
-  }
-  const borrowerLocks = new KeyedQueue();
-  const loanBookWork = runInLanes(loanBookOnly, BANKING_LANES, (row) =>
-    borrowerLocks.run(borrowerKeysByBank.get(String(row.corp._id)) ?? [], async () => {
-      const loanResult = await processLoanBookOnlyBank(db, turn, row);
-      if (!loanResult) return;
-      summary.banksProcessed += 1;
-      summary.loanInterestCollected += loanResult.interestCollected;
-      summary.loanPrincipalRepaid += loanResult.principalRepaid;
-      summary.defaultsWrittenOff += loanResult.writtenOff;
-    })
-  );
+    // Lock borrowers across the live loan-book pass and the dead-bank batch.
+    // The dead-bank batch can debit a borrower without invoking its per-loan callback.
+    const borrowerRows =
+      loanBookOnly.length > 0
+        ? await bankLoansCollection<BankLoan>(db)
+            .find(
+              {
+                status: { $in: ["current", "arrears"] },
+                lastProcessedTurn: { $ne: turn },
+                borrowerType: { $in: ["character", "corporation"] },
+              },
+              { projection: { bankCorporationId: 1, borrowerId: 1, borrowerType: 1 } }
+            )
+            .toArray()
+        : [];
+    const loanBookIds = new Set(loanBookOnly.map((row) => String(row.corp._id)));
+    const activeBankIds = new Set(corps.map((corp) => String(corp._id)));
+    const borrowerKeysByBank = new Map<string, string[]>();
+    const deadBorrowerKeys: string[] = [];
+    for (const loan of borrowerRows) {
+      if (!loan.borrowerId) continue;
+      const key = `${loan.borrowerType === "character" ? "characters" : "corporations"}:${loan.borrowerId}`;
+      const bankId = String(loan.bankCorporationId);
+      if (loanBookIds.has(bankId)) {
+        const keys = borrowerKeysByBank.get(bankId) ?? [];
+        keys.push(key);
+        borrowerKeysByBank.set(bankId, keys);
+      } else if (!activeBankIds.has(bankId)) deadBorrowerKeys.push(key);
+    }
+    const borrowerLocks = new KeyedQueue();
+    const loanBookWork = runInLanes(loanBookOnly, BANKING_LANES, (row) =>
+      borrowerLocks.run(borrowerKeysByBank.get(String(row.corp._id)) ?? [], async () => {
+        const loanResult = await processLoanBookOnlyBank(db, turn, row);
+        if (!loanResult) return;
+        summary.banksProcessed += 1;
+        summary.loanInterestCollected += loanResult.interestCollected;
+        summary.loanPrincipalRepaid += loanResult.principalRepaid;
+        summary.defaultsWrittenOff += loanResult.writtenOff;
+      })
+    );
 
-  const deadBankStarted = Date.now();
-  const deadBankWork = borrowerLocks.run(deadBorrowerKeys, () =>
-    processDeadBankLoans(
-      db,
-      turn,
-      async (loan, bank, target, trackInsuranceRecovery, txEntries, prefetch) => {
-        if (loan.borrowerType === "npcBulk") {
-          const recovered = await serviceDeadNpcBulkLoan(
+    const deadBankStarted = Date.now();
+    const deadBankWork = borrowerLocks.run(deadBorrowerKeys, () =>
+      processDeadBankLoans(
+        db,
+        turn,
+        async (loan, bank, target, trackInsuranceRecovery, txEntries, prefetch) => {
+          if (loan.borrowerType === "npcBulk") {
+            const recovered = await serviceDeadNpcBulkLoan(
+              db,
+              turn,
+              loan,
+              bank.currency,
+              target,
+              trackInsuranceRecovery,
+              prefetch?.householdPool
+            );
+            return {
+              collected: recovered.collected,
+              interestCollected: recovered.interest,
+              principalRepaid: recovered.principal,
+              writtenOff: recovered.writtenOff,
+              ...(recovered.replayed ? { replayed: true } : {}),
+            };
+          }
+          const serviced = await servicePlayerLoan(
             db,
             turn,
+            bank.corporationId,
             loan,
             bank.currency,
+            bank.name,
             target,
             trackInsuranceRecovery,
-            prefetch?.householdPool
+            txEntries,
+            prefetch?.borrower
           );
           return {
-            collected: recovered.collected,
-            interestCollected: recovered.interest,
-            principalRepaid: recovered.principal,
-            writtenOff: recovered.writtenOff,
-            ...(recovered.replayed ? { replayed: true } : {}),
+            collected: serviced.bankCredit,
+            interestCollected: serviced.interestCollected,
+            principalRepaid: serviced.principalRepaid,
+            writtenOff: serviced.writtenOff,
+            paidLocal: serviced.paidLocal,
+            replayed: serviced.replayed,
+            partial: serviced.partial,
           };
         }
-        const serviced = await servicePlayerLoan(
-          db,
-          turn,
-          bank.corporationId,
-          loan,
-          bank.currency,
-          bank.name,
-          target,
-          trackInsuranceRecovery,
-          txEntries,
-          prefetch?.borrower
-        );
-        return {
-          collected: serviced.bankCredit,
-          interestCollected: serviced.interestCollected,
-          principalRepaid: serviced.principalRepaid,
-          writtenOff: serviced.writtenOff,
-          paidLocal: serviced.paidLocal,
-          replayed: serviced.replayed,
-          partial: serviced.partial,
-        };
-      }
-    )
-  );
-  const [loanBookOutcome, deadBankOutcome] = await Promise.allSettled([loanBookWork, deadBankWork]);
-  if (loanBookOutcome.status === "rejected") throw loanBookOutcome.reason;
-  if (deadBankOutcome.status === "rejected") throw deadBankOutcome.reason;
-  const deadBankResult = deadBankOutcome.value;
-  steps.mark("loanBookOnly");
-  summary.deadBankLoansServiced = deadBankResult.loansServiced;
-  summary.loanInterestCollected += deadBankResult.interestCollected;
-  summary.loanPrincipalRepaid += deadBankResult.principalRepaid;
-  summary.defaultsWrittenOff += deadBankResult.defaultsWrittenOff;
-  summary.deadBankRecoveredToEstate = deadBankResult.recoveredToEstate;
-  summary.deadBankRecoveredToInsurer = deadBankResult.recoveredToInsurer;
-  recordBankingStage(db, turn, "deadBankLoans", Date.now() - deadBankStarted);
-  steps.mark("deadBankLoans");
+      )
+    );
+    const [loanBookOutcome, deadBankOutcome] = await Promise.allSettled([
+      loanBookWork,
+      deadBankWork,
+    ]);
+    if (loanBookOutcome.status === "rejected") throw loanBookOutcome.reason;
+    if (deadBankOutcome.status === "rejected") throw deadBankOutcome.reason;
+    const deadBankResult = deadBankOutcome.value;
+    steps.mark("loanBookOnly");
+    summary.deadBankLoansServiced = deadBankResult.loansServiced;
+    summary.loanInterestCollected += deadBankResult.interestCollected;
+    summary.loanPrincipalRepaid += deadBankResult.principalRepaid;
+    summary.defaultsWrittenOff += deadBankResult.defaultsWrittenOff;
+    summary.deadBankRecoveredToEstate = deadBankResult.recoveredToEstate;
+    summary.deadBankRecoveredToInsurer = deadBankResult.recoveredToInsurer;
+    recordBankingStage(db, turn, "deadBankLoans", Date.now() - deadBankStarted);
+    steps.mark("deadBankLoans");
 
-  await timedBankingStage(db, turn, "interbank", () =>
-    serviceInterbankAndCbMargin(db, turn, summary, policy.propTrading, cbById)
-  );
-  steps.mark("interbank");
+    await timedBankingStage(db, turn, "interbank", () =>
+      serviceInterbankAndCbMargin(db, turn, summary, policy.propTrading, cbById)
+    );
+    steps.mark("interbank");
 
-  if (policy.bankTreasury) {
-    await timedBankingStage(db, turn, "bankTreasury", async () => {
-      await processBankTreasuryTurn(db, turn, policy);
+    if (policy.bankTreasury) {
+      await timedBankingStage(db, turn, "bankTreasury", async () => {
+        await processBankTreasuryTurn(db, turn, policy);
+      });
+    }
+
+    // What this pass leaves behind for the repair queue. Reported on the turn
+    // summary so a half-applied move shows up in phase results the same turn,
+    // not when somebody thinks to open the admin page.
+    steps.mark("bankTreasury");
+    summary.unfinishedSettlements = await bankMoneyMovesCollection<Document>(db).countDocuments({
+      status: "partial",
     });
+    steps.mark("unfinishedCount");
+
+    return summary;
+  } finally {
+    await publishInterest;
   }
-
-  // What this pass leaves behind for the repair queue. Reported on the turn
-  // summary so a half-applied move shows up in phase results the same turn,
-  // not when somebody thinks to open the admin page.
-  steps.mark("bankTreasury");
-  summary.unfinishedSettlements = await bankMoneyMovesCollection<Document>(db).countDocuments({
-    status: "partial",
-  });
-  steps.mark("unfinishedCount");
-
-  return summary;
 }
 
 /** Concurrent bank passes; a shared document still orders them. */
