@@ -752,18 +752,20 @@ export function advanceProducerEconomy(
     offers
   );
   const preparedInputMeta = indexById(preparedSeedInputs);
+  const usePrepared = canPrepareRustSettleProducerMarket(input);
+  if (usePrepared) prepareBuyerOrders(consumerOrders);
   setupClock.lap("setupGateWideSortMs");
   const hasExcludedBuyers = excludedBuyers.size > 0;
   const buildTrialInput = (
     track: boolean,
     buyerOrders: readonly PurchaseOrder[],
-    omitReceiptFills: boolean
+    omitReceiptFills: boolean,
+    residualTemplates?: readonly PurchaseOrder[]
   ) => {
-    const proposedOffers: ProducerOffer[] = new Array(
-      staticOffers.length + outputOfferTemplates.length
-    );
+    const offerCount = staticOffers.length + outputOfferTemplates.length;
+    const proposedOffers = new Array<ProducerOffer>(offerCount);
     let ow = 0;
-    for (let i = 0; i < staticOffers.length; i++) proposedOffers[ow++] = staticOffers[i];
+    for (const offer of staticOffers) proposedOffers[ow++] = offer;
     for (let i = 0; i < outputOfferTemplates.length; i++) {
       const t = outputOfferTemplates[i];
       proposedOffers[ow++] = {
@@ -771,7 +773,10 @@ export function advanceProducerEconomy(
         units: t.stock + plannedById.get(t.planId)! * t.unitsPerOutput,
       };
     }
-    const preparedBuyers = prepareBuyerOrders(buyerOrders);
+    const buyers = prepareBuyerOrders(buyerOrders);
+    const preparedBuyers = residualTemplates?.length
+      ? mergeTrialOrders(buyers, prepareBuyerOrders(residualTemplates), compareTrialOrders)
+      : buyers;
     const rawInputs = inputOrders();
     const sortedInputs: PurchaseOrder[] = [];
     for (const index of sortedInputIndices) {
@@ -787,8 +792,7 @@ export function advanceProducerEconomy(
       sortedInputs.push(o);
     }
     const combinedOrders = mergeTrialOrders(preparedBuyers, sortedInputs, compareTrialOrders);
-    const accountList: Array<{ id: string; cash: number }> = [];
-    for (const [id, value] of cash) accountList.push({ id, cash: value });
+    const accountList = Array.from(cash, ([id, value]) => ({ id, cash: value }));
     return {
       checkBudget: execution?.checkBudget,
       ...(blockedAccountPairs.size ? { blockedAccountPairs } : {}),
@@ -812,7 +816,6 @@ export function advanceProducerEconomy(
         : {}),
     };
   };
-  const usePrepared = canPrepareRustSettleProducerMarket(input);
   const preparedRef: { current: ReturnType<typeof bindPreparedProductionMarket> | null } = {
     current: null,
   };
@@ -849,11 +852,7 @@ export function advanceProducerEconomy(
             ...(order.maximumSpend != null ? { maximumSpend: 0 } : {}),
             afterMarket: true,
           }));
-        const trialInput = buildTrialInput(
-          true,
-          residualTemplates.length ? [...buyerOrders, ...residualTemplates] : buyerOrders,
-          false
-        );
+        const trialInput = buildTrialInput(true, buyerOrders, false, residualTemplates);
         const base = prepareRustSettleProducerMarket(
           trialInput,
           trialInput.orders.filter((order) => !inputIds.has(order.id)).map((order) => order.id),
@@ -1370,6 +1369,7 @@ export function advanceProducerEconomy(
     const { closingAccounts, resultById } = buildProducerOperatingResults({
       market,
       offerResults,
+      outputOfferTemplates,
       input,
       postedOffers,
       askBrackets,

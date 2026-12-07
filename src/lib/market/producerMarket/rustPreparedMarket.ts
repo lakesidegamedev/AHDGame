@@ -47,8 +47,9 @@ type CompactBinding = PreparedBinMarketBinding & {
 };
 type PreparedKernel = new (u32s: Uint32Array, f64s: Float64Array) => CompactBinding;
 
-function byId<T extends { id: string }>(rows: T[], sorted: boolean): T[] {
-  return sorted ? rows : rows.sort((a, b) => compareId(a.id, b.id));
+function compactIndices(rows: readonly { id: string }[], sorted: boolean): number[] {
+  const indices = Array.from({ length: rows.length }, (_, i) => i);
+  return sorted ? indices : indices.sort((a, b) => compareId(rows[a].id, rows[b].id));
 }
 
 export function canPrepareRustSettleProducerMarket(
@@ -83,6 +84,7 @@ export function prepareRustSettleProducerMarket(
 }
 
 export class PreparedRustMarket {
+  private compactOrder?: { accounts: number[]; offers: number[]; orders: number[] };
   private readonly wholeOrderFlags: number[] = [];
   private readonly spilloverSlots = new Map<number, number>();
   private readonly offerUnits: Float64Array;
@@ -566,10 +568,15 @@ export class PreparedRustMarket {
 
   private decodeCompactPreview(values: Float64Array): CompactPreview {
     const { accounts, offers, orders } = this.input;
+    const indices = (this.compactOrder ??= {
+      accounts: compactIndices(accounts, this.packed.accountsSortedById),
+      offers: compactIndices(offers, this.packed.offersSortedById),
+      orders: compactIndices(orders, this.packed.ordersSortedById),
+    });
     const orderStart = accounts.length + offers.length;
     const costStart = orderStart + orders.length;
     const orderRows: CompactPreview["orders"] = [];
-    for (let i = 0; i < orders.length; i++) {
+    for (const i of indices.orders) {
       if (this.activeOrderMask[i])
         orderRows.push({
           id: orders[i].id,
@@ -578,19 +585,13 @@ export class PreparedRustMarket {
         });
     }
     return {
-      accounts: byId(
-        accounts.map(({ id }, i) => ({ id, cash: values[i] })),
-        this.packed.accountsSortedById
-      ),
-      offers: byId(
-        offers.map(({ id }, i) => ({
-          id,
-          offeredUnits: this.packed.f64s[marketOfferUnitsSlot(this.packed, i)],
-          deliveredUnits: values[accounts.length + i],
-        })),
-        this.packed.offersSortedById
-      ),
-      orders: byId(orderRows, this.packed.ordersSortedById),
+      accounts: indices.accounts.map((i) => ({ id: accounts[i].id, cash: values[i] })),
+      offers: indices.offers.map((i) => ({
+        id: offers[i].id,
+        offeredUnits: this.packed.f64s[marketOfferUnitsSlot(this.packed, i)],
+        deliveredUnits: values[accounts.length + i],
+      })),
+      orders: orderRows,
     };
   }
 
