@@ -37,6 +37,8 @@ const DEFAULT_DEMAND_SCALE_GLIDE_SHARE = 0;
 const RAMP_BASELINE_EMA_ALPHA = 0.12;
 /** Floor preventing startup wobbles from zeroing an active country's scale. */
 const DEMAND_SCALE_MIN_ACTIVE_FLOOR = 0.0004;
+/** Conservative glide multiplier for countries without complete regional labor ledgers (capped at plateau 0). */
+const INCOMPLETE_LABOR_GLIDE_MULTIPLIER = 0.35;
 
 export interface DemandScaleRampEnvInput {
   demandScaleRampStage?: number;
@@ -298,8 +300,12 @@ export function stepDemandScaleRamp(
       : clamp01((p90PriceDrift - 0.05) / 0.1),
     maxPrice > 2.2 ? clamp01((maxPriceDrift - (broadDisinflation ? 0.3 : 0.2)) / 0.25) : 0
   );
-  const shortageBaseline = Math.max(0.25, prevShortageEma + 0.08);
-  const fillShortageHeat = clamp01((0.92 - fillRate) / 0.12);
+  const shortageBaseline = broadDisinflation
+    ? Math.max(0.35, prevShortageEma + 0.12)
+    : Math.max(0.25, prevShortageEma + 0.08);
+  const fillShortageHeat = broadDisinflation
+    ? clamp01((0.8 - fillRate) / 0.2)
+    : clamp01((0.85 - fillRate) / 0.15);
   const shortageHeat = Math.max(
     clamp01((shortageShare - shortageBaseline) / 0.2),
     fillShortageHeat
@@ -309,7 +315,7 @@ export function stepDemandScaleRamp(
   const supplyWallHeat = Math.max(laborWallHeat, extWallHeat);
   // Never cut demand for low sector solvency during deflation/oversupply (worsens the glut).
   const solvencyHeat = medianPriceDrift > 0 ? clamp01((0.7 - profitableShare) / 0.25) : 0;
-  const walletHeat = clamp01((walletTurns - 2.3) / 0.8);
+  const walletHeat = clamp01((walletTurns - 2.7) / 0.8);
 
   const brakeHeat = Math.max(
     avgPriceHeat,
@@ -329,13 +335,15 @@ export function stepDemandScaleRamp(
     clamp01((0.8 - extractionFactor) / 0.2)
   );
 
+  // Small epsilon avoids IEEE-754 boundary misses on exact decimal tripwires (e.g. (3.1 - 2.7) / 0.8).
+  const tripwireHeatThreshold = 0.5 - 1e-12;
   let tripwireReason: DemandScaleRampTripwire | null = null;
-  if (supplyWallHeat >= 0.5) tripwireReason = "physical_supply_wall";
-  else if (tailPriceHeat >= 0.5) tripwireReason = "tail_price_spike";
-  else if (avgPriceHeat >= 0.5) tripwireReason = "avg_price_heat";
-  else if (shortageHeat >= 0.5) tripwireReason = "shortage_breadth";
-  else if (solvencyHeat >= 0.5) tripwireReason = "sector_solvency";
-  else if (walletHeat >= 0.5) tripwireReason = "wallet_overhang";
+  if (supplyWallHeat >= tripwireHeatThreshold) tripwireReason = "physical_supply_wall";
+  else if (tailPriceHeat >= tripwireHeatThreshold) tripwireReason = "tail_price_spike";
+  else if (avgPriceHeat >= tripwireHeatThreshold) tripwireReason = "avg_price_heat";
+  else if (shortageHeat >= tripwireHeatThreshold) tripwireReason = "shortage_breadth";
+  else if (solvencyHeat >= tripwireHeatThreshold) tripwireReason = "sector_solvency";
+  else if (walletHeat >= tripwireHeatThreshold) tripwireReason = "wallet_overhang";
   else if (config.paused) tripwireReason = "operator_paused";
 
   // Same-turn replay: keep exact state, scale, and EMAs without double-stepping.
@@ -372,24 +380,58 @@ export function stepDemandScaleRamp(
     effectiveMaxLead * (1 - brakeHeat) + 1.0 * brakeHeat - 0.06 * severeOverheat;
 
   const capacityTarget = clamp(capShare * leadMultiplier, floor, activeCeiling);
-  // Only fully measured labor pools can qualify for the optional glide above capacity;
-  // taper glide smoothly below the 0.5 tripwire line and snap to 0 at >= 0.5.
-  const effectiveGlideShare = config.glideShare * clamp01(1 - brakeHeat * 2);
+  // Countries with incomplete regional labor ledgers still get a conservative bounded glide
+  // capped at the first milestone plateau; full labor coverage is required above plateau 0.
+  const firstPlateauCeiling = hasPlateaus ? Math.min(maxCap, plateaus[0]!) : maxCap;
+  const glideCeiling = laborCoverageComplete
+    ? activeCeiling
+    : Math.min(activeCeiling, firstPlateauCeiling);
+  const laborGlideMultiplier = laborCoverageComplete ? 1 : INCOMPLETE_LABOR_GLIDE_MULTIPLIER;
+  // Taper glide smoothly below the 0.5 tripwire line and snap to 0 at >= 0.5.
+  const effectiveGlideShare = config.glideShare * laborGlideMultiplier * clamp01(1 - brakeHeat * 2);
   const rawTarget =
-    !config.paused &&
-    effectiveGlideShare > 0 &&
-    laborCoverageComplete &&
-    activeCeiling > capacityTarget
+    !config.paused && effectiveGlideShare > 0 && glideCeiling > capacityTarget
       ? clamp(
-          capacityTarget + (activeCeiling - capacityTarget) * effectiveGlideShare,
+          capacityTarget + (glideCeiling - capacityTarget) * effectiveGlideShare,
           floor,
-          activeCeiling
+          glideCeiling
         )
       : capacityTarget;
-  const maxUp = config.paused ? prevScale : prevScale * (1 + config.maxRisePerTurn);
+  // Hold-on-caution hysteresis only protects against brake-induced target collapse relative to
+  // the unbraked target:
+  // - Calm capacity losses (calmTarget < prevScale) step down smoothly toward target (up to -4%/turn).
+  // - Caution-only brakes (brakeHeat > 0, severeOverheat = 0) hold at min(prevScale, calmTarget)
+  //   and taper upward steps to 0 by brakeHeat >= 0.5.
+  // - Severe overheat lowers both the caution floor and maxUp proportionally (up to -4%/turn),
+  //   guaranteeing cooling below prevScale even when installed capacity keeps rawTarget above prevScale.
+  const calmCapacityTarget = clamp(capShare * effectiveMaxLead, floor, activeCeiling);
+  const calmGlideShare = config.glideShare * laborGlideMultiplier;
+  const calmTarget =
+    !config.paused && calmGlideShare > 0 && glideCeiling > calmCapacityTarget
+      ? clamp(
+          calmCapacityTarget + (glideCeiling - calmCapacityTarget) * calmGlideShare,
+          floor,
+          glideCeiling
+        )
+      : calmCapacityTarget;
+  const severeCoolingScale = Math.max(
+    floor,
+    prevScale * (1 - config.maxDropPerTurn * severeOverheat)
+  );
+  const cautionFloor =
+    !config.paused && brakeHeat > 0
+      ? Math.min(prevScale, calmTarget) * (1 - config.maxDropPerTurn * severeOverheat)
+      : 0;
+  const effectiveTarget = Math.max(rawTarget, cautionFloor);
+  const maxUp =
+    severeOverheat > 0
+      ? Math.min(prevScale, severeCoolingScale)
+      : config.paused
+        ? prevScale
+        : prevScale * (1 + config.maxRisePerTurn * clamp01(1 - brakeHeat * 2));
   const minDown = prevScale * (1 - config.maxDropPerTurn);
   const nextScale = hasPriorScale
-    ? clamp(rawTarget, Math.min(minDown, activeCeiling), Math.min(maxUp, activeCeiling))
+    ? clamp(effectiveTarget, Math.min(minDown, activeCeiling), Math.min(maxUp, activeCeiling))
     : startupScale;
 
   // Milestone plateau verification gate (strictly consecutive turns, frozen when paused or braking).
@@ -406,7 +448,7 @@ export function stepDemandScaleRamp(
       (maxPrice <= 2.8 || maxPriceDrift <= 0.15) &&
       fillRate >= 0.85 &&
       profitableShare >= 0.75 &&
-      walletTurns <= 2.6 &&
+      walletTurns <= 2.7 &&
       laborCoverageComplete &&
       laborTightness <= 0.92 &&
       extractionFactor >= 0.82;
