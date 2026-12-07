@@ -27,6 +27,7 @@ import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 export interface TurnPersistenceInputs {
   marketSystemMode: Parameters<typeof marketAtLeast>[0];
   worldEpoch?: string | null;
+  prevFlowsRead: Promise<PromiseSettledResult<readonly Document[]>>;
   global: GlobalLedger;
   byCountry: CountryLedger;
   corporationIds: readonly ObjectId[];
@@ -162,11 +163,10 @@ export async function persistTurnOutputs(
   const flowLedgerTask = marketAtLeast(marketSystemMode, "ledger")
     ? (async () => {
         // Prior turn's stock rows seed this turn's inventory accumulation.
-        const prevFlows = await commodityFlowsCollection<Document>(db)
-          .find({ turn: turn - 1 }, { projection: { commodity: 1, stockUnits: 1 } })
-          .toArray();
+        const prevFlows = await inputs.prevFlowsRead;
+        if (prevFlows.status === "rejected") throw prevFlows.reason;
         const prevStockByCommodity = new Map<CommodityType, number>(
-          prevFlows
+          prevFlows.value
             .filter((f) => typeof f.stockUnits === "number")
             .map((f) => [f.commodity as CommodityType, f.stockUnits as number])
         );

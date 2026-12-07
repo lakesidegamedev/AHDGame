@@ -356,6 +356,7 @@ async function refreshActorStats(
       : 1;
   };
   const baseActionsPerTurn = Math.max(config?.baseActionsPerTurn ?? 0, MIN_BASE_ACTIONS_PER_TURN);
+  const officeActionBonus = config?.officeActionBonus;
   const chairActionBonus = config?.chairActionBonus ?? DEFAULT_CHAIR_ACTION_BONUS;
 
   const chairCharacterIds = new Set(
@@ -397,14 +398,10 @@ async function refreshActorStats(
   const seatTypeByCharId = new Map<string, string>();
   for (const row of electedRows) {
     const id = row.characterId.toString();
-    const bonus = resolveOfficeActionBonusForType(
-      row.officeType,
-      config?.officeActionBonus,
-      row.countryId
-    );
+    const bonus = resolveOfficeActionBonusForType(row.officeType, officeActionBonus, row.countryId);
     const prev = seatTypeByCharId.get(id);
     const prevBonus = prev
-      ? resolveOfficeActionBonusForType(prev, config?.officeActionBonus, row.countryId)
+      ? resolveOfficeActionBonusForType(prev, officeActionBonus, row.countryId)
       : -1;
     if (bonus > prevBonus) seatTypeByCharId.set(id, row.officeType);
   }
@@ -426,7 +423,7 @@ async function refreshActorStats(
         electedSeatOfficeType: seatTypeByCharId.get(charIdStrForOffice),
         isCabinetMember: cabinetCountry != null,
         cabinetOfficeType: cabinetCountry ? cabinetOfficeTypeForCountry(cabinetCountry) : undefined,
-        officeActionBonus: config?.officeActionBonus,
+        officeActionBonus,
         countryId: character.countryId,
       });
     if (chairCharacterIds.has(charIdStrForOffice)) {

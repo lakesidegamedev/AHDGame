@@ -1,3 +1,4 @@
+import { boundSession } from "@/lib/db/sessionDb";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 /**
  * NPP Investing Behavior
@@ -21,6 +22,7 @@ import {
 } from "mongodb";
 import type { NPP, IndexFund, IndexFundPosition, IndexFundTransaction } from "@/lib/db/types";
 import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
+import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { listActiveFunds } from "@/lib/indexFunds/fundQueries";
 import { processNppFundRedemptions, type NppRiskArchetype } from "@/lib/indexFunds/nppRedemption";
@@ -260,7 +262,17 @@ function buildNppSubscriptions(
  * investedThisNPP > budget canary is kept: if it ever fires, that NPP's
  * subscriptions are dropped and logged rather than risking an over-debit.
  */
+type NPPFundInvestingInputs = {
+  activeFunds: IndexFund[];
+  ledgerShadow: boolean;
+  thresholds: TxThresholds;
+  turnLengthMinutes: number;
+  ratesByCurrency: ReadonlyMap<string, number>;
+};
+
 export type NPPFundInvestingResult = {
+  subscriptionDeltas?: { fundId: string; units: number; cashAnchor: number }[];
+  redemptionFundIds?: string[];
   nppsProcessed: number;
   totalInvested: number;
   errors: string[];
@@ -270,9 +282,16 @@ export type NPPFundInvestingResult = {
   unitsRedeemed: number;
 };
 
+class NppFundPreloadGuardMiss extends Error {}
+
 export async function processNPPFundInvestments(
   db: Db,
-  options?: { currentTurn?: number; budgetMultiplier?: number; cohortInterval?: number }
+  options?: {
+    currentTurn?: number;
+    budgetMultiplier?: number;
+    cohortInterval?: number;
+    preloaded?: NPPFundInvestingInputs;
+  }
 ): Promise<NPPFundInvestingResult> {
   if ((options?.currentTurn ?? 0) <= 0)
     return {
@@ -282,17 +301,19 @@ export async function processNPPFundInvestments(
       redemptionsQueued: 0,
       unitsRedeemed: 0,
     };
+  const settle = (inputs: typeof options) =>
+    withTurnValueSettlement(db, "npp-fund-investments", options!.currentTurn!, async (db) => {
+      const result = await processNPPFundInvestmentsWork(db, inputs);
+      if (result.errors.length) throw new Error(result.errors.join("; "));
+      return result;
+    });
   try {
-    return await withTurnValueSettlement(
-      db,
-      "npp-fund-investments",
-      options!.currentTurn!,
-      async (db) => {
-        const result = await processNPPFundInvestmentsWork(db, options);
-        if (result.errors.length) throw new Error(result.errors.join("; "));
-        return result;
-      }
-    );
+    try {
+      return await settle(options);
+    } catch (error) {
+      if (boundSession(db) || !(error instanceof NppFundPreloadGuardMiss)) throw error;
+      return await settle({ ...options, preloaded: undefined });
+    }
   } catch (error) {
     return {
       nppsProcessed: 0,
@@ -325,7 +346,8 @@ async function processNPPFundInvestmentsWork(
     };
   }
 
-  const activeFunds = (await listActiveFunds(db)).filter(
+  const preloaded = options?.preloaded;
+  const activeFunds = (preloaded?.activeFunds ?? (await listActiveFunds(db))).filter(
     (f) => f.mandate?.mode !== "picked_stocks"
   );
   if (activeFunds.length === 0) {
@@ -341,6 +363,7 @@ async function processNPPFundInvestmentsWork(
   // Per-turn counters for the gated autonomous redemption pass (Step 6b).
   let redemptionsQueued = 0;
   let unitsRedeemed = 0;
+  const redemptionFundIds = new Set<string>();
 
   const allNpps = await nppsCollection(db)
     .find({ retiredAt: null })
@@ -391,6 +414,9 @@ async function processNPPFundInvestmentsWork(
       });
       redemptionsQueued += result.redemptionsQueued;
       unitsRedeemed += result.unitsRedeemed;
+      if (result.unitsRedeemed > 0) {
+        for (const { fundId } of positionsSnapshot) redemptionFundIds.add(String(fundId));
+      }
       if (result.errors.length > 0) errors.push(...result.errors);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -538,26 +564,41 @@ async function processNPPFundInvestmentsWork(
   }
 
   if (ledgerEntries.length > 0) {
-    const config = await gameConfigCollection(db).findOne(
-      { _id: "default" },
-      { projection: { ledgerShadow: 1 } }
-    );
-    if (isLedgerShadowEnabledFromConfig(config)) {
+    const ledgerShadow =
+      preloaded?.ledgerShadow ??
+      isLedgerShadowEnabledFromConfig(
+        await gameConfigCollection(db).findOne(
+          { _id: "default" },
+          { projection: { ledgerShadow: 1 } }
+        )
+      );
+    if (ledgerShadow) {
       await emitLedgerEntries(db, ledgerEntries);
     }
   }
 
   if (planned.length === 0) {
     await runNppRedemptionPass();
-    return { nppsProcessed, totalInvested: 0, errors, redemptionsQueued, unitsRedeemed };
+    return {
+      nppsProcessed,
+      totalInvested: 0,
+      errors,
+      redemptionsQueued,
+      unitsRedeemed,
+      redemptionFundIds: [...redemptionFundIds],
+    };
   }
 
   // ── Pass 3: fund-level unitSupply/cashAnchor - ONE op per distinct fund, ──
   // aggregated across every NPP that bought into it, not one op per purchase.
-  const perFundTotals = new Map<string, { units: number; cashAnchor: number }>();
+  const perFundTotals = new Map<string, { units: number; cashAnchor: number; quotedNav: number }>();
   for (const p of planned) {
     const key = String(p.fund._id);
-    const entry = perFundTotals.get(key) ?? { units: 0, cashAnchor: 0 };
+    const entry = perFundTotals.get(key) ?? {
+      units: 0,
+      cashAnchor: 0,
+      quotedNav: p.fund.quotedNav,
+    };
     entry.units += p.units;
     entry.cashAnchor += p.costAnchor;
     perFundTotals.set(key, entry);
@@ -565,7 +606,10 @@ async function processNPPFundInvestmentsWork(
   const fundOps: AnyBulkWriteOperation<Document>[] = [...perFundTotals.entries()].map(
     ([fundId, totals]) => ({
       updateOne: {
-        filter: { _id: new ObjectId(fundId) },
+        filter: {
+          _id: new ObjectId(fundId),
+          ...(preloaded && { status: "active", quotedNav: totals.quotedNav }),
+        },
         update: {
           $inc: { unitSupply: totals.units, cashAnchor: totals.cashAnchor },
           $set: { updatedAt: now },
@@ -639,6 +683,7 @@ async function processNPPFundInvestmentsWork(
       const result = await indexFundsCollection<Document>(db).bulkWrite(fundOps, {
         ordered: false,
       });
+      if (preloaded && result.matchedCount !== fundOps.length) throw new NppFundPreloadGuardMiss();
       assertBulkWriteCount("fund subscription credits", result.modifiedCount, fundOps.length);
     }
     if (positionUpdateOps.length > 0) {
@@ -677,7 +722,7 @@ async function processNPPFundInvestmentsWork(
     // the fund_subscription reason, never guessed. AnchorAmount is explicit so no
     // per-row FX read happens.
     if (planned.length > 0) {
-      const thresholds = await loadTxThresholds(db);
+      const thresholds = preloaded?.thresholds ?? (await loadTxThresholds(db));
       await emitTxBulk(
         db,
         planned.map((p) => ({
@@ -701,7 +746,11 @@ async function processNPPFundInvestmentsWork(
             source: "npp-investing",
           },
         })),
-        thresholds
+        thresholds,
+        preloaded && {
+          turnLengthMinutes: preloaded.turnLengthMinutes,
+          ratesByCurrency: preloaded.ratesByCurrency,
+        }
       );
     }
   } catch (error) {
@@ -710,5 +759,17 @@ async function processNPPFundInvestmentsWork(
 
   await runNppRedemptionPass();
 
-  return { nppsProcessed, totalInvested, errors, redemptionsQueued, unitsRedeemed };
+  return {
+    nppsProcessed,
+    totalInvested,
+    errors,
+    redemptionsQueued,
+    unitsRedeemed,
+    subscriptionDeltas: [...perFundTotals].map(([fundId, { units, cashAnchor }]) => ({
+      fundId,
+      units,
+      cashAnchor,
+    })),
+    redemptionFundIds: [...redemptionFundIds],
+  };
 }
