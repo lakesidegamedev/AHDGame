@@ -324,7 +324,10 @@ export async function advanceFundedStateRuns(
                   treasuryCurrencies: new Map(
                     lookups.federalBudgets.map((budget) => [
                       budget.countryId,
-                      snapshotTreasuryCurrency(budget),
+                      snapshotTreasuryCurrency({
+                        countryId: budget.countryId,
+                        currencyCode: budget.currencyCode as CurrencyCode | undefined,
+                      }),
                     ])
                   ),
                   ledgerShadowEnabled,

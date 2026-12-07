@@ -2,7 +2,7 @@
 export type StageTimings = Record<string, number | number[]>;
 
 /** Per-pass lists are capped so a long planning run cannot bloat the turn record. */
-const MAX_LISTED = 24;
+const MAX_LISTED = 16;
 
 /** Lap clock: each lap adds the time since the previous lap to a named stage. No-op without a sink. */
 export function stageClock(sink?: StageTimings) {

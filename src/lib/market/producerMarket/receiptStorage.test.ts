@@ -503,7 +503,7 @@ describe("chunked producer receipts", () => {
     await stageReceiptChunks(asMongoDb(memory), [existing]);
     const reads = vi.spyOn(collection, "find");
     vi.spyOn(collection, "insertMany").mockImplementationOnce(async () => {
-      await collection.insertOne(fresh);
+      await collection.insertOne({ ...fresh });
       throw Object.assign(new Error("duplicate key"), {
         code: 11000,
         writeErrors: [{ index: 0, code: 11000 }],
