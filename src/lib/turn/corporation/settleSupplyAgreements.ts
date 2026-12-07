@@ -890,7 +890,10 @@ export async function settleSupplyAgreements(args: {
   const settledPremiums = parts.flatMap((part) => part.settledPremiums);
   const deliveries = parts.flatMap((part) => part.deliveries);
   const damages = parts.flatMap((part) => part.damages);
-  await notifySupplyAgreementDamages({ db, damages, agreements, lookups, turn });
+  const notifyDamages = () =>
+    notifySupplyAgreementDamages({ db, damages, agreements, lookups, turn });
+  if (args.defer && damages.length) args.defer("supplyAgreementDamageNotifications", notifyDamages);
+  else await notifyDamages();
   step.mark("settle.damageNotifications");
   return {
     settledCount: manifest.settledCount,

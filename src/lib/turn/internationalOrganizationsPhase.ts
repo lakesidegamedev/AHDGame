@@ -1,11 +1,13 @@
 import { logger } from "@/lib/observability/logger";
 import { withPendingOrganizationResolution } from "@/lib/internationalOrganizations/resolvePendingResolution";
-import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
+import { afterCommit, unboundDb, withSessionDb } from "@/lib/db/sessionDb";
 import type { OrganizationLegislation } from "@/lib/db/types/internationalOrganization";
+import type { FederalBudget, OrganizationFund } from "@/lib/db/types";
 import type { CountryHistoryEvent } from "@/lib/db/types/countryHistoryEvent";
 import { captureServerGameEvent } from "@/lib/analytics/serverPosthog";
 import {
   loadOrganizationCashContext,
+  organizationFundCountry,
   type OrganizationCashContext,
 } from "@/lib/internationalOrganizations/cashLedger";
 import {
@@ -25,13 +27,18 @@ import {
 import {
   getMembers,
   loadOrganizationDef,
+  loadOrganizationDefsById,
   recordOrgHistoryEvent,
 } from "@/lib/internationalOrganizations/service";
 import { votingMembers } from "@/lib/internationalOrganizations/orgMembership";
 import { fillSilentBallots } from "@/lib/internationalOrganizations/closeTimeBallots";
-import { chargeOrganizationTribute } from "@/lib/internationalOrganizations/tribute";
+import {
+  chargeOrganizationTribute,
+  quoteFundedOrganizationTribute,
+} from "@/lib/internationalOrganizations/tribute";
 import {
   ORG_TRIBUTE_RATES_ANNUAL,
+  DEFAULT_ORG_DUES_RATE_ANNUAL,
   orgTributeRateAnnual,
   GDP_MILLIONS_TO_USD,
   INTERNATIONAL_ORGANIZATIONS,
@@ -51,7 +58,23 @@ import {
   type OrgBallotKind,
 } from "@/lib/internationalOrganizations/resolutionRules";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
-import { chargeOrganizationDues } from "@/lib/internationalOrganizations/organizationFund";
+import {
+  chargeOrganizationDues,
+  duesInTreasuryCurrency,
+} from "@/lib/internationalOrganizations/organizationFund";
+import {
+  fundedContributionInserts,
+  organizationContributionMove,
+  organizationContributionPhase,
+} from "@/lib/internationalOrganizations/contributionHelpers";
+import { loadGdpUsdMillionsByEntity } from "@/lib/internationalOrganizations/entityGdp";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { organizationFundsCollection } from "@/lib/db/repositories/organizationFunds";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
+import { isDuplicateKeyError } from "@/lib/api/errors";
+import { cashDeltaIsRepresented } from "@/lib/banking/rules/representedCashDelta";
 import { AGENCY_FUNDING_DURATION_TURNS } from "@/lib/constants/orgAgencies";
 import { loadUsdGdpByCountry } from "@/lib/internationalOrganizations/queries/worldOrganizations";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
@@ -318,6 +341,354 @@ export async function foundDueOrganizations(db: Db, currentTurn: number): Promis
   return missing.length;
 }
 
+type ContributionCohort = {
+  organizationId: string;
+  duesPayers: CountryId[];
+  tributePayers: OrgMemberId[];
+  tributeRate: number;
+};
+
+type ContributionTarget = {
+  pendingMoneyMoveReceipt?: unknown;
+  pendingSettlementProjection?: unknown;
+};
+
+interface ContributionBatchResult {
+  settledCountries: CountryId[];
+  duesOrgs: string[];
+  tributeOrgs: string[];
+}
+
+class ContributionBatchConflict extends Error {}
+
+async function settleFundedContributionBatch(
+  db: Db,
+  context: OrganizationCashContext,
+  cohorts: readonly ContributionCohort[],
+  gdpByCountry: ReadonlyMap<CountryId, number>,
+  tributeGdp: ReadonlyMap<OrgMemberId, number>
+): Promise<ContributionBatchResult> {
+  const empty: ContributionBatchResult = { settledCountries: [], duesOrgs: [], tributeOrgs: [] };
+  const now = new Date();
+  const orgIds = cohorts.map(({ organizationId }) => organizationId);
+  const payerIds = [
+    ...new Set(
+      cohorts.flatMap(({ duesPayers, tributePayers }) => [...duesPayers, ...tributePayers])
+    ),
+  ] as CountryId[];
+  const attempt = () =>
+    withSessionDb(db, async (db) => {
+      const state = await gameStateCollection(db).findOne(
+        { _id: "current" },
+        { projection: { resetWorldId: 1, worldEpochId: 1 } }
+      );
+      const worldId = String(state?.resetWorldId ?? state?.worldEpochId ?? "legacy");
+      const proofKey = `turn-value:${worldId}:organization-contributions:${context.turn}`;
+      const receipts = bankMoneyMovesCollection<{
+        _id: string;
+        status?: string;
+        result?: ContributionBatchResult;
+      }>(db);
+      const receiptKeys = (kind: "dues" | "tribute", org: string) => [
+        `organization-${kind}:${context.turn}:${org}:batch`,
+        `turn-value:${worldId}:${organizationContributionPhase(kind, org)}:${context.turn}`,
+      ];
+      const memberKey = (kind: "dues" | "tribute", org: string, payer: string) =>
+        `organization-${kind}:${context.turn}:${org}:${payer}`;
+      const keys = cohorts.flatMap(({ organizationId, duesPayers, tributePayers }) => [
+        ...receiptKeys("dues", organizationId),
+        ...receiptKeys("tribute", organizationId),
+        ...duesPayers.map((payer) => memberKey("dues", organizationId, payer)),
+        ...tributePayers.map((payer) => memberKey("tribute", organizationId, payer)),
+      ]);
+      const prior = new Map(
+        (
+          await receipts
+            .find({ _id: { $in: [proofKey, ...keys] } }, { projection: { status: 1, result: 1 } })
+            .toArray()
+        ).map((row) => [row._id, row])
+      );
+      const proof = prior.get(proofKey);
+      if (proof) {
+        if (proof.status !== "applied" || !proof.result)
+          throw new Error("Organization contribution proof requires reconciliation");
+        return proof.result;
+      }
+
+      const budgets = await federalBudgetCollection<FederalBudget & ContributionTarget>(db)
+        .find(
+          { countryId: { $in: payerIds } },
+          {
+            projection: {
+              countryId: 1,
+              treasuryCashLocal: 1,
+              pendingMoneyMoveReceipt: 1,
+              pendingSettlementProjection: 1,
+            },
+          }
+        )
+        .toArray();
+      const funds = await organizationFundsCollection<OrganizationFund & ContributionTarget>(db)
+        .find(
+          { organizationId: { $in: orgIds } },
+          {
+            projection: {
+              organizationId: 1,
+              balanceLocal: 1,
+              duesRateAnnual: 1,
+              currencyCountryId: 1,
+              pendingMoneyMoveReceipt: 1,
+              pendingSettlementProjection: 1,
+            },
+          }
+        )
+        .toArray();
+      const budgetByCountry = new Map(budgets.map((row) => [row.countryId, row]));
+      const fundByOrg = new Map(funds.map((fund) => [fund.organizationId, fund]));
+      const missingCurrency = orgIds.filter((org) => !fundByOrg.get(org)?.currencyCountryId);
+      const definitions = await loadOrganizationDefsById(db, missingCurrency);
+      const founders = new Map(
+        [...definitions].flatMap(([org, definition]) => {
+          const founder = definition.foundingMembers[0] as CountryId | undefined;
+          return founder ? [[org, founder] as const] : [];
+        })
+      );
+      const fundTerms = new Map(
+        orgIds.map((org) => {
+          const fund = fundByOrg.get(org);
+          return [
+            org,
+            {
+              duesRateAnnual: fund?.duesRateAnnual ?? DEFAULT_ORG_DUES_RATE_ANNUAL,
+              currencyCountryId: organizationFundCountry(org, fund?.currencyCountryId, founders),
+            },
+          ];
+        })
+      );
+      const excluded = new Set<string>();
+      for (const { organizationId, duesPayers, tributePayers } of cohorts) {
+        // An aggregate receipt can own any member of its cohort.
+        if (
+          [...receiptKeys("dues", organizationId), ...receiptKeys("tribute", organizationId)].some(
+            (key) => prior.has(key)
+          ) ||
+          fundByOrg.get(organizationId)?.pendingMoneyMoveReceipt ||
+          fundByOrg.get(organizationId)?.pendingSettlementProjection
+        ) {
+          for (const payer of [...duesPayers, ...tributePayers]) excluded.add(payer);
+        }
+        for (const payer of duesPayers)
+          if (prior.has(memberKey("dues", organizationId, payer))) excluded.add(payer);
+        for (const payer of tributePayers)
+          if (prior.has(memberKey("tribute", organizationId, payer))) excluded.add(payer);
+      }
+      const quoted = cohorts.flatMap(
+        ({ organizationId, duesPayers, tributePayers, tributeRate }) => {
+          const { duesRateAnnual, currencyCountryId } = fundTerms.get(organizationId)!;
+          return [
+            ...duesPayers.flatMap((countryId) => {
+              if (excluded.has(countryId) || !budgetByCountry.has(countryId)) return [];
+              const due = duesInTreasuryCurrency(
+                { countryId, gdpUsd: (gdpByCountry.get(countryId) ?? 0) * GDP_MILLIONS_TO_USD },
+                duesRateAnnual,
+                context.preset
+              );
+              return due > 0
+                ? [
+                    {
+                      organizationId,
+                      countryId,
+                      kind: "dues" as const,
+                      move: organizationContributionMove(
+                        context,
+                        "dues",
+                        organizationId,
+                        countryId,
+                        currencyCountryId,
+                        due
+                      ),
+                    },
+                  ]
+                : [];
+            }),
+            ...tributePayers.flatMap((payer) => {
+              const countryId = payer as CountryId;
+              if (excluded.has(countryId) || !budgetByCountry.has(countryId)) return [];
+              const move = quoteFundedOrganizationTribute(
+                context,
+                organizationId,
+                countryId,
+                currencyCountryId,
+                tributeGdp.get(payer) ?? 0,
+                tributeRate
+              );
+              return move ? [{ organizationId, countryId, kind: "tribute" as const, move }] : [];
+            }),
+          ];
+        }
+      );
+      const debitByCountry = new Map<CountryId, number>();
+      for (const { countryId, move } of quoted) {
+        debitByCountry.set(countryId, (debitByCountry.get(countryId) ?? 0) + move.source.amount);
+      }
+      const affordable = new Set(
+        [...debitByCountry].flatMap(([countryId, amount]) => {
+          const row = budgetByCountry.get(countryId)!;
+          const cash = row.treasuryCashLocal ?? 0;
+          return cash >= amount &&
+            cashDeltaIsRepresented(cash, -amount) &&
+            !row.pendingMoneyMoveReceipt &&
+            !row.pendingSettlementProjection
+            ? [countryId]
+            : [];
+        })
+      );
+      const settled = quoted.filter(({ countryId }) => affordable.has(countryId));
+      const settledCountries = payerIds.filter(
+        (countryId) =>
+          affordable.has(countryId) || (!excluded.has(countryId) && !debitByCountry.has(countryId))
+      );
+      if (!settled.length) return { ...empty, settledCountries };
+      const creditByOrg = new Map<string, number>();
+      const duesByOrg = new Map<string, number>();
+      const tributeOrgs = new Set<string>();
+      for (const { organizationId, kind, move } of settled) {
+        const amount = move.destination.amount;
+        if (!(amount > 0) || !Number.isFinite(amount))
+          throw new ContributionBatchConflict(
+            "Organization cash credit is outside the supported range"
+          );
+        if (kind === "dues")
+          duesByOrg.set(organizationId, (duesByOrg.get(organizationId) ?? 0) + amount);
+        else tributeOrgs.add(organizationId);
+        creditByOrg.set(organizationId, (creditByOrg.get(organizationId) ?? 0) + amount);
+      }
+      const duesOrgs = [...duesByOrg].flatMap(([organizationId, total]) =>
+        Math.round(total * 100) > 0 ? [organizationId] : []
+      );
+      for (const [organizationId, amount] of creditByOrg) {
+        if (!cashDeltaIsRepresented(fundByOrg.get(organizationId)?.balanceLocal ?? 0, amount))
+          throw new ContributionBatchConflict(
+            "Organization cash credit is outside the supported range"
+          );
+      }
+      const pendingGuards = {
+        pendingMoneyMoveReceipt: { $exists: false },
+        pendingSettlementProjection: { $exists: false },
+      } as const;
+      const debits = await federalBudgetCollection(db).bulkWrite(
+        [...affordable].map((countryId) => {
+          const amount = debitByCountry.get(countryId)!;
+          return {
+            updateOne: {
+              filter: {
+                _id: budgetByCountry.get(countryId)!._id,
+                treasuryCashLocal: { $gte: amount },
+                ...pendingGuards,
+              },
+              update: {
+                $inc: {
+                  treasuryCashLocal: -amount,
+                  treasuryBalance: -amount,
+                  moneyMoveRevision: 1,
+                },
+                $set: { updatedAt: now },
+              },
+            },
+          };
+        }),
+        { ordered: false }
+      );
+      if (debits.matchedCount !== affordable.size)
+        throw new ContributionBatchConflict("Organization treasuries changed");
+      const credits = await organizationFundsCollection(db).bulkWrite(
+        [...creditByOrg].map(([organizationId, amount]) => {
+          const fund = fundByOrg.get(organizationId);
+          return {
+            updateOne: {
+              filter: {
+                organizationId,
+                ...(fund ? { _id: fund._id, ...pendingGuards } : {}),
+              },
+              update: {
+                $inc: { balanceLocal: amount, moneyMoveRevision: 1 },
+                $set: { updatedAt: now },
+                $setOnInsert: fundTerms.get(organizationId)!,
+              },
+              upsert: !fund,
+            },
+          };
+        }),
+        { ordered: false }
+      );
+      if (credits.matchedCount + credits.upsertedCount !== creditByOrg.size)
+        throw new ContributionBatchConflict("Organization funds changed");
+
+      const moves = settled.map(({ move }) => move);
+      const inserts = fundedContributionInserts(moves, context);
+      if (inserts.length) await ledgerEntriesCollection<Document>(db).insertMany(inserts);
+      const result = { settledCountries, duesOrgs, tributeOrgs: [...tributeOrgs] };
+      const aliases = moves.map((move) => ({
+        _id: move.key,
+        kind: move.kind,
+        transitionKind: move.kind,
+        turn: context.turn,
+        status: "applied",
+        currency: move.source.currencyCode,
+        createdAt: now,
+        completedAt: now,
+        projectionsCompletedAt: now,
+        legs: (
+          [
+            ["debit", move.source],
+            ["credit", move.destination],
+          ] as const
+        ).map(([kind, leg]) => ({
+          kind,
+          collection: leg.collection,
+          filter: leg.filter,
+          path: leg.path,
+          amount: leg.amount,
+          valuation: { currencyCode: leg.currencyCode, localPerAnchor: leg.localPerAnchor },
+          note: "Settled atomically with the organization contribution batch",
+          applied: true,
+        })),
+        projections: [],
+        event: { kind: "monetary.executed", command: move.command, amount: move.source.amount },
+      }));
+      await bankMoneyMovesCollection<Document & { _id: string }>(db).insertMany([
+        ...aliases,
+        {
+          _id: proofKey,
+          kind: "turn-value-settlement",
+          phase: "organization-contributions",
+          status: "applied",
+          turn: context.turn,
+          worldId,
+          result,
+          currency: "MULTI",
+          legs: [],
+          projections: [],
+          createdAt: now,
+        },
+      ]);
+      return result;
+    });
+  try {
+    return await attempt();
+  } catch (error) {
+    if (error instanceof ContributionBatchConflict) return empty;
+    if (!isDuplicateKeyError(error)) throw error;
+    // Reload once so a concurrent commit can supply its proof or exclude its claims.
+    try {
+      return await attempt();
+    } catch (retryError) {
+      if (retryError instanceof ContributionBatchConflict) return empty;
+      throw retryError;
+    }
+  }
+}
+
 /**
  * Charge every organisation's per-turn contributions into its fund.
  *
@@ -341,15 +712,19 @@ async function chargeAllOrganizationContributions(
   if (memberships.length === 0) return { duesCharged: 0, tributeCharged: 0 };
   const orgIds = new Set<string>();
   const votersByOrg = new Map<string, CountryId[]>();
-  const nonVotersByOrg = new Map<string, CountryId[]>();
+  const nonVotersByOrg = new Map<string, OrgMemberId[]>();
   const allPayers = new Set<CountryId>();
   for (const m of memberships) {
     orgIds.add(m.organizationId);
-    const bucket =
-      access[m.countryId as CountryId]?.enabledForPlayers === true ? votersByOrg : nonVotersByOrg;
-    const list = bucket.get(m.organizationId) ?? [];
-    list.push(m.countryId as CountryId);
-    bucket.set(m.organizationId, list);
+    if (access[m.countryId as CountryId]?.enabledForPlayers === true) {
+      const list = votersByOrg.get(m.organizationId) ?? [];
+      list.push(m.countryId as CountryId);
+      votersByOrg.set(m.organizationId, list);
+    } else {
+      const list = nonVotersByOrg.get(m.organizationId) ?? [];
+      list.push(m.countryId);
+      nonVotersByOrg.set(m.organizationId, list);
+    }
     allPayers.add(m.countryId as CountryId);
   }
 
@@ -359,45 +734,64 @@ async function chargeAllOrganizationContributions(
       ? (cashContext?.preset ?? loadWorldPreset(db))
       : null,
   ]);
-  // Cheapest gate first, exactly as `chargeOrganizationTribute` does it: only
-  // organisations named in the tribute table can levy it at all, so a world
-  // with none never pays for the preset round-trip.
-  const leviesTributeFor = (orgId: string): boolean =>
-    tributePreset !== null && orgTributeRateAnnual(orgId, tributePreset) > 0;
-
-  const budgetQueue = new KeyedQueue();
-  const results: Array<{ duesCharged: number; tributeCharged: number }> = [];
-  await runInLanes([...orgIds], 4, async (orgId) => {
-    const memberKeys = memberships
-      .filter((member) => member.organizationId === orgId)
-      .map((member) => `federalBudget:${member.countryId}`);
-    results.push(
-      await budgetQueue.run([`organizationFund:${orgId}`, ...memberKeys], async () => {
-        const duesPayers = leviesTributeFor(orgId)
-          ? (votersByOrg.get(orgId) ?? [])
-          : [...(votersByOrg.get(orgId) ?? []), ...(nonVotersByOrg.get(orgId) ?? [])];
-        const memberGdpUsd = duesPayers.map((countryId) => ({
-          countryId,
-          gdpUsd: (gdpByCountry.get(countryId) ?? 0) * GDP_MILLIONS_TO_USD,
-        }));
-        const dues =
-          memberGdpUsd.length > 0
-            ? await chargeOrganizationDues(db, orgId, memberGdpUsd, { context: cashContext })
-            : 0;
-        const tribute = leviesTributeFor(orgId)
-          ? await chargeOrganizationTribute(db, orgId, access, { context: cashContext })
-          : null;
-        return {
-          duesCharged: dues > 0 ? 1 : 0,
-          tributeCharged: (tribute?.collectedLocal ?? 0) > 0 ? 1 : 0,
-        };
-      })
-    );
+  const cohorts = [...orgIds].map((organizationId): ContributionCohort => {
+    const tributeRate = tributePreset ? orgTributeRateAnnual(organizationId, tributePreset) : 0;
+    const voters = votersByOrg.get(organizationId) ?? [];
+    const others = nonVotersByOrg.get(organizationId) ?? [];
+    return {
+      organizationId,
+      duesPayers: tributeRate > 0 ? voters : [...voters, ...(others as CountryId[])],
+      tributePayers: tributeRate > 0 ? others : [],
+      tributeRate,
+    };
   });
-  return {
-    duesCharged: results.reduce((sum, result) => sum + result.duesCharged, 0),
-    tributeCharged: results.reduce((sum, result) => sum + result.tributeCharged, 0),
-  };
+  const funded = cashContext?.treasuryCashLedgerEnabled === true;
+  const tributeGdp = funded
+    ? await loadGdpUsdMillionsByEntity(
+        db,
+        [...new Set(cohorts.flatMap(({ tributePayers }) => tributePayers))],
+        cashContext.preset
+      )
+    : new Map<OrgMemberId, number>();
+  const batch = funded
+    ? await settleFundedContributionBatch(db, cashContext, cohorts, gdpByCountry, tributeGdp)
+    : { settledCountries: [], duesOrgs: [], tributeOrgs: [] };
+  const settledCountries = new Set<string>(batch.settledCountries);
+  const duesOrgs = new Set(batch.duesOrgs);
+  const tributeOrgs = new Set(batch.tributeOrgs);
+  const budgetQueue = new KeyedQueue();
+  await runInLanes(
+    cohorts,
+    funded ? 1 : 4,
+    async ({ organizationId, duesPayers, tributePayers, tributeRate }) => {
+      const dues = duesPayers.filter((payer) => !settledCountries.has(payer));
+      const tribute = tributePayers.filter((payer) => !settledCountries.has(payer));
+      if (!dues.length && !(tributeRate > 0 && (!funded || tribute.length))) return;
+      const budgetKeys = [...dues, ...tribute].map((payer) => `federalBudget:${payer}`);
+      await budgetQueue.run(budgetKeys, async () => {
+        if (dues.length) {
+          const paid = await chargeOrganizationDues(
+            db,
+            organizationId,
+            dues.map((countryId) => ({
+              countryId,
+              gdpUsd: (gdpByCountry.get(countryId) ?? 0) * GDP_MILLIONS_TO_USD,
+            })),
+            { context: cashContext }
+          );
+          if (paid > 0) duesOrgs.add(organizationId);
+        }
+        if (tributeRate > 0 && (!funded || tribute.length)) {
+          const paid = await chargeOrganizationTribute(db, organizationId, access, {
+            context: cashContext,
+            ...(funded ? { payers: tribute, gdpByEntity: tributeGdp } : {}),
+          });
+          if (paid.collectedLocal > 0) tributeOrgs.add(organizationId);
+        }
+      });
+    }
+  );
+  return { duesCharged: duesOrgs.size, tributeCharged: tributeOrgs.size };
 }
 
 async function expireActiveLegislation(db: Db, currentTurn: number) {
@@ -572,14 +966,23 @@ async function resolveExpiredMembershipProposals(db: Db, currentTurn: number): P
   const pendingJoins = await col
     .find({ status: "pending", domesticBillId: { $exists: true } })
     .toArray();
-  for (const p of pendingJoins) {
-    if (!p.domesticBillId) continue;
-    try {
-      await resolveJoinApplication(db, p._id, currentTurn);
-    } catch (error) {
-      console.error(`[internationalOrganizationsPhase] join application ${p._id} failed:`, error);
-    }
-  }
+  const joinQueue = new KeyedQueue();
+  await runInLanes(pendingJoins, 4, async (proposal) => {
+    if (!proposal.domesticBillId) return;
+    await joinQueue.run(
+      [`organization:${proposal.organizationId}`, `bill:${proposal.domesticBillId}`],
+      async () => {
+        try {
+          await resolveJoinApplication(db, proposal._id, currentTurn);
+        } catch (error) {
+          console.error(
+            `[internationalOrganizationsPhase] join application ${proposal._id} failed:`,
+            error
+          );
+        }
+      }
+    );
+  });
 
   return resolved;
 }

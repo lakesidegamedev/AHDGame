@@ -63,7 +63,6 @@ import { selectPhaseImplementation } from "@/simulation/engine/turnEngine";
 import { processCorporationTurnV2 } from "@/simulation/engine/v2/corporationTurn";
 import { processBankingTurnV2 } from "@/simulation/engine/v2/bankingTurn";
 
-import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
 import type { TurnPhaseAdapter } from "@/simulation/engine/types";
 export function getResourceAndFinanceStartPhases(
   startPartySetup?: TurnPhaseAdapter["execute"],
@@ -415,216 +414,236 @@ export function getResourceAndFinanceStartPhases(
           };
         }
 
-        const [savingsShadowResult, pensionResult] = await Promise.all([
-          runtime.runPhase("savingsShadowTurn", () =>
-            processSavingsShadowTurn(context.db, newTurn)
-          ),
-          runtime.runPhase("pensionTurn", () =>
-            runPensionTurn(context.db, newTurn, context.rerunSafe)
-          ),
-        ]);
-        if (savingsShadowResult) {
-          phaseResults.savingsShadowTurn = {
-            mode: savingsShadowResult.mode,
-            accountsRefreshed: savingsShadowResult.accountsRefreshed,
-            currenciesCompared: savingsShadowResult.comparison.currencies.length,
-            discrepancies: savingsShadowResult.comparison.totalDiscrepancies,
-          };
-        }
-        if (pensionResult) {
-          phaseResults.pensionTurn = {
-            schemesCharged: pensionResult.schemesCharged,
-            contributionsAnchor: Math.round(pensionResult.contributionsAnchor * 100) / 100,
-            topUpsAnchor: Math.round(pensionResult.topUpsAnchor * 100) / 100,
-            accrualsAnchor: Math.round(pensionResult.accrualsAnchor * 100) / 100,
-            shortfalls: pensionResult.shortfalls,
-            benefitsPaidAnchor: Math.round(pensionResult.benefits.benefitsPaidAnchor * 100) / 100,
-            benefitsUnpaidAnchor:
-              Math.round(pensionResult.benefits.benefitsUnpaidAnchor * 100) / 100,
-            schemesCutting: pensionResult.benefits.schemesCutting,
-            investedAnchor: Math.round(pensionResult.investing.investedAnchor * 100) / 100,
-            schemesInvesting: pensionResult.investing.schemesInvesting,
-          };
-        }
-        if (prospectResult) {
-          (phaseResults as Record<string, unknown>).prospectingResolution = prospectResult;
-        }
-        if (macroSphereResult.macroCountryResult) {
-          (phaseResults as Record<string, unknown>).macroCountryTurn = {
-            countriesUpdated: macroSphereResult.macroCountryResult.countriesUpdated,
-            updatedEntityIds: macroSphereResult.macroCountryResult.updatedEntityIds,
-          };
-        }
-        if (macroSphereResult.sphereSponsorResult) {
-          (phaseResults as Record<string, unknown>).sphereSponsorTurn = {
-            entitiesConsidered: macroSphereResult.sphereSponsorResult.entitiesConsidered,
-            decisions: macroSphereResult.sphereSponsorResult.decisions.length,
-            skippedSponsors: macroSphereResult.sphereSponsorResult.skippedSponsors,
-          };
-        }
-
-        const captureV2SovereignCash =
-          resetSystemVersionsFrom(context.gameState, RESET_V2_READY).cabinet === "v2";
-        const [bondTurnResult, commodityResult] = await runParallelPhases(
-          runtime,
-          [
-            "bondTurn",
-            () =>
-              processBondTurn(newTurn, {
-                treasuryCashLedgerEnabled: context.config?.treasuryCashLedgerEnabled,
-                captureSovereignCashProceeds: captureV2SovereignCash,
-                fiscalScaleStage: context.config?.fiscalScaleStage,
-                sovereignRolloverConsolidationEnabled:
-                  context.config?.sovereignRolloverConsolidationEnabled,
-              }),
-          ],
-          ["commodityPrices", () => processCommodityPriceTurn(newTurn)]
-        );
-        if (captureV2SovereignCash && runtime.isPhaseEligible?.("bondTurn") === false) {
-          // A phase predicate (sim profile, timed economy pause) kept bondTurn
-          // from running, so there are no sovereign flows to settle this turn.
-          await runtime.markPhaseSkipped(
-            "resetTreasuryCash",
-            "conditional",
-            "skipped: bondTurn is outside the phase eligibility predicate"
-          );
-        } else if (captureV2SovereignCash) {
-          // On a crash resume this is the result bondTurn stored with its
-          // completed status, never a rerun and never an assumed zero (#3429).
-          const bondFlows = runtime.requirePhaseResult(
-            "bondTurn",
-            bondTurnResult,
-            "resetTreasuryCash"
-          );
-          if (!hasCompleteSovereignFlows(bondFlows)) {
-            throw new TurnPhaseResultIncompleteError(
-              "bondTurn",
-              "resetTreasuryCash",
-              "sovereign flow maps missing"
-            );
-          }
-          (phaseResults as Record<string, unknown>).resetTreasuryCash = await runtime.runPhase(
-            "resetTreasuryCash",
-            () =>
-              settleResetTreasuryCashTurn({
-                db: context.db,
-                gameState: context.gameState,
-                turn: newTurn,
-                bondFlows,
-              })
-          );
-        }
-
-        void startPoliticalChain?.(context, runtime);
-
-        // Creditor servicing takes priority over private facility compensation.
-        if (bondTurnResult !== null) {
-          const compensated = await runtime.runPhase("federationFacilityCompensation", () =>
-            processFederationFacilityPaymentTurn(context.db, newTurn, context.realNow)
-          );
-          if (compensated !== null)
-            (phaseResults as Record<string, unknown>).federationFacilityCompensation = {
-              applicationsServiced: compensated,
-            };
-        } else {
-          await runtime.markPhaseSkipped(
-            "federationFacilityCompensation",
-            "upstreamAbort",
-            "Skipped because bondTurn did not produce a result."
-          );
-        }
-
-        // Collect the staged procurement windfall after bond coupons land, before
-        // share-price recomputation so balance sheet and price snapshot agree.
-        const windfallRecovery = await runtime.runPhase("defenceWindfallRecovery", () =>
-          processDefenceWindfallRecoveryTurn(context.db, newTurn, context.realNow)
-        );
-        if (windfallRecovery)
-          (phaseResults as Record<string, unknown>).defenceWindfallRecovery = windfallRecovery;
-
-        // Extraction-contract settlement, runs AFTER commodityPrices because
-        // the per-turn royalty is priced off this turn's market. No-op unless
-        // contractIssuanceEnabled. Charges corps, credits issuers, lapses expired
-        // offers/terms, and defaults on repeated non-payment.
-        if (await isContractIssuanceEnabled(config)) {
-          const settlementResult = await runtime.runPhase("contractSettlement", () =>
-            settleExtractionContracts(
-              context.db,
-              newTurn,
-              context.realNow,
-              context.config?.treasuryCashLedgerEnabled === true
+        const scheduled: Promise<unknown>[] = [];
+        const track = <T>(task: Promise<T>): Promise<T> => {
+          scheduled.push(task);
+          void task.catch(() => undefined);
+          return task;
+        };
+        try {
+          const savingsTask = track(
+            runtime.runPhase("savingsShadowTurn", () =>
+              processSavingsShadowTurn(context.db, newTurn)
             )
           );
-          if (settlementResult) {
-            (phaseResults as Record<string, unknown>).contractSettlement = settlementResult;
-          }
-        } else {
-          await runtime.markPhaseSkipped(
-            "contractSettlement",
-            "featureDisabled",
-            "Skipped because extraction-contract issuance is disabled."
+          const pensionResult = await runtime.runPhase("pensionTurn", () =>
+            runPensionTurn(context.db, newTurn, context.rerunSafe)
           );
-        }
+          if (pensionResult) {
+            phaseResults.pensionTurn = {
+              schemesCharged: pensionResult.schemesCharged,
+              contributionsAnchor: Math.round(pensionResult.contributionsAnchor * 100) / 100,
+              topUpsAnchor: Math.round(pensionResult.topUpsAnchor * 100) / 100,
+              accrualsAnchor: Math.round(pensionResult.accrualsAnchor * 100) / 100,
+              shortfalls: pensionResult.shortfalls,
+              benefitsPaidAnchor: Math.round(pensionResult.benefits.benefitsPaidAnchor * 100) / 100,
+              benefitsUnpaidAnchor:
+                Math.round(pensionResult.benefits.benefitsUnpaidAnchor * 100) / 100,
+              schemesCutting: pensionResult.benefits.schemesCutting,
+              investedAnchor: Math.round(pensionResult.investing.investedAnchor * 100) / 100,
+              schemesInvesting: pensionResult.investing.schemesInvesting,
+            };
+          }
+          if (prospectResult) {
+            (phaseResults as Record<string, unknown>).prospectingResolution = prospectResult;
+          }
+          if (macroSphereResult.macroCountryResult) {
+            (phaseResults as Record<string, unknown>).macroCountryTurn = {
+              countriesUpdated: macroSphereResult.macroCountryResult.countriesUpdated,
+              updatedEntityIds: macroSphereResult.macroCountryResult.updatedEntityIds,
+            };
+          }
+          if (macroSphereResult.sphereSponsorResult) {
+            (phaseResults as Record<string, unknown>).sphereSponsorTurn = {
+              entitiesConsidered: macroSphereResult.sphereSponsorResult.entitiesConsidered,
+              decisions: macroSphereResult.sphereSponsorResult.decisions.length,
+              skippedSponsors: macroSphereResult.sphereSponsorResult.skippedSponsors,
+            };
+          }
 
-        await runtime.runPhase("governmentContractExpiry", () =>
-          expireGovernmentTenders(context.db, newTurn)
-        );
+          const captureV2SovereignCash =
+            resetSystemVersionsFrom(context.gameState, RESET_V2_READY).cabinet === "v2";
+          const bondTask = track(
+            runtime.runPhase(
+              "bondTurn",
+              () =>
+                processBondTurn(newTurn, {
+                  treasuryCashLedgerEnabled: context.config?.treasuryCashLedgerEnabled,
+                  captureSovereignCashProceeds: captureV2SovereignCash,
+                  fiscalScaleStage: context.config?.fiscalScaleStage,
+                  sovereignRolloverConsolidationEnabled:
+                    context.config?.sovereignRolloverConsolidationEnabled,
+                }),
+              { checkpoint: true }
+            )
+          );
+          const commodityTask = track(
+            runtime.runPhase("commodityPrices", () => processCommodityPriceTurn(newTurn), {
+              checkpoint: true,
+            })
+          );
+          // LOC can withdraw savings, so the savings comparison must finish first.
+          const lineOfCreditTask = track(
+            Promise.all([bondTask, savingsTask]).then(() =>
+              runtime.runPhase(
+                "lineOfCreditTurn",
+                async () => {
+                  // Currency income comes only from this turn's corporationTurn result.
+                  // When that phase ran but left no result (it failed, or a crash resume
+                  // skipped it), the income is unknown, not zero: stop before auto-pay
+                  // can size anything from an empty map. A paused corporation turn truly
+                  // earned nothing.
+                  if (gameState.forexEnabled === true && !corpActionsPaused && !corpTurnResults) {
+                    throw new Error(
+                      "lineOfCreditTurn needs this turn's corporationTurn currency income, which is unavailable"
+                    );
+                  }
+                  return processLineOfCreditTurn(
+                    context.db,
+                    newTurn,
+                    corpTurnResults?.currencyIncomeInternalByCharacterId ?? new Map(),
+                    corpTurnResults?.currencyIncomeFaceByCharacterId ?? new Map(),
+                    gameState.forexEnabled === true
+                  );
+                },
+                { checkpoint: true }
+              )
+            )
+          );
+          const bondTurnResult = await bondTask;
+          if (captureV2SovereignCash && runtime.isPhaseEligible?.("bondTurn") === false) {
+            // A phase predicate (sim profile, timed economy pause) kept bondTurn
+            // from running, so there are no sovereign flows to settle this turn.
+            await runtime.markPhaseSkipped(
+              "resetTreasuryCash",
+              "conditional",
+              "skipped: bondTurn is outside the phase eligibility predicate"
+            );
+          } else if (captureV2SovereignCash) {
+            // On a crash resume this is the result bondTurn stored with its
+            // completed status, never a rerun and never an assumed zero (#3429).
+            const bondFlows = runtime.requirePhaseResult(
+              "bondTurn",
+              bondTurnResult,
+              "resetTreasuryCash"
+            );
+            if (!hasCompleteSovereignFlows(bondFlows)) {
+              throw new TurnPhaseResultIncompleteError(
+                "bondTurn",
+                "resetTreasuryCash",
+                "sovereign flow maps missing"
+              );
+            }
+            (phaseResults as Record<string, unknown>).resetTreasuryCash = await runtime.runPhase(
+              "resetTreasuryCash",
+              () =>
+                settleResetTreasuryCashTurn({
+                  db: context.db,
+                  gameState: context.gameState,
+                  turn: newTurn,
+                  bondFlows,
+                })
+            );
+          }
 
-        // Tender reservations change appropriations; LOC settles private balances.
-        const [, lineOfCreditResult] = await runParallelPhases(
-          runtime,
-          [
-            "governmentContractMaximaRefresh",
-            () => refreshOpenDefenceTenderMaxima(context.db, context.realNow),
-          ],
-          [
-            "lineOfCreditTurn",
-            async () => {
-              // Currency income comes only from this turn's corporationTurn result.
-              // When that phase ran but left no result (it failed, or a crash resume
-              // skipped it), the income is unknown, not zero: stop before auto-pay
-              // can size anything from an empty map. A paused corporation turn truly
-              // earned nothing.
-              if (gameState.forexEnabled === true && !corpActionsPaused && !corpTurnResults) {
-                throw new Error(
-                  "lineOfCreditTurn needs this turn's corporationTurn currency income, which is unavailable"
-                );
-              }
-              return processLineOfCreditTurn(
+          void startPoliticalChain?.(context, runtime);
+
+          // Creditor servicing takes priority over private facility compensation.
+          if (bondTurnResult !== null) {
+            const compensated = await runtime.runPhase("federationFacilityCompensation", () =>
+              processFederationFacilityPaymentTurn(context.db, newTurn, context.realNow)
+            );
+            if (compensated !== null)
+              (phaseResults as Record<string, unknown>).federationFacilityCompensation = {
+                applicationsServiced: compensated,
+              };
+          } else {
+            await runtime.markPhaseSkipped(
+              "federationFacilityCompensation",
+              "upstreamAbort",
+              "Skipped because bondTurn did not produce a result."
+            );
+          }
+
+          // Collect the staged procurement windfall after bond coupons land, before
+          // share-price recomputation so balance sheet and price snapshot agree.
+          const windfallRecovery = await runtime.runPhase("defenceWindfallRecovery", () =>
+            processDefenceWindfallRecoveryTurn(context.db, newTurn, context.realNow)
+          );
+          if (windfallRecovery)
+            (phaseResults as Record<string, unknown>).defenceWindfallRecovery = windfallRecovery;
+
+          const commodityResult = await commodityTask;
+
+          // Extraction-contract settlement, runs AFTER commodityPrices because
+          // the per-turn royalty is priced off this turn's market. No-op unless
+          // contractIssuanceEnabled. Charges corps, credits issuers, lapses expired
+          // offers/terms, and defaults on repeated non-payment.
+          if (await isContractIssuanceEnabled(config)) {
+            const settlementResult = await runtime.runPhase("contractSettlement", () =>
+              settleExtractionContracts(
                 context.db,
                 newTurn,
-                corpTurnResults?.currencyIncomeInternalByCharacterId ?? new Map(),
-                corpTurnResults?.currencyIncomeFaceByCharacterId ?? new Map(),
-                gameState.forexEnabled === true
-              );
-            },
-          ]
-        );
-        if (lineOfCreditResult) {
-          phaseResults.lineOfCreditTurn = {
-            charactersProcessed: lineOfCreditResult.charactersProcessed,
-            paymentsInternal: Math.round(lineOfCreditResult.paymentsInternal * 1e6) / 1e6,
-          };
-        }
+                context.realNow,
+                context.config?.treasuryCashLedgerEnabled === true
+              )
+            );
+            if (settlementResult) {
+              (phaseResults as Record<string, unknown>).contractSettlement = settlementResult;
+            }
+          } else {
+            await runtime.markPhaseSkipped(
+              "contractSettlement",
+              "featureDisabled",
+              "Skipped because extraction-contract issuance is disabled."
+            );
+          }
 
-        // financialSuspectScan runs after the turn commits (#2694, postTurnScans.ts).
+          await runtime.runPhase("governmentContractExpiry", () =>
+            expireGovernmentTenders(context.db, newTurn)
+          );
 
-        if (bondTurnResult) {
-          phaseResults.bondTurn = {
-            bondsProcessed: bondTurnResult.bondsProcessed,
-            couponsPaid: bondTurnResult.couponsPaid,
-            bondsMatured: bondTurnResult.bondsMatured,
-            bondsDefaulted: bondTurnResult.bondsDefaulted,
-            totalCouponsPaid: bondTurnResult.totalCouponsPaid,
-            bondHistorySnapshots: bondTurnResult.bondHistorySnapshots,
-          };
-        }
+          await runtime.runPhase("governmentContractMaximaRefresh", () =>
+            refreshOpenDefenceTenderMaxima(context.db, context.realNow)
+          );
+          const lineOfCreditResult = await lineOfCreditTask;
+          if (lineOfCreditResult) {
+            phaseResults.lineOfCreditTurn = {
+              charactersProcessed: lineOfCreditResult.charactersProcessed,
+              paymentsInternal: Math.round(lineOfCreditResult.paymentsInternal * 1e6) / 1e6,
+            };
+          }
 
-        if (commodityResult) {
-          phaseResults.commodityPrices = {
-            commoditiesUpdated: commodityResult.commoditiesUpdated,
-            statesWithActivity: commodityResult.statesWithActivity,
-          };
+          // financialSuspectScan runs after the turn commits (#2694, postTurnScans.ts).
+
+          if (bondTurnResult) {
+            phaseResults.bondTurn = {
+              bondsProcessed: bondTurnResult.bondsProcessed,
+              couponsPaid: bondTurnResult.couponsPaid,
+              bondsMatured: bondTurnResult.bondsMatured,
+              bondsDefaulted: bondTurnResult.bondsDefaulted,
+              totalCouponsPaid: bondTurnResult.totalCouponsPaid,
+              bondHistorySnapshots: bondTurnResult.bondHistorySnapshots,
+            };
+          }
+
+          if (commodityResult) {
+            phaseResults.commodityPrices = {
+              commoditiesUpdated: commodityResult.commoditiesUpdated,
+              statesWithActivity: commodityResult.statesWithActivity,
+            };
+          }
+          const savingsShadowResult = await savingsTask;
+          if (savingsShadowResult) {
+            phaseResults.savingsShadowTurn = {
+              mode: savingsShadowResult.mode,
+              accountsRefreshed: savingsShadowResult.accountsRefreshed,
+              currenciesCompared: savingsShadowResult.comparison.currencies.length,
+              discrepancies: savingsShadowResult.comparison.totalDiscrepancies,
+            };
+          }
+        } finally {
+          await Promise.allSettled(scheduled);
         }
       },
     },

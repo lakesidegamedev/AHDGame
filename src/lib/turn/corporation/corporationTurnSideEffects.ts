@@ -1,5 +1,6 @@
 import { readTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 /** Post-market side effects of the corporation turn: shadow phase, media, ventures, contracts, FX spreads and strike pulses. */
+import { workerConfig } from "@/lib/config/worker";
 import { runFundedProducerTurn } from "./fundedProducerTurn";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { GameState, State } from "@/lib/db/types";
@@ -411,6 +412,22 @@ export async function runCorporationTurnSideEffects({
     worldEpoch: gameState?.worldEpochId,
   };
   await drainDeferredTurnWork();
+  const dividendFundIds = new Map<string, ObjectId>();
+  if (workerConfig.batchFundDividends() !== "off") {
+    for (const snapshot of corpSnapshots) {
+      if (!(snapshot.dividendPaidPerTurn > 0)) continue;
+      for (const holder of lookups.corpById.get(snapshot.corpId.toString())?.shareholders ?? []) {
+        if (holder.fundId && holder.shares > 0)
+          dividendFundIds.set(holder.fundId.toString(), holder.fundId);
+      }
+    }
+  }
+  const dividendHoldingsTask = dividendFundIds.size
+    ? import("@/lib/indexFunds/dividendPassThrough").then(({ prefetchFundDividendHoldings }) =>
+        prefetchFundDividendHoldings(db, lookups.corpById, [...dividendFundIds.values()])
+      )
+    : undefined;
+  void dividendHoldingsTask?.catch(() => undefined);
   await runProducerMarketShadowPhase(db, {
     // Never measure a shadow beside the live funded market in the same turn.
     // The shadow is telemetry inside this phase's timeout. Skip it when the
@@ -701,11 +718,7 @@ export async function runCorporationTurnSideEffects({
                 plan,
                 async (chunk) => {
                   await waitForSectorPlan();
-                  await partitionedBulkWrite(
-                    corporationsCollection<Document>(db),
-                    chunk,
-                    journal.stage >= 2 ? 1 : 4
-                  );
+                  await partitionedBulkWrite(corporationsCollection<Document>(db), chunk, 4);
                 },
                 { parallelById: true }
               )
@@ -1044,5 +1057,6 @@ export async function runCorporationTurnSideEffects({
       await fireStrikeResolvedPulse(db, sectorType, countryId);
     }
   }
+  await dividendHoldingsTask?.catch(() => undefined);
   return { nppNewSectors };
 }

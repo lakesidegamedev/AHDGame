@@ -20,6 +20,8 @@ import { USE_GROWTH_INCREMENT, businessAcumenGrowthMultiplier } from "@/lib/stat
 import { runSoeBackingSweep } from "./soeBackingSweep";
 import { processRdInnovations, seedDepositLookup } from "./rdInnovation";
 import { makeSeededRng } from "@/lib/events/substrate/rng";
+import { getCurrentTurn } from "@/lib/turn/currentTurn";
+import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { settleFundDividendAccruals } from "./settleFundDividendAccruals";
 import {
   creditCorpDividends,
@@ -88,6 +90,30 @@ export async function insertNppNewSectors(
       .insertMany(sectors)
       .then(() => undefined)
   );
+}
+
+function prepareCorporationFundDividends(
+  db: Db,
+  accruals: FundDividendAccrual[],
+  turn: number | undefined,
+  lookups: CorporationLookups,
+  forexEnabled: boolean,
+  thresholds: TxThresholds
+) {
+  if (!accruals.length || workerConfig.batchFundDividends() === "off") return undefined;
+  return (async () => {
+    const { prepareIndexFundDividendsBatch } = await import("@/lib/indexFunds/dividendPassThrough");
+    const payoutTurn = turn ?? (await getCurrentTurn(db));
+    const work = await prepareIndexFundDividendsBatch(db, accruals, {
+      turn: payoutTurn,
+      forexEnabled,
+      thresholds,
+      exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
+      corpById: lookups.corpById,
+      loadHolderReferences: true,
+    });
+    return { payoutTurn, work };
+  })();
 }
 
 /** Sends capacity notices, writes audits, pays dividends and settles payouts; returns per-character currency income. */
@@ -198,6 +224,21 @@ async function settleCorporationTurnPayoutsWork(
     turn: turn ?? gameState?.currentTurn ?? 0,
     worldEpoch: gameState?.worldEpochId,
   };
+  const preparedFundDividends = prepareCorporationFundDividends(
+    db,
+    fundDividendAccruals,
+    turn,
+    lookups,
+    forexEnabled,
+    thresholds
+  );
+  if (preparedFundDividends)
+    ledgerTasks.push(
+      preparedFundDividends.then(
+        () => undefined,
+        () => undefined
+      )
+    );
   const capacityNotificationTask = (async () => {
     if (capacityBindingEvents.length === 0) return;
     const capacityNotifications = capacityBindingEvents.flatMap((ev) => {
@@ -341,22 +382,28 @@ async function settleCorporationTurnPayoutsWork(
   mark("rdInnovations");
   const fundCashReady = Promise.withResolvers<void>();
   const fundDividendsTask = runJournaledStep(journal, "fundDividends", "refuse", async () => {
-    let nonCharacterTxTask: Promise<void> | undefined;
+    let holderTxTask: Promise<void> | undefined;
+    const onTxTask = (task: Promise<void>) => {
+      holderTxTask = task;
+    };
     try {
-      await settleFundDividendAccruals(db, fundDividendAccruals, turn, {
-        forexEnabled,
-        exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
-        corpById: lookups.corpById,
-        thresholds,
-        onNonCharacterTxTask: (task) => {
-          nonCharacterTxTask = task;
-        },
-      });
+      if (preparedFundDividends) {
+        const { payoutTurn, work } = await preparedFundDividends;
+        await withTurnValueSettlement(db, "fund-dividends", payoutTurn, (db) => work(db, onTxTask));
+      } else {
+        await settleFundDividendAccruals(db, fundDividendAccruals, turn, {
+          forexEnabled,
+          exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
+          corpById: lookups.corpById,
+          thresholds,
+          onNonCharacterTxTask: onTxTask,
+        });
+      }
       // Let payouts consume the committed balances while the fund journal
       // still waits for the remaining ledger entries.
       fundCashReady.resolve();
     } finally {
-      await nonCharacterTxTask;
+      await holderTxTask;
     }
   });
   ledgerTasks.push(fundDividendsTask);
