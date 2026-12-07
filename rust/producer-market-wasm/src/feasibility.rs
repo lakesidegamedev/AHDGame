@@ -468,7 +468,7 @@ fn solve_tableau(
     let upper = |j: usize| if j < n { 1.0 } else { f64::INFINITY };
 
     let mut degenerate_streak = 0usize;
-    let mut nz_cols: Vec<usize> = Vec::with_capacity(64);
+    let mut pivot_columns = Vec::with_capacity(64);
 
     for _pivot in 0..limit {
         let bland = degenerate_streak >= DEGENERATE_PIVOTS_BEFORE_BLAND;
@@ -541,32 +541,31 @@ fn solve_tableau(
             upper(old_basic)
         };
 
-        let pivot_value = coefficients[lv * width + ent];
-        nz_cols.clear();
-        for j in 0..width {
-            let pos = lv * width + j;
-            let v = coefficients[pos];
-            if v != 0.0 {
-                coefficients[pos] = v / pivot_value;
-                nz_cols.push(j);
+        let pivot_row = &mut coefficients[lv * width..(lv + 1) * width];
+        let pivot_value = pivot_row[ent];
+        pivot_columns.clear();
+        for (column, value) in pivot_row.iter_mut().enumerate() {
+            if *value != 0.0 {
+                *value /= pivot_value;
+                pivot_columns.push((column, *value));
             }
         }
-        for i in 0..m {
+        for (i, row) in coefficients.chunks_exact_mut(width).enumerate() {
             if i == lv {
                 continue;
             }
-            let factor = coefficients[i * width + ent];
+            let factor = row[ent];
             if factor.abs() < 1e-15 {
                 continue;
             }
-            for &j in &nz_cols {
-                coefficients[i * width + j] -= factor * coefficients[lv * width + j];
+            for &(column, value) in &pivot_columns {
+                row[column] -= factor * value;
             }
         }
         let cost = reduced[ent];
         if cost != 0.0 {
-            for &j in &nz_cols {
-                reduced[j] -= cost * coefficients[lv * width + j];
+            for &(column, value) in &pivot_columns {
+                reduced[column] -= cost * value;
             }
         }
         values[lv] = entering_value;
@@ -588,6 +587,27 @@ fn solve_tableau(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sparse_pivot_columns_preserve_tied_ratio_and_bound_bits() {
+        let (values, limited) = solve_tableau(
+            3,
+            2,
+            vec![1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 2.0, 0.0, 1.0],
+            vec![0.75, 0.75],
+            &[3.0, 1.0, 2.0],
+            None,
+        )
+        .unwrap();
+        assert!(!limited);
+        assert_eq!(
+            values
+                .iter()
+                .map(|value| value.to_bits())
+                .collect::<Vec<_>>(),
+            [0.75_f64.to_bits(), 1.0_f64.to_bits(), 0.0_f64.to_bits()]
+        );
+    }
 
     fn compare_solvers(values: &[f64], rows: &[(f64, Vec<f64>)], compare_values: bool) {
         let n = values.len();

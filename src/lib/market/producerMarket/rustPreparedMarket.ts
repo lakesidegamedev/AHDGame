@@ -834,13 +834,19 @@ export function bindPreparedProductionMarket(
     }
     dirtyCreditIds.clear();
   };
+  let cashDirty = true;
   const patchCash = () => {
     patch();
+    if (!cashDirty) return;
     let index = 0;
     for (const value of cash.values()) market.setAccountCash(index++, value);
+    cashDirty = false;
   };
   return {
     dispose: () => market.dispose(),
+    invalidateOpeningCash: () => {
+      cashDirty = true;
+    },
     settlePlanningPass: () => {
       patch();
       return market.settlePlanningPass();
