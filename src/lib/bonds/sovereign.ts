@@ -1,3 +1,19 @@
+import type { AnyBulkWriteOperation } from "mongodb";
+import { planSovereignUnderwriting } from "./primaryMarket";
+import { poolPrimaryBatchMember } from "./sovereignMaturityRefunding";
+import { isDuplicateKeyError } from "@/lib/api/errors";
+import {
+  BankStageBatchGuardMiss,
+  insertBankStageAliases,
+  requireFreshBankStageKeys,
+} from "@/lib/banking/npcBulkLoanService";
+import {
+  cashDeltaIsRepresented,
+  representedCashDelta,
+} from "@/lib/banking/rules/representedCashDelta";
+import { forgetSettlementTarget } from "@/lib/banking/settlementReadSnapshot";
+import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
+import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
 /**
  * Government debt and why it grows: sovereign bond issuance. Every 12 turns
  * (shouldIssueQuarterlySovereignBondSeries) a country running a deficit issues a
@@ -14,14 +30,14 @@
  * the issuing federal budget's currency). Because `bondDoc.totalIssued`,
  * `annualCouponCost`, and `federalBudget.debt.principal` /
  * `spending.debtInterest` all live in the same country currency, the
- * `applySovereignDebtAdjustment` arithmetic here is same-currency — no FX is
+ * `applySovereignDebtAdjustment` arithmetic here is same-currency - no FX is
  * needed on issuance.
  *
  * Cross-currency flows (a holder whose home currency differs from the bond's)
  * settle at coupon-payment time in the bond turn processor, not here.
  */
 import { ObjectId, type Db } from "mongodb";
-import { withSessionDb } from "@/lib/db/sessionDb";
+import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import type {
   Bond,
@@ -60,6 +76,7 @@ import {
   loadPrimaryAccounting,
   poolCashPerFace,
   primarySettlementExists,
+  primaryDocumentId,
 } from "./sovereignPrimarySettlement";
 import {
   sumOutstandingSovereignPrincipal,
@@ -79,7 +96,7 @@ export {
   type SovereignMaturitySettlement,
   type SovereignPrincipalResync,
 } from "./sovereignMaturity";
-import { fundSovereignSeries } from "./sovereignFunding";
+import { fundSovereignSeries, handleSovereignShortfall } from "./sovereignFunding";
 import { democraticSpreadSnapshot } from "./sovereignPricingSnapshot";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
@@ -114,7 +131,7 @@ export const SOVEREIGN_BOND_TERM_PREMIUMS: Partial<Record<BondMaturityTurns, num
 /**
  * Default stagger distribution for the admin auto-reconcile.
  * Values are fractional shares of the uncovered gap; they must sum to 1.
- * Includes 1yr (48t) paper — reconcile bonds are stamped `reconcile: true`
+ * Includes 1yr (48t) paper - reconcile bonds are stamped `reconcile: true`
  * so the quarterly scheduler's dedup query (which excludes reconcile bonds)
  * never treats them as a reason to skip regular issuance.
  */
@@ -268,7 +285,7 @@ export function applySovereignDebtAdjustment(
   const newSpendingTotal = Math.max(0, budget.spending.total + annualInterestDelta);
   const newSurplus = budget.revenue.total - newSpendingTotal;
   // Read the EMA-smoothed national GDP (design §5.4 / §6.1) so a one-year GDP
-  // swing — now that state.gdp moves every turn (P1c) — can't trip the
+  // swing - now that state.gdp moves every turn (P1c) - can't trip the
   // sovereign-default threshold. Falls back to raw gdp for cutover safety.
   const ratioGdp = budget.gdpSmoothed && budget.gdpSmoothed > 0 ? budget.gdpSmoothed : budget.gdp;
   const debtToGdpRatio = ratioGdp > 0 ? newPrincipal / ratioGdp : 0;
@@ -350,7 +367,7 @@ function buildSovereignBondDoc(params: {
     defaulted: false,
     defaultedAtTurn: null,
     matured: false,
-    // Sovereign-default audit fields — set null at creation so the
+    // Sovereign-default audit fields - set null at creation so the
     // sovereignDefaultPhase1Bonds migration doesn't need to backfill them.
     restructureHaircutPercent: null,
     restructureExtendedMaturityTurn: null,
@@ -762,12 +779,10 @@ export async function issueScheduledSovereignBondSeries(
         (bankById.get(getBankId(countryId))?.interestRateHistory ?? []).map((point) => point.rate)
       );
   }
-  const issueCountry = async (countryId: CountryId): Promise<number> => {
+  const planCountry = (countryId: CountryId): ScheduledSovereignSeries | undefined => {
     const budget = budgetByCountry.get(countryId);
-    if (!budget) return 0;
+    if (!budget) return;
     const key = `sovereign-primary:scheduled:${countryId}:${turn}`;
-    if (recordedKeys.has(key) && (await primarySettlementExists(db, key))) return 0;
-
     // Derived, not read: `surplus` is a cache of `revenue.total - spending.total`
     // that drifts intra-turn through every writer's read-modify-write (same
     // reason the admin issuance path uses federalSurplus, above). Sizing a
@@ -789,7 +804,7 @@ export async function issueScheduledSovereignBondSeries(
       publicFloatNovationShare(pool?.appetiteByCountry?.[countryId])
     );
     const issueAmount = deficitAmount + rolloverAmount;
-    if (issueAmount < BOND_UNIT_FACE_VALUE) return 0;
+    if (issueAmount < BOND_UNIT_FACE_VALUE) return;
 
     // Exclude reconcile-flagged bonds: the admin reconcile endpoint may issue
     // 1yr (48t) tranches at any turn (stamped reconcile:true). Without this
@@ -800,7 +815,7 @@ export async function issueScheduledSovereignBondSeries(
     const existingSeries = countryBonds.some(
       (bond) => bond.issuedAtTurn === turn && bond.reconcile !== true
     );
-    if (existingSeries) return 0;
+    if (existingSeries) return;
 
     const centralBank = bankById.get(getBankId(countryId)) ?? null;
     const countryCorporation = corporationByCountry.get(countryId) ?? null;
@@ -854,30 +869,9 @@ export async function issueScheduledSovereignBondSeries(
       });
       bondDocs.push(bondDoc);
     }
-    if (bondDocs.length > 0) {
-      const funded = await fundSovereignSeries(db, {
-        key,
-        countryId,
-        turn,
-        now,
-        budget: budgetDoc,
-        centralBank,
-        bondDocs,
-        accounting,
-        scheduledPool: pool ?? null,
-        settlementKnownAbsent: true,
-      });
-      if (pool) {
-        pool.cashLocal -=
-          funded.reduce((sum, bond) => sum + bond.publicFloat, 0) *
-          BOND_UNIT_FACE_VALUE *
-          poolCashPerFace(accounting, countryId);
-      }
-      return funded.length;
-    }
-    return 0;
+    if (!bondDocs.length) return;
+    return { key, countryId, turn, now, budget: budgetDoc, centralBank, bondDocs, accounting };
   };
-
   const countriesByCurrency = new Map<CurrencyCode, CountryId[]>();
   for (const countryId of sovereignCountries) {
     const budget = budgetByCountry.get(countryId)!;
@@ -889,14 +883,251 @@ export async function issueScheduledSovereignBondSeries(
     countries.push(countryId);
     countriesByCurrency.set(currency, countries);
   }
-  await runInLanes([...countriesByCurrency.values()], 8, async (countries) => {
+  await runInLanes([...countriesByCurrency], 8, async ([currency, countries]) => {
+    const plans: ScheduledSovereignSeries[] = [];
     for (const countryId of countries) {
-      const created = await issueCountry(countryId);
-      issuancesCreated += created;
+      const key = `sovereign-primary:scheduled:${countryId}:${turn}`;
+      if (recordedKeys.has(key) && (await primarySettlementExists(db, key))) continue;
+      const plan = planCountry(countryId);
+      if (plan) plans.push(plan);
+    }
+    const pool = poolByCurrency.get(currency) ?? null;
+    const committed = await settleScheduledCurrencyWave(db, currency, plans, pool);
+    if (committed !== undefined) {
+      issuancesCreated += committed;
+      return;
+    }
+    let fallbackPool: ScheduledPool | null = pool;
+    if (typeof db.client?.startSession === "function")
+      fallbackPool = await readPoolForPrimary(db, currency);
+    for (const plan of plans) {
+      const funded = await fundSovereignSeries(db, {
+        ...plan,
+        scheduledPool: fallbackPool,
+        settlementKnownAbsent: typeof db.client?.startSession !== "function",
+      });
+      if (fallbackPool) {
+        fallbackPool.cashLocal -=
+          funded.reduce((sum, bond) => sum + bond.publicFloat, 0) *
+          BOND_UNIT_FACE_VALUE *
+          poolCashPerFace(accounting, plan.countryId);
+      }
+      issuancesCreated += funded.length;
     }
   });
 
   return issuancesCreated;
+}
+
+type ScheduledSovereignSeries = Omit<
+  Parameters<typeof fundSovereignSeries>[1],
+  "scheduledPool" | "settlementKnownAbsent"
+>;
+type ScheduledPool = NonNullable<Parameters<typeof fundSovereignSeries>[1]["scheduledPool"]>;
+
+async function settleScheduledCurrencyWave(
+  db: Db,
+  currency: CurrencyCode,
+  plans: ScheduledSovereignSeries[],
+  pool: ScheduledPool | null
+): Promise<number | undefined> {
+  if (!plans.length) return 0;
+  if (boundSession(db) || typeof db.client?.startSession !== "function") return;
+  if (
+    plans.some(
+      ({ accounting, centralBank }) =>
+        !accounting.treasuryCashLedgerEnabled &&
+        centralBank?.chairMode === "npp" &&
+        centralBank.chairControlsLocked !== true
+    )
+  )
+    return;
+
+  const opening = pool?.cashLocal ?? 0;
+  let cash = Math.max(0, opening);
+  let closing = cash;
+  let total = 0;
+  const budgets: AnyBulkWriteOperation<FederalBudget>[] = [];
+  const issues: Bond[] = [];
+  const members: ReturnType<typeof poolPrimaryBatchMember>[] = [];
+  const shortfalls: Parameters<typeof handleSovereignShortfall>[1][] = [];
+  for (const args of plans) {
+    const { key, countryId, now, turn, budget, accounting } = args;
+    const cashPath = accounting.treasuryCashLedgerEnabled ? "treasuryCashLocal" : "treasuryBalance";
+    let poolCash = 0;
+    let face = 0;
+    let annualCoupon = 0;
+    let requested = 0;
+    let placedTotal = 0;
+    const price = BOND_UNIT_FACE_VALUE * poolCashPerFace(accounting, countryId);
+    const quotedOpening = cash;
+    const funded = args.bondDocs.map((doc, index): Bond => {
+      const requestedUnits = Math.floor(doc.totalIssued / BOND_UNIT_FACE_VALUE);
+      const placed = planSovereignUnderwriting({
+        requestedUnits,
+        poolCashLocal: cash,
+        appetite: pool?.appetiteByCountry?.[countryId],
+        pricePerUnitLocal: price,
+      }).placedUnits;
+      cash -= placed * price;
+      poolCash += placed * price;
+      requested += requestedUnits;
+      placedTotal += placed;
+      const issuedFace = placed * BOND_UNIT_FACE_VALUE;
+      face += issuedFace;
+      annualCoupon += (issuedFace * doc.couponRate) / 100;
+      return {
+        ...doc,
+        _id: primaryDocumentId(`${key}:${index}`),
+        publicFloat: placed,
+        totalIssued: issuedFace,
+        centralBankHoldings: 0,
+        requestedUnits,
+        unsoldUnits: requestedUnits - placed,
+        primaryFillRatio: requestedUnits ? placed / requestedUnits : 1,
+        qeSupportRatio: 0,
+      };
+    });
+    if (closing < poolCash || !cashDeltaIsRepresented(closing, -poolCash)) return;
+    closing -= poolCash;
+    total += poolCash;
+    // The following country quotes from the same sequence of pool balances as the serial pass.
+    cash =
+      quotedOpening - placedTotal * BOND_UNIT_FACE_VALUE * poolCashPerFace(accounting, countryId);
+    const member = poolPrimaryBatchMember(
+      {
+        key,
+        turn,
+        currency,
+        countryId,
+        now,
+        budgetId: budget._id,
+        poolCash,
+        monetaryCash: 0,
+        face,
+        annualCoupon,
+      },
+      accounting
+    );
+    const terms = applySovereignDebtAdjustment(budget, face, annualCoupon);
+    const auction = {
+      lastPrimaryFillRatio: requested ? Math.round((placedTotal / requested) * 10000) / 10000 : 1,
+      lastPrimaryAuctionTurn: turn,
+      updatedAt: now,
+    };
+    const liability = member.projections.find(({ collection }) => collection === "federalBudget");
+    const inc = {
+      ...(liability?.update?.$inc as Record<string, number> | undefined),
+      ...(poolCash > 0 ? { [cashPath]: poolCash, moneyMoveRevision: 1 } : {}),
+    };
+    budgets.push({
+      updateOne: {
+        filter: {
+          _id: budget._id,
+          countryId: budget.countryId ?? { $exists: false },
+          currencyCode: budget.currencyCode ?? { $exists: false },
+          "debt.principal": budget.debt.principal,
+          gdp: budget.gdp,
+          gdpSmoothed: budget.gdpSmoothed ?? { $exists: false },
+          sovereignRiskAnchor: budget.sovereignRiskAnchor ?? { $exists: false },
+          imfSovereignBailoutActive: budget.imfSovereignBailoutActive ?? { $exists: false },
+          investorConfidence: budget.investorConfidence ?? { $exists: false },
+          pendingMoneyMoveReceipt: { $exists: false },
+          pendingSettlementProjection: { $exists: false },
+          ...representedCashDelta(cashPath, poolCash),
+        },
+        update: {
+          $inc: inc,
+          $set: {
+            ...auction,
+            "debt.interestRate": terms.debt.interestRate,
+            debtToGdpRatio: terms.debtToGdpRatio,
+            creditRating: terms.creditRating,
+          },
+        },
+      },
+    });
+    member.projections.push(
+      {
+        collection: "bonds",
+        inserts: funded.map((bond) => ({ ...bond })),
+        note: "Issued sovereign tranches",
+      },
+      {
+        collection: "federalBudget",
+        filter: { _id: budget._id },
+        update: { $set: auction },
+        note: "Primary auction result",
+      }
+    );
+    members.push(member);
+    issues.push(...funded);
+    if (requested > placedTotal && args.centralBank?.chairCharacterId)
+      shortfalls.push({
+        ...args,
+        bondDocs: funded,
+        insertedIds: funded.map(({ _id }) => _id),
+        unsoldTotal: requested - placedTotal,
+        requestedTotal: requested,
+      });
+  }
+  if (total > 0 && Math.abs(opening - total - closing) > 0.005) return;
+  const ledger: Record<string, unknown>[] = [];
+  const receipts: Record<string, unknown>[] = [];
+  for (const { projections } of members) {
+    for (const { collection, insert } of projections) {
+      if (insert && collection === "ledgerEntries") ledger.push(insert);
+      if (insert && collection === "financialTxLog") receipts.push(insert);
+    }
+  }
+  try {
+    await withSessionDb(db, async (tx) => {
+      await requireFreshBankStageKeys(
+        tx,
+        members.map(({ key }) => key)
+      );
+      if (total > 0) {
+        const debited = await bondMarketPoolsCollection(tx).updateOne(
+          {
+            _id: currency,
+            cashLocal: opening,
+            ...representedCashDelta("cashLocal", -total),
+            pendingMoneyMoveReceipt: { $exists: false },
+            pendingSettlementProjection: { $exists: false },
+          },
+          {
+            $set: { cashLocal: closing, updatedAt: plans[0]!.now },
+            $inc: { "lifetime.issuanceOut": total, moneyMoveRevision: 1 },
+          }
+        );
+        if (debited.matchedCount !== 1) throw new BankStageBatchGuardMiss();
+      }
+      const updated = await federalBudgetCollection(tx).bulkWrite(budgets);
+      if (updated.matchedCount !== budgets.length) throw new BankStageBatchGuardMiss();
+      await bondsCollection(tx).insertMany(issues);
+      if (receipts.length)
+        await financialTxLogCollection<Record<string, unknown>>(tx).insertMany(receipts);
+      if (ledger.length)
+        await ledgerEntriesCollection<Record<string, unknown>>(tx).insertMany(ledger);
+      await insertBankStageAliases(
+        tx,
+        `sovereign-primary:scheduled-wave:${currency}:${plans[0]!.turn}`,
+        members
+      );
+    });
+  } catch (error) {
+    if (error instanceof BankStageBatchGuardMiss || isDuplicateKeyError(error)) return;
+    throw error;
+  }
+  forgetSettlementTarget(db, "cash", "bondMarketPools", currency);
+  for (const { budget } of plans) {
+    forgetSettlementTarget(db, "cash", "federalBudget", budget._id);
+    forgetSettlementTarget(db, "projection", "federalBudget", budget._id);
+  }
+  await runInLanes(shortfalls, 8, async (args) => {
+    await handleSovereignShortfall(db, args);
+  });
+  return issues.length;
 }
 
 export interface SovereignReconcileTranche {
@@ -1044,7 +1275,7 @@ export async function reconcileSovereignDebt(
           defaulted: false,
           defaultedAtTurn: null,
           matured: false,
-          // Sovereign-default audit fields — set null at creation so the
+          // Sovereign-default audit fields - set null at creation so the
           // sovereignDefaultPhase1Bonds migration doesn't need to backfill them.
           restructureHaircutPercent: null,
           restructureExtendedMaturityTurn: null,

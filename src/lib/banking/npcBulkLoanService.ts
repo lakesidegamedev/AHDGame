@@ -872,47 +872,50 @@ async function settleDepositFlowBatch(db: Db, turn: number, requests: DepositFlo
     .digest("hex");
   const key = turnMoveKey("npc-deposit-wave", `${first.currency}:${digest}`, turn);
   const transitions = plans.map(({ transition }) => transition);
-  const sharedLeg = {
-    ...transitions[0]!.legs[0]!,
-    amount: Math.abs(net),
-    kind: net > 0 ? ("debit" as const) : ("credit" as const),
-    filter: { _id: first.cbDocId, externalBroadMoney: opening },
-  };
+  const now = new Date();
+  const vaults = plans.map(({ transition, delta, request }) => ({
+    updateOne: {
+      filter: {
+        ...transition.legs[1]!.filter,
+        _id: request.bankId,
+        "bankCharter.currency": first.currency,
+        ...(delta < 0 ? { "bankCharter.cashReserves": { $gte: -delta } } : {}),
+        ...representedCashDelta("bankCharter.cashReserves", delta),
+        pendingMoneyMoveReceipt: { $exists: false },
+        pendingSettlementProjection: { $exists: false },
+      },
+      update: {
+        $inc: {
+          "bankCharter.cashReserves": delta,
+          "bankCharter.npcDeposits": delta,
+          moneyMoveRevision: 1,
+        },
+        $set: { updatedAt: now },
+      },
+    },
+  }));
   try {
     await withSessionDb(db, async (tx) => {
       await requireFreshBankStageKeys(
         tx,
         requests.flatMap(({ flowKeys }) => flowKeys)
       );
-      if (!net) {
-        const match = await centralBanksCollection(tx).updateOne(
-          { _id: first.cbDocId, externalBroadMoney: opening },
-          { $inc: { externalBroadMoney: 0 } }
-        );
-        if (match.matchedCount !== 1) throw new BankStageBatchGuardMiss();
-      }
-      // Each bank's change in deposit liability lands with its matching cash leg.
-      const legs = [
-        ...(net ? [sharedLeg] : []),
-        ...plans.map(({ transition, delta }) => ({
-          ...transition.legs[1]!,
-          inc: { "bankCharter.npcDeposits": delta },
-        })),
-      ];
-      await settleBankStageBatch(
-        tx,
+      const pool = await centralBanksCollection(tx).updateOne(
         {
-          key,
-          kind: "npc_deposit_flow_batch",
-          currency: first.currency,
-          turn,
-          batchIndependentDebits: true,
-          legs,
-          projections: [],
-          event: { kind: "account.deposited", command: "bank.household.flow.batch" },
+          _id: first.cbDocId,
+          externalBroadMoney: opening,
+          ...representedCashDelta("externalBroadMoney", -net),
+          pendingMoneyMoveReceipt: { $exists: false },
         },
-        transitions
+        {
+          $inc: { externalBroadMoney: -net, ...(net ? { moneyMoveRevision: 1 } : {}) },
+          $set: { updatedAt: now },
+        }
       );
+      if (pool.matchedCount !== 1) throw new BankStageBatchGuardMiss();
+      const banks = await corporationsCollection(tx).bulkWrite(vaults);
+      if (banks.matchedCount !== vaults.length) throw new BankStageBatchGuardMiss();
+      await insertBankStageAliases(tx, key, transitions);
     });
   } catch (error) {
     // A guard miss throws from the transaction body, so no wave leg can survive.
