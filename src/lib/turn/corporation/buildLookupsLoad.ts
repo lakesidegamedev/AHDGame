@@ -13,6 +13,8 @@ import { getRegisteredCountryIds } from "@/lib/country/registeredCountries";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
+import { withAuthoredEraRates } from "@/lib/currency/corporationCapital";
+import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { Corporation, GameState } from "@/lib/db/types";
 import { type ManufacturingProductProject } from "@/lib/products/manufacturingProject";
 import { activeManufacturingProductProjectProjection } from "@/lib/products/manufacturingProjectPersistence";
@@ -501,6 +503,19 @@ export interface CorporationProductReads {
   media: Promise<CorporationProductInputs["mediaProductProjectsByCorpId"] | undefined>;
 }
 
+export function loadCorporationExchangeRates(db: Db): Promise<ExchangeRate[]> {
+  return exchangeRatesCollection(db)
+    .find({}, { projection: { currencyCode: 1, rate: 1 } })
+    .toArray();
+}
+
+export function corporationExchangeRates(rows: ExchangeRate[], preset: string) {
+  const rates = new Map<CurrencyCode, number>(
+    rows.map((row) => [row.currencyCode as CurrencyCode, row.rate])
+  );
+  return withAuthoredEraRates(rates, preset);
+}
+
 export async function loadCorporationLookupInputs({
   db,
   options,
@@ -512,6 +527,7 @@ export async function loadCorporationLookupInputs({
   gameConfigRead,
   onProductInputs,
   allStateMetricsRead,
+  exchangeRatesRead,
 }: {
   db: Db;
   gameState?: GameState | null;
@@ -535,12 +551,38 @@ export async function loadCorporationLookupInputs({
   reconciliation: { tariffs: Promise<unknown>; embargoes: Promise<unknown> };
   sectorReadReady?: Promise<unknown>;
   federalBudgetsRead?: ReturnType<typeof loadCorporationFederalBudgets>;
-  gameConfigRead: Promise<{ producerTariffStage?: number } | null>;
+  gameConfigRead: Promise<{
+    producerTariffStage?: number;
+    producerExtractionCapacityRebasedTurn?: number;
+  } | null>;
+  exchangeRatesRead?: ReturnType<typeof loadCorporationExchangeRates>;
   onProductInputs?: (reads: CorporationProductReads) => void;
   allStateMetricsRead?: ReturnType<typeof findMergedRegionMetricsMany>;
 }) {
   const metricsRead =
     allStateMetricsRead ?? findMergedRegionMetricsMany(db, {}, { projectFields: true });
+  const statesRead = batched(
+    statesCollection(db).find(
+      {},
+      {
+        projection: {
+          _id: 1,
+          countryId: 1,
+          population: 1,
+          workingAgePopulation: 1,
+          gdp: 1,
+          sectorSpecializations: 1,
+          ...(options?.mediaEditorialEnabled === true
+            ? { cachedEconomicLean: 1, cachedSocialLean: 1 }
+            : {}),
+        },
+      }
+    ),
+    1000
+  ).toArray();
+  const resetScopeRead: Promise<readonly { _id: unknown; countryId?: string }[]> = statesRead.then(
+    async (rows) => (rows.length > 0 ? rows : metricsRead)
+  );
   const earlyExtractionReads = gameState
     ? startExtractionIndependentReads(
         db,
@@ -548,7 +590,7 @@ export async function loadCorporationLookupInputs({
         options?.productionTurn,
         options?.productionTurn ?? gameState.currentTurn,
         options?.extractionOutputScaleEnabled,
-        metricsRead
+        resetScopeRead
       )
     : undefined;
   if (earlyExtractionReads) void Promise.allSettled(Object.values(earlyExtractionReads));
@@ -616,7 +658,15 @@ export async function loadCorporationLookupInputs({
     // Rebase writes to sectors must finish before this snapshot.
     // Explicit schema fields keep unknown payload out of the hot turn read.
     // The construction and PnL documents are written by their own owners.
-    (sectorReadReady ?? Promise.resolve()).then(() =>
+    (
+      sectorReadReady
+        ? gameConfigRead.then((config) =>
+            Number.isSafeInteger(config?.producerExtractionCapacityRebasedTurn)
+              ? undefined
+              : sectorReadReady
+          )
+        : Promise.resolve()
+    ).then(() =>
       batched(
         corporateSectorsCollection(db).find(
           {},
@@ -884,29 +934,8 @@ export async function loadCorporationLookupInputs({
         .toArray()
     ),
     getActiveSubsidies(db),
-    batched(
-      statesCollection(db).find(
-        {},
-        {
-          projection: {
-            _id: 1,
-            countryId: 1,
-            population: 1,
-            workingAgePopulation: 1,
-            gdp: 1,
-            sectorSpecializations: 1,
-            ...(options?.mediaEditorialEnabled === true
-              ? { cachedEconomicLean: 1, cachedSocialLean: 1 }
-              : {}),
-          },
-        }
-      ),
-      1000
-    ).toArray(),
-    // Only currencyCode + rate read; consumed only as exchangeRatesByCurrency map.
-    exchangeRatesCollection(db)
-      .find({}, { projection: { currencyCode: 1, rate: 1 } })
-      .toArray() as Promise<ExchangeRate[]>,
+    statesRead,
+    exchangeRatesRead ?? loadCorporationExchangeRates(db),
     stateResourceCapacityCollection(db)
       .find(
         {},

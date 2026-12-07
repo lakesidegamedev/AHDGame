@@ -25,6 +25,7 @@ export { executeFundShareBuy, type FundShareBuyBatch } from "./fundFloatBuyExecu
 import {
   processQueuedRedemptions,
   prepareQueuedRedemptionPass,
+  prepareUpfrontRedemptionLiquidity,
   publishFundSnapshots,
   type CronFundSnapshot,
   lazyRedemptionBondLiquidity,
@@ -715,10 +716,20 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
       );
       crossFundBondResults.set(String(preparation.fund._id), bondDeploy);
     }
-    if (planned.length > 0) {
+    const byFund = new Map<string, PlannedFundBondPurchase[]>();
+    for (const purchase of planned) {
+      const id = String(purchase.fund._id);
+      const rows = byFund.get(id) ?? [];
+      rows.push(purchase);
+      byFund.set(id, rows);
+    }
+    let needsReload = false;
+    const commit = async (group: PlannedFundBondPurchase[][]): Promise<void> => {
+      if (!group.length) return;
+      const purchases = group.flat();
       const transactions: Omit<IndexFundTransaction, "_id">[] = [];
       const ledgerEntries: TxInput[] = [];
-      for (const { fund, plan, now } of planned) {
+      for (const { fund, plan, now } of purchases) {
         recordSettledBondPurchase(fund, plan, now, {
           txSink: transactions,
           ledgerSink: ledgerEntries,
@@ -729,7 +740,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
         await withSessionDb(db, async (tx) => {
           const session = boundSession(tx);
           if (!session) throw new Error("Cross-fund bond batch requires a transaction");
-          await settleBondPurchasesAcrossFundsInTransaction(unboundDb(tx), session, planned);
+          await settleBondPurchasesAcrossFundsInTransaction(unboundDb(tx), session, purchases);
           await insertFundTransactionsBulk(tx, transactions);
           await stageTurnFinancialLog(tx, {
             source: "fund",
@@ -741,16 +752,20 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
         });
       } catch (error) {
         if (!(error instanceof BondBatchGuardMiss)) throw error;
+        if (group.length > 1) {
+          const middle = Math.floor(group.length / 2);
+          await commit(group.slice(0, middle));
+          await commit(group.slice(middle));
+          return;
+        }
         recordPhaseSubstep(error.message, 0);
-        crossFundBondResults.clear();
-        bondCandidates = lazyFundBondCandidates(db);
-        bondPools = await loadBondPoolsByCurrency(db);
+        crossFundBondResults.delete(String(purchases[0]!.fund._id));
+        needsReload = true;
       }
-    }
-    if (crossFundBondResults.size > 0) {
-      bondPools = planPools;
-      bondCandidates = planCandidates;
-    }
+    };
+    await commit([...byFund.values()]);
+    bondPools = needsReload ? await loadBondPoolsByCurrency(db) : planPools;
+    if (!needsReload) bondCandidates = planCandidates;
   }
   for (const preparation of navPreparations) {
     if (preparation.kind === "error") {
@@ -1201,6 +1216,15 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     claimsLeft -= allotted;
     queuedFundsLeft--;
   }
+  if (redemptionPassContext)
+    await prepareUpfrontRedemptionLiquidity(
+      db,
+      claimOrder.map((id) => fundsById.get(id)!),
+      claimAllotments,
+      forexEnabled,
+      currentTurn,
+      redemptionPassContext
+    );
   const activeRedemptions = new Set<Promise<void>>();
   const redemptionOutcomes = await Promise.allSettled(
     claimOrder.map(async (fundId) => {

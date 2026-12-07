@@ -221,25 +221,7 @@ export async function persistTurnOutputs(
   }
   const tradeSnapshotTask = tradeFlowSnapshotsCollection<Document>(db).updateOne(
     { turn },
-    {
-      $set: {
-        ...tradeSnapshot,
-        books: serializeReachableBooks(reachableBooks),
-        ...(turn % 4 === 0 && inputs.tradeLanes
-          ? {
-              arbitrageShadow: computeArbitrageShadow({
-                countries,
-                clearing: tradeClearing,
-                priceOf: (commodity, country) =>
-                  appliedNationalPrices.get(commodity)?.[country] ??
-                  appliedGlobalPrices.get(commodity),
-                laneOpen: (commodity, e, i) => inputs.tradeLanes!.affinityFor(commodity, e, i) > 0,
-                importCostMultiplier: inputs.tradeLanes.importCostMultiplierFor,
-              }),
-            }
-          : {}),
-      },
-    },
+    { $set: { ...tradeSnapshot, books: serializeReachableBooks(reachableBooks) } },
     { upsert: true }
   );
 
@@ -249,6 +231,27 @@ export async function persistTurnOutputs(
     tradeSnapshotTask,
     inputs.persistSourcing?.(),
   ]);
+
+  const lanes = inputs.tradeLanes;
+  if (turn % 4 === 0 && lanes) {
+    // Inflation and crisis spillover need current-turn market data. The
+    // arbitrage shadow is a diagnostic on the already-published snapshot.
+    const arbitrageShadow = computeArbitrageShadow({
+      countries,
+      clearing: tradeClearing,
+      priceOf: (commodity, country) =>
+        appliedNationalPrices.get(commodity)?.[country] ?? appliedGlobalPrices.get(commodity),
+      laneOpen: (commodity, exporter, importer) =>
+        lanes.affinityFor(commodity, exporter, importer) > 0,
+      importCostMultiplier: lanes.importCostMultiplierFor,
+    });
+    deferAfterTurn("commodityPrices.arbitrageShadow", async () => {
+      await tradeFlowSnapshotsCollection<Document>(db).updateOne(
+        { turn, updatedAt: now },
+        { $set: { arbitrageShadow } }
+      );
+    });
+  }
 
   if (corporationIds.length > 0) {
     deferAfterTurn("commodityPrices.corporationOutput", async () => {

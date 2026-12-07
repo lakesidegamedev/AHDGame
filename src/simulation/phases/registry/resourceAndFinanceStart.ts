@@ -1,3 +1,5 @@
+import { isFiscalYearEnd } from "@/lib/budget/fiscalYear";
+import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { TurnLockLostError } from "@/lib/turn/turnLockHolder";
 import { refreshIncomeTaxShares } from "@/lib/budget/incomeTaxShares";
 import { expireGovernmentTenders } from "@/lib/governmentContracts/reservations";
@@ -63,10 +65,30 @@ import { selectPhaseImplementation } from "@/simulation/engine/turnEngine";
 import { processCorporationTurnV2 } from "@/simulation/engine/v2/corporationTurn";
 import { processBankingTurnV2 } from "@/simulation/engine/v2/bankingTurn";
 
-import type { TurnPhaseAdapter } from "@/simulation/engine/types";
+import type {
+  TurnExecutionContext,
+  TurnPhaseAdapter,
+  TurnPhaseRuntime,
+} from "@/simulation/engine/types";
+async function waitForResourceWork<const T extends readonly unknown[]>(work: T) {
+  try {
+    return await Promise.all(work);
+  } catch (error) {
+    const results = await Promise.allSettled(work);
+    const lockLoss = results.find(
+      (result) => result.status === "rejected" && result.reason instanceof TurnLockLostError
+    );
+    throw lockLoss?.status === "rejected" ? lockLoss.reason : error;
+  }
+}
+
 export function getResourceAndFinanceStartPhases(
   startPartySetup?: TurnPhaseAdapter["execute"],
-  startPoliticalChain?: TurnPhaseAdapter["execute"]
+  startPoliticalChain?: (
+    context: TurnExecutionContext,
+    runtime: TurnPhaseRuntime,
+    budgetSettled: boolean
+  ) => Promise<void>
 ): TurnPhaseAdapter[] {
   return [
     {
@@ -222,45 +244,18 @@ export function getResourceAndFinanceStartPhases(
             );
           }
         });
-        const unionOutcomes = await Promise.allSettled([unionAndNpp, influenceWork]);
-        for (const outcome of unionOutcomes) {
-          if (outcome.status === "rejected" && outcome.reason instanceof TurnLockLostError)
-            throw outcome.reason;
-        }
-        for (const outcome of unionOutcomes) {
-          if (outcome.status === "rejected") throw outcome.reason;
-        }
-
-        // Decolonization. Runs on the in-game year boundary only.
-        await runtime.runPhase("decolonization", () =>
-          processDecolonizationTurn(context.db, newTurn, currentYear)
+        const yearBoundary =
+          isFiscalYearEnd(context.calendarTurn) || newTurn % TURNS_PER_YEAR === 0;
+        const decolonization = () =>
+          runtime.runPhase("decolonization", () =>
+            processDecolonizationTurn(context.db, newTurn, currentYear)
+          );
+        const unionAndInfluence = waitForResourceWork([unionWork, influenceWork]);
+        const unionAndDecolonization = waitForResourceWork([unionAndNpp, influenceWork]).then(
+          decolonization
         );
-
-        // caucusTax and treasuryTurn touch disjoint state and run together.
-        // caucusTax debits member characters/NPP funds, credits caucus treasuries
-        // and inserts treasuryTransactions; treasuryTurn reads/writes only
-        // federalBudget cash and its ledgerEntries receipts. treasuryTurn still
-        // starts after the corporation turn (SOE remittance/draws have settled
-        // into the treasury before the budget's primary slice is applied).
-        // caucusTax must NOT overlap nppFundGeneration below: both $inc npps.funds.
-        const caucusTaxPromise = runtime.runPhase("caucusTax", () =>
-          processCaucusTax(gameState.forexEnabled === true, newTurn)
-        );
-        const nppFundPromise = caucusTaxPromise.then(() =>
-          runtime.runPhase("nppFundGeneration", () =>
-            processNppFundGeneration(context.db, newTurn, stateMap)
-          )
-        );
-        // Caucus tax and NPP funding finish before party work can spend those funds.
-        const partySetupStart = nppFundPromise.then((result) => {
-          void startPartySetup?.(context, runtime);
-          return result;
-        });
-        void partySetupStart.catch(() => undefined);
-        let financeResults;
-        try {
-          financeResults = await Promise.all([
-            caucusTaxPromise,
+        const startFinance = () =>
+          waitForResourceWork([
             runtime.runPhase("treasuryTurn", () => processTreasuryTurn(newTurn)),
             runtime.runPhase("departmentProgramSettlement", () =>
               processDepartmentProgramSettlement(context.db, newTurn, context.gameState)
@@ -271,18 +266,40 @@ export function getResourceAndFinanceStartPhases(
             runtime.runPhase("npcBankPolicyTurn", () =>
               processNpcBankPolicyTurn(context.db, newTurn)
             ),
-          ]);
-        } catch (error) {
-          await Promise.allSettled([partySetupStart]);
-          throw error;
-        }
+          ] as const);
+
+        // Caucus tax shares NPP funds with the funding pass. Treasury cash can
+        // settle alongside both once corporation remittances have landed.
+        const caucusTaxPromise = (yearBoundary ? unionAndDecolonization : unionAndInfluence).then(
+          () =>
+            runtime.runPhase("caucusTax", () =>
+              processCaucusTax(gameState.forexEnabled === true, newTurn)
+            )
+        );
+        const finance = yearBoundary ? unionAndDecolonization.then(startFinance) : startFinance();
+        const nppFundPromise = caucusTaxPromise.then(() =>
+          runtime.runPhase("nppFundGeneration", () =>
+            processNppFundGeneration(context.db, newTurn, stateMap)
+          )
+        );
+        // Caucus tax and NPP funding finish before party work can spend those funds.
+        const partySetupStart = nppFundPromise.then((result) => {
+          void startPartySetup?.(context, runtime);
+          if (!yearBoundary) void startPoliticalChain?.(context, runtime, false);
+          return result;
+        });
+        void partySetupStart.catch(() => undefined);
         const [
           caucusTaxResult,
-          treasuryResult,
-          departmentProgramResult,
-          savingsInterestResult,
-          npcBankPolicyResult,
-        ] = financeResults;
+          [treasuryResult, departmentProgramResult, savingsInterestResult, npcBankPolicyResult],
+        ] = await waitForResourceWork([
+          caucusTaxPromise,
+          finance,
+          unionAndDecolonization,
+        ] as const).catch(async (error: unknown) => {
+          await Promise.allSettled([partySetupStart]);
+          throw error;
+        });
         if (caucusTaxResult) {
           phaseResults.caucusTax = {
             caucusesProcessed: caucusTaxResult.caucusesProcessed,
@@ -349,8 +366,8 @@ export function getResourceAndFinanceStartPhases(
 
         // Private-bank deposits/loans - AFTER savingsInterestTurn so CB-held
         // accounts mint first and bank-held accounts are paid from bank cash here.
-        const [bankingResult, prospectResult, macroSphereResult, nppFundResult] = await Promise.all(
-          [
+        const [bankingResult, prospectResult, macroSphereResult, nppFundResult] =
+          await waitForResourceWork([
             runtime.runPhase(
               "bankingTurn",
               selectPhaseImplementation(context.engine, "bankingTurn", {
@@ -399,8 +416,7 @@ export function getResourceAndFinanceStartPhases(
               return { macroCountryResult, sphereSponsorResult };
             })(),
             partySetupStart,
-          ]
-        );
+          ] as const);
         if (nppFundResult) phaseResults.nppFundGeneration = nppFundResult;
         if (bankingResult) {
           phaseResults.bankingTurn = {
@@ -546,7 +562,7 @@ export function getResourceAndFinanceStartPhases(
             );
           }
 
-          void startPoliticalChain?.(context, runtime);
+          void startPoliticalChain?.(context, runtime, true);
 
           // Creditor servicing takes priority over private facility compensation.
           if (bondTurnResult !== null) {

@@ -145,6 +145,60 @@ function isInflationPressureKey(metric: string): boolean {
   return INFLATION_PRESSURE_LEAVES.has(leaf);
 }
 
+export async function prepareMinisterialDefence(db: Db) {
+  const defenseCountryIds = Object.keys(DEFENSE_POSITION_BY_COUNTRY) as CountryId[];
+  const defenceStateRead = gameStateCollection(db).findOne(
+    { _id: "current" },
+    {
+      projection: {
+        preset: 1,
+        currentYear: 1,
+        currentTurn: 1,
+        startingYear: 1,
+        defenceProcurementPaused: 1,
+        worldEpochId: 1,
+        resetWorldId: 1,
+      },
+    }
+  );
+  const arsenalsRead = loadBoardArsenals(db, defenseCountryIds);
+  const covertProgramsRead = getCovertNuclearProgramsCollection(db)
+    .find({ _id: { $in: [...COVERT_CAPABLE] } }, { projection: { _id: 1, lastProcessedTurn: 1 } })
+    .toArray();
+  const procurementRead = defenceStateRead.then(async (defenceGameState) => {
+    const defenceYear = defenceGameState
+      ? (resolveGameYear(defenceGameState) ?? undefined)
+      : undefined;
+    const [activeContracts, nuclearPrograms] = await Promise.all([
+      defenceYear == null
+        ? []
+        : defenceContractsCollection(db)
+            .find(
+              { countryId: { $in: defenseCountryIds }, status: "active" },
+              { projection: { countryId: 1 } }
+            )
+            .toArray(),
+      defenceYear == null || defenceGameState?.defenceProcurementPaused === true
+        ? []
+        : getNuclearProgramsCollection(db)
+            .find(
+              { _id: { $in: defenseCountryIds }, productionRate: { $gt: 0 } },
+              { projection: { _id: 1 } }
+            )
+            .toArray(),
+    ]);
+    return { defenceGameState, defenceYear, activeContracts, nuclearPrograms };
+  });
+  const reads = [procurementRead, arsenalsRead, covertProgramsRead] as const;
+  try {
+    const [procurement, defenceArsenals, covertPrograms] = await Promise.all(reads);
+    return { ...procurement, defenceArsenals, covertPrograms };
+  } catch (error) {
+    await Promise.allSettled(reads);
+    throw error;
+  }
+}
+
 /**
  * Process ministerial orders and cabinet settings each turn (all countries).
  * - Expire completed orders
@@ -156,7 +210,8 @@ function isInflationPressureKey(metric: string): boolean {
  */
 export async function processMinisterialOrders(
   currentTurn: number,
-  now: Date = new Date()
+  now: Date = new Date(),
+  preparedDefence?: Awaited<ReturnType<typeof prepareMinisterialDefence>>
 ): Promise<{
   ordersExpired: number;
   ordersActive: number;
@@ -179,7 +234,14 @@ export async function processMinisterialOrders(
   const [
     allSettings,
     stateRows,
-    defenceGameState,
+    {
+      defenceGameState,
+      defenceYear,
+      activeContracts,
+      nuclearPrograms,
+      covertPrograms,
+      defenceArsenals,
+    },
     defenseUnits,
     defenseBudgets,
     defenceBoardOn,
@@ -215,20 +277,7 @@ export async function processMinisterialOrders(
     statesCollection<{ _id: string; countryId: string; population?: number }>(db)
       .find({}, { projection: { _id: 1, countryId: 1, population: 1 } })
       .toArray(),
-    gameStateCollection(db).findOne(
-      { _id: "current" },
-      {
-        projection: {
-          preset: 1,
-          currentYear: 1,
-          currentTurn: 1,
-          startingYear: 1,
-          defenceProcurementPaused: 1,
-          worldEpochId: 1,
-          resetWorldId: 1,
-        },
-      }
-    ),
+    preparedDefence ?? prepareMinisterialDefence(db),
     militaryUnitsCollection(db)
       .find({ countryId: { $in: defenseCountryIds } })
       .toArray(),
@@ -586,16 +635,10 @@ export async function processMinisterialOrders(
       return positionId ? (settingsById.get(`${countryId}_${positionId}`) ?? null) : null;
     };
 
-    // Read the arsenal once for readiness, the requirements board and production eligibility.
     const defenceEraMaxGrade = maxTechTierForPreset(appropriationPreset);
-    // One money read for the whole sweep: both the readiness debuff and the postings price
-    // lots at the same figure, and per-country reads would be an N+1 on the turn path.
-    const [defenceArsenals, defenceLiquidity] = await Promise.all([
-      loadBoardArsenals(db, defenceBoardOn ? defenseCountryIds : [...defenseUnitsByCountry.keys()]),
-      defenceBoardOn
-        ? loadBoardLiquidity(db, { countryIds: defenseCountryIds, preset: appropriationPreset })
-        : Promise.resolve(new Map()),
-    ]);
+    const defenceLiquidity = defenceBoardOn
+      ? await loadBoardLiquidity(db, { countryIds: defenseCountryIds, preset: appropriationPreset })
+      : new Map();
     const defenceBoardReadiness = defenceBoardOn
       ? boardReadinessFor({
           countryIds: defenseCountryIds,
@@ -607,22 +650,27 @@ export async function processMinisterialOrders(
       : new Map<string, { suppression: number }>();
     const readinessOps: AnyBulkWriteOperation<MilitaryUnit>[] = [];
     const appropriationResults = await Promise.allSettled(
-      [...defenseUnitsByCountry].map(([cid, units]) =>
-        applyDefenseAppropriation(
-          db,
-          cid,
-          currentTurn,
-          appropriationPreset,
-          units,
-          defenceBoardReadiness.get(cid)?.suppression ?? 0,
-          {
-            settings: defenseSettingsFor(cid),
-            budget: defenseBudgetByCountry.get(cid) ?? null,
-            seedRosterUpkeep: seedUpkeepByCountry.get(cid) ?? 0,
-            readinessOps,
-          }
-        )
-      )
+      [...defenseUnitsByCountry].flatMap(([cid, units]) => {
+        const budget = defenseBudgetByCountry.get(cid);
+        if (!budget || (budget.defenseAppropriation?.accruedThroughTurn ?? -1) >= currentTurn)
+          return [];
+        return [
+          applyDefenseAppropriation(
+            db,
+            cid,
+            currentTurn,
+            appropriationPreset,
+            units,
+            defenceBoardReadiness.get(cid)?.suppression ?? 0,
+            {
+              settings: defenseSettingsFor(cid),
+              budget,
+              seedRosterUpkeep: seedUpkeepByCountry.get(cid) ?? 0,
+              readinessOps,
+            }
+          ),
+        ];
+      })
     );
     if (readinessOps.length > 0) {
       await militaryUnitsCollection(db).bulkWrite(readinessOps, { ordered: false });
@@ -633,23 +681,23 @@ export async function processMinisterialOrders(
     // Persist the suppression the drift above used, so every reader that projects readiness
     // outside the turn loop quotes the same target. One write for the whole sweep; the
     // conflict record is the reason this cannot be recomputed at read time.
-    if (defenceBoardOn && defenseCountryIds.length > 0) {
-      await (
-        await getFederalBudgetCollection(db)
-      ).bulkWrite(
-        defenseCountryIds.map((cid) => ({
-          updateOne: {
-            filter: { countryId: cid },
-            update: {
-              $set: {
-                "defenseAppropriation.arsenalSuppression":
-                  defenceBoardReadiness.get(cid)?.suppression ?? 0,
+    const suppressionOps = defenceBoardOn
+      ? defenseCountryIds.flatMap((cid) => {
+          const budget = defenseBudgetByCountry.get(cid);
+          const suppression = defenceBoardReadiness.get(cid)?.suppression ?? 0;
+          if (!budget || budget.defenseAppropriation?.arsenalSuppression === suppression) return [];
+          return [
+            {
+              updateOne: {
+                filter: { countryId: cid },
+                update: { $set: { "defenseAppropriation.arsenalSuppression": suppression } },
               },
             },
-          },
-        })),
-        { ordered: false }
-      );
+          ];
+        })
+      : [];
+    if (suppressionOps.length > 0) {
+      await (await getFederalBudgetCollection(db)).bulkWrite(suppressionOps, { ordered: false });
     }
 
     // 4a-iv. Defence industry - active contracts deliver what their plants produced into the
@@ -662,33 +710,6 @@ export async function processMinisterialOrders(
     // before it can be issued.
     //
     // Same reach as the sweep above and as reinforcement: every country with units.
-    const defenceYear = defenceGameState
-      ? (resolveGameYear(defenceGameState) ?? undefined)
-      : undefined;
-    const [activeContracts, nuclearPrograms, covertPrograms] = await Promise.all([
-      defenceYear == null
-        ? []
-        : defenceContractsCollection(db)
-            .find(
-              { countryId: { $in: defenseCountryIds }, status: "active" },
-              { projection: { countryId: 1 } }
-            )
-            .toArray(),
-      defenceYear == null || defenceGameState?.defenceProcurementPaused === true
-        ? []
-        : getNuclearProgramsCollection(db)
-            .find(
-              { _id: { $in: defenseCountryIds }, productionRate: { $gt: 0 } },
-              { projection: { _id: 1 } }
-            )
-            .toArray(),
-      getCovertNuclearProgramsCollection(db)
-        .find(
-          { _id: { $in: [...COVERT_CAPABLE] } },
-          { projection: { _id: 1, lastProcessedTurn: 1 } }
-        )
-        .toArray(),
-    ]);
     const contractCountries = new Set(activeContracts.map((contract) => contract.countryId));
     const nuclearCountries = new Set(nuclearPrograms.map((program) => program._id));
     const covertCountries = new Set(
@@ -752,16 +773,17 @@ export async function processMinisterialOrders(
     // afford an order does not post one. The budgets are already read above; passing them in
     // avoids one identical query per country per turn.
     if (defenceYear != null) {
-      await refreshDefenceBoards(db, {
-        countryIds: Object.keys(DEFENSE_POSITION_BY_COUNTRY),
-        turn: currentTurn,
-        year: defenceYear,
-        eraMaxGrade: defenceEraMaxGrade,
-        budgetByCountry: defenseBudgetByCountry,
-        enabled: defenceBoardOn,
-        arsenalByCountry: defenceArsenals,
-        liquidityByCountry: defenceLiquidity,
-      });
+      if (defenceBoardOn)
+        await refreshDefenceBoards(db, {
+          countryIds: Object.keys(DEFENSE_POSITION_BY_COUNTRY),
+          turn: currentTurn,
+          year: defenceYear,
+          eraMaxGrade: defenceEraMaxGrade,
+          budgetByCountry: defenseBudgetByCountry,
+          enabled: defenceBoardOn,
+          arsenalByCountry: defenceArsenals,
+          liquidityByCountry: defenceLiquidity,
+        });
       await settleBoardLateFees(db, currentTurn);
     }
 

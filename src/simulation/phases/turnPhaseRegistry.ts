@@ -12,6 +12,7 @@ import { getLedgerBalanceSnapshotPhases } from "./registry/ledgerBalanceSnapshot
 import {
   executeStateEffectsAndNationalAggregation,
   startIndependentStateEffects,
+  startCrisisAndNavair,
   startExecutiveActionResets,
 } from "./stateEffectsPhase";
 
@@ -26,6 +27,7 @@ export const independentCountryElectionPhases = (): ReadonlySet<string> =>
   new Set(["countryElections"]);
 
 export function getTurnPhaseRegistry(): TurnPhaseAdapter[] {
+  const budgetReady = new WeakMap<TurnExecutionContext, PromiseWithResolvers<void>>();
   const government = getElectionResolutionAndGovernmentPhases();
   const stateIndex = government.findIndex(
     (phase) => phase.key === "stateEffectsAndNationalAggregation"
@@ -33,6 +35,7 @@ export function getTurnPhaseRegistry(): TurnPhaseAdapter[] {
   const fundIndex = government.findIndex((phase) => phase.key === "indexFunds");
   if (stateIndex < 0 || fundIndex < 0) throw new Error("Missing state or fund adapter");
   const resourceReady = new WeakSet<TurnExecutionContext>();
+  const financialTailWork = new WeakMap<TurnExecutionContext, Promise<void>>();
   const earlyStateEffects = new WeakMap<
     TurnExecutionContext,
     ReturnType<typeof startIndependentStateEffects>
@@ -71,6 +74,17 @@ export function getTurnPhaseRegistry(): TurnPhaseAdapter[] {
             : runtime;
         try {
           await phase.execute(context, coverageRuntime);
+          const early = earlyStateEffects.get(context);
+          if (early && phase.key === "electionCoverageAndSuccession") {
+            // Crisis processing reads bank failures, office holders and alliances.
+            early.crisisWork = startCrisisAndNavair(
+              context,
+              runtime,
+              financialTailWork.get(context)
+            );
+            early.work.push(...Object.values(early.crisisWork));
+            trackEarlyAdapterWork(context, drainStateEffects(early));
+          }
         } catch (error) {
           const early = earlyStateEffects.get(context);
           if (early) await drainStateEffects(early);
@@ -96,7 +110,7 @@ export function getTurnPhaseRegistry(): TurnPhaseAdapter[] {
   const demographicsAndPartySetup = getDemographicsAndPartySetupPhases();
   const tail = financialTail[0]!;
   const partySetup = demographicsAndPartySetup[0]!;
-  const bills = getBillsCampaignsAndActivityPhases();
+  const bills = getBillsCampaignsAndActivityPhases((context) => budgetReady.get(context)?.promise);
   function startOnce(execute: TurnPhaseAdapter["execute"]) {
     const work = new WeakMap<TurnExecutionContext, Promise<void>>();
     return {
@@ -123,7 +137,19 @@ export function getTurnPhaseRegistry(): TurnPhaseAdapter[] {
   const political = startOnce(startPoliticalChain);
   bills[0] = { key: bills[0]!.key, execute: billsWork.start };
   government[0] = { key: election.key, execute: electionWork.start };
-  const resourceAndFinance = getResourceAndFinanceStartPhases(party.start, political.start);
+  const resourceAndFinance = getResourceAndFinanceStartPhases(
+    party.start,
+    (context, runtime, budgetSettled) => {
+      if (budgetSettled) {
+        budgetReady.get(context)?.resolve();
+      } else {
+        const ready = Promise.withResolvers<void>();
+        void ready.promise.catch(() => undefined);
+        budgetReady.set(context, ready);
+      }
+      return political.start(context, runtime);
+    }
+  );
   const resource = resourceAndFinance[0]!;
   resourceAndFinance[0] = {
     key: resource.key,
@@ -132,6 +158,7 @@ export function getTurnPhaseRegistry(): TurnPhaseAdapter[] {
         await resource.execute(context, runtime);
         resourceReady.add(context);
       } catch (error) {
+        budgetReady.get(context)?.reject(error);
         await Promise.allSettled([party.work.get(context), political.work.get(context)]);
         throw error;
       }
@@ -140,10 +167,9 @@ export function getTurnPhaseRegistry(): TurnPhaseAdapter[] {
   financialTail[0] = {
     key: tail.key,
     async execute(context, runtime) {
-      const outcomes = await Promise.allSettled([
-        tail.execute(context, runtime),
-        party.start(context, runtime),
-      ]);
+      const tailDone = tail.execute(context, runtime);
+      financialTailWork.set(context, tailDone);
+      const outcomes = await Promise.allSettled([tailDone, party.start(context, runtime)]);
       for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
     },
   };

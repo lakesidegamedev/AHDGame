@@ -413,7 +413,7 @@ describe("treasury budgets substep equivalence", () => {
     // The shared payee preload plus one precision check per funded cash book.
     expect(characterReads).toHaveBeenCalledTimes(50);
     expect(accrualPublish).toHaveBeenCalledTimes(1);
-    expect(trips.count("federalBudget", "bulkWrite")).toBe(1);
+    expect(trips.count("federalBudget", "bulkWrite")).toBe(2);
     // Grouped by budget for the oldest-open facts; pool currencies come from
     // loaded claims and settleable keys are skipped for passable budgets.
     expect(trips.count("sovereignCouponClaims", "aggregate")).toBe(1);

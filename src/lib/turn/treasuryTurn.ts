@@ -1,4 +1,5 @@
-import type { Db, Filter, UpdateFilter } from "mongodb";
+import { isDeepStrictEqual } from "node:util";
+import type { Db, Filter, UpdateFilter, UpdateOneModel } from "mongodb";
 import { aggregateIncomeTaxRate } from "@/lib/budget/rules/incomeTaxTiers";
 import {
   treasuryAccrualWithBankCouponReserve,
@@ -10,7 +11,6 @@ import {
   type TreasuryAccrualPublication,
 } from "@/lib/budget/treasuryAccrualReceipt";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
-import { expireFinancialCrisisAusterity } from "@/lib/crises/financialCrisisBudgetPolicy";
 import { advanceTaxRatePhaseIn } from "@/lib/budget/taxRatePhaseIn";
 import { getDb } from "@/lib/mongodb";
 import { loadCouponCashWitnessContext } from "@/lib/banking/fundedCouponPayeeWitness";
@@ -35,7 +35,10 @@ import {
   planSovereignCouponWaveBudget,
   settleSovereignCouponWave,
 } from "@/lib/banking/sovereignCouponBatchPayout";
-import { settleBankSovereignClaims } from "@/lib/banking/bankSovereignClaims";
+import {
+  prepareBankSovereignClaimPass,
+  settleBankSovereignClaims,
+} from "@/lib/banking/bankSovereignClaims";
 import { bankCouponClaim, bankCouponPlanForCountry } from "@/lib/banking/rules/sovereignClaims";
 import {
   type PreparedSovereignCouponSettlement,
@@ -543,10 +546,17 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   const couponBatchClose: CouponBatchCloseOp[] = [];
   const accrualPublications: TreasuryAccrualPublication[] = [];
   const lock = new KeyedQueue();
-  const accrueBudget = async (
+  type AccrualPlan = {
+    budget: FederalBudget;
+    live: boolean;
+    accrued: boolean;
+    claim?: UpdateOneModel<FederalBudget>;
+    receipt?: TreasuryAccrualReceipt;
+  };
+  const planAccrual = (
     b: FederalBudget,
     bankCouponPlan: ReturnType<typeof bankCouponPlanForBudget>
-  ) => {
+  ): AccrualPlan => {
     if (!liveCountries.has(String(b.countryId ?? b._id)))
       return { budget: b, live: false, accrued: false };
     if (b.treasuryAccrual) {
@@ -563,10 +573,15 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       );
     }
 
-    await expireFinancialCrisisAusterity(db, b, _turn);
+    const expires = b.financialCrisisAusterityUntilTurn;
+    const baseSpending = b.financialCrisisAusterityBaseSpending;
+    const spending =
+      expires !== undefined && _turn >= expires && baseSpending ? baseSpending : b.spending;
+    const expired = expires !== undefined && _turn >= expires && baseSpending !== undefined;
+    const surplus = expired ? (b.revenue?.total ?? 0) - spending.total : b.surplus;
     const revenue = b.revenue?.total ?? 0;
-    const spendingTotal = b.spending?.total ?? 0;
-    const debtInterest = b.spending?.debtInterest ?? 0;
+    const spendingTotal = spending?.total ?? 0;
+    const debtInterest = spending?.debtInterest ?? 0;
     const countryId = String(b.countryId ?? b._id);
     // A Cabinet-v2 country settles its revenue and department authority in
     // resetFinance. Keep this legacy shell for debt service, enforcement,
@@ -670,38 +685,65 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       if (!(taxType in ramp.pending)) rampUnset[`taxRatePhaseIn.${taxType}`] = "";
     }
 
-    const applied = await claimTreasuryAccrual(
-      db,
-      {
-        _id: b._id,
-        treasuryBalance: b.treasuryBalance ?? null,
-        taxRates: b.taxRates ?? null,
-        $expr: { $eq: [{ $ifNull: ["$taxRatePhaseIn", null] }, b.taxRatePhaseIn ?? null] },
-        $or: [
-          { "treasuryAccrual.turn": { $exists: false } },
-          { "treasuryAccrual.turn": { $lt: _turn } },
-        ],
+    const filter: Filter<FederalBudget> = {
+      _id: b._id,
+      treasuryBalance: b.treasuryBalance ?? null,
+      taxRates: b.taxRates ?? null,
+      $expr: { $eq: [{ $ifNull: ["$taxRatePhaseIn", null] }, b.taxRatePhaseIn ?? null] },
+      $or: [
+        { "treasuryAccrual.turn": { $exists: false } },
+        { "treasuryAccrual.turn": { $lt: _turn } },
+      ],
+      financialCrisisAusterityUntilTurn: expires ?? { $exists: false },
+      ...(expired ? { financialCrisisAusterityBaseSpending: baseSpending } : {}),
+    };
+    const update: UpdateFilter<FederalBudget> = {
+      $set: {
+        treasuryBalance: next,
+        treasuryAccrual: receipt,
+        ...(bankSovereignClaims.length > 0 ? { bankSovereignClaims } : {}),
+        ...(expired ? { spending, surplus } : {}),
+        ...rampSet,
       },
-      {
-        $set: {
-          treasuryBalance: next,
-          treasuryAccrual: receipt,
-          ...(bankSovereignClaims.length > 0 ? { bankSovereignClaims } : {}),
-          ...rampSet,
-        },
-        ...(Object.keys(rampUnset).length > 0 ? { $unset: rampUnset } : {}),
-      }
-    );
-    if (applied.matchedCount !== 1) return null;
-    accrualPublications.push({ budget: b, receipt });
-    return { budget: { ...b, bankSovereignClaims }, live: true, accrued: true };
+      ...(expired || Object.keys(rampUnset).length
+        ? {
+            $unset: {
+              ...rampUnset,
+              ...(expired
+                ? {
+                    financialCrisisAusterityUntilTurn: "",
+                    financialCrisisAusterityBaseSpending: "",
+                  }
+                : {}),
+            },
+          }
+        : {}),
+    };
+    const claim: UpdateOneModel<FederalBudget> = { filter, update };
+    return {
+      budget: { ...b, bankSovereignClaims, spending, surplus },
+      live: true,
+      accrued: true,
+      claim,
+      receipt,
+    };
+  };
+  const publishAccrual = (plan: ReturnType<typeof planAccrual>, usePrepared: boolean) => {
+    const { claim, receipt, ...result } = plan;
+    if (claim && receipt) accrualPublications.push({ budget: result.budget, receipt });
+    return { ...result, usePrepared };
   };
   const accrueBudgetWithRetry = async (initial: FederalBudget) => {
     let b = initial;
+    // bounded-cas-retry(maxAttempts=4): Reload the same budget after a competing accrual or rate update.
     for (let attempt = 0; attempt < 4; attempt++) {
-      const bankCouponPlan = bankCouponPlanForBudget(b);
-      const accrued = await accrueBudget(b, bankCouponPlan);
-      if (accrued) return { ...accrued, usePrepared: attempt === 0 };
+      const plan = planAccrual(b, bankCouponPlanForBudget(b));
+      if (
+        !plan.claim ||
+        (await federalBudgetCollection(db).updateOne(plan.claim.filter, plan.claim.update))
+          .matchedCount === 1
+      )
+        return publishAccrual(plan, false);
       const refreshed = await reloadTreasuryBudgetForRetry(db, b._id, treasuryCashLedgerEnabled);
       if (!refreshed) throw new Error(`Treasury budget ${b._id} disappeared during accrual`);
       b = refreshed;
@@ -710,12 +752,45 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   };
   const orderedBudgets = interleaveByKey(budgets, (b) => resolveCountryCurrencyCode(b) ?? "USD");
   const accruedBudgets = new Map<string, Awaited<ReturnType<typeof accrueBudgetWithRetry>>>();
-  await runInLanes(orderedBudgets, TREASURY_LANES, async (budget) => {
-    accruedBudgets.set(String(budget._id), await accrueBudgetWithRetry(budget));
-  });
+  const accrualPlans = orderedBudgets.map((budget) =>
+    planAccrual(budget, bankCouponPlanForBudget(budget))
+  );
+  const claims = accrualPlans.flatMap(({ claim }) => (claim ? [{ updateOne: claim }] : []));
+  if (
+    claims.length &&
+    (await federalBudgetCollection(db).bulkWrite(claims, { ordered: false })).matchedCount !==
+      claims.length
+  ) {
+    const refreshed = await federalBudgetCollection(db)
+      .find(
+        { _id: { $in: accrualPlans.flatMap(({ budget, claim }) => (claim ? [budget._id] : [])) } },
+        { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled) }
+      )
+      .toArray();
+    const byId = new Map(refreshed.map((budget) => [String(budget._id), budget]));
+    await runInLanes(accrualPlans, TREASURY_LANES, async (plan) => {
+      const id = String(plan.budget._id);
+      const budget = byId.get(id);
+      if (plan.claim && !budget)
+        throw new Error(`Treasury budget ${id} disappeared during accrual`);
+      if (budget && !isDeepStrictEqual(budget.treasuryAccrual, plan.receipt)) {
+        accruedBudgets.set(id, await accrueBudgetWithRetry(budget));
+        return;
+      }
+      accruedBudgets.set(id, publishAccrual(budget ? { ...plan, budget } : plan, !plan.claim));
+    });
+  } else {
+    for (const plan of accrualPlans)
+      accruedBudgets.set(String(plan.budget._id), publishAccrual(plan, true));
+  }
   const bankClaimBudgets = orderedBudgets
     .map(({ _id }) => accruedBudgets.get(String(_id))!)
     .filter(({ budget, live }) => live && budget.bankSovereignClaims?.length);
+  const bankClaimPass = await prepareBankSovereignClaimPass(
+    db,
+    bankClaimBudgets.map(({ budget }) => budget),
+    _turn
+  );
   await runInLanes(bankClaimBudgets, TREASURY_LANES, async ({ budget, accrued }) => {
     const keys = [
       `federalBudget:${budget._id}`,
@@ -732,7 +807,8 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
             }
           : budget,
         _turn,
-        (currency, settle) => lock.run([bankInsuranceKey(currency)], settle)
+        (currency, settle) => lock.run([bankInsuranceKey(currency)], settle),
+        bankClaimPass
       )
     );
   });
@@ -750,6 +826,8 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     const cashAfterBankClaims = new Map(
       budgetCash.map(({ _id, treasuryCashLocal }) => [String(_id), treasuryCashLocal ?? 0] as const)
     );
+    const projectedPoolBalances = new Map(couponCashWitness.bondPoolBalances);
+    const planningWitness = { ...couponCashWitness, bondPoolBalances: projectedPoolBalances };
     const waveBudgets = orderedBudgets.flatMap(({ _id }) => {
       const id = String(_id);
       const { budget, live, usePrepared } = accruedBudgets.get(id)!;
@@ -763,11 +841,21 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
         cashAfterBankClaims.get(id) ?? budget.treasuryCashLocal ?? 0,
         anchorRate,
         _turn,
-        debtSplitScale(id)
+        debtSplitScale(id),
+        planningWitness
       );
-      return planned ? [planned] : [];
+      if (!planned) return [];
+      if (planned.poolCreditLocal > 0) {
+        const currency = planned.claims[0]!.currencyCode;
+        const pool = projectedPoolBalances.get(currency);
+        projectedPoolBalances.set(currency, {
+          ...pool,
+          cashLocal: (pool?.cashLocal ?? 0) + planned.poolCreditLocal,
+        });
+      }
+      return [planned];
     });
-    const waveSize = 12;
+    const waveSize = 24;
     // Serialize chunks because the same fund and pool can be present in several chunks.
     for (let i = 0; i < waveBudgets.length; i += waveSize) {
       const wave = waveBudgets.slice(i, i + waveSize);
@@ -863,15 +951,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   }
   steps.mark("budgets");
   return { countriesProcessed };
-}
-
-/** The existing bounded accrual retry uses this single atomic fiscal/rate claim. */
-async function claimTreasuryAccrual(
-  db: Db,
-  filter: Filter<FederalBudget>,
-  update: UpdateFilter<FederalBudget>
-) {
-  return federalBudgetCollection(db).updateOne(filter, update);
 }
 
 async function reloadTreasuryBudgetForRetry(

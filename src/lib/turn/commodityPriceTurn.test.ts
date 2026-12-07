@@ -126,6 +126,12 @@ describe("commodityPriceTurn", () => {
           }),
         };
       }
+      if (name === "tradeFlowSnapshots") {
+        return {
+          ...fallback,
+          updateOne: mockTradeUpdateOne,
+        };
+      }
       if (name === "commodityPrices" || name in rowsByCollection) {
         return {
           ...fallback,
@@ -150,7 +156,7 @@ describe("commodityPriceTurn", () => {
     fallbackCollection.mockReturnValue({
       bulkWrite: mockBulkWrite,
       insertMany: mockInsertMany,
-      updateOne: mockTradeUpdateOne,
+      updateOne: vi.fn().mockResolvedValue({}),
       deleteMany: mockDeleteMany,
       // Lazy index creation is fire-and-forget on the real driver. The ledger
       // ones sit behind marketSystemMode >= "ledger" (mocked "off" here), but
@@ -297,6 +303,16 @@ describe("commodityPriceTurn", () => {
       expect(update.$set).toHaveProperty("commodities");
       expect(update.$set).toHaveProperty("national");
       expect(result.tradeClearedVolume).toBe(update.$set.world.clearedVolume);
+      expect(update.$set).not.toHaveProperty("arbitrageShadow");
+      expect(mockTradeUpdateOne).toHaveBeenCalledTimes(1);
+
+      await drainDeferredTurnWork();
+
+      expect(mockTradeUpdateOne).toHaveBeenNthCalledWith(
+        2,
+        { turn: 412, updatedAt: update.$set.updatedAt },
+        { $set: { arbitrageShadow: expect.any(Object) } }
+      );
     });
 
     it("processes sectors and updates commodity prices", async () => {

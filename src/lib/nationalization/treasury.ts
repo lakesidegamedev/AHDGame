@@ -496,17 +496,17 @@ export async function collectFundedCorporationPayment(
     context.treasuryCurrencies.get(input.countryId) ??
     COUNTRY_CURRENCY_MAP[input.countryId] ??
     "USD";
-  const corporationRate = context.rates.get(input.corpCurrency) ?? 1;
   const treasuryRate = treasuryAnchorValuation({
     countryId: input.countryId,
     currencyCode: treasuryCurrency,
     preset: context.preset,
     observedRate: context.rates.get(treasuryCurrency),
   }).anchorRate;
-  const treasuryAmount = roundSavingsAmount(
-    (amount / corporationRate) * treasuryRate,
-    treasuryCurrency
-  );
+  const corporationRate =
+    context.rates.get(input.corpCurrency) ??
+    (input.corpCurrency === treasuryCurrency ? treasuryRate : 1);
+  const treasuryAmount =
+    input.corpCurrency === treasuryCurrency ? amount : (amount / corporationRate) * treasuryRate;
   if (!(treasuryAmount > 0)) return 0;
   const treasury = await loadTreasuryAccount(db, input.countryId);
 

@@ -252,11 +252,15 @@ describe("funded receipt sector accounting", () => {
       throughputFactor: 0.8,
     });
     const receipt = { turn: 1000, revenue: 1750, profit: 235, producedUnits: 35, soldUnits: 21 };
-    const run = (supplierContracts: Set<string>) => {
+    const run = (supplierContracts: Set<string>, strayClearing = false) => {
       const env = makeEnv("plants", 1000);
       env.isFunded = true;
       env.lookups.fundedValuationStage = 1;
       env.market.explicitPlantCostsEnabled = true;
+      if (strayClearing)
+        env.market.clearingBySectorId = new Map([
+          [sector._id.toHexString(), { factor: 0.2, soldFraction: 0.2, effectivePosture: 0 }],
+        ]);
       env.fundedHeadcountBySectorId = new Map([
         [sector._id.toHexString(), { desiredWorkers: 91, workers: 73 }],
       ]);
@@ -268,6 +272,7 @@ describe("funded receipt sector accounting", () => {
     const withoutContracts = run(new Set());
     expect(withContracts.update.contractAchievableUnits).toBeGreaterThan(0);
     expect(withoutContracts.result).toStrictEqual(withContracts.result);
+    expect(run(new Set(), true)).toStrictEqual(withoutContracts);
     expect(withoutContracts.update).toStrictEqual({
       ...withContracts.update,
       contractAchievableUnits: 0,
@@ -290,7 +295,8 @@ describe("funded receipt sector accounting", () => {
     }
     prepassEnv.lookups.corporations = [corp];
     prepassEnv.lookups.exchangeRatesByCurrency = new Map<CurrencyCode, number>([["USD", 1]]);
-    prepassEnv.lookups.sectorsByCorp.set(corp._id.toString(), [sector]);
+    const unrelated = makeSector({ _id: new ObjectId(), capitalStock: 1000 });
+    prepassEnv.lookups.sectorsByCorp.set(corp._id.toString(), [sector, unrelated]);
     prepassEnv.fundedReceiptsBySectorId = new Map([[sector._id.toString(), receipt]]);
     prepassEnv.market.internalSupplyTrades = [
       {
@@ -305,7 +311,7 @@ describe("funded receipt sector accounting", () => {
       },
     ];
     directEnv.market.internalSupplyTrades = prepassEnv.market.internalSupplyTrades;
-    const direct = processFundedSector(directEnv, corp, sector, 1, "USD", 1, receipt);
+    const direct = processFundedSector(directEnv, corp, sector, 2, "USD", 1, receipt);
     const prepass = prepareInternalSupplySectorResults(prepassEnv)?.get(sector._id.toString());
     expect(prepass).toEqual(direct);
     expect(prepassEnv.sectorOps).toEqual(directEnv.sectorOps);
