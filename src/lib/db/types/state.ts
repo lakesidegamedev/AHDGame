@@ -7,6 +7,7 @@ import type { SubhourGrowthStateBase } from "../../turn/subhour/stepBase";
 export type RegionType = "state" | "constituency" | "nation" | "province" | "region";
 
 export interface State {
+  cabinetFocusRevision?: number;
   _id: string;
   countryId: CountryId;
   regionType?: RegionType;

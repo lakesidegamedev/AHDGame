@@ -39,6 +39,15 @@ describe("wiki election narrative", () => {
     expect(text).toContain("Candidate A of the Labour Party won with 60.0%");
   });
 
+  it("describes a completed election without candidate results", () => {
+    const election = snapCommons({
+      generalResults: { totalVotes: {}, candidateNames: {}, candidateParties: {}, finalized: true },
+    });
+    expect(generateOverview(election, 0)).toBe(
+      "The London Snap Commons Election was held in 1977."
+    );
+  });
+
   it("describes a Commons race as the region's share of the national chamber", () => {
     const text = generateBackground(snapCommons());
     expect(text).toContain("snap election");
