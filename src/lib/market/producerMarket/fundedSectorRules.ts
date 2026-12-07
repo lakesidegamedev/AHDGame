@@ -15,6 +15,14 @@
  * Pure: plain data in, plain data out.
  */
 
+import { activeCapacityConstraintFactor } from "@/lib/corporations/investment/rules";
+import { CAPACITY_BINDING_THRESHOLD } from "@/lib/extraction/capacityHaircut";
+import type { ExtractableResource } from "@/lib/constants/commodities";
+import { getOutputMultiplier } from "@/lib/utils/productionPolicy";
+import { demandThrottleFactor } from "@/lib/turn/corporation/rules/demandThrottle";
+import { restartProductionFactor } from "@/lib/turn/corporation/rules/restartRun";
+import { computeSectorOutputUnits } from "@/lib/turn/corporation/sectorOutputUnits";
+
 import type { SiteCostParts } from "@/lib/corporations/rules/costBreakdown";
 import {
   computeRevenueEffects,
@@ -141,13 +149,8 @@ export function fundedSectorResult<T extends LegacySectorResultLike>(
   // State dominance raises the site's operating bill by a share of it.
   const dominanceCost =
     (producerCosts * Math.max(0, finite(legacy.fundedDominanceCostPct ?? 0))) / 100;
-  const costs =
-    producerCosts +
-    dominanceCost +
-    growthCost +
-    compliance +
-    (revenue * Math.max(0, finite(legacy.fundedSizeCostPp ?? 0))) / 100;
   const managementOverhead = (revenue * Math.max(0, finite(legacy.fundedSizeCostPp ?? 0))) / 100;
+  const costs = producerCosts + dominanceCost + growthCost + compliance + managementOverhead;
   const effects = legacy.fundedRevenueLegs
     ? computeRevenueEffects({ soldRevenue: revenue, legs: legacy.fundedRevenueLegs })
     : null;
@@ -196,6 +199,97 @@ function fundedGrowthCost(legacy: LegacySectorResultLike, revenue: number): numb
   return Math.max(0, finite(full)) * realization;
 }
 
+/** Legacy crew and retirement still read the run even when the receipt owns sales. */
+export function fundedPlantRunWithoutContracts(input: {
+  nameplateUnits: number;
+  activeFraction: number;
+  extraction?: {
+    utilization: number;
+    bindingResource: ExtractableResource | null;
+    priorUtilization?: number | null;
+    plantsRampLambda: number;
+    noBuyerPhaseOut: number;
+    sectorId: string;
+    corporationId: string;
+    stateId: string;
+  };
+  disasterOutputFactor: number;
+  policyLevel: number;
+  policyHeadroomFactor: number;
+  nationalizationTransition: number;
+  throughputFactor: number;
+  techOutputMultiplier: number;
+  labourOutputFactor: number;
+  restartRunShare: number;
+  lossRunShare: number;
+  priorSoldUnits?: number | null;
+  priorProducedUnits?: number | null;
+}) {
+  const { nameplateUnits, priorSoldUnits, priorProducedUnits, extraction } = input;
+  const plantsExtractionHardMin = extraction
+    ? 1 -
+      Math.max(extraction.plantsRampLambda, Math.max(0, Math.min(1, extraction.noBuyerPhaseOut))) *
+        (1 - Math.max(0, Math.min(1, extraction.utilization)))
+    : 1;
+  const plannedFactor =
+    input.disasterOutputFactor *
+    (getOutputMultiplier(input.policyLevel) * input.policyHeadroomFactor) *
+    input.nationalizationTransition *
+    activeCapacityConstraintFactor(plantsExtractionHardMin, input.activeFraction) *
+    input.throughputFactor *
+    input.techOutputMultiplier *
+    input.labourOutputFactor;
+  const productionFactor =
+    plannedFactor *
+    restartProductionFactor({
+      restartRunShare: input.restartRunShare,
+      plannedUnits: nameplateUnits * plannedFactor,
+    });
+  const throttle = demandThrottleFactor(
+    nameplateUnits * productionFactor,
+    priorSoldUnits,
+    priorProducedUnits,
+    undefined,
+    0,
+    input.lossRunShare
+  );
+  const { producedUnits, soldUnits } = computeSectorOutputUnits({
+    nameplateUnits,
+    productionFactor: productionFactor * throttle,
+    soldFraction: null,
+  });
+  return {
+    producedUnits,
+    soldUnits,
+    plantsExtractionHardMin,
+    contractAchievableUnits: 0,
+    embargoExportExposure: 0,
+    hourlyRevenue: 0,
+    capacityBindingEvent:
+      extraction?.bindingResource != null &&
+      extraction.utilization < CAPACITY_BINDING_THRESHOLD &&
+      (extraction.priorUtilization == null ||
+        extraction.priorUtilization >= CAPACITY_BINDING_THRESHOLD)
+        ? {
+            sectorId: extraction.sectorId,
+            corporationId: extraction.corporationId,
+            stateId: extraction.stateId,
+            bindingResource: extraction.bindingResource,
+            utilization: extraction.utilization,
+          }
+        : null,
+    demandThrottleFactor: throttle,
+    demandFill:
+      typeof priorSoldUnits === "number" &&
+      Number.isFinite(priorSoldUnits) &&
+      typeof priorProducedUnits === "number" &&
+      Number.isFinite(priorProducedUnits) &&
+      priorProducedUnits > 0
+        ? Math.max(0, Math.min(1, priorSoldUnits / priorProducedUnits))
+        : null,
+  };
+}
+
 type Op = { updateOne: { filter: Record<string, unknown>; update: Record<string, unknown> } };
 
 /** Stamp a sector's existing update after its funded valuation is known. */
@@ -205,20 +299,19 @@ export function stampFundedSectorUpdate(
   result: LegacySectorResultLike,
   daily: ((anchorPerTurn: number) => number) | number,
   turnsPerDay: number,
-  valuationProfitHistory?: readonly { turn: number; profit: number }[]
+  valuationProfitHistory?: readonly { turn: number; profit: number }[],
+  settlementFieldsOmitted = false
 ): void {
-  for (const field of SETTLEMENT_OWNED_SECTOR_FIELDS) delete set[field];
-  Object.assign(set, {
-    realizedRevenue: fundedDailyValue(result.hourlyRevenue, daily, turnsPerDay),
-    ...(valuationProfitHistory ? { valuationProfitHistory } : {}),
-    producedUnits: Math.round(receipt.producedUnits * turnsPerDay * 100) / 100,
-    soldUnits: Math.round(receipt.soldUnits * turnsPerDay * 100) / 100,
-    effectiveProfitMargin: Math.round(result.effectiveMargin * 100) / 100,
-    ...(result.fundedDominancePenaltyPp !== undefined
-      ? { dominanceMarginPenaltyPp: Math.round(result.fundedDominancePenaltyPp * 100) / 100 }
-      : {}),
-    plantsPnl: fundedPlantsPnl(receipt, result, daily, turnsPerDay),
-  });
+  if (!settlementFieldsOmitted)
+    for (const field of SETTLEMENT_OWNED_SECTOR_FIELDS) delete set[field];
+  set.realizedRevenue = fundedDailyValue(result.hourlyRevenue, daily, turnsPerDay);
+  if (valuationProfitHistory) set.valuationProfitHistory = valuationProfitHistory;
+  set.producedUnits = Math.round(receipt.producedUnits * turnsPerDay * 100) / 100;
+  set.soldUnits = Math.round(receipt.soldUnits * turnsPerDay * 100) / 100;
+  set.effectiveProfitMargin = Math.round(result.effectiveMargin * 100) / 100;
+  if (result.fundedDominancePenaltyPp !== undefined)
+    set.dominanceMarginPenaltyPp = Math.round(result.fundedDominancePenaltyPp * 100) / 100;
+  set.plantsPnl = fundedPlantsPnl(receipt, result, daily, turnsPerDay);
 }
 
 function fundedDailyValue(
