@@ -679,6 +679,17 @@ export async function buildExtractionAndPortfolioLookups({
       )
     );
   }
+  const metricStateIdsByCountry = new Map<string, string[]>();
+  if (resetCountries.length > 0) {
+    for (const metrics of allStateMetrics) {
+      const { countryId } = metrics;
+      const stateId = String(metrics._id);
+      if (!countryId || NATIONAL_SCOPE_IDS.has(stateId)) continue;
+      const stateIds = metricStateIdsByCountry.get(countryId);
+      if (stateIds) stateIds.push(stateId);
+      else metricStateIdsByCountry.set(countryId, [stateId]);
+    }
+  }
   const resetConditions = new Map(
     await Promise.all(
       resetCountries.map(
@@ -688,12 +699,7 @@ export async function buildExtractionAndPortfolioLookups({
             await loadResetApprovalModifiers(
               db,
               country,
-              allStateMetrics
-                .filter(
-                  (metrics) =>
-                    metrics.countryId === country && !NATIONAL_SCOPE_IDS.has(String(metrics._id))
-                )
-                .map((metrics) => String(metrics._id)),
+              metricStateIdsByCountry.get(country) ?? [],
               gameState,
               undefined,
               resetBoards,
