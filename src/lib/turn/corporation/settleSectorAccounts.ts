@@ -460,7 +460,7 @@ export function settleSectorAccounts(
   }
   // Canonical freight billing: persist both legs as named daily lines (or
   // clear stale ones); see `resolveSectorFreightBillingLegs`.
-  Object.assign(sectorUpdate, context.freightBilling.sectorUpdate);
+  if (!inlineFunded) Object.assign(sectorUpdate, context.freightBilling.sectorUpdate);
   // Labour telemetry: persist the per-turn labor cost on a daily basis (like
   // `revenue`), in the sector's host-state currency. Display/analytics only;
   // never read back into the economy. Only written when the labour system is on.
