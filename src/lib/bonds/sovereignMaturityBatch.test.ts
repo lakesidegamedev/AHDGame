@@ -738,6 +738,57 @@ describe("sovereign maturity wave", () => {
     expect(statuses.slice(1, 3)).toEqual(["applied", "applied"]);
   }, 120_000);
 
+  it("funds a country wave with the residual cash of applied novations", async () => {
+    const world = seedWorld(
+      [2, 3].map((publicFloat) => ({
+        countryIndex: 0,
+        holders: [{ kind: "character", units: 1 }],
+        publicFloat,
+      }))
+    );
+    await world.db
+      .collection<{ _id: string }>("bondMarketPools")
+      .updateOne({ _id: "USD" }, { $set: { appetiteByCountry: { US: BASE_DEMAND } } });
+    const wave = await loadSovereignMaturityWave(world.db, world.bonds);
+    const quotes = await prepareSovereignPublicFloatNovationWave(
+      world.db,
+      world.bonds,
+      world.plans,
+      wave,
+      TURN,
+      NOW
+    );
+    const bonds = world.bonds.map((bond) => ({
+      ...bond,
+      sovereignMaturityClaim: quotes.get(bond._id.toHexString()),
+    }));
+    expect(
+      bonds.every(
+        ({ sovereignMaturityClaim }) =>
+          sovereignMaturityClaim?.publicFloatDisposition?.status === "applied"
+      )
+    ).toBe(true);
+    const startingCash = wave.phaseStartTreasuryCash.get("federal")!;
+    const out = await settleSovereignMaturityWaves(world.db, {
+      turn: TURN,
+      now: NOW,
+      dueSovereignBonds: bonds,
+      maturityPlans: world.plans,
+      wave,
+      lock: new KeyedQueue(),
+      lanes: LANES,
+    });
+    expect(out.perBond).toHaveLength(0);
+    expect(bonds.every(({ _id }) => !!out.settled.get(_id.toHexString()))).toBe(true);
+    const budget = await world.memory.collection("federalBudget").findOne({ _id: "federal" });
+    expect(budget?.treasuryCashLocal).toBe(startingCash - 2 * BOND_UNIT_FACE_VALUE);
+    expect(
+      await world.memory.collection("bankMoneyMoves").findOne({
+        _id: "sovereign-maturity-wave:US:48:payout:0",
+      })
+    ).toMatchObject({ status: "applied" });
+  });
+
   it("keeps the per-bond path for the shapes a wave cannot express", async () => {
     const world = seedWorld(mixedFixture());
     const wave = await loadSovereignMaturityWave(world.db, world.bonds);
