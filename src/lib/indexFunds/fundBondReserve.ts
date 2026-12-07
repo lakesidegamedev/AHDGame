@@ -20,8 +20,7 @@ import {
   settleBondPurchasesInTransaction,
   type BondPurchasePlan,
 } from "@/lib/bonds/purchaseBondUnitsForFund";
-import { runTransactionWithSessionRetry } from "@/lib/db/transactionWithRetry";
-import { getMongoClient } from "@/lib/mongodb";
+import { withSessionDb, boundSession, unboundDb } from "@/lib/db/sessionDb";
 import { emitTxBulk, loadTxThresholds, type TxInput } from "@/lib/financialTxLog/emit";
 import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 import {
@@ -60,6 +59,13 @@ export type DeployBondReserveResult = {
   markedValueAnchor: number;
   unitsPurchased: number;
   countryId: CountryId;
+};
+
+export type PlannedFundBondPurchase = {
+  fund: IndexFund;
+  plan: BondPurchasePlan;
+  now: Date;
+  hadHolder: boolean;
 };
 
 /** Equal-notional auction slice, recomputed as issues fill so leftovers redistribute. */
@@ -176,6 +182,18 @@ export async function deployBondReserveFromCash(
   );
 }
 
+/** Plan in stable fund order against pass-owned issue and pool snapshots. */
+export async function planBondReserveDeployment(
+  db: Db,
+  fund: IndexFund,
+  bondPrincipalAnchor: number,
+  options: NonNullable<Parameters<typeof deployBondReserve>[3]> & {
+    planSink: PlannedFundBondPurchase[];
+  }
+): Promise<DeployBondReserveResult> {
+  return deployBondReserve(db, fund, bondPrincipalAnchor, options);
+}
+
 async function deployBondReserve(
   db: Db,
   fund: IndexFund,
@@ -213,12 +231,12 @@ async function deployBondReserve(
      * the pools.
      */
     bondPools?: Map<CurrencyCode, BondMarketPool>;
+    fxRates?: () => ReturnType<typeof loadFxRatesRecord>;
     /**
-     * Pass-level sink for the fund-subject ledger rows of settled purchases.
-     * Those rows already commit after the purchase transaction, so the caller
-     * writes them once for the pass instead of once per fund.
+     * Pass-level sink for ledger rows from purchases that settle individually.
      */
     ledgerSink?: TxInput[];
+    planSink?: PlannedFundBondPurchase[];
   }
 ): Promise<DeployBondReserveResult> {
   const breakdown = computeFundAllocationBreakdown(fund, {
@@ -299,7 +317,7 @@ async function deployBondReserve(
     return { deployedAnchor: 0, markedValueAnchor: 0, unitsPurchased: 0, countryId };
   }
 
-  const fxRates = await loadFxRatesRecord(db);
+  const fxRates = await (options?.fxRates?.() ?? loadFxRatesRecord(db));
   // One pool read for the whole pass; each purchase advances the snapshot.
   // A pass-level snapshot skips the read and already carries earlier funds'
   // credits.
@@ -379,6 +397,24 @@ async function deployBondReserve(
     if (thresholds) await emitTxBulk(db, entries, thresholds);
   };
 
+  if (options?.planSink) {
+    return runPass(async (bond, units, limits) => {
+      if (bond.sovereignMaturityClaim) return null;
+      const hadHolder = (bond.holders ?? []).some((holder) => holder.fundId?.equals(fund._id));
+      const result = await planBondUnitsForFund(db, fund, bond, units, {
+        bondPools,
+        fxRates,
+        ...limits,
+      });
+      if (!result.ok || !meetsBondDebitGuard(limits.cashFloor.cashAnchor, result.plan)) return null;
+      const now = new Date();
+      options.planSink!.push({ fund, plan: result.plan, now, hadHolder });
+      advanceBondPoolSnapshot(bondPools, result.plan.currency, result.plan.costLocal);
+      candidateSource?.applyPurchase(bond, fund._id, result.plan.units, result.plan.pricePerUnit);
+      return result.plan;
+    });
+  }
+
   if (options?.settleInTransaction) {
     // Plan against a copy of the pool snapshot so a fallback starts clean.
     const planPools = new Map(
@@ -398,7 +434,7 @@ async function deployBondReserve(
         fxRates,
         ...limits,
       });
-      if (!result.ok) return null;
+      if (!result.ok || !meetsBondDebitGuard(limits.cashFloor.cashAnchor, result.plan)) return null;
       advanceBondPoolSnapshot(planPools, result.plan.currency, result.plan.costLocal);
       planned.push({ plan: result.plan, now: new Date() });
       return result.plan;
@@ -413,11 +449,18 @@ async function deployBondReserve(
       });
     }
     try {
-      await runTransactionWithSessionRetry(getMongoClient, async (session) => {
-        if (!session) throw new BondBatchGuardMiss("transactions unavailable");
-        await settleBondPurchasesInTransaction(db, session, fund, planned);
-        // Receipts commit with the money they describe.
-        await insertFundTransactionsBulk(db, transactions, { session });
+      await withSessionDb(db, async (tx) => {
+        const session = boundSession(tx);
+        if (!session) throw new Error("Bond batch requires a transaction");
+        // The helper binds its own writes to session. The root handle also lets
+        // its pool witnesses accumulate for a single session-bound insert.
+        await settleBondPurchasesInTransaction(unboundDb(tx), session, fund, planned);
+        await insertFundTransactionsBulk(tx, transactions);
+        // The fund's cash witness must commit with its debit.
+        if (ledgerEntries.length > 0)
+          await emitTxBulk(tx, ledgerEntries, thresholds ?? (await loadTxThresholds(tx)), {
+            turnLengthMinutes: options.turnLengthMinutes,
+          });
       });
     } catch (err) {
       // A guard miss is thrown inside the transaction body, so the
@@ -428,7 +471,6 @@ async function deployBondReserve(
       ledgerEntries.length = 0;
     }
     if (transactions.length > 0) {
-      await flushLedgerEntries(ledgerEntries);
       // The pass snapshot and the shared issue list both move with a settled
       // batch: the next fund's quote prices off the credited pool and its
       // sizing sees the float this fund took.
@@ -471,4 +513,9 @@ async function deployBondReserve(
       await flushLedgerEntries(ledgerEntries);
     }
   }
+}
+
+/** The quote allows rounding tolerance; the funded debit uses exact cents. */
+function meetsBondDebitGuard(cash: number, plan: BondPurchasePlan): boolean {
+  return cash >= Math.round(plan.costAnchor * 100) / 100 + plan.minimumCash;
 }

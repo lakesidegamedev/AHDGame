@@ -1,4 +1,12 @@
-import type { Db } from "mongodb";
+import { conservedAllocation } from "@/lib/corporations/rules/conservedAllocation";
+import { applySettlementPayouts } from "@/lib/corporations/applySettlementPayouts";
+import {
+  quoteDissolutionBankLoanPayoff,
+  repayDissolutionBankLoans,
+} from "@/lib/corporations/dissolutionBankLoanPayoff";
+import { assertDissolutionClaimsSettled } from "@/lib/corporations/assertDissolutionClaimsSettled";
+import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
+import type { Db, AnyBulkWriteOperation } from "mongodb";
 import { recordCorporationExit } from "@/lib/corporations/exits/recordCorporationExit";
 import { retireDissolvedCorporationCash } from "./dissolutionCash";
 import { ObjectId } from "mongodb";
@@ -12,8 +20,12 @@ import {
   corpLiquidCapitalToAnchor,
   fxRateForCorpFromMap,
   loadValuationFxRates,
+  loadFxRatesByCurrency,
+  requireCurrencyRate,
+  resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import { DISSOLUTION_SECTOR_SALVAGE_FRACTION } from "@/lib/constants/corporations";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { bondPoolCurrency, creditBondPool, debitBondPoolUpTo } from "@/lib/bonds/marketPool";
 import {
@@ -91,8 +103,30 @@ export async function executeCorporationBondDefaultDissolution(
     exitReason?: CorporationExitReason;
     cooldownExempt?: boolean;
     turn?: number;
+    forexEnabled?: boolean;
+    confirmedBankLoanPayoff?: number;
   }
 ): Promise<CorporationDissolutionResult> {
+  return withSessionDb(db, (transactionDb) =>
+    settleInTransaction(transactionDb, corporation, options)
+  );
+}
+
+async function settleInTransaction(
+  db: Db,
+  corporation: Corporation,
+  options: {
+    requireDefaultedBonds: boolean;
+    exitReason?: CorporationExitReason;
+    cooldownExempt?: boolean;
+    turn?: number;
+    forexEnabled?: boolean;
+    confirmedBankLoanPayoff?: number;
+  }
+): Promise<CorporationDissolutionResult> {
+  const settleBankLoans =
+    options.exitReason === "shareholder_vote" || options.confirmedBankLoanPayoff !== undefined;
+  corporation = await assertDissolutionClaimsSettled(db, corporation, { settleBankLoans });
   if (corporation.countryOwnerId) {
     throw badRequest("National corporations cannot be dissolved here");
   }
@@ -116,9 +150,11 @@ export async function executeCorporationBondDefaultDissolution(
 
   const now = new Date();
   const currentTurn = options.turn ?? (await getCurrentTurn(db));
-  const forexEnabled = await isForexEnabled();
+  const forexEnabled = options.forexEnabled ?? (await isForexEnabled());
 
-  const fxByCurrency = await loadValuationFxRates(db);
+  const fxByCurrency = forexEnabled
+    ? await loadFxRatesByCurrency(db)
+    : await loadValuationFxRates(db);
 
   await cleanupShareMarketActivityForCorporations(db, [corporation._id], now, forexEnabled);
   await cleanupShareMarketActivityForCorporationTargets(db, [corporation._id], now, forexEnabled);
@@ -136,52 +172,72 @@ export async function executeCorporationBondDefaultDissolution(
   // Sell non-matured bonds held as a creditor to the market pool at the
   // current price, for whatever the pool can pay. Pre-pool this credited face
   // value from nowhere.
+  const heldBondOps: AnyBulkWriteOperation<import("@/lib/db/types/bond").Bond>[] = [];
   if (heldCreditorBonds.length > 0) {
     for (const bond of heldCreditorBonds) {
-      const h = bond.holders.find(
-        (holder) => holder.corporationId?.toString() === corporation._id.toString()
-      );
-      if (!h || h.units <= 0) continue;
+      if (bond.corporationId.toString() === corporation._id.toString()) continue;
+      const units = bond.holders
+        .filter((holder) => holder.corporationId?.toString() === corporation._id.toString())
+        .reduce((sum, holder) => sum + holder.units, 0);
+      if (units <= 0) continue;
       const bondCcy = (bond.currencyCode ?? undefined) as CurrencyCode | undefined;
-      const bondRate = bondCcy ? (fxByCurrency.get(bondCcy) ?? 1) : 1;
+      const bondRate = bondCcy ? requireCurrencyRate(bondCcy, fxByCurrency.get(bondCcy)) : 1;
+      const poolCurrency = bondPoolCurrency(bond);
+      const poolRate = requireCurrencyRate(poolCurrency, fxByCurrency.get(poolCurrency));
+      const saleAnchor = corpCapitalToAnchor(
+        units * BOND_UNIT_FACE_VALUE * (bond.marketPrice ?? 1),
+        bondCcy,
+        bondRate
+      );
       const paidLocal = await debitBondPoolUpTo(
         db,
-        bondPoolCurrency(bond),
-        h.units * BOND_UNIT_FACE_VALUE * (bond.marketPrice ?? 1),
+        poolCurrency,
+        saleAnchor * poolRate,
         "estateOut",
         now
       );
-      const paidAnchor = corpCapitalToAnchor(paidLocal, bondCcy, bondRate);
+      const paidAnchor = corpCapitalToAnchor(paidLocal, poolCurrency, poolRate);
       assetLiquidationInc += anchorToCorpLiquidCapital(paidAnchor, corporation, corpFxRateEarly);
 
       // Return the liquidated units to the issuer's public float so the
       // issuer's debt stays consistent (publicFloat + holderUnits ==
       // totalIssued/face). Pre-fix the $pull dropped the holder without
       // restoring float, orphaning the units on the surviving issuer.
-      await bondsCollection(db).updateOne(
-        { _id: bond._id, sovereignMaturityClaim: { $exists: false } },
-        {
-          $pull: { holders: { corporationId: corporation._id } },
-          $inc: { publicFloat: h.units },
-          $set: { updatedAt: now },
-        }
-      );
+      heldBondOps.push({
+        updateOne: {
+          filter: {
+            _id: bond._id,
+            sovereignMaturityClaim: { $exists: false },
+            holders: bond.holders,
+          },
+          update: {
+            $pull: { holders: { corporationId: corporation._id } },
+            $inc: { publicFloat: units },
+            $set: { updatedAt: now },
+          },
+        },
+      });
     }
   }
 
-  // Cross-corp equity holdings are distributed IN-KIND, pro-rata, to the
-  // dissolving corp's shareholders — NOT cashed out at market price. The old
-  // code credited `shares × issuer.sharePrice` into liquidCapital (no
-  // counterparty debit), minting pumpable value straight into the settlement
-  // pool — the dominant route the money-laundering ring used.
-  await distributeCrossEquityInKind(db, corporation, now, currentTurn);
+  if (heldBondOps.length) {
+    const released = await bondsCollection(db).bulkWrite(heldBondOps);
+    if (released.matchedCount !== heldBondOps.length)
+      throw new Error("Bond custody changed during dissolution");
+  }
 
   if (assetLiquidationInc > 0) {
-    await corporationsCollection(db).updateOne(
-      { _id: corporation._id },
-      { $inc: { liquidCapital: assetLiquidationInc }, $set: { updatedAt: now } }
-    );
+    await applySettlementPayouts(corporationsCollection(db), [
+      {
+        updateOne: {
+          filter: { _id: corporation._id },
+          update: { $inc: { liquidCapital: assetLiquidationInc }, $set: { updatedAt: now } },
+        },
+      },
+    ]);
   }
+
+  await distributeCrossEquityInKind(db, corporation, now, currentTurn);
 
   const refreshedCorporation =
     (await corporationsCollection(db).findOne({ _id: corporation._id })) ?? corporation;
@@ -204,14 +260,42 @@ export async function executeCorporationBondDefaultDissolution(
       )
     : 0;
   const corpFxRate = fxRateForCorpFromMap(refreshedCorporation, fxByCurrency);
-  // Share-buyback escrow nets into the cash component of the liquidation waterfall:
-  // a positive reserve is real corp cash that boosts recoveries; a negative balance
-  // (buyback debt) reduces it. Both fields are corp-local, so add before the anchor
-  // conversion. previewDissolveSettlement floors the cash term at 0, so a debt
-  // beyond liquidCapital is borne by equity (no clawback). The corp is deleted at
-  // the end of this routine, so the escrow field is terminal.
+  let remainingCash = refreshedCorporation.liquidCapital;
+  let salvageUsed = 0;
+  if (settleBankLoans) {
+    const { total: bankPayoff } = await quoteDissolutionBankLoanPayoff(db, refreshedCorporation);
+    if (bankPayoff > refreshedCorporation.liquidCapital && bankPayoff > 0) {
+      const salvageAnchor =
+        DISSOLUTION_SECTOR_SALVAGE_FRACTION *
+        Math.max(0, plantsEnabled ? sectorBookAnchor : sectorNpv);
+      const salvageAvailable = anchorToCorpLiquidCapital(salvageAnchor, corporation, corpFxRate);
+      const shortfall = bankPayoff - refreshedCorporation.liquidCapital;
+      if (salvageAvailable < shortfall)
+        throw badRequest("Cash and asset proceeds are insufficient to repay bank loans in full.");
+      salvageUsed = shortfall;
+      await corporationsCollection(db).updateOne(
+        { _id: corporation._id },
+        { $set: { liquidCapital: bankPayoff, updatedAt: now } }
+      );
+    }
+    await repayDissolutionBankLoans(
+      db,
+      { ...refreshedCorporation, liquidCapital: refreshedCorporation.liquidCapital + salvageUsed },
+      currentTurn,
+      options.confirmedBankLoanPayoff
+    );
+    if (bankPayoff > 0) {
+      const estate = await corporationsCollection(db).findOne(
+        { _id: corporation._id },
+        { projection: { liquidCapital: 1 } }
+      );
+      if (!estate) throw new Error("Dissolution estate disappeared after loan payoff");
+      remainingCash = estate.liquidCapital;
+    }
+  }
+
   const liquidCapitalAnchor = corpLiquidCapitalToAnchor(
-    refreshedCorporation.liquidCapital + (refreshedCorporation.shareEscrowBalance ?? 0),
+    remainingCash + (refreshedCorporation.shareEscrowBalance ?? 0),
     refreshedCorporation,
     corpFxRate
   );
@@ -230,7 +314,11 @@ export async function executeCorporationBondDefaultDissolution(
     bondsNetOfSelfHeld,
     liquidCapitalAnchor,
     fxByCurrency,
-    { plantsEnabled, sectorBookAnchor }
+    {
+      plantsEnabled,
+      sectorBookAnchor,
+      sectorSalvageUsedAnchor: corpLiquidCapitalToAnchor(salvageUsed, corporation, corpFxRate),
+    }
   );
   const { bondRecoveryPool, shareholderPool, totalBondClaims } = dissolvePreview;
 
@@ -280,7 +368,27 @@ export async function executeCorporationBondDefaultDissolution(
   // `anchorToLocal(pay, holder.home)` would treat bond-local as ₳, producing
   // ~(bondFxRate × holderFxRate)× over-payment. For a US holder of a defaulted
   // JP corp's bonds that is ~104× the intended payout.
-  const ratio = totalBondClaims > 0 ? bondRecoveryPool / totalBondClaims : 0;
+  const claimWeights = bonds.flatMap((bond) => {
+    const rate = bond.currencyCode ? fxByCurrency.get(bond.currencyCode) : 1;
+    return [
+      ...bond.holders.map((holder) =>
+        holder.corporationId?.toString() === refreshedCorporation._id.toString()
+          ? 0
+          : corpCapitalToAnchor(
+              holder.units * BOND_UNIT_FACE_VALUE,
+              bond.currencyCode,
+              rate ?? Number.NaN
+            )
+      ),
+      corpCapitalToAnchor(
+        (bond.publicFloat ?? 0) * BOND_UNIT_FACE_VALUE,
+        bond.currencyCode,
+        rate ?? Number.NaN
+      ),
+    ];
+  });
+  const creditorPayouts = conservedAllocation(bondRecoveryPool, claimWeights);
+  let payoutIndex = 0;
 
   const charBondPay = new Map<string, number>();
   const imperialBondPay = new Map<string, number>();
@@ -288,13 +396,9 @@ export async function executeCorporationBondDefaultDissolution(
   const institutionalBondPay = emptyInstitutionalBondPayouts();
 
   for (const bond of bonds) {
-    const bondCcy = (bond.currencyCode ?? undefined) as CurrencyCode | undefined;
-    const bondRate = bondCcy ? (fxByCurrency.get(bondCcy) ?? 1) : 1;
     assertNoBankTreasuryHolders([bond]);
     for (const h of bond.holders) {
-      const faceLocal = h.units * BOND_UNIT_FACE_VALUE;
-      const faceAnchor = corpCapitalToAnchor(faceLocal, bondCcy, bondRate);
-      const pay = Math.round(ratio * faceAnchor * 100) / 100;
+      const pay = creditorPayouts[payoutIndex++];
       if (pay <= 0) continue;
       if (addInstitutionalBondPayout(institutionalBondPay, h, pay)) continue;
       if (h.characterId) {
@@ -309,25 +413,24 @@ export async function executeCorporationBondDefaultDissolution(
       ) {
         const k = h.corporationId.toString();
         corpBondPay.set(k, (corpBondPay.get(k) ?? 0) + pay);
+      } else {
+        throw new Error("Bondholder payment account is missing");
       }
     }
     // The market pool is a creditor like any other for the units it holds.
     // `totalBondClaims` already counts them (it sums `totalIssued`), so this
     // share of the recovery pool was being burned before.
+    const poolPayAnchor = creditorPayouts[payoutIndex++];
     if (bond.publicFloat > 0) {
-      const floatFaceAnchor = corpCapitalToAnchor(
-        bond.publicFloat * BOND_UNIT_FACE_VALUE,
-        bondCcy,
-        bondRate
-      );
-      const poolPayAnchor = Math.round(ratio * floatFaceAnchor * 100) / 100;
       if (poolPayAnchor > 0) {
         await creditBondPool(
           db,
           bondPoolCurrency(bond),
-          poolPayAnchor * (bondRate > 0 ? bondRate : 1),
+          poolPayAnchor *
+            requireCurrencyRate(bondPoolCurrency(bond), fxByCurrency.get(bondPoolCurrency(bond))),
           "recoveriesIn",
-          now
+          now,
+          { exactAmount: true }
         );
       }
     }
@@ -355,8 +458,7 @@ export async function executeCorporationBondDefaultDissolution(
   // denominated in local currency — convert ₳ → holder's home currency before $inc,
   // mirroring the corp-to-corp creditor path below (anchorToCorpLiquidCapital).
   const anchorToLocal = (amtAnchor: number, currency: string): number => {
-    const rate = fxByCurrency.get(currency as never);
-    return Number.isFinite(rate) && rate && rate > 0 ? amtAnchor * rate : amtAnchor;
+    return amtAnchor * requireCurrencyRate(currency, fxByCurrency.get(currency as CurrencyCode));
   };
 
   // Batch one bond_dissolution_payout tx per bondholder and one
@@ -365,7 +467,6 @@ export async function executeCorporationBondDefaultDissolution(
   const dissolutionTxEntries: Omit<FinancialTxLogEntry, "_id" | "expiresAt" | "flagged">[] = [];
 
   if (charAll.size > 0) {
-    const forexEnabled = await isForexEnabled();
     const charIds = [...charAll].map((id) => new ObjectId(id));
     const charDocs = await charactersCollection(db)
       .find({ _id: { $in: charIds } })
@@ -379,7 +480,7 @@ export async function executeCorporationBondDefaultDissolution(
       const bondPayAnchor = charBondPay.get(charIdStr) ?? 0;
       const sharePayAnchor = charSharePay.get(charIdStr) ?? 0;
       const amtAnchor = bondPayAnchor + sharePayAnchor;
-      const currency = charCurrencyMap.get(charIdStr) ?? "USD";
+      const currency = forexEnabled ? (charCurrencyMap.get(charIdStr) ?? "USD") : "USD";
       // Only convert for post-forex holders — pre-forex still credits ₳ `cashOnHand`.
       const amt = forexEnabled ? anchorToLocal(amtAnchor, currency) : amtAnchor;
 
@@ -430,12 +531,11 @@ export async function executeCorporationBondDefaultDissolution(
         },
       };
     });
-    await charactersCollection(db).bulkWrite(charOps);
+    await applySettlementPayouts(charactersCollection(db), charOps);
   }
 
   // Merge imperial bond + share payouts and write to imperialCharacters
   if (imperialAll.size > 0) {
-    const forexEnabled = await isForexEnabled();
     const imperialIds = [...imperialAll].map((id) => new ObjectId(id));
     const imperialDocs = await imperialCharactersCollection(db)
       .find({ _id: { $in: imperialIds } })
@@ -449,7 +549,7 @@ export async function executeCorporationBondDefaultDissolution(
       const bondPayAnchor = imperialBondPay.get(imperialIdStr) ?? 0;
       const sharePayAnchor = imperialSharePay.get(imperialIdStr) ?? 0;
       const amtAnchor = bondPayAnchor + sharePayAnchor;
-      const currency = imperialCurrencyMap.get(imperialIdStr) ?? "USD";
+      const currency = forexEnabled ? (imperialCurrencyMap.get(imperialIdStr) ?? "USD") : "USD";
       const amt = forexEnabled ? anchorToLocal(amtAnchor, currency) : amtAnchor;
 
       if (bondPayAnchor > 0) {
@@ -507,7 +607,7 @@ export async function executeCorporationBondDefaultDissolution(
         },
       };
     });
-    await imperialCharactersCollection<Document>(db).bulkWrite(imperialOps);
+    await applySettlementPayouts(imperialCharactersCollection<Document>(db), imperialOps);
   }
 
   if (corpBondPay.size > 0) {
@@ -554,7 +654,7 @@ export async function executeCorporationBondDefaultDissolution(
         },
       };
     });
-    await corporationsCollection(db).bulkWrite(corpOps);
+    await applySettlementPayouts(corporationsCollection(db), corpOps);
   }
 
   dissolutionTxEntries.push(
@@ -578,7 +678,10 @@ export async function executeCorporationBondDefaultDissolution(
         const creditorCurrency = (creditor?.liquidCurrencyCode ??
           COUNTRY_CURRENCY_MAP[creditor?.countryId as keyof typeof COUNTRY_CURRENCY_MAP] ??
           "USD") as CurrencyCode;
-        const creditorFxRate = fxByCurrency.get(creditorCurrency) ?? 1;
+        const creditorFxRate = requireCurrencyRate(
+          creditorCurrency,
+          fxByCurrency.get(creditorCurrency)
+        );
         const amtInCapital = anchorToCorpLiquidCapital(row.payout, creditor ?? {}, creditorFxRate);
 
         dissolutionTxEntries.push({
@@ -610,7 +713,7 @@ export async function executeCorporationBondDefaultDissolution(
         };
       });
     if (equityOps.length > 0) {
-      await corporationsCollection(db).bulkWrite(equityOps);
+      await applySettlementPayouts(corporationsCollection(db), equityOps);
     }
   }
 
@@ -618,19 +721,23 @@ export async function executeCorporationBondDefaultDissolution(
   // reserve. Pre-fix, this allocation was silently destroyed.
   if (allocation.publicFloatRow && allocation.publicFloatRow.payout > 0) {
     const cbId = getBankId(refreshedCorporation.countryId);
+    const floatCurrency =
+      COUNTRY_CURRENCY_MAP[refreshedCorporation.countryId as keyof typeof COUNTRY_CURRENCY_MAP] ??
+      "USD";
+    const floatRate = requireCurrencyRate(floatCurrency, fxByCurrency.get(floatCurrency));
     const floatLocal = writeGovBudgetLocal(
       allocation.publicFloatRow.payout,
-      refreshedCorporation.liquidCurrencyCode ??
-        COUNTRY_CURRENCY_MAP[refreshedCorporation.countryId as keyof typeof COUNTRY_CURRENCY_MAP],
-      corpFxRate
+      floatCurrency,
+      floatRate
     );
-    const floatCurrency = (refreshedCorporation.liquidCurrencyCode ??
-      COUNTRY_CURRENCY_MAP[refreshedCorporation.countryId as keyof typeof COUNTRY_CURRENCY_MAP] ??
-      "USD") as CurrencyCode;
-    await centralBanksCollection(db).updateOne(
-      { _id: cbId },
-      { $inc: { reserveBalance: floatLocal }, $set: { updatedAt: now } }
-    );
+    await applySettlementPayouts(centralBanksCollection(db), [
+      {
+        updateOne: {
+          filter: { _id: cbId },
+          update: { $inc: { reserveBalance: floatLocal }, $set: { updatedAt: now } },
+        },
+      },
+    ]);
 
     dissolutionTxEntries.push({
       type: "corp_dissolution_distribution",
@@ -759,14 +866,14 @@ export async function executeCorporationBondDefaultDissolution(
     deletedAt: now,
   });
 
-  const retiredCurrency = refreshedCorporation.liquidCurrencyCode ?? "USD";
+  const retiredCurrency = resolveCorpLiquidCurrencyCode(refreshedCorporation) ?? "USD";
   await retireDissolvedCorporationCash(db, {
     corporation: refreshedCorporation._id.toHexString(),
     currency: retiredCurrency,
-    rate: fxByCurrency.get(retiredCurrency) ?? 1,
-    liquidCapital: refreshedCorporation.liquidCapital,
+    rate: requireCurrencyRate(retiredCurrency, fxByCurrency.get(retiredCurrency)),
+    liquidCapital: remainingCash,
     pendingOperatingCash: refreshedCorporation.pendingOperatingCash ?? 0,
-    assetLiquidationCredit: assetLiquidationInc,
+    assetLiquidationCredit: assetLiquidationInc + salvageUsed,
     turn: currentTurn,
     now,
   });
@@ -785,9 +892,11 @@ export async function executeCorporationBondDefaultDissolution(
     0
   );
 
-  logWireEvent(
-    "corporation_dissolved",
-    wireHeadlineCorpDissolved(refreshedCorporation.name, Math.round(totalPayoutToPeople))
+  await afterCommit(db, () =>
+    logWireEvent(
+      "corporation_dissolved",
+      wireHeadlineCorpDissolved(refreshedCorporation.name, Math.round(totalPayoutToPeople))
+    )
   );
 
   return {

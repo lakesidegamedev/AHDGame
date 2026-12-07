@@ -23,7 +23,11 @@
  * them would be a migration over live rows for no behavioural gain.
  */
 
-import type { Db, ObjectId } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { committeeProposalsCollection } from "@/lib/db/repositories/committeeProposals";
+import { exceedsRequestFundsThreshold } from "./rules/requestFundsThreshold";
+import { fundsApprovalsComplete, type FundsApprovalMethod } from "./rules/fundsApprovals";
 import type { CountryId } from "@/lib/constants/countries";
 import type { PendingTreasuryTransaction, PoliticalParty } from "@/lib/db/types";
 import { PENDING_TXN_EXPIRY_TURNS } from "./proposalConstants";
@@ -37,21 +41,25 @@ import { pendingTreasuryTransactionsCollection } from "@/lib/db/repositories/pen
  * in `leadershipApproval` — historical field names, kept to avoid a
  * migration. Neither slot is tied to a particular seat.
  */
-export type ApproverSlot = "first" | "second";
+export type ApproverSlot = "first" | "second" | "policy";
 
 /** Which stored field backs each slot. */
 const SLOT_FIELD = {
   first: "treasurerApproval",
   second: "leadershipApproval",
+  policy: "fundsPolicyApproval",
 } as const satisfies Record<
   ApproverSlot,
-  keyof Pick<PendingTreasuryTransaction, "treasurerApproval" | "leadershipApproval">
+  keyof Pick<
+    PendingTreasuryTransaction,
+    "treasurerApproval" | "leadershipApproval" | "fundsPolicyApproval"
+  >
 >;
 
 /** The document field a slot writes to. */
 export function approvalFieldForSlot(
   slot: ApproverSlot
-): "treasurerApproval" | "leadershipApproval" {
+): "treasurerApproval" | "leadershipApproval" | "fundsPolicyApproval" {
   return SLOT_FIELD[slot];
 }
 
@@ -157,6 +165,45 @@ export function canRequestFunds(
   return { ok: true };
 }
 
+export function canUseFundsPolicy(
+  party: OfficerSeats & Partial<Pick<PoliticalParty, "committeeIds">>,
+  mode: "single" | "double",
+  type: "request" | "send",
+  proposerId: ObjectId,
+  method?: FundsApprovalMethod
+): { ok: true } | { ok: false; reason: string } {
+  const baseline =
+    type === "request"
+      ? canRequestFunds(party, mode, proposerId)
+      : mode === "double"
+        ? canProposePendingTransaction(party)
+        : { ok: true as const };
+  if (!method || mode === "double") {
+    if (!baseline.ok) return baseline;
+  }
+  if (!method) return baseline;
+  const officerIds = [party.chairId, party.viceChairId, party.treasurerId].filter(
+    (id): id is ObjectId => !!id && !id.equals(proposerId)
+  );
+  const committeeIds = (party.committeeIds ?? []).filter((id) => !id.equals(proposerId));
+  const votePossible = officerIds.length + committeeIds.length > 0;
+  const eligible =
+    method === "committee_vote"
+      ? votePossible
+      : method === "leadership"
+        ? officerIds.length > 0
+        : method === "leadership_or_committee"
+          ? officerIds.length + committeeIds.length > 0
+          : officerIds.length > 0 || votePossible;
+  return eligible
+    ? { ok: true }
+    : {
+        ok: false,
+        reason:
+          "No other eligible party official can approve this transaction under the current limit.",
+      };
+}
+
 /**
  * Resolves the approval mode a party's treasury actions actually run under.
  * The configured mode is `transactionApprovalMode` (default "double"), but
@@ -189,13 +236,31 @@ export function isPendingTransactionComplete(
   row: Pick<
     PendingTreasuryTransaction,
     "type" | "approvalModeAtPropose" | "treasurerApproval" | "leadershipApproval"
-  >
+  > &
+    Partial<
+      Pick<
+        PendingTreasuryTransaction,
+        "proposedBy" | "fundsApprovalMethod" | "fundsPolicyApproval" | "fundsVoteApproved"
+      >
+    >
 ): boolean {
-  const mode = row.approvalModeAtPropose ?? "double";
-  if (row.type === "request" && mode === "single") {
-    return !!(row.treasurerApproval || row.leadershipApproval);
+  if (!row.fundsApprovalMethod) {
+    if (row.type === "request" && row.approvalModeAtPropose === "single")
+      return !!(row.treasurerApproval || row.leadershipApproval);
+    return !!row.treasurerApproval && !!row.leadershipApproval;
   }
-  return !!(row.treasurerApproval && row.leadershipApproval);
+  if (row.type === "transfer" || !row.proposedBy) return false;
+  return fundsApprovalsComplete({
+    type: row.type,
+    mode: row.approvalModeAtPropose ?? "double",
+    proposerId: row.proposedBy.toString(),
+    officerApprovals: [row.treasurerApproval, row.leadershipApproval]
+      .filter((x) => !!x)
+      .map((x) => x.characterId.toString()),
+    method: row.fundsApprovalMethod,
+    policyApproverId: row.fundsPolicyApproval?.characterId.toString(),
+    votePassed: row.fundsVoteApproved === true,
+  });
 }
 
 /**
@@ -210,32 +275,67 @@ export function isPendingTransactionComplete(
  * The approve route still does the atomic claim with
  * `[slotField]: { $exists: false }`, so a stale read here is harmless.
  */
+export function qualifiesFundsPolicyApproval(
+  party: OfficerSeats & Partial<Pick<PoliticalParty, "committeeIds">>,
+  row: Pick<PendingTreasuryTransaction, "proposedBy" | "fundsApprovalMethod">,
+  characterId: ObjectId
+): boolean {
+  const method = row.fundsApprovalMethod;
+  return (
+    !!method &&
+    method !== "committee_vote" &&
+    !row.proposedBy.equals(characterId) &&
+    (isPartyOfficer(party, characterId) ||
+      (method === "leadership_or_committee" &&
+        !!party.committeeIds?.some((id) => id.equals(characterId))))
+  );
+}
+
 export function getApproverSlotForRow(
-  party: OfficerSeats,
+  party: OfficerSeats & Partial<Pick<PoliticalParty, "committeeIds">>,
   row: Pick<
     PendingTreasuryTransaction,
-    "type" | "proposedBy" | "treasurerApproval" | "leadershipApproval"
+    | "type"
+    | "proposedBy"
+    | "treasurerApproval"
+    | "leadershipApproval"
+    | "approvalModeAtPropose"
+    | "fundsApprovalMethod"
+    | "fundsPolicyApproval"
+    | "fundsVoteApproved"
   >,
   characterId: ObjectId
 ): ApproverSlot | null {
-  if (row.type === "request" && row.proposedBy.equals(characterId)) {
-    return null;
-  }
-  if (!isPartyOfficer(party, characterId)) return null;
-  // Two signatures means two people. With the slots no longer tied to
-  // separate seats, nothing else stops one officer signing both halves,
-  // so it has to be said here.
-  const alreadySigned =
-    !!row.treasurerApproval?.characterId.equals(characterId) ||
-    !!row.leadershipApproval?.characterId.equals(characterId);
+  if (row.type === "request" && row.proposedBy.equals(characterId)) return null;
+  const alreadySigned = [
+    row.treasurerApproval,
+    row.leadershipApproval,
+    row.fundsPolicyApproval,
+  ].some((a) => a?.characterId.equals(characterId));
   if (alreadySigned) return null;
-  return getMissingSlot(row);
+  const officer = isPartyOfficer(party, characterId);
+  const method = row.fundsApprovalMethod;
+  const policyEligible = qualifiesFundsPolicyApproval(party, row, characterId);
+  const policyDone =
+    !!row.fundsPolicyApproval ||
+    (!!row.fundsVoteApproved && (method === "committee_vote" || method === "leadership_or_vote"));
+  const officerNeeded =
+    row.type === "transfer" ||
+    row.approvalModeAtPropose !== "single" ||
+    (!method && row.type === "request");
+  if (officer && officerNeeded) {
+    const slot = getMissingSlot(row);
+    if (slot) return slot;
+  }
+  if (policyEligible && !policyDone) return "policy";
+  return null;
 }
 
 // ─── Lifecycle ───────────────────────────────────────────────────────────────
 
 export interface CreatePendingTransactionInput {
-  party: Pick<PoliticalParty, "_id" | "countryId" | "chairId" | "viceChairId" | "treasurerId">;
+  party: Pick<PoliticalParty, "_id" | "countryId" | "chairId" | "viceChairId" | "treasurerId"> &
+    Partial<Pick<PoliticalParty, "fundsApprovalPolicies" | "committeeIds">>;
   proposerCharacterId: ObjectId;
   /**
    * "send" / "transfer" only ever flow through this helper in DOUBLE
@@ -274,15 +374,39 @@ export async function createPendingTransaction(
   input: CreatePendingTransactionInput,
   currentTurn: number
 ): Promise<PendingTreasuryTransaction> {
+  const policy =
+    input.type === "request" || input.type === "send"
+      ? input.party.fundsApprovalPolicies?.[input.type]
+      : undefined;
+  const method =
+    policy && exceedsRequestFundsThreshold(input.amount, policy.threshold)
+      ? policy.method
+      : undefined;
+  if (method === "committee_vote" || method === "leadership_or_vote") {
+    return withSessionDb(db, (tx) =>
+      createPendingTransactionInDb(tx, input, currentTurn, method, policy?.threshold)
+    );
+  }
+  return createPendingTransactionInDb(db, input, currentTurn, method, policy?.threshold);
+}
+
+async function createPendingTransactionInDb(
+  db: Db,
+  input: CreatePendingTransactionInput,
+  currentTurn: number,
+  method?: FundsApprovalMethod,
+  threshold?: number
+): Promise<PendingTreasuryTransaction> {
   const mode = input.mode ?? "double";
   const isRequest = input.type === "request";
 
   // Eligibility check differs by row type:
   //   - send/transfer (always double mode): need Treasurer + (Chair OR VC)
   //   - request: need ≥ 1 officer (single mode) or full set (double mode)
-  const eligibility = isRequest
-    ? canRequestFunds(input.party, mode, input.proposerCharacterId)
-    : canProposePendingTransaction(input.party);
+  const eligibility =
+    input.type === "transfer"
+      ? canProposePendingTransaction(input.party)
+      : canUseFundsPolicy(input.party, mode, input.type, input.proposerCharacterId, method);
   if (!eligibility.ok) {
     throw new Error(eligibility.reason);
   }
@@ -328,11 +452,41 @@ export async function createPendingTransaction(
     status: "open",
   };
 
-  const result = await pendingTreasuryTransactionsCollection(db).insertOne(
-    doc as PendingTreasuryTransaction
-  );
-
-  return { ...(doc as PendingTreasuryTransaction), _id: result.insertedId };
+  const transactionId = new ObjectId();
+  const voteId =
+    method === "committee_vote" || method === "leadership_or_vote" ? new ObjectId() : undefined;
+  const row = {
+    ...doc,
+    _id: transactionId,
+    ...(method && { fundsApprovalMethod: method, fundsApprovalThreshold: threshold }),
+    ...(voteId && {
+      fundsVoteProposalId: voteId,
+      fundsVoteExpiresAt: new Date(now.getTime() + 48 * 60 * 60 * 1000),
+    }),
+  } as PendingTreasuryTransaction;
+  await pendingTreasuryTransactionsCollection(db).insertOne(row);
+  if (voteId) {
+    if (!input.targetCharacterId) throw new Error("A funding vote needs a recipient");
+    await committeeProposalsCollection(db).insertOne({
+      _id: voteId,
+      type: "fundsTransactionVote",
+      status: "open",
+      partyId: input.party._id,
+      countryId: input.party.countryId,
+      proposedBy: input.proposerCharacterId,
+      createdAtTurn: currentTurn,
+      expiresAtTurn: currentTurn + 24,
+      createdAt: now,
+      updatedAt: now,
+      proposingVotes: [],
+      fundsTransactionVote: {
+        transactionId,
+        amount: input.amount,
+        targetCharacterId: input.targetCharacterId,
+      },
+    });
+  }
+  return row;
 }
 
 /**
@@ -366,7 +520,11 @@ export async function cancelPendingTransaction(
 export async function expirePendingTransactions(db: Db, currentTurn: number): Promise<number> {
   const now = new Date();
   const result = await pendingTreasuryTransactionsCollection(db).updateMany(
-    { status: "open", expiresAtTurn: { $lte: currentTurn } },
+    {
+      status: "open",
+      expiresAtTurn: { $lte: currentTurn },
+      $or: [{ fundsVoteExpiresAt: { $exists: false } }, { fundsVoteExpiresAt: { $lte: now } }],
+    },
     { $set: { status: "expired", resolvedAt: now, resolvedAtTurn: currentTurn } }
   );
   return result.modifiedCount;

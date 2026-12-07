@@ -31,6 +31,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { consumerEconomyShare } from "@/lib/market/producerMarket/consumerEconomyRules";
 import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreements";
 
 interface RouteParams {
@@ -150,7 +151,13 @@ export async function GET(_request: Request, { params }: RouteParams) {
         ),
         gameConfigCollection(db).findOne(
           { _id: "default" },
-          { projection: { commandEconomyEnabled: 1 } }
+          {
+            projection: {
+              commandEconomyEnabled: 1,
+              producerConsumerEconomyStage: 1,
+              producerConsumerEconomyStartTurn: 1,
+            },
+          }
         ),
       ]);
       const context = {
@@ -200,7 +207,12 @@ export async function GET(_request: Request, { params }: RouteParams) {
         buyerStatesByCommodity[commodity] = buyerCommodityUse(
           sectors,
           commodity,
-          context.turn
+          context.turn,
+          consumerEconomyShare(
+            config?.producerConsumerEconomyStage,
+            config?.producerConsumerEconomyStartTurn,
+            context.turn
+          )
         ).states.map((stateId) => ({ id: stateId, name: stateNameById.get(stateId) ?? stateId }));
       }
     }

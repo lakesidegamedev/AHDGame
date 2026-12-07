@@ -40,6 +40,8 @@ export interface CountryBookAttribution {
   demandBy: UnitsByKind;
   requestedBy: UnitsByKind;
   filledBy: UnitsByKind;
+  /** Part of the company supply that is stock from earlier turns; absent when none. */
+  carriedStock?: number;
 }
 
 /** One company's part of a country's book for one good. */
@@ -90,9 +92,18 @@ export function attributeCountryBooks(input: {
   offerResults: ReadonlyMap<string, { deliveredUnits: number }>;
   kindOf: (accountId: string) => MarketAccountKind;
 }): { books: CountryBookAttribution[]; companies: CompanyBookRow[] } {
+  const kindByAccount = new Map<string, MarketAccountKind>();
+  const kindOf = (accountId: string): MarketAccountKind => {
+    let kind = kindByAccount.get(accountId);
+    if (kind === undefined) {
+      kind = input.kindOf(accountId);
+      kindByAccount.set(accountId, kind);
+    }
+    return kind;
+  };
   const books = new Map<string, CountryBookAttribution>();
   const book = (countryId: string, commodity: string) => {
-    const key = JSON.stringify([countryId, commodity]);
+    const key = `${countryId}\0${commodity}`;
     let b = books.get(key);
     if (!b) {
       b = { countryId, commodity, supplyBy: {}, demandBy: {}, requestedBy: {}, filledBy: {} };
@@ -102,7 +113,7 @@ export function attributeCountryBooks(input: {
   };
   const companies = new Map<string, CompanyBookRow>();
   const company = (countryId: string, commodity: string, accountId: string) => {
-    const key = JSON.stringify([countryId, commodity, accountId]);
+    const key = `${countryId}\0${commodity}\0${accountId}`;
     let c = companies.get(key);
     if (!c) {
       c = { countryId, commodity, accountId, offered: 0, sold: 0, requested: 0, filled: 0 };
@@ -113,7 +124,7 @@ export function attributeCountryBooks(input: {
 
   for (const offer of input.offers) {
     if (!offer.countryId) continue;
-    const kind = input.kindOf(offer.accountId);
+    const kind = kindOf(offer.accountId);
     const sold = positive(input.offerResults.get(offer.id)?.deliveredUnits);
     const available = Math.min(
       positive(offer.units),
@@ -142,7 +153,7 @@ export function attributeCountryBooks(input: {
   const groupCounted = new Set<string>();
   for (const o of input.orders) {
     if (!o.countryId) continue;
-    const kind = input.kindOf(o.accountId);
+    const kind = kindOf(o.accountId);
     const b = book(o.countryId, o.commodity);
     const delivered = positive(input.orderResults.get(o.id)?.deliveredUnits);
     const lowerStep = !!(o.demandStep && o.demandStep > 0);
@@ -212,7 +223,7 @@ export function marketAttributionGaps(
   >[],
   attribution: readonly CountryBookAttribution[]
 ): MarketAttributionGap[] {
-  const parts = new Map(attribution.map((a) => [JSON.stringify([a.countryId, a.commodity]), a]));
+  const parts = new Map(attribution.map((a) => [`${a.countryId}\0${a.commodity}`, a]));
   const gaps: MarketAttributionGap[] = [];
   const check = (
     row: (typeof books)[number],
@@ -226,7 +237,7 @@ export function marketAttributionGaps(
       gaps.push({ countryId: row.countryId, commodity: row.commodity, measure, total, attributed });
   };
   for (const row of books) {
-    const a = parts.get(JSON.stringify([row.countryId, row.commodity]));
+    const a = parts.get(`${row.countryId}\0${row.commodity}`);
     check(row, "supply", row.supply, a?.supplyBy);
     check(row, "demand", row.demand, a?.demandBy);
     check(row, "requested", row.requested, a?.requestedBy);
@@ -240,4 +251,53 @@ export function scaleUnits(units: UnitsByKind, factor: number): UnitsByKind {
   return Object.fromEntries(
     Object.entries(units).map(([k, v]) => [k, (v ?? 0) * factor])
   ) as UnitsByKind;
+}
+
+/**
+ * Plants' stock from earlier turns offered again this turn, per country book:
+ * what each offered beyond this turn's output. Deliveries to the company's
+ * own sites come out of that offer, so they do not change it. Part of the
+ * company supply, on the same per-turn basis; kept apart
+ * so screens can tell new output from an old stock overhang. Keyed by
+ * country and commodity; books without stock are absent.
+ */
+export function carriedStockByBook(
+  producers: readonly {
+    id: string;
+    products: readonly {
+      commodity: string;
+      producedUnits?: number;
+      offeredUnits?: number;
+      /** Own-site deliveries: part of the offer, so ignored here. */
+      internalDeliveredUnits?: number;
+    }[];
+  }[],
+  countryOf: (producerId: string) => string | null | undefined
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const p of producers) {
+    const countryId = countryOf(p.id);
+    if (!countryId) continue;
+    for (const x of p.products) {
+      const stock = positive(x.offeredUnits) - positive(x.producedUnits);
+      if (!(stock > 1e-9)) continue;
+      const key = `${countryId}\0${x.commodity}`;
+      out.set(key, (out.get(key) ?? 0) + stock);
+    }
+  }
+  return out;
+}
+
+/** Each book with its old stock, never more than the company supply it is part of. */
+export function withCarriedStock(
+  books: readonly CountryBookAttribution[],
+  stock: ReadonlyMap<string, number>
+): CountryBookAttribution[] {
+  return books.map((b) => {
+    const units = Math.min(
+      stock.get(`${b.countryId}\0${b.commodity}`) ?? 0,
+      b.supplyBy.company ?? 0
+    );
+    return units > 0 ? { ...b, carriedStock: units } : b;
+  });
 }

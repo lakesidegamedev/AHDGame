@@ -95,6 +95,7 @@ export async function GET(req: NextRequest) {
         return {
           unionId: u._id.toString(),
           name: u.name ?? genericUnionName(u.countryId, u.sectorType),
+          logoUrl: u.logoUrl ?? null,
           countryId: u.countryId,
           countryName: COUNTRY_CONFIGS[u.countryId]?.name ?? u.countryId,
           sectorType: u.sectorType,

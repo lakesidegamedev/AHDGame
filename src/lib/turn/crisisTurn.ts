@@ -1,6 +1,5 @@
 import { ensureGovernmentApproval } from "@/lib/approval/ensureGovernmentApproval";
-import { approvalDeltaUpdate } from "@/lib/approval/rules/adjustment";
-import { ObjectId, type Db, type Document } from "mongodb";
+import { ObjectId, type Collection, type Db, type Document, type UpdateManyModel } from "mongodb";
 import { logWireEvent } from "@/lib/wireEvent";
 import { createNotifications } from "@/lib/notifications";
 import { isMacroMetricPath } from "@/lib/macroMetrics/paths";
@@ -29,16 +28,19 @@ import {
   normalizeVietnamLevel,
   setVietnamEscalationLevel,
 } from "@/lib/crises/vietnamEscalationInterface";
-import { getGameState } from "@/lib/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { resolveCrisisMetricPath } from "@/lib/crises/rules/metricPath";
 import { resolveGlobalResponse } from "@/lib/livingConflict/globalResponse";
 import { isCampaignCrisis } from "@/lib/livingConflict/campaignCrisis";
-import { processLivingConflictsTurn } from "@/lib/livingConflict/processTurn";
+import {
+  processLivingConflictsTurn,
+  type DeferConflictSideEffect,
+} from "@/lib/livingConflict/processTurn";
 import {
   livingVietnamAsLegacyState,
   retireLegacyVietnamCrises,
 } from "@/lib/livingConflict/vietnamCompat";
-import { getStatesCollection } from "@/lib/db/collections/states";
+import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -46,19 +48,7 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { crisisInteractionsCollection } from "@/lib/db/repositories/crisisInteractions";
-import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 
-/**
- * Process active crises for the current turn.
- * - Flat effects applied on startTurn only; tick effects every turn
- * - Scope resolved to target stateIds; effects applied per region
- * - Auto-resolves crises that exceed durationTurns
- * - Emits wire events on crisis activation and resolution
- * - Handles crisis interactions (decision trees, collective contributions)
- *
- * Runs in Group 11 (Effects & Metrics) — parallel-safe with other phases.
- * Runs after corporations (Group 1a), before history snapshots (Group 13).
- */
 /** Trim to a max length on a word boundary, appending an ellipsis when cut. */
 function truncate(s: string | undefined | null, max: number): string {
   if (!s) return "";
@@ -70,41 +60,82 @@ export async function processCrisisTurn(
   db: Db,
   turn: number,
   currentYear?: number | null,
-  { pauseOpenings = false }: { pauseOpenings?: boolean } = {}
+  {
+    pauseOpenings = false,
+    deferSideEffect,
+  }: {
+    pauseOpenings?: boolean;
+    deferSideEffect?: DeferConflictSideEffect;
+  } = {}
 ): Promise<number> {
-  // Aid-bill resolution + penalty reversal run independently of whether any
-  // crisis is currently active, so they must execute before the early return.
-  await processCrisisAidResolutions(db, turn);
-  await reverseCrisisAidPenalties(db, turn);
-
-  // Chained families open on the world clock, not on a crisis being active, so
-  // this runs before the early return. The war clock behind the Vietnam ladder
-  // advances every turn the war is being fought, which is what makes prolonging
-  // it progressively more expensive in approval.
-  const gameState = await getGameState(db);
+  // Penalty reversal follows aid finalization. The year and feature flag are independent.
+  const [gameStateRead, aidSweep] = await Promise.allSettled([
+    gameStateCollection(db).findOne(
+      { _id: "current" },
+      { projection: { currentYear: 1, livingConflictsEnabled: 1 } }
+    ),
+    (async () => {
+      await processCrisisAidResolutions(db, turn, deferSideEffect);
+      await reverseCrisisAidPenalties(db, turn);
+    })(),
+  ]);
+  if (aidSweep.status === "rejected") throw aidSweep.reason;
+  if (gameStateRead.status === "rejected") throw gameStateRead.reason;
+  const gameState = gameStateRead.value;
   // Prefer the caller's authoritative calendar year: gameState.currentYear is
   // only stamped at turn end, so on the first turn of a new year it still holds
   // the prior year. Non-turn callers omit it and use the persisted value.
   const effectiveYear = currentYear ?? gameState?.currentYear;
-  // Emergency kill switch. The system ships on, so only an explicit false stops it.
-  if (!pauseOpenings && gameState?.livingConflictsEnabled !== false) {
-    await processLivingConflictsTurn(db, turn, effectiveYear);
-  }
+  const livingConflicts =
+    !pauseOpenings && gameState?.livingConflictsEnabled !== false
+      ? await processLivingConflictsTurn(db, turn, effectiveYear, deferSideEffect)
+      : undefined;
   await retireLegacyVietnamCrises(db);
   // Fetch after living-conflict materialization so new response events receive
   // their start-turn effects, interaction, wire item, and notifications now.
-  const crises = await crisesCollection(db).find({ status: "active" }).toArray();
-  const vietnam = await livingVietnamAsLegacyState(db);
+  const [crises, vietnam] = await Promise.all([
+    crisesCollection(db).find({ status: "active" }).toArray(),
+    livingConflicts?.vietnam ?? livingVietnamAsLegacyState(db),
+  ]);
   setVietnamEscalationLevel(normalizeVietnamLevel(vietnam.level));
   // The ladder decides how deep the superpowers are in; the front is what that
   // adds up to on the ground.
   if (!pauseOpenings) {
-    await announceVietnamFront(await syncVietnamFront(db, vietnam, turn));
+    await announceVietnamFront(await syncVietnamFront(db, vietnam, turn), deferSideEffect);
   }
 
   if (crises.length === 0) return 0;
 
-  const allStates = await (await getStatesCollection(db)).find({}).toArray();
+  const interactionCrisisIds = crises
+    .filter((c) => !c.v2 && c.interactionDefinition)
+    .map((c) => c._id);
+  const needsTargetStates = crises.some(
+    (crisis) => !crisis.v2 || (crisis.startTurn === turn && !isCampaignCrisis(crisis))
+  );
+  const [allStates, interactions] = await Promise.all([
+    needsTargetStates
+      ? statesCollection(db)
+          .find({}, { projection: { _id: 1, countryId: 1 } })
+          .toArray()
+      : [],
+    interactionCrisisIds.length > 0
+      ? crisisInteractionsCollection(db)
+          .find(
+            { crisisId: { $in: interactionCrisisIds } },
+            {
+              projection: {
+                crisisId: 1,
+                collectiveCurrent: 1,
+                collectiveTarget: 1,
+                decisionTree: 1,
+                resolutionPath: 1,
+              },
+            }
+          )
+          .toArray()
+      : Promise.resolve([]),
+  ]);
+  const interactionByCrisisId = new Map(interactions.map((i) => [i.crisisId.toString(), i]));
 
   // country → stateId[] for scope resolution
   const statesByCountry = new Map<string, string[]>();
@@ -122,6 +153,8 @@ export async function processCrisisTurn(
   }
 
   const toResolve: Crisis[] = [];
+  const starting: Array<{ crisis: Crisis; targetStateIds: string[] }> = [];
+  const batch = newCrisisEffectBatch();
 
   for (const crisis of crises) {
     const targetStateIds = resolveScope(crisis, allStateIds, statesByCountry);
@@ -133,9 +166,7 @@ export async function processCrisisTurn(
     if (!crisis.v2) {
       // Check for interaction-based duration reduction
       if (crisis.interactionDefinition) {
-        const interaction = await crisisInteractionsCollection(db).findOne({
-          crisisId: crisis._id,
-        });
+        const interaction = interactionByCrisisId.get(crisis._id.toString());
         if (interaction && effectiveDuration !== null) {
           // Two independent ways to shorten a crisis: funding a shared aid tally,
           // and taking a decisive response. A crisis carrying both earns both.
@@ -148,7 +179,7 @@ export async function processCrisisTurn(
 
       // Per-turn effects ramp DOWN linearly from full strength at onset to zero at
       // expiry (so a 24-turn crisis is at 50% by turn 12). One-time `flat`/`gdpLoss`
-      // effects are not scaled — they fire once, at onset.
+      // effects are not scaled - they fire once, at onset.
       const tickScale = tickDecayFactor(turn, crisis.startTurn, effectiveDuration);
       const effectsToApply = crisis.effects
         .filter(
@@ -157,27 +188,20 @@ export async function processCrisisTurn(
         .map((e) => (e.effectType === "tick" ? { ...e, value: e.value * tickScale } : e));
 
       if (effectsToApply.length > 0 && targetStateIds.length > 0) {
-        await applyCrisisTurnEffects(
-          db,
+        collectCrisisTurnEffects(
+          batch,
           crisis,
           effectsToApply,
           targetStateIds,
           countryByState,
-          statesByCountry
+          statesByCountry,
+          turn
         );
       }
     }
 
-    // Activation turn only: announce to the wire + inbox, and materialize the
-    // decision interaction. Admin-created crises run the same announcement at
-    // creation time (see announceCrisisStart) since they never pass through this
-    // `turn === startTurn` branch.
     if (turn === crisis.startTurn && !isCampaignCrisis(crisis)) {
-      await announceCrisisStart(db, crisis, targetStateIds);
-
-      if (crisis.interactionDefinition) {
-        await createCrisisInteraction(db, crisis);
-      }
+      starting.push({ crisis, targetStateIds });
     }
 
     // Expiry check: durationTurns null = indefinite; use effectiveDuration
@@ -186,13 +210,21 @@ export async function processCrisisTurn(
     }
   }
 
-  await finalizeResolvedCrises(db, toResolve, turn, {
-    year: effectiveYear,
-    allStateIds,
-    statesByCountry,
-  });
+  await writeCrisisEffectBatch(db, batch);
+  for (const { crisis, targetStateIds } of starting) {
+    await announceCrisisStart(db, crisis, targetStateIds, deferSideEffect);
+    if (crisis.interactionDefinition) await createCrisisInteraction(db, crisis);
+  }
 
-  const expiredInteractions = await getExpiredInteractions(db);
+  const [expiredInteractions] = await Promise.all([
+    getExpiredInteractions(db),
+    finalizeResolvedCrises(db, toResolve, turn, {
+      year: effectiveYear,
+      allStateIds,
+      statesByCountry,
+      deferSideEffect,
+    }),
+  ]);
   for (const interaction of expiredInteractions) {
     try {
       await autoResolveCrisisInteraction(db, interaction._id);
@@ -208,6 +240,7 @@ export interface FinalizeOptions {
   year?: number | null;
   allStateIds: string[];
   statesByCountry: Map<string, string[]>;
+  deferSideEffect?: DeferConflictSideEffect;
 }
 
 /**
@@ -264,14 +297,15 @@ export async function finalizeResolvedCrises(
     }
   );
   for (const crisis of toResolve) {
-    if (crisis.wireMessageOnEnd) {
-      await logWireEvent("crisis_end", crisis.wireMessageOnEnd, {
-        href: `/world/crises/${crisis._id.toString()}`,
-      });
-    }
-    // Notify affected players of resolution
     const targetStateIds = resolveScope(crisis, options.allStateIds, options.statesByCountry);
-    await notifyAffectedPlayers(db, crisis, targetStateIds, "crisis_end");
+    await publishCrisisSideEffect(options.deferSideEffect, "crisisTurn.end", async () => {
+      if (crisis.wireMessageOnEnd) {
+        await logWireEvent("crisis_end", crisis.wireMessageOnEnd, {
+          href: `/world/crises/${crisis._id.toString()}`,
+        });
+      }
+      await notifyAffectedPlayers(db, crisis, targetStateIds, "crisis_end");
+    });
   }
 
   // A rung of a chained family ending is what advances the chain. The family's
@@ -291,52 +325,156 @@ export async function applyCrisisTurnEffects(
   effects: CrisisEffect[],
   targetStateIds: string[],
   countryByState: Map<string, string>,
-  statesByCountry: Map<string, string[]>
+  statesByCountry: Map<string, string[]>,
+  turn: number
 ): Promise<void> {
-  await applyMetricEffects(
-    db,
+  const batch = newCrisisEffectBatch();
+  collectCrisisTurnEffects(
+    batch,
+    crisis,
+    effects,
+    targetStateIds,
+    countryByState,
+    statesByCountry,
+    turn
+  );
+  await writeCrisisEffectBatch(db, batch);
+}
+
+type ApprovalRow = Document & { _id: string };
+
+function newCrisisEffectBatch() {
+  return {
+    board: new Map<string, BoardDelta[]>(),
+    macro: [] as UpdateManyModel<Document>[],
+    budgets: [] as UpdateManyModel<Document>[],
+    approvals: [] as UpdateManyModel<ApprovalRow>[],
+    approvalCountries: new Set<string>(),
+    sectors: [] as UpdateManyModel<Document>[],
+    states: [] as UpdateManyModel<Document>[],
+    stats: [] as StatChange[],
+  };
+}
+
+type CrisisEffectBatch = ReturnType<typeof newCrisisEffectBatch>;
+
+function collectCrisisTurnEffects(
+  batch: CrisisEffectBatch,
+  crisis: Crisis,
+  effects: CrisisEffect[],
+  targetStateIds: string[],
+  countryByState: Map<string, string>,
+  statesByCountry: Map<string, string[]>,
+  turn: number
+): void {
+  collectMetricEffects(
+    batch,
     targetStateIds,
     effects.filter((e) => e.targetType === "metric")
   );
-  await applyApprovalEffects(
-    db,
-    crisis,
-    targetStateIds,
-    countryByState,
-    statesByCountry,
-    effects.filter((e) => e.targetType === "approval")
-  );
-  await applyProfitMarginEffects(
-    db,
-    targetStateIds,
-    effects.filter((e) => e.targetType === "profitMargin")
-  );
-  await applyInflationEffects(
-    db,
-    crisis,
-    targetStateIds,
-    countryByState,
-    statesByCountry,
-    effects.filter((e) => e.targetType === "inflation")
-  );
-  await applyGdpLossEffects(
-    db,
+  const approvalDelta = effects
+    .filter((e) => e.targetType === "approval")
+    .reduce((sum, e) => sum + e.value, 0);
+  const inflationDelta = effects
+    .filter((e) => e.targetType === "inflation")
+    .reduce((sum, e) => sum + e.value, 0);
+  const countries =
+    crisis.scope === "global"
+      ? [...statesByCountry.keys()]
+      : crisis.scope === "country"
+        ? crisis.countryIds
+        : [...new Set(targetStateIds.flatMap((id) => countryByState.get(id) ?? []))];
+  if (approvalDelta !== 0 && countries.length) {
+    for (const country of countries) batch.approvalCountries.add(country);
+    batch.approvals.push({
+      filter: { _id: { $in: countries } },
+      update: {
+        $set: {
+          [`nationalCrisisApproval.authored_${crisis._id.toHexString()}`]: [
+            { delta: approvalDelta, startsAtTurn: turn, expiresAtTurn: turn + 1 },
+          ],
+        },
+      },
+    });
+  }
+  if (inflationDelta !== 0 && countries.length) {
+    batch.budgets.push({
+      filter: { countryId: { $in: countries } },
+      update: {
+        $inc: { "economicFactors.inflationRate": inflationDelta },
+        $set: { "economicFactors.lastUpdated": new Date() },
+      },
+    });
+  }
+  const gdpLoss = gdpLossUpdate(
     targetStateIds,
     effects.filter((e) => e.targetType === "gdpLoss")
   );
-  await applyStatEffects(
-    db,
+  if (gdpLoss) batch.states.push(gdpLoss);
+  batch.sectors.push(
+    ...profitMarginUpdates(
+      targetStateIds,
+      effects.filter((e) => e.targetType === "profitMargin")
+    )
+  );
+  const statChange = collectStatChange(
     crisis,
     targetStateIds,
-    countryByState,
-    statesByCountry,
     effects.filter((e) => e.targetType === "stat")
   );
+  if (statChange) batch.stats.push(statChange);
+}
+
+async function writeOrderedUpdates<T extends Document>(
+  collection: () => Collection<T>,
+  updates: UpdateManyModel<T>[]
+): Promise<void> {
+  if (!updates.length) return;
+  const target = collection();
+  if (updates.length === 1) {
+    const [{ filter, update }] = updates;
+    await target.updateMany(filter, update);
+  } else {
+    await target.bulkWrite(
+      updates.map((updateMany) => ({ updateMany })),
+      { ordered: true }
+    );
+  }
+}
+
+async function writeCrisisEffectBatch(db: Db, batch: CrisisEffectBatch): Promise<void> {
+  const writeApprovals = async () => {
+    if (!batch.approvals.length) return;
+    await ensureGovernmentApproval(db, [...batch.approvalCountries]);
+    await writeOrderedUpdates(
+      () => governmentApprovalsCollection<ApprovalRow>(db),
+      batch.approvals
+    );
+  };
+  await Promise.all([
+    applyBoardValueDeltasByRegion(db, batch.board),
+    writeOrderedUpdates(() => macroMetricsCollection<Document>(db), batch.macro),
+    writeOrderedUpdates(() => federalBudgetCollection<Document>(db), batch.budgets),
+    writeApprovals(),
+    writeOrderedUpdates(() => corporateSectorsCollection<Document>(db), batch.sectors),
+    writeOrderedUpdates(() => statesCollection<Document>(db), batch.states),
+    applyStatChanges(db, batch.stats),
+  ]);
+}
+
+async function publishCrisisSideEffect(
+  defer: DeferConflictSideEffect | undefined,
+  label: string,
+  work: () => Promise<void>
+): Promise<void> {
+  if (defer) defer(label, work);
+  else await work();
 }
 
 /** Wire copy for a change in the Vietnam front's lifecycle. Silent on no change. */
 async function announceVietnamFront(
-  action: Awaited<ReturnType<typeof syncVietnamFront>>
+  action: Awaited<ReturnType<typeof syncVietnamFront>>,
+  deferSideEffect?: DeferConflictSideEffect
 ): Promise<void> {
   if (!action) return;
   const message =
@@ -347,13 +485,15 @@ async function announceVietnamFront(
         : action === "wound_down"
           ? `The ${VIETNAM_FRONT_NAME} is winding down as the superpowers step back.`
           : `The ${VIETNAM_FRONT_NAME} is over.`;
-  await logWireEvent(action === "ended" ? "crisis_end" : "crisis_start", message);
+  await publishCrisisSideEffect(deferSideEffect, "crisisTurn.vietnamFront", () =>
+    logWireEvent(action === "ended" ? "crisis_end" : "crisis_start", message)
+  );
 }
 
 /**
  * Linear ramp-down for per-turn (`tick`) effects: 1.0 at onset → 0 at expiry, so
  * a crisis's drag fades smoothly over its life (at the midpoint it is at 50%).
- * Indefinite crises (`duration` null/≤0) never fade — they hold full strength.
+ * Indefinite crises (`duration` null/≤0) never fade - they hold full strength.
  */
 export function tickDecayFactor(turn: number, startTurn: number, duration: number | null): number {
   if (duration === null || duration <= 0) return 1;
@@ -367,11 +507,10 @@ export function tickDecayFactor(turn: number, startTurn: number, duration: numbe
  * compound multiplicatively. Applied as `$mul` on `state.gdp` so the economy
  * regrows from the reduced base on subsequent turns (the loss persists).
  */
-async function applyGdpLossEffects(
-  db: Db,
+function gdpLossUpdate(
   targetStateIds: string[],
   effects: CrisisEffect[]
-): Promise<void> {
+): UpdateManyModel<Document> | undefined {
   if (effects.length === 0 || targetStateIds.length === 0) return;
 
   let factor = 1;
@@ -381,10 +520,10 @@ async function applyGdpLossEffects(
   }
   if (factor >= 1) return;
 
-  await statesCollection<Document>(db).updateMany(
-    { _id: { $in: targetStateIds.map((id) => id as unknown as import("mongodb").ObjectId) } },
-    { $mul: { gdp: factor } }
-  );
+  return {
+    filter: { _id: { $in: targetStateIds.map((id) => id as unknown as ObjectId) } },
+    update: { $mul: { gdp: factor } },
+  };
 }
 
 function resolveScope(
@@ -406,9 +545,7 @@ function resolveScope(
  */
 async function resolveCrisisTargetStateIds(db: Db, crisis: Crisis): Promise<string[]> {
   if (crisis.scope === "region") return crisis.regionIds;
-  const states = await (
-    await getStatesCollection(db)
-  )
+  const states = await statesCollection(db)
     .find({}, { projection: { _id: 1, countryId: 1 } })
     .toArray();
   if (crisis.scope === "global") return states.map((s) => s._id);
@@ -429,13 +566,16 @@ async function resolveCrisisTargetStateIds(db: Db, crisis: Crisis): Promise<stri
 export async function announceCrisisStart(
   db: Db,
   crisis: Crisis,
-  targetStateIds?: string[]
+  targetStateIds?: string[],
+  deferSideEffect?: DeferConflictSideEffect
 ): Promise<void> {
-  const stateIds = targetStateIds ?? (await resolveCrisisTargetStateIds(db, crisis));
-  await logWireEvent("crisis_start", crisis.wireMessageOnStart, {
-    href: `/world/crises/${crisis._id.toString()}`,
+  await publishCrisisSideEffect(deferSideEffect, "crisisTurn.start", async () => {
+    const stateIds = targetStateIds ?? (await resolveCrisisTargetStateIds(db, crisis));
+    await logWireEvent("crisis_start", crisis.wireMessageOnStart, {
+      href: `/world/crises/${crisis._id.toString()}`,
+    });
+    await notifyAffectedPlayers(db, crisis, stateIds, "crisis_start");
   });
-  await notifyAffectedPlayers(db, crisis, stateIds, "crisis_start");
 }
 
 async function notifyAffectedPlayers(
@@ -456,15 +596,17 @@ async function notifyAffectedPlayers(
   const userIds = [...new Set(characters.map((c) => c.userId?.toString()).filter(Boolean))];
   if (userIds.length === 0) return;
 
-  // Keep the inbox body to a single concise line — prefer the wire copy and fall
-  // back to a trimmed description. The full flavor text lives on the crisis detail
-  // page, reached via the "View crisis" link (metadata.crisisId → sourceLink).
-  const message =
-    type === "crisis_start"
-      ? crisis.wireMessageOnStart?.trim() || truncate(crisis.description, 160)
-      : crisis.wireMessageOnEnd?.trim() || `The ${crisis.name} has eased.`;
-
   const title = type === "crisis_start" ? crisis.name : `${crisis.name} is over`;
+  const wireCopy =
+    type === "crisis_start" ? crisis.wireMessageOnStart?.trim() : crisis.wireMessageOnEnd?.trim();
+  const sameAsTitle = wireCopy?.replace(/[.!?]+$/, "") === title.replace(/[.!?]+$/, "");
+  const message =
+    wireCopy && !sameAsTitle
+      ? wireCopy
+      : type === "crisis_start"
+        ? truncate(crisis.description, 160) ||
+          "Open the crisis to see who is affected and how to respond."
+        : "Open the crisis to review how it ended.";
 
   // The end of a crisis is news, not a task: its own type keeps it out of the
   // action-required filter and off the lock screen.
@@ -473,17 +615,17 @@ async function notifyAffectedPlayers(
     type: type === "crisis_start" ? ("crisis" as const) : ("crisis_resolved" as const),
     title,
     message,
-    metadata: { crisisId: crisis._id.toString() },
+    metadata: { crisisId: crisis._id.toString(), crisisStartTurn: crisis.startTurn },
   }));
 
   await createNotifications(notifications);
 }
 
-async function applyMetricEffects(
-  db: Db,
+function collectMetricEffects(
+  batch: CrisisEffectBatch,
   targetStateIds: string[],
   effects: CrisisEffect[]
-): Promise<void> {
+): void {
   if (effects.length === 0) return;
 
   // Accumulate all metric deltas per path, then apply them as ONE aggregation-
@@ -491,7 +633,7 @@ async function applyMetricEffects(
   // could push a metric arbitrarily far out of range and the excursion
   // persisted forever). Bound source: metricDefinitions minValue/maxValue with
   // the same `?? 0` / `?? 100` defaults processStateMetrics uses for its own
-  // clamp — crisis effects can target ANY stateMetrics field (not just engine
+  // clamp - crisis effects can target ANY stateMetrics field (not just engine
   // registry nodes), and metricDefinitions is the write-path-authoritative
   // range for that collection. Mirrors the profitMargin pipeline clamp below.
   const deltas: Record<string, { delta: number; min: number; max: number; recurring: boolean }> =
@@ -538,23 +680,12 @@ async function applyMetricEffects(
     return set;
   };
 
-  const writes: Array<Promise<unknown>> = [];
   if (Object.keys(macroDeltas).length > 0) {
-    writes.push(
-      macroMetricsCollection<Document>(db).updateMany(
-        { _id: { $in: targetStateIds.map((id) => id as unknown as import("mongodb").ObjectId) } },
-        [{ $set: clampedSet(macroDeltas) }]
-      )
-    );
+    batch.macro.push({
+      filter: { _id: { $in: targetStateIds.map((id) => id as unknown as ObjectId) } },
+      update: [{ $set: clampedSet(macroDeltas) }],
+    });
   }
-  // The per-turn political half, as a VALUE shift — the same events channel and
-  // the same reasoning as the one-off effects in crises/applyEffects: a crisis
-  // damages something and the damage heals, which is what the dynamics phase's
-  // drift gives a value. A residual would make an ongoing crisis permanently
-  // redefine the country's equilibrium every turn it runs.
-  //
-  // The bridge takes "category.metricId", so the trailing `.value` that the
-  // legacy `$set` path carries is dropped.
   const boardDeltas: BoardDelta[] = [];
   for (const [path, { delta, recurring }] of Object.entries(politicalDeltas)) {
     const [category, metricId] = path.split(".");
@@ -573,184 +704,122 @@ async function applyMetricEffects(
     if (!hit) continue;
     boardDeltas.push({ familyId: hit.familyId, scoreDelta: hit.scoreDelta });
   }
-  if (boardDeltas.length > 0)
-    writes.push(
-      applyBoardValueDeltasByRegion(db, new Map(targetStateIds.map((id) => [id, boardDeltas])))
-    );
-
-  await Promise.all(writes);
-}
-
-async function applyApprovalEffects(
-  db: Db,
-  crisis: Crisis,
-  targetStateIds: string[],
-  countryByState: Map<string, string>,
-  statesByCountry: Map<string, string[]>,
-  effects: CrisisEffect[]
-): Promise<void> {
-  if (effects.length === 0) return;
-
-  const approvalDelta = effects.reduce((sum, e) => sum + e.value, 0);
-
-  // Deduplicate affected countries — region-scoped crises derive from parent country
-  let affectedCountries: string[];
-  if (crisis.scope === "global") {
-    affectedCountries = [...statesByCountry.keys()];
-  } else if (crisis.scope === "country") {
-    affectedCountries = crisis.countryIds as string[];
-  } else {
-    const countries = new Set<string>();
-    for (const stateId of targetStateIds) {
-      const countryId = countryByState.get(stateId);
-      if (countryId) countries.add(countryId);
+  if (boardDeltas.length > 0) {
+    // Apply each delta in crisis order so every step retains its own clamp.
+    for (const id of new Set(targetStateIds)) {
+      const deltas = batch.board.get(id) ?? [];
+      deltas.push(...boardDeltas);
+      batch.board.set(id, deltas);
     }
-    affectedCountries = [...countries];
-  }
-
-  if (affectedCountries.length > 0) {
-    await ensureGovernmentApproval(db, affectedCountries);
-    await governmentApprovalsCollection<Document>(db).updateMany(
-      {
-        _id: { $in: affectedCountries.map((id) => id as unknown as import("mongodb").ObjectId) },
-      },
-      approvalDeltaUpdate(approvalDelta)
-    );
   }
 }
 
-async function applyInflationEffects(
-  db: Db,
-  crisis: Crisis,
-  targetStateIds: string[],
-  countryByState: Map<string, string>,
-  statesByCountry: Map<string, string[]>,
-  effects: CrisisEffect[]
-): Promise<void> {
-  if (effects.length === 0) return;
-
-  const delta = effects.reduce((sum, e) => sum + e.value, 0);
-  if (delta === 0) return;
-
-  // Same country derivation as approval — region-scoped crises map to parent country.
-  let affectedCountries: string[];
-  if (crisis.scope === "global") {
-    affectedCountries = [...statesByCountry.keys()];
-  } else if (crisis.scope === "country") {
-    affectedCountries = crisis.countryIds as string[];
-  } else {
-    const countries = new Set<string>();
-    for (const stateId of targetStateIds) {
-      const countryId = countryByState.get(stateId);
-      if (countryId) countries.add(countryId);
-    }
-    affectedCountries = [...countries];
-  }
-
-  if (affectedCountries.length > 0) {
-    // Bumps the real national inflation rate; the per-turn inflation recalc then
-    // blends it through inertia, so a crisis shock decays over subsequent turns.
-    await federalBudgetCollection(db).updateMany(
-      { countryId: { $in: affectedCountries } },
-      {
-        $inc: { "economicFactors.inflationRate": delta },
-        $set: { "economicFactors.lastUpdated": new Date() },
-      }
-    );
-  }
-}
-
-async function applyProfitMarginEffects(
-  db: Db,
+function profitMarginUpdates(
   targetStateIds: string[],
   effects: CrisisEffect[]
-): Promise<void> {
-  if (effects.length === 0) return;
-
+): UpdateManyModel<Document>[] {
+  const updates: UpdateManyModel<Document>[] = [];
   for (const effect of effects) {
     if (effect.effectType === "decay") continue;
     const filter: Record<string, unknown> = { stateId: { $in: targetStateIds } };
-    if (effect.sectorType) Object.assign(filter, { sectorType: effect.sectorType });
+    if (effect.sectorType) filter.sectorType = effect.sectorType;
     if (effect.strategyId) filter.strategyId = effect.strategyId;
 
-    // Aggregation pipeline update to clamp profitMargin to [0, 100]
-    await corporateSectorsCollection<Document>(db).updateMany(filter, [
-      {
-        $set: {
-          profitMargin: {
-            $max: [0, { $min: [100, { $add: ["$profitMargin", effect.value] }] }],
+    updates.push({
+      filter,
+      update: [
+        {
+          $set: {
+            profitMargin: {
+              $max: [0, { $min: [100, { $add: ["$profitMargin", effect.value] }] }],
+            },
           },
         },
-      },
-    ]);
-  }
-}
-
-/**
- * Apply stat-loss effects to characters affected by a crisis.
- * Characters in the affected scope lose the specified stat points.
- */
-async function applyStatEffects(
-  db: Db,
-  crisis: Crisis,
-  targetStateIds: string[],
-  countryByState: Map<string, string>,
-  statesByCountry: Map<string, string[]>,
-  effects: CrisisEffect[]
-): Promise<void> {
-  if (effects.length === 0) return;
-
-  // Build a map: statKey -> total drop
-  const dropsByStat: Record<string, number> = {};
-  for (const effect of effects) {
-    if (!effect.statKey) continue;
-    dropsByStat[effect.statKey] = (dropsByStat[effect.statKey] ?? 0) + Math.abs(effect.value);
-  }
-
-  const statKeys = Object.keys(dropsByStat);
-  if (statKeys.length === 0) return;
-
-  // Resolve affected characters by scope
-  const filter: Record<string, unknown> = { retiredAt: null };
-  if (crisis.scope === "global") {
-    // All active characters
-  } else if (crisis.scope === "country") {
-    const affectedCountries = crisis.countryIds as string[];
-    filter["currentOffice.countryId"] = { $in: affectedCountries };
-  } else {
-    filter["currentOffice.stateId"] = { $in: targetStateIds };
-  }
-
-  const chars = await charactersCollection<{ _id: ObjectId; stats?: Record<string, number> }>(db)
-    .find(filter, { projection: { _id: 1, stats: 1 } })
-    .toArray();
-
-  const ops: Array<{
-    updateOne: {
-      filter: { _id: ObjectId };
-      update: { $set: { stats: Record<string, number>; updatedAt: Date } };
-    };
-  }> = [];
-
-  for (const char of chars) {
-    if (!char.stats) continue;
-    const nextStats = { ...char.stats };
-    for (const key of statKeys) {
-      if (nextStats[key] != null) {
-        nextStats[key] = Math.min(10, Math.max(1, nextStats[key] - dropsByStat[key]));
-      }
-    }
-    ops.push({
-      updateOne: {
-        filter: { _id: char._id },
-        update: { $set: { stats: nextStats, updatedAt: new Date() } },
-      },
+      ],
     });
   }
-
-  if (ops.length > 0) {
-    await charactersCollection<Document>(db).bulkWrite(ops);
-  }
+  return updates;
 }
 
-export { applyProfitMarginEffects as applyProfitMarginEffectsForTest };
+type CharacterStatsRow = {
+  _id: ObjectId;
+  currentOffice?: { countryId?: string; stateId?: string };
+  stats?: Record<string, number>;
+};
+
+interface StatChange {
+  scope: Crisis["scope"];
+  ids: ReadonlySet<string>;
+  drops: Record<string, number>;
+}
+
+function collectStatChange(
+  crisis: Crisis,
+  targetStateIds: string[],
+  effects: CrisisEffect[]
+): StatChange | undefined {
+  const drops: Record<string, number> = {};
+  for (const effect of effects) {
+    if (!effect.statKey) continue;
+    drops[effect.statKey] = (drops[effect.statKey] ?? 0) + Math.abs(effect.value);
+  }
+  if (!Object.keys(drops).length) return;
+  return {
+    scope: crisis.scope,
+    ids: new Set(crisis.scope === "country" ? crisis.countryIds : targetStateIds),
+    drops,
+  };
+}
+
+async function applyStatChanges(db: Db, changes: readonly StatChange[]): Promise<void> {
+  if (!changes.length) return;
+  const filter = changes.some(({ scope }) => scope === "global")
+    ? { retiredAt: null }
+    : {
+        retiredAt: null,
+        $or: changes.map(({ scope, ids }) => ({
+          [scope === "country" ? "currentOffice.countryId" : "currentOffice.stateId"]: {
+            $in: [...ids],
+          },
+        })),
+      };
+  const collection = charactersCollection<CharacterStatsRow>(db);
+  const chars = await collection
+    .find(filter, {
+      projection: { _id: 1, stats: 1, "currentOffice.countryId": 1, "currentOffice.stateId": 1 },
+    })
+    .toArray();
+  const ops = [];
+  for (const char of chars) {
+    if (!char.stats) continue;
+    const stats = { ...char.stats };
+    let affected = false;
+    for (const { scope, ids, drops } of changes) {
+      const id = scope === "country" ? char.currentOffice?.countryId : char.currentOffice?.stateId;
+      if (scope !== "global" && (!id || !ids.has(id))) continue;
+      affected = true;
+      for (const [key, drop] of Object.entries(drops)) {
+        if (stats[key] != null) stats[key] = Math.min(10, Math.max(1, stats[key] - drop));
+      }
+    }
+    if (affected)
+      ops.push({
+        updateOne: {
+          filter: { _id: char._id },
+          update: { $set: { stats, updatedAt: new Date() } },
+        },
+      });
+  }
+  if (ops.length) await collection.bulkWrite(ops);
+}
+
+export function applyProfitMarginEffectsForTest(
+  db: Db,
+  targetStateIds: string[],
+  effects: CrisisEffect[]
+): Promise<void> {
+  return writeOrderedUpdates(
+    () => corporateSectorsCollection<Document>(db),
+    profitMarginUpdates(targetStateIds, effects)
+  );
+}

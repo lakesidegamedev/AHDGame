@@ -183,7 +183,7 @@ export default function BondsTab({
         {bondInfo ? (
           <BondHistoryPanel corpId={corpId} refreshKey={bondInfo} />
         ) : !bondLoading ? (
-          <p className="py-2 text-xs text-muted">Bond data not available.</p>
+          <p className="py-2 text-body-sm text-muted">Bond data not available.</p>
         ) : null}
       </div>
     );
@@ -205,7 +205,7 @@ export default function BondsTab({
     return (
       <div className="space-y-4">
         {viewToggle}
-        <p className="py-2 text-xs text-muted">Bond data not available.</p>
+        <p className="py-2 text-body-sm text-muted">Bond data not available.</p>
       </div>
     );
   }
@@ -237,7 +237,7 @@ export default function BondsTab({
 
       {bondInfo.imfFacility && (
         <DenseSection title="IMF restructuring facility" meta="replaces the retired bonds">
-          <p className="py-1 text-xs text-muted">
+          <p className="py-1 text-body-sm text-muted">
             This corporation&apos;s previous corporate bonds were retired and consolidated into this
             IMF facility as part of the bailout, so the debt is tracked here instead of as tradable
             bonds. New corporate bonds cannot be issued until the IMF program ends.
@@ -364,7 +364,7 @@ export default function BondsTab({
             >
               <div className="grid gap-x-8 gap-y-4 pt-1 md:grid-cols-[minmax(0,1fr)_320px]">
                 <div className="min-w-0 space-y-3">
-                  <p className="text-xs text-muted">
+                  <p className="text-body-sm text-muted">
                     The bond market pool buys part of the issue with its own cash at issuance, and
                     you are credited for exactly those units. The rest stays unsold and places as
                     the pool has cash; unsold units carry no coupon and are not debt until they
@@ -375,7 +375,7 @@ export default function BondsTab({
                       said out loud. `bondTurn` folds the maturity debit into
                       the same negative-liquid-capital test as the coupon, so a
                       repayment a CEO has not saved for is itself the default. */}
-                  <p className="text-xs text-foreground">
+                  <p className="text-body-sm text-foreground">
                     <span className="font-semibold text-warning">
                       Keep liquid capital positive.
                     </span>{" "}
@@ -385,16 +385,16 @@ export default function BondsTab({
                     score is pinned to CCC for {BOND_DEFAULT_CREDIT_PENALTY_TURNS} turns.
                   </p>
                   {cooldown > 0 && (
-                    <p className="text-xs text-warning">
+                    <p className="text-body-sm text-warning">
                       Cooldown: {cooldown} turns remaining before the next issue.
                     </p>
                   )}
 
                   <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-                    <label className="flex min-w-0 flex-1 basis-64 flex-col gap-1 text-xs text-muted">
+                    <label className="flex min-w-0 flex-1 basis-64 flex-col gap-1 text-body-sm text-muted">
                       <span className="flex items-baseline justify-between gap-2">
                         <span>Face value</span>
-                        <span className="font-mono text-[13px] font-medium tabular-nums text-foreground">
+                        <span className="font-mono text-body-sm font-medium tabular-nums text-foreground">
                           {nativeDisplay}
                           {showParens && (
                             <span className="ml-1 font-normal text-muted">({userPrefDisplay})</span>
@@ -415,17 +415,17 @@ export default function BondsTab({
                         disabled={sliderDisabled}
                         className="w-full accent-primary disabled:opacity-40"
                       />
-                      <span className="flex justify-between font-mono text-[11px] tabular-nums">
+                      <span className="flex justify-between font-mono text-body-sm tabular-nums">
                         <span>0</span>
                         <span>{inLiquid(sliderMax)}</span>
                       </span>
                     </label>
-                    <label className="flex flex-col gap-1 text-xs text-muted">
+                    <label className="flex flex-col gap-1 text-body-sm text-muted">
                       Maturity
                       <select
                         value={bondIssueMaturity}
                         onChange={(e) => setBondIssueMaturity(Number(e.target.value))}
-                        className="h-7 rounded-md border border-card-border bg-background px-2 text-xs text-foreground focus:border-foreground focus:outline-none"
+                        className="h-7 rounded-md border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none"
                       >
                         {MATURITIES.map((m) => {
                           const coupon = couponFor(m.turns);
@@ -448,13 +448,13 @@ export default function BondsTab({
                   </div>
 
                   {bondsUnavailable ? (
-                    <p className="text-xs text-error">
+                    <p className="text-body-sm text-error">
                       {limitedByExitEquity
                         ? "No borrowing capacity yet. Build capacity this corporation could sell."
                         : "Too small to issue bonds yet. Build more equity headroom."}
                     </p>
                   ) : parsedFaceValue < effectiveMin ? (
-                    <p className="text-xs text-muted">
+                    <p className="text-body-sm text-muted">
                       Minimum{" "}
                       <span className="font-mono tabular-nums">
                         {anchorRuleText(effectiveMin, both(effectiveMin))}
@@ -468,7 +468,7 @@ export default function BondsTab({
                   ) : null}
 
                   {fundableNow !== null && !bondsUnavailable && (
-                    <p className="text-[11px] text-muted">
+                    <p className="text-body-sm text-muted">
                       The bond market pool, shared by every issuer, has about{" "}
                       <span className="font-mono tabular-nums">{inLiquid(fundableNow)}</span> of
                       cash for new bonds now. That is a market limit, not your borrowing limit.
@@ -492,62 +492,132 @@ export default function BondsTab({
                 </div>
 
                 <div className="min-w-0 space-y-4">
-                  <KVList>
-                    <KVRow
-                      label="Rating"
-                      value={bondInfo.creditRating.rating}
-                      title={ratingTitle}
-                      hint={ratingTitle ? "CEO stake penalty" : undefined}
-                    />
-                    <KVRow
-                      label={`Coupon, ${MATURITIES.find((m) => m.turns === bondIssueMaturity)?.label ?? `${bondIssueMaturity} turns`}`}
-                      value={`${couponRate.toFixed(2)}%`}
-                    />
-                    <KVRow
-                      label="You can issue now"
-                      value={formatFull(effectiveCap)}
-                      title={`The most one issue can be today, and the slider's maximum. Set by ${bondIssueLimitText(bondInfo.issuanceLimitedBy)}.`}
-                      hint={`Limited by ${bondIssueLimitText(bondInfo.issuanceLimitedBy)}`}
-                    />
-                    <KVRow
-                      label="Per-issue cap"
-                      value={formatFull(perIssuanceCap)}
-                      hint={`Floor ${anchorRuleText(MIN_BOND_ISSUANCE_PER_ISSUE, formatAmount(MIN_BOND_ISSUANCE_PER_ISSUE))}`}
-                      title={`${Math.round(MAX_BOND_ISSUANCE_REVENUE_FRACTION * 100)}% of annual revenue, but never less than ${anchorRuleText(MIN_BOND_ISSUANCE_PER_ISSUE, formatAmount(MIN_BOND_ISSUANCE_PER_ISSUE))}. ${ANCHOR_RULE_RATE_NOTE} Debt to equity and what creditors could recover can set a lower limit, shown above.`}
-                    />
-                    {maxIssuableDebt !== null && (
-                      <KVRow
-                        label="Debt room left"
-                        title="How much more debt your equity allows in total, across issues."
-                        value={
-                          maxIssuableDebt === 0 ? (
-                            <span className="text-error">At debt limit</span>
-                          ) : (
-                            formatFull(maxIssuableDebt)
-                          )
-                        }
-                      />
-                    )}
-                    {/* `totalDebt` arrives already normalized to ₳ by
-                        sumBondPrincipalAnchor, so it takes formatFull
-                        directly. Passing it through fmtMoney, which
-                        assumes a corp-local figure, converted it a second
-                        time and overstated the debt of every corp outside
-                        the anchor currency. */}
-                    {bondInfo.totalDebt > 0 && (
-                      <KVRow label="Outstanding debt" value={formatFull(bondInfo.totalDebt)} />
-                    )}
-                  </KVList>
+                  {(() => {
+                    // Display whole-unit ceilings consistently when flooring stays above
+                    // the legal minimum so "You can issue now" and "Debt room left"
+                    // never disagree by a few hundred dollars.
+                    const displayCap =
+                      toBondUnits(effectiveCap) >= effectiveMin
+                        ? toBondUnits(effectiveCap)
+                        : effectiveCap;
+                    const displayDebtRoom =
+                      maxIssuableDebt !== null
+                        ? maxIssuableDebt
+                        : bondInfo.debtHeadroom !== undefined
+                          ? toBondUnits(bondInfo.debtHeadroom)
+                          : null;
+                    const eq = bondInfo.exitEquityBreakdown;
+                    const db = bondInfo.debtBreakdown;
+                    const assetParts: string[] = [];
+                    if (eq) {
+                      if (eq.cashNetOfArrears !== 0) {
+                        assetParts.push(`Cash ${formatAmount(eq.cashNetOfArrears)}`);
+                      }
+                      if (eq.sectorAssets > 0) {
+                        assetParts.push(`Sectors ${formatAmount(eq.sectorAssets)}`);
+                      }
+                      if (eq.heldBonds > 0) {
+                        assetParts.push(`Held bonds ${formatAmount(eq.heldBonds)}`);
+                      }
+                    }
+                    const debtParts: string[] = [];
+                    if (db) {
+                      if (db.bonds > 0) debtParts.push(`Bonds ${formatAmount(db.bonds)}`);
+                      if (db.loans > 0) debtParts.push(`Bank loans ${formatAmount(db.loans)}`);
+                      if (db.arrears > 0) debtParts.push(`Payables ${formatAmount(db.arrears)}`);
+                      if (db.imf > 0) debtParts.push(`IMF ${formatAmount(db.imf)}`);
+                    }
+                    const minFloorRuleText = anchorRuleText(
+                      MIN_BOND_ISSUANCE_PER_ISSUE,
+                      formatAmount(MIN_BOND_ISSUANCE_PER_ISSUE)
+                    );
+                    const revenuePct = Math.round(MAX_BOND_ISSUANCE_REVENUE_FRACTION * 100);
+                    return (
+                      <>
+                        <KVList>
+                          <KVRow
+                            label="Rating"
+                            value={bondInfo.creditRating.rating}
+                            title={ratingTitle}
+                            hint={ratingTitle ? "CEO stake penalty" : undefined}
+                          />
+                          <KVRow
+                            label={`Coupon, ${MATURITIES.find((m) => m.turns === bondIssueMaturity)?.label ?? `${bondIssueMaturity} turns`}`}
+                            value={`${couponRate.toFixed(2)}%`}
+                          />
+                          <KVRow
+                            label="You can issue now"
+                            value={
+                              <span className="font-semibold text-foreground">
+                                {formatFull(displayCap)}
+                              </span>
+                            }
+                            title={`The most one bond issue can be today, and the slider's maximum. Set by ${bondIssueLimitText(bondInfo.issuanceLimitedBy)}.`}
+                            hint={`Limited by ${bondIssueLimitText(bondInfo.issuanceLimitedBy)}`}
+                          />
+                        </KVList>
 
-                  {limitedByExitEquity && bondInfo.exitEquity !== undefined && (
-                    <p className="text-[11px] text-muted">
-                      Your headroom is set by what this corporation could realize by selling up (
-                      {formatFull(bondInfo.exitEquity)}), not by what it is worth as a going
-                      concern. Debt beyond that could not be repaid out of assets, so it is not
-                      offered. Building capacity, holding cash, or buying bonds all raise that
-                      figure.
-                    </p>
-                  )}
+                        <div className="rounded-lg border border-card-border/80 bg-muted-bg/25 p-3 space-y-2">
+                          <p className="text-body-sm font-medium uppercase tracking-wider text-muted">
+                            Borrowing capacity breakdown
+                          </p>
+                          <KVList>
+                            {bondInfo.exitEquity !== undefined && (
+                              <KVRow
+                                label="Asset liquidation cap"
+                                value={formatFull(bondInfo.exitEquity)}
+                                hint={
+                                  assetParts.length > 0
+                                    ? assetParts.join(" · ")
+                                    : "Cash + sector assets + held bonds"
+                                }
+                                title="Maximum total debt backed by what creditors could recover from this corporation's assets today."
+                              />
+                            )}
+                            {bondInfo.totalDebt > 0 && (
+                              <KVRow
+                                label="Less: total existing debt"
+                                value={
+                                  <span className="text-error">
+                                    −{formatFull(bondInfo.totalDebt)}
+                                  </span>
+                                }
+                                hint={debtParts.length > 0 ? debtParts.join(" · ") : undefined}
+                              />
+                            )}
+                            {displayDebtRoom !== null && (
+                              <KVRow
+                                label="Debt room left"
+                                title="Total borrowing headroom remaining before hitting your asset liquidation or 2× equity limit."
+                                value={
+                                  displayDebtRoom === 0 ? (
+                                    <span className="text-error">At debt limit</span>
+                                  ) : (
+                                    <span className="font-semibold text-foreground">
+                                      {formatFull(displayDebtRoom)}
+                                    </span>
+                                  )
+                                }
+                              />
+                            )}
+                            <KVRow
+                              label="Per-issue cap"
+                              value={formatFull(perIssuanceCap)}
+                              hint={`${revenuePct}% of annual revenue (min ${formatAmount(MIN_BOND_ISSUANCE_PER_ISSUE)})`}
+                              title={`${revenuePct}% of annual revenue, but never less than ${minFloorRuleText}. ${ANCHOR_RULE_RATE_NOTE} Debt room left sets a lower limit whenever it is smaller.`}
+                            />
+                          </KVList>
+                          {limitedByExitEquity && bondInfo.exitEquity !== undefined && (
+                            <p className="pt-1 text-caption text-muted">
+                              Total debt (bonds + bank loans) cannot exceed your asset liquidation
+                              cap ({formatFull(bondInfo.exitEquity)}). Building capacity, holding
+                              cash, paying down bank loans, or buying bonds all expand room.
+                            </p>
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
 
                   {/* Live impact preview (realized retained vs new coupon,
                       ticket #1109). The principal line is the number the
@@ -556,7 +626,7 @@ export default function BondsTab({
                       cheap half of the debt and hid the expensive half. */}
                   {preview && (
                     <div>
-                      <h3 className="border-b border-card-border pb-1 text-xs font-medium text-muted">
+                      <h3 className="border-b border-card-border pb-1 text-body-lg font-medium text-muted">
                         If issued
                       </h3>
                       <KVList>
@@ -626,7 +696,7 @@ export default function BondsTab({
             : undefined
         }
       >
-        <p className="py-1 text-xs text-muted">
+        <p className="py-1 text-body-sm text-muted">
           Tradable corporate bonds issued by this corporation. Each unit has a face value of{" "}
           {fmtMoney(BOND_UNIT_FACE_VALUE)}, and the face value below is repaid in full on the
           maturity turn, out of liquid capital, in one payment.
@@ -634,13 +704,13 @@ export default function BondsTab({
         </p>
         {bondInfo.bonds.length === 0 ? (
           bondInfo.imfFacility ? (
-            <p className="py-2 text-xs text-muted">
+            <p className="py-2 text-body-sm text-muted">
               No tradable bonds on issue. Outstanding debt from the old bond issues is now the IMF
               facility. New tradable bonds may appear here if the company issues them later; the
               facility is separate from this table.
             </p>
           ) : (
-            <p className="py-2 text-xs text-muted">No bonds issued yet.</p>
+            <p className="py-2 text-body-sm text-muted">No bonds issued yet.</p>
           )
         ) : (
           <>

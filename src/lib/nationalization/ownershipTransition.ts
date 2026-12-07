@@ -1,3 +1,5 @@
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { consolidateStateCash } from "./consolidateStateCash";
 import { transferFinancialHoldings } from "./transferFinancialHoldings";
 import { transferCorporateArrears } from "./transferCorporateArrears";
 import { combineLiabilityBooks } from "./rules/financialHoldings";
@@ -397,7 +399,7 @@ export async function nationalizeSector(
     // but loses this plant to the state, so dent its brand proportional to the
     // sector's share of its revenue. Called before the sector is re-parented (the
     // aggregate still includes it). No-op when the donor has no loyalty.
-    await applyBrandFacilityLoss(db, donor._id, sector.revenue);
+    await applyBrandFacilityLoss(db, donor._id, [sector]);
 
     const resultingSectorId = await absorbSectorIntoNatCorp(
       db,
@@ -529,7 +531,14 @@ export interface NationalizeWholeCorpResult {
  * assumes the debt — coupons keep paying, no default), then dissolve the seized
  * shell. Valuation inputs are captured BEFORE anything moves.
  */
-export async function nationalizeWholeCorp(
+async function nationalizeWholeCorpAtomic(
+  db: Db,
+  params: NationalizeWholeCorpParams
+): Promise<NationalizeWholeCorpResult> {
+  return withSessionDb(db, (db) => nationalizeWholeCorp(db, params));
+}
+
+async function nationalizeWholeCorp(
   db: Db,
   params: NationalizeWholeCorpParams
 ): Promise<NationalizeWholeCorpResult> {
@@ -538,11 +547,14 @@ export async function nationalizeWholeCorp(
   const sectors = corporateSectorsCollection(db);
   const bonds = bondsCollection(db);
 
-  const target = await corps.findOne({ _id: params.corporationId });
+  let target = await corps.findOne({ _id: params.corporationId });
   if (!target) throw new Error("Target corporation not found");
   if (target.countryOwnerId || target.ownershipState === "stateOwned") {
     throw new Error("Cannot nationalize a state-owned corporation");
   }
+  await cleanupShareMarketActivityForCorporations(db, [target._id], now, await isForexEnabled());
+  target = (await corps.findOne({ _id: target._id }))!;
+  if (!target) throw new Error("Nationalization target disappeared");
 
   const nationalizationOperationKey = `nationalize:${params.countryId}:${target._id.toHexString()}:${params.consequence.turn}`;
   const buyoutKey = `nationalize-corporation:${params.countryId}:${target._id.toString()}:${params.consequence.turn}`;
@@ -970,6 +982,8 @@ export async function nationalizeWholeCorp(
   await moveProducerLiabilities(db, { fromId: target._id, toId: nationalCorp._id });
   await transferCorporateArrears(db, target._id, nationalCorp._id);
   await cleanupShareMarketActivityForCorporations(db, [target._id], now, forexEnabled);
+  if (ledger.context?.treasuryCashLedgerEnabled)
+    await consolidateStateCash(db, target._id, nationalCorp._id);
   await stampSubjectDeleted(db, target._id, {
     sequentialId: target.sequentialId,
     deletedAt: now,
@@ -1059,3 +1073,5 @@ export async function nationalizeWholeCorp(
     shareholderPayoutAnchor: payoutPoolAnchor,
   };
 }
+
+export { nationalizeWholeCorpAtomic as nationalizeWholeCorp };

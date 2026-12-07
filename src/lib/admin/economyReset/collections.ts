@@ -108,6 +108,7 @@ export const ECONOMY_RESET_WIPE_COLLECTIONS = Object.freeze([
   "unionEndorsements",
   "governmentTenders",
   "defenceContracts",
+  "defenceBoardOffers",
   "defenceProcurementAllocations",
   // Price, trade and wealth series of the deleted economy. Current prices and
   // exchange rates are reference rows, reseeded by the reseedPrices phase.
@@ -299,6 +300,8 @@ export const ECONOMY_RESET_KEEP_COLLECTIONS: readonly string[] = Object.freeze([
   "hu2011ConstituencyByElections",
   "hu2011ElectoralProposals",
   "impeachments",
+  "senateExpulsions",
+  "presidentialBillRequests",
   "influenceHistory",
   "infraProjects",
   "intelligenceAgencies",

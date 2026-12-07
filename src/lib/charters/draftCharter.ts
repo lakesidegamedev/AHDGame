@@ -1,3 +1,6 @@
+import { conflict } from "@/lib/api/errors";
+import { afterCommit } from "@/lib/db/sessionDb";
+import { withAtomicResult } from "@/lib/db/withAtomicResult";
 /**
  * Party founders draft an identity for three eligible human signatories.
  * draftCharter protects existing names and abbreviations, while an explicit
@@ -11,13 +14,11 @@ import type {
   FoundingCohortPick,
   PartyCharter,
   PartyCharterPlatform,
-  PoliticalParty,
   GameState,
 } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import { clampPlatform } from "./overtonGuardrails";
 import { computeCharterDeadline, computeCharterDeadlineTurn } from "./charterDeadlines";
-import { escapeRegex } from "@/lib/utils/escapeRegex";
 import { adjacentStates } from "@/lib/constants/stateAdjacency";
 import { politicalParties as usParties } from "@/lib/seeds/reference/politicalParties";
 import { ukParties } from "@/lib/seeds/uk/ukParties";
@@ -103,6 +104,30 @@ export type DraftCharterResult =
     };
 
 export async function draftCharter(input: DraftCharterInput, db: Db): Promise<DraftCharterResult> {
+  try {
+    return await withAtomicResult(db, (db) => draftCharterInTransaction(input, db));
+  } catch (error) {
+    const duplicate = error as { code?: number; keyPattern?: Record<string, number> };
+    if (duplicate?.code === 11000) {
+      if (duplicate.keyPattern?.proposedName === 1) {
+        throw conflict("A party or active charter already uses this name", {
+          reason: "name-taken",
+        });
+      }
+      if (duplicate.keyPattern?.proposedAbbr === 1) {
+        throw conflict("A party or active charter already uses this abbreviation", {
+          reason: "abbreviation-taken",
+        });
+      }
+    }
+    throw error;
+  }
+}
+
+async function draftCharterInTransaction(
+  input: DraftCharterInput,
+  db: Db
+): Promise<DraftCharterResult> {
   const founders = input.foundersCharacterIds;
   // Sandbox testers may found alone (1 to 3 founders) when the dedicated
   // env flag is on; everywhere else exactly 3 are required.
@@ -169,44 +194,44 @@ export async function draftCharter(input: DraftCharterInput, db: Db): Promise<Dr
     }
   }
 
-  // Phase 6 closeout fix F3 — uniqueness checks against existing parties
-  // AND in-flight charters (any non-terminal status). Prevents two
-  // simultaneous drafts from racing to ratify the same name.
-  const nameRegex = new RegExp(`^${escapeRegex(input.proposedName)}$`, "i");
-  const upperAbbr = input.proposedAbbr.toUpperCase();
+  const name = input.proposedName.trim().normalize();
+  const upperAbbr = input.proposedAbbr.trim().normalize().toUpperCase();
+  const collation = { locale: "en", strength: 2, normalization: true };
   const livePartyConflict = await politicalPartiesCollection(db).findOne(
-    { countryId: input.countryId, $or: [{ name: nameRegex }, { abbreviation: upperAbbr }] },
-    { projection: { name: 1, abbreviation: 1 } }
+    { countryId: input.countryId, $or: [{ name }, { abbreviation: upperAbbr }] },
+    { projection: { name: 1, abbreviation: 1 }, collation }
   );
   if (livePartyConflict) {
-    if (livePartyConflict.abbreviation === upperAbbr) {
-      return { ok: false, reason: "abbreviation-taken" };
-    }
-    return { ok: false, reason: "name-taken" };
+    return {
+      ok: false,
+      reason:
+        livePartyConflict.abbreviation?.normalize().toUpperCase() === upperAbbr
+          ? "abbreviation-taken"
+          : "name-taken",
+    };
   }
   const liveCharterConflict = await partyChartersCollection(db).findOne(
     {
       countryId: input.countryId,
       status: { $in: ["draft", "pending-signatures", "founder-replacement"] },
-      $or: [{ proposedName: nameRegex }, { proposedAbbr: upperAbbr }],
+      $or: [{ proposedName: name }, { proposedAbbr: upperAbbr }],
     },
-    { projection: { proposedName: 1, proposedAbbr: 1 } }
+    { projection: { proposedName: 1, proposedAbbr: 1 }, collation }
   );
   if (liveCharterConflict) {
-    if (liveCharterConflict.proposedAbbr === upperAbbr) {
-      return { ok: false, reason: "abbreviation-taken" };
-    }
-    return { ok: false, reason: "name-taken" };
+    return {
+      ok: false,
+      reason:
+        liveCharterConflict.proposedAbbr?.normalize().toUpperCase() === upperAbbr
+          ? "abbreviation-taken"
+          : "name-taken",
+    };
   }
 
-  // Default reservations protect future preset identities. An explicit empty
-  // 1991 player start permits founders to create an absent historical identity;
-  // the live party and charter checks above still prevent duplicate names.
   const reservedConflict = PRESET_RESERVED_DEFAULTS.find(
     (r) =>
       r.countryId === input.countryId &&
-      (r.name.toLowerCase() === input.proposedName.toLowerCase() ||
-        r.abbreviation.toUpperCase() === upperAbbr)
+      (r.name.toLowerCase() === name.toLowerCase() || r.abbreviation.toUpperCase() === upperAbbr)
   );
   let reservationGame:
     Pick<GameState, "preset" | "startingPartiesMode" | "currentTurn"> | null | undefined;
@@ -277,8 +302,8 @@ export async function draftCharter(input: DraftCharterInput, db: Db): Promise<Dr
     _id: new ObjectIdCtor(),
     countryId: input.countryId,
     partyId: null,
-    proposedName: input.proposedName,
-    proposedAbbr: input.proposedAbbr.toUpperCase(),
+    proposedName: name,
+    proposedAbbr: upperAbbr,
     foundersCharacterIds: founders,
     pendingFounderSlots: 0,
     platform: clampPlatform(input.platform),
@@ -296,28 +321,30 @@ export async function draftCharter(input: DraftCharterInput, db: Db): Promise<Dr
   // Notify each non-proposer founder that they've been invited. The
   // proposer is already auto-signed, so they don't need a nudge.
   // Notification is non-fatal — `createNotification` swallows errors.
-  try {
-    const { createNotification } = await import("@/lib/notifications");
-    for (const c of founderCharacters) {
-      if (c._id.equals(input.proposedBy)) continue;
-      if (!c.userId) continue;
-      await createNotification({
-        userId: c.userId,
-        type: "charter_invited",
-        title: `You were named as a founder of ${input.proposedName}`,
-        message: `Open the charter to sign or reject. All three founders must sign before the party is ratified.`,
-        metadata: {
-          charterId: charter._id.toString(),
-          characterId: c._id.toString(),
-          proposedAbbr: input.proposedAbbr.toUpperCase(),
-          countryId: input.countryId,
-          href: `/charters/${charter._id.toString()}`,
-        },
-      });
+  await afterCommit(db, async () => {
+    try {
+      const { createNotification } = await import("@/lib/notifications");
+      for (const c of founderCharacters) {
+        if (c._id.equals(input.proposedBy)) continue;
+        if (!c.userId) continue;
+        await createNotification({
+          userId: c.userId,
+          type: "charter_invited",
+          title: `You were named as a founder of ${name}`,
+          message: `Open the charter to sign or reject. All three founders must sign before the party is ratified.`,
+          metadata: {
+            charterId: charter._id.toString(),
+            characterId: c._id.toString(),
+            proposedAbbr: upperAbbr,
+            countryId: input.countryId,
+            href: `/charters/${charter._id.toString()}`,
+          },
+        });
+      }
+    } catch {
+      /* non-fatal */
     }
-  } catch {
-    /* non-fatal */
-  }
+  });
 
   // A solo charter (sandbox testing only) is fully signed by the proposer's
   // auto-signature, so ratify now instead of waiting for a second sign call.

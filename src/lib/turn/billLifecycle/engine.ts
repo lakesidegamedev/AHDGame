@@ -1,3 +1,8 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { isUsFloorLeadershipCountry } from "@/lib/countries/us/elections/floorLeadership";
+import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
+import type { Document } from "mongodb";
+import { floorOpeningFields, seatedPlayerFloorLeader } from "@/lib/congress/floorLeadership";
 import { billStatusTransitions, withBillTransaction } from "./billTransaction";
 import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
 /**
@@ -64,10 +69,110 @@ export interface BillLifecycleResult {
   billsPassed: number;
   billsFailed: number;
   billsVetoed: number;
-  /** `category` of every bill enacted this run — consumed by regime-drift ticks. */
+  /** `category` of every bill enacted this run - consumed by regime-drift ticks. */
   enactedCategories: string[];
-  /** Count of bills transitioned INTO each status — bespoke dispatchers (JP) derive counters. */
+  /** Count of bills transitioned INTO each status - bespoke dispatchers (JP) derive counters. */
   transitionedTo: Record<string, number>;
+}
+
+const countryBillOpenings = new AsyncLocalStorage<ReadonlyMap<string, readonly Bill[]>>();
+
+export async function loadCountryBillOpenings(
+  db: Db,
+  countryIds: ReadonlySet<string>,
+  turn: number,
+  now: Date
+): Promise<Map<string, Bill[]>> {
+  const opening = new Map<string, Bill[]>();
+  if (!countryIds.size) return opening;
+  const bills = await billsCollection(db)
+    .find({
+      $and: [
+        {
+          $or: [
+            { countryId: { $in: [...countryIds] } },
+            ...(countryIds.has("UK") ? [buildNationalBillCountryScopeFilter("UK")] : []),
+          ],
+        },
+        {
+          $or: [
+            {
+              status: {
+                $in: [
+                  "proposed",
+                  "active",
+                  "active_other",
+                  "active_both",
+                  "enrolled",
+                  "passed_origin",
+                  "veto_override",
+                  "cabinet_review",
+                  "override_shugiin",
+                ],
+              },
+            },
+            { "lifecycleReceipts.turn": turn },
+          ],
+        },
+      ],
+    })
+    .toArray();
+  for (const bill of bills) {
+    const country = bill.countryId ?? (bill.stateId?.startsWith("uk_") ? "UK" : undefined);
+    if (!country || !hasDueBillWork(bill, turn, now)) continue;
+    const rows = opening.get(country);
+    if (rows) rows.push(bill);
+    else opening.set(country, [bill]);
+  }
+  return opening;
+}
+
+export function withCountryBillOpenings<T>(
+  opening: ReadonlyMap<string, readonly Bill[]>,
+  work: () => Promise<T>
+): Promise<T> {
+  return countryBillOpenings.run(opening, work);
+}
+
+function hasDueBillWork(bill: Bill, turn: number, now: Date): boolean {
+  const { status } = bill;
+  if (status === "proposed" || status === "passed_origin") return true;
+  if (bill.lifecycleReceipts?.some((receipt) => receipt.turn === turn)) return true;
+  return (
+    billDeadlineReached(bill.votingEndsOnTurn, bill.votingEndsAt, turn, now) ||
+    billDeadlineReached(
+      bill.otherChamberVotingEndsOnTurn,
+      bill.otherChamberVotingEndsAt,
+      turn,
+      now
+    ) ||
+    billDeadlineReached(bill.overrideVotingEndsOnTurn, bill.overrideVotingEndsAt, turn, now) ||
+    billDeadlineReached(bill.presidentActionDeadlineOnTurn, bill.presidentActionDeadline, turn, now)
+  );
+}
+
+function billDeadlineReached(turnValue: unknown, date: unknown, turn: number, now: Date) {
+  return typeof turnValue === "number"
+    ? turnValue <= turn
+    : turnValue === undefined && date instanceof Date && date.getTime() <= now.getTime();
+}
+
+function readLifecycleStage(
+  db: Db,
+  config: BillLifecycleConfig,
+  status: string,
+  result: BillLifecycleResult,
+  filter: Filter<Bill>,
+  matchesStage: (bill: Bill) => boolean
+): Promise<Bill[]> | Bill[] {
+  const opening = countryBillOpenings.getStore();
+  if (!opening || result.billsProcessed > 0) return billsCollection(db).find(filter).toArray();
+  return (opening.get(config.country) ?? []).filter(
+    (bill) =>
+      bill.status === status &&
+      config.originChambers.includes(bill.originChamber) &&
+      matchesStage(bill)
+  );
 }
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -193,13 +298,15 @@ function recordTransition(
 
 /** Resolve the sponsor notifier for a config (per-country override or the US default). */
 function resolveNotifier(config: BillLifecycleConfig): SponsorNotifier {
-  return (db, bill, status) =>
-    afterCommit(db, () =>
+  return async (db, bill, status) => {
+    await config.onResolution?.(db, bill, status);
+    await afterCommit(db, () =>
       (config.notifySponsor ?? defaultNotifySponsor)(unboundDb(db), bill, status)
     );
+  };
 }
 
-/** Fixed evaluator per passRule name — preserves the US rule nuance exactly. */
+/** Fixed evaluator per passRule name - preserves the US rule nuance exactly. */
 async function evaluatePassRule(
   db: Db,
   bill: Bill,
@@ -263,9 +370,18 @@ export async function runBillLifecycle(
     enactedCategories: [],
     transitionedTo: {},
   };
+  const opening = countryBillOpenings.getStore();
+  const preloaded = opening ? (opening.get(config.country) ?? []) : undefined;
+  if (preloaded?.length === 0) return result;
+  const mayHaveStatus = (status: string) =>
+    preloaded === undefined ||
+    result.billsProcessed > 0 ||
+    preloaded.some(
+      (bill) => bill.status === status && config.originChambers.includes(bill.originChamber)
+    );
   billStatusTransitions.set(result, []);
   // Legislation freeze: skip the whole phase while this country's government is
-  // still forming (e.g. UK S#17 — no bills resolve during a pending government).
+  // still forming (e.g. UK S#17 - no bills resolve during a pending government).
   if (config.skipWhenGovPending) {
     const gov = await getGovernmentFormationsCollection(db).findOne({ _id: config.country });
     if (gov?.status === "pending") return result;
@@ -278,23 +394,27 @@ export async function runBillLifecycle(
 
   // ── A. Activate lingering "proposed" bills into the first chamber stage. ──
   // Opt-in per config: US does this as a safety net; UK/others never had it.
-  if (config.activateProposed && firstChamber) {
-    const proposed = await billsCollection(db)
-      .find({
+  if (config.activateProposed && firstChamber && mayHaveStatus("proposed")) {
+    const proposed = await readLifecycleStage(
+      db,
+      config,
+      "proposed",
+      result,
+      {
         $and: [billCountryScope(config)],
         status: "proposed",
+        floorLeadershipGate: { $ne: true },
         originChamber: { $in: config.originChambers },
-      } as Filter<Bill>)
-      .toArray();
+      } as Filter<Bill>,
+      (bill) => bill.floorLeadershipGate !== true
+    );
     const voteOpenings: Array<{ bill: Bill; chamberType: string }> = [];
     for (const storedBill of proposed) {
       await withBillTransaction(db, result, async (db) => {
         const bill = { ...storedBill, countryId: storedBill.countryId ?? config.country };
         const chamberType = firstChamber.officeTypeFor(bill);
-        // Activation is a plain update (matches the legacy processor); the atomic
-        // claim guards the vote-closing transitions, not this idempotent step.
-        await billsCollection(db).updateOne(
-          { _id: bill._id },
+        const opened = await billsCollection(db).updateOne(
+          { _id: bill._id, status: "proposed" },
           {
             $set: {
               status: "active",
@@ -306,6 +426,7 @@ export async function runBillLifecycle(
             },
           }
         );
+        if (!opened.modifiedCount) return;
         await afterCommit(db, async () => {
           voteOpenings.push({ bill: { ...bill, currentChamber: chamberType }, chamberType });
         });
@@ -316,21 +437,90 @@ export async function runBillLifecycle(
     await afterCommit(db, () => notifyBillsVoteOpen(unboundDb(db), voteOpenings));
   }
 
+  // A bounded batch per chamber gives a player leader the final decision;
+  // vacant or NPP-led chambers retain automatic progression.
+  if (isUsFloorLeadershipCountry(config.country) && config.level === "national") {
+    const processFloorChamber = async (chamber: "house" | "senate") => {
+      const pending = await billsCollection(db)
+        .find({
+          countryId: "US",
+          floorLeadershipGate: true,
+          currentChamber: chamber,
+          status: { $in: ["proposed", "passed_origin"] },
+        })
+        .sort({ proposedAt: 1, _id: 1 })
+        .limit(100)
+        .toArray();
+      if (!pending.length || (await seatedPlayerFloorLeader(db, chamber))) return;
+      await withBillTransaction(db, result, async (tx) => {
+        if (await seatedPlayerFloorLeader(tx, chamber)) return;
+        await congressLeadersCollection<Document>(tx).updateOne(
+          { role: chamber === "house" ? "majority_leader_house" : "majority_leader_senate" },
+          { $inc: { floorVoteRevision: 1 } }
+        );
+        const bills = await billsCollection(tx)
+          .find({
+            _id: { $in: pending.map((bill) => bill._id) },
+            countryId: "US",
+            floorLeadershipGate: true,
+            currentChamber: chamber,
+            status: { $in: ["proposed", "passed_origin"] },
+          })
+          .toArray();
+        if (!bills.length) return;
+        const opened = await billsCollection(tx).bulkWrite(
+          bills.map((bill) => ({
+            updateOne: {
+              filter: {
+                _id: bill._id,
+                status: bill.status,
+                floorLeadershipGate: true,
+                currentChamber: chamber,
+              },
+              update: { $set: floorOpeningFields(bill, now, currentTurn) },
+            },
+          }))
+        );
+        if (opened.matchedCount !== bills.length)
+          throw new Error("Floor vote batch changed during opening");
+        for (const bill of bills) {
+          recordTransition(
+            result,
+            bill.status === "proposed" ? "active" : "active_other",
+            bill,
+            bill.status,
+            currentTurn
+          );
+          result.billsProcessed++;
+        }
+        await afterCommit(tx, () =>
+          notifyBillsVoteOpen(
+            unboundDb(tx),
+            bills.map((bill) => ({ bill, chamberType: chamber }))
+          )
+        );
+      });
+    };
+    await processFloorChamber("house");
+    await processFloorChamber("senate");
+  }
+
   // ── Close each chamberVote stage in graph order. ──
   for (const stage of chamberStages) {
-    await closeChamberVoteStage(db, config, stage, now, currentTurn, result, rng);
+    if (mayHaveStatus(stage.status))
+      await closeChamberVoteStage(db, config, stage, now, currentTurn, result, rng);
   }
 
   // ── Expire executiveAction windows (pocket-sign on timeout). ──
   for (const stage of config.stages) {
-    if (stage.kind === "executiveAction" && stage.windowHours > 0) {
+    if (stage.kind === "executiveAction" && stage.windowHours > 0 && mayHaveStatus(stage.status)) {
       await closeExecutiveStage(db, config, stage, now, currentTurn, result);
     }
   }
 
   // ── Resolve expired override votes. ──
   for (const stage of config.stages) {
-    if (stage.kind === "override") {
+    if (stage.kind === "override" && mayHaveStatus(stage.status)) {
       await closeOverrideStage(db, config, stage, now, currentTurn, result);
     }
   }
@@ -343,20 +533,24 @@ export async function runBillLifecycle(
   );
   if (concurrentStages.length > 0) {
     for (const stage of concurrentStages) {
-      await closeConcurrentVoteStage(db, config, stage, now, currentTurn, result, preset);
+      if (mayHaveStatus(stage.status))
+        await closeConcurrentVoteStage(db, config, stage, now, currentTurn, result, preset);
     }
   }
 
-  const recorded = await billsCollection(db)
-    .find(
-      {
-        $and: [billCountryScope(config)],
-        originChamber: { $in: config.originChambers },
-        "lifecycleReceipts.turn": currentTurn,
-      },
-      { projection: { _id: 1, countryId: 1, lifecycleReceipts: 1 } }
-    )
-    .toArray();
+  const recorded =
+    preloaded && result.billsProcessed === 0
+      ? preloaded.filter((bill) => config.originChambers.includes(bill.originChamber))
+      : await billsCollection(db)
+          .find(
+            {
+              $and: [billCountryScope(config)],
+              originChamber: { $in: config.originChambers },
+              "lifecycleReceipts.turn": currentTurn,
+            },
+            { projection: { _id: 1, countryId: 1, lifecycleReceipts: 1 } }
+          )
+          .toArray();
   const receipts = recorded.flatMap((bill) =>
     (bill.lifecycleReceipts ?? [])
       .filter((receipt) => receipt.turn === currentTurn)
@@ -408,12 +602,23 @@ async function closeOverrideStage(
     ],
     originChamber: { $in: config.originChambers },
   };
-  const expired = await billsCollection(db)
-    .find(expiredFilter as Filter<Bill>)
-    .toArray();
+  const expired = await readLifecycleStage(
+    db,
+    config,
+    stage.status,
+    result,
+    expiredFilter as Filter<Bill>,
+    (bill) =>
+      billDeadlineReached(
+        bill.overrideVotingEndsOnTurn,
+        bill.overrideVotingEndsAt,
+        currentTurn,
+        now
+      )
+  );
   if (expired.length === 0) return;
 
-  // Per-country seat map, cached — 2/3 of the SEATS in each chamber (#0952),
+  // Per-country seat map, cached - 2/3 of the SEATS in each chamber (#0952),
   // seat-weighted so multi-seat officials count correctly.
   const seatByCountry = new Map<string, ChamberSeatMap>();
   const getSeatData = async (countryId: string): Promise<ChamberSeatMap> => {
@@ -468,7 +673,7 @@ async function closeOverrideStage(
           }
         );
         if (enacted) {
-          // The snapshot was just written by the claim above — the in-memory bill
+          // The snapshot was just written by the claim above - the in-memory bill
           // predates it, and onBillEnacted reads it for the Discord vote chart.
           await applyEnactedBillEffects(
             db,
@@ -501,7 +706,7 @@ async function closeOverrideStage(
           }
         );
         if (failedClaimed) {
-          // Forensic audit trail (flag-gated, fire-and-forget) — legacy US envelope
+          // Forensic audit trail (flag-gated, fire-and-forget) - legacy US envelope
           // shape; houseFor/senateFor stay named for the US chambers' tally keys.
           await afterCommit(db, async () => {
             recordAudit({
@@ -538,7 +743,7 @@ async function closeExecutiveStage(
   result: BillLifecycleResult
 ): Promise<void> {
   // The active sign/veto is driven by the executive-action API endpoint; the
-  // engine only handles the deadline expiring — pocket-sign into law.
+  // engine only handles the deadline expiring - pocket-sign into law.
   const expiredFilter: Record<string, unknown> = {
     $and: [billCountryScope(config)],
     status: stage.status,
@@ -551,9 +756,20 @@ async function closeExecutiveStage(
     ],
     originChamber: { $in: config.originChambers },
   };
-  const expired = await billsCollection(db)
-    .find(expiredFilter as Filter<Bill>)
-    .toArray();
+  const expired = await readLifecycleStage(
+    db,
+    config,
+    stage.status,
+    result,
+    expiredFilter as Filter<Bill>,
+    (bill) =>
+      billDeadlineReached(
+        bill.presidentActionDeadlineOnTurn,
+        bill.presidentActionDeadline,
+        currentTurn,
+        now
+      )
+  );
 
   for (const storedBill of expired) {
     await withBillTransaction(db, result, async (db) => {
@@ -610,9 +826,14 @@ async function closeChamberVoteStage(
     ],
     originChamber: { $in: config.originChambers },
   };
-  const expired = await billsCollection(db)
-    .find(expiredFilter as Filter<Bill>)
-    .toArray();
+  const expired = await readLifecycleStage(
+    db,
+    config,
+    stage.status,
+    result,
+    expiredFilter as Filter<Bill>,
+    (bill) => billDeadlineReached(bill[onTurnField], bill[dateField], currentTurn, now)
+  );
 
   const bills = expired.map((storedBill) => ({
     ...storedBill,
@@ -677,7 +898,9 @@ async function closeChamberVoteStage(
           { $set: { status: "failed", ...fields, failedAt: now, updatedAt: now } }
         );
         if (claimed) {
-          // Forensic audit trail (flag-gated, fire-and-forget) — mirrors the legacy
+          if (config.onChamberDefeat && res.totals.for + res.totals.against > 0)
+            await config.onChamberDefeat(db, bill, now);
+          // Forensic audit trail (flag-gated, fire-and-forget) - mirrors the legacy
           // US resolver's bill.fail envelopes; the engine records for every country.
           await afterCommit(db, async () => {
             recordAudit({
@@ -703,7 +926,7 @@ async function closeChamberVoteStage(
         return;
       }
 
-      // Passed — resolve the target of this transition.
+      // Passed - resolve the target of this transition.
       // Joint bills skip the second chamber and go straight to the executive stage,
       // regardless of this stage's onPassStatus (which points at the second chamber).
       const isJointShortCircuit =
@@ -732,7 +955,7 @@ async function closeChamberVoteStage(
 
       const nextStage = config.stages.find((s) => s.status === stage.onPassStatus);
       if (nextStage?.kind === "executiveAction") {
-        // UK Lords revision flavor: small chance to hold Royal Assent 1–2 turns.
+        // UK Lords revision flavor: small chance to hold Royal Assent 1-2 turns.
         const lords = config.lordsRevisionFlavor;
         const delayTurns = lords ? resolveRevisionDelay(lords, rng) : null;
         if (delayTurns != null) {
@@ -787,7 +1010,7 @@ async function closeChamberVoteStage(
           );
         }
       } else if (nextStage?.kind === "chamberVote") {
-        // Next stage is another chamber vote — advance into it (reset its votes).
+        // Next stage is another chamber vote - advance into it (reset its votes).
         await enterChamberVoteStage(
           db,
           config,
@@ -802,7 +1025,7 @@ async function closeChamberVoteStage(
           voteOpenings
         );
       } else {
-        // Terminal pass (no next stage) — enact directly (e.g. UK single chamber).
+        // Terminal pass (no next stage) - enact directly (e.g. UK single chamber).
         await enterSigned(
           db,
           config,
@@ -845,6 +1068,36 @@ async function enterChamberVoteStage(
     targetStage.chamberOnEnter?.(bill) ?? otherChamber(bill.originChamber as "house" | "senate");
   const hours = targetStage.votingDurationHours;
   const carry = passingStage.voteField !== targetStage.voteField ? fields : {};
+  if (
+    isUsFloorLeadershipCountry(config.country) &&
+    config.level === "national" &&
+    bill.floorLeadershipGate &&
+    targetStage.status === "active_other"
+  ) {
+    const claimed = await claimStatusTransition(
+      db,
+      "bills",
+      { _id: bill._id, status: passingStage.status, ...claimRevision },
+      {
+        $set: {
+          status: "passed_origin",
+          currentChamber: nextChamber,
+          ...carry,
+          passedOriginAt: now,
+          sentToOtherChamberAt: now,
+          otherChamberVotesFor: 0,
+          otherChamberVotesAgainst: 0,
+          otherChamberVotesAbstain: 0,
+          otherChamberVotes: {},
+          updatedAt: now,
+        },
+      }
+    );
+    if (!claimed) return;
+    recordTransition(result, "passed_origin", bill, passingStage.status, currentTurn);
+    result.billsProcessed++;
+    return;
+  }
   const windowReset: Record<string, unknown> =
     targetStage.voteField === "otherChamberVotes"
       ? {
@@ -901,8 +1154,8 @@ async function enterChamberVoteStage(
 }
 
 /**
- * UK Lords revision hold — bill sits in `enrolled` with chamber "lords" for
- * 1–2 turns (wire + sponsor ping only; no Lords seats). closeExecutiveStage
+ * UK Lords revision hold - bill sits in `enrolled` with chamber "lords" for
+ * 1-2 turns (wire + sponsor ping only; no Lords seats). closeExecutiveStage
  * pocket-enacts when the deadline turn arrives.
  */
 async function enterLordsRevisionHold(
@@ -946,7 +1199,7 @@ async function enterLordsRevisionHold(
   try {
     await afterCommit(db, () =>
       createSystemNewsPost(
-        `"${bill.title}" has cleared the Commons and faces a short Lords revision before Royal Assent — a procedural ping-pong, not a second elected chamber.`,
+        `"${bill.title}" has cleared the Commons and faces a short Lords revision before Royal Assent - a procedural ping-pong, not a second elected chamber.`,
         "legislation",
         { title: "Lords Revision Holds Bill" }
       )
@@ -972,7 +1225,7 @@ async function closeConcurrentVoteStage(
   result: BillLifecycleResult,
   preset?: string
 ): Promise<void> {
-  // The CLOSE filter ANDs the deadline pairs — a bill must not close while a chamber is
+  // The CLOSE filter ANDs the deadline pairs - a bill must not close while a chamber is
   // still voting. (The NPP FETCH filter ORs them: poll while EITHER is open.)
   const expiredFilter: Record<string, unknown> = {
     status: stage.status,
@@ -997,9 +1250,21 @@ async function closeConcurrentVoteStage(
     originChamber: { $in: config.originChambers },
   };
 
-  const expired = await billsCollection(db)
-    .find(expiredFilter as Filter<Bill>)
-    .toArray();
+  const expired = await readLifecycleStage(
+    db,
+    config,
+    stage.status,
+    result,
+    expiredFilter as Filter<Bill>,
+    (bill) =>
+      billDeadlineReached(bill.votingEndsOnTurn, bill.votingEndsAt, currentTurn, now) &&
+      billDeadlineReached(
+        bill.otherChamberVotingEndsOnTurn,
+        bill.otherChamberVotingEndsAt,
+        currentTurn,
+        now
+      )
+  );
   const bills = expired.map((storedBill) => ({
     ...storedBill,
     countryId: storedBill.countryId ?? config.country,
@@ -1033,7 +1298,7 @@ async function closeConcurrentVoteStage(
 
       // Resolved PER BILL, not taken from the stage alone: nat/priv supersedes to
       // two-thirds and is provision-driven. `evaluatePassRule` is deliberately NOT reused
-      // — it bundles Senate cloture, which a concurrent bill never faces (the filibuster
+      // - it bundles Senate cloture, which a concurrent bill never faces (the filibuster
       // route refuses these outright).
       const { rule } = getBillPassRule(
         config.governmentType ??
@@ -1079,7 +1344,7 @@ async function closeConcurrentVoteStage(
         return;
       }
 
-      // Passed. Reproduce the DISPATCH only — `enterSigned` already contains
+      // Passed. Reproduce the DISPATCH only - `enterSigned` already contains
       // applyLegislationEffect, onBillEnacted, the notifier, the achievement award,
       // recordTransition and the counters. Calling any of those alongside it double-enacts.
       const execStage = config.stages.find(
@@ -1105,7 +1370,7 @@ async function closeConcurrentVoteStage(
       }
       // A concurrent close has TWO passage moments. `enterSigned` spreads `...fields`
       // before `[passedAtField]`, so putting the other chamber's stamp in `fields` lets it
-      // set `passedOriginAt` itself — no signature change.
+      // set `passedOriginAt` itself - no signature change.
       await enterSigned(
         db,
         config,
@@ -1184,7 +1449,7 @@ async function enterSigned(
   );
   if (!claimed) return;
   // `fields` carries this chamber's fresh tally + vote snapshot, which the
-  // in-memory bill predates — onBillEnacted reads them for the vote chart.
+  // in-memory bill predates - onBillEnacted reads them for the vote chart.
   await applyEnactedBillEffects(db, { ...bill, ...(fields as Partial<Bill>) }, currentTurn, {
     effect: "Legislation effect apply failed (engine signed):",
     enactment: "Bill enactment hook failed (engine signed):",

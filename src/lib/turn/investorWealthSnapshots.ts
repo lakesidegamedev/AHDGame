@@ -1,7 +1,7 @@
 import { loadUnpaidIncomeTaxByCharacter } from "@/lib/budget/playerIncomeTaxSummary";
 /**
  * Investor-ranking and wealth-list snapshots. Split out of
- * stockExchangeSnapshot.ts (pure code motion) — both are re-exported from that
+ * stockExchangeSnapshot.ts (pure code motion) - both are re-exported from that
  * module so existing import paths keep working. Runs once per turn after
  * corporation processing, alongside generateStockExchangeSnapshots.
  */
@@ -12,19 +12,19 @@ import type {
   Character,
   Corporation,
   State,
-  InvestorRankingSnapshot,
   User,
   WealthListSnapshot,
   WealthListEntry,
 } from "@/lib/db/types";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
-import type { ExchangeRate } from "@/lib/db/types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
   corpLiquidCapitalToAnchor,
+  fillAuthoredEraRates,
   fxRateForCorpFromMap,
   loadValuationFxRates,
 } from "@/lib/currency/corporationCapital";
+import { authoritativeCurrencyRates } from "@/lib/currency/rules/authoritativeCurrencyRates";
 import { getDiscordAvatarUrl } from "@/lib/discord";
 import { getPublicShareQuote } from "@/lib/corporations/marketQuote";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
@@ -32,6 +32,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import { ALL_EXCHANGES, isStateRegister } from "@/lib/constants/exchangeRegistry";
 import {
   computeCharacterWealth,
+  CHARACTER_WEALTH_PROJECTION,
   sumBondValueByCharacter,
   sumStockValueByCharacter,
   withHeldStakeIssuers,
@@ -45,7 +46,6 @@ import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { investorRankingSnapshotsCollection } from "@/lib/db/repositories/investorRankingSnapshots";
 import { wealthListHistoryCollection } from "@/lib/db/repositories/wealthListHistory";
-import type { Document } from "mongodb";
 import { wealthListSnapshotsCollection } from "@/lib/db/repositories/wealthListSnapshots";
 
 /**
@@ -57,34 +57,31 @@ export async function generateInvestorRankingSnapshot(currentTurn: number, db?: 
   const now = new Date();
 
   // Fetch all corporations with shareholders. Include currency metadata so we
-  // can anchor-normalize per-corp share values before cross-corp summation —
+  // can anchor-normalize per-corp share values before cross-corp summation -
   // same pattern as `generateStockExchangeSnapshots` and `generateWealthList-
   // Snapshots` in this file. Without it, a character holding ¥ + £ + $ corps
   // would have their holdings summed as if the numeric values were identical
   // units, and JP-corp-heavy portfolios would rank dramatically ahead of
   // comparable USD-equivalent wealth.
-  const corporations = await corporationsCollection(database)
-    .find({})
-    .project<{
-      _id: ObjectId;
-      shareholders: Array<{ characterId: ObjectId; shares: number }>;
-      sharePrice: number;
-      liquidCurrencyCode?: CurrencyCode;
-      countryId?: string;
-    }>({
-      _id: 1,
-      shareholders: 1,
-      sharePrice: 1,
-      liquidCurrencyCode: 1,
-      countryId: 1,
-    })
-    .toArray();
-
-  // Valuation map, not the settlement map: this value is DISPLAYED and RANKED.
-  // The settlement map leaves the six bloc currencies (PLZ/CSK/HUF/YUD/BGL/ROL,
-  // 102 corps) missing on purpose, which converted them at 1.0. See
-  // corporationCapital.ts.
-  const fxByCurrency = await loadValuationFxRates(database);
+  const [corporations, fxByCurrency] = await Promise.all([
+    corporationsCollection(database)
+      .find({})
+      .project<{
+        _id: ObjectId;
+        shareholders: Array<{ characterId: ObjectId; shares: number }>;
+        sharePrice: number;
+        liquidCurrencyCode?: CurrencyCode;
+        countryId?: string;
+      }>({
+        _id: 1,
+        shareholders: 1,
+        sharePrice: 1,
+        liquidCurrencyCode: 1,
+        countryId: 1,
+      })
+      .toArray(),
+    loadValuationFxRates(database),
+  ]);
 
   // Calculate portfolio values for all shareholders (₳-normalized).
   const portfolioValues = new Map<string, number>();
@@ -128,7 +125,7 @@ export async function generateInvestorRankingSnapshot(currentTurn: number, db?: 
     portfolioValuesRecord[charId] = value;
   }
 
-  // Exclude _id from $set — MongoDB rejects updates that modify the immutable _id field
+  // Exclude _id from $set - MongoDB rejects updates that modify the immutable _id field
   // when the document already exists (e.g. persists across game resets).
   await investorRankingSnapshotsCollection(database).updateOne(
     { _id: "global" },
@@ -164,6 +161,25 @@ function resolveWealthAvatarUrl(
   return null;
 }
 
+async function loadWealthFxRates(
+  db: Db,
+  forexEnabled: boolean
+): Promise<{
+  exchangeRates?: Partial<Record<CurrencyCode, number>>;
+  fxByCurrency: Map<CurrencyCode, number>;
+}> {
+  if (!forexEnabled) return { fxByCurrency: await loadValuationFxRates(db) };
+  const rows = await exchangeRatesCollection(db)
+    .find({}, { projection: { currencyCode: 1, rate: 1 } })
+    .toArray();
+  // Wallets and debts use live quotes. Holdings also use authored rates for
+  // currencies with no live quote, and use the issuer's quote for shared currencies.
+  return {
+    exchangeRates: Object.fromEntries(rows.map((row) => [row.currencyCode, row.rate])),
+    fxByCurrency: await fillAuthoredEraRates(db, authoritativeCurrencyRates(rows)),
+  };
+}
+
 /**
  * Generate pre-computed wealth list snapshots for all exchanges.
  * Called once per turn (hourly) after corporation processing.
@@ -173,51 +189,28 @@ export async function generateWealthListSnapshots(currentTurn: number, db?: Db):
   const database = db ?? (await getDb());
   const now = new Date();
 
-  const forexEnabled = await isForexEnabled();
-
-  // Fetch exchange rates for accurate cross-currency wealth conversion
-  const exchangeRates = forexEnabled
-    ? (Object.fromEntries(
-        (
-          await exchangeRatesCollection(database)
-            .find({})
-            .project<Pick<ExchangeRate, "_id" | "currencyCode" | "rate">>({
-              currencyCode: 1,
-              rate: 1,
-            })
-            .toArray()
-        ).map((r) => [r.currencyCode, r.rate])
-      ) as Partial<Record<CurrencyCode, number>>)
-    : undefined;
-
-  // Fetch all characters
-  const characters = await charactersCollection(database)
-    .find({})
-    .project<
-      Pick<
-        Character,
-        | "_id"
-        | "userId"
-        | "name"
-        | "avatarUrl"
-        | "homeState"
-        | "countryId"
-        | "cashOnHand"
-        | "currencyBalances"
-        | "sequentialId"
-      >
-    >({
-      _id: 1,
-      userId: 1,
-      name: 1,
-      avatarUrl: 1,
-      homeState: 1,
-      countryId: 1,
-      cashOnHand: 1,
-      currencyBalances: 1,
-      sequentialId: 1,
-    })
-    .toArray();
+  const [forexEnabled, characters] = await Promise.all([
+    isForexEnabled(),
+    charactersCollection(database)
+      .find({})
+      .project<
+        Pick<
+          Character,
+          | "_id"
+          | "userId"
+          | "name"
+          | "avatarUrl"
+          | "homeState"
+          | "countryId"
+          | "cashOnHand"
+          | "savingsOnHand"
+          | "lineOfCredit"
+          | "currencyBalances"
+          | "sequentialId"
+        >
+      >({ ...CHARACTER_WEALTH_PROJECTION })
+      .toArray(),
+  ]);
 
   if (characters.length === 0) return;
 
@@ -225,16 +218,19 @@ export async function generateWealthListSnapshots(currentTurn: number, db?: Db):
   const userIds = [...new Set(characters.map((c) => c.userId.toString()))].map(
     (id) => new ObjectId(id)
   );
-  const users = await usersCollection(database)
-    .find({ _id: { $in: userIds } })
-    .project<Pick<User, "_id" | "isBanned" | "discordId" | "discordAvatar" | "googleAvatar">>({
-      _id: 1,
-      isBanned: 1,
-      discordId: 1,
-      discordAvatar: 1,
-      googleAvatar: 1,
-    })
-    .toArray();
+  const [users, { exchangeRates, fxByCurrency }] = await Promise.all([
+    usersCollection(database)
+      .find({ _id: { $in: userIds } })
+      .project<Pick<User, "_id" | "isBanned" | "discordId" | "discordAvatar" | "googleAvatar">>({
+        _id: 1,
+        isBanned: 1,
+        discordId: 1,
+        discordAvatar: 1,
+        googleAvatar: 1,
+      })
+      .toArray(),
+    loadWealthFxRates(database, forexEnabled),
+  ]);
   const userMap = new Map(users.map((u) => [u._id.toString(), u]));
 
   const activeCharacters = characters.filter((c) => {
@@ -246,63 +242,66 @@ export async function generateWealthListSnapshots(currentTurn: number, db?: Db):
   const characterIds = activeCharacters.map((c) => c._id);
   const characterIdSet = new Set(characterIds.map((id) => id.toString()));
 
-  // Fetch states, corporations, bonds, and FX rates in parallel. Wealth totals
-  // sum across corps and bonds of any currency, so each value must be
-  // anchor-normalized via `fxByCurrency` before accumulation (v0.2.6).
-  const [states, corporations, bonds, fxByCurrency] = await Promise.all([
-    statesCollection(database)
-      .find({ _id: { $in: [...new Set(activeCharacters.map((c) => c.homeState))] } })
-      .project<Pick<State, "_id" | "name">>({ _id: 1, name: 1 })
-      .toArray(),
-    corporationsCollection(database)
-      .find({
-        $or: [
-          { "shareholders.characterId": { $in: characterIds } },
-          { ceoId: { $in: characterIds } },
-        ],
-      })
-      .sort({ createdAt: -1 })
-      .project<
-        Pick<
-          Corporation,
-          | "_id"
-          | "name"
-          | "ceoId"
-          | "ceoVacant"
-          | "sharePrice"
-          | "shareholders"
-          | "liquidCurrencyCode"
-          | "countryId"
-          | "totalShares"
-        >
-      >({
-        _id: 1,
-        name: 1,
-        ceoId: 1,
-        ceoVacant: 1,
-        sharePrice: 1,
-        shareholders: 1,
-        liquidCurrencyCode: 1,
-        countryId: 1,
-        totalShares: 1,
-      })
-      .toArray(),
-    bondsCollection(database)
-      .find({ matured: false, "holders.characterId": { $in: characterIds } })
-      .project<Pick<Bond, "_id" | "holders" | "marketPrice" | "currencyCode" | "countryId">>({
-        _id: 1,
-        holders: 1,
-        marketPrice: 1,
-        currencyCode: 1,
-        countryId: 1,
-      })
-      .toArray(),
-    loadValuationFxRates(database),
-  ]);
+  const [states, { corporations, heldStakeIssuers }, bonds, fundValueByCharId, incomeTaxDebts] =
+    await Promise.all([
+      statesCollection(database)
+        .find({ _id: { $in: [...new Set(activeCharacters.map((c) => c.homeState))] } })
+        .project<Pick<State, "_id" | "name">>({ _id: 1, name: 1 })
+        .toArray(),
+      corporationsCollection(database)
+        .find({
+          $or: [
+            { "shareholders.characterId": { $in: characterIds } },
+            { ceoId: { $in: characterIds } },
+          ],
+        })
+        .sort({ createdAt: -1 })
+        .project<
+          Pick<
+            Corporation,
+            | "_id"
+            | "name"
+            | "ceoId"
+            | "ceoVacant"
+            | "sharePrice"
+            | "shareholders"
+            | "liquidCurrencyCode"
+            | "countryId"
+            | "totalShares"
+          >
+        >({
+          _id: 1,
+          name: 1,
+          ceoId: 1,
+          ceoVacant: 1,
+          sharePrice: 1,
+          shareholders: 1,
+          liquidCurrencyCode: 1,
+          countryId: 1,
+          totalShares: 1,
+        })
+        .toArray()
+        .then(async (corporations) => ({
+          corporations,
+          heldStakeIssuers: await withHeldStakeIssuers(database, corporations),
+        })),
+      bondsCollection(database)
+        .find({ matured: false, "holders.characterId": { $in: characterIds } })
+        .project<Pick<Bond, "_id" | "holders" | "marketPrice" | "currencyCode" | "countryId">>({
+          _id: 1,
+          holders: 1,
+          marketPrice: 1,
+          currencyCode: 1,
+          countryId: 1,
+        })
+        .toArray(),
+      loadFundValueByCharacter(database, characterIds, characterIdSet),
+      loadUnpaidIncomeTaxByCharacter(database, exchangeRates),
+    ]);
 
   const stateNameMap = new Map(states.map((s) => [s._id, s.name]));
 
-  // CEO display name (presentation, not net worth — the shared valuation
+  // CEO display name (presentation, not net worth - the shared valuation
   // module deliberately does not carry it).
   const ceoCorpByCharId = new Map<string, string>();
   for (const corp of corporations) {
@@ -313,14 +312,11 @@ export async function generateWealthListSnapshots(currentTurn: number, db?: Db):
   }
 
   const stockValueByCharId = sumStockValueByCharacter(
-    await withHeldStakeIssuers(database, corporations),
+    heldStakeIssuers,
     characterIdSet,
     fxByCurrency
   );
   const bondValueByCharId = sumBondValueByCharacter(bonds, characterIdSet, fxByCurrency);
-  const fundValueByCharId = await loadFundValueByCharacter(database, characterIds, characterIdSet);
-
-  const incomeTaxDebts = await loadUnpaidIncomeTaxByCharacter(database, exchangeRates);
   // Build the global entry list sorted by totalWealth
   const globalEntries: WealthListEntry[] = activeCharacters
     .map((character) => {
@@ -361,7 +357,7 @@ export async function generateWealthListSnapshots(currentTurn: number, db?: Db):
     )
     .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
 
-  // Split by exchange — dynamically from registry
+  // Split by exchange - dynamically from registry
   function rankEntries(entries: WealthListEntry[]): WealthListEntry[] {
     return entries.map((e, idx) => ({ ...e, rank: idx + 1 }));
   }
@@ -373,7 +369,7 @@ export async function generateWealthListSnapshots(currentTurn: number, db?: Db):
     // Command-economy registers have no private investors by construction
     // (marketization level below the command ceiling), so their wealth list is always
     // empty. Writing it would add a wealthListSnapshots upsert AND a
-    // wealthListHistory row per register per turn that nothing ever reads —
+    // wealthListHistory row per register per turn that nothing ever reads -
     // the wealth-list route recomputes on the fly whenever a snapshot is
     // missing OR empty, so the stored empty document is dead weight.
     if (isStateRegister(ex.apiKey)) continue;
@@ -382,9 +378,7 @@ export async function generateWealthListSnapshots(currentTurn: number, db?: Db):
     snapshots.push({ _id: ex.apiKey, turn: currentTurn, entries: exchangeEntries, createdAt: now });
   }
 
-  const collection = wealthListSnapshotsCollection(database);
-
-  // Archive current snapshots to history (for 24h lookups), then upsert new ones
+  // Publish the current snapshots and their history for 24h lookups.
   const historyOps: Array<{
     updateOne: {
       filter: { exchange: string; turn: number };
@@ -431,10 +425,12 @@ export async function generateWealthListSnapshots(currentTurn: number, db?: Db):
     });
   }
 
-  if (historyOps.length > 0) {
-    await wealthListHistoryCollection<Document>(database).bulkWrite(historyOps as never);
-  }
-  if (snapshotOps.length > 0) {
-    await collection.bulkWrite(snapshotOps as never);
+  // Vital signs reads the current wealth list as soon as the phase finishes.
+  const writes = await Promise.allSettled([
+    wealthListHistoryCollection(database).bulkWrite(historyOps),
+    wealthListSnapshotsCollection(database).bulkWrite(snapshotOps),
+  ]);
+  for (const write of writes) {
+    if (write.status === "rejected") throw write.reason;
   }
 }

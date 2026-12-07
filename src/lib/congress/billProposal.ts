@@ -197,16 +197,17 @@ export async function validateBillProvisions(
       typeof rawP === "object" && rawP !== null && "type" in rawP
         ? (rawP as { type: unknown }).type
         : undefined;
-    // Corporate subsidies and national embargoes sit outside reviewed law
-    // families. Keep their existing typed validation in v2 worlds.
+    // Provisions outside the reviewed catalog still need their own validation.
     if (
       resetLegislationV2 &&
       rawType !== undefined &&
       rawType !== "reset_law" &&
       rawType !== "subsidy" &&
       rawType !== "end_subsidy" &&
+      !(countryHasFeature("guidedTariffs", sourceCountry) && rawType === "tariff") &&
       rawType !== "embargo" &&
-      rawType !== "end_embargo"
+      rawType !== "end_embargo" &&
+      !(countryHasFeature("guidedUnionLaw", sourceCountry) && rawType === "union_law")
     ) {
       return {
         ok: false,

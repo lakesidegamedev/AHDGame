@@ -2,6 +2,7 @@
 
 import { quoteOrganizationBatch } from "@/lib/parties/rules/repeatedOrganization";
 import { useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
 import { regionPartyApiUrl } from "@/lib/urls";
 import { useToast } from "@/contexts/ToastContext";
 import { Tooltip } from "@/components/ui";
@@ -17,6 +18,7 @@ import { PsSpendButtons } from "./PsSpendButtons";
 import { usePsSpendScope } from "./usePsSpendScope";
 import { useActionPreview } from "./useActionPreview";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { pillClass } from "@/components/ui/selectedState";
 
 interface BuildOrgPanelProps {
   countryCode: string;
@@ -98,6 +100,8 @@ export function BuildOrgPanel({
   effectiveCap = STATE_PS_CAP_DEFAULT,
 }: BuildOrgPanelProps) {
   const { showToast } = useToast();
+  const translate = useTranslations("parties.buildOrganization");
+  const format = useFormatter();
   const [busy, setBusy] = useState(false);
   const [count, setCount] = useState(1);
   const [bumpKey, setBumpKey] = useState(0);
@@ -118,6 +122,10 @@ export function BuildOrgPanel({
   const { preview, loading: previewLoading } = useActionPreview<BuildOrgPreview>(
     `${apiUrl}/build-org/preview`,
     { enabled: true, refetchKey: bumpKey }
+  );
+  const { preview: statePreview } = useActionPreview<BuildOrgPreview>(
+    `${apiUrl}/build-org/preview?psPool=state`,
+    { enabled: !!eligibleScopes?.state && !!eligibleScopes?.national, refetchKey: bumpKey }
   );
 
   const handleClick = async (psPool?: "state" | "national") => {
@@ -162,7 +170,12 @@ export function BuildOrgPanel({
   // click above the remaining reserve while the base check still passes.
   // Before the preview resolves, fall back to the base cost so the buttons
   // do not all disable on a slow network.
-  const nextPsCost = preview?.ok === true ? preview.effectiveCost : BUILD_ORG_BASE_PS_COST;
+  const nextPsCost =
+    preview?.ok === true
+      ? preview.effectiveCost
+      : statePreview?.ok === true
+        ? statePreview.effectiveCost
+        : BUILD_ORG_BASE_PS_COST;
   const insufficientPs = !paysFromNationalPool && ps < nextPsCost;
   const noPresence = !hasPresence;
 
@@ -180,7 +193,7 @@ export function BuildOrgPanel({
   const headerCapLabel = paysFromNationalPool ? null : String(effectiveCap);
   const headerPoolLabel = paysFromNationalPool ? "National party PS" : "State party PS";
   const headerPoolTooltip = paysFromNationalPool
-    ? "The national party's Political Strength (PS). Building organization from a national officer role spends this reserve, not the state party's."
+    ? translate(eligibleScopes?.state ? "nationalPoolWithState" : "nationalPoolDefault")
     : "This state party's Political Strength (PS), out of its maximum. Building organization spends it (or the national party's PS if you hold a national role).";
 
   /**
@@ -230,21 +243,21 @@ export function BuildOrgPanel({
   const buttons = (
     <div className="space-y-2">
       <fieldset disabled={busy} className="flex gap-2">
-        <legend className="text-xs text-muted">Builds per click</legend>
+        <legend className="text-body-sm text-muted">Builds per click</legend>
         {[1, 5, 10].map((value) => (
           <button
             key={value}
             type="button"
             aria-pressed={count === value}
             onClick={() => setCount(value)}
-            className={`rounded border px-3 py-1 ${count === value ? "border-primary bg-primary/15 text-primary" : "border-card-border"}`}
+            className={`px-3 py-1 ${pillClass(count === value)}`}
           >
             x{value}
           </button>
         ))}
       </fieldset>
       {count > 1 && (
-        <p className="text-xs text-muted">
+        <p className="text-body-sm text-muted">
           {batchQuotes.map((quote) => (
             <span key={quote.scope} className="block">
               Estimated {quote.scope === "state" ? "state" : "national"} batch: {quote.psCost} PS
@@ -296,6 +309,22 @@ export function BuildOrgPanel({
         buttonAnim={buttonAnim}
         onSpend={handleClick}
       />
+      {eligibleScopes?.state && eligibleScopes?.national && statePreview && (
+        <p className="text-body-sm text-muted">
+          {statePreview.ok && statePreview.cashPrice != null
+            ? translate("stateQuote", {
+                strength: statePreview.effectiveCost,
+                cash: format.number(Math.round(statePreview.cashPrice), {
+                  style: "currency",
+                  currency: currencyCode,
+                  maximumFractionDigits: 0,
+                }),
+              })
+            : statePreview.ok
+              ? translate("stateQuoteUnavailable")
+              : translate("stateQuoteError", { error: statePreview.message })}
+        </p>
+      )}
     </div>
   );
 
@@ -338,14 +367,14 @@ export function BuildOrgPanel({
     />
   ) : preview && !preview.ok ? (
     <div className="rounded-lg border border-card-border/40 bg-background/30 px-4 py-3">
-      <div className="text-[11px] italic text-muted">{preview.message}</div>
+      <div className="text-body-sm italic text-muted">{preview.message}</div>
     </div>
   ) : (
     <div className="rounded-lg border border-card-border/40 bg-background/30 px-4 py-3">
       {previewLoading ? (
-        <div className="text-[11px] italic text-muted">Loading projection…</div>
+        <div className="text-body-sm italic text-muted">Loading projection…</div>
       ) : (
-        <div className="text-[11px] italic text-muted">
+        <div className="text-body-sm italic text-muted">
           Each successful click adds one unit to this party&apos;s Organization in this state.
         </div>
       )}
@@ -373,7 +402,7 @@ export function BuildOrgPanel({
             >
               <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
             </svg>
-            <h2 className={compact ? "text-sm font-semibold" : "font-semibold"}>
+            <h2 className={compact ? "text-body font-semibold" : "font-semibold"}>
               Build organization
             </h2>
             <Tooltip
@@ -382,7 +411,7 @@ export function BuildOrgPanel({
             />
           </div>
           {compact ? null : (
-            <p className="text-xs text-muted/70 leading-relaxed max-w-lg">
+            <p className="text-body-sm text-muted/70 leading-relaxed max-w-lg">
               Build lasting organization in this state one unit at a time. Every click adds the same
               amount, but the PS cost rises if you build here several times in a row.
             </p>
@@ -395,12 +424,12 @@ export function BuildOrgPanel({
           </div>
           <div
             key={`ps-${bumpKey}`}
-            className={`font-bold tabular-nums ${compact ? "text-lg" : "text-2xl"} ${counterAnim}`}
+            className={`font-bold tabular-nums ${compact ? "text-heading" : "text-heading"} ${counterAnim}`}
             style={{ color: partyColor, "--ps-bloom-color": partyColor } as React.CSSProperties}
           >
             {headerPs.toFixed(0)}
             {headerCapLabel ? (
-              <span className="text-xs text-muted ml-1">/ {headerCapLabel}</span>
+              <span className="text-body-sm text-muted ml-1">/ {headerCapLabel}</span>
             ) : null}
           </div>
         </div>
@@ -408,15 +437,15 @@ export function BuildOrgPanel({
 
       <div className={`space-y-3 ${compact ? "px-4 py-3" : "px-6 py-4"}`}>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="text-sm min-w-0">
-            <div className="flex items-center text-muted text-xs">
+          <div className="text-body min-w-0">
+            <div className="flex items-center text-muted text-body-sm">
               Spend political strength
               <Tooltip
                 label="About the pressure ladder"
                 content={`Each Build Org click costs a base of ${BUILD_ORG_BASE_PS_COST} PS, plus escalation from how often you've built in this state recently (the pressure ladder).`}
               />
             </div>
-            <div className="text-[11px] text-muted/80 leading-snug">
+            <div className="text-body-sm text-muted/80 leading-snug">
               Costs {BUILD_ORG_BASE_PS_COST} PS, more if you have built here recently
             </div>
           </div>
@@ -454,11 +483,11 @@ function DilutionLines({ dilutions }: { dilutions: DilutionLine[] }) {
           const secondary =
             p.abbreviation && p.partyName && p.abbreviation !== p.partyName ? p.partyName : null;
           return (
-            <li key={p.partyId} className="flex items-baseline justify-between gap-3 text-xs">
+            <li key={p.partyId} className="flex items-baseline justify-between gap-3 text-body-sm">
               <span className="min-w-0 truncate text-foreground">
                 {label}
                 {secondary ? (
-                  <span className="ml-1.5 text-[10px] text-muted">{secondary}</span>
+                  <span className="ml-1.5 text-body-sm text-muted">{secondary}</span>
                 ) : null}
               </span>
               <span className="shrink-0 font-medium tabular-nums text-error">

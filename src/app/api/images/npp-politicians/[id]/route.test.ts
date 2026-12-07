@@ -62,4 +62,22 @@ describe("GET /api/images/npp-politicians/[id]", () => {
     mockUpstream("image/jpeg", 500);
     expect((await call(portraitToken(sample.id))).status).toBe(502);
   });
+
+  it("502s when reading the upstream image body fails mid-stream", async () => {
+    const brokenBody = new ReadableStream({
+      start(controller) {
+        controller.error(new Error("aborted"));
+      },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(brokenBody, {
+          status: 200,
+          headers: { "content-type": "image/jpeg" },
+        })
+      )
+    );
+    expect((await call(portraitToken(sample.id))).status).toBe(502);
+  });
 });

@@ -1,5 +1,6 @@
 export type { PlantIdleCause, PlantBuildOrderView, SectorPlantsSection } from "./sectorPlantsTypes";
 import { hasProtectedConstructionProperty } from "@/lib/corporations/securedConstructionProperty";
+import { sectorSalePriceRefusal } from "@/lib/corporations/sectorSaleRelatedParty";
 import { buildSecuredLoanInfo } from "./securedSaleLoanInfo";
 import { sectorMergeStrategyRefusal } from "@/lib/corporations/sectorMergeStrategy";
 import { securedSaleMergeRefusal } from "@/lib/banking/constructionSaleMerge";
@@ -18,11 +19,6 @@ import type {
   FederalBudget,
   StateBudget,
 } from "@/lib/db/types";
-import type { Crisis } from "@/lib/db/types/crisis";
-import {
-  buildDisasterEffectsByState,
-  computeDisasterMarginPenalty,
-} from "@/lib/crises/disasterMarginPenalty";
 import { sectorEconomicRevenue } from "@/lib/corporations/sectorRevenueBasis";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countries";
@@ -60,7 +56,6 @@ import { projectStrategyRevenuePerTurn } from "@/lib/corporations/strategyRevenu
 import { calculatePlantSectorSplit } from "@/lib/corporations/plantSectorSplit";
 import { capacityRescaleRatio } from "@/lib/constants/capacityEconomy";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
-import { crisesCollection } from "@/lib/db/repositories/crises";
 export { buildSectorPlantsSection } from "./sectorDetailPlants";
 export { computeSectorMarketPosition, computeSectorMarginSection } from "./sectorDetailMarket";
 
@@ -164,51 +159,6 @@ export function computeSectorTaxSection(args: {
   };
 }
 
-// Active-crisis margin penalty for this sector — decaying disaster /
-// infrastructure effects on sectors in this state. Mirrors the turn-engine
-// blend (buildLookups -> computeDisasterMarginPenalty) so the detail page
-// reflects the same hit, and links to the crises responsible.
-export async function buildSectorCrisisSection(
-  db: Db,
-  sector: CorporateSector,
-  sectorCountryId: string,
-  currentTurn: number
-) {
-  const activeStateCrises = await crisesCollection(db)
-    .find({
-      status: "active",
-      $or: [
-        { regionIds: sector.stateId },
-        { scope: "global" },
-        { scope: "country", countryIds: sectorCountryId },
-      ],
-    })
-    .toArray();
-  // Every fetched crisis already affects this state (by the $or above), so the
-  // resolver collapses each to this one stateId; computeDisasterMarginPenalty
-  // then applies sector/strategy filters and the linear decay.
-  const disasterEntries =
-    buildDisasterEffectsByState(activeStateCrises, () => [sector.stateId]).get(sector.stateId) ??
-    [];
-  const crisisMarginPenalty = computeDisasterMarginPenalty(
-    disasterEntries,
-    { sectorType: sector.sectorType, strategyId: sector.strategyId ?? null },
-    currentTurn
-  );
-  const activeCrises = activeStateCrises
-    .filter((c) =>
-      c.effects.some(
-        (e) =>
-          e.effectType === "decay" &&
-          e.targetType === "profitMargin" &&
-          (!e.sectorType || e.sectorType === sector.sectorType) &&
-          (!e.strategyId || e.strategyId === (sector.strategyId ?? null))
-      )
-    )
-    .map((c) => ({ id: c._id.toString(), name: c.name }));
-  return { crisisMarginPenalty, activeCrises };
-}
-
 /** Attack/split panel info for the viewer's corporation (non-null viewer). */
 export function buildSectorAttackInfo(args: {
   viewerCorporation: Corporation;
@@ -282,6 +232,7 @@ export async function buildSectorForSaleInfo(
     isCeo: boolean;
     viewerCorpFxRate: number;
     sellerCurrency?: CurrencyCode | null;
+    seller?: Corporation;
     /** Local units per ₳ for the seller, to express a secured loan in ₳. */
     sellerFxRate?: number;
   }
@@ -335,6 +286,10 @@ export async function buildSectorForSaleInfo(
   );
   const hasFunds = (viewerCorporation.liquidCapital ?? 0) >= priceInViewerCapital;
   const priceValid = Number.isFinite(listing.priceAnchor) && listing.priceAnchor > 0;
+  const relatedPriceError =
+    priceValid && args.seller
+      ? await sectorSalePriceRefusal(db, args.seller, viewerCorporation, listing)
+      : null;
   // A pledged site folds into the buyer's existing site once the price has paid
   // off the lender; any other listing needs the buyer's site free of secured debt.
   const mergeBlocked =
@@ -356,15 +311,17 @@ export async function buildSectorForSaleInfo(
   // instead of disappearing. Null when eligible.
   const blockReason: SectorPurchaseBlockReason | null = !priceValid
     ? "invalid_price"
-    : !hasFunds
-      ? "insufficient_funds"
-      : strategyMismatch
-        ? "strategy_mismatch"
-        : mergeBlocked
-          ? "merge_blocked"
-          : constructionBlocked
-            ? "construction"
-            : null;
+    : relatedPriceError
+      ? "related_price"
+      : !hasFunds
+        ? "insufficient_funds"
+        : strategyMismatch
+          ? "strategy_mismatch"
+          : mergeBlocked
+            ? "merge_blocked"
+            : constructionBlocked
+              ? "construction"
+              : null;
   return {
     viewerCorporationId: viewerCorporation._id.toString(),
     viewerLiquidCurrencyCode: resolveCorpLiquidCurrencyCode(viewerCorporation),
@@ -372,7 +329,8 @@ export async function buildSectorForSaleInfo(
     viewerCapitalAnchor,
     eligible: blockReason === null,
     blockReason: blockReason as SectorPurchaseBlockReason | null,
-    blockDetail: blockReason === "strategy_mismatch" ? strategyMismatch : null,
+    blockDetail:
+      relatedPriceError ?? (blockReason === "strategy_mismatch" ? strategyMismatch : null),
     conflict: !!conflict,
     hasFunds,
     securedLoan,
@@ -384,6 +342,7 @@ type SectorPurchaseBlockReason =
   | "insufficient_funds"
   | "merge_blocked"
   | "strategy_mismatch"
+  | "related_price"
   | "construction"
   | "not_ceo"
   | "actions_paused"
@@ -391,6 +350,8 @@ type SectorPurchaseBlockReason =
 
 /** Strategy panel: current/available strategies, transition and cost fields. */
 export function buildSectorStrategySection(args: {
+  firstFundedTurn?: number;
+  corporationLiquidCode?: CurrencyCode;
   preset?: string;
   sector: CorporateSector;
   sectorType: OperatingSectorType;

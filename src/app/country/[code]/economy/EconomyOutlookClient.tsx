@@ -4,23 +4,33 @@ import { useGameEvents } from "@/hooks/useGameEvents";
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { useParams } from "next/navigation";
 import BackButton from "@/components/BackButton";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { type CountryId } from "@/lib/constants/countriesCore";
-import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
-import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
-import { getEconomyIdentity } from "@/lib/constants/economyIdentity";
+import { COUNTRY_REGION_LABELS } from "@/lib/country/countryRegionLabels";
+import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import type { EconomyIdentity } from "@/lib/constants/economyIdentity";
 import { deriveEconomicOutlook } from "@/lib/economy/outlook";
 import type { CountryEconomyOutlook } from "@/lib/economy/queries/countryEconomyOutlook";
-import { formatCurrencyCompactChip } from "@/lib/utils/formatters";
-import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { formatCurrencyCompactChip } from "@/lib/utils/formattersCore";
 import { EconomyMasthead } from "@/components/economy/EconomyMasthead";
 import { PulseStrip } from "@/components/economy/PulseStrip";
-import { NationalSectorBoard } from "@/components/economy/NationalSectorBoard";
-import { RealEconomyPanel } from "@/components/economy/RealEconomyPanel";
-import { MarketsStrip } from "@/components/economy/MarketsStrip";
+const NationalSectorBoard = dynamic(
+  () => import("@/components/economy/NationalSectorBoard").then((m) => m.NationalSectorBoard),
+  { loading: () => <Skeleton className="h-64 w-full rounded-lg" /> }
+);
+
+const RealEconomyPanel = dynamic(
+  () => import("@/components/economy/RealEconomyPanel").then((m) => m.RealEconomyPanel),
+  { loading: () => <Skeleton className="h-52 w-full rounded-xl" /> }
+);
+
+const MarketsStrip = dynamic(
+  () => import("@/components/economy/MarketsStrip").then((m) => m.MarketsStrip),
+  { loading: () => <Skeleton className="h-32 w-full rounded-xl" /> }
+);
+
 // Planned-economy metrics render only for command economies and sit below the
 // fold, so the panel (and its commodity and SOE tables) loads with its section.
 const PlannedEconomyPanel = dynamic(
@@ -34,21 +44,15 @@ const NationalHistoryPanel = dynamic(
   { ssr: false }
 );
 
-/**
- * National Economic Outlook page client — masthead with verdict seal and the
- * pulse strip (Phase 2 shell). The sector-mix board, real-economy rows, and
- * markets strip land in Phase 3 beneath the masthead.
- */
 const ECONOMY_FETCH_TIMEOUT_MS = 20_000;
 
-export function EconomyOutlookClient() {
-  const { code } = useParams<{ code: string }>();
-  const countryParam = (code ?? "us").toUpperCase();
-  const countryId: CountryId =
-    countryParam in COUNTRY_CLIENT_CONFIGS
-      ? (countryParam as CountryId)
-      : COUNTRY_CLIENT_CONFIGS.US.id;
-
+export function EconomyOutlookClient({
+  countryId,
+  identity,
+}: {
+  countryId: CountryId;
+  identity: EconomyIdentity;
+}) {
   const [fetchState, setFetchState] = useState<{
     status: "loading" | "error" | "ready";
     data: CountryEconomyOutlook | null;
@@ -59,10 +63,7 @@ export function EconomyOutlookClient() {
 
   useEffect(() => {
     let cancelled = false;
-    // A request that stalls (the server is busy while a turn processes) used
-    // to leave the skeleton up forever. Bound each attempt, retry once, then
-    // show the error with a retry button. A refresh after a tick keeps the
-    // figures already on screen if it fails.
+    // Retry a stalled request once and keep the last figures if a refresh fails.
     const load = (attempt: number): Promise<void> =>
       fetch(`/api/country/${countryId.toLowerCase()}/economy`, {
         signal: AbortSignal.timeout(ECONOMY_FETCH_TIMEOUT_MS),
@@ -87,14 +88,9 @@ export function EconomyOutlookClient() {
   const error = status === "error";
 
   const { formatAmountChipIn } = useCurrency();
-  // Market sizes anchor on the country's home currency, mirroring the state
-  // Economy tab's rationale: the national market is an economy-anchored
-  // quantity, not a wallet-anchored one.
   const homeCurrency = COUNTRY_CURRENCY_MAP[countryId] ?? "USD";
-  const prefix = getCurrencyPrefix(countryId);
-
-  const identity = getEconomyIdentity(countryId);
-  const config = COUNTRY_CLIENT_CONFIGS[countryId];
+  const prefix = CURRENCY_SYMBOLS[homeCurrency];
+  const regionLabelPlural = COUNTRY_REGION_LABELS[countryId].plural;
   const outlook = data
     ? deriveEconomicOutlook({
         gdpGrowth: data.pulse.gdpGrowth.value,
@@ -115,7 +111,7 @@ export function EconomyOutlookClient() {
             <Skeleton className="h-28 w-full rounded-xl" />
           </div>
         ) : error || !data ? (
-          <div className="rounded-xl border border-card-border bg-card p-8 text-center text-sm text-muted">
+          <div className="rounded-xl border border-card-border bg-card p-8 text-center text-body text-muted">
             <p>The economic outlook did not load. The server may be busy processing a turn.</p>
             <button
               type="button"
@@ -139,6 +135,8 @@ export function EconomyOutlookClient() {
               strip={<PulseStrip countryId={countryId} pulse={data.pulse} />}
             />
 
+            {/* Section heading for the outline; the panels below carry their own titles. */}
+            <h2 className="sr-only">Economic indicators</h2>
             <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
               <div className="flex flex-col gap-4 lg:col-span-5">
                 <RealEconomyPanel
@@ -164,11 +162,11 @@ export function EconomyOutlookClient() {
                 {data.stateOwnership.status.tier !== "none" && (
                   <div className="rounded-xl border border-card-border bg-card px-5 py-4 shadow-sm">
                     <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="text-sm font-bold text-foreground">
+                      <h3 className="text-body-lg font-bold text-foreground">
                         State ownership concentration
                       </h3>
                       <span
-                        className={`text-lg font-bold tabular-nums ${
+                        className={`text-heading font-bold tabular-nums ${
                           data.stateOwnership.status.tier === "high"
                             ? "text-error"
                             : data.stateOwnership.status.tier === "elevated"
@@ -179,13 +177,13 @@ export function EconomyOutlookClient() {
                         {Math.round(data.stateOwnership.concentration)}%
                       </span>
                     </div>
-                    <div className="mt-1 text-[11px] font-semibold text-muted">
+                    <div className="mt-1 text-body-sm font-semibold text-muted">
                       {data.stateOwnership.status.label} concentration of corporate revenue
                     </div>
-                    <p className="mt-2 text-[11px] leading-snug text-muted">
+                    <p className="mt-2 text-body-sm leading-snug text-muted">
                       {data.stateOwnership.status.note}
                     </p>
-                    <p className="mt-1 text-[11px] leading-snug text-muted">
+                    <p className="mt-1 text-body-sm leading-snug text-muted">
                       This is the share of corporate revenue earned by state-owned companies. The
                       sector tiles show the corporate-owned share of each market, which is a
                       different measure.
@@ -195,12 +193,12 @@ export function EconomyOutlookClient() {
               </div>
               <div className="rounded-xl border border-card-border bg-card px-5 py-4 shadow-sm lg:col-span-7">
                 <div className="flex items-baseline justify-between gap-3">
-                  <h3 className="text-sm font-bold text-foreground">
+                  <h3 className="text-body-lg font-bold text-foreground">
                     Sector mix <span className="font-normal text-muted">· national</span>
                   </h3>
-                  <span className="text-[10px] text-muted">
-                    aggregated across {config.regionLabelPlural.toLowerCase()} · tile links to
-                    largest market
+                  <span className="text-body-sm text-muted">
+                    aggregated across {regionLabelPlural.toLowerCase()} · tile links to largest
+                    market
                   </span>
                 </div>
                 <div className="mt-3">

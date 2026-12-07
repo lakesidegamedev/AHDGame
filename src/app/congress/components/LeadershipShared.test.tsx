@@ -83,4 +83,23 @@ describe("ElectionDropdown", () => {
     expect(votedButton.getAttribute("disabled")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Withdraw" })).toBeDefined();
   });
+  it("offers rejection even with no candidates", () => {
+    const onVote = vi.fn();
+    render(
+      <ElectionDropdown
+        roleLabel="Speaker"
+        candidacies={[]}
+        partySeats={210}
+        canVote
+        myVoteId={null}
+        onVote={onVote}
+        onWithdraw={vi.fn()}
+        rejectionOption={{ id: "reject", votes: 3 }}
+      />
+    );
+    expect(screen.getByText("No acceptable candidate")).toBeDefined();
+    expect(screen.getByText("3 votes")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Vote" }));
+    expect(onVote).toHaveBeenCalledWith("reject");
+  });
 });

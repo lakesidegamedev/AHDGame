@@ -107,13 +107,85 @@ describe("allocatePoliticalAdOrders", () => {
     );
 
     expect(results.map((result) => result.orderId)).toEqual(["earlier", "later"]);
+    expect(results.map((result) => result.deliveredAnchor)).toEqual([20, 20]);
     expect(results[0]?.sellers.map((allocation) => allocation.sectorId)).toEqual([
       "cheap-sector",
       "b-sector",
     ]);
     expect(results[1]?.sellers.map((allocation) => allocation.sectorId)).toEqual([
+      "cheap-sector",
       "b-sector",
       "z-sector",
     ]);
+  });
+
+  it("lets a national campaign buy the cheapest airtime in its country from the start", () => {
+    const [result] = allocatePoliticalAdOrders(
+      [order({ stateId: "NY", budgetAnchor: 100, countryWide: true })],
+      [
+        seller({ sectorId: "ny-home", stateId: "NY", unsoldUnits: 10, unitPriceAnchor: 30 }),
+        seller({ sectorId: "ca-spare", stateId: "CA", unsoldUnits: 4, unitPriceAnchor: 10 }),
+        seller({ sectorId: "tx-spare", stateId: "TX", unsoldUnits: 10, unitPriceAnchor: 20 }),
+        seller({ sectorId: "foreign", countryId: "CA", stateId: "ON", unitPriceAnchor: 1 }),
+      ]
+    );
+
+    expect(result.sellers.map((allocation) => [allocation.sectorId, allocation.units])).toEqual([
+      ["ca-spare", 4],
+      ["tx-spare", 3],
+    ]);
+    expect(result.deliveredAnchor).toBe(100);
+    expect(result.unfilledAnchor).toBe(0);
+  });
+
+  it("shares scarce airtime by request size among buyers eligible for the same inventory", () => {
+    const results = allocatePoliticalAdOrders(
+      [
+        order({ orderId: "a-national", stateId: "NY", budgetAnchor: 100, countryWide: true }),
+        order({ orderId: "b-regional-ny", stateId: "NY", budgetAnchor: 100 }),
+        order({ orderId: "c-local-ca", stateId: "CA", budgetAnchor: 30 }),
+      ],
+      [seller({ sectorId: "ca-spare", stateId: "CA", unsoldUnits: 5, unitPriceAnchor: 10 })]
+    );
+    const byId = new Map(results.map((result) => [result.orderId, result]));
+
+    expect(byId.get("c-local-ca")?.deliveredAnchor).toBeCloseTo(50 * (30 / 130));
+    expect(byId.get("a-national")?.deliveredAnchor).toBeCloseTo(50 * (100 / 130));
+    expect(byId.get("b-regional-ny")?.deliveredAnchor).toBe(0);
+    expect(byId.get("b-regional-ny")?.sellers).toEqual([]);
+  });
+
+  it("redistributes capacity when state orders cannot use their share", () => {
+    const orders = [
+      order({ orderId: "national", countryWide: true }),
+      order({ orderId: "ca-local" }),
+      order({ orderId: "ny-local", stateId: "NY" }),
+    ];
+    const offers = [
+      seller({ unsoldUnits: 1 }),
+      seller({ sectorId: "ny", stateId: "NY", unsoldUnits: 9 }),
+    ];
+
+    const results = allocatePoliticalAdOrders(orders, offers);
+    expect(results.map((result) => [result.orderId, result.deliveredAnchor])).toEqual([
+      ["ca-local", 10],
+      ["national", 45],
+      ["ny-local", 45],
+    ]);
+    expect(allocatePoliticalAdOrders([...orders].reverse(), [...offers].reverse())).toEqual(
+      results
+    );
+  });
+
+  it("never emits a dust seller receipt that cash cannot represent", () => {
+    const [result] = allocatePoliticalAdOrders(
+      [order({ budgetAnchor: 462_000 })],
+      [seller({ unsoldUnits: 2.842170943040401e-14, unitPriceAnchor: 12.5 })]
+    );
+
+    expect(result.sellers).toEqual([]);
+    expect(result.deliveredAnchor).toBe(0);
+    expect(result.deliveredUnits).toBe(0);
+    expect(result.unfilledAnchor).toBe(462_000);
   });
 });

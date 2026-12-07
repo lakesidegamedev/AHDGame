@@ -109,6 +109,15 @@ function growthOrders(r: ReturnType<typeof run>) {
 const grownTypes = (r: ReturnType<typeof run>) => new Set(growthOrders(r).map((s) => s.sectorType));
 
 describe("operator policy in the corporation decision", () => {
+  it("does not execute founding or dividend actions when approval is required", () => {
+    const result = run({
+      autopilot: true,
+      policy: { setTurn: 1, actions: { found: "ask", dividends: "ask" } },
+    });
+    expect(result.decision.newSectors ?? []).toHaveLength(0);
+    expect(result.decision.updates.dividendRate).toBeUndefined();
+  });
+
   it("changes nothing without a policy", () => {
     const base = run();
     expect(base.decision.reinvestments?.length).toBeGreaterThan(0);

@@ -284,3 +284,85 @@ describe("removal vote cooldown", () => {
     ]);
   });
 });
+
+describe("funds policy proposals", () => {
+  it("records the requested scope, local-currency limit and approval method", async () => {
+    const response = await POST(
+      new Request("http://localhost/api/proposals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "fundsApprovalPolicy",
+          scope: "send",
+          policy: { threshold: 1500, method: "leadership_or_vote" },
+        }),
+      }),
+      { params: Promise.resolve({ code: "us", id: "1" }) }
+    );
+    expect(response.status).toBe(200);
+    expect(
+      db.collection("committeeProposals").insertOne.mock.calls[0][0].fundsApprovalPolicy
+    ).toEqual({ scope: "send", policy: { threshold: 1500, method: "leadership_or_vote" } });
+  });
+  it("rejects negative limits", async () => {
+    const response = await POST(
+      new Request("http://localhost/api/proposals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "fundsApprovalPolicy",
+          scope: "request",
+          policy: { threshold: -1, method: "leadership" },
+        }),
+      }),
+      { params: Promise.resolve({ code: "us", id: "1" }) }
+    );
+    expect(response.status).toBe(400);
+    expect(db.collection("committeeProposals").insertOne).not.toHaveBeenCalled();
+  });
+});
+
+describe("interim chair proposal", () => {
+  it.each([true, false])(
+    "enforces the selected vacancy identity (current: %s)",
+    async (current) => {
+      const nominee = new ObjectId();
+      const vacancy = new ObjectId();
+      const election = new ObjectId();
+      vi.mocked(findPartyBySequentialId).mockResolvedValue({
+        ...source,
+        chairId: null,
+        viceChairId: chairId,
+        treasurerId: null,
+        committeeIds: [nominee],
+        interimChair: null,
+        interimChairVacancy: { removalId: vacancy, openedAtTurn: 1 },
+      } as never);
+      db.collection("characters").findOne.mockResolvedValue({
+        _id: nominee,
+        party: "1",
+        countryId: "US",
+      });
+      db.collection("nationalPartyElections").findOne.mockResolvedValue({
+        _id: election,
+        status: "voting",
+        endTurn: 100,
+      });
+      const response = await POST(
+        new Request("http://localhost/api/proposals", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "interimChairAppointment",
+            targetCharacterId: nominee.toString(),
+            vacancyId: (current ? vacancy : new ObjectId()).toString(),
+            electionId: election.toString(),
+          }),
+        }),
+        { params: Promise.resolve({ code: "us", id: "1" }) }
+      );
+      expect(response.status).toBe(current ? 200 : 409);
+      expect(db.collection("committeeProposals").insertOne).toHaveBeenCalledTimes(current ? 1 : 0);
+    }
+  );
+});

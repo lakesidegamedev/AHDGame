@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useFormatter, useTranslations } from "next-intl";
 import type { OverviewViewModel } from "@/lib/states/overview/types";
 import { useToast } from "@/contexts/ToastContext";
 import { regionPartyApiUrl } from "@/lib/urls";
@@ -9,6 +10,7 @@ import { usePsSpendScope } from "@/components/state/politics/orgActions/usePsSpe
 import { useActionPreview } from "@/components/state/politics/orgActions/useActionPreview";
 import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { pillClass } from "@/components/ui/selectedState";
 
 type BuildOrgPreview =
   | {
@@ -21,7 +23,7 @@ type BuildOrgPreview =
       /** Below 1 when the treasury can only part-fund the cash price. */
       fundedFraction?: number;
     }
-  | { ok: false };
+  | { ok: false; message?: string };
 
 /**
  * The Organization pool's call to action: the viewer party's standing, the
@@ -39,6 +41,8 @@ export function BuildOrgControl({
   viewerPartyId?: string | null;
 }) {
   const router = useRouter();
+  const translate = useTranslations("parties.buildOrganization");
+  const format = useFormatter();
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
   const [count, setCount] = useState(1);
@@ -106,6 +110,13 @@ export function BuildOrgControl({
     apiBase ? `${apiBase}/build-org/preview` : null,
     { enabled: !!apiBase, refetchKey: bumpKey }
   );
+  const { preview: statePreview } = useActionPreview<BuildOrgPreview>(
+    apiBase ? `${apiBase}/build-org/preview?psPool=state` : null,
+    {
+      enabled: !!apiBase && !!eligibleScopes?.state && !!eligibleScopes?.national,
+      refetchKey: bumpKey,
+    }
+  );
 
   // Once a fresh refetch resolves, defer to it (it reflects any cross-surface or
   // cross-turn pressure changes the optimistic value can't see).
@@ -164,28 +175,28 @@ export function BuildOrgControl({
     : "Spend Political Strength to grow your party's Organization here (needs a party player or official here)";
 
   const buttonClass =
-    "rounded-lg bg-primary px-3.5 py-2 text-body font-semibold text-white transition-colors hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-50";
+    "rounded-lg bg-primary px-3.5 py-2 text-body font-semibold text-primary-foreground transition-colors hover:bg-primary-dark disabled:cursor-not-allowed disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border";
 
   return (
     <div className="mt-4 space-y-3">
       <p className="text-body text-muted">{standingLine}</p>
 
       <fieldset disabled={busy} className="flex gap-2">
-        <legend className="text-xs text-muted">Builds per click</legend>
+        <legend className="text-body-sm text-muted">Builds per click</legend>
         {[1, 5, 10].map((value) => (
           <button
             key={value}
             type="button"
             aria-pressed={count === value}
             onClick={() => setCount(value)}
-            className={`rounded border px-3 py-1 ${count === value ? "border-primary bg-primary/15 text-primary" : "border-card-border"}`}
+            className={`px-3 py-1 ${pillClass(count === value)}`}
           >
             x{value}
           </button>
         ))}
       </fieldset>
       {count > 1 && (
-        <p className="text-xs text-muted">
+        <p className="text-body-sm text-muted">
           Prices rise with each build. The batch stops when the next build is blocked. Completed
           builds remain charged.
         </p>
@@ -240,6 +251,24 @@ export function BuildOrgControl({
         )}
       </div>
 
+      {eligibleScopes?.state && eligibleScopes?.national && statePreview && (
+        <p className="text-body-sm text-muted">
+          {statePreview.ok && statePreview.cashPrice != null
+            ? translate("stateQuote", {
+                strength: statePreview.effectiveCost,
+                cash: format.number(Math.round(statePreview.cashPrice), {
+                  style: "currency",
+                  currency: buildOrgCurrency,
+                  maximumFractionDigits: 0,
+                }),
+              })
+            : statePreview.ok
+              ? translate("stateQuoteUnavailable")
+              : translate("stateQuoteError", {
+                  error: statePreview.message ?? translate("stateQuoteUnavailable"),
+                })}
+        </p>
+      )}
       {estimate?.ok ? (
         <div className="space-y-0.5">
           <p className="text-body-sm text-muted">

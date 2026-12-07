@@ -1,3 +1,5 @@
+import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
+import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 /**
  * Turn pass that moves pension money: charges employers, accrues worker claims,
  * and tops up schemes in deficit for every active collective agreement with a
@@ -63,6 +65,11 @@ export interface PensionTurnResult {
   investing: PensionInvestingResult;
   errors: string[];
 }
+
+type ChargeResult = Pick<
+  PensionTurnResult,
+  "schemesCharged" | "contributionsAnchor" | "topUpsAnchor" | "accrualsAnchor" | "shortfalls"
+>;
 
 /** The scheme for a union, created on first use. */
 async function ensurePensionScheme(
@@ -130,8 +137,9 @@ export function coveredWageBillPerTurn(sectors: Pick<CorporateSector, "laborCost
 export async function runPensionTurn(
   db: Db,
   currentTurn: number,
-  rerunSafe = false
+  _rerunSafe = false
 ): Promise<PensionTurnResult> {
+  const rerunSafe = true;
   const result: PensionTurnResult = {
     schemesCharged: 0,
     contributionsAnchor: 0,
@@ -154,14 +162,22 @@ export async function runPensionTurn(
   // funding ratio this turn. A top-up charged against a stale valuation would
   // bill an employer for a deficit that a risen fund had already closed, or let
   // a fallen one off entirely.
-  await refreshSchemeInvestedValues(db);
-
-  const agreements = await collectiveAgreementsCollection(db)
-    .find({
-      ...activeCollectiveAgreementFilter(currentTurn),
-      pensionContributionRate: { $gt: 0 },
-    })
-    .toArray();
+  const [, agreements] = await Promise.all([
+    refreshSchemeInvestedValues(db),
+    collectiveAgreementsCollection(db)
+      .find(
+        { ...activeCollectiveAgreementFilter(currentTurn), pensionContributionRate: { $gt: 0 } },
+        {
+          projection: {
+            unionId: 1,
+            employerCorporationId: 1,
+            sectorIds: 1,
+            pensionContributionRate: 1,
+          },
+        }
+      )
+      .toArray(),
+  ]);
   if (agreements.length === 0) {
     await runPensionPostContributionPasses(db, currentTurn, result, rerunSafe);
     return result;
@@ -170,194 +186,250 @@ export async function runPensionTurn(
   const unionIds = [...new Set(agreements.map((a) => a.unionId.toString()))].map(
     (id) => new ObjectId(id)
   );
-  const unions = await unionsCollection(db)
-    .find({ _id: { $in: unionIds } }, { projection: { name: 1, countryId: 1 } })
-    .toArray();
-  const unionById = new Map(unions.map((u) => [u._id.toString(), u]));
-
   const employerIds = [...new Set(agreements.map((a) => a.employerCorporationId.toString()))].map(
     (id) => new ObjectId(id)
   );
-  const employers = await corporationsCollection(db)
-    .find(
-      { _id: { $in: employerIds } },
-      {
-        projection: {
-          name: 1,
-          countryId: 1,
-          liquidCurrencyCode: 1,
-          ...(rerunSafe ? { pensionDebitTurns: 1 } : {}),
-        },
-      }
-    )
-    .toArray();
-  const employerById = new Map(employers.map((c) => [c._id.toString(), c]));
-  const fxByCurrency = await loadFxRatesByCurrency(db);
-
-  // Sectors live in their own collection, so load every covered sector for the
-  // whole sweep in one read rather than per agreement.
   const coveredSectorIds = agreements.flatMap((a) => a.sectorIds);
-  const sectors = await corporateSectorsCollection(db)
-    .find({ _id: { $in: coveredSectorIds } }, { projection: { laborCost: 1 } })
-    .toArray();
-  const sectorById = new Map(sectors.map((s) => [s._id.toString(), s]));
+  const [unions, employers, fxByCurrency, sectors] = await Promise.all([
+    unionsCollection(db)
+      .find({ _id: { $in: unionIds } }, { projection: { name: 1, countryId: 1 } })
+      .toArray(),
+    corporationsCollection(db)
+      .find(
+        { _id: { $in: employerIds } },
+        { projection: { name: 1, countryId: 1, liquidCurrencyCode: 1, pensionDebitTurns: 1 } }
+      )
+      .toArray(),
+    loadFxRatesByCurrency(db),
+    corporateSectorsCollection(db)
+      .find({ _id: { $in: coveredSectorIds } }, { projection: { laborCost: 1 } })
+      .toArray(),
+  ]);
+  const unionById = new Map(unions.map((u) => [u._id.toString(), u]));
+  const employerById = new Map(employers.map((c) => [c._id.toString(), c]));
+  const sectorById = new Map(sectors.map((sector) => [sector._id.toString(), sector]));
 
-  for (const agreement of agreements) {
+  const lock = new KeyedQueue();
+  const outcomes = new Map<string, ChargeResult | string>();
+  const settleAgreement = async (agreement: (typeof agreements)[number]) => {
+    const key = agreement._id.toString();
     try {
-      const rate = agreement.pensionContributionRate ?? 0;
-      if (!isValidContributionRate(rate) || rate <= 0) continue;
+      const accepted = await withTurnValueSettlement(
+        db,
+        "pension-contribution",
+        currentTurn,
+        async (db) => {
+          const charge = {
+            schemesCharged: 0,
+            contributionsAnchor: 0,
+            topUpsAnchor: 0,
+            accrualsAnchor: 0,
+            shortfalls: 0,
+          };
+          const rate = agreement.pensionContributionRate ?? 0;
+          if (!isValidContributionRate(rate) || rate <= 0) return charge;
 
-      const union = unionById.get(agreement.unionId.toString());
-      const employer = employerById.get(agreement.employerCorporationId.toString());
-      if (!union || !employer) continue;
+          const union = unionById.get(agreement.unionId.toString());
+          const employer = employerById.get(agreement.employerCorporationId.toString());
+          if (!union || !employer) return charge;
 
-      const covered = agreement.sectorIds
-        .map((id) => sectorById.get(id.toString()))
-        .filter((s): s is CorporateSector => s !== undefined);
-      const wageBillLocal = coveredWageBillPerTurn(covered);
-      if (wageBillLocal <= 0) continue;
+          const covered = agreement.sectorIds
+            .map((id) => sectorById.get(id.toString()))
+            .filter((s): s is CorporateSector => s !== undefined);
+          const wageBillLocal = coveredWageBillPerTurn(covered);
+          if (wageBillLocal <= 0) return charge;
 
-      const scheme = await ensurePensionScheme(db, union, currentTurn);
-      // Charged already this turn (the scheme update below is the last write of a charge):
-      // a rerun after a process death must not charge this agreement again.
-      const agreementKey = agreement._id.toString();
-      if (rerunSafe && scheme.agreementChargeTurns?.[agreementKey] === currentTurn) continue;
-      const debitedTurns =
-        (employer as { pensionDebitTurns?: Record<string, number> }).pensionDebitTurns ?? {};
-      const currency = (employer.liquidCurrencyCode ?? "USD") as CurrencyCode;
-      const fxRate = fxRateForCorpFromMap(employer, fxByCurrency);
-      const now = new Date();
+          const scheme = await ensurePensionScheme(db, union, currentTurn);
+          // Charged already this turn (the scheme update below is the last write of a charge):
+          // a rerun after a process death must not charge this agreement again.
+          const agreementKey = agreement._id.toString();
+          if (rerunSafe && scheme.agreementChargeTurns?.[agreementKey] === currentTurn)
+            return charge;
+          const debitedTurns =
+            (employer as { pensionDebitTurns?: Record<string, number> }).pensionDebitTurns ?? {};
+          const currency = (employer.liquidCurrencyCode ?? "USD") as CurrencyCode;
+          const fxRate = fxRateForCorpFromMap(employer, fxByCurrency);
+          const now = new Date();
+          if (
+            debitedTurns[`${agreementKey}_c`] === currentTurn ||
+            debitedTurns[`${agreementKey}_t`] === currentTurn
+          ) {
+            throw new Error("Legacy pension debit needs its original contribution reconciled");
+          }
+          const currencyFence = await corporationsCollection(db).updateOne(
+            {
+              _id: employer._id,
+              liquidCurrencyCode: employer.liquidCurrencyCode ?? { $exists: false },
+              countryId: employer.countryId ?? { $exists: false },
+            },
+            { $set: { updatedAt: now } }
+          );
+          if (currencyFence.matchedCount !== 1)
+            throw new Error("Pension employer currency changed before settlement");
 
-      // 1. Contribution.
-      const contributionLocal = pensionContributionForTurn({
-        coveredWageBill: wageBillLocal,
-        contributionRate: rate,
-      });
-      let paidLocal = 0;
-      if (contributionLocal > 0) {
-        // The debit carries a per-agreement, per-turn stamp in the same update, so a rerun
-        // finds it already taken instead of debiting the employer twice.
-        const debit =
-          rerunSafe && debitedTurns[`${agreementKey}_c`] === currentTurn
-            ? { ok: true as const }
-            : await atomicallyDebitCorpLiquidCapital(db, employer._id, contributionLocal, {
-                corporateObligation: true,
-                ...(rerunSafe
-                  ? { stamp: { path: `pensionDebitTurns.${agreementKey}_c`, turn: currentTurn } }
-                  : {}),
-              });
-        if (debit.ok) {
-          paidLocal = contributionLocal;
-        } else {
-          // An employer that cannot pay does NOT get the claim forgiven. That
-          // is the whole shape of an underfunded scheme: the promise stands and
-          // the assets do not arrive.
-          result.shortfalls += 1;
-        }
-      }
+          // 1. Contribution.
+          const contributionLocal = pensionContributionForTurn({
+            coveredWageBill: wageBillLocal,
+            contributionRate: rate,
+          });
+          let paidLocal = 0;
+          if (contributionLocal > 0) {
+            // The debit carries a per-agreement, per-turn stamp in the same update, so a rerun
+            // finds it already taken instead of debiting the employer twice.
+            const debit =
+              rerunSafe && debitedTurns[`${agreementKey}_c`] === currentTurn
+                ? { ok: true as const }
+                : await atomicallyDebitCorpLiquidCapital(db, employer._id, contributionLocal, {
+                    corporateObligation: true,
+                    ...(rerunSafe
+                      ? {
+                          stamp: { path: `pensionDebitTurns.${agreementKey}_c`, turn: currentTurn },
+                        }
+                      : {}),
+                  });
+            if (debit.ok) {
+              paidLocal = contributionLocal;
+            } else {
+              // An employer that cannot pay does NOT get the claim forgiven. That
+              // is the whole shape of an underfunded scheme: the promise stands and
+              // the assets do not arrive.
+              charge.shortfalls += 1;
+            }
+          }
 
-      // 2. Top-up, on the position BEFORE this turn's accrual.
-      // TOTAL assets, cash plus the marked value of the scheme's units. Reading
-      // `scheme.assetsAnchor` alone here would treat every ₳ a scheme invested
-      // as an ₳ it had lost and bill its employer for the difference.
-      const paidAnchor = corpLiquidCapitalToAnchor(paidLocal, employer, fxRate);
-      const topUpAnchor = pensionTopUpForTurn({
-        assetsAnchor: pensionSchemeAssetsAnchor(scheme) + paidAnchor,
-        liabilitiesAnchor: scheme.liabilitiesAnchor,
-      });
-      const topUpLocal = anchorToCorpLiquidCapital(topUpAnchor, employer, fxRate);
-      let toppedUpAnchor = 0;
-      let toppedUpLocal = 0;
-      if (topUpLocal > 0) {
-        const debit =
-          rerunSafe && debitedTurns[`${agreementKey}_t`] === currentTurn
-            ? { ok: true as const }
-            : await atomicallyDebitCorpLiquidCapital(db, employer._id, topUpLocal, {
-                corporateObligation: true,
-                ...(rerunSafe
-                  ? { stamp: { path: `pensionDebitTurns.${agreementKey}_t`, turn: currentTurn } }
-                  : {}),
-              });
-        if (debit.ok) {
-          toppedUpAnchor = topUpAnchor;
-          toppedUpLocal = topUpLocal;
-        } else result.shortfalls += 1;
-      }
+          // 2. Top-up, on the position BEFORE this turn's accrual.
+          // TOTAL assets, cash plus the marked value of the scheme's units. Reading
+          // `scheme.assetsAnchor` alone here would treat every ₳ a scheme invested
+          // as an ₳ it had lost and bill its employer for the difference.
+          const paidAnchor = corpLiquidCapitalToAnchor(paidLocal, employer, fxRate);
+          const topUpAnchor = pensionTopUpForTurn({
+            assetsAnchor: pensionSchemeAssetsAnchor(scheme) + paidAnchor,
+            liabilitiesAnchor: scheme.liabilitiesAnchor,
+          });
+          const topUpLocal = anchorToCorpLiquidCapital(topUpAnchor, employer, fxRate);
+          let toppedUpAnchor = 0;
+          let toppedUpLocal = 0;
+          if (topUpLocal > 0) {
+            const debit =
+              rerunSafe && debitedTurns[`${agreementKey}_t`] === currentTurn
+                ? { ok: true as const }
+                : await atomicallyDebitCorpLiquidCapital(db, employer._id, topUpLocal, {
+                    corporateObligation: true,
+                    ...(rerunSafe
+                      ? {
+                          stamp: { path: `pensionDebitTurns.${agreementKey}_t`, turn: currentTurn },
+                        }
+                      : {}),
+                  });
+            if (debit.ok) {
+              toppedUpAnchor = topUpAnchor;
+              toppedUpLocal = topUpLocal;
+            } else charge.shortfalls += 1;
+          }
 
-      // 3. Accrual, always, whether or not the employer could pay.
-      const accrualAnchor = corpLiquidCapitalToAnchor(
-        pensionAccrualForTurn(wageBillLocal),
-        employer,
-        fxRate
-      );
+          // 3. Accrual, always, whether or not the employer could pay.
+          const accrualAnchor = corpLiquidCapitalToAnchor(
+            pensionAccrualForTurn(wageBillLocal),
+            employer,
+            fxRate
+          );
 
-      await pensionSchemesCollection<PensionScheme>(db).updateOne(
-        {
-          _id: scheme._id,
-          ...(rerunSafe ? { [`agreementChargeTurns.${agreementKey}`]: { $ne: currentTurn } } : {}),
+          const charged = await pensionSchemesCollection<PensionScheme>(db).updateOne(
+            {
+              _id: scheme._id,
+              ...(rerunSafe
+                ? { [`agreementChargeTurns.${agreementKey}`]: { $ne: currentTurn } }
+                : {}),
+            },
+            {
+              $inc: {
+                assetsAnchor: paidAnchor + toppedUpAnchor,
+                liabilitiesAnchor: accrualAnchor,
+                totalContributionsAnchor: paidAnchor,
+                totalTopUpsAnchor: toppedUpAnchor,
+              },
+              $set: {
+                lastChargedTurn: currentTurn,
+                updatedAt: now,
+                ...(rerunSafe ? { [`agreementChargeTurns.${agreementKey}`]: currentTurn } : {}),
+              },
+            }
+          );
+
+          if (charged.matchedCount !== 1)
+            throw new Error("Pension scheme changed before its contribution settled");
+          const movedLocal = paidLocal + toppedUpLocal;
+          if (movedLocal > 0) {
+            // Both legs. The scheme is a real counterparty holding real assets, so
+            // a one-sided debit would read as money destroyed.
+            await emitTx(db, {
+              type: "pension_contribution",
+              turn: currentTurn,
+              createdAt: now,
+              subjectType: "corporation",
+              subjectId: employer._id,
+              subjectName: employer.name,
+              amount: -movedLocal,
+              anchorAmount: -(paidAnchor + toppedUpAnchor),
+              currencyCode: currency,
+              counterpartyType: "pension_scheme",
+              counterpartyId: scheme._id,
+              counterpartyName: `${union.name} pension scheme`,
+              meta: {
+                schemeId: scheme._id.toString(),
+                contribution: paidLocal,
+                topUp: toppedUpLocal,
+                rate,
+              },
+            });
+            await emitTx(db, {
+              type: "pension_contribution",
+              turn: currentTurn,
+              createdAt: now,
+              subjectType: "pension_scheme",
+              subjectId: scheme._id,
+              subjectName: `${union.name} pension scheme`,
+              amount: movedLocal,
+              anchorAmount: paidAnchor + toppedUpAnchor,
+              currencyCode: currency,
+              counterpartyType: "corporation",
+              counterpartyId: employer._id,
+              counterpartyName: employer.name,
+              meta: { schemeId: scheme._id.toString(), rate },
+            });
+          }
+
+          charge.schemesCharged += 1;
+          charge.contributionsAnchor += paidAnchor;
+          charge.topUpsAnchor += toppedUpAnchor;
+          charge.accrualsAnchor += accrualAnchor;
+          return charge;
         },
-        {
-          $inc: {
-            assetsAnchor: paidAnchor + toppedUpAnchor,
-            liabilitiesAnchor: accrualAnchor,
-            totalContributionsAnchor: paidAnchor,
-            totalTopUpsAnchor: toppedUpAnchor,
-          },
-          $set: {
-            lastChargedTurn: currentTurn,
-            updatedAt: now,
-            ...(rerunSafe ? { [`agreementChargeTurns.${agreementKey}`]: currentTurn } : {}),
-          },
-        }
+        { sourceKey: `${agreement._id}:${currentTurn}` }
       );
-
-      const movedLocal = paidLocal + toppedUpLocal;
-      if (movedLocal > 0) {
-        // Both legs. The scheme is a real counterparty holding real assets, so
-        // a one-sided debit would read as money destroyed.
-        await emitTx(db, {
-          type: "pension_contribution",
-          turn: currentTurn,
-          createdAt: now,
-          subjectType: "corporation",
-          subjectId: employer._id,
-          subjectName: employer.name,
-          amount: -movedLocal,
-          currencyCode: currency,
-          counterpartyType: "pension_scheme",
-          counterpartyId: scheme._id,
-          counterpartyName: `${union.name} pension scheme`,
-          meta: {
-            schemeId: scheme._id.toString(),
-            contribution: paidLocal,
-            topUp: toppedUpLocal,
-            rate,
-          },
-        });
-        await emitTx(db, {
-          type: "pension_contribution",
-          turn: currentTurn,
-          createdAt: now,
-          subjectType: "pension_scheme",
-          subjectId: scheme._id,
-          subjectName: `${union.name} pension scheme`,
-          amount: movedLocal,
-          currencyCode: currency,
-          counterpartyType: "corporation",
-          counterpartyId: employer._id,
-          counterpartyName: employer.name,
-          meta: { schemeId: scheme._id.toString(), rate },
-        });
-      }
-
-      result.schemesCharged += 1;
-      result.contributionsAnchor += paidAnchor;
-      result.topUpsAnchor += toppedUpAnchor;
-      result.accrualsAnchor += accrualAnchor;
+      outcomes.set(key, accepted);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      result.errors.push(`Agreement ${agreement._id.toString()}: ${message}`);
+      outcomes.set(key, `Agreement ${key}: ${message}`);
     }
+  };
+  await runInLanes(agreements, 4, (agreement) =>
+    lock.run([`scheme:${agreement.unionId}`, `employer:${agreement.employerCorporationId}`], () =>
+      settleAgreement(agreement)
+    )
+  );
+
+  for (const agreement of agreements) {
+    const accepted = outcomes.get(agreement._id.toString())!;
+    if (typeof accepted === "string") {
+      result.errors.push(accepted);
+      continue;
+    }
+    result.schemesCharged += accepted.schemesCharged;
+    result.contributionsAnchor += accepted.contributionsAnchor;
+    result.topUpsAnchor += accepted.topUpsAnchor;
+    result.accrualsAnchor += accepted.accrualsAnchor;
+    result.shortfalls += accepted.shortfalls;
   }
 
   await runPensionPostContributionPasses(db, currentTurn, result, rerunSafe);
@@ -386,5 +458,5 @@ async function runPensionPostContributionPasses(
   result.investing = rerunSafe
     ? await runStampedPensionSchemeInvestments(db, currentTurn)
     : await runPensionSchemeInvestments(db, currentTurn);
-  await refreshSchemeInvestedValues(db);
+  if (result.investing.schemesInvesting > 0) await refreshSchemeInvestedValues(db);
 }

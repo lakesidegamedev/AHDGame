@@ -1,3 +1,4 @@
+import { withTurnValueSettlement } from "./withTurnValueSettlement";
 /**
  * NPP Fund Generation Turn Phase
  *
@@ -8,7 +9,7 @@
 import { loadCampaignPriceLevel } from "@/lib/campaigns/campaignCurrency";
 
 import type { Db, ObjectId } from "mongodb";
-import type { NPP, StatePartyOrg, State, GameConfig } from "@/lib/db/types";
+import type { NPP, State } from "@/lib/db/types";
 import { projectNppGeneration, calculateTaxAmount } from "@/lib/utils/fundGeneration";
 import {
   campaignAnchorToLocal,
@@ -55,12 +56,15 @@ export interface NppFundGenerationResult {
  * @param currentTurn - Current turn number
  * @param preloadedStateMap - Optional pre-loaded state map to avoid duplicate DB query
  */
-export async function processNppFundGeneration(
+async function processNppFundGenerationInTransaction(
   db: Db,
   currentTurn: number,
   preloadedStateMap?: Map<string, State>
 ): Promise<NppFundGenerationResult> {
-  const config = await gameConfigCollection(db).findOne({ _id: "default" });
+  const config = await gameConfigCollection(db).findOne(
+    { _id: "default" },
+    { projection: { nppEconomyEnabled: 1 } }
+  );
   // NPP economy is on by default; only an explicit `false` disables it.
   if (config?.nppEconomyEnabled === false) {
     return { nppsProcessed: 0, totalGenerated: 0, totalStateTax: 0, totalNationalTax: 0 };
@@ -72,28 +76,53 @@ export async function processNppFundGeneration(
   //
   // This is the resource half of difficulty, disclosed as a resource bonus. The
   // behaviour half lives in singleplayerDifficulty/rules/behavior.ts.
-  const difficulty = await loadSingleplayerDifficulty(db);
+  const [difficulty, campaignRates, priceLevel, stateMap, parties, statePartyOrgs, characters] =
+    await Promise.all([
+      loadSingleplayerDifficulty(db),
+      loadCampaignCurrencyRates(db),
+      loadCampaignPriceLevel(db),
+      preloadedStateMap ??
+        getStatesCollection(db).then(
+          async (collection) =>
+            new Map(
+              (
+                await collection
+                  .find({}, { projection: { _id: 1, countryId: 1, population: 1 } })
+                  .toArray()
+              ).map((state) => [state._id, state])
+            )
+        ),
+      getPoliticalPartiesCollection(db).then((collection) =>
+        collection
+          .find(
+            {},
+            {
+              projection: {
+                _id: 1,
+                countryId: 1,
+                sequentialId: 1,
+                nationalTaxRate: 1,
+                name: 1,
+              },
+            }
+          )
+          .toArray()
+      ),
+      statePartyOrgCollection(db)
+        .find({}, { projection: { _id: 1, countryId: 1, stateId: 1, partyId: 1, stateTaxRate: 1 } })
+        .toArray(),
+      getCharactersCollection(db).then((collection) =>
+        collection
+          .find({ party: { $ne: "independent" } })
+          .project<{ homeState: string; party: string }>({ _id: 0, homeState: 1, party: 1 })
+          .toArray()
+      ),
+    ]);
   const tuning = singleplayerNppTuning(difficulty);
-  const campaignRates = await loadCampaignCurrencyRates(db);
-  const priceLevel = await loadCampaignPriceLevel(db);
-
-  const stateMap =
-    preloadedStateMap ??
-    new Map((await (await getStatesCollection(db)).find({}).toArray()).map((s) => [s._id, s]));
-
-  const parties = await (await getPoliticalPartiesCollection(db)).find({}).toArray();
   const partyBySequentialId = new Map(
     parties.map((p) => [`${p.countryId ?? "US"}:${p.sequentialId}`, p])
   );
-  const statePartyOrgs = await statePartyOrgCollection(db).find({}).toArray();
   const statePartyMap = new Map(statePartyOrgs.map((sp) => [`${sp.stateId}_${sp.partyId}`, sp]));
-
-  const characters = await (
-    await getCharactersCollection(db)
-  )
-    .find({ party: { $ne: "independent" } })
-    .project<{ homeState: string; party: string }>({ homeState: 1, party: 1 })
-    .toArray();
   const statePartiesWithPlayers = new Set(characters.map((c) => `${c.homeState}_${c.party}`));
 
   let nppsProcessed = 0;
@@ -363,4 +392,15 @@ export async function processNppFundGeneration(
   }
 
   return { nppsProcessed, totalGenerated, totalStateTax, totalNationalTax };
+}
+
+/** Pair every income batch, tax delivery and original result with one phase proof. */
+export async function processNppFundGeneration(
+  db: Db,
+  currentTurn: number,
+  preloadedStateMap?: Map<string, State>
+): Promise<NppFundGenerationResult> {
+  return withTurnValueSettlement(db, "npp-fund-generation", currentTurn, (db) =>
+    processNppFundGenerationInTransaction(db, currentTurn, preloadedStateMap)
+  );
 }

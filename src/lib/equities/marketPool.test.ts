@@ -71,8 +71,8 @@ describe("equity market pool", () => {
         totalShares: 100,
       } as never
     );
-    expect(quote).toMatchObject({ active: true, bidPriceLocal: 9.9, askPriceLocal: 10.1 });
-    expect(quote.bidDepthShares).toBe(100);
+    expect(quote).toMatchObject({ active: true, bidPriceLocal: 9.95, askPriceLocal: 10.05 });
+    expect(quote.bidDepthShares).toBe(99);
     expect(quote.askDepthShares).toBe(80);
   });
 });

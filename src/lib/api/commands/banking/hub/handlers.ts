@@ -1,3 +1,4 @@
+import { uniqueTurnHistory } from "@/lib/turn/rules/turnHistory";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { withNoStore } from "@/lib/api/withNoStore";
@@ -17,13 +18,17 @@ import { savingsReadsAuthoritative } from "@/lib/banking/rules/policy";
 import { lifecycleStage } from "@/lib/banking/rules/lifecycle";
 import { effectiveBankRatesFromPrime } from "@/lib/banking/rates";
 import { privateHolderSavingsApyPercent } from "@/lib/banking/rules/rates";
-import { cashBackedDeposits, getCashReserves } from "@/lib/banking/bankCash";
+import { cashBackedDeposits } from "@/lib/banking/bankCash";
 import { getLendableHeadroom } from "@/lib/banking/reserves";
+import { namedLoanAvailableCash, namedLoanHeadroom } from "@/lib/banking/rules/loans";
+import { loadCorporateUnderwritingMetrics } from "@/lib/banking/corporateUnderwritingLoader";
+import { isCeoActor } from "@/lib/corporations/ceoActor";
+import { canDirectSubsidiaryAsParent } from "@/lib/corporations/subsidiaries/authorization";
 import { defaultReserveRequirement } from "@/lib/banking/rules/reserves";
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import {
-  averageCorpIncomePerTurn,
-  characterIncomeInLoanCurrency,
+  averageCorpIncomePerTurnByIds,
+  characterIncomeByLoanCurrencies,
   listBorrowerFacingLoans,
 } from "@/lib/banking/lending";
 import {
@@ -39,7 +44,7 @@ import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { Corporation } from "@/lib/db/types";
 import type { Character } from "@/lib/db/types";
 import type { BankCharterType } from "@/lib/db/types/bank";
-import { savingsApyPercent } from "@/lib/currency/savingsInterest";
+import { savingsApyPercent } from "@/lib/currency/rules/savingsInterest";
 import { loadCentralBankPricingAdjustment } from "@/lib/monetaryPolicy/centralBankPricing";
 import type { ObjectId } from "mongodb";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
@@ -131,7 +136,7 @@ async function handleGET() {
           countryId: 1,
           name: 1,
           primeRate: 1,
-          inflationHistory: { $slice: -1 },
+          inflationHistory: 1,
           intorgId: 1,
           bankReserveRequirement: 1,
         })
@@ -166,7 +171,7 @@ async function handleGET() {
       const bank = bankById.get(getBankId(getCountryIdForCurrency(currency)));
       const prime =
         typeof bank?.primeRate === "number" && Number.isFinite(bank.primeRate) ? bank.primeRate : 0;
-      const latestInflation = bank?.inflationHistory?.at(-1)?.rate;
+      const latestInflation = uniqueTurnHistory(bank?.inflationHistory ?? []).at(-1)?.rate;
       const inflation =
         typeof latestInflation === "number" && Number.isFinite(latestInflation)
           ? latestInflation
@@ -358,10 +363,17 @@ async function handleGET() {
           totalDeposits: savingsReadsAuthoritative(policy, charter.currency)
             ? cashBackedDeposits(charter, { playerDepositsAreLiabilities: true })
             : (charter.totalDeposits ?? 0),
-          cashReserves: getCashReserves(charter),
-          lendableHeadroom: getLendableHeadroom(charter, reserveRatio, {
+          cashReserves: namedLoanAvailableCash(charter, reserveRatio, {
             playerDepositsAreLiabilities: savingsReadsAuthoritative(policy, charter.currency),
           }),
+          lendableHeadroom:
+            charter.type === "investment"
+              ? namedLoanHeadroom(charter, reserveRatio, {
+                  playerDepositsAreLiabilities: savingsReadsAuthoritative(policy, charter.currency),
+                })
+              : getLendableHeadroom(charter, reserveRatio, {
+                  playerDepositsAreLiabilities: savingsReadsAuthoritative(policy, charter.currency),
+                }),
           requireApproval: charter.requireApproval === true,
           logoUrl: corp.logoUrl,
           ceoName: corp.ceoVacant ? null : (ceoById.get(corp.ceoId.toString())?.name ?? null),
@@ -418,26 +430,84 @@ async function handleGET() {
         });
       }
 
-      const owned = await corporationsCollection(db)
+      const corpProjection = {
+        _id: 1,
+        name: 1,
+        sequentialId: 1,
+        liquidCapital: 1,
+        liquidCurrencyCode: 1,
+        countryId: 1,
+        userId: 1,
+        ceoId: 1,
+        ceoType: 1,
+        caretakerCeo: 1,
+        ceoVacant: 1,
+        creditRatingSnapshot: 1,
+        shareholders: 1,
+        totalShares: 1,
+        subsidiaryFormalizedAtTurn: 1,
+        countryOwnerId: 1,
+        imfBailoutActive: 1,
+        imfFacilityPrincipalOutstanding: 1,
+        imfFacilityAnnualRate: 1,
+        imfFacilityAmortizationTurnsRemaining: 1,
+        imfFacilityIncomeCaptureFraction: 1,
+        operatingCashArrearsByCurrency: 1,
+        federalTaxArrearsAnchorByCountry: 1,
+      };
+      const rawOwned = await corporationsCollection(db)
         .find({ userId: character.userId })
-        .project({
-          _id: 1,
-          name: 1,
-          sequentialId: 1,
-          liquidCapital: 1,
-          liquidCurrencyCode: 1,
-          countryId: 1,
-        })
+        .project<Corporation>(corpProjection)
         .toArray();
-      ceoCorporations = await Promise.all(
-        owned.map(async (c) => ({
+      const directCeoCorps = rawOwned.filter((c) => isCeoActor(c, auth.user));
+      const directCeoIds = directCeoCorps.map((c) => c._id);
+      const rawDirectedCandidates =
+        directCeoIds.length > 0
+          ? await corporationsCollection(db)
+              .find({
+                _id: { $nin: directCeoIds },
+                subsidiaryFormalizedAtTurn: { $exists: true },
+                $or: [{ ceoVacant: true }, { ceoType: "npp" }],
+                "shareholders.corporationId": { $in: directCeoIds },
+              })
+              .project<Corporation>(corpProjection)
+              .toArray()
+          : [];
+      const directedFlags = await Promise.all(
+        rawDirectedCandidates.map((sub) => canDirectSubsidiaryAsParent(db, auth.user, sub))
+      );
+      const directedSubs = rawDirectedCandidates.filter((_, i) => directedFlags[i]);
+      const owned = [...directCeoCorps, ...directedSubs];
+      const incomeByCorpId = await averageCorpIncomePerTurnByIds(
+        db,
+        owned.map((c) => c._id),
+        currentTurn
+      );
+      const underwritingByCorpId = new Map(
+        await Promise.all(
+          owned.map(async (c) => {
+            const ccy = (resolveCorpLiquidCurrencyCode(c) ?? "USD") as CurrencyCode;
+            const inc = incomeByCorpId.get(c._id.toString()) ?? 0;
+            const metrics = await loadCorporateUnderwritingMetrics(db, c, ccy, currentTurn, inc);
+            return [c._id.toString(), metrics] as const;
+          })
+        )
+      );
+      ceoCorporations = owned.map((c) => {
+        const uw = underwritingByCorpId.get(c._id.toString());
+        return {
           id: c._id.toString(),
           name: c.name,
           liquidCapital: c.liquidCapital ?? 0,
-          incomePerTurn: await averageCorpIncomePerTurn(db, c._id, currentTurn),
+          incomePerTurn: incomeByCorpId.get(c._id.toString()) ?? 0,
           currency: (resolveCorpLiquidCurrencyCode(c) ?? "USD") as CurrencyCode,
-        }))
-      );
+          creditRating: c.creditRatingSnapshot ?? null,
+          otherDebtServicePerTurn: uw?.otherDebtServicePerTurn ?? 0,
+          equityCap: uw?.equityCap,
+          netBookEquity: uw?.netBookEquity,
+          existingTotalDebt: uw?.existingTotalDebt,
+        };
+      });
       loans = await listBorrowerFacingLoans(db, {
         characterId: character._id,
         characterName: character.name ?? "You",
@@ -450,14 +520,11 @@ async function handleGET() {
             .map((b) => b.currency)
         ),
       ];
-      personalIncomeByCurrency = Object.fromEntries(
-        await Promise.all(
-          lendingCurrencies.map(async (code) => [
-            code,
-            await characterIncomeInLoanCurrency(db, character, code),
-          ])
-        )
-      ) as Partial<Record<CurrencyCode, number>>;
+      personalIncomeByCurrency = await characterIncomeByLoanCurrencies(
+        db,
+        character,
+        lendingCurrencies
+      );
     }
 
     return NextResponse.json({
@@ -478,7 +545,10 @@ async function handleGET() {
       ceoCorporations,
       loans,
       lendingBanks: privateBanks.filter(
-        (b) => b.charterType === "retail" || b.charterType === "universal"
+        (b) =>
+          b.charterType === "retail" ||
+          b.charterType === "universal" ||
+          b.charterType === "investment"
       ),
     });
   } catch (error) {

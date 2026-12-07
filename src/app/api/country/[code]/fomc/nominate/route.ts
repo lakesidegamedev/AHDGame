@@ -1,9 +1,20 @@
+import { eligibleFedChairNpp } from "@/lib/centralBank/fedChairNppEligibility";
+import { getExecutiveCharacterIds } from "@/lib/elections/executiveOffice";
+import { getCharacterByUserId } from "@/lib/db/characterLookup";
 /**
  * POST /api/country/[code]/fomc/nominate — the executive nominates a player or
  * NPP politician to a specific FOMC committee seat (optionally the chair). The
  * nomination is Senate-confirmed by `processFomcNominationLifecycle`; on
  * confirmation the nominee is installed into the seat on `centralBanks.fomcBoard`.
  */
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
+import {
+  chairAppointmentIdentity,
+  fenceFedChairTurn,
+  nomineeSeatedOnBoard,
+} from "@/lib/centralBank/fedChairAdmission";
+import { isFedChairCountry, isFedChairNomination } from "@/lib/centralBank/rules/fedChair";
 import { getIncompatibleOfficeHolders } from "@/lib/cabinet/officeCompatibility";
 
 import { requiresCabinetIndependence } from "@/lib/cabinet/rules/officeCompatibility";
@@ -19,7 +30,6 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getCentralBankScope } from "@/lib/centralBank/helpers";
 import { getGameState } from "@/lib/gameState";
 import type { FomcNomination } from "@/lib/db/types/centralBank";
-import type { NPP } from "@/lib/db/types";
 import { FOMC_VOTE_WINDOW_TURNS, FOMC_PLAYER_VOTE_WINDOW_MS } from "@/lib/db/types/centralBank";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -63,14 +73,6 @@ export async function POST(request: Request, context: RouteContext) {
     const callerCountryId = auth.character.countryId as CountryId;
     const execOffice = COUNTRY_CONFIGS[callerCountryId]?.officeTypes.find((o) => o.isExecutive);
     const callerOffice = auth.character.currentOffice;
-    if (
-      !execOffice ||
-      !memberCountries.includes(callerCountryId) ||
-      !callerOffice ||
-      callerOffice.type !== execOffice.key
-    )
-      return NextResponse.json(forbidden().toJson(), { status: 403 });
-
     const parsed = await parseJsonBody(request, schema);
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
     const body = parsed.data;
@@ -78,8 +80,32 @@ export async function POST(request: Request, context: RouteContext) {
     const bank = await centralBanksCollection(db).findOne({ _id: bankId });
     if (!bank?.fomcBoard)
       return NextResponse.json(notFound("Committee not found").toJson(), { status: 404 });
-    if (!bank.fomcBoard.some((s) => s.seatId === body.seatId))
+    const selectedSeat = bank.fomcBoard.find((s) => s.seatId === body.seatId);
+    if (!selectedSeat)
       return NextResponse.json(badRequest("Unknown seat").toJson(), { status: 400 });
+    const fedChair = isFedChairNomination({
+      countryId,
+      seatIsChair: selectedSeat.isChair,
+      makeChair: body.makeChair,
+    });
+    if (
+      !fedChair &&
+      (!execOffice ||
+        !memberCountries.includes(callerCountryId) ||
+        !callerOffice ||
+        callerOffice.type !== execOffice.key)
+    )
+      return NextResponse.json(forbidden().toJson(), { status: 403 });
+    if (fedChair && !selectedSeat.isChair)
+      return errorResponse(400, "Select the chair seat for a chair nomination.");
+    if (
+      fedChair &&
+      (selectedSeat.occupantType !== "vacant" ||
+        bank.chairCharacterId != null ||
+        bank.chairNppId != null ||
+        bank.chairTermExpiresAtTurn != null)
+    )
+      return errorResponse(400, "The chair seat must be vacant before a new chair is nominated.");
 
     // One active nomination per seat at a time.
     const existing = await fomcNominationsCollection(db).findOne({
@@ -98,12 +124,28 @@ export async function POST(request: Request, context: RouteContext) {
       ? new ObjectId(body.nomineeCharacterId)
       : null;
     const nomineeNppId = body.nomineeNppId ? new ObjectId(body.nomineeNppId) : null;
+    if (fedChair && nomineeSeatedOnBoard(bank.fomcBoard, nomineeCharacterId, nomineeNppId))
+      return errorResponse(400, "Nominee already holds a committee seat.");
     let occupantType: "player" | "npp";
     let nomineeName: string;
     let nomineeParty: string | undefined;
     if (nomineeCharacterId) {
-      const char = await charactersCollection(db).findOne({ _id: nomineeCharacterId });
+      const char = await charactersCollection(db).findOne(
+        { _id: nomineeCharacterId },
+        { projection: { _id: 1, userId: 1, countryId: 1, name: 1, party: 1 } }
+      );
       if (!char) return NextResponse.json(notFound("Nominee not found").toJson(), { status: 404 });
+      if (fedChair) {
+        const active = char.userId ? await getCharacterByUserId(db, char.userId) : null;
+        const executives = await getExecutiveCharacterIds(db, [countryId]);
+        if (
+          !char.userId ||
+          char.countryId !== countryId ||
+          !active?._id.equals(char._id) ||
+          executives.has(char._id.toString())
+        )
+          return errorResponse(400, "Nominee is not eligible for Fed chair.");
+      }
       if (
         requiresCabinetIndependence(
           bank.countryId ?? countryId,
@@ -126,8 +168,13 @@ export async function POST(request: Request, context: RouteContext) {
       nomineeName = char.name;
       nomineeParty = char.party;
     } else {
-      const npp = await nppsCollection(db).findOne({ _id: nomineeNppId! });
+      const npp = await nppsCollection(db).findOne(
+        { _id: nomineeNppId! },
+        { projection: { _id: 1, name: 1, party: 1 } }
+      );
       if (!npp) return NextResponse.json(notFound("Nominee not found").toJson(), { status: 404 });
+      if (fedChair && !(await eligibleFedChairNpp(db, npp._id)))
+        return errorResponse(400, "Nominee is not eligible for Fed chair.");
       occupantType = "npp";
       nomineeName = npp.name;
       nomineeParty = npp.party;
@@ -141,7 +188,8 @@ export async function POST(request: Request, context: RouteContext) {
       countryId,
       bankId,
       seatId: body.seatId,
-      makeChair: body.makeChair ?? false,
+      makeChair: fedChair || (body.makeChair ?? false),
+      ...(fedChair ? { chairAppointment: chairAppointmentIdentity(selectedSeat) } : {}),
       nomineeCharacterId,
       nomineeNppId,
       nomineeName,
@@ -163,14 +211,54 @@ export async function POST(request: Request, context: RouteContext) {
       updatedAt: now,
     };
 
-    const insert = await fomcNominationsCollection(db).insertOne({
-      _id: new ObjectId(),
-      ...nomination,
-    } as FomcNomination);
+    const nominationId = new ObjectId();
+    if (fedChair) {
+      const admitted = await withSessionDb(db, async (tx) => {
+        if (!(await fenceFedChairTurn(tx, now))) return false;
+        const president = await electedOfficialsCollection(tx).findOne({
+          countryId: "US",
+          officeType: "president",
+          characterId: auth.character._id,
+        });
+        if (!president || !isFedChairCountry(auth.character.countryId)) return false;
+        const banks = centralBanksCollection(tx);
+        const latest = await banks.findOne({ _id: bankId });
+        const chair = latest?.fomcBoard?.find((seat) => seat.isChair);
+        if (
+          !latest ||
+          !chair ||
+          chair.occupantType !== "vacant" ||
+          latest.chairCharacterId != null ||
+          latest.chairNppId != null ||
+          latest.chairTermExpiresAtTurn != null ||
+          nomineeSeatedOnBoard(latest.fomcBoard, nomineeCharacterId, nomineeNppId) ||
+          JSON.stringify(chairAppointmentIdentity(chair)) !==
+            JSON.stringify(nomination.chairAppointment)
+        )
+          return false;
+        const existingChair = await fomcNominationsCollection(tx).findOne({
+          bankId,
+          status: { $in: ["active", "awaiting_choice"] },
+          $or: [{ makeChair: true }, { seatId: chair.seatId }],
+        });
+        if (existingChair) return false;
+        const claim = await banks.updateOne(
+          { _id: bankId, chairNominationId: null },
+          { $set: { chairNominationId: nominationId } }
+        );
+        if (claim.matchedCount !== 1) return false;
+        await fomcNominationsCollection(tx).insertOne({ _id: nominationId, ...nomination });
+        return true;
+      });
+      if (!admitted)
+        return errorResponse(409, "The chair nomination is unavailable or the turn is processing.");
+    } else {
+      await fomcNominationsCollection(db).insertOne({ _id: nominationId, ...nomination });
+    }
 
     return NextResponse.json({
       ok: true,
-      nominationId: insert.insertedId.toString(),
+      nominationId: nominationId.toString(),
       votingEndsOnTurn: nomination.votingEndsOnTurn,
       votingEndsAt: new Date(now.getTime() + FOMC_PLAYER_VOTE_WINDOW_MS).toISOString(),
     });

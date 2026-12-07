@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import type { FederalBudget } from "@/lib/db/types/budget";
@@ -25,6 +25,12 @@ import {
 } from "./sovereign";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { getBankId } from "@/lib/centralBank/helpers";
+
+// Formula fixtures omit a Mongo session; rollback is covered by sovereignReconcile.atomic.
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: async (db: Db, work: (db: Db) => Promise<unknown>) => work(db),
+}));
 
 function createMockDb() {
   const db = createEmptyMockDb();
@@ -649,7 +655,7 @@ describe("reconcileSovereignDebt", () => {
     expect(result!.newPrincipal).toBeLessThanOrEqual(10_000_000_000);
   });
 
-  it("converges on retry after a crash between insert and budget write without issuing twice", async () => {
+  it("repoints a legacy partial ledger without duplicating its existing face", async () => {
     // Stateful ledger: inserts persist, so a retry sees its own tranches.
     const db = createMockDb();
     const budget = { ...baseBudget };
@@ -875,6 +881,11 @@ describe("issueScheduledSovereignBondSeries", () => {
     db.collectionMocks["centralBanks"]!.findOne.mockResolvedValue({
       primeRate: opts.primeRate ?? 5.0,
     });
+    db.collectionMocks["centralBanks"]!.find.mockReturnValue({
+      toArray: async () => [
+        { _id: getBankId(COUNTRY_CONFIGS.US.id), primeRate: opts.primeRate ?? 5.0 },
+      ],
+    });
 
     db.collectionMocks["corporations"] = db.collection("corporations") as ReturnType<
       typeof db.collection
@@ -893,6 +904,14 @@ describe("issueScheduledSovereignBondSeries", () => {
       const maturityTurn = query.maturityTurn as Record<string, unknown> | undefined;
       if (maturityTurn?.$gte !== undefined) {
         return { toArray: async () => opts.rolloverBonds ?? [] };
+      }
+      if (query.$or) {
+        return {
+          toArray: async () => [
+            ...(opts.rolloverBonds ?? []),
+            ...(opts.existingBondThisTurn ? [opts.existingBondThisTurn] : []),
+          ],
+        };
       }
       return { toArray: async () => [] };
     });
@@ -919,13 +938,14 @@ describe("issueScheduledSovereignBondSeries", () => {
       "bondMarketPools",
       [...new Set([...Object.values(COUNTRY_CURRENCY_MAP), "EUR"])].map((_id) => ({
         _id,
-        cashLocal: 1e18,
+        cashLocal: 1e15,
       }))
     );
     for (const name of ["bankMoneyMoves", "federalBudget", "bondMarketPools"]) {
       const state = memory.collection(name);
       const mock = db.collection(name);
       mock.findOne.mockImplementation(state.findOne.bind(state));
+      mock.find.mockImplementation(state.find.bind(state));
       mock.insertOne.mockImplementation(state.insertOne.bind(state));
       mock.updateOne.mockImplementation(state.updateOne.bind(state));
     }
@@ -984,6 +1004,7 @@ describe("issueScheduledSovereignBondSeries", () => {
       toArray: async () => [
         {
           _id: getBankId(COUNTRY_CONFIGS.US.id),
+          primeRate: 2,
           interestRateHistory: Array.from({ length: 48 }, (_, turn) => ({ turn, rate: 5 })),
         },
       ],
@@ -1055,6 +1076,38 @@ describe("issueScheduledSovereignBondSeries", () => {
       getNationalBudgetId(COUNTRY_CONFIGS.US.id),
       getNationalBudgetId(COUNTRY_CONFIGS.DE.id),
     ]);
+  });
+
+  it("shares the remaining pool cash across issuers of one currency", async () => {
+    const deBudget = makeBudget({
+      _id: getNationalBudgetId(COUNTRY_CONFIGS.DE.id),
+      countryId: COUNTRY_CONFIGS.DE.id,
+      currencyCode: "EUR",
+    });
+    const frBudget = makeBudget({
+      _id: getNationalBudgetId(COUNTRY_CONFIGS.FR.id),
+      countryId: COUNTRY_CONFIGS.FR.id,
+      currencyCode: "EUR",
+    });
+    const { db } = setupScheduledMocks({ budgets: [deBudget, frBudget] });
+    await db
+      .collection("bondMarketPools")
+      .updateOne({ _id: "EUR" }, { $set: { cashLocal: 4_000 } });
+
+    await issueScheduledSovereignBondSeries(db as unknown as Db, TURN, new Date());
+
+    const issued = db.collectionMocks["bonds"]!.insertOne.mock.calls.map(
+      ([doc]) => doc as Omit<Bond, "_id">
+    );
+    expect(issued.filter((bond) => bond.countryId === COUNTRY_CONFIGS.DE.id)).toHaveLength(3);
+    expect(issued.filter((bond) => bond.countryId === COUNTRY_CONFIGS.FR.id)).toHaveLength(3);
+    expect(issued.reduce((sum, bond) => sum + bond.publicFloat, 0)).toBe(3);
+    expect((await db.collection("bondMarketPools").findOne({ _id: "EUR" }))?.cashLocal).toBe(1_000);
+    expect(db.collectionMocks["centralBanks"]!.find).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks["corporations"]!.find).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks["bonds"]!.find.mock.calls.filter(([query]) => query.$or).length).toBe(
+      1
+    );
   });
 
   it("keeps 2027 French bond face, currency and primary pool in the EUR budget unit", async () => {

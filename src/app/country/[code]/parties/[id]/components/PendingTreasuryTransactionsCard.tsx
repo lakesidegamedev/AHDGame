@@ -1,5 +1,8 @@
 "use client";
 
+import { formatMoney } from "@/lib/ui/numbers";
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { InlineError } from "@/components/ui/InlineError";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useState } from "react";
@@ -40,12 +43,18 @@ interface PendingTransaction {
     | null;
   treasurerApproval: PendingApprovalSlot | null;
   leadershipApproval: PendingApprovalSlot | null;
+  fundsApprovalMethod?:
+    "committee_vote" | "leadership" | "leadership_or_committee" | "leadership_or_vote" | null;
+  fundsApprovalThreshold?: number | null;
+  fundsVoteApproved?: boolean;
+  fundsPolicyApprover?: string | null;
   canApprove: boolean;
   canCancel: boolean;
 }
 
 interface Response {
   items: PendingTransaction[];
+  currencyCode?: string;
 }
 
 interface Props {
@@ -63,6 +72,7 @@ const TYPE_LABEL: Record<PendingTransaction["type"], string> = {
 
 export function PendingTreasuryTransactionsCard({ countryCode, partyId, onActed }: Props) {
   const [items, setItems] = useState<PendingTransaction[]>([]);
+  const [currencyCode, setCurrencyCode] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +88,7 @@ export function PendingTreasuryTransactionsCard({ countryCode, partyId, onActed 
       }
       const data = (await res.json()) as Response;
       setItems(data.items ?? []);
+      setCurrencyCode(data.currencyCode);
     } catch {
       setError("Network error");
     } finally {
@@ -136,17 +147,17 @@ export function PendingTreasuryTransactionsCard({ countryCode, partyId, onActed 
   return (
     <div className="rounded-xl border border-card-border bg-card p-6 space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold">Pending transactions</h3>
+        <h3 className="text-body-lg font-semibold">Pending transactions</h3>
         <button
           onClick={fetchPending}
-          className="text-xs text-muted hover:text-foreground"
+          className="text-body-sm text-muted hover:text-foreground"
           disabled={loading}
         >
           {loading ? "Refreshing…" : "Refresh"}
         </button>
       </div>
 
-      <InlineError error={error} className="text-xs text-red-400" />
+      <InlineError error={error} className="text-body-sm text-red-400" />
 
       {loading && items.length === 0 ? (
         <div className="min-h-[8rem] space-y-3">
@@ -168,10 +179,10 @@ export function PendingTreasuryTransactionsCard({ countryCode, partyId, onActed 
           ))}
         </div>
       ) : items.length === 0 ? (
-        <p className="text-sm text-muted">No pending transactions.</p>
+        <p className="text-body text-muted">No pending transactions.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+          <table className="w-full text-body-sm">
             <thead className="text-muted">
               <tr>
                 <th className="text-left py-2 pr-3">Proposed by</th>
@@ -194,8 +205,28 @@ export function PendingTreasuryTransactionsCard({ countryCode, partyId, onActed 
                     </td>
                     <td className="py-2 pr-3">
                       <div>{TYPE_LABEL[row.type]}</div>
-                      {row.type === "request" && row.approvalMode === "single" && (
-                        <div className="text-muted text-body-sm">1-of-3 approval</div>
+                      {row.type === "request" &&
+                        row.approvalMode === "single" &&
+                        !row.fundsApprovalMethod && (
+                          <div className="text-muted text-body-sm">1-of-3 approval</div>
+                        )}
+                      {row.fundsApprovalMethod && (
+                        <div className="text-muted text-body-sm">
+                          {row.fundsApprovalThreshold != null && (
+                            <>
+                              Limit:{" "}
+                              {formatMoney(row.fundsApprovalThreshold, {
+                                symbol: `${currencyCode ?? COUNTRY_CURRENCY_MAP[countryCode.toUpperCase() as CountryId]} `,
+                              })}
+                              .{" "}
+                            </>
+                          )}
+                          {row.fundsPolicyApprover
+                            ? `Policy approval: ${row.fundsPolicyApprover}`
+                            : row.fundsVoteApproved
+                              ? "Committee vote approved"
+                              : `Awaiting ${{ committee_vote: "committee vote", leadership: "another leader", leadership_or_committee: "another leader or committee member", leadership_or_vote: "another leader or committee vote" }[row.fundsApprovalMethod]}`}
+                        </div>
                       )}
                       {row.note && (
                         <div
@@ -207,7 +238,8 @@ export function PendingTreasuryTransactionsCard({ countryCode, partyId, onActed 
                       )}
                     </td>
                     <td className="py-2 pr-3 text-right font-mono">
-                      ${row.amount.toLocaleString("en-US")}
+                      {currencyCode ?? COUNTRY_CURRENCY_MAP[countryCode.toUpperCase() as CountryId]}{" "}
+                      {row.amount.toLocaleString("en-US")}
                     </td>
                     <td className="py-2 pr-3">
                       {row.recipient ? row.recipient.name : "—"}
@@ -250,7 +282,7 @@ export function PendingTreasuryTransactionsCard({ countryCode, partyId, onActed 
                         <button
                           onClick={() => handleApprove(row.id)}
                           disabled={isBusy}
-                          className="px-3 py-1 rounded bg-green-600 text-white text-xs font-medium hover:bg-green-700 disabled:opacity-50"
+                          className="px-3 py-1 rounded bg-green-600 text-white text-body-sm font-medium hover:bg-green-700 disabled:opacity-50"
                         >
                           Approve
                         </button>
@@ -259,7 +291,7 @@ export function PendingTreasuryTransactionsCard({ countryCode, partyId, onActed 
                         <button
                           onClick={() => handleCancel(row.id)}
                           disabled={isBusy}
-                          className="px-3 py-1 rounded border border-card-border text-muted hover:text-foreground text-xs disabled:opacity-50"
+                          className="px-3 py-1 rounded border border-card-border text-muted hover:text-foreground text-body-sm disabled:opacity-50"
                         >
                           Cancel
                         </button>

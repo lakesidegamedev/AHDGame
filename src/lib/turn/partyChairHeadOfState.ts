@@ -22,6 +22,7 @@ import {
 } from "@/lib/constants/countries";
 import { getPoliticalPartiesCollection } from "@/lib/db/collections/politicalParties";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
+import { hasActiveInterimChair } from "@/lib/parties/interimChair";
 
 export type ChairSyncAction =
   "noop" | "seated" | "replaced" | "vacated" | "skipped_no_ruling_party" | "skipped_no_office";
@@ -59,7 +60,8 @@ async function findRulingParty(
 }
 
 /**
- * Reconcile one country's head-of-state row against its ruling party's `chairId`.
+ * Reconcile the head of state against the ruling party's elected chair.
+ * An interim appointment carries party authority only.
  *
  *  - no head-of-state office in config → skipped (nothing to seat them in)
  *  - no ruling party → skipped (degenerate state)
@@ -72,7 +74,12 @@ export async function syncPartyChairHeadOfState(
   db: Db,
   countryId: CountryId,
   now: Date = new Date(),
-  preset?: string
+  preset?: string,
+  preloaded?: {
+    rulingParty: PoliticalParty | null;
+    currentRow: ElectedOfficial | null;
+    officials: Awaited<ReturnType<typeof getElectedOfficialsCollection>>;
+  }
 ): Promise<ChairHeadOfStateResult> {
   const config = getCountryConfig(countryId, preset);
   if (config.headOfStateSelection !== "partyChairSync") {
@@ -81,12 +88,16 @@ export async function syncPartyChairHeadOfState(
   const officeType = getHeadOfStateOfficeType(config);
   if (!officeType) return { countryId, action: "skipped_no_office" };
 
-  const rulingParty = await findRulingParty(db, countryId, preset);
+  const rulingParty = preloaded
+    ? preloaded.rulingParty
+    : await findRulingParty(db, countryId, preset);
   if (!rulingParty) return { countryId, action: "skipped_no_ruling_party" };
 
-  const officials = await getElectedOfficialsCollection(db);
-  const currentRow = await officials.findOne({ countryId, officeType });
-  const chairId = rulingParty.chairId ?? null;
+  const officials = preloaded?.officials ?? (await getElectedOfficialsCollection(db));
+  const currentRow = preloaded
+    ? preloaded.currentRow
+    : await officials.findOne({ countryId, officeType });
+  const chairId = hasActiveInterimChair(rulingParty) ? null : (rulingParty.chairId ?? null);
 
   if (!chairId) {
     if (!currentRow) return { countryId, action: "noop" };
@@ -131,9 +142,37 @@ export async function syncAllPartyChairHeadsOfState(
   now: Date = new Date(),
   preset?: string
 ): Promise<ChairHeadOfStateResult[]> {
+  const countries = partyChairSyncCountries(preset);
+  if (countries.length === 0) return [];
+  const [partiesCollection, officialsCollection] = await Promise.all([
+    getPoliticalPartiesCollection(db),
+    getElectedOfficialsCollection(db),
+  ]);
+  const [parties, officials] = await Promise.all([
+    partiesCollection.find({ countryId: { $in: countries } }).toArray(),
+    officialsCollection.find({ countryId: { $in: countries } }).toArray(),
+  ]);
   const out: ChairHeadOfStateResult[] = [];
-  for (const countryId of partyChairSyncCountries(preset)) {
-    out.push(await syncPartyChairHeadOfState(db, countryId, now, preset));
+  for (const countryId of countries) {
+    const config = getCountryConfig(countryId, preset);
+    const officeType = getHeadOfStateOfficeType(config);
+    const rulingParty =
+      parties.find((party) => party.countryId === countryId && party.regimeStatus === "ruling") ??
+      parties.find(
+        (party) => party.countryId === countryId && party.sequentialId === config.rulingPartyId
+      ) ??
+      null;
+    const currentRow =
+      officials.find(
+        (official) => official.countryId === countryId && official.officeType === officeType
+      ) ?? null;
+    out.push(
+      await syncPartyChairHeadOfState(db, countryId, now, preset, {
+        rulingParty,
+        currentRow,
+        officials: officialsCollection,
+      })
+    );
   }
   return out;
 }

@@ -1,3 +1,4 @@
+import { applySettlementPayouts } from "./applySettlementPayouts";
 import { ObjectId, type ClientSession, type Db, type UpdateFilter } from "mongodb";
 import type { IndexFund } from "@/lib/db/types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -63,19 +64,23 @@ export async function payFundShareholderRows(
           ).map((f) => [f._id.toString(), f])
         )
       : new Map<string, Pick<IndexFund, "_id" | "anchorCurrencyCode" | "name">>();
-  let totalPaidAnchor = 0;
-  for (const row of fundRows) {
-    if (row.payout <= 0) continue;
-    await indexFundsCollection(db).updateOne(
-      { _id: new ObjectId(row.fundId) },
-      {
-        $inc: { cashAnchor: row.payout },
-        $pull: { holdings: { corporationId: dissolvedCorporationId } },
-        $set: { updatedAt: now },
-      } as unknown as UpdateFilter<IndexFund>,
-      options?.session ? { session: options.session } : undefined
-    );
-    totalPaidAnchor += row.payout;
+  const payable = fundRows.filter((row) => row.payout > 0);
+  await applySettlementPayouts(
+    indexFundsCollection(db),
+    payable.map((row) => ({
+      updateOne: {
+        filter: { _id: new ObjectId(row.fundId) },
+        update: {
+          $inc: { cashAnchor: row.payout },
+          $pull: { holdings: { corporationId: dissolvedCorporationId } },
+          $set: { updatedAt: now },
+        } as unknown as UpdateFilter<IndexFund>,
+      },
+    })),
+    options?.session ? { session: options.session } : undefined
+  );
+  const totalPaidAnchor = payable.reduce((sum, row) => sum + row.payout, 0);
+  for (const row of payable) {
     // Without ledger context (or a fund doc carrying the account currency)
     // there is no currency to book the leg in, so the credit stays unbooked
     // rather than guessed — same fail-closed rule as the fund-cash mirrors.
@@ -134,8 +139,10 @@ export async function payNppShareholderRows(
     },
   }));
   if (ops.length === 0) return { totalPaidAnchor: 0 };
-  await (
-    await getNppsCollection(db)
-  ).bulkWrite(ops, options?.session ? { session: options.session } : undefined);
+  await applySettlementPayouts(
+    await getNppsCollection(db),
+    ops,
+    options?.session ? { session: options.session } : undefined
+  );
   return { totalPaidAnchor: rows.reduce((sum, row) => sum + row.payout, 0) };
 }

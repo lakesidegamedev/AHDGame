@@ -1,11 +1,18 @@
-import { describe, expect, it } from "vitest";
-import { ObjectId, type Db } from "mongodb";
+vi.mock("@/lib/ledger/featureFlag", () => ({ isLedgerShadowEnabled: async () => false }));
+vi.mock("@/lib/audit/recordAudit", () => ({
+  recordAudit: () => undefined,
+  recordAuditBulk: () => undefined,
+}));
+import { describe, expect, it, vi } from "vitest";
+import { ObjectId } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import type { TxInput } from "@/lib/financialTxLog/emit";
 import {
   cancelFundShareOrder,
   cancelFundShareOrdersBatch,
   placeFundQuotesBatch,
+  placeFacilityQuoteChunk,
   placeFundShareBuyOrder,
   placeFundShareSellOrder,
   type FundQuotePlacement,
@@ -15,7 +22,13 @@ const FUND_ID = new ObjectId("650000000000000000000101");
 const CORPS = [1, 2, 3].map((n) => new ObjectId(`65000000000000000000020${n}`));
 
 function world() {
-  const memory = createInMemoryDb();
+  const { memory, db } = createTransactionalMemoryDb();
+  memory.seed(
+    "corporations",
+    CORPS.map((_id) => ({ _id, countryId: "US", liquidCurrencyCode: "USD" }))
+  );
+  memory.seed("gameState", [{ _id: "current", currentTurn: 9 }]);
+  memory.seed("exchangeRates", [{ _id: "USD", currencyCode: "USD", rate: 1 }]);
   memory.seed("indexFunds", [
     {
       _id: FUND_ID,
@@ -25,7 +38,7 @@ function world() {
       holdings: CORPS.map((corporationId) => ({ corporationId, shares: 10 })),
     },
   ]);
-  return { memory, db: memory as unknown as Db };
+  return { memory, db };
 }
 
 const fund = {
@@ -72,12 +85,62 @@ describe("batched fund quote placement", () => {
     return { corp: corp(i), shares, limitPriceLocal: price };
   }
 
+  it("applies fractional bid debits in the same arithmetic order as individual bids", async () => {
+    const one = world();
+    const batch = world();
+    const fractional = [bid(0, 1, 0.01), bid(1, 1, 0.01)];
+    for (const order of fractional) await placeFundShareBuyOrder(one.db, order);
+    await placeFundQuotesBatch(
+      batch.db,
+      fund,
+      fractional.map((order) => ({ bid: order })),
+      new Map(),
+      { sequentialCashDebits: true }
+    );
+    expect(state(batch.memory)).toEqual(state(one.memory));
+
+    const facility = world();
+    await placeFundQuotesBatch(
+      facility.db,
+      fund,
+      fractional.map((order) => ({ bid: order })),
+      new Map()
+    );
+    expect(state(facility.memory).cash).toBe(100 - (0.01 + 0.01));
+  });
+
+  it("batches an ask with a retained bid and a bid with a retained ask", async () => {
+    const { db, memory } = world();
+    await placeFundShareBuyOrder(db, bid(0, 3, 10));
+    await placeFundShareSellOrder(db, { ...ask(1, 4, 12), fund });
+
+    const placed = await placeFacilityQuoteChunk(
+      db,
+      [{ fundId: FUND_ID, placements: [{ ask: ask(0, 3, 12) }, { bid: bid(1, 4, 10) }] }],
+      { turnLengthMinutes: 60, ratesByCurrency: new Map([["USD", 1]]) }
+    );
+
+    expect(placed?.[0].map((row) => [row.bid?.ok, row.ask?.ok])).toEqual([
+      [undefined, true],
+      [true, undefined],
+    ]);
+    expect(state(memory)).toMatchObject({
+      cash: 30,
+      orders: [
+        [String(CORPS[0]), "buy", 3, 10, 30, "open"],
+        [String(CORPS[1]), "sell", 4, 12, 0, "open"],
+        [String(CORPS[0]), "sell", 3, 12, 0, "open"],
+        [String(CORPS[1]), "buy", 4, 10, 40, "open"],
+      ],
+    });
+  });
+
   it("makes the same decisions, debits and orders as placing quotes one at a time", async () => {
     const one = world();
     const ledger: TxInput[] = [];
     for (const placement of placements) {
       const placedBid = await placeFundShareBuyOrder(one.db, {
-        ...placement.bid,
+        ...placement.bid!,
         ledgerSink: ledger,
         txSink: [],
       });
@@ -88,7 +151,7 @@ describe("batched fund quote placement", () => {
     const batch = world();
     const placed = await placeFundQuotesBatch(batch.db, fund, placements, new Map());
     expect(placed).not.toBeNull();
-    expect(placed!.results.map((r) => [r.bid.ok, r.ask?.ok])).toEqual([
+    expect(placed!.results.map((r) => [r.bid?.ok, r.ask?.ok])).toEqual([
       [true, true],
       [false, undefined],
       [true, false],
@@ -96,7 +159,11 @@ describe("batched fund quote placement", () => {
     expect(state(batch.memory)).toEqual(state(one.memory));
     expect(state(batch.memory).cash).toBe(10);
     expect(placed!.ledgerEntries.map((row) => row.amount)).toEqual(ledger.map((row) => row.amount));
-    expect(placed!.escrowTxs).toHaveLength(2);
+    expect(placed!.escrowTxs).toHaveLength(0);
+    expect(batch.memory.collection("indexFundTransactions").docs).toHaveLength(2);
+    expect(batch.memory.collection("financialTxLog").docs.map((row) => row.amount)).toEqual(
+      one.memory.collection("financialTxLog").docs.map((row) => row.amount)
+    );
   });
 
   it("writes nothing and declines when the fund's cash moved underneath", async () => {
@@ -106,9 +173,9 @@ describe("batched fund quote placement", () => {
       .updateOne({ _id: FUND_ID }, { $set: { cashAnchor: 100 } });
     const original = batch.memory
       .collection("indexFunds")
-      .findOne.bind(batch.memory.collection("indexFunds"));
+      .findOneAndUpdate.bind(batch.memory.collection("indexFunds"));
     // A concurrent debit lands between the batch's cash read and its debit.
-    batch.memory.collection("indexFunds").findOne = (async (...args: unknown[]) => {
+    batch.memory.collection("indexFunds").findOneAndUpdate = (async (...args: unknown[]) => {
       const row = await (original as (...a: unknown[]) => Promise<unknown>)(...args);
       await batch.memory
         .collection("indexFunds")
@@ -164,6 +231,9 @@ describe("batched fund order cancellation", () => {
     const rows = (ledger: TxInput[]) =>
       ledger.map((row) => [row.type, row.amount, (row.meta as { orderId: string }).orderId]);
     expect(rows(batchLedger)).toEqual(rows(oneLedger));
+    expect(rows(batch.memory.collection("financialTxLog").docs as unknown as TxInput[])).toEqual(
+      rows(one.memory.collection("financialTxLog").docs as unknown as TxInput[])
+    );
 
     // A repeat cancels nothing more and refunds nothing more.
     await cancelFundShareOrdersBatch(batch.db, fund, ids, 9, { ledgerSink: [] });

@@ -1,3 +1,4 @@
+import { isForexEnabled } from "@/lib/currency/featureFlag";
 /**
  * Quote for a voluntary dissolve while the company still owes bonds that have
  * not defaulted. The dissolve runs the bond settlement waterfall
@@ -13,6 +14,7 @@ import {
   corpLiquidCapitalToAnchor,
   fxRateForCorpFromMap,
   loadValuationFxRates,
+  loadFxRatesByCurrency,
 } from "@/lib/currency/corporationCapital";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import {
@@ -48,17 +50,19 @@ export async function previewBondSettlementDissolve(
   db: Db,
   corporation: Corporation,
   /** What selling the company's held bonds is quoted to raise, in its own currency. */
-  heldBondProceedsCorp: number
+  heldBondProceedsCorp: number,
+  bankLoanPayoffCorp: number
 ): Promise<BondSettlementDissolvePreview | null> {
   const bonds = await bondsCollection(db)
     .find({ corporationId: corporation._id, matured: false })
     .toArray();
   if (bonds.length === 0) return null;
 
+  const forexEnabled = await isForexEnabled();
   const [sectors, centralBanks, fxByCurrency, marketMode] = await Promise.all([
     corporateSectorsCollection(db).find({ corporationId: corporation._id }).toArray(),
     centralBanksCollection(db).find({}).toArray(),
-    loadValuationFxRates(db),
+    forexEnabled ? loadFxRatesByCurrency(db) : loadValuationFxRates(db),
     getMarketSystemModeForDb(db),
   ]);
   const plantsEnabled = marketAtLeast(marketMode, "plants");
@@ -77,10 +81,11 @@ export async function previewBondSettlementDissolve(
       )
     : 0;
   const corpFxRate = fxRateForCorpFromMap(corporation, fxByCurrency);
+  const cashAfterLoanPayoff =
+    corporation.liquidCapital + Math.max(0, heldBondProceedsCorp) - bankLoanPayoffCorp;
+  const salvageUsed = bankLoanPayoffCorp > 0 ? Math.max(0, -cashAfterLoanPayoff) : 0;
   const liquidCapitalAnchor = corpLiquidCapitalToAnchor(
-    corporation.liquidCapital +
-      Math.max(0, heldBondProceedsCorp) +
-      (corporation.shareEscrowBalance ?? 0),
+    cashAfterLoanPayoff + salvageUsed + (corporation.shareEscrowBalance ?? 0),
     corporation,
     corpFxRate
   );
@@ -97,7 +102,11 @@ export async function previewBondSettlementDissolve(
     bondsNetOfSelfHeld,
     liquidCapitalAnchor,
     fxByCurrency,
-    { plantsEnabled, sectorBookAnchor }
+    {
+      plantsEnabled,
+      sectorBookAnchor,
+      sectorSalvageUsedAnchor: corpLiquidCapitalToAnchor(salvageUsed, corporation, corpFxRate),
+    }
   );
   return {
     bondCount: bonds.length,

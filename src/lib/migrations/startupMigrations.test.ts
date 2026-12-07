@@ -56,6 +56,7 @@ describe("runRequiredStartupMigrations", () => {
       "2026-10-05-advertising-agreement-indexes",
       "2026-10-08-product-venture-indexes",
       "2026-10-09-campaign-field-office-indexes",
+      "2026-11-30-party-funds-vote-index",
       "2026-10-09-market-cap-tick-indexes",
       "2026-10-10-supply-agreement-status-index",
       "2026-11-10-navair-basing-index",
@@ -64,6 +65,8 @@ describe("runRequiredStartupMigrations", () => {
       "2026-10-15-live-world-npp-autonomy-v6",
       "2026-10-16-scotus-career-achievements",
       "2026-10-23-bank-money-move-unprojected-index",
+      "2026-11-26-supply-agreement-plan-index",
+      "2026-11-26-cn-wiki-purge-availability",
       "2026-10-23-drop-log-text-indexes",
       "2026-11-09-jp-law-lean-effects",
       "2026-11-11-bucket-approvals-rename",
@@ -74,6 +77,8 @@ describe("runRequiredStartupMigrations", () => {
       "2026-11-20-corporations-wiki-margins",
       "2026-11-21-faq-party-leadership",
       "wartime-crisis-description",
+      "crisis-fade-descriptions",
+      "2026-12-01-funded-price-pace-decouple",
     ]);
     expect(REQUIRED_STARTUP_MIGRATIONS.every((migration) => migration.idempotent)).toBe(true);
     expect(runMigrationsMock).toHaveBeenNthCalledWith(1, db, {

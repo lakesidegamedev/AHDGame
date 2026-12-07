@@ -25,6 +25,8 @@ export interface LoanServiceDecision {
   principalPaid: number;
   /** Outstanding after the payment (before any write-off). */
   nextOutstanding: number;
+  /** Unpaid interest carried into the next turn (0 on full payment or default). */
+  nextUnpaidInterest?: number;
   /** Principal written off on default. */
   writtenOff: number;
   status: BankLoan["status"];
@@ -45,6 +47,7 @@ export interface LoanServiceInput {
     | "originatedTurn"
     | "termTurns"
     | "arrearsTurns"
+    | "unpaidInterest"
   >;
   /** Cash the borrower holds in the loan currency right now. */
   borrowerAvailable: number;
@@ -62,6 +65,7 @@ export function decideLoanService(input: LoanServiceInput): LoanServiceDecision 
       interestPaid: 0,
       principalPaid: 0,
       nextOutstanding: 0,
+      nextUnpaidInterest: 0,
       writtenOff: 0,
       status: "repaid",
       arrearsTurns: 0,
@@ -78,6 +82,7 @@ export function decideLoanService(input: LoanServiceInput): LoanServiceDecision 
 
   if (payment < paymentDue - 1e-9) {
     const interestPaid = Math.min(payment, interestDue);
+    const nextUnpaidInterest = Math.max(0, interestDue - interestPaid);
     const principalPaid = Math.max(0, payment - interestPaid);
     const nextOutstanding = Math.max(0, outstanding - principalPaid);
     const arrearsTurns = (loan.arrearsTurns ?? 0) + 1;
@@ -88,6 +93,7 @@ export function decideLoanService(input: LoanServiceInput): LoanServiceDecision 
         interestPaid,
         principalPaid,
         nextOutstanding,
+        nextUnpaidInterest: 0,
         writtenOff: nextOutstanding,
         status: "defaulted",
         arrearsTurns,
@@ -101,6 +107,7 @@ export function decideLoanService(input: LoanServiceInput): LoanServiceDecision 
       interestPaid,
       principalPaid,
       nextOutstanding,
+      nextUnpaidInterest,
       writtenOff: 0,
       status: "arrears",
       arrearsTurns,
@@ -117,6 +124,7 @@ export function decideLoanService(input: LoanServiceInput): LoanServiceDecision 
     interestPaid: interestDue,
     principalPaid,
     nextOutstanding,
+    nextUnpaidInterest: 0,
     writtenOff: 0,
     status: nextOutstanding <= 0 ? "repaid" : "current",
     arrearsTurns: 0,
@@ -175,6 +183,12 @@ export function loanServiceTransition(input: LoanServiceTransitionInput): {
         loan.borrowerType === "character"
           ? `currencyBalances.personal.${loan.currency}`
           : "liquidCapital",
+      ...(loan.borrowerType === "corporation" && decision.interestPaid > 0
+        ? {
+            inc: { [`bankLoanInterestPaidByTurn.${turn}`]: decision.interestPaid },
+            set: { [`bankLoanInterestCurrencyByTurn.${turn}`]: loan.currency },
+          }
+        : {}),
       note: "borrower pays the instalment",
     });
     legs.push({
@@ -193,11 +207,13 @@ export function loanServiceTransition(input: LoanServiceTransitionInput): {
       filter: { _id: oid(loanId), lastProcessedTurn: { $ne: turn } },
       update: {
         $set: {
-          outstanding:
-            decision.outcome === "defaulted" ? decision.nextOutstanding : decision.nextOutstanding,
+          outstanding: decision.nextOutstanding,
           status: decision.status,
           arrearsTurns: decision.arrearsTurns,
           lastProcessedTurn: turn,
+          ...((decision.nextUnpaidInterest ?? 0) > 0 || (loan.unpaidInterest ?? 0) > 0
+            ? { unpaidInterest: decision.nextUnpaidInterest ?? 0 }
+            : {}),
         },
       },
       note: "the loan advances one turn",

@@ -1,7 +1,9 @@
+import { withAtomicResult } from "@/lib/db/withAtomicResult";
+import { isDeepStrictEqual } from "node:util";
 import { ObjectId, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
-import type { BankCharter, BankLoan, InterbankLoan } from "@/lib/db/types/bank";
-import type { SavingsAccount } from "@/lib/db/types/savingsAccount";
+import type { BankCharter } from "@/lib/db/types/bank";
+
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -168,18 +170,32 @@ async function drainOrphans(
   liveFingerprint: string,
   now: Date
 ): Promise<void> {
-  if (orphans.length === 0) return;
+  const candidates = orphans.filter(
+    (orphan) => !(sameId(orphan.to, ownId) && orphan.fingerprint === liveFingerprint)
+  );
+  if (candidates.length === 0) return;
   const corps = corporationsCollection(db);
-  for (const orphan of orphans) {
-    if (sameId(orphan.to, ownId) && orphan.fingerprint === liveFingerprint) continue;
-    const holder = await corps.findOne({ _id: orphan.to }, { projection: { bankCharter: 1 } });
+  const ids = Array.from(new Map(candidates.map((o) => [o.to.toString(), o.to])).values());
+  const holders = await corps
+    .find({ _id: { $in: ids } }, { projection: { bankCharter: 1 } })
+    .toArray();
+  const holderById = new Map(holders.map((h) => [h._id.toString(), h]));
+  const ops = candidates.flatMap((orphan) => {
+    const holder = holderById.get(orphan.to.toString());
     if (!holder?.bankCharter || charterFingerprint(holder.bankCharter) !== orphan.fingerprint) {
-      continue;
+      return [];
     }
-    await corps.updateOne(
-      { _id: orphan.to, ...fingerprintFilter(holder.bankCharter) },
-      { $unset: { bankCharter: "" }, $set: { updatedAt: now } }
-    );
+    return [
+      {
+        updateOne: {
+          filter: { _id: orphan.to, ...fingerprintFilter(holder.bankCharter) },
+          update: { $unset: { bankCharter: "" as const }, $set: { updatedAt: now } },
+        },
+      },
+    ];
+  });
+  if (ops.length > 0) {
+    await corps.bulkWrite(ops);
   }
 }
 
@@ -293,6 +309,14 @@ export async function transferBankCharterToAcquirer(
   acquirerId: ObjectId,
   now: Date
 ): Promise<TransferBankCharterResult> {
+  return withAtomicResult(db, (db) => transferBankCharterInner(db, targetId, acquirerId, now));
+}
+async function transferBankCharterInner(
+  db: Db,
+  targetId: ObjectId,
+  acquirerId: ObjectId,
+  now: Date
+): Promise<TransferBankCharterResult> {
   if (targetId.equals(acquirerId)) {
     return { ok: false, error: "A corporation cannot absorb itself" };
   }
@@ -341,6 +365,19 @@ export async function transferBankCharterToAcquirer(
       ? target.bankCharterTransfer
       : null;
   const plan = isOwnedPlan(rawPlan) ? rawPlan : null;
+  if (
+    charter &&
+    plan &&
+    sameId(plan.to, acquirerId) &&
+    acquirer.bankCharter &&
+    !isDeepStrictEqual(charter, acquirer.bankCharter)
+  ) {
+    return {
+      ok: false,
+      error:
+        "The pending bank transfer changed economically and needs reconciliation before it can resume.",
+    };
+  }
 
   if (!charter) {
     if (!rawPlan) {
@@ -611,7 +648,7 @@ export async function transferBankCharterToAcquirer(
   const release = await corps.updateOne(
     {
       _id: targetId,
-      ...identityFilter(charter),
+      ...fingerprintFilter(charter),
       "bankCharterTransfer.attemptId": owned,
       "bankCharterTransfer.to": acquirerId,
     },

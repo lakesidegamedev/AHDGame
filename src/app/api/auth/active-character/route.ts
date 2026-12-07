@@ -58,7 +58,10 @@ async function handleGET(request: Request) {
     const clientIp = await getClientIp();
     const net = { ipMasked: maskIp(clientIp), ipHash: hashIp(clientIp) };
 
-    const character = await charactersCollection(db).findOne({ _id: characterId, userId });
+    const character = await charactersCollection(db).findOne(
+      { _id: characterId, userId },
+      { projection: { name: 1 } }
+    );
     if (!character) {
       recordAudit({
         source: "api",
@@ -123,7 +126,10 @@ export async function PATCH(request: Request) {
     const net = { ipMasked: maskIp(clientIp), ipHash: hashIp(clientIp) };
 
     // Verify the character belongs to this admin
-    const character = await charactersCollection(db).findOne({ _id: characterId, userId });
+    const character = await charactersCollection(db).findOne(
+      { _id: characterId, userId },
+      { projection: { name: 1 } }
+    );
     if (!character) {
       recordAudit({
         source: "api",

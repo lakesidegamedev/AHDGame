@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Skeleton } from "@/components/ui";
 import { countryUrl } from "@/lib/urls";
 import { LocalTime } from "@/components/time/LocalTime";
+import { formatMoneyDelta, formatScore } from "@/lib/ui/numbers";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import {
   DenseSection,
@@ -56,13 +57,8 @@ function entryLabel(e: BondHistoryEntry): string {
 }
 
 function formatAmount(amount: number, currency: string): string {
-  const sign = amount < 0 ? "-" : amount > 0 ? "+" : "";
-  const abs = Math.abs(amount);
-  const formatted = abs.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  return `${sign}${formatted} ${currency}`;
+  const sign = amount >= 0.005 && Number.isFinite(amount) ? "+" : "";
+  return `${sign}${formatScore(amount, 2)} ${currency}`;
 }
 
 function PartyLink({ party }: { party: BondHistoryParty | null }) {
@@ -107,9 +103,7 @@ function BondLink({ bond }: { bond: BondHistoryBondInfo | null }) {
 function TurnRows({ turn, entries }: { turn: number; entries: BondHistoryEntry[] }) {
   const [open, setOpen] = useState(false);
   // The net sums each event's anchor snapshot, shown in the display currency.
-  const { formatAmount: formatDisplay } = useCurrency();
-  const formatNet = (anchor: number) =>
-    `${anchor < 0 ? "-" : anchor > 0 ? "+" : ""}${formatDisplay(Math.abs(anchor))}`;
+  const { resolveDisplayAt } = useCurrency();
   const totals = useMemo(() => {
     const incomes = new Map<string, number>();
     const payments = new Map<string, number>();
@@ -146,6 +140,7 @@ function TurnRows({ turn, entries }: { turn: number; entries: BondHistoryEntry[]
   const incomeText = summaryText(totals.incomes);
   const paymentText = summaryText(totals.payments);
   const net = totals.anchorIncome + totals.anchorPayment;
+  const displayNet = totals.anchorComplete ? resolveDisplayAt(net, undefined) : null;
 
   return (
     <>
@@ -157,7 +152,7 @@ function TurnRows({ turn, entries }: { turn: number; entries: BondHistoryEntry[]
             aria-expanded={open}
             className="inline-flex items-center gap-1.5 font-medium text-foreground hover:underline"
           >
-            <span aria-hidden className="w-2 text-[9px] text-muted">
+            <span aria-hidden className="w-2 text-body-sm text-muted">
               {open ? "▼" : "▶"}
             </span>
             Turn {turn}
@@ -175,7 +170,8 @@ function TurnRows({ turn, entries }: { turn: number; entries: BondHistoryEntry[]
           className={net > 0 ? "text-success" : net < 0 ? "text-error" : "text-muted"}
           title="Net for the turn, summed from each event's value when it happened"
         >
-          {totals.anchorComplete ? formatNet(net) : ""}
+          {displayNet &&
+            formatMoneyDelta(displayNet.value, { compact: true, symbol: displayNet.symbol })}
         </Td>
       </tr>
       {open && (
@@ -204,7 +200,7 @@ function TurnRows({ turn, entries }: { turn: number; entries: BondHistoryEntry[]
                       <Td>
                         <span className="text-foreground">{entryLabel(e)}</span>
                         {e.units != null && (
-                          <span className="ml-2 font-mono text-[11px] text-muted">
+                          <span className="ml-2 font-mono text-body-sm text-muted">
                             {e.units.toLocaleString("en-US")} units
                             {e.couponRate != null && ` at ${e.couponRate}%`}
                           </span>
@@ -224,7 +220,7 @@ function TurnRows({ turn, entries }: { turn: number; entries: BondHistoryEntry[]
                       >
                         {formatAmount(e.amount, e.currencyCode)}
                         {e.bondAmount != null && e.bondCurrency && (
-                          <span className="ml-2 text-[11px] text-muted">
+                          <span className="ml-2 text-body-sm text-muted">
                             ({formatAmount(e.bondAmount, e.bondCurrency)})
                           </span>
                         )}
@@ -287,7 +283,7 @@ export default function BondHistoryPanel({ corpId, refreshKey }: BondHistoryPane
         />
       }
     >
-      <p className="py-1 text-xs text-muted">
+      <p className="py-1 text-body-sm text-muted">
         Income and payments from this corporation&apos;s bond activity, one row per turn. Open a
         turn for the underlying events. History is kept for the financial ledger window (
         {windowTurns} turns, about 7 days).
@@ -304,7 +300,7 @@ export default function BondHistoryPanel({ corpId, refreshKey }: BondHistoryPane
       )}
 
       {!loading && !error && grouped.length === 0 && (
-        <div className="flex flex-wrap items-center gap-3 py-2 text-xs text-muted">
+        <div className="flex flex-wrap items-center gap-3 py-2 text-body-sm text-muted">
           <span>
             {totalTurns === 0
               ? direction === "all"
@@ -349,7 +345,7 @@ export default function BondHistoryPanel({ corpId, refreshKey }: BondHistoryPane
               >
                 Previous
               </SmallButton>
-              <span className="text-xs text-muted">
+              <span className="text-body-sm text-muted">
                 Page {serverPage} of {pageCount}, {totalTurns} {totalTurns === 1 ? "turn" : "turns"}
               </span>
               <SmallButton

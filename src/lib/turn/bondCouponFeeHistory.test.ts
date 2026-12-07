@@ -21,6 +21,7 @@ it.each([false, true])(
     memory.seed("bankMoneyMoves", [
       {
         _id: "funded",
+        status: "applied",
         kind: "sovereign_coupon_funded_payout",
         turn: 5,
         legs: [
@@ -70,6 +71,7 @@ it("does not claim a complete result for an interrupted funded payout", async ()
   memory.seed("bankMoneyMoves", [
     {
       _id: "partial",
+      status: "partial",
       kind: "sovereign_coupon_funded_payout",
       turn: 5,
       legs: [

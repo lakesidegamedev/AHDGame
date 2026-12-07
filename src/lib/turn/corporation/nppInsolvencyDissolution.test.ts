@@ -9,8 +9,8 @@ vi.mock("@/lib/currency/corporationCapital", () => ({
 }));
 vi.mock("@/lib/corporations/settlementLock", () => ({
   // Lock always acquired → run the dissolution.
-  withCorporationSettlementLock: vi.fn((_db, _id, _field, _now, run: () => Promise<unknown>) =>
-    run()
+  withCorporationSettlementLock: vi.fn(
+    (_db, _id, _field, _now, run: (db: unknown) => Promise<unknown>) => run(_db)
   ),
 }));
 vi.mock("@/lib/bonds/executeCorporationBondDefaultDissolution", () => ({
@@ -111,10 +111,8 @@ describe("processNppInsolventCorpDissolution", () => {
 
     const result = await processNppInsolventCorpDissolution(db, TURN);
 
-    expect(result).toEqual({ candidates: 1, dissolved: 1 });
-    expect(vi.mocked(executeCorporationBondDefaultDissolution).mock.calls[0][1]).toMatchObject({
-      _id: insolvent._id,
-    });
+    expect(result).toEqual({ candidates: 1, dissolved: 0 });
+    expect(executeCorporationBondDefaultDissolution).not.toHaveBeenCalled();
   });
 
   it("caps dissolutions per turn and does the deepest holes first", async () => {
@@ -345,5 +343,20 @@ describe("insolvencyGraceTurns", () => {
     expect(insolvencyGraceTurns(undefined)).toBe(PERSISTENT_INSOLVENCY_GRACE_TURNS);
     expect(insolvencyGraceTurns(0)).toBe(PERSISTENT_INSOLVENCY_GRACE_TURNS);
     expect(insolvencyGraceTurns(2.5)).toBe(PERSISTENT_INSOLVENCY_GRACE_TURNS);
+  });
+  it("caps failed attempts, rather than only counting successful dissolutions", async () => {
+    const { db } = makeDb(Array.from({ length: 40 }, () => corp({ liquidCapital: -2_000_000 })));
+    vi.mocked(executeCorporationBondDefaultDissolution).mockRejectedValue(
+      new Error("Temporarily blocked")
+    );
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const result = await processNppInsolventCorpDissolution(db, TURN);
+      expect(result.dissolved).toBe(0);
+      expect(executeCorporationBondDefaultDissolution).toHaveBeenCalledTimes(25);
+    } finally {
+      log.mockRestore();
+      vi.mocked(executeCorporationBondDefaultDissolution).mockResolvedValue({ ok: true } as never);
+    }
   });
 });

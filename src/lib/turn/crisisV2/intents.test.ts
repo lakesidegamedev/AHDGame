@@ -207,7 +207,7 @@ describe("routeEffectIntents", () => {
   });
 
   it("folds approval and election swing into one approval write", async () => {
-    const { db } = makeDb();
+    const { db, collections } = makeDb();
     await routeEffectIntents(
       db,
       [
@@ -215,12 +215,15 @@ describe("routeEffectIntents", () => {
         { kind: "approval", delta: -0.4, group: "workers" },
         { kind: "electionSwing", deltaPoints: 0.3, incumbentOnly: true },
       ],
-      targets()
+      targets({ temporaryApproval: true })
     );
-    expect(applyCrisisEffects).toHaveBeenCalledTimes(1);
-    const effects = applyCrisisEffects.mock.calls[0][1];
-    expect(effects).toHaveLength(1);
-    expect(effects[0]).toMatchObject({ targetType: "approval" });
-    expect(effects[0].value).toBeCloseTo(-0.3 - 0.2 - 0.4);
+    expect(applyCrisisEffects).not.toHaveBeenCalled();
+    const update = collections.get("governmentApprovals")!.updateMany;
+    expect(update).toHaveBeenCalledTimes(1);
+    const [filter, change] = update.mock.calls[0];
+    expect(filter).toEqual({ _id: { $in: ["US"] } });
+    const [effect] = change.$set[`nationalCrisisApproval.intent_${crisisId.toHexString()}`];
+    expect(effect).toMatchObject({ startsAtTurn: 12, expiresAtTurn: 13 });
+    expect(effect.delta).toBeCloseTo(-0.3 - 0.2 - 0.4);
   });
 });

@@ -80,7 +80,11 @@ export function quoteConstructionSale(input: {
   const valuation = { currencyCode: claim.currency, localPerAnchor: creditorRate };
   const buyerValuation = { currencyCode: input.buyerCurrency, localPerAnchor: buyerRate };
   const buyerCostLocal = priceAnchor * buyerRate + feeLocal;
-  if (![saleLocal, buyerCostLocal].every((value) => Number.isFinite(value) && value > 0))
+  if (
+    ![saleLocal, buyerCostLocal].every(
+      (value) => Number.isFinite(value) && value > 0 && value <= Number.MAX_SAFE_INTEGER
+    )
+  )
     return null;
   const transition: BankingTransition = {
     key: `${key}:payout`,

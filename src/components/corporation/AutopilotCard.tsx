@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatMoney } from "@/lib/ui/numbers";
 import { AUTOPILOT_ADVISORY_COPY } from "@/lib/corporations/autopilot";
 import {
   AUTOPILOT_CAPEX_CASH_SHARE,
@@ -33,6 +34,12 @@ export function AutopilotCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const [quote, setQuote] = useState<{
+    id: string;
+    totalCostLocal: number;
+    starterUnits: number;
+    buildTurns: number;
+  } | null>(null);
 
   if (corporation.ceoVacant || !corporation.ceoCharacterId) return null;
   if (corporation.countryOwnerId || corporation.isNationalized) return null;
@@ -58,6 +65,83 @@ export function AutopilotCard({
     }
   }
 
+  async function answerProposal(
+    proposal: import("@/lib/db/types/corporation").CorpAutopilotProposal,
+    approve: boolean,
+    review = false
+  ) {
+    setBusy(true);
+    setError("");
+    try {
+      const path = approve
+        ? proposal.kind === "found"
+          ? "sectors"
+          : "dividends"
+        : "autopilot/proposals";
+      const body = !approve
+        ? { kind: proposal.kind, id: proposal.id }
+        : proposal.kind === "found"
+          ? {
+              stateId: proposal.stateId,
+              sectorType: proposal.sectorType,
+              ...(proposal.strategyId ? { strategyId: proposal.strategyId } : {}),
+              ...(review
+                ? { preview: true }
+                : {
+                    maximumCostLocal: quote?.totalCostLocal,
+                    quotedStarterUnits: quote?.starterUnits,
+                    quotedBuildTurns: quote?.buildTurns,
+                  }),
+              autopilotProposalId: proposal.id,
+            }
+          : { dividendRate: proposal.rate, autopilotProposalId: proposal.id };
+      const res = await fetch(`/api/corporations/${corpId}/${path}`, {
+        method: approve ? "POST" : "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        totalCostLocal?: number;
+        starterUnits?: number;
+        buildTurns?: number;
+      };
+      if (!res.ok) throw new Error(data.error ?? "Could not update proposal");
+      if (review) {
+        if (
+          typeof data.totalCostLocal !== "number" ||
+          !Number.isFinite(data.totalCostLocal) ||
+          typeof data.starterUnits !== "number" ||
+          !Number.isFinite(data.starterUnits) ||
+          typeof data.buildTurns !== "number" ||
+          !Number.isFinite(data.buildTurns)
+        )
+          throw new Error("Could not load a current quote");
+        setQuote({
+          id: proposal.id,
+          totalCostLocal: data.totalCostLocal,
+          starterUnits: data.starterUnits,
+          buildTurns: data.buildTurns,
+        });
+      } else {
+        setQuote(null);
+        onRefresh?.();
+      }
+    } catch (cause) {
+      setQuote(null);
+      setError(
+        cause instanceof Error
+          ? `${cause.message} You can reject this proposal and wait for another.`
+          : "Network error"
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  const proposals = Object.values(autopilot?.proposals ?? {}).filter(
+    (proposal): proposal is import("@/lib/db/types/corporation").CorpAutopilotProposal => !!proposal
+  );
+
   return (
     <DenseSection
       id="autopilot"
@@ -76,15 +160,15 @@ export function AutopilotCard({
       }
     >
       <div className="space-y-2 py-1">
-        <p className="text-xs text-muted">
+        <p className="text-body-sm text-muted">
           {on
             ? "Autopilot sets budgets and dividends each turn, grows plants that sell in small steps once the extra capacity should pay for itself, reduces active capacity at demand-limited plants that lose money, restores it when buyers return, and opens new plants when it has cash to spare. It never sells the plant or its paid capacity. It may adjust active capacity at eligible plants, so a hand-set level there may change next turn. Everything else still works as normal."
             : "Let the corporation run itself. Autopilot sets budgets and dividends, grows plants that sell, reduces active capacity at demand-limited plants that lose money, restores it when buyers return, and opens new plants when it has cash to spare. It never sells the plant or its paid capacity. It may adjust active capacity at eligible plants, so a hand-set level there may change next turn. It also never borrows, picks research, retools, sells or closes plants, or buys rivals; it tells you here when one of those is worth doing. You stay CEO, but a top-10 corporation on autopilot earns the standard CEO influence, not the major tier."}
         </p>
         {!on && confirming && (
           <div className="space-y-2 border-y border-card-border py-2">
-            <p className="text-sm font-medium">Before you turn autopilot on</p>
-            <p className="text-xs text-muted">
+            <p className="text-body font-medium">Before you turn autopilot on</p>
+            <p className="text-body-sm text-muted">
               Autopilot may spend part of the corporation&apos;s cash on new plants. It does this
               gradually: each turn it commits at most {CAPEX_PERCENT}% of the cash above the
               reserve, and adds at most {STEP_PERCENT}% to any one plant, only where the plant is
@@ -105,7 +189,7 @@ export function AutopilotCard({
         )}
         {on && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-y border-card-border py-2">
-            <p className="min-w-0 flex-1 text-xs text-muted">
+            <p className="min-w-0 flex-1 text-body-sm text-muted">
               Autopilot may spend up to {CAPEX_PERCENT}% of the cash above the reserve on new plants
               each turn, at most {STEP_PERCENT}% of a plant&apos;s capacity at a time, and only
               where they should pay off. Builds take many turns to come online.
@@ -115,8 +199,48 @@ export function AutopilotCard({
             </SmallButton>
           </div>
         )}
-        {on && autopilot.advisories.length === 0 && (
-          <p className="text-xs text-muted">Nothing needs you right now.</p>
+        {on && autopilot.assistant && (
+          <p className="text-body-sm text-muted">
+            Assistant: <strong>{autopilot.assistant.name}</strong> ·{" "}
+            {Object.values(autopilot.assistant.trackRecord).reduce(
+              (total, record) => Math.max(total, record?.turns ?? 0),
+              0
+            )}{" "}
+            turns of operating experience
+          </p>
+        )}
+        {on && proposals.length > 0 && (
+          <ul className="divide-y divide-card-border border-y border-card-border">
+            {proposals.map((proposal) => (
+              <li key={proposal.id} className="flex flex-wrap items-center gap-2 py-2">
+                <span className="flex-1 text-body-sm">
+                  {proposal.kind === "found"
+                    ? `Open ${proposal.sectorType} in ${proposal.stateId}, ${proposal.countryId}.${quote?.id === proposal.id ? ` Current quote: ${formatMoney(quote.totalCostLocal, { symbol: "", cents: true })} in company currency; ${quote.starterUnits} units, ${quote.buildTurns} turns to build.` : " Review a current quote before approving."}`
+                    : `Change dividends from ${proposal.fromRate}% to ${proposal.rate}%.`}
+                </span>
+                <SmallButton
+                  onClick={() =>
+                    void answerProposal(
+                      proposal,
+                      true,
+                      proposal.kind === "found" && quote?.id !== proposal.id
+                    )
+                  }
+                  disabled={busy}
+                >
+                  {proposal.kind === "found" && quote?.id !== proposal.id
+                    ? "Review quote"
+                    : "Approve"}
+                </SmallButton>
+                <SmallButton onClick={() => void answerProposal(proposal, false)} disabled={busy}>
+                  Reject
+                </SmallButton>
+              </li>
+            ))}
+          </ul>
+        )}
+        {on && autopilot.advisories.length === 0 && proposals.length === 0 && (
+          <p className="text-body-sm text-muted">Nothing needs you right now.</p>
         )}
         {on && autopilot.advisories.length > 0 && (
           <ul className="divide-y divide-card-border border-y border-card-border">
@@ -126,10 +250,10 @@ export function AutopilotCard({
               return (
                 <li key={advisory.kind} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-2">
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-warning">{copy.title}</p>
-                    <p className="text-xs text-muted">{copy.body(advisory.subject)}</p>
+                    <p className="text-body font-medium text-warning">{copy.title}</p>
+                    <p className="text-body-sm text-muted">{copy.body(advisory.subject)}</p>
                     {turns > 0 && (
-                      <p className="text-[11px] text-muted">
+                      <p className="text-body-sm text-muted">
                         For {turns} {turns === 1 ? "hour" : "hours"}
                       </p>
                     )}

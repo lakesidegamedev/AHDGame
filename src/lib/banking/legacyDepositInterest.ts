@@ -56,6 +56,33 @@ export interface LegacyInterestResult {
   newlyCredited: Map<string, number>;
 }
 
+export async function loadLegacyInterestAudit(
+  db: Db,
+  currencies: readonly CurrencyCode[],
+  thresholds?: Awaited<ReturnType<typeof loadTxThresholds>>
+) {
+  const [txThresholds, cadence, rates, config] = await Promise.all([
+    thresholds ?? loadTxThresholds(db),
+    loadTurnLengthMinutes(db),
+    loadAnchorRateMap(
+      db,
+      currencies.map((currencyCode) => ({ currencyCode }))
+    ),
+    gameConfigCollection(db).findOne({ _id: "default" }, { projection: { ledgerShadow: 1 } }),
+  ]);
+  return { thresholds: txThresholds, cadence, rates, ledgerShadow: config?.ledgerShadow === true };
+}
+
+export async function loadLegacyInterestReceipts(db: Db, keys: string[]) {
+  const rows = await bankMoneyMovesCollection<InterestRecord>(db)
+    .find(
+      { _id: { $in: keys } },
+      { projection: { status: 1, turn: 1, createdAt: 1, legacyInterestBatch: 1 } }
+    )
+    .toArray();
+  return new Map(rows.map((row) => [row._id, row]));
+}
+
 export async function settleLegacyDepositInterest(
   db: Db,
   input: {
@@ -69,10 +96,15 @@ export async function settleLegacyDepositInterest(
     npcInterestPaid: number;
     ratePercent: number;
     shortfall?: number;
+  },
+  options?: {
+    receipt?: InterestRecord | null;
+    loadAudit?: () => ReturnType<typeof loadLegacyInterestAudit>;
   }
 ): Promise<LegacyInterestResult> {
   const journal = bankMoneyMovesCollection<InterestRecord>(db);
-  let original = await journal.findOne({ _id: input.key });
+  let original =
+    options?.receipt === undefined ? await journal.findOne({ _id: input.key }) : options.receipt;
   if (!original && input.credits.length) {
     const paid = input.credits.reduce((sum, credit) => sum + credit.amount, 0);
     if (
@@ -100,12 +132,8 @@ export async function settleLegacyDepositInterest(
       counterpartyName: input.bankName,
       meta: { ratePercent: input.ratePercent, settlementKey: input.key, incomeTaxAtSource: true },
     }));
-    const [thresholds, cadence, rates, config] = await Promise.all([
-      loadTxThresholds(db),
-      loadTurnLengthMinutes(db),
-      loadAnchorRateMap(db, entries),
-      gameConfigCollection(db).findOne({ _id: "default" }, { projection: { ledgerShadow: 1 } }),
-    ]);
+    const { thresholds, cadence, rates, ledgerShadow } = await (options?.loadAudit?.() ??
+      loadLegacyInterestAudit(db, [input.currency]));
     const receipts = buildTxDocs(entries, thresholds, cadence, rates).map((entry, i) => {
       entry._id = new ObjectId(
         createHash("sha256").update(`${input.key}:tx:${i}`).digest("hex").slice(0, 24)
@@ -117,17 +145,14 @@ export async function settleLegacyDepositInterest(
       }
       return { ...entry };
     });
-    const ledgerReceipts =
-      config?.ledgerShadow === true
-        ? deriveLedgerEntries(receipts, "banking/legacyDepositInterest:journal").map(
-            (entry, i) => ({
-              ...finalizeLedgerEntry(entry),
-              _id: new ObjectId(
-                createHash("sha256").update(`${input.key}:ledger:${i}`).digest("hex").slice(0, 24)
-              ),
-            })
-          )
-        : [];
+    const ledgerReceipts = ledgerShadow
+      ? deriveLedgerEntries(receipts, "banking/legacyDepositInterest:journal").map((entry, i) => ({
+          ...finalizeLedgerEntry(entry),
+          _id: new ObjectId(
+            createHash("sha256").update(`${input.key}:ledger:${i}`).digest("hex").slice(0, 24)
+          ),
+        }))
+      : [];
     const bankGuard = {
       _id: input.bankId,
       "bankCharter.status": "active",
@@ -171,7 +196,10 @@ export async function settleLegacyDepositInterest(
       record: { legacyInterestBatch: plan },
     });
     if (claim.status === "rejected") throw new Error(claim.error);
-    original = await journal.findOne({ _id: input.key });
+    original =
+      claim.status === "claimed" && claim.record
+        ? { ...claim.record, legacyInterestBatch: plan }
+        : await journal.findOne({ _id: input.key });
     if (!original) throw new Error("Claimed legacy interest journal is unavailable");
   }
   if (!original)
@@ -234,10 +262,15 @@ async function deliverLegacyDepositInterest(
     throw new Error("Bank could not fund the original legacy interest allocation");
 
   const netCreditsByCharacter = new Map<string, number>();
-  if (plan.incomeTaxAtSource) {
+  const allIncomeCreditsDelivered = plan.credits.every((credit, index) =>
+    (before.get(credit.characterId.toHexString())?.[SETTLED_KEYS_FIELD] ?? []).includes(
+      legStamp(record._id, index + 1)
+    )
+  );
+  if (plan.incomeTaxAtSource && !allIncomeCreditsDelivered) {
     const incomeCredits = await creditIncomeAfterTax(
       db,
-      "bank-interest:" + plan.bankId.toHexString(),
+      "bank-interest:" + plan.bankId.toHexString() + ":" + record._id,
       record.turn as number,
       (record.createdAt as Date) ?? new Date(),
       plan.credits.map((credit, i) => ({
@@ -254,7 +287,7 @@ async function deliverLegacyDepositInterest(
     result.withheld = incomeCredits.reduce((sum, credit) => sum + credit.gross - credit.net, 0);
     for (const credit of incomeCredits)
       netCreditsByCharacter.set(credit.characterId.toHexString(), credit.net);
-  } else {
+  } else if (!plan.incomeTaxAtSource) {
     await charactersCollection<InterestBalanceDocument>(db).bulkWrite(
       plan.credits.map((credit, i) => ({
         updateOne: {
@@ -297,8 +330,13 @@ async function deliverLegacyDepositInterest(
     if (!(before.get(id)?.[SETTLED_KEYS_FIELD] ?? []).includes(stamp))
       result.newlyCredited.set(id, netCreditsByCharacter.get(id) ?? credit.amount);
   }
-  await persistReceipts(db, "financialTxLog", plan.receipts);
-  await persistReceipts(db, "ledgerEntries", plan.ledgerReceipts);
+  const publications = await Promise.allSettled([
+    persistReceipts(db, "financialTxLog", plan.receipts),
+    persistReceipts(db, "ledgerEntries", plan.ledgerReceipts),
+  ]);
+  for (const publication of publications) {
+    if (publication.status === "rejected") throw publication.reason;
+  }
   await bankMoneyMovesCollection<InterestRecord>(db).updateOne(
     { _id: record._id },
     {

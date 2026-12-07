@@ -1,4 +1,5 @@
 import type { CommodityType } from "@/lib/constants/commodities";
+import { isCountryBookCommodity } from "@/lib/market/rules/commodityMarketScope";
 import {
   PRICE_REALIZATION_MAX,
   PRICE_REALIZATION_MIN,
@@ -6,7 +7,7 @@ import {
 } from "../priceRealization";
 
 export function supportsCostPlusPricing(sectorType: string): boolean {
-  return ["manufacturing", "chemical_industries", "defense"].includes(sectorType);
+  return Boolean(sectorType && sectorType !== "banking");
 }
 
 /** Same damped input prices used in physical P&L, weighted by recipe spend. */
@@ -138,12 +139,15 @@ export function costPlusUnitCosts(input: {
   receipt: {
     capacityUnits?: number;
     inputsConsumed?: number;
+    minorInputPremium?: number;
     labourPaid?: number;
     labourArrears?: number;
     otherOperatingPaid?: number;
     otherOperatingArrears?: number;
     products?: readonly { commodity: string; book: string; producedUnits?: number }[];
   };
+  /** Extra per-turn operating charges (overhead, dominance, compliance, revenue drag) in anchor units. */
+  extraFixedCost?: number;
   outputs: readonly {
     commodity: string;
     book: string;
@@ -153,18 +157,28 @@ export function costPlusUnitCosts(input: {
 }): Record<string, number> {
   const num = (x: number | undefined) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
   const r = input.receipt;
-  const inputs = Math.max(0, num(r.inputsConsumed));
+  const inputs = Math.max(0, num(r.inputsConsumed) + num(r.minorInputPremium));
   const fixed = Math.max(
     0,
     num(r.labourPaid) +
       num(r.labourArrears) +
       num(r.otherOperatingPaid) +
-      num(r.otherOperatingArrears)
+      num(r.otherOperatingArrears) +
+      Math.max(0, num(input.extraFixedCost))
   );
+  const sameBook = (commodity: string, a: string, b: string) =>
+    a === b ||
+    (isCountryBookCommodity(commodity) &&
+      (a.startsWith("state:") || a.startsWith("country:")) &&
+      (b.startsWith("state:") || b.startsWith("country:")));
   const made = (o: { commodity: string; book: string }) =>
     Math.max(
       0,
-      num(r.products?.find((p) => p.commodity === o.commodity && p.book === o.book)?.producedUnits)
+      num(
+        r.products?.find(
+          (p) => p.commodity === o.commodity && sameBook(o.commodity, p.book, o.book)
+        )?.producedUnits
+      )
     );
   const produced = input.outputs.filter((o) => o.unitsPerOutput > 0 && made(o) > 0);
   const value = produced.reduce((sum, o) => sum + made(o) * Math.max(0, o.referenceUnitPrice), 0);
@@ -202,6 +216,12 @@ export function costPlusAsk(input: {
   const markup = Number.isFinite(input.markup) && input.markup > -1 ? input.markup : 0;
   const raw = unitCost * (1 + markup);
   const ceiling = input.ceilingUnitPrice;
-  const capped = Number.isFinite(ceiling) && ceiling > 0 && raw > ceiling;
-  return { ask: capped ? ceiling : raw, basis: "cost", capped };
+  const effectiveCeiling =
+    Number.isFinite(ceiling) && ceiling > 0
+      ? ceiling < unitCost
+        ? unitCost * (1 + Math.max(0, markup))
+        : ceiling
+      : Infinity;
+  const capped = Number.isFinite(effectiveCeiling) && raw > effectiveCeiling;
+  return { ask: capped ? effectiveCeiling : raw, basis: "cost", capped };
 }

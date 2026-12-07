@@ -54,7 +54,7 @@ export function relativeTime(iso: string, now: number): string {
 }
 
 export function notificationToInboxItem(n: SerializedNotification, now: number): InboxItem {
-  const metadataTurn = n.metadata?.turn;
+  const metadataTurn = n.metadata?.turn ?? n.metadata?.alertTurn;
   const turn =
     typeof metadataTurn === "string" || typeof metadataTurn === "number"
       ? String(metadataTurn)
@@ -73,7 +73,7 @@ export function notificationToInboxItem(n: SerializedNotification, now: number):
     label: accountWide
       ? `${notificationLabel(n.type)} · Shared by all your characters`
       : notificationLabel(n.type),
-    urgency: notificationUrgency(n.type, action),
+    urgency: notificationUrgency(n.type, action, n.metadata),
     unread,
     action,
     createdAt: n.createdAt,

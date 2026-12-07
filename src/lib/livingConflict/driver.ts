@@ -112,9 +112,11 @@ export async function driveConflictTurn(
   year: number | null | undefined,
   externalPressure = 0,
   openingTrackDeltas: Record<string, number> = {},
-  observedTrackValues: Record<string, number> = {}
+  observedTrackValues: Record<string, number> = {},
+  preloadedState?: LivingConflictState,
+  persist = true
 ): Promise<DriveResult> {
-  let state = normalizeConflictState(def, await loadConflictState(db, def.key));
+  let state = normalizeConflictState(def, preloadedState ?? (await loadConflictState(db, def.key)));
   if (state.lastProcessedTurn === turn) return { state, events: [] };
   if (state.status === "closed") return { state, events: [] };
   if (participants.representedActors)
@@ -232,6 +234,6 @@ export async function driveConflictTurn(
   }));
 
   state = { ...state, lastProcessedTurn: turn };
-  await saveConflictState(db, state);
+  if (persist) await saveConflictState(db, state);
   return { state, events };
 }

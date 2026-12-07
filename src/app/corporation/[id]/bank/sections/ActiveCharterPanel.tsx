@@ -28,6 +28,7 @@ import { CustomerBankPanel } from "./CustomerBankPanel";
 import { DepositorBookPanel } from "./DepositorBookPanel";
 import { BankTreasuryPanel } from "./BankTreasuryPanel";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { pillClass } from "@/components/ui/selectedState";
 
 /** CEO toggle for opt-in loan approval. When on, new loans queue as pending. */
 function LoanApprovalToggle({
@@ -92,7 +93,7 @@ function LoanApprovalToggle({
         />
       }
     >
-      <p className="py-1.5 text-xs text-muted">
+      <p className="py-1.5 text-body-sm text-muted">
         {requireApproval
           ? "New loan requests wait for you to approve or decline them in the loan book."
           : "Loan requests are granted automatically when the borrower qualifies."}
@@ -122,7 +123,10 @@ function EarningsBreakdown({
   const sovereignCouponIncome = charter.lastBankingSovereignCouponIncome ?? 0;
   const treasuryRealizedGain = charter.lastBankingTreasuryRealizedGain ?? 0;
   const fees = charter.lastBankingLoanOriginationFees ?? 0;
+  const namedFees = charter.lastBankingNamedLoanOriginationFees ?? 0;
+  const householdFees = Math.max(0, fees - namedFees);
   const underwritingFees = charter.lastBankingUnderwritingFees ?? 0;
+  const showUnderwritingRow = charter.type !== "retail" || underwritingFees > 0;
   const ibPaid = charter.lastBankingInterbankInterestPaid ?? 0;
   const ibReceived = charter.lastBankingInterbankInterestReceived ?? 0;
   const facility = charter.lastBankingFacilityInterest ?? 0;
@@ -206,20 +210,26 @@ function EarningsBreakdown({
           />
           <EarningsRow
             label={t("originationFees")}
-            detail={t("originationFeesDetail", {
-              lifetime: formatBankMoney(charter.loanOriginationFeesLifetime ?? 0, currency),
-            })}
+            detail={
+              namedFees > 0
+                ? `named ${formatBankMoney(namedFees, currency)}, household ${formatBankMoney(householdFees, currency)}; all loans since charter ${formatBankMoney(charter.loanOriginationFeesLifetime ?? 0, currency)}`
+                : t("originationFeesDetail", {
+                    lifetime: formatBankMoney(charter.loanOriginationFeesLifetime ?? 0, currency),
+                  })
+            }
             value={formatBankMoney(fees, currency)}
             tooltip={t("originationFeesTooltip")}
             aboutLabel={t("about", { label: t("originationFees") })}
           />
-          <EarningsRow
-            label="Underwriting fees"
-            detail="Funded IPO and corporate bond placements"
-            value={formatBankMoney(underwritingFees, currency)}
-            tooltip="Fees are counted only for proceeds funded by completed market fills."
-            aboutLabel="Underwriting fees"
-          />
+          {showUnderwritingRow && (
+            <EarningsRow
+              label="Underwriting fees"
+              detail="Funded IPO and corporate bond placements"
+              value={formatBankMoney(underwritingFees, currency)}
+              tooltip="Fees are counted only for proceeds funded by completed market fills."
+              aboutLabel="Underwriting fees"
+            />
+          )}
           <EarningsRow
             label="Bottom line"
             detail={t("feeBottomLine")}
@@ -232,7 +242,7 @@ function EarningsBreakdown({
         </tbody>
       </table>
       {onTreasury && (
-        <p className="pt-1.5 text-xs text-muted">
+        <p className="pt-1.5 text-body-sm text-muted">
           {t("tooltips.takeProfits")}{" "}
           <button
             type="button"
@@ -266,15 +276,15 @@ function EarningsRow({
 }) {
   return (
     <tr className={strong ? "font-medium" : undefined}>
-      <td className="border-b border-card-border/60 py-1.5 pr-2 text-[13px] text-foreground">
+      <td className="border-b border-card-border/60 py-1.5 pr-2 text-body-sm text-foreground">
         {label}
         <Tooltip content={tooltip} label={aboutLabel} />
       </td>
-      <td className="hidden border-b border-card-border/60 px-2 py-1.5 text-xs text-muted md:table-cell">
+      <td className="hidden border-b border-card-border/60 px-2 py-1.5 text-body-sm text-muted md:table-cell">
         {detail}
       </td>
       <td
-        className={`whitespace-nowrap border-b border-card-border/60 py-1.5 pl-2 text-right font-mono text-[13px] tabular-nums ${tone ?? "text-foreground"}`}
+        className={`whitespace-nowrap border-b border-card-border/60 py-1.5 pl-2 text-right font-mono text-body-sm tabular-nums ${tone ?? "text-foreground"}`}
       >
         {value}
       </td>
@@ -349,19 +359,85 @@ export function ActiveCharterPanel({
   ];
 
   if (!canMutate) {
+    const namedLoansTotal = data.loans
+      .filter(
+        (loan) => loan.borrowerType !== "npcBulk" && ["current", "arrears"].includes(loan.status)
+      )
+      .reduce((sum, loan) => sum + loan.outstanding, 0);
+    const householdLoansTotal = data.householdBook?.total ?? 0;
     return (
       <div className="space-y-4">
+        <HealthCard data={data} />
+        <BankPanel kind="monitor" title="Bank position">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
+            <StatCell
+              label="Bank cash"
+              value={formatBankMoney(charter.cashReserves, charter.currency)}
+              sub={
+                depositTaking
+                  ? `required ${formatBankMoney(charter.requiredReserves, charter.currency)}`
+                  : "no reserve floor"
+              }
+            />
+            <StatCell
+              label="Deposits"
+              value={formatBankMoney(charter.totalDeposits, charter.currency)}
+              sub={
+                depositTaking && data.rates
+                  ? `pays ${formatRatePercent(data.rates.depositRatePercent)}`
+                  : "non-deposit charter"
+              }
+            />
+            <StatCell
+              label="Loan book"
+              value={formatBankMoney(charter.totalLoans, charter.currency)}
+              sub={
+                data.rates
+                  ? `charges ${formatRatePercent(data.rates.lendingRatePercent)}`
+                  : undefined
+              }
+            />
+            <StatCell
+              label="Loan mix"
+              value={formatBankMoney(namedLoansTotal, charter.currency)}
+              sub={`named · household ${formatBankMoney(householdLoansTotal, charter.currency)}`}
+            />
+            <StatCell
+              label="Capital ratio"
+              value={
+                charter.capitalRatio != null ? `${(charter.capitalRatio * 100).toFixed(1)}%` : "—"
+              }
+              sub={charter.capitalStanding ?? "adequate"}
+              tone={
+                charter.capitalStanding === "undercapitalized"
+                  ? "text-error"
+                  : charter.capitalStanding === "stressed"
+                    ? "text-warning"
+                    : "text-success"
+              }
+            />
+            <StatCell
+              label="Book equity"
+              value={
+                charter.bookEquity != null
+                  ? formatBankMoney(charter.bookEquity, charter.currency)
+                  : "—"
+              }
+              sub={`posted ${formatBankMoney(charter.postedCapital, charter.currency)}`}
+            />
+          </div>
+        </BankPanel>
         {!data.privateBankingEnabled ? (
-          <p className="text-xs text-muted">
+          <p className="text-body-sm text-muted">
             Banking is paused, so this bank cannot accept new deposits or loans.
           </p>
         ) : (
           <>
             {capitalStanding !== "adequate" && (
-              <p className="text-xs text-muted">This bank has a capital shortfall.</p>
+              <p className="text-body-sm text-muted">This bank has a capital shortfall.</p>
             )}
             {data.rates && depositTaking && (
-              <p className="text-xs text-muted">
+              <p className="text-body-sm text-muted">
                 This bank pays {formatRatePercent(data.rates.depositRatePercent)} on deposits and
                 charges {formatRatePercent(data.rates.lendingRatePercent)} on loans.
               </p>
@@ -435,15 +511,11 @@ export function ActiveCharterPanel({
             onClick={() => setTab(tabItem.id)}
             aria-current={tab === tabItem.id ? "page" : undefined}
             title={tabItem.hint}
-            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[13px] transition-colors ${
-              tab === tabItem.id
-                ? "bg-card-elevated font-medium text-foreground"
-                : "text-muted hover:bg-card-elevated/60 hover:text-foreground"
-            }`}
+            className={`flex items-center gap-1.5 px-2.5 py-1 text-body-sm ${pillClass(tab === tabItem.id)}`}
           >
             {tabItem.label}
             {tabItem.badge != null && (
-              <span className="font-mono text-[11px] tabular-nums text-warning">
+              <span className="font-mono text-body-sm tabular-nums text-warning">
                 {tabItem.badge}
               </span>
             )}
@@ -623,6 +695,7 @@ export function ActiveCharterPanel({
             totalLoans={charter.totalLoans}
             propBookMarkValue={charter.propBookMarkValue}
             borrowings={borrowingsFromCharter(charter)}
+            autoUpstreamPercent={charter.autoUpstreamPercent ?? 0}
             canMutate={canMutate}
             onChanged={onChanged}
             showToast={showToast}
@@ -681,7 +754,7 @@ export function ActiveCharterPanel({
       {tab === "charter" && (
         <div className="space-y-6">
           <BankPanel kind="reference" title="Charter">
-            <p className="py-1.5 text-xs text-muted">
+            <p className="py-1.5 text-body-sm text-muted">
               {charterLabel(charter.type)} charter in {charter.currency}, granted on turn{" "}
               {charter.charteredTurn}. Posted capital{" "}
               <span className="font-mono text-foreground">

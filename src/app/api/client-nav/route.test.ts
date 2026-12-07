@@ -121,6 +121,8 @@ describe("GET /api/client-nav", () => {
       const userId = new ObjectId("507f1f77bcf86cd799439011");
       const characterId = new ObjectId("507f191e810c19729de860ea");
 
+      const stateFindOne = vi.fn().mockResolvedValue({ _id: "WMI", name: "West Midlands" });
+
       const db = {
         collection: vi.fn().mockImplementation((name: string) => {
           if (name === "elections") {
@@ -192,7 +194,7 @@ describe("GET /api/client-nav", () => {
           }
           if (name === "states") {
             return {
-              findOne: vi.fn().mockResolvedValue({ _id: "WMI", name: "West Midlands" }),
+              findOne: stateFindOne,
             };
           }
 
@@ -248,6 +250,10 @@ describe("GET /api/client-nav", () => {
         name: "Labour Party",
         countryId: "UK",
       });
+      expect(stateFindOne).toHaveBeenCalledWith(
+        { _id: "WMI", countryId: "UK" },
+        { projection: { name: 1 } }
+      );
       expect(json.homeState).toEqual({
         id: "WMI",
         name: "West Midlands",

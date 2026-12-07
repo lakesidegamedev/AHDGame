@@ -17,6 +17,8 @@ import {
 import { makeSeededRng } from "@/lib/events/substrate/rng";
 import { loadFxRatesByCurrency } from "@/lib/currency/corporationCapital";
 import { nppBuyBond } from "@/lib/nppAutonomy/v3/finance/nppBonds";
+import { loadBondPoolsByCurrency } from "@/lib/bonds/marketPool";
+import { emitTxBulk, loadTxThresholds, type TxInput } from "@/lib/financialTxLog/emit";
 import { loadEquityPoolsByCurrency, equityPoolCurrency } from "@/lib/equities/marketPool";
 import { boundedParallelMap } from "@/lib/indexFunds/boundedParallelMap";
 import { nppBuyShares } from "@/lib/nppAutonomy/v3/finance/nppShares";
@@ -137,7 +139,8 @@ export async function investNppBondSurplusV6(
   currentTurn: number,
   countryScope: CountryId[] | null,
   preset: string | undefined,
-  actsThisTurn: ((id: ObjectId) => boolean) | undefined
+  actsThisTurn: ((id: ObjectId) => boolean) | undefined,
+  partitionConcurrency = 8
 ): Promise<void> {
   const deciders = await loadInvestDeciders(
     db,
@@ -150,29 +153,33 @@ export async function investNppBondSurplusV6(
   if (deciders.length === 0) return;
 
   const countries = [...new Set(deciders.map((d) => d.countryId))];
-  const bonds = await bondsCollection(db)
-    .find(
-      {
-        countryId: { $in: countries },
-        maturityTurn: { $gt: currentTurn },
-        publicFloat: { $gt: 0 },
-      },
-      {
-        projection: {
-          currencyCode: 1,
-          countryId: 1,
-          publicFloat: 1,
-          marketPrice: 1,
-          couponRate: 1,
-          maturityTurn: 1,
-          issuerType: 1,
-          defaulted: 1,
-          issuerName: 1,
+  const [bonds, fxByCcy, pools] = await Promise.all([
+    bondsCollection(db)
+      .find(
+        {
+          countryId: { $in: countries },
+          maturityTurn: { $gt: currentTurn },
+          publicFloat: { $gt: 0 },
         },
-      }
-    )
-    .sort({ couponRate: -1 })
-    .toArray();
+        {
+          projection: {
+            currencyCode: 1,
+            countryId: 1,
+            publicFloat: 1,
+            marketPrice: 1,
+            couponRate: 1,
+            maturityTurn: 1,
+            issuerType: 1,
+            defaulted: 1,
+            issuerName: 1,
+          },
+        }
+      )
+      .sort({ couponRate: -1 })
+      .toArray(),
+    loadFxRatesByCurrency(db),
+    loadBondPoolsByCurrency(db),
+  ]);
   const bondsByCountry = new Map<CountryId, Bond[]>(countries.map((c) => [c, []]));
   for (const bond of bonds) bondsByCountry.get(bond.countryId as CountryId)?.push(bond);
 
@@ -184,38 +191,41 @@ export async function investNppBondSurplusV6(
   });
   if (acting.length === 0) return;
 
-  const rng = makeSeededRng(`npp-bond-invest:${currentTurn}${NPP_ACTION_RNG_SALT}`);
-  const fxByCcy = await loadFxRatesByCurrency(db);
-  for (const d of acting) {
-    if (rng() >= d.baseProbability * d.multiplier) continue;
-    // Live candidates: an earlier buy this sweep may have thinned a float.
-    const scoredBonds = bondCandidates(
-      bondsByCountry.get(d.countryId)!,
-      d.countryId,
-      d.homeCurrency
-    );
-    if (scoredBonds.length === 0 || scoredBonds[0].yield < NPP_BOND_MIN_YIELD_PCT) continue;
-    const bond =
-      scoredBonds[
-        pickIndexByWeight(
-          scoredBonds.map((s) => Math.pow(s.yield, d.riskToleranceMult)),
-          rng()
-        )
-      ].bond;
-    const homeRate = fxByCcy.get(d.homeCurrency) ?? 1;
-    const units = bondBuyUnits(d.cashAnchor, d.saveInvestAppetiteMult, homeRate, bond);
-    if (units < 1) continue;
-    const result = await nppBuyBond(
-      db,
-      d.npp,
-      bond._id,
-      units,
-      currentTurn,
-      homeRate,
-      bond,
-      preset
-    );
-    if (result.ok) bond.publicFloat -= units;
+  // Partition by home currency so disjoint currency pools and bond floats run
+  // concurrently, matching investNppStockSurplusV6.
+  const partitions = groupInOrder(acting, (d) => d.homeCurrency);
+  const ledgerSink: TxInput[] = [];
+  await boundedParallelMap(partitions, partitionConcurrency, async (partition) => {
+    const currency = partition[0].homeCurrency;
+    const rng = makeSeededRng(`npp-bond-invest:${currentTurn}:${currency}${NPP_ACTION_RNG_SALT}`);
+    const homeRate = fxByCcy.get(currency) ?? 1;
+    for (const d of partition) {
+      if (rng() >= d.baseProbability * d.multiplier) continue;
+      // Live candidates: an earlier buy this sweep may have thinned a float.
+      const scoredBonds = bondCandidates(
+        bondsByCountry.get(d.countryId)!,
+        d.countryId,
+        d.homeCurrency
+      );
+      if (scoredBonds.length === 0 || scoredBonds[0].yield < NPP_BOND_MIN_YIELD_PCT) continue;
+      const bond =
+        scoredBonds[
+          pickIndexByWeight(
+            scoredBonds.map((s) => Math.pow(s.yield, d.riskToleranceMult)),
+            rng()
+          )
+        ].bond;
+      const units = bondBuyUnits(d.cashAnchor, d.saveInvestAppetiteMult, homeRate, bond);
+      if (units < 1) continue;
+      await nppBuyBond(db, d.npp, bond._id, units, currentTurn, homeRate, bond, preset, {
+        pools,
+        ledgerSink,
+      });
+    }
+  });
+  if (ledgerSink.length > 0) {
+    const thresholds = await loadTxThresholds(db);
+    await emitTxBulk(db, ledgerSink, thresholds);
   }
 }
 
@@ -331,7 +341,7 @@ export async function investNppStockSurplusV6(
       const chosen = candidates[pickStockCandidate(candidates, d.riskToleranceMult, rng())];
       const shares = stockBuyShares(d.cashAnchor, d.saveInvestAppetiteMult, homeRate, chosen);
       if (shares < 1) continue;
-      const result = await nppBuyShares(
+      await nppBuyShares(
         db,
         d.npp,
         chosen.corp._id,
@@ -339,9 +349,9 @@ export async function investNppStockSurplusV6(
         homeRate,
         chosen.corp,
         preset,
-        pools
+        pools,
+        currentTurn
       );
-      if (result.ok) chosen.corp.publicFloat = (chosen.corp.publicFloat ?? 0) - shares;
     }
   });
 }

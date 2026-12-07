@@ -1,3 +1,4 @@
+import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 /**
  * Alignment turn phase — the only per-turn write path for country alignment.
  *
@@ -17,7 +18,7 @@ import {
   withOrganizationCashBatch,
   type OrganizationCashContext,
 } from "@/lib/internationalOrganizations/cashLedger";
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import { applyEraCrossing } from "@/lib/alignment/crossing";
 import { computeDrift, membershipPullForTurn } from "@/lib/alignment/drift";
 import { pointsForSpend, pullForPlay } from "@/lib/alignment/influence";
@@ -57,10 +58,7 @@ import {
 } from "@/lib/db/collections";
 import { removeOrganizationMembership } from "@/lib/internationalOrganizations/withdrawalBills";
 import { creditOrganizationFund } from "@/lib/internationalOrganizations/organizationFund";
-import {
-  loadOrganizationDef,
-  hasOpenMembershipProposal,
-} from "@/lib/internationalOrganizations/service";
+import { loadOrganizationDef } from "@/lib/internationalOrganizations/service";
 import { isOrganizationFoundedLive } from "@/lib/internationalOrganizations/founding";
 import { getOrganizationProposalsCollection } from "@/lib/db/collections";
 import { ORG_PROPOSAL_VOTING_TURNS } from "@/lib/constants/internationalOrganizations";
@@ -68,6 +66,8 @@ import {
   saveSphereMembership,
   type PersistedSphereMembership,
 } from "@/lib/world/spheres/membershipStore";
+import { KeyedQueue, runInLanes } from "./settlementLanes";
+import { assertValidSphereMembership } from "@/lib/world/spheres/relationships";
 import { loadAlignmentTopology } from "@/lib/alignment/topology";
 import { loadBackgroundStancePulls } from "@/lib/alignment/backgroundStancePulls";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
@@ -298,29 +298,34 @@ async function processEnabledAlignmentTurn(
   const resolvePlay = async (
     playDoc: AlignmentPlay,
     appliedPoints: number,
-    effectivePoints = 0
-  ) => {
-    const refunded = appliedPoints === 0 && refundable(playDoc) && playDoc.amountLocal > 0;
-    const effectivePoleId = channelFor(playDoc.organizationId)?.poleId;
-    await playsCol.updateOne(
-      { _id: playDoc._id },
-      {
-        $set: {
-          resolvedTurn: currentTurn,
-          appliedPoints,
-          effectivePoints,
-          refunded,
-          ...(effectivePoleId ? { effectivePoleId } : {}),
-        },
+    effectivePoints = 0,
+    transactionDb: Db = db
+  ) =>
+    withSessionDb(transactionDb, async (tx) => {
+      const refunded = appliedPoints === 0 && refundable(playDoc) && playDoc.amountLocal > 0;
+      const effectivePoleId = channelFor(playDoc.organizationId)?.poleId;
+      const resolved = await (
+        await getAlignmentPlaysCollection(tx)
+      ).updateOne(
+        { _id: playDoc._id, resolvedTurn: null },
+        {
+          $set: {
+            resolvedTurn: currentTurn,
+            appliedPoints,
+            effectivePoints,
+            refunded,
+            ...(effectivePoleId ? { effectivePoleId } : {}),
+          },
+        }
+      );
+      if (resolved.matchedCount !== 1) return { applied: false, refunded: false };
+      if (refunded) {
+        await creditOrganizationFund(tx, playDoc.organizationId, playDoc.amountLocal, {
+          context: cashContext,
+        });
       }
-    );
-    if (refunded) {
-      await creditOrganizationFund(db, playDoc.organizationId, playDoc.amountLocal, {
-        context: cashContext,
-      });
-      playsRefunded++;
-    }
-  };
+      return { applied: true, refunded };
+    });
 
   // Close finished crises first, then read which targets are still in one: a
   // nation with an open crisis moves under a raised ceiling this turn.
@@ -393,7 +398,7 @@ async function processEnabledAlignmentTurn(
       shares: shares.shares,
       nonAligned: shares.nonAligned,
       previous: null,
-      turn: currentTurn,
+      turn: currentTurn - 1,
       updatedAt: now,
     };
     await col.insertOne(healed);
@@ -402,7 +407,25 @@ async function processEnabledAlignmentTurn(
     rowsHealed++;
   }
 
-  for (const doc of docs) {
+  const alignmentOps: AnyBulkWriteOperation<(typeof docs)[number]>[] = [];
+  const sphereOps: AnyBulkWriteOperation<PersistedSphereMembership>[] = [];
+  const drift = async (doc: (typeof docs)[number], transactionDb?: Db) => {
+    let countriesDrifted = 0,
+      erasCrossed = 0,
+      playsResolved = 0,
+      playsRefunded = 0,
+      spheresSynced = 0;
+    if ((doc.turn ?? -1) >= currentTurn)
+      return {
+        countriesDrifted,
+        erasCrossed,
+        playsResolved,
+        playsRefunded,
+        spheresSynced,
+        drifted: { shares: doc.shares, nonAligned: doc.nonAligned },
+        nextJoinReady: doc.joinReadySince ?? {},
+      };
+
     const before = { shares: doc.shares, nonAligned: doc.nonAligned };
     const crossing = applyEraCrossing({
       shares: before,
@@ -423,8 +446,8 @@ async function processEnabledAlignmentTurn(
       for (const channel of topology.channels) {
         if (!orgIds.has(channel.organizationId)) continue;
         // Read against the POST-crossing shares, which is what computeDrift is
-        // handed — a nation whose era just changed is measured in the pole it
-        // now has, not the one it used to.
+        // handed - a nation whose era just changed is measured in the pole it
+        // now has.
         pull[channel.poleId] =
           (pull[channel.poleId] ?? 0) +
           membershipPullForTurn({
@@ -436,7 +459,7 @@ async function processEnabledAlignmentTurn(
 
     // Sanctioning a nation erodes the sanctioning bloc's OWN standing there.
     // Expressed as negative pull rather than a push toward some rival, because
-    // where the resentment goes is not ours to decide — computeDrift lets the
+    // where the resentment goes is not ours to decide - computeDrift lets the
     // uncommitted remainder absorb it, and a rival only gains by acting.
     const sanctioningOrgs = sanctionsByTarget.get(doc.entityId);
     if (sanctioningOrgs) {
@@ -497,7 +520,7 @@ async function processEnabledAlignmentTurn(
       contributions.push({ id: String(playDoc._id), poleId: channel.poleId, points });
     }
 
-    // A flashpoint lifts the brake on its target — it grants nothing by itself,
+    // A flashpoint lifts the brake on its target - it grants nothing by itself,
     // so a crisis nobody acts on changes nothing.
     const drifted = computeDrift({
       shares: crossing.shares,
@@ -520,15 +543,16 @@ async function processEnabledAlignmentTurn(
 
     for (const { doc: playDoc, points } of settled) {
       // The points this play contributed BEFORE the per-nation cap scaled the
-      // combined vector — what it bought, not what survived the crowd.
-      await resolvePlay(
+      // combined vector - what it bought, not what survived the crowd.
+      const resolution = await resolvePlay(
         playDoc,
         moved ? Math.round(points * 100) / 100 : 0,
-        effective.get(String(playDoc._id)) ?? 0
+        effective.get(String(playDoc._id)) ?? 0,
+        transactionDb
       );
-      playsResolved++;
+      if (resolution.refunded) playsRefunded++;
+      if (resolution.applied) playsResolved++;
     }
-    playsByTarget.delete(doc.entityId);
 
     // Per-pole accession clock, computed before the write below consumes it.
     const priorJoinReady = doc.joinReadySince ?? {};
@@ -539,29 +563,38 @@ async function processEnabledAlignmentTurn(
       }
     }
 
-    await col.updateOne(
-      { entityId: doc.entityId },
-      {
-        $set: {
-          eraKey: crossing.eraKey,
-          shares: drifted.shares,
-          nonAligned: drifted.nonAligned,
-          // A crossing changes the vocabulary the shares are expressed in, so a
-          // trend measured across it would compare two different things. Clear
-          // it and let the next turn establish a new baseline.
-          previous: crossing.crossed ? null : before,
-          // Per-pole accession clock. Set the first turn a share reaches the
-          // join threshold and cleared the moment it slips, so an accession
-          // needs a sustained run rather than one lucky turn.
-          joinReadySince: nextJoinReady,
-          turn: currentTurn,
-          updatedAt: now,
+    const alignmentUpdate = {
+      $set: {
+        eraKey: crossing.eraKey,
+        shares: drifted.shares,
+        nonAligned: drifted.nonAligned,
+        // A crossing changes the vocabulary the shares are expressed in, so a
+        // trend measured across it would compare two different things. Clear
+        // it and let the next turn establish a new baseline.
+        previous: crossing.crossed ? null : before,
+        // Per-pole accession clock. Set the first turn a share reaches the
+        // join threshold and cleared the moment it slips, so an accession
+        // needs a sustained run rather than one lucky turn.
+        joinReadySince: nextJoinReady,
+        turn: currentTurn,
+        updatedAt: now,
+      },
+    };
+    if (transactionDb) {
+      await (
+        await getCountryAlignmentsCollection(transactionDb)
+      ).updateOne({ entityId: doc.entityId }, alignmentUpdate);
+    } else {
+      alignmentOps.push({
+        updateOne: {
+          filter: {
+            entityId: doc.entityId,
+            turn: doc.turn === undefined ? { $exists: false } : doc.turn,
+          },
+          update: alignmentUpdate,
         },
-      }
-    );
-
-    sharedAfterDrift.set(doc.entityId, drifted);
-    joinReadyByEntity.set(doc.entityId, nextJoinReady);
+      });
+    }
 
     // The seam: alignment is the cause, the sphere is the effect. A nation whose
     // shares crossed the join gate migrates to that patron here.
@@ -579,9 +612,77 @@ async function processEnabledAlignmentTurn(
         poles,
         poleDefinitions: topology.poleDefinitions,
       });
-      await saveSphereMembership(db, next, currentTurn);
+      if (transactionDb) {
+        await saveSphereMembership(transactionDb, next, currentTurn);
+      } else {
+        assertValidSphereMembership(next);
+        sphereOps.push({
+          updateOne: {
+            filter: { _id: next.entityId, presetId: sphere.presetId },
+            update: { $set: { ...next, lastSponsorTickTurn: currentTurn, updatedAt: now } },
+          },
+        });
+      }
       spheresSynced++;
     }
+
+    return {
+      countriesDrifted,
+      erasCrossed,
+      playsResolved,
+      playsRefunded,
+      spheresSynced,
+      drifted,
+      nextJoinReady,
+    };
+  };
+  const outcomes = new Map<string, Awaited<ReturnType<typeof drift>>>();
+  const pending = docs.filter((doc) => playsByTarget.has(doc.entityId));
+  for (const doc of docs) {
+    if (!playsByTarget.has(doc.entityId)) outcomes.set(doc.entityId, await drift(doc));
+  }
+  if (alignmentOps.length > 0) {
+    await withSessionDb(db, async (tx) => {
+      const alignments = await getCountryAlignmentsCollection(tx);
+      const aligned = await alignments.bulkWrite(alignmentOps, { ordered: false });
+      if (aligned.matchedCount !== alignmentOps.length)
+        throw new Error("Alignment changed while settling drift");
+      if (sphereOps.length > 0) {
+        const synced = await sphereMembershipsCollection<PersistedSphereMembership>(tx).bulkWrite(
+          sphereOps,
+          { ordered: false }
+        );
+        if (synced.matchedCount !== sphereOps.length)
+          throw new Error("Sphere membership changed while settling drift");
+      }
+    });
+  }
+  const refundQueue = new KeyedQueue();
+  await runInLanes(pending, boundSession(db) ? 1 : 12, async (snapshot) => {
+    const refundKeys = (playsByTarget.get(snapshot.entityId) ?? [])
+      .filter(refundable)
+      .map((play) => play.organizationId);
+    const outcome = await refundQueue.run(refundKeys, () =>
+      withSessionDb(db, async (tx) => {
+        const doc = await (
+          await getCountryAlignmentsCollection(tx)
+        ).findOne({ entityId: snapshot.entityId });
+        return doc ? drift(doc, tx) : undefined;
+      })
+    );
+    if (outcome) outcomes.set(snapshot.entityId, outcome);
+  });
+  for (const snapshot of docs) {
+    const outcome = outcomes.get(snapshot.entityId);
+    if (!outcome) continue;
+    countriesDrifted += outcome.countriesDrifted;
+    erasCrossed += outcome.erasCrossed;
+    playsResolved += outcome.playsResolved;
+    playsRefunded += outcome.playsRefunded;
+    spheresSynced += outcome.spheresSynced;
+    sharedAfterDrift.set(snapshot.entityId, outcome.drifted);
+    joinReadyByEntity.set(snapshot.entityId, outcome.nextJoinReady);
+    playsByTarget.delete(snapshot.entityId);
   }
 
   // Open new flashpoints on this turn's settled state, so a crisis reflects
@@ -685,34 +786,39 @@ async function processEnabledAlignmentTurn(
   // for a sustained run asks to be let in. It only ASKS: the org's unanimous
   // member vote still decides, which is the part players actually play.
   const proposalsCol = await getOrganizationProposalsCollection(db);
+  const accessionOrgs = topology.channels.filter((channel) => channel.alignmentAccession);
+  const recentProposals =
+    joinReadyByEntity.size && accessionOrgs.length
+      ? await proposalsCol
+          .find(
+            {
+              organizationId: { $in: accessionOrgs.map((channel) => channel.organizationId) },
+              $or: [
+                { status: "pending" },
+                { resolvedOnTurn: { $gt: currentTurn - SUSTAIN_TURNS } },
+              ],
+            },
+            { projection: { organizationId: 1, proposingCountryId: 1 } }
+          )
+          .toArray()
+      : [];
+  const blockedProposals = new Set(
+    recentProposals.map((proposal) => `${proposal.organizationId}:${proposal.proposingCountryId}`)
+  );
   for (const [entityId, ready] of joinReadyByEntity) {
     const countryId = entityId as CountryId;
     // Players choose their own alliances; this is the NPP's autonomy only.
     if (access[countryId]?.enabledForPlayers) continue;
 
-    for (const channel of topology.channels) {
-      // Only the blocs a nation joins by picking a side. A nation at 60 Western
-      // asks to join NATO — not the Commonwealth, which it has no claim on.
-      if (channel.alignmentAccession !== true) continue;
+    for (const channel of accessionOrgs) {
       const readySince = ready[channel.poleId];
       if (readySince == null || currentTurn - readySince < SUSTAIN_TURNS) continue;
       if (orgsByCountry.get(countryId)?.has(channel.organizationId)) continue;
 
+      const proposalKey = `${channel.organizationId}:${countryId}`;
+      if (blockedProposals.has(proposalKey)) continue;
       const def = await loadOrganizationDef(db, channel.organizationId);
-      if (!def) continue;
-      // An org that has not been founded yet in this timeline cannot be applied to.
-      if (!(await isOrganizationFoundedLive(db, def))) continue;
-      if (await hasOpenMembershipProposal(db, channel.organizationId, countryId)) continue;
-
-      // Do not pester. Without this a refused applicant would re-apply on the
-      // very next turn, forever: its share is still high and the accession clock
-      // is still old, so every gate above would pass again.
-      const recentlyRefused = await proposalsCol.findOne({
-        organizationId: channel.organizationId,
-        proposingCountryId: countryId,
-        resolvedOnTurn: { $gt: currentTurn - SUSTAIN_TURNS },
-      });
-      if (recentlyRefused) continue;
+      if (!def || !(await isOrganizationFoundedLive(db, def))) continue;
 
       await proposalsCol.insertOne({
         _id: new ObjectId(),
@@ -728,6 +834,7 @@ async function processEnabledAlignmentTurn(
         // org's member vote is left as the only live gate.
         domesticApproved: true,
       } as never);
+      blockedProposals.add(proposalKey);
       joinRequests++;
     }
   }
@@ -736,8 +843,9 @@ async function processEnabledAlignmentTurn(
   // forever and accumulate as a queue leak.
   for (const orphans of playsByTarget.values()) {
     for (const playDoc of orphans) {
-      await resolvePlay(playDoc, 0);
-      playsResolved++;
+      const resolution = await resolvePlay(playDoc, 0);
+      if (resolution.refunded) playsRefunded++;
+      if (resolution.applied) playsResolved++;
     }
   }
 

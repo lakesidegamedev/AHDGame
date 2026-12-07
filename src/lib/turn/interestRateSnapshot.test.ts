@@ -1,3 +1,12 @@
+vi.mock("@/lib/turn/withTurnValueSettlement", () => ({
+  withTurnValueSettlement: async (
+    db: unknown,
+    _phase: string,
+    _turn: number,
+    work: (db: unknown) => Promise<unknown>
+  ) => work(db),
+}));
+import { historyAppendInfo } from "@/lib/test-utils/historyAppendInfo";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Db } from "mongodb";
 import { snapshotInterestRateHistory } from "./interestRateSnapshot";
@@ -6,7 +15,7 @@ import { snapshotInterestRateHistory } from "./interestRateSnapshot";
  * Pins the era-aware GDP-growth snapshot fallback: countries WITHOUT a
  * national stateMetrics doc (layer-1, e.g. RU) must snapshot the era-authored
  * trend growth while the CURRENT in-game year sits in a historical era span,
- * instead of the legacy hardcoded 2.5 — which recorded min=max=2.5 forever
+ * instead of the legacy hardcoded 2.5 - which recorded min=max=2.5 forever
  * for RU/FR/IT/ES/SE/TR. Worlds at modern years (1999+) keep 2.5, and the
  * fallback graduates as the world's clock advances.
  */
@@ -36,14 +45,7 @@ function buildDbMock(params: {
         return { find: () => ({ toArray: async () => params.states ?? [] }) };
       }
       if (name === "macroMetrics") {
-        // National-doc lookup is by _id, regional lookup by countryId; the
-        // fixture rows below are regional (no national doc), so both branches
-        // of the code under test see the same list and filter it themselves.
-        return {
-          find: (filter: { _id?: unknown; countryId?: unknown }) => ({
-            toArray: async () => (filter?.countryId ? (params.macroMetrics ?? []) : []),
-          }),
-        };
+        return { find: () => ({ toArray: async () => params.macroMetrics ?? [] }) };
       }
       // federalBudget: nothing found → inflation fallback exercised
       return {
@@ -62,11 +64,11 @@ const ruBank = {
 
 function pushedGdpRate(bulkWrite: ReturnType<typeof vi.fn>): number {
   const ops = bulkWrite.mock.calls[0][0] as Array<{
-    updateOne: {
-      update: { $push: { gdpGrowthHistory: { $each: Array<{ rate: number }> } } };
-    };
+    updateOne: { update: Array<{ $set: { gdpGrowthHistory: unknown } }> };
   }>;
-  return ops[0].updateOne.update.$push.gdpGrowthHistory.$each[0].rate;
+  return historyAppendInfo<{ turn: number; rate: number }>(
+    ops[0].updateOne.update[0].$set.gdpGrowthHistory
+  ).point.rate;
 }
 
 describe("snapshotInterestRateHistory era-aware growth fallback", () => {
@@ -134,6 +136,24 @@ describe("snapshotInterestRateHistory regional growth for countries without a na
     await snapshotInterestRateHistory(db, 650);
     // (300 x -8 + 100 x 4) / 400 = -5
     expect(pushedGdpRate(bulkWrite)).toBeCloseTo(-5, 9);
+  });
+
+  it("uses national docs without a countryId in the same read as regional metrics", async () => {
+    const { db, bulkWrite } = buildDbMock({
+      currentYear: 1965,
+      banks: [{ _id: "US", countryId: "US", primeRate: 3 }],
+      states: [{ _id: "TX", countryId: "US", gdp: 100 }],
+      macroMetrics: [
+        { _id: "federal", economic: { gdpGrowth: { value: 7 } } },
+        { _id: "TX", countryId: "US", economic: { gdpGrowth: { value: 4 } } },
+      ],
+    });
+    await snapshotInterestRateHistory(db, 650);
+
+    expect(pushedGdpRate(bulkWrite)).toBe(7);
+    expect(
+      vi.mocked(db.collection).mock.calls.filter(([name]) => name === "macroMetrics")
+    ).toHaveLength(1);
   });
 
   it("still falls back to the era trend when the country has no weightable regions", async () => {

@@ -143,7 +143,8 @@ export default function FinancialsTab({
     financials.maintenanceCosts -
     financials.laborCosts -
     financials.growthCosts -
-    (financials.freightCosts ?? 0);
+    (financials.freightCosts ?? 0) -
+    (financials.storeGoodsCost ?? 0);
   const basis = corpIncomeBasis(financials);
   const settlement = financials.supplyAgreementSettlementDaily ?? 0;
   const unpaidSettlement = financials.supplyAgreementUnpaidAnchor ?? 0;
@@ -208,7 +209,7 @@ export default function FinancialsTab({
         <p
           role="note"
           data-testid="fog-estimate-label"
-          className="rounded border border-warning/40 bg-warning/10 px-3 py-2 text-sm font-medium text-warning"
+          className="rounded border border-warning/40 bg-warning/10 px-3 py-2 text-body font-medium text-warning"
         >
           Estimate from the last quarterly report, within about{" "}
           {Math.round((financialFogOfWar?.maxDeviation ?? 0.1) * 100)}%. Not the live books.
@@ -224,7 +225,7 @@ export default function FinancialsTab({
             <KVRow label={tArrears("paid")} value={money.fmt(financials.arrears.paidLastTurn)} />
             <KVRow label={tArrears("remaining")} value={money.fmt(financials.arrears.remaining)} />
           </KVList>
-          <p className="mt-2 text-xs text-muted">{tArrears("explanation")}</p>
+          <p className="mt-2 text-body-sm text-muted">{tArrears("explanation")}</p>
         </DenseSection>
       )}
 
@@ -245,7 +246,7 @@ export default function FinancialsTab({
               : "no quarterly report on record yet"
           }
         >
-          <p className="py-1 text-xs text-muted">
+          <p className="py-1 text-body-sm text-muted">
             You are not an insider, so figures marked ~ are estimates. The CEO and the controlling
             parent see the live books.
           </p>
@@ -306,13 +307,13 @@ export default function FinancialsTab({
             meta={MONEY_PERIOD_PER_LABEL[periodView]}
             actions={
               showCountries ? (
-                <label className="flex items-center gap-1.5 text-xs text-muted">
+                <label className="flex items-center gap-1.5 text-body-sm text-muted">
                   Country
                   <select
                     aria-label="Country"
                     value={selectedCountry ? selectedCountry.countryId : "all"}
                     onChange={(e) => setCountry(e.target.value)}
-                    className="h-7 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-xs text-foreground focus:border-foreground focus:outline-none"
+                    className="h-7 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none"
                   >
                     <option value="all">All</option>
                     {countryRows.map((r) => (
@@ -344,7 +345,7 @@ export default function FinancialsTab({
                     onSelect={setCountry}
                   />
                 )}
-                <p className="py-2 text-xs text-muted">
+                <p className="py-2 text-body-sm text-muted">
                   Forecast figures use today&apos;s sectors and budgets, so they describe the next
                   turn. The last recorded turn is shown separately and can differ after changes to
                   capacity, production or spending.
@@ -367,6 +368,26 @@ export default function FinancialsTab({
                       note="Included in gross revenue"
                     />
                   )}
+                  {(financials.revenueEffects ?? []).map((effect) => (
+                    <StatementLine
+                      key={effect.key}
+                      indent
+                      label={effect.label}
+                      amount={fmtSigned(scale(effect.amount))}
+                      amountClass={signTone(effect.amount)}
+                      note="Included in gross revenue"
+                      title="A revenue effect that applied to your sectors on the last recorded turn. Sales plus these effects make gross revenue."
+                    />
+                  ))}
+                  {(financials.subsidyReceived ?? 0) > 0 && (
+                    <StatementLine
+                      indent
+                      label="Subsidy received"
+                      amount={fmt(scale(financials.subsidyReceived ?? 0))}
+                      note="Paid by the government, not in gross revenue"
+                      title="Money the government paid you from its sector subsidy budget for the sectors a subsidy covers. It is added to operating income and is not counted as sales revenue."
+                    />
+                  )}
                   <StatementLine
                     indent
                     label="Sector maintenance"
@@ -381,6 +402,16 @@ export default function FinancialsTab({
                         : "Non-labour running costs: upkeep, inputs, overhead."
                     }
                   />
+                  {(financials.dominanceCost ?? 0) > 0 && (
+                    <StatementLine
+                      indent
+                      label="Dominance cost"
+                      amount={cost(financials.dominanceCost ?? 0)}
+                      pct={pctOf(financials.dominanceCost ?? 0)}
+                      note="Included in sector maintenance"
+                      title="Extra running cost in states where you hold more than half of a sector. It applies to sites in those states only."
+                    />
+                  )}
                   {financials.laborCosts > 0 && (
                     <StatementLine
                       indent
@@ -388,6 +419,15 @@ export default function FinancialsTab({
                       amount={cost(financials.laborCosts)}
                       pct={pctOf(financials.laborCosts)}
                       title="Pay for workers in every sector. Moves with headcount, local pay and union demands."
+                    />
+                  )}
+                  {(financials.storeGoodsCost ?? 0) > 0 && (
+                    <StatementLine
+                      indent
+                      label="Cost of goods resold"
+                      amount={cost(financials.storeGoodsCost ?? 0)}
+                      pct={pctOf(financials.storeGoodsCost ?? 0)}
+                      title="What the company's stores paid producers for the goods they sold to households. Revenue includes the full value of those goods; the store keeps the markup."
                     />
                   )}
                   {(financials.freightCosts ?? 0) > 0 && (
@@ -563,15 +603,29 @@ export default function FinancialsTab({
                     </>
                   )}
 
-                  {(financials.bondInterestCost > 0 ||
+                  {((financials.bankLoanInterestCost ?? 0) > 0 ||
+                    financials.bondInterestCost > 0 ||
                     financials.governmentBondSubsidy > 0 ||
                     financials.bondCouponIncome > 0 ||
                     financials.dividendIncomeReceived > 0 ||
-                    financials.imfFacilityPaymentDaily > 0 ||
-                    financials.imfFacilityReceiptsDaily > 0 ||
+                    financials.imfFacilityInterestPaidDaily > 0 ||
+                    financials.imfFacilityInterestReceivedDaily > 0 ||
                     balanceSheet?.assets.bankEquity != null) && (
                     <>
                       <StatementGroup>Interest and investment income</StatementGroup>
+                      {(financials.bankLoanInterestCost ?? 0) > 0 && (
+                        <StatementLine
+                          indent
+                          label="Bank loan interest"
+                          amount={cost(financials.bankLoanInterestCost ?? 0)}
+                          pct={pctOf(financials.bankLoanInterestCost ?? 0)}
+                          note={
+                            (financials.bankLoanPrincipalCost ?? 0) > 0
+                              ? `tax-deductible · plus ${money.fmt(Math.round(scale(financials.bankLoanPrincipalCost ?? 0)))} scheduled principal`
+                              : "tax-deductible"
+                          }
+                        />
+                      )}
                       {financials.bondInterestCost > 0 && (
                         <StatementLine
                           indent
@@ -614,18 +668,18 @@ export default function FinancialsTab({
                           note="half of it is taxed"
                         />
                       )}
-                      {financials.imfFacilityPaymentDaily > 0 && (
+                      {financials.imfFacilityInterestPaidDaily > 0 && (
                         <StatementLine
                           indent
-                          label="IMF facility payment"
-                          amount={cost(financials.imfFacilityPaymentDaily)}
+                          label="IMF facility interest"
+                          amount={cost(financials.imfFacilityInterestPaidDaily)}
                         />
                       )}
-                      {financials.imfFacilityReceiptsDaily > 0 && (
+                      {financials.imfFacilityInterestReceivedDaily > 0 && (
                         <StatementLine
                           indent
-                          label="IMF facility receipts"
-                          amount={fmt(scale(financials.imfFacilityReceiptsDaily))}
+                          label="IMF interest income"
+                          amount={fmt(scale(financials.imfFacilityInterestReceivedDaily))}
                           amountClass="text-success"
                         />
                       )}
@@ -704,7 +758,7 @@ export default function FinancialsTab({
                         <StatementLine
                           indent
                           label="Unpaid settlement, last turn"
-                          amount={money.fmt(unpaidSettlement)}
+                          amount={formatAnchor(unpaidSettlement)}
                           amountClass="text-warning"
                           note="retried next settlement"
                         />
@@ -725,7 +779,7 @@ export default function FinancialsTab({
           <aside className="min-w-0 space-y-6">
             <DenseSection title="Cost mix" meta="share of revenue">
               {costMix.length === 0 ? (
-                <p className="py-1 text-xs text-muted">No costs this period.</p>
+                <p className="py-1 text-body-sm text-muted">No costs this period.</p>
               ) : (
                 <table className="w-full border-collapse">
                   <tbody>
@@ -747,13 +801,13 @@ export default function FinancialsTab({
             </DenseSection>
 
             {financials.historicalIncomeUnavailable && (
-              <p className="text-sm text-muted">
-                Recorded income is unavailable because its historical currency conversion is
-                missing. The statement shows a forecast.
+              <p className="text-body text-muted">
+                Recorded net income is unavailable because currency or settlement evidence is
+                incomplete. The statement shows a forecast.
               </p>
             )}
             {financials.historicalBondFeesUnavailable && (
-              <p className="text-sm text-muted">
+              <p className="text-body text-muted">
                 Historical bond settlement evidence is unavailable. Last-turn income includes
                 estimated bond flows and may differ from cash received or paid.
               </p>
@@ -795,7 +849,7 @@ export default function FinancialsTab({
               !corporation.countryOwnerId ? (
                 <Link
                   href={`/portfolio/corporation/${corpId}`}
-                  className="text-xs text-foreground underline decoration-card-border underline-offset-2 hover:decoration-foreground"
+                  className="text-body-sm text-foreground underline decoration-card-border underline-offset-2 hover:decoration-foreground"
                 >
                   Investment portfolio
                 </Link>
@@ -804,7 +858,7 @@ export default function FinancialsTab({
           >
             <BalanceSheetRings sheet={balanceSheet} fmt={fmt} />
             <details className="group mt-5 border-t border-card-border pt-3">
-              <summary className="cursor-pointer list-none text-xs [&::-webkit-details-marker]:hidden font-semibold text-muted hover:text-foreground">
+              <summary className="cursor-pointer list-none text-body-sm [&::-webkit-details-marker]:hidden font-semibold text-muted hover:text-foreground">
                 <span className="group-open:hidden">Every line</span>
                 <span className="hidden group-open:inline">Hide lines</span>
               </summary>
@@ -925,31 +979,50 @@ export default function FinancialsTab({
                   <StatementGroup>Liabilities</StatementGroup>
                   {balanceSheet.liabilities.totalDebt > 0 ? (
                     <>
-                      <StatementLine
-                        indent
-                        label={`Bond debt, ${balanceSheet.liabilities.bondCount} issue${balanceSheet.liabilities.bondCount === 1 ? "" : "s"}`}
-                        amount={fmt(
-                          balanceSheet.liabilities.debtBreakdown?.bonds ??
-                            balanceSheet.liabilities.totalDebt
-                        )}
-                        note={`interest ${money.fmt(scaleMoney(balanceSheet.liabilities.dailyInterestCost, "turn"))} a turn`}
-                      />
+                      {(balanceSheet.liabilities.bondCount > 0 ||
+                        (balanceSheet.liabilities.debtBreakdown?.bonds ?? 0) > 0 ||
+                        !balanceSheet.liabilities.debtBreakdown) && (
+                        <StatementLine
+                          indent
+                          label={`Bond debt, ${balanceSheet.liabilities.bondCount} issue${balanceSheet.liabilities.bondCount === 1 ? "" : "s"}`}
+                          amount={fmt(
+                            balanceSheet.liabilities.debtBreakdown?.bonds ??
+                              balanceSheet.liabilities.totalDebt
+                          )}
+                          note={`interest ${money.fmt(scaleMoney(balanceSheet.liabilities.dailyInterestCost, "turn"))} a turn`}
+                        />
+                      )}
                       {Object.entries(balanceSheet.liabilities.debtBreakdown ?? {})
                         .filter(([key, value]) => key !== "bonds" && value > 0)
-                        .map(([key, value]) => (
-                          <StatementLine
-                            key={key}
-                            indent
-                            label={
-                              key === "loans"
-                                ? "Bank loans"
-                                : key === "arrears"
-                                  ? "Operating and tax payables"
-                                  : "IMF facility principal"
-                            }
-                            amount={fmt(value)}
-                          />
-                        ))}
+                        .map(([key, value]) => {
+                          const loanCount = balanceSheet.liabilities.bankLoanCount ?? 0;
+                          const loanTurnPayment = scaleMoney(
+                            (balanceSheet.liabilities.dailyBankLoanInterestCost ?? 0) +
+                              (balanceSheet.liabilities.dailyBankLoanPrincipalCost ?? 0),
+                            "turn"
+                          );
+                          return (
+                            <StatementLine
+                              key={key}
+                              indent
+                              label={
+                                key === "loans"
+                                  ? loanCount > 0
+                                    ? `Bank loans, ${loanCount} ${loanCount === 1 ? "loan" : "loans"}`
+                                    : "Bank loans"
+                                  : key === "arrears"
+                                    ? "Operating and tax payables"
+                                    : "IMF facility principal"
+                              }
+                              amount={fmt(value)}
+                              note={
+                                key === "loans" && loanTurnPayment > 0
+                                  ? `payment ${money.fmt(Math.round(loanTurnPayment))} a turn (P+I)`
+                                  : undefined
+                              }
+                            />
+                          );
+                        })}
                       <StatementLine
                         strong
                         label="Total liabilities"
@@ -1016,7 +1089,7 @@ export default function FinancialsTab({
                       >
                         Prev
                       </SmallButton>
-                      <span className="font-mono text-xs text-muted">
+                      <span className="font-mono text-body-sm text-muted">
                         {npvPage + 1}/{npvPages}
                       </span>
                       <SmallButton

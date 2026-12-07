@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { campaignAnchorToLocal } from "@/lib/campaigns/rules/currency";
@@ -18,12 +19,16 @@ import {
   FUND_LINE_TERMS,
   fundLineKind,
 } from "../actionsConstants";
+import { pillClass } from "@/components/ui/selectedState";
 
 const FLIPFLOP_AXIS_LABELS = { economic: "Economic", social: "Social" } as const;
 import type { ActionCardProps, LoadingActionCardProps } from "../actionsTypes";
-import ActionExecuteRow from "./ActionExecuteRow";
 import { Delta } from "@/components/ui/Figure";
 import { formatMoney } from "@/lib/ui/numbers";
+
+const ActionExecuteRow = dynamic(() => import("./ActionExecuteRow"), {
+  loading: () => <div className="h-8 w-24 animate-pulse rounded bg-card-elevated" aria-hidden />,
+});
 
 const CARD_FRAME =
   "relative flex flex-col overflow-hidden rounded-xl border border-card-border bg-card transition-colors hover:border-foreground/20";
@@ -54,7 +59,7 @@ function ActionCardHeading({
       )}
       <div className={`absolute inset-0 bg-gradient-to-t ${CARD_PHOTO_SCRIM}`} />
       <div className="absolute inset-0 flex flex-col justify-end p-4">
-        <h3 className="text-heading font-semibold leading-tight text-white">{card.label}</h3>
+        <h3 className="text-body-lg font-semibold leading-tight text-white">{card.label}</h3>
         <p className="mt-0.5 text-body-sm text-white/85">
           {CATEGORY_LABELS[card.category]} · {card.tagline}
         </p>
@@ -87,7 +92,7 @@ function LoadingDetails({ card }: Pick<LoadingActionCardProps, "card">) {
       <button
         disabled
         type="button"
-        className="mt-auto w-full cursor-not-allowed rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-sm font-semibold opacity-50"
+        className="mt-auto w-full cursor-not-allowed rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-body font-semibold opacity-50"
       >
         {card.label}
       </button>
@@ -330,14 +335,14 @@ const ActionCard = memo(function ActionCard(props: ActionCardProps | LoadingActi
             <button
               type="button"
               onClick={() => onOpenCampaignAction(card.type as "canvass" | "targetedAds")}
-              className="w-full rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-sm font-semibold transition-colors hover:bg-card-muted"
+              className="w-full rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-body font-semibold transition-colors hover:bg-card-muted"
             >
               {card.label}
             </button>
           ) : card.href ? (
             <Link
               href={card.href}
-              className="flex w-full items-center justify-center gap-2 rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-card-muted"
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-body font-semibold text-foreground transition-colors hover:bg-card-muted"
             >
               {/* Two poll cards share one page; name which poll each opens. */}
               {card.href === "/actions/poll"
@@ -360,7 +365,7 @@ const ActionCard = memo(function ActionCard(props: ActionCardProps | LoadingActi
                 <button
                   onClick={() => onFlipflopStepChange("axis")}
                   disabled={blocked || !!executing}
-                  className="w-full rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-card-muted disabled:cursor-not-allowed disabled:opacity-50"
+                  className="w-full rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-body font-semibold text-foreground transition-colors hover:bg-card-muted disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Start flip-flop
                 </button>
@@ -408,22 +413,14 @@ const ActionCard = memo(function ActionCard(props: ActionCardProps | LoadingActi
                     <button
                       onClick={() => onFlipflopDirChange(-1)}
                       aria-pressed={flipflopDir === -1}
-                      className={`rounded-md border py-1.5 text-body-sm font-semibold transition-colors ${
-                        flipflopDir === -1
-                          ? "border-foreground/50 bg-card-muted text-foreground"
-                          : "border-card-border bg-card-elevated hover:bg-card-muted"
-                      }`}
+                      className={`py-1.5 text-body-sm ${pillClass(flipflopDir === -1)}`}
                     >
                       Left
                     </button>
                     <button
                       onClick={() => onFlipflopDirChange(1)}
                       aria-pressed={flipflopDir === 1}
-                      className={`rounded-md border py-1.5 text-body-sm font-semibold transition-colors ${
-                        flipflopDir === 1
-                          ? "border-foreground/50 bg-card-muted text-foreground"
-                          : "border-card-border bg-card-elevated hover:bg-card-muted"
-                      }`}
+                      className={`py-1.5 text-body-sm ${pillClass(flipflopDir === 1)}`}
                     >
                       Right
                     </button>
@@ -433,7 +430,7 @@ const ActionCard = memo(function ActionCard(props: ActionCardProps | LoadingActi
                     <button
                       onClick={() => onFlipflop(flipflopAxis, flipflopDir)}
                       disabled={!!executing}
-                      className="w-full rounded-lg bg-error px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-error-muted disabled:opacity-50"
+                      className="w-full rounded-lg bg-error px-4 py-2 text-body font-semibold text-white transition-colors hover:bg-error-muted disabled:opacity-50"
                     >
                       {executing === "flipflop" ? "Shifting..." : "Confirm shift"}
                     </button>
@@ -454,7 +451,7 @@ const ActionCard = memo(function ActionCard(props: ActionCardProps | LoadingActi
                 <button
                   onClick={() => onConvertCashOpenChange(true)}
                   disabled={blocked || !!executing}
-                  className="w-full rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-card-muted disabled:cursor-not-allowed disabled:opacity-50"
+                  className="w-full rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-body font-semibold text-foreground transition-colors hover:bg-card-muted disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Start donation
                 </button>
@@ -538,7 +535,7 @@ const ActionCard = memo(function ActionCard(props: ActionCardProps | LoadingActi
                         <button
                           onClick={() => setConvertConfirming(true)}
                           disabled={!!executing}
-                          className="w-full rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-dark disabled:opacity-50"
+                          className="w-full rounded-lg bg-primary px-4 py-2 text-body font-semibold text-primary-foreground transition-colors hover:bg-primary-dark disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
                         >
                           {executing === "convertCash" ? "Converting..." : "Confirm donation"}
                         </button>

@@ -3,11 +3,9 @@ vi.mock("@/lib/db/sessionDb", async () =>
 );
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import {
-  MINISTERIAL_ACTION_ACCRUAL_TURNS,
-  MINISTERIAL_ACTION_CAP,
-} from "@/lib/constants/cabinetMechanicsTypes";
+import { MINISTERIAL_ACTION_CAP } from "@/lib/constants/cabinetMechanicsTypes";
 import { ALL_COUNTRY_IDS } from "@/lib/constants/countries";
 import { isPoliticalApprovalCountry } from "@/lib/politicalLegislation/politicalApprovalProvider";
 
@@ -218,43 +216,56 @@ describe("processMinisterialOrders tier effect resolution", () => {
     db.collectionMocks.centralBanks!.find.mockReturnValue(cursorReturning([{ _id: "US" }]));
   }
 
-  function rowAccrualCalls() {
-    return db.collectionMocks.cabinetMembers!.updateMany.mock.calls.filter(
-      ([, update]) => (update as { $inc?: Record<string, number> }).$inc?.ministerialActions === 1
-    );
-  }
-
-  it("accrues +1 ministerial action below cap on an accrual turn (every 6 turns)", async () => {
+  it("batches idle country checks and skips unchanged bank pressure", async () => {
     setupEmptyOrderWorld();
-    db.collectionMocks.cabinetMembers!.updateMany.mockResolvedValue({ modifiedCount: 3 });
-
+    gameStateCollection(db as unknown as Db);
+    db.collectionMocks.gameState.findOne.mockResolvedValue({
+      _id: "current",
+      worldEpochId: "epoch",
+      resetWorldId: "reset",
+      currentYear: 1953,
+      startingYear: 1953,
+    });
+    db.collectionMocks.centralBanks.find.mockReturnValue(
+      cursorReturning([{ _id: "US", policyInflationPressure: 0 }])
+    );
     const { processMinisterialOrders } = await import("./ministerialOrderProcessing");
-    const result = await processMinisterialOrders(MINISTERIAL_ACTION_ACCRUAL_TURNS * 40);
+    await processMinisterialOrders(100);
 
-    expect(result.actionsRegenerated).toBe(3);
-    const calls = rowAccrualCalls();
-    expect(calls).toHaveLength(1);
-    const [filter, update] = calls[0]!;
-    expect(filter).toEqual({
-      ministerialActions: { $lt: MINISTERIAL_ACTION_CAP },
-      lastMinisterialActionAccrualTurn: { $ne: MINISTERIAL_ACTION_ACCRUAL_TURNS * 40 },
-      $nor: [{ countryId: "UK", characterId: { $ne: null } }],
-    });
-    expect(update).toEqual({
-      $inc: { ministerialActions: 1 },
-      $set: { lastMinisterialActionAccrualTurn: MINISTERIAL_ACTION_ACCRUAL_TURNS * 40 },
-    });
-    expect(db.collectionMocks.cabinetMembers!.bulkWrite).not.toHaveBeenCalled();
+    const contractReads = db.collectionMocks.defenceContracts.find.mock.calls;
+    expect(contractReads.filter(([filter]) => filter.status === "active")).toHaveLength(1);
+    for (const name of [
+      "energyPlants",
+      "infraProjects",
+      "nationalManpower",
+      "nuclearPrograms",
+      "covertNuclearPrograms",
+      "nationalDoctrine",
+    ]) {
+      expect(db.collectionMocks[name].find, name).toHaveBeenCalledOnce();
+      expect(db.collectionMocks[name].findOne, name).not.toHaveBeenCalled();
+    }
+    expect(db.collectionMocks.nationalArsenal.findOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks.bankMoneyMoves.insertOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks.centralBanks.bulkWrite).not.toHaveBeenCalled();
   });
 
-  it("does not accrue ministerial actions between accrual turns", async () => {
+  it("uses the effective time passed by the turn for a guarded daily refill", async () => {
     setupEmptyOrderWorld();
-
     const { processMinisterialOrders } = await import("./ministerialOrderProcessing");
-    const result = await processMinisterialOrders(MINISTERIAL_ACTION_ACCRUAL_TURNS * 40 + 1);
-
-    expect(result.actionsRegenerated).toBe(0);
-    expect(rowAccrualCalls()).toHaveLength(0);
+    const now = new Date("2026-03-08T05:00:00Z");
+    await processMinisterialOrders(240, now);
+    expect(db.collectionMocks.cabinetMembers!.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        $or: expect.arrayContaining([{ lastMinisterialActionResetDay: { $lt: "2026-03-08" } }]),
+      }),
+      {
+        $set: {
+          ministerialActions: MINISTERIAL_ACTION_CAP,
+          lastMinisterialActionResetDay: "2026-03-08",
+        },
+      }
+    );
   });
 });
 
@@ -289,16 +300,22 @@ describe("processMinisterialOrders political-metric contribution snapshot", () =
     const { processMinisterialOrders } = await import("./ministerialOrderProcessing");
     await processMinisterialOrders(100);
 
-    const call = db.collectionMocks.politicalCabinetContribution!.updateOne.mock.calls[0];
-    expect(call![0]).toEqual({ _id: "US" });
-    const contribution = (call![1] as { $set: { contribution: Record<string, number> } }).$set
-      .contribution;
+    const calls = db.collectionMocks.politicalCabinetContribution!.bulkWrite.mock
+      .calls[0][0] as Array<{
+      updateOne: {
+        filter: { _id: string };
+        update: { $set: { contribution: Record<string, number> } };
+      };
+    }>;
+    const call = calls.find((op) => op.updateOne.filter._id === "US");
+    expect(call).toBeDefined();
+    const contribution = call!.updateOne.update.$set.contribution;
     expect(contribution["order.safety"]).toBeGreaterThan(0);
   });
 
   it("snapshots a sited AG Field Office onto only that region's political extra (ticket #1129)", async () => {
     // Two US states; a justice Field Office in CA. crimeRate is political, so
-    // the $inc loop drops it — it must land on regional.CA, not the national
+    // the $inc loop drops it - it must land on regional.CA, not the national
     // contribution and not TX.
     db.collectionMocks.states!.find.mockReturnValue(
       cursorReturning([{ _id: "CA" }, { _id: "TX" }])
@@ -332,18 +349,21 @@ describe("processMinisterialOrders political-metric contribution snapshot", () =
     const { processMinisterialOrders } = await import("./ministerialOrderProcessing");
     await processMinisterialOrders(100);
 
-    const usCall = db.collectionMocks.politicalCabinetContribution!.updateOne.mock.calls.find(
-      (c) => (c[0] as { _id: string })._id === "US"
-    );
-    expect(usCall).toBeDefined();
-    const set = (
-      usCall![1] as {
-        $set: {
-          contribution: Record<string, number>;
-          regional: Record<string, Record<string, number>>;
+    const calls = db.collectionMocks.politicalCabinetContribution!.bulkWrite.mock
+      .calls[0][0] as Array<{
+      updateOne: {
+        filter: { _id: string };
+        update: {
+          $set: {
+            contribution: Record<string, number>;
+            regional: Record<string, Record<string, number>>;
+          };
         };
-      }
-    ).$set;
+      };
+    }>;
+    const usCall = calls.find((op) => op.updateOne.filter._id === "US");
+    expect(usCall).toBeDefined();
+    const set = usCall!.updateOne.update.$set;
     expect(set.regional.CA?.["order.safety"]).toBeGreaterThan(0);
     expect(set.regional.TX).toBeUndefined();
     // National standing effects (military, tier) may also touch order.safety;
@@ -356,7 +376,7 @@ describe("processMinisterialOrders political-metric contribution snapshot", () =
   it("never snapshots a non-pipeline country (pipeline countries may persist empty)", async () => {
     // The excluded country is DERIVED from the gate, not hardcoded. This test
     // named DE until the board widened from the four playables to 26 countries
-    // and made DE a pipeline country — asserting the invariant against whatever
+    // and made DE a pipeline country - asserting the invariant against whatever
     // the predicate currently excludes is what keeps it honest through the next
     // widening. (`ALL_COUNTRY_IDS` order is stable, so the pick is deterministic.)
     const nonPipeline = ALL_COUNTRY_IDS.find((c) => !isPoliticalApprovalCountry(c));
@@ -378,9 +398,12 @@ describe("processMinisterialOrders political-metric contribution snapshot", () =
     await processMinisterialOrders(100);
 
     // Board countries are always in effectsByCountry via the military/estate/
-    // energy/infra loops, so they may persist an empty snapshot — but a country
+    // energy/infra loops, so they may persist an empty snapshot - but a country
     // the gate excludes must never be written at all.
-    const calls = db.collectionMocks.politicalCabinetContribution!.updateOne.mock.calls;
-    expect(calls.some((c) => (c[0] as { _id: string })._id === nonPipeline)).toBe(false);
+    const calls = db.collectionMocks.politicalCabinetContribution!.bulkWrite.mock
+      .calls[0][0] as Array<{
+      updateOne: { filter: { _id: string } };
+    }>;
+    expect(calls.some((op) => op.updateOne.filter._id === nonPipeline)).toBe(false);
   });
 });

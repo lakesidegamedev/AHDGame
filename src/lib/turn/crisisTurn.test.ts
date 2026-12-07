@@ -1,15 +1,18 @@
 vi.mock("@/lib/db/sessionDb", async () =>
   (await import("@/lib/test-utils/atomicDomainMock")).atomicDomainMock()
 );
-import { approvalDeltaUpdate } from "@/lib/approval/rules/adjustment";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Crisis } from "@/lib/db/types/crisis";
+import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import type { Crisis, CrisisEffect } from "@/lib/db/types/crisis";
 import { getMetricDefinition } from "@/lib/constants/metricDefinitions";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+vi.mock("@/lib/notifications", () => ({
+  createNotifications: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("@/lib/wireEvent", () => ({ logWireEvent: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/livingConflict/globalResponse", () => ({
   resolveGlobalResponse: vi.fn().mockResolvedValue(undefined),
@@ -29,6 +32,8 @@ vi.mock("@/lib/crises/interactionEngine", async (importOriginal) => ({
   getExpiredInteractions: vi.fn().mockResolvedValue([]),
   autoResolveCrisisInteraction: vi.fn().mockResolvedValue(undefined),
 }));
+
+import { announceCrisisStart, applyCrisisTurnEffects, processCrisisTurn } from "./crisisTurn";
 
 let db: MockDb;
 
@@ -76,7 +81,6 @@ describe("processCrisisTurn", () => {
       }))
     );
     boards.find.mockClear();
-    const { applyCrisisTurnEffects } = await import("./crisisTurn");
     await applyCrisisTurnEffects(
       db as unknown as Db,
       makeCrisis(),
@@ -97,7 +101,8 @@ describe("processCrisisTurn", () => {
         ["CA", "US"],
         ["TX", "US"],
       ]),
-      new Map([["US", ["CA", "TX"]]])
+      new Map([["US", ["CA", "TX"]]]),
+      10
     );
     expect(boards.find).toHaveBeenCalledTimes(1);
     expect(boards.find).toHaveBeenCalledWith({ _id: { $in: ["CA", "TX"] } });
@@ -121,10 +126,137 @@ describe("processCrisisTurn", () => {
     ]);
   });
 
+  it("matches individual writes across overlapping crises with one board transaction", async () => {
+    const effect = (
+      target: CrisisEffect["targetType"],
+      value: number,
+      extra: Partial<CrisisEffect> = {}
+    ): CrisisEffect => ({
+      effectType: "flat",
+      targetType: target,
+      metricCategory: null,
+      metricField: null,
+      sectorType: null,
+      strategyId: null,
+      label: target,
+      value,
+      ...extra,
+    });
+    const makeEffects = (sign: number) => [
+      effect("metric", sign * 400, {
+        metricCategory: "infrastructure",
+        metricField: "roadCondition",
+      }),
+      effect("metric", sign * 10, { metricCategory: "economic", metricField: "unemploymentRate" }),
+      effect("profitMargin", sign * 25),
+      effect("gdpLoss", sign === 1 ? 0.1 : 0.25),
+      effect("approval", sign * 3),
+      effect("inflation", sign * 0.5),
+      effect("stat", 3, { statKey: "charisma" }),
+    ];
+    const crises = [
+      makeCrisis({ effects: makeEffects(1) }),
+      makeCrisis({ scope: "region", regionIds: ["CA"], effects: makeEffects(-1) }),
+    ];
+    const names = [
+      "politicalMetrics",
+      "macroMetrics",
+      "corporateSectors",
+      "states",
+      "governmentApprovals",
+      "federalBudget",
+      "characters",
+    ];
+    const fixtures = [createInMemoryDb(), createInMemoryDb()];
+    const id = new ObjectId();
+    for (const fixture of fixtures) {
+      fixture.seed(
+        "crises",
+        crises.map((c) => Object.fromEntries(Object.entries(c)))
+      );
+      fixture.seed("politicalMetrics", [{ _id: "CA", values: { "infrastructure.condition": 98 } }]);
+      fixture.seed("macroMetrics", [{ _id: "CA", economic: { unemploymentRate: { value: 98 } } }]);
+      fixture.seed("corporateSectors", [{ _id: id, stateId: "CA", profitMargin: 95 }]);
+      fixture.seed("states", [{ _id: "CA", countryId: "US", gdp: 125 }]);
+      fixture.seed("governmentApprovals", [{ _id: "US" }]);
+      fixture.seed("federalBudget", [
+        { _id: "US", countryId: "US", economicFactors: { inflationRate: 1.5 } },
+      ]);
+      fixture.seed("characters", [
+        {
+          _id: id,
+          currentOffice: { countryId: "US", stateId: "CA" },
+          stats: { charisma: 4, integrity: 5 },
+        },
+      ]);
+    }
+    const [standalone, batched] = fixtures;
+    const boards = vi.spyOn(batched.collection("politicalMetrics"), "bulkWrite");
+    for (const crisis of crises) {
+      await applyCrisisTurnEffects(
+        standalone as unknown as Db,
+        crisis,
+        crisis.effects,
+        ["CA"],
+        new Map([["CA", "US"]]),
+        new Map([["US", ["CA"]]]),
+        10
+      );
+    }
+
+    await processCrisisTurn(batched as unknown as Db, 10, 1960);
+    expect(boards).toHaveBeenCalledTimes(1);
+    const snapshot = (fixture: typeof standalone) =>
+      names.map((name) =>
+        JSON.stringify(fixture.collection(name).docs, (key, value: unknown) =>
+          key === "updatedAt" || key === "lastUpdated" ? undefined : value
+        )
+      );
+    expect(snapshot(batched)).toEqual(snapshot(standalone));
+    expect(batched.collection("corporateSectors").docs[0]?.profitMargin).toBe(75);
+    expect(batched.collection("macroMetrics").docs[0]?.economic).toEqual({
+      unemploymentRate: { value: 90 },
+    });
+    expect(batched.collection("characters").docs[0]?.stats).toEqual({ charisma: 1, integrity: 5 });
+  });
+
+  it("queues start and end announcements with the same wire and notification payloads", async () => {
+    const crises = [
+      makeCrisis({ startTurn: 10, wireMessageOnStart: "Starts now" }),
+      makeCrisis({ startTurn: 9, durationTurns: 1, wireMessageOnEnd: "Ends now" }),
+    ];
+    db.collectionMocks.crises.find.mockReturnValue({ toArray: async () => crises });
+    db.collectionMocks.states.find.mockReturnValue({
+      toArray: async () => [{ _id: "CA", countryId: "US" }],
+    });
+    const userId = new ObjectId();
+    const chars = db.collection("characters").find();
+    chars.toArray.mockResolvedValue([{ userId }]);
+    const { logWireEvent } = await import("@/lib/wireEvent");
+    const { createNotifications } = await import("@/lib/notifications");
+    await processCrisisTurn(db as unknown as Db, 10, 1960);
+    const wire = vi.mocked(logWireEvent).mock.calls.slice();
+    const notifications = vi.mocked(createNotifications).mock.calls.slice();
+    expect(wire).toHaveLength(2);
+    expect(notifications).toHaveLength(2);
+    vi.mocked(logWireEvent).mockClear();
+    vi.mocked(createNotifications).mockClear();
+
+    const jobs: Array<() => Promise<void>> = [];
+    await processCrisisTurn(db as unknown as Db, 10, 1960, {
+      deferSideEffect: (_label, job) => jobs.push(job),
+    });
+    expect(jobs).toHaveLength(2);
+    expect(logWireEvent).not.toHaveBeenCalled();
+    expect(createNotifications).not.toHaveBeenCalled();
+    for (const job of jobs) await job();
+    expect(vi.mocked(logWireEvent).mock.calls).toEqual(wire);
+    expect(vi.mocked(createNotifications).mock.calls).toEqual(notifications);
+  });
+
   it("returns 0 and does nothing when no active crises", async () => {
     db.collectionMocks.crises.find.mockReturnValue({ toArray: async () => [] });
 
-    const { processCrisisTurn } = await import("./crisisTurn");
     const result = await processCrisisTurn(db as unknown as Db, 10);
 
     expect(result).toBe(0);
@@ -156,7 +288,6 @@ describe("processCrisisTurn", () => {
       ],
     });
 
-    const { processCrisisTurn } = await import("./crisisTurn");
     await processCrisisTurn(db as unknown as Db, 10);
 
     // SP5: economic effects land on macroMetrics for every target region.
@@ -213,9 +344,7 @@ describe("processCrisisTurn", () => {
       toArray: async () => [{ _id: "TOK", countryId: "JP" }],
     });
 
-    const { processCrisisTurn } = await import("./crisisTurn");
-
-    // On startTurn — should apply
+    // On startTurn - should apply
     await processCrisisTurn(db as unknown as Db, 10);
     expect(db.collectionMocks.macroMetrics.updateMany).toHaveBeenCalledTimes(1);
 
@@ -225,7 +354,7 @@ describe("processCrisisTurn", () => {
       toArray: async () => [{ _id: "TOK", countryId: "JP" }],
     });
 
-    // On turn 11 — should NOT apply (flat, already fired)
+    // On turn 11 - should NOT apply (flat, already fired)
     await processCrisisTurn(db as unknown as Db, 11);
     expect(db.collectionMocks.macroMetrics?.updateMany).not.toHaveBeenCalled();
   });
@@ -242,7 +371,6 @@ describe("processCrisisTurn", () => {
     db.collectionMocks.crises.find.mockReturnValue({ toArray: async () => [crisis] });
     db.collectionMocks.states.find.mockReturnValue({ toArray: async () => [] });
 
-    const { processCrisisTurn } = await import("./crisisTurn");
     await processCrisisTurn(db as unknown as Db, 8);
 
     expect(db.collectionMocks.crises.updateMany).toHaveBeenCalledWith(
@@ -270,7 +398,6 @@ describe("processCrisisTurn", () => {
     db.collectionMocks.states.find.mockReturnValue({ toArray: async () => [] });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const { processCrisisTurn } = await import("./crisisTurn");
     await processCrisisTurn(db as unknown as Db, 8);
 
     expect(db.collectionMocks.crises.updateMany).toHaveBeenCalledWith(
@@ -293,7 +420,6 @@ describe("processCrisisTurn", () => {
     db.collectionMocks.states.find.mockReturnValue({ toArray: async () => [] });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const { processCrisisTurn } = await import("./crisisTurn");
     await expect(processCrisisTurn(db as unknown as Db, 10)).resolves.toBe(1);
 
     expect(autoResolveCrisisInteraction).toHaveBeenCalledWith(expect.anything(), second._id);
@@ -305,7 +431,6 @@ describe("processCrisisTurn", () => {
     db.collectionMocks.crises.find.mockReturnValue({ toArray: async () => [crisis] });
     db.collectionMocks.states.find.mockReturnValue({ toArray: async () => [] });
 
-    const { processCrisisTurn } = await import("./crisisTurn");
     await processCrisisTurn(db as unknown as Db, 999);
 
     expect(db.collectionMocks.crises.updateMany).not.toHaveBeenCalled();
@@ -320,7 +445,6 @@ describe("processCrisisTurn", () => {
     db.collectionMocks.crises.find.mockReturnValue({ toArray: async () => [crisis] });
     db.collectionMocks.states.find.mockReturnValue({ toArray: async () => [] });
 
-    const { processCrisisTurn } = await import("./crisisTurn");
     await processCrisisTurn(db as unknown as Db, 10);
 
     const { logWireEvent } = await import("@/lib/wireEvent");
@@ -336,7 +460,6 @@ describe("processCrisisTurn", () => {
     // announcement has to run at creation via this exported helper.
     const crisis = makeCrisis({ startTurn: 5, effects: [], wireMessageOnStart: "Admin crisis!" });
 
-    const { announceCrisisStart } = await import("./crisisTurn");
     await announceCrisisStart(db as unknown as Db, crisis, ["state-1"]);
 
     const { logWireEvent } = await import("@/lib/wireEvent");
@@ -352,7 +475,6 @@ describe("processCrisisTurn", () => {
     db.collectionMocks.crises.find.mockReturnValue({ toArray: async () => [crisis] });
     db.collectionMocks.states.find.mockReturnValue({ toArray: async () => [] });
 
-    const { processCrisisTurn } = await import("./crisisTurn");
     await processCrisisTurn(db as unknown as Db, 11);
 
     const { logWireEvent } = await import("@/lib/wireEvent");
@@ -384,7 +506,6 @@ describe("processCrisisTurn", () => {
       ],
     });
 
-    const { processCrisisTurn } = await import("./crisisTurn");
     await processCrisisTurn(db as unknown as Db, 10);
 
     // SP5: the scoped economic effect lands on macroMetrics.
@@ -425,7 +546,6 @@ describe("processCrisisTurn", () => {
       toArray: async () => [{ _id: "CA", countryId: "US" }],
     });
 
-    const { processCrisisTurn } = await import("./crisisTurn");
     await processCrisisTurn(db as unknown as Db, 10);
 
     const pipeline = db.collectionMocks.macroMetrics.updateMany.mock.calls[0][1] as Array<{
@@ -470,7 +590,6 @@ describe("processCrisisTurn", () => {
       toArray: async () => [{ _id: "CA", countryId: "US" }],
     });
 
-    const { processCrisisTurn } = await import("./crisisTurn");
     await processCrisisTurn(db as unknown as Db, 10);
     await processCrisisTurn(db as unknown as Db, 11);
 
@@ -516,7 +635,6 @@ describe("processCrisisTurn", () => {
       toArray: async () => [{ _id: "TOK", countryId: "JP" }],
     });
 
-    const { processCrisisTurn } = await import("./crisisTurn");
     // Halfway through (turn 12 of 24) the per-turn value is at 50%.
     await processCrisisTurn(db as unknown as Db, 12);
 
@@ -553,7 +671,7 @@ describe("processCrisisTurn", () => {
 
   it("clamps crisis metric shocks to the metric's bounds (S8)", async () => {
     // A -40 shock to unemploymentRate (bounds [1, 100]) must be written as a
-    // bounded pipeline expression — never a bare unbounded $inc.
+    // bounded pipeline expression - never a bare unbounded $inc.
     const crisis = makeCrisis({
       scope: "global",
       startTurn: 10,
@@ -575,7 +693,6 @@ describe("processCrisisTurn", () => {
       toArray: async () => [{ _id: "CA", countryId: "US" }],
     });
 
-    const { processCrisisTurn } = await import("./crisisTurn");
     await processCrisisTurn(db as unknown as Db, 10);
 
     // SP5: economic shocks land on macroMetrics (every target region).
@@ -618,7 +735,6 @@ describe("processCrisisTurn", () => {
       toArray: async () => [{ _id: "CA", countryId: "US" }],
     });
 
-    const { processCrisisTurn } = await import("./crisisTurn");
     await processCrisisTurn(db as unknown as Db, 10);
 
     expect(db.collectionMocks.states.updateMany).toHaveBeenCalledWith(
@@ -651,7 +767,6 @@ describe("processCrisisTurn", () => {
       toArray: async () => [{ _id: "CA", countryId: "US" }],
     });
 
-    const { processCrisisTurn } = await import("./crisisTurn");
     await processCrisisTurn(db as unknown as Db, 11);
 
     expect(db.collectionMocks.states.updateMany).not.toHaveBeenCalled();
@@ -683,13 +798,18 @@ describe("processCrisisTurn", () => {
       ],
     });
 
-    const { processCrisisTurn } = await import("./crisisTurn");
     await processCrisisTurn(db as unknown as Db, 10);
 
     // Should hit US exactly once (CA and TX both map to US, deduplicated)
     expect(db.collectionMocks.governmentApprovals.updateMany).toHaveBeenCalledWith(
       { _id: { $in: ["US"] } },
-      approvalDeltaUpdate(-3)
+      {
+        $set: {
+          [`nationalCrisisApproval.authored_${crisis._id.toHexString()}`]: [
+            { delta: -3, startsAtTurn: 10, expiresAtTurn: 11 },
+          ],
+        },
+      }
     );
     expect(db.collectionMocks.governmentApprovals.updateMany).toHaveBeenCalledTimes(1);
   });

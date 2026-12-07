@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { CountryCrisisNotice } from "@/components/crises/CountryCrisisNotice";
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
 import { countImplementedSuggestions } from "@/lib/suggestions/completionAnnouncement";
 import { resolveCampaignPriceLevel } from "@/lib/campaigns/rules/priceLevel";
@@ -62,6 +64,7 @@ import {
   computeInfamyPenalty,
   computeTurnGain,
   computeBonusActions,
+  loadLeadershipBonusOptions,
 } from "@/lib/parties/influenceQueries";
 import { PolicyDemographicsCard } from "./components/PolicyDemographicsCard";
 import { CharacterStatsPanel } from "./components/CharacterStatsPanel";
@@ -724,7 +727,11 @@ export default async function ProfilePage({
       party.economicPosition,
       party.socialPosition
     );
-    const lBonus = computeLeadershipBonus(character._id, party);
+    const lBonus = computeLeadershipBonus(
+      character._id,
+      party,
+      await loadLeadershipBonusOptions(await getDb(), character._id)
+    );
     const piMaxPenalty = gameConfig?.partyInfluenceMaxPenalty ?? 4;
     const piPenalty = computeInfamyPenalty(infamy, piMaxPenalty);
     const piBaseRate = gameConfig?.partyInfluenceBaseRate ?? 3;
@@ -879,6 +886,12 @@ export default async function ProfilePage({
         notices={
           <>
             <ConstituencySelector />
+            <Suspense fallback={null}>
+              <CountryCrisisNotice
+                countryId={character.countryId ?? "US"}
+                regionId={character.homeState}
+              />
+            </Suspense>
             {firstDays ? (
               <FirstDaysPanel
                 key={character._id.toString()}

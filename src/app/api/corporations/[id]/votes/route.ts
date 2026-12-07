@@ -14,7 +14,7 @@ import {
   dissolutionAgeBlockedMessage,
 } from "@/lib/corporations/dissolutionAgeGuard";
 import { notifyVoteEvent } from "@/lib/corporations/votes/voteNotifications";
-import type { CorporationVote, CorporationVoteType } from "@/lib/db/types/corporationVote";
+import type { CorporationVoteType } from "@/lib/db/types/corporationVote";
 import type { LegalStructureId } from "@/lib/constants/legalStructures";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -106,7 +106,10 @@ export async function POST(request: Request, { params }: RouteParams) {
     const ceoCheck = requireCeo(corporation, auth.user);
     if (ceoCheck) return ceoCheck;
 
-    const character = await charactersCollection(db).findOne({ _id: corporation.ceoId });
+    const character = await charactersCollection(db).findOne(
+      { _id: corporation.ceoId },
+      { projection: { _id: 1 } }
+    );
     if (!character) return errorResponse(404, "CEO character not found");
 
     const parsed = await parseJsonBody(request, OpenVoteSchema);
@@ -128,10 +131,13 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.type === "ticker_change") {
-      const conflict = await corporationsCollection(db).findOne({
-        tickerSymbol: body.newTicker,
-        _id: { $ne: corporation._id },
-      });
+      const conflict = await corporationsCollection(db).findOne(
+        {
+          tickerSymbol: body.newTicker,
+          _id: { $ne: corporation._id },
+        },
+        { projection: { _id: 1 } }
+      );
       if (conflict) {
         return errorResponse(409, "That ticker is already in use by another corporation");
       }

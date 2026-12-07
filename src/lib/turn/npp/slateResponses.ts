@@ -218,6 +218,28 @@ export async function processSlateResponses(ctx: NPPContext): Promise<SlateRespo
     const npp = nppMap.get(row.candidateId.toString());
     if (!npp) continue;
     if (
+      npp.party !== row.partyId ||
+      (npp.countryId ?? "US") !== row.countryId ||
+      slate.partyId !== row.partyId ||
+      slate.countryId !== row.countryId
+    ) {
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: row._id, status: { $in: ["invited", "considering"] } },
+          update: {
+            $set: {
+              status: "declined",
+              refusalReason: "npp_unavailable",
+              respondedAt: now,
+              updatedAt: now,
+            },
+          },
+        },
+      });
+      declined += 1;
+      continue;
+    }
+    if (
       ctx.nppElectionEligiblePartyKeys &&
       !ctx.nppElectionEligiblePartyKeys.has(`${slate.countryId}:${slate.partyId}`)
     ) {
@@ -618,7 +640,11 @@ export async function fileAcceptedSlateRows(ctx: NPPContext): Promise<SlateFilin
       const electionCountry = election.countryId ?? "US";
       const rowCountry = row.countryId ?? electionCountry;
       const nppCountry = npp.countryId ?? "US";
-      if (rowCountry !== electionCountry || nppCountry !== electionCountry) {
+      if (
+        rowCountry !== electionCountry ||
+        nppCountry !== electionCountry ||
+        npp.party !== row.partyId
+      ) {
         queueSkipped(row, "npp_unavailable");
         continue;
       }

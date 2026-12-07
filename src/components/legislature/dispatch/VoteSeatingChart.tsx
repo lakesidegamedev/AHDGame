@@ -88,7 +88,8 @@ export function VoteSeatingChart({
   if (eligible <= 0 || pts.length === 0) return null;
 
   return (
-    <div style={{ width, maxWidth: "100%", margin: "0 auto" }}>
+    // minWidth 0 lets a grid or flex parent shrink the chart below its preferred width.
+    <div style={{ width, maxWidth: "100%", minWidth: 0, margin: "0 auto" }}>
       <svg
         viewBox={`${vx} ${vy} ${vw} ${vh}`}
         width="100%"
@@ -112,7 +113,7 @@ export function VoteSeatingChart({
       </svg>
       <div style={{ textAlign: "center", marginTop: 10 }}>
         {passRule ? (
-          <div className="mx-auto mt-2 max-w-xs space-y-1 text-body-xs text-muted">
+          <div className="mx-auto mt-2 max-w-xs space-y-1 text-body-sm text-muted">
             <p className={passing ? "font-semibold text-success" : "font-semibold text-foreground"}>
               {passing
                 ? "This tally meets the passage rule"

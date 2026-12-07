@@ -30,6 +30,26 @@ describe("funded supply and demand ledgers", () => {
     );
   });
 
+  it("excludes household spillover units from first-choice ledger demand", () => {
+    const withSpill = fundedLedgerRows({
+      outcomes: [
+        {
+          commodity: "food",
+          book: "world",
+          accountId: "hh-ca",
+          requestedUnits: 30,
+          spilloverRequestedUnits: 20,
+        },
+        { commodity: "food", book: "world", accountId: "public-us", requestedUnits: 4 },
+      ],
+      products: [{ producerId: "farm-tx", commodity: "food", book: "world", offeredUnits: 15 }],
+      stateOfAccount: (id) => (id === "hh-ca" ? "CA" : null),
+      stateOfProducer: (id) => (id === "farm-tx" ? "TX" : null),
+      unitScale: 24,
+    });
+    expect(fundedLedgers(withSpill).global.get("food")).toEqual({ supply: 360, demand: 336 });
+  });
+
   it("counts stateless buyers in the world total only", () => {
     const { global, byState } = fundedLedgers(rows);
     expect(global.get("food")).toEqual({ supply: 720, demand: 336 });

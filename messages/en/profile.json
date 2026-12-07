@@ -112,6 +112,7 @@
         "error": "Could not load your history.",
         "balanceNote": "Balance is shown only where it was recorded.",
         "kinds": {
+          "sponsored_post": "Sponsored news placement",
           "office_income": "Office income",
           "fundraise": "Fundraising",
           "campaign_donation": "Campaign donation",
@@ -308,6 +309,7 @@
       "viewAll": "View all achievements",
       "quickPeek": "Quick peek",
       "showLess": "Show less",
+      "earnedAs": "Earned as {name}",
       "scopeNote": "earned by this character; {account} across all of this player's characters, which is what the leaderboard counts"
     },
     "lightbox": {

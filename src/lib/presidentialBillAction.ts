@@ -292,7 +292,11 @@ async function executePresidentialBillActionInTransaction(
               type: "bill_vote_open",
               title: "Veto Override Vote Open",
               message: `The President vetoed "${bill.title}". Vote now to override. Requires 2/3 majority in both chambers.`,
-              metadata: { billId: bill._id.toString() },
+              metadata: {
+                billId: bill._id.toString(),
+                countryId: bill.countryId ?? "US",
+                recipientCharacterId: c._id.toString(),
+              },
             })
           )
         )

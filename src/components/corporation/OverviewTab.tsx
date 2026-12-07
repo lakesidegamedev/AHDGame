@@ -287,14 +287,14 @@ function SectorTable({
                       </Link>
                       {s.embargoSuspended && (
                         <span
-                          className="ml-1.5 text-[11px] text-error"
+                          className="ml-1.5 text-body-sm text-error"
                           title="Suspended by embargo"
                         >
                           embargo
                         </span>
                       )}
                       {s.mothballed && (
-                        <span className="ml-1.5 text-[11px] text-muted" title="Mothballed">
+                        <span className="ml-1.5 text-body-sm text-muted" title="Mothballed">
                           mothballed
                         </span>
                       )}
@@ -615,10 +615,10 @@ export default function OverviewTab({
       >
         {myShares > 0 ? (
           <>
-            <div className="font-mono text-[28px] font-semibold leading-none tracking-tight tabular-nums text-foreground">
+            <div className="font-mono text-display font-semibold leading-none tracking-tight tabular-nums text-foreground">
               {fmt(myShares * corporation.sharePrice)}
             </div>
-            <div className="mb-2 mt-1.5 text-xs text-muted">Market value</div>
+            <div className="mb-2 mt-1.5 text-body-sm text-muted">Market value</div>
             <KVList>
               <KVRow label="Shares held" value={myShares.toLocaleString("en-US")} />
               <KVRow
@@ -628,7 +628,7 @@ export default function OverviewTab({
             </KVList>
           </>
         ) : (
-          <p className="py-1 text-xs text-muted">You hold no shares in this corporation.</p>
+          <p className="py-1 text-body-sm text-muted">You hold no shares in this corporation.</p>
         )}
       </LedgerTicket>
     ) : null;
@@ -680,7 +680,7 @@ export default function OverviewTab({
       marketCap: canSeeMarket
         ? `${corporation.isPrivate ? "valuation" : "cap"} ${fmt(corporation.marketCapitalization)}`
         : null,
-      fillPct: physical?.fillRate != null ? physical.fillRate * 100 : null,
+      fillPct: physical?.settledSalesShare != null ? physical.settledSalesShare * 100 : null,
     };
     const attention = buildAttentionItems({
       netIncomePerTurn: basis ? perTurn(basis.netIncome) : null,
@@ -697,7 +697,7 @@ export default function OverviewTab({
         {modeBar}
         {growthPanel}
         {!financials && (
-          <p className="border-y border-card-border py-2 text-xs text-muted">
+          <p className="border-y border-card-border py-2 text-body-sm text-muted">
             Privately held. Revenue, cash and the books are disclosed to the CEO only.
           </p>
         )}
@@ -759,7 +759,7 @@ export default function OverviewTab({
           )}
 
           {!financials && (
-            <p className="border-y border-card-border py-2 text-xs text-muted">
+            <p className="border-y border-card-border py-2 text-body-sm text-muted">
               Privately held. Revenue, cash and the books are disclosed to the CEO only.
             </p>
           )}
@@ -780,7 +780,7 @@ export default function OverviewTab({
             }
           >
             {sectors.length === 0 ? (
-              <p className="py-2 text-xs text-muted">
+              <p className="py-2 text-body-sm text-muted">
                 No sectors yet.
                 {isCeo ? " Open Sectors to found the first plant." : ""}
               </p>
@@ -818,12 +818,8 @@ export default function OverviewTab({
           <CollapsibleSection
             title="Operations"
             summary={
-              physical?.fillRate != null
-                ? `${Math.round(physical.fillRate * 100)}% of output sold${
-                    physical.ownSiteShare
-                      ? `, ${Math.round(physical.ownSiteShare * 100)}% to your sites`
-                      : ""
-                  }`
+              physical?.settledSalesShare != null
+                ? `${Math.round(physical.settledSalesShare * 100)}% of offers sold externally`
                 : `Marketing ${formatMarketingStrength(corporation.marketingStrength)}`
             }
           >
@@ -894,15 +890,16 @@ export default function OverviewTab({
                       }
                     />
                     <KVRow
-                      label="Output sold"
+                      label="External sales, last settled turn"
+                      title="External sales divided by units offered, including carried stock. Products and sectors are weighted by offered units, which can use different units."
                       mark={
-                        physical.fillRate != null ? (
-                          <Meter pct={physical.fillRate * 100} className="w-10" />
+                        physical.settledSalesShare != null ? (
+                          <Meter pct={physical.settledSalesShare * 100} className="w-10" />
                         ) : undefined
                       }
                       value={
-                        physical.fillRate != null
-                          ? `${Math.round(physical.fillRate * 100)}%`
+                        physical.settledSalesShare != null
+                          ? `${Math.round(physical.settledSalesShare * 100)}% of offers`
                           : "n/a"
                       }
                       hint={
@@ -1024,7 +1021,7 @@ function OverviewModeBar({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-xs text-muted">
+      <p className="text-body-sm text-muted">
         {mode === "simple"
           ? "Simple view: what needs you, the core figures and your biggest sectors."
           : "Pro view: every figure and the full sector table."}

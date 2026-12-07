@@ -1,3 +1,8 @@
+import {
+  dissolutionBankLoanShortfall,
+  quoteDissolutionBankLoanPayoff,
+} from "./dissolutionBankLoanPayoff";
+import { assertDissolutionClaimsSettled } from "@/lib/corporations/assertDissolutionClaimsSettled";
 /**
  * Preview for the corporation CEO’s quick dissolve (`POST /api/corporations/[id]/dissolve`) —
  * not site-admin force-liquidate. Personal payout matches that route; commodity deltas use the
@@ -7,8 +12,8 @@
 import { previewBondSettlementDissolve } from "@/lib/corporations/previewBondSettlementDissolve";
 import type { Db } from "mongodb";
 import type { ObjectId } from "mongodb";
-import type { Corporation, CorporateSector, State, StateMetrics } from "@/lib/db/types";
-import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
+import type { Corporation, CorporateSector } from "@/lib/db/types";
+
 import { ApiError } from "@/lib/api/errors";
 import { corporationDissolutionAgeBlock } from "@/lib/corporations/dissolutionAgeGuard";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
@@ -20,6 +25,8 @@ import {
   fxRateForCorpFromMap,
   getCorpFxRate,
   loadFxRatesByCurrency,
+  loadValuationFxRates,
+  requireCurrencyRate,
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import {
@@ -70,6 +77,8 @@ export type CommodityGlobalDeltaPreview = {
 
 export type QuickDissolvePreview = {
   outstandingBonds: number;
+  bankLoanPayoffCorp: number;
+  bankLoanBlockReason?: string;
   canQuickDissolve: boolean;
   /**
    * The company owes bonds, none in default, and may dissolve by paying
@@ -157,35 +166,48 @@ export async function previewQuickDissolve(
   db: Db,
   corporation: Corporation
 ): Promise<QuickDissolvePreview> {
+  corporation = await assertDissolutionClaimsSettled(db, corporation, { settleBankLoans: true });
+  const { total: bankLoanPayoffCorp, currency: loanCurrency } =
+    await quoteDissolutionBankLoanPayoff(db, corporation);
   const corpIdStr = corporation._id.toString();
+  const forexEnabled = await isForexEnabled();
 
   const [outstandingBonds, heldBonds, fxByCurrency] = await Promise.all([
     bondsCollection(db).countDocuments({ corporationId: corporation._id, matured: false }),
     bondsCollection(db)
       .find({ "holders.corporationId": corporation._id, matured: false })
       .toArray(),
-    loadFxRatesByCurrency(db),
+    forexEnabled ? loadFxRatesByCurrency(db) : loadValuationFxRates(db),
   ]);
 
-  const corpFxRateForAssets = await getCorpFxRate(db, corporation);
+  const corpFxRateForAssets = forexEnabled
+    ? fxRateForCorpFromMap(corporation, fxByCurrency)
+    : await getCorpFxRate(db, corporation);
   let assetValueInCorpCapital = 0;
 
   // Held bonds are sold to the bond market pool at the quoted price, for what
   // the pool can pay, exactly as the dissolve route does it.
   const poolCashLeft = new Map<CurrencyCode, number>();
   for (const bond of heldBonds) {
-    const h = bond.holders.find(
-      (holder) => holder.corporationId?.toString() === corporation._id.toString()
-    );
-    if (!h || h.units <= 0) continue;
+    if (bond.corporationId.toString() === corporation._id.toString()) continue;
+    const units = bond.holders
+      .filter((holder) => holder.corporationId?.toString() === corporation._id.toString())
+      .reduce((sum, holder) => sum + holder.units, 0);
+    if (units <= 0) continue;
     const bondCcy = (bond.currencyCode ?? undefined) as CurrencyCode | undefined;
     const bondRate = bondCcy ? (fxByCurrency.get(bondCcy) ?? 1) : 1;
     const poolCcy = bondPoolCurrency(bond);
     if (!poolCashLeft.has(poolCcy)) poolCashLeft.set(poolCcy, await readBondPoolCash(db, poolCcy));
-    const wanted = h.units * BOND_UNIT_FACE_VALUE * (bond.marketPrice ?? 1);
+    const poolRate = requireCurrencyRate(poolCcy, fxByCurrency.get(poolCcy));
+    const wanted =
+      corpCapitalToAnchor(
+        units * BOND_UNIT_FACE_VALUE * (bond.marketPrice ?? 1),
+        bondCcy,
+        bondRate
+      ) * poolRate;
     const paidLocal = Math.max(0, Math.min(wanted, poolCashLeft.get(poolCcy) ?? 0));
     poolCashLeft.set(poolCcy, (poolCashLeft.get(poolCcy) ?? 0) - paidLocal);
-    const paidAnchor = corpCapitalToAnchor(paidLocal, bondCcy, bondRate);
+    const paidAnchor = corpCapitalToAnchor(paidLocal, poolCcy, poolRate);
     assetValueInCorpCapital += anchorToCorpLiquidCapital(
       paidAnchor,
       corporation,
@@ -211,39 +233,47 @@ export async function previewQuickDissolve(
       ? anchorToCorpLiquidCapital(sectorSalvageAnchor, corporation, corpFxRateForAssets)
       : 0;
 
+  const bankLoanBlockReason = dissolutionBankLoanShortfall(
+    bankLoanPayoffCorp,
+    corporation.liquidCapital,
+    assetValueInCorpCapital + sectorSalvageInCorpCapital,
+    loanCurrency
+  );
+
   // Mirror the dissolve route: share-buyback escrow nets into the payout pool
   // (positive reserve adds, negative debt subtracts), floored at 0.
   const grossPoolCorp = Math.max(
     0,
-    Math.floor(
-      corporation.liquidCapital +
-        assetValueInCorpCapital +
-        sectorSalvageInCorpCapital +
-        (corporation.shareEscrowBalance ?? 0)
-    )
+    corporation.liquidCapital -
+      bankLoanPayoffCorp +
+      assetValueInCorpCapital +
+      sectorSalvageInCorpCapital +
+      (corporation.shareEscrowBalance ?? 0)
   );
 
   // With bonds outstanding the dissolve runs the bond settlement waterfall:
   // bondholders are paid first, shareholders share what is left.
   const bondSettlement =
     outstandingBonds > 0
-      ? await previewBondSettlementDissolve(db, corporation, assetValueInCorpCapital)
+      ? await previewBondSettlementDissolve(
+          db,
+          corporation,
+          assetValueInCorpCapital,
+          bankLoanPayoffCorp
+        )
       : null;
   const returnedCapitalCorp = bondSettlement
     ? Math.max(
         0,
-        Math.floor(
-          anchorToCorpLiquidCapital(
-            bondSettlement.shareholderPoolAnchor,
-            corporation,
-            corpFxRateForAssets
-          )
+        anchorToCorpLiquidCapital(
+          bondSettlement.shareholderPoolAnchor,
+          corporation,
+          corpFxRateForAssets
         )
       )
     : grossPoolCorp;
 
   const ceoChar = await charactersCollection(db).findOne({ _id: corporation.ceoId });
-  const forexEnabled = await isForexEnabled();
 
   let returnedCapitalHome = returnedCapitalCorp;
   let homeCurrency: CurrencyCode = "USD";
@@ -305,9 +335,8 @@ export async function previewQuickDissolve(
   // Convert CEO's anchor share → CEO home currency. Pre-forex this is identity.
   const ceoShareHome = forexEnabled ? ceoShareAnchor * charFxRate : ceoShareAnchor;
   const totalRealHolders =
-    (corporation.shareholders ?? []).filter(
-      (s) => s.characterId || s.imperialCharacterId || s.corporationId
-    ).length + ((corporation.publicFloat ?? 0) > 0 ? 1 : 0);
+    (corporation.shareholders ?? []).filter((s) => s.shares > 0).length +
+    ((corporation.publicFloat ?? 0) > 0 ? 1 : 0);
   const ceoIsSoleShareholder = totalRealHolders <= 1 && !!ceoRow;
 
   const gameState = await gameStateCollection<{
@@ -505,8 +534,11 @@ export async function previewQuickDissolve(
 
   return {
     outstandingBonds,
-    canQuickDissolve: outstandingBonds === 0 && !ageBlock.blocked,
-    canDissolveSettlingBonds: !!bondSettlement && !bondSettlement.anyDefaulted && !ageBlock.blocked,
+    bankLoanPayoffCorp,
+    bankLoanBlockReason: bankLoanBlockReason ?? undefined,
+    canQuickDissolve: outstandingBonds === 0 && !ageBlock.blocked && !bankLoanBlockReason,
+    canDissolveSettlingBonds:
+      !!bondSettlement && !bondSettlement.anyDefaulted && !ageBlock.blocked && !bankLoanBlockReason,
     bondSettlement: bondSettlement
       ? {
           bondCount: bondSettlement.bondCount,
@@ -537,7 +569,7 @@ export async function previewQuickDissolve(
     perShareCorp: registerShares > 0 ? returnedCapitalCorp / registerShares : 0,
     corpPerAnchor: shareholderPoolAnchor > 0 ? returnedCapitalCorp / shareholderPoolAnchor : 1,
     poolParts: {
-      cash: corporation.liquidCapital,
+      cash: corporation.liquidCapital - bankLoanPayoffCorp,
       heldBonds: assetValueInCorpCapital,
       sectorSalvage: sectorSalvageInCorpCapital,
       buybackEscrow: corporation.shareEscrowBalance ?? 0,

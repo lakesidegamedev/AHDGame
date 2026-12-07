@@ -50,6 +50,13 @@ export interface CorporationHistory {
   publicFloat?: number;
   marketCap: number;
   liquidCapital: number;
+  /** Actual bank loan interest paid, in this snapshot's currency. */
+  settledBankLoanInterestPaid?: number;
+  settledImfInterestPaid?: number;
+  settledImfInterestReceived?: number;
+  settledImfPrincipalPaid?: number;
+  settledImfPrincipalReceived?: number;
+  imfSettlementUnavailable?: boolean;
   /** Frozen observation boundary for post-bond cash; absent on older snapshots. */
   cashSnapshotAt?: Date;
   /**
@@ -76,7 +83,10 @@ export interface CorporationHistory {
    * Market-making buyback escrow balance at snapshot time, in liquidCurrencyCode units. May be negative (tracked buyback debt). Snapshotted so net cash (`liquidCapital + shareEscrowBalance`) is visible per turn and escrow drift inflating gross liquidCapital is caught. Omitted on entries written before this field existed.
    */
   shareEscrowBalance?: number;
+  /** Includes stores' goods resold at full value (see `storeGoodsCost`). */
   revenue: number;
+  /** Stores' goods resold, inside `revenue` and `totalCosts` as cost of goods. */
+  storeGoodsCost?: number;
   totalCosts: number;
   /**
    * Where `totalCosts` went this turn, in `currencyCode`. Each part is rounded on

@@ -39,6 +39,8 @@ export async function openSpeakerElection(db: Db, now: Date): Promise<boolean> {
       $set: {
         _id: "current",
         status: "voting",
+        rejectionVotes: {},
+        outcome: null,
         startedAt: now,
         endsAt,
         endsOnTurn,

@@ -4,6 +4,9 @@ import type { ProvisionDisplay } from "@/lib/legislature/provisionEnrichment";
 import type { VoteShiftPreview } from "@/lib/legislature/voteShiftPreview";
 
 export interface BillDetail {
+  confidenceMatter?: boolean;
+  confidenceMatterActive?: boolean;
+  canDesignateConfidence?: boolean;
   id: string;
   countryId?: CountryId;
   /** Plain-language passage requirement (two-thirds for nat/priv in free legislatures). */
@@ -50,6 +53,8 @@ export interface BillDetail {
   canCosponsor: boolean;
   canUncosponsor: boolean;
   canWithdraw: boolean;
+  canOpenFloorVote?: boolean;
+  awaitingFloorLeadership?: boolean;
   canPresidentialAction: boolean;
   requiresExecutiveAction: boolean;
   proposedAt: string;

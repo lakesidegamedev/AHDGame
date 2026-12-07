@@ -94,6 +94,7 @@ export const BASE_TURN_PHASE_NAMES = [
   "settlement",
   "mutualDefence",
   "impeachmentLifecycle",
+  "senateExpulsion",
   "presidentialSuccession",
   "fiscalYear",
   "policyEffects",

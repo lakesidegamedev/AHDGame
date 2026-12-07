@@ -1,13 +1,17 @@
+import { adFundingCampaigns } from "./fundingCampaigns";
+import { campaignsCollection } from "@/lib/db/repositories/campaigns";
+import { currentAdPayerActions } from "./adPayer";
+import { withSessionDb } from "@/lib/db/sessionDb";
 /**
  * Standing targeted ads spend personal campaign resources on regional exposure.
  * Purchases need no candidacy; one character revision serializes all buyers and
  * their bonuses persist across races while decaying through the shared rules.
  */
 import { ObjectId, type Db, type ClientSession } from "mongodb";
-import type { Character, GameConfig } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types";
 import { randomUUID } from "node:crypto";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/api/errors";
-import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction";
+import { runWithDbSession } from "@/lib/db/sessionDb";
 import { getGameTime } from "@/lib/time/gameTime";
 import { getCampaignCurrency } from "@/lib/campaigns/campaignCurrency";
 import { fundPoliticalMediaOrder } from "@/lib/politicalMedia/journal";
@@ -18,6 +22,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 export type StandingAdRequest = CampaignTarget & {
+  fundingCampaignId?: string;
   stateId: string;
   count: number;
   quote: { turn: number; cost: number; revision: number };
@@ -41,7 +46,7 @@ export async function quoteStandingAds(db: Db, character: Character, stateId: st
   };
 }
 
-export async function purchaseStandingAds(
+async function purchaseStandingAdsInTransaction(
   db: Db,
   owner: Character,
   payer: Character,
@@ -72,12 +77,33 @@ export async function purchaseStandingAds(
   )
     throw conflict("The ad quote changed. Refresh before buying.");
   const actions = AD_ACTION_COST * request.count;
-  const fundsField = quote.forex ? "currencyBalances.campaign" : "funds";
+  const campaignId = request.fundingCampaignId
+    ? new ObjectId(request.fundingCampaignId)
+    : undefined;
+  let campaign;
+  if (campaignId) {
+    if (!owner._id.equals(payer._id))
+      throw forbidden("Only the candidate can spend campaign resources on these ads");
+    [campaign] = await adFundingCampaigns(
+      db,
+      current,
+      request.stateId,
+      quote.currentTurn,
+      campaignId
+    );
+    if (!campaign) throw forbidden("This campaign cannot fund ads in this region");
+    if (campaign.actions < actions || campaign.funds < funds)
+      throw conflict("Insufficient campaign actions or treasury funds");
+  }
+  const fundsField = !campaign && quote.forex ? "currencyBalances.campaign" : "funds";
   const config = await gameConfigCollection(db).findOne(
     { _id: "default" },
     { projection: { politicalMediaMarketEnabled: 1 } }
   );
   if (config?.politicalMediaMarketEnabled === true) {
+    const currentActions =
+      campaign?.actions ??
+      (await currentAdPayerActions(db, payer._id, actions, funds, quote.forex));
     const orderId = randomUUID();
     const funding = await fundPoliticalMediaOrder(db, {
       orderId,
@@ -86,13 +112,13 @@ export async function purchaseStandingAds(
       countryId: current.countryId ?? "US",
       targetStateId: request.stateId,
       payer: {
-        collection: "characters",
-        documentId: payer._id,
+        collection: campaignId ? "campaigns" : "characters",
+        documentId: campaignId ?? payer._id,
         path: fundsField,
         currencyCode: quote.forex ? getCampaignCurrency(current.countryId ?? "US") : "AHD",
         localPerAnchor: quote.rate,
         amountLocal: funds,
-        currentActions: payer.actions ?? 0,
+        currentActions,
         actionCost: actions,
       },
       details: {
@@ -133,14 +159,15 @@ export async function purchaseStandingAds(
     if (!result.modifiedCount) throw conflict("Ad purchases changed. Refresh before buying");
   };
   const debit = async (session?: ClientSession) => {
-    const result = await charactersCollection(db).updateOne(
-      debitFilter,
+    const collection = campaignId ? campaignsCollection(db) : charactersCollection(db);
+    const result = await collection.updateOne(
+      { ...debitFilter, _id: campaignId ?? payer._id },
       { $inc: { actions: -actions, [fundsField]: -funds } },
       { session }
     );
     if (!result.modifiedCount) throw conflict("Insufficient personal actions or campaign funds");
   };
-  if (current._id.equals(payer._id)) {
+  if (!campaignId && current._id.equals(payer._id)) {
     const result = await charactersCollection(db).updateOne(
       { ...ownerFilter, ...debitFilter },
       {
@@ -151,24 +178,10 @@ export async function purchaseStandingAds(
     if (!result.modifiedCount)
       throw conflict("Resources or ad purchases changed. Refresh before buying");
   } else {
-    await runWithOptionalTransaction(
-      async (session) => {
-        await debit(session);
-        await write(session);
-      },
-      async () => {
-        await debit();
-        try {
-          await write();
-        } catch (error) {
-          await charactersCollection(db).updateOne(
-            { _id: payer._id },
-            { $inc: { actions, [fundsField]: funds } }
-          );
-          throw error;
-        }
-      }
-    );
+    await runWithDbSession(db, async (session) => {
+      await debit(session);
+      await write(session);
+    });
   }
   return {
     success: true,
@@ -181,4 +194,11 @@ export async function purchaseStandingAds(
         ad.bucket === request.bucket
     )?.bonus,
   };
+}
+
+export async function purchaseStandingAds(
+  ...args: Parameters<typeof purchaseStandingAdsInTransaction>
+): Promise<Awaited<ReturnType<typeof purchaseStandingAdsInTransaction>>> {
+  const [db, ...rest] = args;
+  return withSessionDb(db, (tx) => purchaseStandingAdsInTransaction(tx, ...rest));
 }

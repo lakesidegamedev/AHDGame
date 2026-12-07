@@ -27,11 +27,19 @@
       "noEffects": "Custom bills contain flavour text only. They have no provisions and make no budget or metric changes.",
       "messageBody": "Message body",
       "characterCount": "{count, number} / {limit, number} characters",
+      "statePartyBillCost": "Filing costs 4 to 8 state party Political Strength, depending on recent party actions. National influence costs still apply when applicable.",
+      "statePartyStrengthCostLine": "Cost: 4 to 8 state party Political Strength + {npi} national influence · Voting: 48 hours",
+      "statePartyStrengthCostHeader": "Costs 4 to 8 state party Political Strength and {npi} national influence at the current draft size.",
       "changeStartingPoint": "Change starting point",
       "required": "Add a title and message body.",
       "byDomain": "By Domain",
       "byMetric": "By Metric",
       "tooLong": "Use no more than {limit, number} characters."
+    },
+    "playerAd": {
+      "hide": "Hide this ad",
+      "hiding": "Hiding ad…",
+      "hideFailed": "Could not hide this ad. Check your connection or sign in again."
     }
   }
 }

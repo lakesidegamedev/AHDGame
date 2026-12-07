@@ -1,7 +1,18 @@
-import { describe, expect, it } from "vitest";
+vi.mock("@/lib/db/sessionDb", async () =>
+  (await import("@/lib/test-utils/atomicDomainMock")).atomicDomainMock()
+);
+vi.mock("./withTurnValueSettlement", () => ({
+  withTurnValueSettlement: async (
+    db: Db,
+    _phase: string,
+    _turn: number,
+    work: (db: Db) => Promise<unknown>
+  ) => (await import("@/lib/db/sessionDb")).withSessionDb(db, work),
+}));
+import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { applyDefenceRefit } from "./defenceRefitTurn";
-import { EQUIPMENT_TRACK_MAX, lotsToFillUnit } from "@/lib/military/arsenal";
+import { EQUIPMENT_TRACK_MAX, lotsRequired, lotsToFillUnit } from "@/lib/military/arsenal";
 
 interface World {
   units: Record<string, unknown>[];
@@ -11,6 +22,14 @@ interface World {
 
 function stubDb(w: World): Db {
   return {
+    captureRollback: () => {
+      const stock = { ...w.stock },
+        writes = [...w.writes];
+      return () => {
+        Object.assign(w.stock, stock);
+        w.writes.splice(0, w.writes.length, ...writes);
+      };
+    },
     collection: (name: string) => {
       if (name === "militaryUnits") {
         return {
@@ -19,7 +38,7 @@ function stubDb(w: World): Db {
             for (const op of ops as { updateOne: World["writes"][number] }[]) {
               w.writes.push(op.updateOne);
             }
-            return { modifiedCount: ops.length };
+            return { matchedCount: ops.length, modifiedCount: ops.length };
           },
         };
       }
@@ -115,16 +134,21 @@ describe("applyDefenceRefit", () => {
       writes: [],
     };
 
-    expect(lotsToFillUnit(marineDivision as never, 12)).toBe(2);
+    // Use the requirement the arsenal actually computes, not a fixture number, or this stops
+    // exercising the refit path the game uses.
+    const fullLots = lotsRequired({ cost: 4_600 });
+    const shortfall = lotsToFillUnit(marineDivision as never, fullLots);
+    expect(shortfall).toBeGreaterThan(0);
     await applyDefenceRefit(stubDb(w), "US");
 
     expect(w.stock.marine).toBe(0);
-    expect(w.writes[0].update.$set.equipment).toEqual({
-      firepower: 3,
-      protection: 2.75,
-      support: 3,
-    });
-    expect(lotsToFillUnit(w.writes[0].update.$set as never, 12)).toBe(1);
+    const equipment = w.writes[0].update.$set.equipment;
+    expect(equipment.firepower).toBe(3);
+    expect(equipment.support).toBe(3);
+    expect(equipment.protection).toBeGreaterThan(2);
+    expect(equipment.protection).toBeLessThan(3);
+    // One lot of the shortfall was delivered, so the displayed shortfall is one less.
+    expect(lotsToFillUnit(w.writes[0].update.$set as never, fullLots)).toBe(shortfall - 1);
   });
 
   // A per-domain arsenal means a full armoury does not help a starved navy.

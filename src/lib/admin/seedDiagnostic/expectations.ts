@@ -146,6 +146,7 @@ export interface NationalBudgetExpectation {
 }
 
 export interface SeedExpectations {
+  ruColdWarRepublicRegions?: boolean;
   preset: string;
   era: EraId;
   startingYear: number;

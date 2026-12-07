@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import type { BillDisplay, BillsResponse } from "@/lib/legislature/dto/billDisplay";
 import { EmptyState } from "./CongressShared";
 import { STATUS_LABELS } from "./CongressConstants";
+import { PresidentialBillRequests, type PresidentialRequest } from "./PresidentialBillRequests";
 import { ProposeBillModal } from "./ProposeBillModal";
 import type { ChamberTab } from "./CongressConstants";
 import { type CountryId } from "@/lib/constants/countriesCore";
@@ -51,6 +52,8 @@ export function CongressBillsTab({
     activeTab !== "senate" && selectedStatus === "confirmations" ? "all" : selectedStatus;
   const confirmationsOnly = statusFilter === "confirmations";
   const [showPropose, setShowPropose] = useState(false);
+  const [presidentialRequest, setPresidentialRequest] = useState<PresidentialRequest | null>(null);
+  const [requestRevision, setRequestRevision] = useState(0);
   const [voteFilter, setVoteFilter] = useState<BillVoteFilter>("all");
 
   const fetchAll = useCallback(
@@ -188,6 +191,7 @@ export function CongressBillsTab({
     <>
       {showPropose && (
         <ProposeBillModal
+          presidentialRequest={presidentialRequest ?? undefined}
           chamber={activeTab}
           adminOverride={adminOverride}
           myChamber={myChamber}
@@ -195,12 +199,33 @@ export function CongressBillsTab({
           countryId={countryId}
           blockedProvisions={blockedProvisions}
           proposalWarnings={proposalWarnings}
-          onClose={() => setShowPropose(false)}
-          onSuccess={fetchAll}
+          onClose={() => {
+            setShowPropose(false);
+            setPresidentialRequest(null);
+          }}
+          onSuccess={() => {
+            setShowPropose(false);
+            setPresidentialRequest(null);
+            setRequestRevision((value) => value + 1);
+            void fetchAll();
+          }}
         />
       )}
 
       <div className="space-y-4">
+        {countryId === COUNTRY_CLIENT_CONFIGS.US.id && (
+          <PresidentialBillRequests
+            revision={requestRevision}
+            onSponsor={
+              canPropose && myChamber && !hasActiveBill
+                ? (request) => {
+                    setPresidentialRequest(request);
+                    setShowPropose(true);
+                  }
+                : undefined
+            }
+          />
+        )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-card-border bg-card px-4 py-3 shadow-card">
           <LegislatureSeal
             countryId={countryId}
@@ -209,10 +234,12 @@ export function CongressBillsTab({
             size={52}
           />
           <div className="min-w-[9rem] flex-1">
-            <h2 className="truncate text-lg font-semibold leading-tight text-foreground">
-              {chamber?.name ?? (activeTab === "senate" ? "Senate" : "House")}
+            <h2 className="truncate text-heading font-semibold leading-tight text-foreground">
+              {/* Names the section, not just the chamber: the banner above already
+                  carries the chamber name as its own heading. */}
+              {chamber?.name ?? (activeTab === "senate" ? "Senate" : "House")} bills
             </h2>
-            <p className="mt-0.5 text-xs text-muted">
+            <p className="mt-0.5 text-body-sm text-muted">
               {chamber?.seats != null && <>{chamber.seats} seats · </>}
               {openVotes === 0
                 ? "No open votes"
@@ -223,7 +250,7 @@ export function CongressBillsTab({
             <button
               onClick={() => setShowPropose(true)}
               title="Admin: opens to a vote in this chamber immediately"
-              className="shrink-0 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-sm font-medium text-primary hover:bg-primary/20 transition-colors"
+              className="shrink-0 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-body font-medium text-primary hover:bg-primary/20 transition-colors"
             >
               Propose bill (admin)
             </button>
@@ -235,7 +262,7 @@ export function CongressBillsTab({
           {!adminOverride && (canPropose || (hasActiveBill && myChamber)) && (
             <button
               onClick={() => setShowPropose(true)}
-              className="flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-white hover:bg-primary/90 transition-colors"
+              className="flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-body font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
             >
               <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path
@@ -249,11 +276,11 @@ export function CongressBillsTab({
             </button>
           )}
           {!canPropose && hasActiveBill && myChamber && (
-            <span className="shrink-0 text-xs text-muted">
+            <span className="shrink-0 text-body-sm text-muted">
               Bill in progress — wait for it to resolve before proposing another.
             </span>
           )}
-          <div className="flex min-w-0 max-w-full flex-1 rounded-lg border border-card-border text-sm overflow-x-auto">
+          <div className="flex min-w-0 max-w-full flex-1 rounded-lg border border-card-border text-body overflow-x-auto">
             {[
               { key: "all", label: "All" },
               { key: "active", label: "Voting" },
@@ -269,14 +296,14 @@ export function CongressBillsTab({
                 onClick={() => setStatusFilter(key)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-medium transition-colors whitespace-nowrap ${
                   statusFilter === key
-                    ? "bg-primary/20 text-primary"
+                    ? "bg-primary text-primary-foreground border-transparent"
                     : "bg-card text-muted hover:text-foreground"
                 }`}
               >
                 {label}
                 {!loading && statusCounts[key] > 0 && (
                   <span
-                    className={`rounded-full px-1.5 text-[10.5px] tabular-nums ${
+                    className={`rounded-full px-1.5 text-body-sm tabular-nums ${
                       statusFilter === key ? "bg-primary/25" : "bg-muted/15"
                     }`}
                   >
@@ -315,7 +342,7 @@ export function CongressBillsTab({
               canPropose ? (
                 <button
                   onClick={() => setShowPropose(true)}
-                  className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary/90 transition-colors"
+                  className="rounded-lg bg-primary px-4 py-2 text-body font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
                 >
                   Propose bill
                 </button>

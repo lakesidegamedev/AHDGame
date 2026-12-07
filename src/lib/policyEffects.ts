@@ -1,3 +1,4 @@
+import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 /**
  * Policy Effects Processing Module
  *
@@ -24,14 +25,13 @@
 
 import type { Db } from "mongodb";
 import type { StatePolicy, StateMetricBaseline } from "@/lib/db/types/statePolicy";
-import type { StateMetrics, MetricCategoryId, StateMetricValue } from "@/lib/db/types/stateMetrics";
+import type { MetricCategoryId, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import type {
   LegislationType,
   EffectTargetWeighted,
   PolicyOptionMetricEffect,
 } from "@/lib/db/types/legislation";
-import type { State } from "@/lib/db/types/state";
-import type { GameState } from "@/lib/db/types/gameState";
+
 import {
   getFederalMultiplier,
   applyPolicyDecay,
@@ -46,7 +46,8 @@ import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { metricCategories, getMetricDefinition } from "@/lib/constants/metricDefinitions";
 import { MIRROR_CONTROLLED_METRIC_IDS } from "@/lib/metricEngine/fiscalMirror";
 import { DRIFT_OWNED_METRICS } from "@/lib/constants/devolution";
-import { isPoliticalApprovalCountry } from "@/lib/politicalLegislation/politicalApprovalProvider";
+import { POLITICAL_METRIC_COUNTRY_IDS } from "@/lib/politicalMetrics/types";
+import { NON_PLAYABLE_BOARD_COUNTRY_IDS } from "@/lib/politicalMetrics/seeds/nonPlayableBoardsSchema";
 import { isMetricActive, getEraBand } from "@/lib/era/metricCatalog";
 import { resolveGameYear } from "@/lib/era/era";
 import { findMergedRegionMetrics, findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
@@ -357,6 +358,22 @@ export async function processStateMetrics(
   legTypeMap: LegislationTypeMap,
   currentTurn: number = 0
 ): Promise<void> {
+  return withTurnValueSettlement(
+    db,
+    "legacy-region-policy-metrics",
+    currentTurn,
+    (db) => applyStateMetricEffects(db, stateId, federalPolicies, legTypeMap, currentTurn),
+    { sourceKey: `${stateId}:${currentTurn}` }
+  );
+}
+
+async function applyStateMetricEffects(
+  db: Db,
+  stateId: string,
+  federalPolicies: ActivePolicy[],
+  legTypeMap: LegislationTypeMap,
+  currentTurn: number
+): Promise<void> {
   const statePoliciesCollectionHandle = statePoliciesCollection(db);
   const stateBaselinesCollectionHandle = stateBaselinesCollection(db);
 
@@ -500,29 +517,55 @@ export async function processStateMetrics(
  */
 export async function processStatePolicyEffects(
   db: Db,
-  knownLegislationTypes?: readonly LegislationType[]
+  knownLegislationTypes?: readonly LegislationType[],
+  turnNumber?: number
+): Promise<void> {
+  const state = await gameStateCollection(db).findOne(
+    { _id: "current" },
+    { projection: { currentTurn: 1 } }
+  );
+  const turn = turnNumber ?? state?.currentTurn ?? 0;
+  return withTurnValueSettlement(db, "legacy-policy-metrics", turn, (db) =>
+    applyStatePolicyEffects(db, knownLegislationTypes, turn)
+  );
+}
+
+async function applyStatePolicyEffects(
+  db: Db,
+  knownLegislationTypes: readonly LegislationType[] | undefined,
+  currentTurn: number
 ): Promise<void> {
   const gameStates = gameStateCollection(db);
 
   // Get game state for current turn (needed for time-based effect decay)
   const gameState =
     (await gameStates.findOne({ _id: "current" })) ?? (await gameStates.findOne({ _id: "main" }));
-  const currentTurn = gameState?.currentTurn ?? 0;
+
   // Era gate year (reuses the already-fetched gameState — no extra read). Null
   // when the flag is off, so every isMetricActive check below returns true.
   const eraYear = gameState ? resolveGameYear(gameState) : null;
 
-  // Bulk-fetch ALL data upfront in parallel (eliminates per-state queries)
+  const legacyCountries = {
+    countryId: { $nin: [...POLITICAL_METRIC_COUNTRY_IDS, ...NON_PLAYABLE_BOARD_COUNTRY_IDS] },
+  };
+  // Legacy regions can inherit policies from the federal fallback scope.
   const [states, allStatePolicies, allLegTypes, allStateMetrics, allStateBaselines] =
     await Promise.all([
-      statesCollection(db).find({}).toArray(),
-      statePoliciesCollection(db).find({}).toArray(),
+      statesCollection(db).find(legacyCountries).toArray(),
+      statePoliciesCollection(db)
+        .find({
+          $or: [
+            legacyCountries,
+            { stateId: { $in: ["federal", "uk_national", "jp_national", "de_national"] } },
+          ],
+        })
+        .toArray(),
       knownLegislationTypes
         ? Promise.resolve(knownLegislationTypes)
         : legislationTypesCollection(db).find({}).toArray(),
       // SP5: merged two-store view — economic/population inputs live on macroMetrics.
-      findMergedRegionMetricsMany(db, {}),
-      stateBaselinesCollection(db).find({}).toArray(),
+      findMergedRegionMetricsMany(db, legacyCountries),
+      stateBaselinesCollection(db).find(legacyCountries).toArray(),
     ]);
 
   // Build legislation type map for O(1) lookups
@@ -534,10 +577,8 @@ export async function processStatePolicyEffects(
   // The political-board phase owns US and UK outcomes. This legacy policy
   // pass currently needs migrated delivery only for non-board initial-scope
   // countries (JP), so avoid decoding unrelated national and regional ledgers.
-  const legacyFinanceStates = states.filter(
-    (state) =>
-      !isPoliticalApprovalCountry(state.countryId) &&
-      (RESET_V2_COUNTRIES as readonly string[]).includes(state.countryId)
+  const legacyFinanceStates = states.filter((state) =>
+    (RESET_V2_COUNTRIES as readonly string[]).includes(state.countryId)
   );
   const legacyFinanceCountryIds = [...new Set(legacyFinanceStates.map((state) => state.countryId))];
   const [nationalDeliveryByCountry, regionalDeliveryByRegion] = await Promise.all([
@@ -611,12 +652,6 @@ export async function processStatePolicyEffects(
   const MIN_CHANGE_THRESHOLD = 0.001;
 
   for (const state of states) {
-    // Country gate. Every board country skips this loop: its political metrics
-    // live on the board, whose sole animator is the dynamics phase, and its
-    // economic survivors are animated by the metric engine (spec §4). Running
-    // the legacy decay/policy loop for them would fight both over the same
-    // numbers. Only a country with no board (SCO/WAL) still runs here.
-    if (isPoliticalApprovalCountry(state.countryId)) continue;
     const nationalPoliciesByScope: Record<string, ActivePolicy[]> = {
       federal: federalPolicies,
       uk_national: ukNationalPolicies,

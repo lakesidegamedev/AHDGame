@@ -727,7 +727,9 @@ export async function appointPrimeMinister(
   const priorGov = await getGovernmentFormationsCollection(db).findOne({ _id: countryId });
   const priorPmCharacterId = priorGov?.pmCharacterId ?? null;
   const isSameHolder =
-    characterId != null && priorPmCharacterId != null && priorPmCharacterId.equals(characterId);
+    characterId != null
+      ? priorPmCharacterId?.equals(characterId) === true
+      : nppId != null && priorGov?.pmNppId?.equals(nppId) === true;
   const outgoingPlayerPm =
     priorPmCharacterId && !isSameHolder
       ? await (
@@ -1199,9 +1201,30 @@ async function resolveParliamentaryAppointmentVoteInTransaction(
   // Appointment votes need an aye majority to seat someone. A post-election
   // confidence motion is the inverse: the incumbent stays unless nays strictly
   // outnumber ayes. An empty or tied ballot must not unseat.
-  const passed = vote.isConfidenceMotion
+  const hasMajority = vote.isConfidenceMotion
     ? vote.votesFor >= vote.votesAgainst
     : vote.votesFor > vote.votesAgainst;
+  // A member-filed ballot reflects the nominee's party when it opened.
+  // Fence the nominee's live seat before applying the result.
+  const nomineeSeat =
+    hasMajority && vote.nominationMode === "member" && vote.nomineeCharacterId
+      ? await (
+          await getElectedOfficialsCollection(db)
+        ).findOneAndUpdate(
+          {
+            countryId,
+            officeType: offices.lowerOfficeType,
+            characterId: vote.nomineeCharacterId,
+            isNPP: { $ne: true },
+          },
+          { $inc: { pmNominationFence: 1 } },
+          { returnDocument: "after" }
+        )
+      : null;
+  const passed =
+    hasMajority &&
+    (vote.nominationMode !== "member" ||
+      (nomineeSeat != null && (nomineeSeat.party ?? "") === vote.nomineePartyId));
 
   // Atomic claim: only the caller that flips status "active" → final runs the
   // side effects. Inline-resolve paths (see processParliamentaryGovernmentVotes

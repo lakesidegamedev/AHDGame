@@ -34,8 +34,10 @@ export async function prepareNppReinvestmentCashWitnesses(
 ): Promise<NppReinvestmentCashWitness[]> {
   if (rows.length === 0) return [];
   try {
-    const thresholds = await loadTxThresholds(db);
-    const turnLengthMinutes = await loadTurnLengthMinutes(db);
+    const [thresholds, turnLengthMinutes] = await Promise.all([
+      loadTxThresholds(db),
+      loadTurnLengthMinutes(db),
+    ]);
     // Every capex row already carries its accepted native and anchor amounts.
     const docs = buildTxDocs(rows.map(buildCapexTxEntry), thresholds, turnLengthMinutes, new Map());
     const byCorporation = new Map<string, FinancialTxLogEntry[]>();

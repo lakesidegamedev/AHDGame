@@ -189,6 +189,8 @@ export interface CareerEvent {
 }
 
 export interface Character {
+  /** Write fence shared by concurrent news publications and their cooldown checks. */
+  newsPublicationRevision?: number;
   /** Atomic stock-credit evidence, retained until an immutable tax plan is published. */
   pendingStockTaxReceipts?: import("@/lib/budget/rules/capitalGainsTax").PendingStockTaxReceipt[];
   /** Monotonic tax-collection proof, reset with the owning world balance. */
@@ -214,6 +216,7 @@ export interface Character {
   _id: ObjectId;
   userId: ObjectId;
   countryId: CountryId;
+  lastCountryAnnouncementAt?: Date;
   /**
    * The country THIS character was created in. Immutable per character, unlike
    * `countryId`, which moves on emigration. Profile "Starting Nationality" reads
@@ -329,6 +332,8 @@ export interface Character {
   /** When true, insufficient foreign currency auto-converts from home currency */
   autoConvertEnabled?: boolean;
   actions: number;
+  stateBillProposalRevision?: number;
+  stateProxyBuildRevision?: number;
   /** Admin-granted credits that waive all costs for one policy-position shift. */
   positionUpdateVouchers?: number;
   /** Last turn this character ran any underground union drive, across all unions. */
@@ -366,6 +371,8 @@ export interface Character {
   policies: PolicyPositions;
   party: string;
   currentOffice: OfficeType | null;
+  /** Serializes concurrent impeachment filings against this character. */
+  impeachmentFilingRevision?: number;
   careerHistory?: CareerEvent[];
   /** Posts and offices held at the last career sync (see lib/careerPosts). */
   careerPosts?: CareerPostHolding[];
@@ -376,6 +383,7 @@ export interface Character {
   sharedMinisterialActions?: number;
   /** YYYY-MM-DD (`America/New_York`) the shared pool was seeded. Optional for legacy rows. */
   sharedMinisterialActionResetDay?: string;
+  sharedMinisterialActionVersion?: number;
   /** Turn the shared pool last gained its per-turn accrual (idempotency stamp). */
   sharedMinisterialActionAccrualTurn?: number;
   /** Turn the holder last bought +1 shared action with main AP (once per turn). */

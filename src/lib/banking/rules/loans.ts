@@ -12,8 +12,12 @@ import { clampWithUpperPriority as clamp } from "@/lib/numeric/rules";
 import type { BankCharter, BankLoan } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import { roundSavingsAmount } from "@/lib/currency/savingsInterest";
-import { getCashReserves, type BalanceSheetOptions } from "@/lib/banking/rules/balanceSheet";
+import { roundSavingsAmount } from "@/lib/currency/rules/savingsInterest";
+import {
+  getCashReserves,
+  requiredReserves,
+  type BalanceSheetOptions,
+} from "@/lib/banking/rules/balanceSheet";
 import { charterMay } from "@/lib/banking/rules/capabilities";
 import { getLendableHeadroom } from "@/lib/banking/rules/reserves";
 import { remainingLoanTurns } from "@/lib/banking/rules/lendingMath";
@@ -121,12 +125,13 @@ export function markLoanDefaulted(
 }
 
 /**
- * Cash a bank may put behind a NEW named loan.
+ * Cash a bank may put behind a NEW named loan under its deposit/funding rule.
  *
  * A bank funded by deposits lends the lendable share of its deposit base after
  * the reserve requirement and the loans already out. A bank with no deposit
- * base (an investment charter) lends its own cash less what it has lent. One
- * rule, read by origination and by the CEO's later approval alike.
+ * base (an investment charter) lends directly out of its remaining vault cash
+ * (past loans already debited `cashReserves` when disbursed). One rule, read by
+ * origination and by the CEO's later approval alike.
  */
 export function namedLoanHeadroom(
   charter: Pick<
@@ -139,7 +144,23 @@ export function namedLoanHeadroom(
   if (charterMay(charter, "acceptNpcFunding")) {
     return getLendableHeadroom(charter, reserveRatio, options);
   }
-  return Math.max(0, getCashReserves(charter) - Math.max(0, charter.totalLoans ?? 0));
+  return Math.max(0, getCashReserves(charter));
+}
+
+/**
+ * Vault cash free to fund a new named loan without breaching the bank's
+ * required reserves against deposits. Deposit-taking charters must keep
+ * `requiredReserves` in the vault; non-deposit charters hold no deposit
+ * reserve floor and may lend up to `cashReserves`.
+ */
+export function namedLoanAvailableCash(
+  charter: Pick<BankCharter, "type" | "status" | "npcDeposits" | "playerDeposits" | "cashReserves">,
+  reserveRatio: number,
+  options: BalanceSheetOptions = {}
+): number {
+  const cash = getCashReserves(charter);
+  if (!charterMay(charter, "acceptNpcFunding")) return cash;
+  return Math.max(0, cash - requiredReserves(charter, reserveRatio, options));
 }
 
 /** Per-turn simple interest on a balance at an annual percent rate. */
@@ -237,7 +258,12 @@ export function npcBulkInstalment(input: {
 }
 
 export interface LoanInstalment {
+  /** Total interest payable this turn (current turn interest + any carried unpaid interest). */
   interestDue: number;
+  /** Simple interest accrued for this turn alone. */
+  currentInterestDue: number;
+  /** Unpaid interest carried forward from prior arrears turns. */
+  unpaidInterestDue: number;
   principalDue: number;
   paymentDue: number;
   remainingTurns: number;
@@ -245,15 +271,47 @@ export interface LoanInstalment {
 
 /**
  * This turn's instalment on a named loan: simple interest on the outstanding
- * balance plus straight-line principal over the turns left in the term.
+ * balance (plus any carried unpaid arrears interest) plus straight-line
+ * principal over the turns left in the term.
+ *
+ * If a delinquent loan reaches or passes maturity while still inside the
+ * arrears grace window, remaining principal is spread across the remaining
+ * grace turns instead of demanding a 100% balloon on a single turn.
  */
 export function namedLoanInstalment(
-  loan: Pick<BankLoan, "outstanding" | "ratePercent" | "originatedTurn" | "termTurns">,
+  loan: Pick<
+    BankLoan,
+    | "outstanding"
+    | "ratePercent"
+    | "originatedTurn"
+    | "termTurns"
+    | "arrearsTurns"
+    | "unpaidInterest"
+  >,
   turn: number
 ): LoanInstalment {
   const outstanding = Math.max(0, loan.outstanding ?? 0);
-  const remainingTurns = remainingLoanTurns(loan.originatedTurn, loan.termTurns, turn);
-  const interestDue = perTurnInterestOn(outstanding, loan.ratePercent);
+  const arrearsTurns = Math.max(0, Math.floor(loan.arrearsTurns ?? 0));
+  const scheduledRemaining = remainingLoanTurns(loan.originatedTurn, loan.termTurns, turn);
+  const pastMaturity = turn > loan.originatedTurn + loan.termTurns;
+  const graceRemaining = Math.max(1, ARREARS_DEFAULT_TURNS - arrearsTurns);
+  const remainingTurns =
+    arrearsTurns > 0 && (pastMaturity || scheduledRemaining === 1)
+      ? Math.max(scheduledRemaining, graceRemaining)
+      : scheduledRemaining;
+  const unpaidInterestDue = Math.max(
+    0,
+    Number.isFinite(loan.unpaidInterest) ? (loan.unpaidInterest ?? 0) : 0
+  );
+  const currentInterestDue = perTurnInterestOn(outstanding, loan.ratePercent);
+  const interestDue = currentInterestDue + unpaidInterestDue;
   const principalDue = outstanding / remainingTurns;
-  return { interestDue, principalDue, paymentDue: interestDue + principalDue, remainingTurns };
+  return {
+    interestDue,
+    currentInterestDue,
+    unpaidInterestDue,
+    principalDue,
+    paymentDue: interestDue + principalDue,
+    remainingTurns,
+  };
 }

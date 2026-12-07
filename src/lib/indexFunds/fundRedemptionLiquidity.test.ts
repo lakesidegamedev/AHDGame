@@ -1,6 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { planProportionalHoldingsSale } from "./fundRedemptionLiquidity";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
+import type { EquityMarketPool } from "@/lib/db/types";
+import type { SettlementFund } from "./fundFloatSettlement";
+import { emitTxBulk } from "@/lib/financialTxLog/emit";
+import {
+  planProportionalHoldingsSale,
+  sellFundHoldingsForRedemptionCash,
+} from "./fundRedemptionLiquidity";
+
+vi.mock("@/lib/financialTxLog/emit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/financialTxLog/emit")>()),
+  emitTxBulk: vi.fn().mockResolvedValue(undefined),
+}));
 
 describe("planProportionalHoldingsSale", () => {
   const corpA = new ObjectId();
@@ -58,4 +70,66 @@ describe("planProportionalHoldingsSale", () => {
       plan.find((p) => p.corporationId.equals(corpB))?.sharesToSell ?? 0
     );
   });
+});
+
+it("liquidates two queued equity holdings with one guarded debit to their shared pool", async () => {
+  const { db, memory } = createTransactionalMemoryDb();
+  const fundId = new ObjectId();
+  const corps = [new ObjectId(), new ObjectId()].map((_id) => ({
+    _id,
+    name: "Issuer",
+    sharePrice: 100,
+    countryId: "US" as const,
+    publicFloat: 90,
+    totalShares: 100,
+    shareholders: [{ fundId, shares: 10, avgCostPerShare: 100 }],
+  }));
+  const fund = {
+    _id: fundId,
+    name: "Fund",
+    anchorCurrencyCode: "USD",
+    cashAnchor: 0,
+    holdings: corps.map(({ _id }) => ({ corporationId: _id, shares: 10 })),
+  } as SettlementFund;
+  const pool: EquityMarketPool = {
+    _id: "USD",
+    cashLocal: 50_000,
+    targetCashLocal: 50_000,
+    lifetime: {},
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  memory.seed("corporations", corps);
+  memory.seed("indexFunds", [{ ...fund }]);
+  memory.seed("equityMarketPools", [{ ...pool }]);
+  const debits = vi.spyOn(memory.collection("equityMarketPools"), "bulkWrite");
+  const released = vi.spyOn(memory.collection("corporations"), "bulkWrite");
+
+  const result = await sellFundHoldingsForRedemptionCash(db, fund, 5000, {
+    corps,
+    equityPools: new Map([["USD", pool]]),
+    fxByCurrency: new Map([["USD", 1]]),
+    audit: { thresholds: {}, turnLength: 60, ledgerTurn: 7, shadow: false, auditEnabled: false },
+    turn: 7,
+    batchQueuedSales: true,
+  });
+
+  expect(result).toMatchObject({ sharesSold: 20, salesExecuted: 2 });
+  expect(result.cashRaisedAnchor).toBeGreaterThan(0);
+  expect(debits).toHaveBeenCalledOnce();
+  expect(released).toHaveBeenCalledOnce();
+  expect(memory.collection("corporations").docs.map((row) => row.publicFloat)).toEqual([100, 100]);
+  expect(memory.collection("indexFunds").docs[0]).toMatchObject({
+    holdings: [],
+    cashAnchor: result.cashRaisedAnchor,
+    floatSettlementGeneration: 2,
+  });
+  expect(memory.collection("indexFundTransactions").docs).toHaveLength(2);
+  expect(memory.collection("shareTradeHistory").docs).toHaveLength(2);
+  expect(emitTxBulk).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.arrayContaining([expect.objectContaining({ type: "stock_trade_sell" })]),
+    {},
+    expect.objectContaining({ turnLengthMinutes: 60 })
+  );
 });

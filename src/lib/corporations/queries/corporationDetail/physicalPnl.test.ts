@@ -39,6 +39,24 @@ describe("buildPhysicalPnl (#587)", () => {
     expect(physical?.fillRate).toBeCloseTo(0.9, 10);
   });
 
+  it("shows a settled share only with complete receipts", () => {
+    expect(
+      buildPhysicalPnl(
+        true,
+        rollups({ settledSold: 360, settledOffered: 400, missingSettledSales: false }),
+        2
+      )?.settledSalesShare
+    ).toBeCloseTo(0.9);
+    expect(
+      buildPhysicalPnl(
+        true,
+        rollups({ settledSold: 360, settledOffered: 400, missingSettledSales: true }),
+        2
+      )?.settledSalesShare
+    ).toBeNull();
+    expect(buildPhysicalPnl(true, rollups(), 2)?.settledSalesShare).toBeNull();
+  });
+
   it("rounds without converting: output equals the already corp-currency inputs", () => {
     const physical = buildPhysicalPnl(
       true,

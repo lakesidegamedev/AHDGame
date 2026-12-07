@@ -1,3 +1,11 @@
+vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
+  withAtomicEconomicCommand: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
+// Formula fixtures isolate transaction transport; atomic suites exercise rollback and races.
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
 /**
  * Voluntary dissolve while bonds are outstanding and none has defaulted: the
  * CEO must confirm, bondholders are paid pro-rata up to face value from the
@@ -67,8 +75,13 @@ vi.mock("@/lib/bonds/dissolutionCash", () => ({
 }));
 vi.mock("@/lib/corporations/settlementLock", () => ({
   withCorporationSettlementLock: vi.fn(
-    (_db: unknown, _id: unknown, _field: unknown, _now: unknown, run: () => Promise<unknown>) =>
-      run()
+    (
+      _db: unknown,
+      _id: unknown,
+      _field: unknown,
+      _now: unknown,
+      run: (db: unknown) => Promise<unknown>
+    ) => run(_db)
   ),
 }));
 
@@ -124,8 +137,10 @@ function fixture(opts: { cash: number; defaulted?: boolean }) {
     ],
     publicFloat: 0,
   };
-  const characterBulk = vi.fn().mockResolvedValue({});
+  const characterBulk = vi.fn().mockImplementation(async (ops) => ({ matchedCount: ops.length }));
   const collections: Record<string, unknown> = {
+    bankLoans: { findOne: async () => null, find: () => ({ toArray: async () => [] }) },
+    supplyAgreements: { findOne: async () => null },
     bonds: {
       find: (q: Record<string, unknown>) => cursor("holders.corporationId" in q ? [] : [bond]),
       updateOne: vi.fn().mockResolvedValue({}),
@@ -195,10 +210,17 @@ async function dissolve(
 function creditsByCharacter(bulk: ReturnType<typeof vi.fn>): Map<string, number> {
   const out = new Map<string, number>();
   for (const [ops] of bulk.mock.calls as Array<
-    [Array<{ updateOne: { filter: { _id: ObjectId }; update: { $inc: { cashOnHand: number } } } }>]
+    [
+      Array<{
+        updateOne: {
+          filter: { $and: [{ _id: ObjectId }] };
+          update: { $inc: { cashOnHand: number } };
+        };
+      }>,
+    ]
   >)
     for (const op of ops) {
-      const id = op.updateOne.filter._id.toHexString();
+      const id = op.updateOne.filter.$and[0]._id.toHexString();
       out.set(id, (out.get(id) ?? 0) + op.updateOne.update.$inc.cashOnHand);
     }
   return out;

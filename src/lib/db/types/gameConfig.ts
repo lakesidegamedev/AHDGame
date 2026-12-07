@@ -289,6 +289,42 @@ export interface GameConfig extends ProducerGameConfig {
   wideEconomyPricingStage?: number;
 
   /**
+   * >= 1: a lane whose new plant output goes more than 15% unsold for three
+   * turns running gets a bigger wider-economy buyer, up to 25% of demand,
+   * buying only unsold output at the reference price at most. Absent = 1
+   * (on); 0 = off (the buyer stays at its base size).
+   */
+  wideEconomySurplusStage?: number;
+
+  /**
+   * >= 1: each turn households in a growing economy get new money as income:
+   * twice the country's annual real GDP growth rate as a share of their
+   * income (wages plus transfers), at most 3%, nothing while it shrinks.
+   * Spent by the normal household rules. Absent = 1 (on); 0 = off.
+   */
+  newHouseholdIncomeStage?: number;
+
+  /**
+   * >= 1: each turn households in every populated state are topped up toward
+   * population times the average wage (householdSpendingPowerRules), as new
+   * money, phased in over `householdSpendingPowerRampTurns`. Absent = 1
+   * (on); 0 = off.
+   */
+  householdSpendingPowerStage?: number;
+  /** Per-year share of population times median income households can spend. Absent = rules default. */
+  householdSpendingPowerShare?: number;
+  /** Turns the top-up takes to reach full size. Absent = 72. */
+  householdSpendingPowerRampTurns?: number;
+  /** Turn the top-up began; stamped by the first live funded turn after it shipped. */
+  householdSpendingPowerStartTurn?: number;
+
+  /**
+   * Standing markup stores add to goods households buy through them, as a
+   * fraction of the wholesale price. Kept between 0.10 and 0.40; absent = 0.40.
+   */
+  storeMarkup?: number;
+
+  /**
    * With producerIdleRetireStage on: share (0 to 1) of the book value of retired
    * capacity paid to the owner from the country's unspent public funding.
    * Absent = 0.5. Never paid when the pool is empty.
@@ -318,6 +354,22 @@ export interface GameConfig extends ProducerGameConfig {
    */
   dominanceRunningCostScale?: number;
   /**
+   * Funded producer turns turn the fit, policy and event margin legs into a
+   * percentage of sold revenue, and pay subsidies as a government credit.
+   * Absent = on; false turns them off.
+   */
+  fundedRevenueEffects?: boolean;
+  /**
+   * Monopoly charge on funded turns: a revenue cut from the state share over
+   * 50% plus the country share over 30%. Absent = on; false = off.
+   */
+  fundedMonopolyCharge?: boolean;
+  /**
+   * Dominance cost on funded turns: operating costs rise by up to 15% at a
+   * 100% state share, in the dominated state only. Absent = on; false = off.
+   */
+  fundedDominanceCost?: boolean;
+  /**
    * Multiplier (0 to 1] on the ordinary plant build price outside the 1991
    * basis. Absent = the shipped default (PLANT_BUILD_PRICE_SCALE). Founding is
    * not scaled. Set 1 to restore the previous prices without a deploy.
@@ -336,8 +388,7 @@ export interface GameConfig extends ProducerGameConfig {
   /**
    * Funded producer path: 1 charges management overhead as points of revenue on
    * funded sectors, since the margin stack that carries it is bypassed there.
-   * State-owned size cost and running dominance cost follow their own scale
-   * knobs. 0 or absent = off.
+   * State-owned size cost follows its own scale knob. Absent = on; 0 = off.
    */
   fundedOverheadStage?: number;
   /**
@@ -757,6 +808,12 @@ export interface GameConfig extends ProducerGameConfig {
    * See src/lib/market/clearing.ts (qualityPremiumMultiplier).
    */
   qualityPremiumPricingEnabled?: boolean;
+  /**
+   * Defence requirements board rollout stage. Absent or >= 1 has the ministry post
+   * production requirements every turn from each country's arsenal shortfall; 0 posts
+   * nothing and leaves tenders and existing contracts exactly as they were.
+   */
+  defenceBoardStage?: number;
   /** Funded political advertising orders, settled against unsold media output. */
   politicalMediaMarketEnabled?: boolean;
   /** Fresh-world explicit plant overhead. Default off preserves legacy residuals. */

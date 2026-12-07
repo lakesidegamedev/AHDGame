@@ -25,6 +25,8 @@ export function householdDemandSpecs(input: {
   /** Ceiling over the reference a household will pay. */
   priceHeadroom: number;
   spendFraction?: number;
+  /** Shopping list and weights; absent = HOUSEHOLD_CONSUMER_BASKET. */
+  basket?: Readonly<Partial<Record<CommodityType, number>>>;
   /**
    * Absent: one order per good. Present: each wallet gets a price ladder, with basket weights shifted by its state's income index (missing states read as 1).
    */
@@ -43,7 +45,7 @@ export function householdDemandSpecs(input: {
     if (seen.has(w.accountId)) continue;
     seen.add(w.accountId);
     const products: HouseholdSpec["products"][number][] = [];
-    for (const [commodity, weight] of Object.entries(HOUSEHOLD_CONSUMER_BASKET) as [
+    for (const [commodity, weight] of Object.entries(input.basket ?? HOUSEHOLD_CONSUMER_BASKET) as [
       CommodityType,
       number,
     ][]) {

@@ -1,3 +1,4 @@
+import type { AnyBulkWriteOperation } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type { FederalBudget, StateBudget, EconomicGrowthFactors } from "@/lib/db/types/budget";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
@@ -124,19 +125,39 @@ async function loadLabourWagePlantsByState(
 }
 
 export async function processFiscalBaseGrowth(
-  _turn: number
+  _turn: number,
+  cadence = 1
 ): Promise<{ countriesProcessed: number; statesProcessed: number }> {
   const db = await getDb();
-  const [allFederalBudgets, stateBudgets, allStateMetrics, states, gameConfig] = await Promise.all([
-    (await getFederalBudgetCollection(db)).find({}).toArray(),
-    stateBudgetsCollection(db).find({}).toArray(),
-    macroMetricsCollection(db).find({}).toArray(),
-    (await getStatesCollection(db)).find({}).toArray(),
-    gameConfigCollection<LabourWageGameConfig & { _id: string }>(db).findOne(
-      { _id: "default" },
-      { projection: LABOUR_WAGE_CONFIG_PROJECTION }
-    ),
-  ]);
+  const [allFederalBudgets, stateBudgets, allStateMetrics, states, gameConfig, liveCountries] =
+    await Promise.all([
+      (await getFederalBudgetCollection(db)).find({}).toArray(),
+      stateBudgetsCollection(db)
+        .find({}, { projection: { _id: 1, taxBases: 1 } })
+        .toArray(),
+      macroMetricsCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              _id: 1,
+              "economic.wageGrowth.value": 1,
+              "economic.tradeGrowth.value": 1,
+              "economic.gdpGrowth.value": 1,
+              "economic.unemploymentRate.value": 1,
+            },
+          }
+        )
+        .toArray(),
+      (await getStatesCollection(db))
+        .find({}, { projection: { _id: 1, countryId: 1, gdp: 1 } })
+        .toArray(),
+      gameConfigCollection<LabourWageGameConfig & { _id: string }>(db).findOne(
+        { _id: "default" },
+        { projection: LABOUR_WAGE_CONFIG_PROJECTION }
+      ),
+      getRegisteredCountryIdSet(db),
+    ]);
   // Labour stage: wage growth follows each country's labour market instead of
   // the national doc's rate (or the flat 3.0 where there is none).
   const labourWage: LabourWageParams | null = labourWageParams(gameConfig);
@@ -146,16 +167,24 @@ export async function processFiscalBaseGrowth(
 
   // Dissolved countries keep their budget doc but must not be simulated against
   // it; see `getRegisteredCountryIdSet`.
-  const liveCountries = await getRegisteredCountryIdSet(db);
   const federalBudgets = allFederalBudgets.filter((b) =>
     liveCountries.has(String(b.countryId ?? b._id))
   );
 
   const metricsById = new Map(allStateMetrics.map((m) => [String(m._id), m]));
   const stateBudgetById = new Map(stateBudgets.map((b) => [String(b._id), b]));
+  const statesByCountry = new Map<string, typeof states>();
+  for (const state of states) {
+    if (NATIONAL_SCOPE_IDS.has(String(state._id))) continue;
+    const countryStates = statesByCountry.get(state.countryId) ?? [];
+    countryStates.push(state);
+    statesByCountry.set(state.countryId, countryStates);
+  }
 
   let countriesProcessed = 0;
   let statesProcessed = 0;
+  const federalOps: AnyBulkWriteOperation<FederalBudget>[] = [];
+  const stateOps: AnyBulkWriteOperation<StateBudget>[] = [];
 
   // Countries are independent (each touches only its own federal doc and its
   // own states' budget docs), so fan the recomputes out instead of walking
@@ -163,13 +192,11 @@ export async function processFiscalBaseGrowth(
   await Promise.all(
     federalBudgets.map(async (budget) => {
       const countryId = resolveBudgetCountryId(budget);
-      // Same states this country's per-state base growth already filters below —
+      // Same states this country's per-state base growth already filters below -
       // computed here first so the federal gravity pull (guardrail against the
       // wage/trade-vs-GDP structural drift, see taxBaseGdpShareBaseline) has a
       // live current-GDP figure rather than the smoothed `budget.gdp` basis.
-      const countryStates = states.filter(
-        (s) => s.countryId === countryId && !NATIONAL_SCOPE_IDS.has(String(s._id))
-      );
+      const countryStates = statesByCountry.get(countryId) ?? [];
       const currentGdp = countryStates.reduce((sum, s) => sum + (s.gdp || 0), 0) * 1_000_000;
       const nationalDocId = getNationalDocId(countryId);
       const national = nationalDocId ? metricsById.get(nationalDocId) : undefined;
@@ -205,7 +232,7 @@ export async function processFiscalBaseGrowth(
       // gdpGrowth) were all finiteness-checked via metricRate above. That single
       // asymmetry was enough to NaN every tax base: this value is reused for every
       // state, lands in growFederalBases/growStateBases (which do not re-check),
-      // and is persisted to federalBudget.taxBases and stateBudgets.taxBases —
+      // and is persisted to federalBudget.taxBases and stateBudgets.taxBases -
       // from which revenue.total, treasuryBalance, debt.principal, debtToGdpRatio
       // and creditRating are all recomputed. Match the siblings.
       const rawInflation = budget.economicFactors?.inflationRate;
@@ -232,13 +259,14 @@ export async function processFiscalBaseGrowth(
         "economicFactors.tradeGrowth": tradeGrowth,
         "economicFactors.lastUpdated": factors.lastUpdated,
       };
-      if (budget.taxBases) {
+      let grownBases = budget.taxBases;
+      if (grownBases) {
         // Self-heal the gravity baseline once (mirrors eraGdpPerCapitaBaseline in
         // nationalMetrics.ts): first turn it's missing, snapshot each base's
         // CURRENT share of GDP as the target the pull-back will track toward.
         let shareBaseline = budget.taxBaseGdpShareBaseline;
         if (!shareBaseline || Object.keys(shareBaseline).length === 0) {
-          shareBaseline = computeTaxBaseGdpShareBaseline(budget.taxBases, currentGdp);
+          shareBaseline = computeTaxBaseGdpShareBaseline(grownBases, currentGdp);
           if (Object.keys(shareBaseline).length > 0) {
             set.taxBaseGdpShareBaseline = shareBaseline;
           }
@@ -247,12 +275,15 @@ export async function processFiscalBaseGrowth(
           currentGdp > 0 && shareBaseline && Object.keys(shareBaseline).length > 0
             ? { currentGdp, shareBaseline }
             : undefined;
-        set.taxBases = applyPerTurnGrowthToFederalBases(budget.taxBases, factors, gravity);
+        for (let step = 0; step < cadence; step++) {
+          grownBases = applyPerTurnGrowthToFederalBases(grownBases, factors, gravity);
+        }
+        set.taxBases = grownBases;
       }
       // Same one-time self-heal for the non-tax receipts line, so `other` tracks
       // the economy's size instead of the frozen absolute it was seeded with.
       // Snapshotting the CURRENT ratio means an untouched budget keeps exactly
-      // the share it already has — the heal is a no-op in value terms, and only
+      // the share it already has - the heal is a no-op in value terms, and only
       // future GDP moves change the amount (see FederalBudget field doc).
       if (budget.otherRevenueGdpShareBaseline == null) {
         const currentOther = budget.revenue?.other;
@@ -274,36 +305,27 @@ export async function processFiscalBaseGrowth(
           set.otherRevenueGdpShareBaseline = currentOther / budgetGdp;
         }
       }
-      await federalBudgetCollection(db).updateOne({ _id: budget._id }, { $set: set });
-
-      // Recompute federal revenue off the freshly grown bases (calculateFederalRevenue
-      // reads the persisted taxBases) so the per-turn treasury accrual tracks growth.
-      if (budget.taxBases) {
-        const normalized = normalizeFederalTaxRates(budget.taxRates);
-        if (normalized) {
-          const revenue = await calculateFederalRevenue(db, normalized, String(budget._id));
-          // `surplus` caches revenue.total - spending.total (see federalSurplus).
-          // A revenue-only write leaves it stale by the grown amount each turn, which
-          // the end-of-turn invariant check flags as drift. Persist both in the same write.
-          const surplus = federalSurplus({ revenue, spending: budget.spending });
-          await federalBudgetCollection(db).updateOne(
-            { _id: budget._id },
-            { $set: { revenue, surplus } }
-          );
-        }
+      const rates = grownBases && normalizeFederalTaxRates(budget.taxRates);
+      if (rates) {
+        const grownBudget = {
+          ...budget,
+          taxBases: grownBases,
+          otherRevenueGdpShareBaseline:
+            typeof set.otherRevenueGdpShareBaseline === "number"
+              ? set.otherRevenueGdpShareBaseline
+              : budget.otherRevenueGdpShareBaseline,
+        };
+        const revenue = await calculateFederalRevenue(db, rates, String(budget._id), grownBudget);
+        set.revenue = revenue;
+        set.surplus = federalSurplus({ revenue, spending: budget.spending });
       }
+      federalOps.push({ updateOne: { filter: { _id: budget._id }, update: { $set: set } } });
       countriesProcessed += 1;
 
       // Grow each state's bases by THAT state's own factors (the engine writes
       // per-state wageGrowth/tradeGrowth). State revenue reconciles annually in
-      // fiscalYear off these grown bases — no per-turn state revenue recompute.
+      // fiscalYear off these grown bases - no per-turn state revenue recompute.
       // (countryStates computed above, alongside the federal currentGdp figure.)
-      const stateOps: Array<{
-        updateOne: {
-          filter: { _id: string };
-          update: { $set: { taxBases: StateBudget["taxBases"] } };
-        };
-      }> = [];
       for (const st of countryStates) {
         const sb = stateBudgetById.get(String(st._id));
         if (!sb?.taxBases) continue;
@@ -315,7 +337,7 @@ export async function processFiscalBaseGrowth(
           tradeGrowth: metricRate(sm, "tradeGrowth", tradeGrowth),
           lastUpdated: factors.lastUpdated,
         };
-        // A NaN base is absorbing — every growth step multiplies it, so it
+        // A NaN base is absorbing - every growth step multiplies it, so it
         // survives forever and spreads into revenue, balance and surplus. Repair
         // it from regional GDP before growing (see `sanitizeStateTaxBases`);
         // `state.gdp` is in millions, hence the scale-up.
@@ -330,19 +352,23 @@ export async function processFiscalBaseGrowth(
             metadata: { stateId: String(sb._id), repaired },
           });
         }
+        let grown = cleanBases;
+        for (let step = 0; step < cadence; step++) {
+          grown = applyPerTurnGrowthToStateBases(grown, stFactors);
+        }
         stateOps.push({
           updateOne: {
             filter: { _id: String(sb._id) },
-            update: { $set: { taxBases: applyPerTurnGrowthToStateBases(cleanBases, stFactors) } },
+            update: { $set: { taxBases: grown } },
           },
         });
         statesProcessed += 1;
       }
-      if (stateOps.length > 0) {
-        await stateBudgetsCollection(db).bulkWrite(stateOps);
-      }
     })
   );
 
+  if (federalOps.length > 0)
+    await federalBudgetCollection(db).bulkWrite(federalOps, { ordered: false });
+  if (stateOps.length > 0) await stateBudgetsCollection(db).bulkWrite(stateOps, { ordered: false });
   return { countriesProcessed, statesProcessed };
 }

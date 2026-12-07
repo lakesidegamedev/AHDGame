@@ -6,16 +6,10 @@ import { captureOfficeTransition } from "@/lib/analytics/officeTransitionAnalyti
 import { closeCharacterSavings } from "@/lib/savings/closeCharacterSavings";
 import { ObjectId } from "mongodb";
 import type { Db, Document } from "mongodb";
-import type {
-  PoliticalParty,
-  ExchangeRate,
-  GameState,
-  ElectedOfficial,
-  CabinetMember,
-} from "@/lib/db/types";
+import type { ExchangeRate } from "@/lib/db/types";
 import type { Character } from "@/lib/db/types/character";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
-import type { IndexFund } from "@/lib/db/types/indexFund";
+
 import type { RetiredCharacter, RetiredCharacterSnapshot } from "@/lib/db/types/retiredCharacter";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
@@ -62,6 +56,7 @@ import { cabinetNominationsCollection } from "@/lib/db/repositories/cabinetNomin
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
 import { characterAchievementsCollection } from "@/lib/db/repositories/characterAchievements";
+import { logger } from "@/lib/observability/logger";
 import { partyChartersCollection } from "@/lib/db/repositories/partyCharters";
 import { retiredCharactersCollection } from "@/lib/db/repositories/retiredCharacters";
 import { statePartyCandidatesCollection } from "@/lib/db/repositories/statePartyCandidates";
@@ -99,10 +94,28 @@ export async function retireCharacter(
 ): Promise<void> {
   const characterId = character._id;
   const now = new Date();
+  const retirementWorld = await gameStateCollection(db).findOne(
+    { _id: "current" },
+    { projection: { preset: 1 } }
+  );
+  const homeCurrency = getHomeCurrency(character, retirementWorld?.preset);
 
   const achievementCount = await characterAchievementsCollection<Document>(db).countDocuments({
     characterId,
   });
+  // Awards keep the name they were earned under after this character is gone.
+  // Rows written before awards stored a name get it now, while it still exists.
+  if (character.name) {
+    try {
+      // `null` in $in also matches rows with no name field at all.
+      await characterAchievementsCollection<Document>(db).updateMany(
+        { characterId, characterName: { $in: [null, ""] } },
+        { $set: { characterName: character.name } }
+      );
+    } catch (error) {
+      logger.error("retireCharacter", "achievement name stamp failed", error);
+    }
+  }
 
   const highestOffice = deriveHighestOffice(character);
   const [careerLegislation, careerRates, careerLoans] = await Promise.all([
@@ -114,7 +127,7 @@ export async function retireCharacter(
     [...careerRates.values()].map((r) => [r.currencyCode, r.rate ?? r.baseRate ?? 1])
   );
   const retirementLiquid = liquidBalancesAnchor({
-    homeCurrency: getHomeCurrency(character),
+    homeCurrency: homeCurrency,
     personal: character.currencyBalances?.personal,
     savings: character.currencyBalances?.savings,
     legacyPersonal: character.cashOnHand ?? 0,
@@ -219,14 +232,9 @@ export async function retireCharacter(
       infamy: character.infamy,
       // LOCAL home-currency balances at time of retirement.
       funds: character.currencyBalances?.campaign ?? character.funds ?? 0,
-      cashOnHand:
-        character.currencyBalances?.personal?.[getHomeCurrency(character)] ??
-        character.cashOnHand ??
-        0,
+      cashOnHand: character.currencyBalances?.personal?.[homeCurrency] ?? character.cashOnHand ?? 0,
       savingsOnHand:
-        character.currencyBalances?.savings?.[getHomeCurrency(character)] ??
-        character.savingsOnHand ??
-        0,
+        character.currencyBalances?.savings?.[homeCurrency] ?? character.savingsOnHand ?? 0,
       cashValueAnchor: retirementLiquid.personal,
       savingsValueAnchor: retirementLiquid.savings,
       debtValueAnchor: retirementDebt,
@@ -555,6 +563,32 @@ export async function retireCharacter(
   });
 
   const retiredCharacterResult = await charactersCollection(db).deleteOne({ _id: characterId });
+  if (retiredCharacterResult.deletedCount > 0 && character.party !== "independent") {
+    // An interim appointment may have committed after the earlier party
+    // snapshot. Recheck the holder after deleting the character; appointment
+    // writes the character row in its transaction and cannot race past deletion.
+    const removed = await politicalPartiesCollection(db).updateOne(
+      {
+        sequentialId: Number(character.party),
+        countryId: character.countryId,
+        chairId: characterId,
+      },
+      { $set: { chairId: null, interimChair: null, updatedAt: now } }
+    );
+    await politicalPartiesCollection(db).updateOne(
+      {
+        sequentialId: Number(character.party),
+        countryId: character.countryId,
+        viceChairId: characterId,
+      },
+      { $set: { viceChairId: null, updatedAt: now } }
+    );
+    if (removed.modifiedCount)
+      await coalitionsCollection<Document>(db).updateMany(
+        { chairCharacterId: characterId },
+        { $set: { chairCharacterId: null, updatedAt: now } }
+      );
+  }
 
   await usersCollection<Document>(db).updateOne(
     { _id: userId },

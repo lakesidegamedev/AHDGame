@@ -1,3 +1,21 @@
+// Collection-spy route fixtures isolate admission and session transport.
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
+vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
+  withAtomicEconomicCommand: (db: unknown, work: (db: unknown) => unknown) => work(db),
+  fenceEconomicTurn: async () => null,
+}));
+vi.mock("@/lib/turn/withTurnValueSettlement", async (original) => ({
+  ...(await original<typeof import("@/lib/turn/withTurnValueSettlement")>()),
+  withTurnValueSettlement: (
+    db: unknown,
+    _phase: string,
+    _turn: number,
+    work: (db: unknown) => unknown
+  ) => work(db),
+}));
 /**
  * Integration tests for Bill Lifecycle.
  * Tests the complete legislative process: proposal, voting, chamber advancement, and enactment.
@@ -189,7 +207,7 @@ describe("Bill Lifecycle Integration Tests", () => {
       const json = await res.json();
       expect(json).toHaveProperty("id");
       expect(json.message).toContain("proposed");
-      expect(json.message).toContain("voting is now open");
+      expect(json.message).toContain("awaiting a floor vote");
 
       // Verify bill was created
       expect(billsInsertOne).toHaveBeenCalled();
@@ -200,7 +218,8 @@ describe("Bill Lifecycle Integration Tests", () => {
         originChamber: "house",
         currentChamber: "house",
         sponsorId: mockCharacterId,
-        status: "active",
+        status: "proposed",
+        floorLeadershipGate: true,
         category: "economy",
       });
       expect(insertCall.provisions).toHaveLength(1);

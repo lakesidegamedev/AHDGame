@@ -1,8 +1,11 @@
+import { appendTurnHistory, uniqueTurnHistory } from "@/lib/turn/rules/turnHistory";
 import type { Db, AnyBulkWriteOperation } from "mongodb";
-import type { StateMetrics, MetricCategoryId } from "@/lib/db/types";
-import { NATIONAL_SCOPE, NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
+import type { MetricCategoryId } from "@/lib/db/types";
+import { NATIONAL_SCOPE } from "@/lib/constants/nationalScope";
 import { isMacroMetricPath } from "@/lib/macroMetrics/paths";
+import { macroMetricsHistoryCollection } from "@/lib/db/repositories/macroMetricsHistory";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
+import { runInLanes } from "@/lib/turn/settlementLanes";
 
 export const METRIC_HISTORY_CAP = 96; // 2 in-game years (48 turns/year)
 
@@ -40,68 +43,48 @@ interface MetricHistoryDoc {
  *   ...
  * }
  */
-export async function snapshotMetricHistory(db: Db, turn: number): Promise<void> {
-  // Only macroMetrics snapshots here now. The political half moved to the
-  // board, whose trend history is written by the dynamics phase into
-  // politicalMetricsHistory on its own cadence — a second snapshot of an empty
-  // legacy store would just write nothing.
-  const macroDocs = await macroMetricsCollection(db).find({}).toArray();
+export async function snapshotMetricHistory(db: Db, turn: number): Promise<number> {
+  const docs = await macroMetricsCollection(db)
+    .find(
+      {},
+      { projection: Object.fromEntries(METRIC_CATEGORIES.map((category) => [category, 1])) }
+    )
+    .toArray();
 
-  const snapshotStore = async (docs: StateMetrics[], historyCollection: string) => {
-    const metricsMap = new Map(docs.map((m) => [String(m._id), m]));
-    const buildPushOps = (metrics: StateMetrics): Record<string, unknown> => {
-      const pushOps: Record<string, unknown> = {};
-      for (const cat of METRIC_CATEGORIES) {
-        const catData = metrics[cat] as Record<string, { value: number }> | undefined;
-        if (!catData) continue;
-        for (const [key, metricVal] of Object.entries(catData)) {
-          if (typeof metricVal?.value === "number") {
-            pushOps[`${cat}.${key}`] = {
-              $each: [{ turn, value: metricVal.value }],
-              $slice: -METRIC_HISTORY_CAP,
-            };
-          }
-        }
+  const ops: AnyBulkWriteOperation<MetricHistoryDoc>[] = [];
+  for (const metrics of docs) {
+    const historySet: Record<string, unknown> = {};
+    for (const category of METRIC_CATEGORIES) {
+      const values = metrics[category] as Record<string, { value: number }> | undefined;
+      if (!values) continue;
+      for (const [key, metric] of Object.entries(values)) {
+        if (typeof metric?.value !== "number" || !Number.isFinite(metric.value)) continue;
+        const path = `${category}.${key}`;
+        historySet[path] = appendTurnHistory(
+          path,
+          { turn, value: metric.value },
+          METRIC_HISTORY_CAP
+        );
       }
-      return pushOps;
-    };
-
-    const stateBulkOps: AnyBulkWriteOperation<MetricHistoryDoc>[] = [];
-    for (const metrics of docs.filter((m) => !NATIONAL_SCOPE_IDS.has(String(m._id)))) {
-      const pushOps = buildPushOps(metrics);
-      if (Object.keys(pushOps).length === 0) continue;
-      stateBulkOps.push({
-        updateOne: {
-          filter: { _id: String(metrics._id) },
-          update: { $push: pushOps as never },
-          upsert: true,
-        },
-      });
     }
-    if (stateBulkOps.length > 0) {
-      await db.collection<MetricHistoryDoc>(historyCollection).bulkWrite(stateBulkOps);
-    }
-    // National-scope snapshots use the precomputed national docs written this turn.
-    const nationalBulkOps: AnyBulkWriteOperation<MetricHistoryDoc>[] = [];
-    for (const nationalId of Object.keys(NATIONAL_SCOPE)) {
-      const nationalMetrics = metricsMap.get(nationalId);
-      if (!nationalMetrics) continue;
-      const pushOps = buildPushOps(nationalMetrics);
-      if (Object.keys(pushOps).length === 0) continue;
-      nationalBulkOps.push({
-        updateOne: {
-          filter: { _id: nationalId },
-          update: { $push: pushOps as never },
-          upsert: true,
-        },
-      });
-    }
-    if (nationalBulkOps.length > 0) {
-      await db.collection<MetricHistoryDoc>(historyCollection).bulkWrite(nationalBulkOps);
-    }
-  };
-
-  await snapshotStore(macroDocs, "macroMetricsHistory");
+    if (Object.keys(historySet).length === 0) continue;
+    ops.push({
+      updateOne: {
+        filter: { _id: String(metrics._id) },
+        update: [{ $set: historySet }],
+        upsert: true,
+      },
+    });
+  }
+  const chunkSize = 50;
+  const batches = Array.from({ length: Math.ceil(ops.length / chunkSize) }, (_, index) =>
+    ops.slice(index * chunkSize, (index + 1) * chunkSize)
+  );
+  const history = macroMetricsHistoryCollection<MetricHistoryDoc>(db);
+  await runInLanes(batches, 2, async (batch) => {
+    await history.bulkWrite(batch, { ordered: false });
+  });
+  return ops.length;
 }
 
 /**
@@ -128,5 +111,9 @@ export async function getMetricHistory(
   if (!arr || typeof arr !== "object") return [];
   const history = (arr as Record<string, unknown>)[metricId];
   if (!Array.isArray(history)) return [];
-  return history as Array<{ turn: number; value: number }>;
+  return uniqueTurnHistory(
+    (history as Array<{ turn: number; value: number }>).filter(
+      (point) => typeof point?.value === "number" && Number.isFinite(point.value)
+    )
+  );
 }

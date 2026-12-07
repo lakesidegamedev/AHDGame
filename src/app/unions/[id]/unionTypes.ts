@@ -3,6 +3,8 @@ import { type UnionServiceId } from "@/lib/unions/unionServices";
 export interface UnionDetail {
   id: string;
   name: string;
+  logoUrl?: string | null;
+  ownerType?: "character" | "npp";
   countryId: string;
   countryName: string;
   sectorType: string;

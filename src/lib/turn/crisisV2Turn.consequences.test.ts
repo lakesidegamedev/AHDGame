@@ -9,12 +9,14 @@ import type { CrisisInstance } from "@/lib/crises/v2/types";
 
 const logger = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), fatal: vi.fn() }));
 const applyCrisisEffects = vi.hoisted(() => vi.fn());
+const writeCrisisApprovalPressure = vi.hoisted(() => vi.fn());
 const settleCrisisConsequences = vi.hoisted(() => vi.fn(async () => ({})));
 const runForcedEvents = vi.hoisted(() => vi.fn(async () => 1));
 const processCrisisScars = vi.hoisted(() => vi.fn(async () => ({ advanced: 0, failed: 0 })));
 
 vi.mock("@/lib/observability/logger", () => ({ logger }));
 vi.mock("@/lib/crises/applyEffects", () => ({ applyCrisisEffects }));
+vi.mock("@/lib/approval/nationalCrisisApproval", () => ({ writeCrisisApprovalPressure }));
 vi.mock("@/lib/wireEvent", () => ({ logWireEvent: vi.fn() }));
 vi.mock("./crisisV2/consequences", () => ({ settleCrisisConsequences }));
 vi.mock("./crisisV2/forcedEventsShell", () => ({ runForcedEvents }));
@@ -31,7 +33,7 @@ import {
 function makeDb(crises: Record<string, unknown>[], bulkFails = false) {
   const bulkWrite = vi.fn(async () => {
     if (bulkFails) throw new Error("write failed");
-    return {};
+    return { matchedCount: 1 };
   });
   const cursor = (rows: unknown[]) => ({ toArray: async () => rows });
   const db = {
@@ -53,6 +55,10 @@ function makeDb(crises: Record<string, unknown>[], bulkFails = false) {
         insertMany: vi.fn(),
         updateMany: vi.fn(),
         updateOne: vi.fn(async () => ({ matchedCount: 1 })),
+        findOneAndUpdate: vi.fn(
+          async (filter: { _id: ObjectId }) =>
+            crises.find((row) => String(row._id) === String(filter._id)) ?? null
+        ),
         findOne: vi.fn(async () => null),
       };
     },
@@ -194,15 +200,8 @@ describe("forced events", () => {
       liveCrisis({ emergency: true, forced: { streaks: {}, fired: ["strike", "soe"] } }),
     ]);
     await processCrisisV2Turn(db, 10);
-    expect(applyCrisisEffects).toHaveBeenCalledTimes(1);
-    const effects = (
-      applyCrisisEffects.mock.calls[0] as unknown as [
-        unknown,
-        { targetType: string; value: number }[],
-      ]
-    )[1];
-    expect(effects[0]).toMatchObject({ targetType: "approval" });
-    expect(effects[0].value).toBeLessThan(0);
+    expect(writeCrisisApprovalPressure).toHaveBeenCalledTimes(1);
+    expect(writeCrisisApprovalPressure.mock.calls[0].at(-1)).toBeLessThan(0);
   });
 
   it("does not run side effects when the crisis could not be saved", async () => {

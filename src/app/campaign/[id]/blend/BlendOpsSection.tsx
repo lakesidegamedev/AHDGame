@@ -4,10 +4,14 @@ import { BlendOptionPicker } from "./BlendOptionPicker";
 import { useState } from "react";
 import { BLEND, FONT, BLEND_LABEL } from "@/components/blend/tokens";
 import type { OpsRowVM, OpsBranchVM, OpsTreeVM } from "./campaignBlendViewModel";
+import type { CampaignMediaSpendingReceipt } from "@/lib/campaigns/dto/campaignView";
+import { formatCurrencyCodeAmount } from "@/lib/currency/formatCurrencyCodeAmount";
+import { formatPercent, formatPercentagePoints } from "@/lib/ui/numbers";
 import type { UpgradeCategory } from "@/lib/campaigns/upgradeCosts";
 
 export interface BlendOpsSectionProps {
   rows: OpsRowVM[];
+  mediaSpendingReceipt?: CampaignMediaSpendingReceipt;
   /** Total invested line under the heading. */
   investedLine: string;
   /** Whether the viewer may buy anything at all. */
@@ -75,7 +79,7 @@ function BranchCard({
         style={{
           margin: "4px 0 10px",
           fontFamily: FONT.sans,
-          fontSize: 13,
+          fontSize: 12,
           lineHeight: 1.5,
           color: BLEND.muted,
         }}
@@ -103,13 +107,13 @@ function BranchCard({
               gap: 8,
             }}
           >
-            <span style={{ fontFamily: FONT.sans, fontSize: 13, color: BLEND.muted }}>
+            <span style={{ fontFamily: FONT.sans, fontSize: 12, color: BLEND.muted }}>
               {branch.effect}
             </span>
             <span
               style={{
                 fontFamily: FONT.mono,
-                fontSize: 11,
+                fontSize: 12,
                 color: BLEND.muted,
                 whiteSpace: "nowrap",
               }}
@@ -122,7 +126,7 @@ function BranchCard({
               style={{
                 marginBottom: 6,
                 fontFamily: FONT.mono,
-                fontSize: 10,
+                fontSize: 12,
                 color: "rgba(234,179,8,.75)",
               }}
             >
@@ -209,13 +213,13 @@ function Tree({
                 gap: 12,
               }}
             >
-              <span style={{ fontFamily: FONT.sans, fontSize: 15, fontWeight: 600, color }}>
+              <span style={{ fontFamily: FONT.sans, fontSize: 14, fontWeight: 600, color }}>
                 Operation active
               </span>
               <span
                 style={{
                   fontFamily: FONT.mono,
-                  fontSize: 10.5,
+                  fontSize: 12,
                   letterSpacing: ".1em",
                   color: BLEND.positive,
                 }}
@@ -227,7 +231,7 @@ function Tree({
               style={{
                 margin: "4px 0 0",
                 fontFamily: FONT.sans,
-                fontSize: 13.5,
+                fontSize: 14,
                 color: BLEND.muted,
               }}
             >
@@ -244,10 +248,10 @@ function Tree({
                 gap: 12,
               }}
             >
-              <span style={{ fontFamily: FONT.sans, fontSize: 15, fontWeight: 600, color }}>
+              <span style={{ fontFamily: FONT.sans, fontSize: 14, fontWeight: 600, color }}>
                 Unlock operation
               </span>
-              <span style={{ fontFamily: FONT.mono, fontSize: 11, color: BLEND.muted }}>
+              <span style={{ fontFamily: FONT.mono, fontSize: 12, color: BLEND.muted }}>
                 {tree.starterCostText}
               </span>
             </div>
@@ -255,7 +259,7 @@ function Tree({
               style={{
                 margin: "4px 0 10px",
                 fontFamily: FONT.sans,
-                fontSize: 13.5,
+                fontSize: 14,
                 color: BLEND.muted,
               }}
             >
@@ -312,7 +316,7 @@ function Tree({
               <span
                 style={{
                   fontFamily: FONT.sans,
-                  fontSize: 15,
+                  fontSize: 14,
                   fontWeight: 600,
                   color: chosenTargetName ? BLEND.ink : BLEND.muted,
                   overflow: "hidden",
@@ -346,7 +350,7 @@ function Tree({
               style={{
                 margin: "6px 0 0",
                 fontFamily: FONT.sans,
-                fontSize: 12.5,
+                fontSize: 12,
                 color: BLEND.mutedDim,
               }}
             >
@@ -377,7 +381,7 @@ function Tree({
                 style={{
                   margin: "6px 0 0",
                   fontFamily: FONT.sans,
-                  fontSize: 12.5,
+                  fontSize: 12,
                   color: BLEND.mutedDim,
                 }}
               >
@@ -426,8 +430,43 @@ function Tree({
  * The Blend strategic-operations board. Rows expand in place rather than
  * opening the overlay modal the current build uses.
  */
+function MediaSpendingReceipt({ receipt }: { receipt: CampaignMediaSpendingReceipt }) {
+  const money = (amount: number) => formatCurrencyCodeAmount(amount, receipt.currencyCode);
+  const entries = [
+    ["Requested", money(receipt.requested)],
+    ["Filled", formatPercent(receipt.fillRatio * 100)],
+    ["Paid", money(receipt.paid)],
+    ["Returned", money(receipt.refunded)],
+    [
+      "Favorability before caps",
+      receipt.favorabilityPoints === null
+        ? "Pending"
+        : formatPercentagePoints(receipt.favorabilityPoints, 2),
+    ],
+  ];
+  return (
+    <div style={{ padding: "12px 0", fontSize: 14 }}>
+      <p style={{ margin: 0, fontWeight: 600 }}>Latest settled order · Turn {receipt.orderTurn}</p>
+      <dl style={{ display: "flex", flexWrap: "wrap", gap: "8px 20px", margin: "8px 0 0" }}>
+        {entries.map(([label, value]) => (
+          <div key={label}>
+            <dt style={{ color: BLEND.muted }}>{label}</dt>
+            <dd style={{ margin: 0, fontFamily: FONT.mono }}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {receipt.fallback ? (
+        <p style={{ margin: "8px 0 0", color: BLEND.muted }}>
+          No eligible outlet was available. The order used the reduced coverage option.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function BlendOpsSection({
   rows,
+  mediaSpendingReceipt,
   investedLine,
   canAct,
   pending,
@@ -461,7 +500,7 @@ export function BlendOpsSection({
           style={{
             margin: "0 0 18px",
             fontFamily: FONT.sans,
-            fontSize: 14.5,
+            fontSize: 14,
             lineHeight: 1.55,
             color: BLEND.muted,
           }}
@@ -542,7 +581,7 @@ export function BlendOpsSection({
                   style={{
                     marginTop: 7,
                     fontFamily: FONT.sans,
-                    fontSize: 13,
+                    fontSize: 12,
                     color: BLEND.muted,
                   }}
                 >
@@ -553,7 +592,7 @@ export function BlendOpsSection({
                     style={{
                       marginTop: 2,
                       fontFamily: FONT.mono,
-                      fontSize: 10.5,
+                      fontSize: 12,
                       color: BLEND.mutedDimmer,
                     }}
                   >
@@ -568,7 +607,7 @@ export function BlendOpsSection({
                     style={{
                       display: "block",
                       fontFamily: FONT.sans,
-                      fontSize: 17,
+                      fontSize: 16,
                       fontWeight: 600,
                     }}
                   >
@@ -579,7 +618,7 @@ export function BlendOpsSection({
                       display: "block",
                       marginTop: 2,
                       fontFamily: FONT.sans,
-                      fontSize: 13,
+                      fontSize: 12,
                       color: BLEND.mutedDim,
                     }}
                   >
@@ -591,7 +630,7 @@ export function BlendOpsSection({
                     <i key={i} style={s} />
                   ))}
                 </span>
-                <span style={{ fontFamily: FONT.sans, fontSize: 13, color: BLEND.muted }}>
+                <span style={{ fontFamily: FONT.sans, fontSize: 12, color: BLEND.muted }}>
                   {row.effect}
                   {row.nextStep ? (
                     <span
@@ -599,7 +638,7 @@ export function BlendOpsSection({
                         display: "block",
                         marginTop: 2,
                         fontFamily: FONT.mono,
-                        fontSize: 10.5,
+                        fontSize: 12,
                         color: BLEND.mutedDimmer,
                       }}
                     >
@@ -621,7 +660,7 @@ export function BlendOpsSection({
                   style={{
                     textAlign: "right",
                     fontFamily: FONT.mono,
-                    fontSize: 15,
+                    fontSize: 14,
                     color: BLEND.mutedDim,
                   }}
                 >
@@ -631,6 +670,9 @@ export function BlendOpsSection({
             )}
           </button>
 
+          {row.expanded && row.key === "mediaSpending" && mediaSpendingReceipt ? (
+            <MediaSpendingReceipt receipt={mediaSpendingReceipt} />
+          ) : null}
           {row.expanded && row.tree ? (
             <Tree
               tree={row.tree}

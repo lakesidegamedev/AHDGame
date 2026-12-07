@@ -57,11 +57,21 @@ describe("below-market automatic ask", () => {
       competitors: [{ units: 200, unitPrice: 900 }],
     };
     expect(ask(-0.2, 1365, crowded)).toBeCloseTo(1300, 6);
-    // A normal seller is unchanged and may still meet the cheaper competitor.
-    expect(ask(0, 1365, crowded)).toBeCloseTo(900, 6);
+    // A normal seller floors at its direct variable input cost (1000) rather than
+    // matching a competitor selling below variable cost (900).
+    expect(ask(0, 1365, crowded)).toBeCloseTo(1000, 6);
   });
 
-  it("leaves normal and above-market postures unchanged", () => {
+  it("never quotes below variable cost even when every buyer bid is below variable cost", () => {
+    const underwater = {
+      demand: [{ units: 100, maximumUnitPrice: 800 }],
+      competitors: [],
+    };
+    expect(ask(0, 800, underwater)).toBeCloseTo(1000, 6);
+  });
+
+  it("floors normal and above-market postures at direct variable input cost, still allowing glut losses below total cost", () => {
+    expect(ask(0, 800)).toBeCloseTo(1000, 6);
     expect(ask(0, 1151)).toBeCloseTo(1151, 6);
     expect(ask(0.1, 1151)).toBeCloseTo(1266.1, 6);
     expect(ask(0, 2070)).toBeCloseTo(2070, 6);

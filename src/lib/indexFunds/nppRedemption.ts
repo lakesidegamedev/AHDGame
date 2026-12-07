@@ -1,3 +1,6 @@
+import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
+import { withAtomicResult } from "@/lib/db/withAtomicResult";
+import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 /**
  * Gated autonomous NPP index-fund redemptions, using the same
  * `enqueueRedemption` path as the player route so the cron pays out later.
@@ -14,9 +17,7 @@ import type {
   IndexFundRedemptionQueueEntry,
   IndexFundTransaction,
 } from "@/lib/db/types";
-import { assertTransactionSupportAtBoot } from "@/lib/db/transactionSupport";
 import {
-  creditFundPosition,
   debitFundPosition,
   enqueueRedemption,
   insertFundTransaction,
@@ -151,25 +152,64 @@ export async function processNppFundRedemptions(
     activeFunds: IndexFund[];
     /** Archetype per NPP id, from the investing pass's roster (no extra read). */
     archetypesByNppId: ReadonlyMap<string, NppRiskArchetype>;
+    positionsSnapshot?: readonly IndexFundPosition[];
+    gameConfig?: { nppFundRedemptionEnabled?: boolean } | null;
+    cashByNppId?: ReadonlyMap<string, number>;
   }
 ): Promise<NppRedemptionPassResult> {
-  const config = await gameConfigCollection(db).findOne(
-    { _id: "default" },
-    { projection: { nppFundRedemptionEnabled: 1 } }
-  );
-  if (config?.nppFundRedemptionEnabled !== true || options.currentTurn <= 0) {
-    return { redemptionsQueued: 0, unitsRedeemed: 0, errors: [] };
+  if (options.currentTurn <= 0) return { redemptionsQueued: 0, unitsRedeemed: 0, errors: [] };
+  const enabled =
+    options.gameConfig !== undefined
+      ? options.gameConfig?.nppFundRedemptionEnabled
+      : (
+          await gameConfigCollection(db).findOne(
+            { _id: "default" },
+            { projection: { nppFundRedemptionEnabled: 1 } }
+          )
+        )?.nppFundRedemptionEnabled;
+  if (enabled !== true) return { redemptionsQueued: 0, unitsRedeemed: 0, errors: [] };
+  try {
+    return await withTurnValueSettlement(
+      db,
+      "npp-fund-redemptions",
+      options.currentTurn,
+      async (db) => {
+        const result = await processNppFundRedemptionsWork(db, options);
+        if (result.errors.length) throw new Error(result.errors.join("; "));
+        return result;
+      }
+    );
+  } catch (error) {
+    return {
+      redemptionsQueued: 0,
+      unitsRedeemed: 0,
+      errors: [error instanceof Error ? error.message : String(error)],
+    };
   }
-
+}
+async function processNppFundRedemptionsWork(
+  db: Db,
+  options: Parameters<typeof processNppFundRedemptions>[1]
+): Promise<NppRedemptionPassResult> {
   const errors: string[] = [];
   let redemptionsQueued = 0;
   let unitsRedeemed = 0;
 
-  const fundById = new Map(options.activeFunds.map((fund) => [fund._id.toString(), fund]));
+  const activeFunds = options.cashByNppId
+    ? options.activeFunds
+    : await indexFundsCollection<IndexFund>(db)
+        .find(
+          { _id: { $in: options.activeFunds.map((fund) => fund._id) }, status: "active" },
+          { projection: { quotedNav: 1, unitSupply: 1 } }
+        )
+        .toArray();
+  const fundById = new Map(activeFunds.map((fund) => [fund._id.toString(), fund]));
 
-  const positions = await indexFundPositionsCollection<IndexFundPosition>(db)
-    .find({ holderKind: "npp" }, { projection: { nppId: 1, fundId: 1, units: 1 } })
-    .toArray();
+  const positions =
+    options.positionsSnapshot ??
+    (await indexFundPositionsCollection<IndexFundPosition>(db)
+      .find({ holderKind: "npp" }, { projection: { nppId: 1, fundId: 1, units: 1 } })
+      .toArray());
 
   const positionsByNppId = new Map<string, IndexFundPosition[]>();
   for (const position of positions) {
@@ -188,12 +228,15 @@ export async function processNppFundRedemptions(
     return { redemptionsQueued: 0, unitsRedeemed: 0, errors };
   }
 
-  const cashByNppId = new Map<string, number>();
-  const cashDocs = await nppsCollection<{ _id: ObjectId; nppInvestmentCashAnchor?: number }>(db)
-    .find({ _id: { $in: candidateNppIds } }, { projection: { nppInvestmentCashAnchor: 1 } })
-    .toArray();
-  for (const doc of cashDocs) cashByNppId.set(doc._id.toString(), doc.nppInvestmentCashAnchor ?? 0);
-
+  const cashByNppId =
+    options.cashByNppId ??
+    new Map(
+      (
+        await nppsCollection<{ _id: ObjectId; nppInvestmentCashAnchor?: number }>(db)
+          .find({ _id: { $in: candidateNppIds } }, { projection: { nppInvestmentCashAnchor: 1 } })
+          .toArray()
+      ).map((doc) => [doc._id.toString(), doc.nppInvestmentCashAnchor ?? 0])
+    );
   // Plan every intent up front. The planner is pure, so this is the same set
   // of intents, in the same per-NPP order, the lanes below used to plan inline.
   const now = new Date();
@@ -221,7 +264,9 @@ export async function processNppFundRedemptions(
     });
     for (const intent of intents) {
       const fund = fundById.get(intent.fundId.toString());
-      if (fund) planned.push({ nppId, intent, quotedNav: fund.quotedNav });
+      const position = heldPositions.find((row) => row.fundId.equals(intent.fundId));
+      if (fund && position)
+        planned.push({ nppId, intent, quotedNav: fund.quotedNav, unitsBefore: position.units });
     }
   }
   if (planned.length === 0) return { redemptionsQueued, unitsRedeemed, errors };
@@ -253,6 +298,7 @@ export type PlannedNppRedemption = {
   nppId: ObjectId;
   intent: NppRedemptionIntent;
   quotedNav: number;
+  unitsBefore?: number;
 };
 
 /** Thrown inside the batch transaction when a guard misses, to abort it. */
@@ -266,25 +312,16 @@ async function applyNppRedemptionsAtomically(
   planned: PlannedNppRedemption[],
   now: Date
 ): Promise<AtomicOutcome> {
-  const client = (db as { client?: { startSession?: () => ClientSession } }).client;
-  if (typeof client?.startSession !== "function") return { status: "unavailable" };
-  let supported = false;
   try {
-    supported = await assertTransactionSupportAtBoot();
-  } catch {
-    supported = false;
-  }
-  if (!supported) return { status: "unavailable" };
-
-  const session = client.startSession();
-  try {
-    await session.withTransaction(() => writeNppRedemptionBatch(db, planned, now, session));
+    await withSessionDb(db, (db) => writeNppRedemptionBatch(db, planned, now));
     return { status: "applied" };
-  } catch (err) {
-    if (err instanceof NppRedemptionGuardMiss) return { status: "unavailable" };
-    return { status: "failed", message: err instanceof Error ? err.message : String(err) };
-  } finally {
-    await session.endSession();
+  } catch (error) {
+    // The enclosing transaction owns any position debits that preceded the miss.
+    if (error instanceof NppRedemptionGuardMiss) {
+      if (boundSession(db)) throw error;
+      return { status: "unavailable" };
+    }
+    return { status: "failed", message: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -313,7 +350,7 @@ export async function writeNppRedemptionBatch(
   const debit = await indexFundPositionsCollection<Document>(db).bulkWrite(
     planned.map((p) => ({
       updateOne: {
-        filter: { ...identity(p), units: { $gte: p.intent.units } },
+        filter: { ...identity(p), units: p.unitsBefore ?? { $gte: p.intent.units } },
         update: [
           {
             $set: {
@@ -327,35 +364,45 @@ export async function writeNppRedemptionBatch(
         ],
       },
     })),
-    { ordered: true, ...opts }
+    { ordered: false, ...opts }
   );
   if (debit.matchedCount !== planned.length) throw new NppRedemptionGuardMiss();
 
   // debitFundPosition removes a position the debit took to zero.
-  await indexFundPositionsCollection<Document>(db).bulkWrite(
-    planned.map((p) => ({ deleteOne: { filter: { ...identity(p), units: { $lte: 0 } } } })),
-    { ordered: true, ...opts }
-  );
+  const emptied = planned.filter((p) => p.unitsBefore == null || p.unitsBefore <= p.intent.units);
+  if (emptied.length > 0) {
+    await indexFundPositionsCollection<Document>(db).bulkWrite(
+      emptied.map((p) => ({ deleteOne: { filter: { ...identity(p), units: { $lte: 0 } } } })),
+      { ordered: false, ...opts }
+    );
+  }
 
-  // Guarded supply burn per intent, as the per-intent path does it.
+  // Aggregate each fund's guard so repeated intents debit its supply once.
+  const unitsByFund = new Map<string, { fundId: ObjectId; units: number }>();
+  for (const p of planned) {
+    const key = p.intent.fundId.toString();
+    const entry = unitsByFund.get(key) ?? { fundId: p.intent.fundId, units: 0 };
+    entry.units += p.intent.units;
+    unitsByFund.set(key, entry);
+  }
   const burn = await indexFundsCollection<IndexFund>(db).bulkWrite(
-    planned.map((p) => ({
+    [...unitsByFund.values()].map(({ fundId, units }) => ({
       updateOne: {
-        filter: { _id: p.intent.fundId, unitSupply: { $gte: p.intent.units } },
-        update: { $inc: { unitSupply: -p.intent.units }, $set: { updatedAt: now } },
+        filter: { _id: fundId, unitSupply: { $gte: units } },
+        update: { $inc: { unitSupply: -units }, $set: { updatedAt: now } },
       },
     })),
-    { ordered: true, ...opts }
+    { ordered: false, ...opts }
   );
-  if (burn.matchedCount !== planned.length) throw new NppRedemptionGuardMiss();
+  if (burn.matchedCount !== unitsByFund.size) throw new NppRedemptionGuardMiss();
 
   await indexFundRedemptionQueueCollection<IndexFundRedemptionQueueEntry>(db).insertMany(
     planned.map((p) => queueEntryFor(p, now) as IndexFundRedemptionQueueEntry),
-    { ordered: true, ...opts }
+    { ordered: false, ...opts }
   );
   await indexFundTransactionsCollection<IndexFundTransaction>(db).insertMany(
     planned.map((p) => queuedTransactionFor(p, now) as IndexFundTransaction),
-    { ordered: true, ...opts }
+    { ordered: false, ...opts }
   );
 }
 
@@ -426,33 +473,25 @@ export async function applyNppRedemptionsSequentially(
       for (const p of items) {
         const { nppId, intent } = p;
         try {
-          // Atomic, balance-gated debit: the sole guarantee that we never remove
-          // more units than the NPP holds. A failed debit means a concurrent
-          // change drained the position — skip rather than over-redeem.
-          const debit = await debitFundPosition(db, intent.fundId, "npp", { nppId }, intent.units);
-          if (!debit.ok) continue;
-
-          // Burn the redeemed units from fund supply at request time, mirroring
-          // the player route; the cron then only pays cash. Guarded; if supply
-          // moved under us, restore the position and skip.
-          const burn = await indexFundsCollection<IndexFund>(db).updateOne(
-            { _id: intent.fundId, unitSupply: { $gte: intent.units } },
-            { $inc: { unitSupply: -intent.units }, $set: { updatedAt: now } }
-          );
-          if (burn.matchedCount === 0) {
-            await creditFundPosition(
+          const settled = await withAtomicResult(db, async (db) => {
+            const debit = await debitFundPosition(
               db,
               intent.fundId,
               "npp",
               { nppId },
-              intent.units,
-              p.quotedNav
+              intent.units
             );
-            continue;
-          }
-
-          await enqueueRedemption(db, queueEntryFor(p, now));
-          await insertFundTransaction(db, queuedTransactionFor(p, now));
+            if (!debit.ok) return { ok: false };
+            const burn = await indexFundsCollection<IndexFund>(db).updateOne(
+              { _id: intent.fundId, unitSupply: { $gte: intent.units } },
+              { $inc: { unitSupply: -intent.units }, $set: { updatedAt: now } }
+            );
+            if (burn.matchedCount !== 1) return { ok: false };
+            await enqueueRedemption(db, queueEntryFor(p, now));
+            await insertFundTransaction(db, queuedTransactionFor(p, now));
+            return { ok: true };
+          });
+          if (!settled.ok) continue;
 
           redemptionsQueued++;
           unitsRedeemed += intent.units;

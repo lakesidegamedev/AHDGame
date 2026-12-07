@@ -183,7 +183,14 @@
       "stateSenate": "Staatssenat"
     },
     "campaignTargeting": {
-      "unitCost": "Preis: {funds} Wahlkampfmittel und {actions} Aktion pro Kauf. Wähle ein Ziel, um die Summe zu sehen."
+      "fundingSource": "Zahlen mit",
+      "personalFunding": "Persönliche Aktionen und Mittel",
+      "raceFunding": "{office} ({region}) · {actions} Wahlkampfaktionen · {funds} in der Kasse",
+      "campaignCost": "Kosten: {funds} aus der Wahlkampfkasse und {actions} Wahlkampfaktionen.",
+      "campaignUnitCost": "Pro Kauf: {funds} aus der Wahlkampfkasse und {actions} Wahlkampfaktionen.",
+      "fundingUnavailable": "Dieser Wahlkampf kann den Kauf nicht finanzieren. Wähle eine andere Zahlungsquelle oder weniger Aktionen.",
+      "closedFunding": "Wahlkampf nicht verfügbar",
+      "unitCost": "Preis: {funds} deiner Wahlkampfmittel und {actions} persönliche Aktion pro Kauf. Wähle ein Ziel, um die Summe zu sehen."
     },
     "campaignManager": {
       "finder": {

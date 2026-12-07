@@ -43,6 +43,7 @@ import { legislationTypesCollection } from "@/lib/db/repositories/legislationTyp
 import { usersCollection } from "@/lib/db/repositories/users";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
 import { wikiPagesCollection } from "@/lib/db/repositories/wikiPages";
+import { billsCollection } from "@/lib/db/repositories/bills";
 import { legislationCollection } from "@/lib/db/repositories/legislation";
 
 /**
@@ -331,14 +332,23 @@ export async function runUniversalSearch({
     });
   }
 
-  // Search federal bills (legislation collection)
+  // Congress stores current bills separately from the older legislation index.
   const billQuery: Record<string, unknown> = {
     $or: [{ title: searchRegex }, { summary: searchRegex }, { sponsorName: searchRegex }],
   };
   if (enabledCountries) {
     billQuery.countryId = { $in: enabledCountries };
   }
-  const bills = await legislationCollection(db).find(billQuery).limit(5).toArray();
+  const projection = { title: 1, status: 1, sponsorName: 1 };
+  const [currentBills, indexedBills] = await Promise.all([
+    billsCollection(db).find(billQuery, { projection }).limit(5).toArray(),
+    legislationCollection(db).find(billQuery, { projection }).limit(5).toArray(),
+  ]);
+  const currentIds = new Set(currentBills.map((bill) => bill._id.toString()));
+  const bills = [
+    ...currentBills,
+    ...indexedBills.filter((bill) => !currentIds.has(bill._id.toString())),
+  ];
 
   for (const bill of bills) {
     const statusLabel = bill.status.replace(/_/g, " ");

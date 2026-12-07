@@ -735,8 +735,16 @@ export interface CorporateSector {
     stockAddedAtCost?: number;
     /** Funded market: transition floor support received this turn (reported beside profit). */
     transitionSupport?: number;
+    /** Funded market: revenue the plant sold, before revenue effects, daily host-currency money. */
+    salesRevenue?: number;
+    /** Funded market: revenue effects that applied this turn; `revenue` includes their sum. Daily host-currency money. */
+    revenueEffects?: { key: string; label: string; amount: number }[];
+    /** Funded market: government subsidy credited to the company, not sales revenue. Daily host-currency money. */
+    subsidyReceived?: number;
     /** Funded market: management overhead inside `totalCost`, daily host-currency money. */
     managementOverhead?: number;
+    /** Funded market: extra cost from state dominance inside `totalCost`, daily host-currency money. */
+    dominanceCost?: number;
     /** Funded market: growth spend realized this turn inside `totalCost`, daily host-currency money. */
     growthCost?: number;
     /** Matched own-site management-account entries, daily host-currency money. */
@@ -841,6 +849,12 @@ export interface CorporateSector {
    * the boundary and only needs the opex-anchor heal.
    */
   retoolRescaleApplied?: boolean;
+  /**
+   * Turn on which this extraction sector's capacity stock and nameplate were
+   * permanently rebased onto the post-extraction-rebalance 100% basis. Guards
+   * crash recovery from ever rebasing a sector twice.
+   */
+  extractionRebalanceBasisAppliedTurn?: number;
   /** Turn after which a new strategy change is allowed (transition end + cooldown) */
   transitionCooldownUntilTurn?: number | null;
   /**
@@ -950,10 +964,11 @@ export interface CorporateSector {
     /** When the listing was created */
     listedAt: Date;
     /**
-     * Asking price in ₳ (anchor). Locked at listing time as
-     * SECTOR_FOR_SALE_PRICE_FRACTION × yearly profit / NPV_ANNUAL_DISCOUNT_RATE.
+     * Asking price in ₳ (anchor), fixed when the seller lists the sector.
      */
     priceAnchor: number;
+    /** Reference price for related-party sales. */
+    suggestedPriceAnchor?: number;
     /** NPV in ₳ at listing time, recorded for transparency / display */
     npvAnchor: number;
   } | null;

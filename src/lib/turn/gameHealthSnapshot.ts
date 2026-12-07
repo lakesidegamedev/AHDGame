@@ -1,3 +1,5 @@
+import { loadValuationFxRates } from "@/lib/currency/corporationCapital";
+import { loadOwnerCurrencyInfo, sectorMoneyAnchor } from "@/lib/corporations/sectorRevenueScale";
 import type { Db } from "mongodb";
 import type {
   GameHealthSnapshot,
@@ -10,9 +12,7 @@ import type {
   EconomyStats,
   TurnPhaseTelemetryMap,
   ElectedOfficial,
-  Seat,
 } from "@/lib/db/types";
-import type { StateMetrics, SystemSettings } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_ORDER, COUNTRY_CONFIGS, getOfficeTypeConfig } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
@@ -143,7 +143,7 @@ export async function processGameHealthSnapshot(
 
   // Check integrity cadence setting
   const healthConfig = await systemSettingsCollection(db).findOne({ _id: "healthConfig" });
-  const cadence = healthConfig?.integrityCheckCadenceTurns ?? 1;
+  const cadence = healthConfig?.integrityCheckCadenceTurns ?? 4;
   const shouldRunIntegrity = turn % cadence === 0;
 
   // Integrity checks (when the cadence matches), population and economy stats
@@ -225,44 +225,26 @@ async function runIntegrityChecks(
     politicalPartiesCollection<Document>(db)
       .countDocuments({ memberCount: 0 })
       .then(async (humanless) => {
-        const npcBacked =
-          humanless > 0
-            ? await politicalPartiesCollection<Document>(db)
-                .aggregate<{ count: number }>([
-                  { $match: { memberCount: 0 } },
-                  { $project: { sequentialId: 1, countryId: 1 } },
-                  {
-                    $lookup: {
-                      from: "npps",
-                      let: {
-                        partyId: { $toString: "$sequentialId" },
-                        countryId: { $ifNull: ["$countryId", "US"] },
-                      },
-                      pipeline: [
-                        {
-                          $match: {
-                            retiredAt: null,
-                            $expr: {
-                              $and: [
-                                { $ne: ["$$partyId", null] },
-                                { $eq: ["$party", "$$partyId"] },
-                                { $eq: [{ $ifNull: ["$countryId", "US"] }, "$$countryId"] },
-                              ],
-                            },
-                          },
-                        },
-                        { $project: { _id: 1 } },
-                        { $limit: 1 },
-                      ],
-                      as: "npcMembers",
-                    },
-                  },
-                  { $match: { "npcMembers.0": { $exists: true } } },
-                  { $count: "count" },
-                ])
-                .toArray()
-            : [];
-        return [humanless, npcBacked] as const;
+        if (humanless <= 0) return [0, 0] as const;
+        const parties = await politicalPartiesCollection<Document>(db)
+          .find({ memberCount: 0 }, { projection: { sequentialId: 1, countryId: 1 } })
+          .toArray();
+        if (parties.length === 0) return [humanless, 0] as const;
+        const affiliations = await nppsCollection<Document>(db)
+          .aggregate<{ _id: { party: string; countryId: string } }>([
+            { $match: { retiredAt: null, party: { $type: "string" } } },
+            { $group: { _id: { party: "$party", countryId: { $ifNull: ["$countryId", "US"] } } } },
+          ])
+          .toArray();
+        const keys = new Set(
+          affiliations.map(({ _id }) => JSON.stringify([_id.countryId, _id.party]))
+        );
+        const backed = parties.filter(
+          (party) =>
+            party.sequentialId != null &&
+            keys.has(JSON.stringify([party.countryId ?? "US", String(party.sequentialId)]))
+        ).length;
+        return [humanless, backed] as const;
       }),
     // Party members referencing deleted parties: project to the join key so full
     // member documents never cross the join; only existence matters.
@@ -339,10 +321,7 @@ async function runIntegrityChecks(
   }
 
   // 3. Parties with neither human nor active NPC members
-  const partiesWithoutMembers = Math.max(
-    0,
-    partiesWithoutHumanMembers - (npcBackedParties[0]?.count ?? 0)
-  );
+  const partiesWithoutMembers = Math.max(0, partiesWithoutHumanMembers - npcBackedParties);
   if (partiesWithoutMembers > 0) {
     issues.push({
       category: "emptyParty",
@@ -695,86 +674,99 @@ async function collectEconomyStats(db: Db): Promise<EconomyStats> {
   );
 
   // Batch all per-country data in parallel instead of looping individual queries
-  const [
-    nationalMetricsDocs,
-    bondCounts,
-    corpRevenues,
-    // NOTE: this destructuring MUST track the Promise.all order below —
-    // corporations, corporateSectors, states, characters.
-    sectorRevenues,
-    stateGdps,
-    fundAggs,
-  ] = await Promise.all([
-    macroMetricsCollection(db)
-      // (#2166): only the gdpGrowth value is read below.
-      .find({ _id: { $in: nationalIds } }, { projection: { "economic.gdpGrowth.value": 1 } })
-      .toArray(),
-    bondsCollection(db)
-      .aggregate([
-        { $match: { countryId: { $in: countryIds } } },
-        {
-          $group: {
-            _id: "$countryId",
-            total: { $sum: 1 },
-            defaulted: { $sum: { $cond: [{ $eq: ["$status", "defaulted"] }, 1, 0] } },
+  const [nationalMetricsDocs, bondCounts, [sectorRevenues, corpRevenues], stateGdps, fundAggs] =
+    await Promise.all([
+      macroMetricsCollection(db)
+        // (#2166): only the gdpGrowth value is read below.
+        .find({ _id: { $in: nationalIds } }, { projection: { "economic.gdpGrowth.value": 1 } })
+        .toArray(),
+      bondsCollection(db)
+        .aggregate([
+          { $match: { countryId: { $in: countryIds } } },
+          {
+            $group: {
+              _id: "$countryId",
+              total: { $sum: 1 },
+              defaulted: { $sum: { $cond: [{ $eq: ["$status", "defaulted"] }, 1, 0] } },
+            },
           },
-        },
-      ])
-      .toArray(),
-    corporationsCollection(db)
-      .aggregate([
-        { $match: { countryId: { $in: countryIds } } },
-        // Corps have no top-level `revenue`; per-turn revenue lives on each
-        // sector (`sectors[].revenue`, home currency). Sum per-corp sector
-        // revenues, then accumulate across the country's corps.
-        {
-          $group: {
-            _id: "$countryId",
-            totalRevenue: { $sum: { $sum: "$sectors.revenue" } },
+        ])
+        .toArray(),
+      corporateSectorsCollection<Document>(db)
+        .aggregate([
+          { $match: { countryId: { $in: countryIds } } },
+          {
+            $group: {
+              _id: { countryId: "$countryId", corporationId: "$corporationId" },
+              totalRevenue: { $sum: "$revenue" },
+            },
           },
-        },
-      ])
-      .toArray(),
-    // Per-sector revenue moved OFF the corporation document into its own
-    // `corporateSectors` collection, so the embedded-array sum above resolves
-    // to 0 for every country. Aggregate the real collection.
-    corporateSectorsCollection<Document>(db)
-      .aggregate([
-        { $match: { countryId: { $in: countryIds } } },
-        {
-          $group: {
-            _id: "$countryId",
-            totalRevenue: { $sum: "$revenue" },
-            realizedRevenue: { $sum: "$realizedRevenue" },
+        ])
+        .toArray()
+        .then(async (sectorRevenues) => {
+          const legacyRevenues = sectorRevenues.length
+            ? []
+            : await corporationsCollection(db)
+                .aggregate([
+                  { $match: { countryId: { $in: countryIds } } },
+                  {
+                    $group: {
+                      _id: "$countryId",
+                      totalRevenue: { $sum: { $sum: "$sectors.revenue" } },
+                    },
+                  },
+                ])
+                .toArray();
+          return [sectorRevenues, legacyRevenues] as const;
+        }),
+      statesCollection<Document>(db)
+        .aggregate([
+          { $match: { countryId: { $in: countryIds } } },
+          { $group: { _id: "$countryId", gdp: { $sum: "$gdp" } } },
+        ])
+        .toArray(),
+      charactersCollection<Document>(db)
+        .aggregate([
+          { $match: { countryId: { $in: countryIds } } },
+          {
+            $group: {
+              _id: "$countryId",
+              avgFunds: { $avg: "$funds" },
+              totalFunds: { $sum: "$funds" },
+            },
           },
-        },
-      ])
-      .toArray(),
-    statesCollection<Document>(db)
-      .aggregate([
-        { $match: { countryId: { $in: countryIds } } },
-        { $group: { _id: "$countryId", gdp: { $sum: "$gdp" } } },
-      ])
-      .toArray(),
-    charactersCollection<Document>(db)
-      .aggregate([
-        { $match: { countryId: { $in: countryIds } } },
-        {
-          $group: {
-            _id: "$countryId",
-            avgFunds: { $avg: "$funds" },
-            totalFunds: { $sum: "$funds" },
-          },
-        },
-      ])
-      .toArray(),
-  ]);
+        ])
+        .toArray(),
+    ]);
 
   const nationalMetricsMap = new Map(nationalMetricsDocs.map((d) => [d._id as string, d]));
   const budgetMap = new Map(budgetDocs.map((d) => [d._id as string, d]));
   const bondMap = new Map(bondCounts.map((d) => [d._id as string, d]));
   const corpMap = new Map(corpRevenues.map((d) => [d._id as string, d]));
-  const sectorRevMap = new Map(sectorRevenues.map((d) => [d._id as string, d]));
+  // Revenue is stored in each site's host currency (a foreign owner's site is
+  // in the era-blind currency, a domestic one in the owner's), so it is
+  // converted to ₳ per owner and host country before countries are compared.
+  const [ownerCurrency, valuationFx] = await Promise.all([
+    loadOwnerCurrencyInfo(
+      db,
+      sectorRevenues.map((d) => (d._id as { corporationId: string }).corporationId)
+    ),
+    loadValuationFxRates(db),
+  ]);
+  const sectorAnchorByCountry = new Map<string, number>();
+  for (const d of sectorRevenues) {
+    const key = d._id as { countryId: string; corporationId: string };
+    sectorAnchorByCountry.set(
+      key.countryId,
+      (sectorAnchorByCountry.get(key.countryId) ?? 0) +
+        sectorMoneyAnchor(
+          d.totalRevenue as number,
+          { countryId: key.countryId },
+          ownerCurrency.get(String(key.corporationId)),
+          valuationFx
+        )
+    );
+  }
   const gdpMap = new Map(stateGdps.map((d) => [d._id as string, d]));
   const fundMap = new Map(fundAggs.map((d) => [d._id as string, d]));
 
@@ -814,7 +806,7 @@ async function collectEconomyStats(db: Db): Promise<EconomyStats> {
 
     // Prefer the real `corporateSectors` figure; fall back to the legacy
     // embedded-array sum so a world predating the schema move still reports.
-    const sectorData = sectorRevMap.get(countryId) as { totalRevenue?: number } | undefined;
+    const sectorAnchor = sectorAnchorByCountry.get(countryId);
     const corpData = corpMap.get(countryId) ?? { totalRevenue: 0 };
     // Normalise to the ₳ anchor. `corporateSectors.revenue` is stored in the
     // SECTOR'S HOST CURRENCY (sectorTurn writes it via writeCorpEconomicLocal),
@@ -823,10 +815,11 @@ async function collectEconomyStats(db: Db): Promise<EconomyStats> {
     // 14,300x, when in ₳ it is 837x — and Japan actually ranks BELOW the UK once
     // converted. Every cross-country revenue chart built on the raw field was
     // wrong.
-    const rawRevenue = sectorData?.totalRevenue ?? corpData.totalRevenue ?? 0;
+    const legacyRevenue = corpData.totalRevenue ?? 0;
     const countryCurrency = COUNTRY_CURRENCY_MAP[countryId as CountryId];
     const fxRate = countryCurrency ? (fxByCurrency.get(countryCurrency) ?? 1) : 1;
-    const totalCorporationRevenue = fxRate > 0 ? rawRevenue / fxRate : rawRevenue;
+    const totalCorporationRevenue =
+      sectorAnchor ?? (fxRate > 0 ? legacyRevenue / fxRate : legacyRevenue);
     const gdpLevel = (gdpMap.get(countryId) as { gdp?: number } | undefined)?.gdp ?? 0;
 
     const fundData = fundMap.get(countryId) ?? { avgFunds: 0, totalFunds: 0 };

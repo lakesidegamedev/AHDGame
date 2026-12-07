@@ -1,3 +1,4 @@
+import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 /**
  * nppCorporateAttacks, autonomous NPP corporate aggression.
  *
@@ -14,7 +15,7 @@
  * resolve identically. Aggression is bounded: only `aggressive`-archetype corps
  * attack, only with surplus cash + MS, and only once per `ATTACK_COOLDOWN_TURNS`.
  *
- * Gating: `nppAutonomyAtLeast(attacker.countryId, "v2")`. No-op below v2 or
+ * Gating: World autonomy v2 and above. No-op below v2 or
  * where autonomy is off.
  */
 
@@ -50,7 +51,7 @@ import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFla
 import { deriveCeoArchetype } from "./ceoArchetype";
 import { logWireEvent, wireHeadlineSectorAttack } from "@/lib/wireEvent";
 import { createNotification } from "@/lib/notifications";
-import { nppAutonomyAtLeast } from "@/lib/nppAutonomy/featureFlag";
+import { getNppAutonomyLevel, nppAutonomyLevelAtLeast } from "@/lib/nppAutonomy/featureFlag";
 import {
   canAttackDefender,
   canNotifyPlayer,
@@ -362,6 +363,9 @@ export async function executeNppSectorAttack(
       title: "Sector Attacked",
       message: captureMessage,
       metadata: {
+        defenderCorporationId: defender._id.toString(),
+        corporationId: defender._id.toString(),
+        sectorId: targetSector._id.toString(),
         attackerCorporationName: attacker.name,
         attackerCorporationId: attacker._id.toString(),
         sectorType: targetSector.sectorType,
@@ -394,106 +398,117 @@ export async function executeNppPlantSplit(
     now: Date;
   }
 ): Promise<NppAttackResult | null> {
-  const { attacker, targetSector, defender, currentTurn, now } = args;
-  const attempt = await attemptPlantSectorSplit(db, {
-    attacker,
-    defender,
-    targetSector,
-    targetSectorId: targetSector._id,
-    stateId: targetSector.stateId,
-    countryId: targetSector.countryId as CountryId,
-    currentTurn,
-    attackerFxRate: await getCorpFxRate(db, attacker),
-    attackerCurrencyCode: resolveCorpLiquidCurrencyCode(attacker),
-    randomRoll: randomInt(0, 1_000_000_000) / 1_000_000_000,
-  });
-  if (!attempt.ok) return null;
-  const result = attempt.resolution;
-
-  // Same ledger row the player route books: the attacker's cash left with no
-  // other counterparty.
-  await emitTx(db, {
-    type: "corp_sector_split_cost",
-    turn: currentTurn,
-    createdAt: now,
-    subjectType: "corporation",
-    subjectId: attacker._id,
-    subjectName: attacker.name,
-    countryId: targetSector.countryId,
-    amount: -Math.abs(result.attackCostLocal),
-    anchorAmount: -Math.abs(result.quote.cashCostAnchor),
-    currencyCode: resolveCorpLiquidCurrencyCode(attacker) ?? "USD",
-    counterpartyType: "system",
-    counterpartyName: "Sector split campaign",
-    meta: {
-      targetSectorId: targetSector._id.toString(),
-      defenderCorporationId: defender._id.toString(),
-      plantsAtRisk: result.quote.plantsAtRisk,
-      plantsTransferred: result.plantsTransferred,
-      successProbability: result.quote.successProbability,
-      randomRoll: result.randomRoll,
-      succeeded: result.succeeded,
+  return withSessionDb(db, async (db) => {
+    const { attacker, targetSector, defender, currentTurn, now } = args;
+    const attempt = await attemptPlantSectorSplit(db, {
+      attacker,
+      defender,
+      targetSector,
+      targetSectorId: targetSector._id,
+      stateId: targetSector.stateId,
+      countryId: targetSector.countryId as CountryId,
+      currentTurn,
       autonomous: true,
-    },
-  }).catch(() => {});
+      attackerFxRate: await getCorpFxRate(db, attacker),
+      attackerCurrencyCode: resolveCorpLiquidCurrencyCode(attacker),
+      randomRoll: randomInt(0, 1_000_000_000) / 1_000_000_000,
+    });
+    if (!attempt.ok) return null;
+    const result = attempt.resolution;
 
-  await (
-    await getCorporationsCollection(db)
-  ).updateOne({ _id: attacker._id }, { $set: { lastAutoAttackTurn: currentTurn, updatedAt: now } });
-  await (
-    await getCorporationsCollection(db)
-  ).updateOne({ _id: defender._id }, { $set: { lastAutoAttackedTurn: currentTurn } });
-
-  const sectorLabel =
-    OPERATING_SECTOR_TYPE_LABELS[targetSector.sectorType as CorporationType] ??
-    targetSector.sectorType;
-  const stateName =
-    (
-      await (
-        await getStatesCollection(db)
-      ).findOne({ _id: targetSector.stateId }, { projection: { name: 1 } })
-    )?.name ?? targetSector.stateId;
-  const plantsWord = result.plantsTransferred === 1 ? "plant" : "plants";
-  const outcomeText = result.succeeded
-    ? `${attacker.name} seized ${result.plantsTransferred.toLocaleString("en-US")} whole ${plantsWord} (~$${Math.round(result.bookValueTransferredAnchor).toLocaleString("en-US")} book value) from ${defender.name}'s ${sectorLabel} sector in ${stateName}.`
-    : `${attacker.name} failed to split ${defender.name}'s ${sectorLabel} sector in ${stateName}.`;
-  logWireEvent("sector_attack", outcomeText, {});
-
-  const notificationsSent = defender.userId
-    ? await countRecentNppNotifications(
-        db,
-        defender.userId,
-        ["corp_sector_attacked"],
-        new Date(now.getTime() - NPP_NOTIFICATION_WINDOW_TURNS * 60 * 60 * 1000)
-      )
-    : 0;
-  if (defender.userId && !defender.ceoVacant && canNotifyPlayer(notificationsSent)) {
-    await createNotification({
-      userId: defender.userId,
-      type: "corp_sector_attacked",
-      title: result.succeeded ? "Plants Seized" : "Sector Split Repelled",
-      message: outcomeText,
-      metadata: {
-        attackerCorporationName: attacker.name,
-        attackerCorporationId: attacker._id.toString(),
-        sectorType: targetSector.sectorType,
-        sectorLabel,
-        stateId: targetSector.stateId,
-        stateName,
-        countryId: targetSector.countryId,
-        plantsLost: result.plantsTransferred,
-        bookValueTransferredAnchor: result.bookValueTransferredAnchor,
-        captureKind: "capacity",
-        splitSucceeded: result.succeeded,
+    // Same ledger row the player route books: the attacker's cash left with no
+    // other counterparty.
+    await emitTx(db, {
+      type: "corp_sector_split_cost",
+      turn: currentTurn,
+      createdAt: now,
+      subjectType: "corporation",
+      subjectId: attacker._id,
+      subjectName: attacker.name,
+      countryId: targetSector.countryId,
+      amount: -Math.abs(result.attackCostLocal),
+      anchorAmount: -Math.abs(result.quote.cashCostAnchor),
+      currencyCode: resolveCorpLiquidCurrencyCode(attacker) ?? "USD",
+      counterpartyType: "system",
+      counterpartyName: "Sector split campaign",
+      meta: {
+        targetSectorId: targetSector._id.toString(),
+        defenderCorporationId: defender._id.toString(),
+        plantsAtRisk: result.quote.plantsAtRisk,
+        plantsTransferred: result.plantsTransferred,
+        successProbability: result.quote.successProbability,
+        randomRoll: result.randomRoll,
+        succeeded: result.succeeded,
+        autonomous: true,
       },
     });
-  }
 
-  return {
-    capturedAnchor: Math.round(result.bookValueTransferredAnchor),
-    defenderName: defender.name,
-    sectorType: sectorLabel,
-  };
+    await (
+      await getCorporationsCollection(db)
+    ).updateOne(
+      { _id: attacker._id },
+      { $set: { lastAutoAttackTurn: currentTurn, updatedAt: now } }
+    );
+    await (
+      await getCorporationsCollection(db)
+    ).updateOne({ _id: defender._id }, { $set: { lastAutoAttackedTurn: currentTurn } });
+
+    const sectorLabel =
+      OPERATING_SECTOR_TYPE_LABELS[targetSector.sectorType as CorporationType] ??
+      targetSector.sectorType;
+    const stateName =
+      (
+        await (
+          await getStatesCollection(db)
+        ).findOne({ _id: targetSector.stateId }, { projection: { name: 1 } })
+      )?.name ?? targetSector.stateId;
+    const plantsWord = result.plantsTransferred === 1 ? "plant" : "plants";
+    const outcomeText = result.succeeded
+      ? `${attacker.name} seized ${result.plantsTransferred.toLocaleString("en-US")} whole ${plantsWord} (~$${Math.round(result.bookValueTransferredAnchor).toLocaleString("en-US")} book value) from ${defender.name}'s ${sectorLabel} sector in ${stateName}.`
+      : `${attacker.name} failed to split ${defender.name}'s ${sectorLabel} sector in ${stateName}.`;
+    await afterCommit(db, () => logWireEvent("sector_attack", outcomeText, {}));
+
+    const notificationsSent = defender.userId
+      ? await countRecentNppNotifications(
+          db,
+          defender.userId,
+          ["corp_sector_attacked"],
+          new Date(now.getTime() - NPP_NOTIFICATION_WINDOW_TURNS * 60 * 60 * 1000)
+        )
+      : 0;
+    if (defender.userId && !defender.ceoVacant && canNotifyPlayer(notificationsSent)) {
+      await afterCommit(db, () =>
+        createNotification({
+          userId: defender.userId,
+          type: "corp_sector_attacked",
+          title: result.succeeded ? "Plants Seized" : "Sector Split Repelled",
+          message: outcomeText,
+          metadata: {
+            attackerCorporationName: attacker.name,
+            attackerCorporationId: attacker._id.toString(),
+            defenderCorporationId: defender._id.toString(),
+            corporationId: defender._id.toString(),
+            sectorId: targetSector._id.toString(),
+            sectorType: targetSector.sectorType,
+            sectorLabel,
+            stateId: targetSector.stateId,
+            stateName,
+            countryId: targetSector.countryId,
+            plantsLost: result.plantsTransferred,
+            bookValueTransferredAnchor: result.bookValueTransferredAnchor,
+            captureKind: "capacity",
+            splitSucceeded: result.succeeded,
+          },
+        })
+      );
+    }
+
+    return {
+      capturedAnchor: Math.round(result.bookValueTransferredAnchor),
+      defenderName: defender.name,
+      sectorType: sectorLabel,
+    };
+  });
 }
 
 /**
@@ -532,10 +547,8 @@ export async function runNppCorporateAttacks(
   currentTurn: number,
   now: Date
 ): Promise<number> {
-  // Economic aggression is decoupled from the political autonomy tier: this
-  // phase carries its own per-attacker nppAutonomyAtLeast(v2) gate, so raising
-  // political autonomy (e.g. to v3 for government formation) does not by itself
-  // make NPP corps attack owned sectors.
+  // At v2 both player-enabled countries and autonomous countries can attack.
+  if (!nppAutonomyLevelAtLeast(await getNppAutonomyLevel(db), "v2")) return 0;
   const nppCorps = await (
     await getCorporationsCollection(db)
   )
@@ -562,42 +575,22 @@ export async function runNppCorporateAttacks(
     .toArray();
   if (nppCorps.length === 0) return 0;
 
-  // Hydrate CEO NPP personalities (archetype → aggression).
   const ceoIds = nppCorps.map((c) => c.ceoId).filter(Boolean);
-  const npps = ceoIds.length
-    ? await (
-        await getNppsCollection(db)
-      )
-        .find({ _id: { $in: ceoIds } }, { projection: { personality: 1 } })
-        .toArray()
-    : [];
+  const [npps, fxByCurrency, marketMode] = await Promise.all([
+    ceoIds.length
+      ? getNppsCollection(db).then((col) =>
+          col.find({ _id: { $in: ceoIds } }, { projection: { personality: 1 } }).toArray()
+        )
+      : Promise.resolve([]),
+    loadFxRatesByCurrency(db),
+    getMarketSystemModeForDb(db),
+  ]);
   const personalityByNpp = new Map(npps.map((n) => [n._id.toString(), n.personality]));
-
-  // Batched candidate discovery — this used to do 3-4 sequential round-trips
-  // PER attacking corp (own sectors, rival sectors, defenders, one FX lookup
-  // per rival sector) plus a `nppAutonomyAtLeast` DB round-trip per attacker
-  // regardless of country repetition. Fine at 8-country scale, but the exact
-  // sequential-round-trip pattern that made indexFunds take 108s+ at ~10,700
-  // NPPs (found and fixed earlier this session) — found while auditing
-  // scalability toward a 30-50-country sim. Fixed by loading the shared,
-  // globally-bounded data ONCE (FX rates, autonomy-per-country, all sectors,
-  // all corps) instead of per-attacker.
-  const fxByCurrency = await loadFxRatesByCurrency(db);
-
-  // Market tier, read once for the whole pass: under plants every attack is a
-  // whole-plant split.
-  const plantsEnabled = marketAtLeast(await getMarketSystemModeForDb(db), "plants");
-
-  const distinctCountries = [...new Set(nppCorps.map((c) => c.countryId))];
-  const autonomyByCountry = new Map<string, boolean>();
-  for (const countryId of distinctCountries) {
-    autonomyByCountry.set(countryId, await nppAutonomyAtLeast(db, countryId, "v2"));
-  }
+  const plantsEnabled = marketAtLeast(marketMode, "plants");
 
   // Cheap in-memory filters first — only corps that pass ALL of them need
   // the expensive sector/defender lookups below.
   const eligibleAttackers = nppCorps.filter((attacker) => {
-    if (!autonomyByCountry.get(attacker.countryId)) return false;
     const personality = personalityByNpp.get(attacker.ceoId?.toString() ?? "");
     if (!personality || deriveCeoArchetype(personality) !== "aggressive") return false;
     if (
@@ -610,31 +603,51 @@ export async function runNppCorporateAttacks(
   });
   if (eligibleAttackers.length === 0) return 0;
 
-  // All corporateSectors loaded once, indexed by owning corp (own-market
-  // lookup) and by (stateId, sectorType) bucket (rival lookup). Only the
-  // Pick<CorporateSector, ...> fields are projected to avoid decoding plant
-  // and labor telemetry.
-  const allSectors = await (
-    await getCorporateSectorsCollection(db)
-  )
-    .find(
-      {},
-      {
-        projection: {
-          _id: 1,
-          corporationId: 1,
-          countryId: 1,
-          stateId: 1,
-          sectorType: 1,
-          revenue: 1,
-          capitalStock: 1,
-          capacityBookAnchor: 1,
-          plantCount: 1,
-          strategyId: 1,
-        },
-      }
-    )
-    .toArray();
+  // Load all corporateSectors and corporations concurrently (disjoint collections).
+  const [allSectors, allCorps] = await Promise.all([
+    getCorporateSectorsCollection(db).then((col) =>
+      col
+        .find(
+          {},
+          {
+            projection: {
+              _id: 1,
+              corporationId: 1,
+              countryId: 1,
+              stateId: 1,
+              sectorType: 1,
+              revenue: 1,
+              capitalStock: 1,
+              capacityBookAnchor: 1,
+              plantCount: 1,
+              strategyId: 1,
+            },
+          }
+        )
+        .toArray()
+    ),
+    getCorporationsCollection(db).then((col) =>
+      col
+        .find(
+          {},
+          {
+            projection: {
+              _id: 1,
+              name: 1,
+              userId: 1,
+              ceoVacant: 1,
+              lastAutoAttackedTurn: 1,
+              marketingStrength: 1,
+              suspended: 1,
+              liquidCurrencyCode: 1,
+              countryId: 1,
+              countryOwnerId: 1,
+            },
+          }
+        )
+        .toArray()
+    ),
+  ]);
   const sectorsByCorp = new Map<string, CorporateSector[]>();
   const sectorsByMarket = new Map<string, CorporateSector[]>();
   for (const s of allSectors) {
@@ -645,32 +658,6 @@ export async function runNppCorporateAttacks(
     if (!sectorsByMarket.has(marketKey)) sectorsByMarket.set(marketKey, []);
     sectorsByMarket.get(marketKey)!.push(s);
   }
-
-  // All corporations, once — defenders may be player-owned (not in nppCorps).
-  // Projected to the target/defender contract: the attack itself re-reads the
-  // defender inside its transaction, so the full balance sheet here would only
-  // be decoded to look up a name and a marketing strength.
-  const allCorps = await (
-    await getCorporationsCollection(db)
-  )
-    .find(
-      {},
-      {
-        projection: {
-          _id: 1,
-          name: 1,
-          userId: 1,
-          ceoVacant: 1,
-          lastAutoAttackedTurn: 1,
-          marketingStrength: 1,
-          suspended: 1,
-          liquidCurrencyCode: 1,
-          countryId: 1,
-          countryOwnerId: 1,
-        },
-      }
-    )
-    .toArray();
   const corpById = new Map(allCorps.map((c) => [c._id.toString(), c]));
 
   let attacks = 0;

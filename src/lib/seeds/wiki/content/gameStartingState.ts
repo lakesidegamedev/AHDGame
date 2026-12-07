@@ -9,7 +9,7 @@ When a world is created, the game seeds one **era preset**. The preset sets the 
 | Start date | What it opens for players | Notes |
 | --- | --- | --- |
 | 1953, early Cold War | United States, United Kingdom, Soviet Union, East Germany | The year Stalin died. Japan, China, West Germany, Brazil, Ireland and others run as economies. Democratic legislatures start vacant and a founding election fills them. One-party chambers start seated. |
-| 1979, Cold War | United States, United Kingdom, Soviet Union | China, Japan, West Germany, Brazil and Nigeria run as economies. East Germany and the rest of the Warsaw Pact are run by NPPs. Legislatures start vacant and a founding election fills them. |
+| 1979, Cold War | United States, United Kingdom, Soviet Union, East Germany | China, Japan, West Germany, Brazil and Nigeria run as economies. The other simulated Warsaw Pact countries are run by NPPs. Legislatures start vacant and a founding election fills them. |
 | 1991 | United States, United Kingdom, Japan | US 102nd Congress, the UK Commons elected in 1987, Japan after the 1990 election, Germany's 12th Bundestag. |
 | 2019 | United States, United Kingdom, Japan | US 116th Congress, UK after the 2019 election, Germany, China and Ireland seated. Variants exist with no NPPs or no starting parties. |
 | 2023 | United States, United Kingdom, Japan | US state data, budget and policies from January 2023, and the seated Congress is the 118th, seated in January 2023. Other countries use their 2019 data. |

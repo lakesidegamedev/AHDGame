@@ -82,9 +82,10 @@ export async function createMissingNationalElections(
   currentTurn: number,
   durationTurns = NATIONAL_ELECTION_DURATION_TURNS,
   effectiveNow = new Date(),
-  countryId?: CountryId
+  countryId?: CountryId,
+  providedDb?: Db
 ): Promise<number> {
-  const db = await getDb();
+  const db = providedDb ?? (await getDb());
   const now = new Date(effectiveNow);
 
   // Founding branch: while the pre-iteration founding phase is active, parties
@@ -832,6 +833,48 @@ async function processCompletedNationalElectionsInTransaction(
 
   await nationalPartyElectionsCollection(db).bulkWrite(electionOps);
 
+  // Clear only vacancies that existed before this chair election ended. This
+  // runs in the same transaction as the election result and ordinary seat write.
+  const endedChairs = endedElections.filter((e) => {
+    if (e.position !== "chair") return false;
+    const party = partyMap.get(`${e.countryId ?? "US"}:${e.partyId}`);
+    return !!party?.interimChairVacancy && party.interimChairVacancy.openedAtTurn < e.endTurn;
+  });
+  if (endedChairs.length) {
+    await politicalPartiesCollection<Document>(db).bulkWrite(
+      endedChairs.map((election) => ({
+        updateOne: {
+          filter: {
+            countryId: election.countryId,
+            sequentialId: Number(election.partyId),
+            "interimChairVacancy.openedAtTurn": { $lt: election.endTurn },
+          },
+          update: [
+            {
+              $set: {
+                chairId: {
+                  $cond: [
+                    {
+                      $and: [
+                        { $ne: ["$interimChair", null] },
+                        { $eq: ["$chairId", "$interimChair.characterId"] },
+                      ],
+                    },
+                    null,
+                    "$chairId",
+                  ],
+                },
+                interimChair: null,
+                interimChairVacancy: null,
+                updatedAt: now,
+              },
+            },
+          ],
+        },
+      }))
+    );
+  }
+
   // Terminalize the resolved elections' candidacies. The candidate docs are
   // read for the tally above (status:"active"), so this must run afterward.
   // Without it they linger as "active" and trip the per-party unique index,
@@ -844,6 +887,15 @@ async function processCompletedNationalElectionsInTransaction(
 
   if (partyOps.length > 0) {
     await politicalPartiesCollection(db).bulkWrite(partyOps);
+  }
+
+  // A candidate who stood in a no-winner election normally keeps their seat.
+  // An interim term still ends, so synchronize the coalition even in that case.
+  for (const election of endedChairs) {
+    const party = partyMap.get(`${election.countryId ?? "US"}:${election.partyId}`);
+    if (party?.chairId && party.interimChair?.characterId.equals(party.chairId)) {
+      chairChanges.push({ partyOid: party._id, newChairId: null });
+    }
   }
 
   // Sync coalition chairCharacterId when the leading party's chair changes.

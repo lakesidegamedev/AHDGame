@@ -4,6 +4,7 @@ import { makeCorporation } from "@/lib/test-utils/factories";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { CAPITAL_DEPRECIATION_PER_TURN } from "@/lib/market/capital";
+import * as wideEconomyRules from "@/lib/market/producerMarket/wideEconomyRules";
 import { prepareProducerSector } from "./producerSectorPlan";
 import { producerWalletId, type ProducerWalletScope } from "./producerMarketPhase";
 import { runFundedProducerTurn } from "./fundedProducerTurn";
@@ -87,6 +88,40 @@ describe("wider-economy demand", () => {
     expect(offers).toHaveLength(1);
     expect(offers[0]).toMatchObject({ accountId: "wide:US", countryId: "US", book: "world" });
     expect(offers[0].units).toBeCloseTo(8, 9);
+  });
+
+  it("shares the filtered world offer list across wider-economy buyers on the same route", async () => {
+    const buildOrders = wideEconomyRules.wideEconomyOrders;
+    const spy = vi
+      .spyOn(wideEconomyRules, "wideEconomyOrders")
+      .mockImplementation((input) =>
+        buildOrders(input).flatMap((order) => [order, { ...order, id: `${order.id}:second` }])
+      );
+    try {
+      const currentLookups = lookupsWithIndex(100);
+      const result = await buildWith(1, {
+        wideEconomyBaselineTurns: turns,
+        lookups: {
+          ...currentLookups,
+          tradeRoutes: {
+            affinityFor: (_commodity, seller) => (seller === "CA" ? 1 : 0),
+            importCostMultiplierFor: () => 1,
+          },
+        },
+        backgroundEconomies: ["CA", "JP"].map((countryId) => ({
+          countryId,
+          accountId: `background:${countryId}`,
+          byCommodity: { steel: { supply: 10, demand: 0 } },
+        })),
+      });
+      const steel = result.wideEconomyOrders.filter((order) => order.commodity === "steel");
+      expect(result.backgroundOffers).toHaveLength(2);
+      expect(steel).toHaveLength(2);
+      expect(steel[0].eligibleOfferIds).toEqual([]);
+      expect(steel[1].eligibleOfferIds).toBe(steel[0].eligibleOfferIds);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("gives a lane short in each recent turn a bigger seller, and leaves the buyer as it was", async () => {
@@ -603,5 +638,72 @@ describe("wider-economy funding", () => {
       expect(s.price).toBeCloseTo(s.books - 5 * TURNS_PER_DAY, 6);
       expect(s.usStateless).toBe(0);
     });
+  });
+
+  it("records each lane's unsold share of new plant output for the buyer's oversupply check", async () => {
+    const r = await runWith(100);
+    const [outcome] = r.memory.collection("producerMarketOutcomes").docs;
+    const surplus = outcome.wideSurplus as Record<string, number>;
+    expect(surplus).toBeDefined();
+    for (const share of Object.values(surplus)) {
+      expect(share).toBeGreaterThanOrEqual(0);
+      expect(share).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("mints new household income into the wallet, records it, and the money-created audit agrees", async () => {
+    const walletId = producerWalletId("world", {
+      kind: "households",
+      countryId: "US",
+      stateId: "US_CA",
+      currency: "USD",
+    });
+    const r = await runWith(0, () => ({
+      newHouseholdIncome: [{ walletId, countryId: "US", amount: 40, share: 0.022 }],
+    }));
+    const moves = r.memory
+      .collection("bankMoneyMoves")
+      .docs.filter((m) => m.kind === "producer_household_new_income");
+    expect(moves).toHaveLength(1);
+    const legs = moves[0]!.legs as { kind: string; amount: number; filter?: { _id: string } }[];
+    expect(legs.filter((l) => l.kind === "mint").reduce((n, l) => n + l.amount, 0)).toBeCloseTo(
+      40 * RATE,
+      6
+    );
+    expect(legs.find((l) => l.kind === "credit")?.filter?._id).toBe(walletId);
+    const [outcome] = r.memory.collection("producerMarketOutcomes").docs;
+    expect((outcome.newHouseholdIncome as { totalAnchor: number }).totalAnchor).toBeCloseTo(40, 6);
+    expect(r.turnWarnings.join(" ")).not.toContain("New household income audit");
+  });
+
+  it("pays growth income and the spending power top-up in one turn, each in its own batch", async () => {
+    const walletId = producerWalletId("world", {
+      kind: "households",
+      countryId: "US",
+      stateId: "US_CA",
+      currency: "USD",
+    });
+    const r = await runWith(0, () => ({
+      newHouseholdIncome: [
+        { walletId, countryId: "US", amount: 40, share: 0.022, source: "growth" },
+        { walletId, countryId: "US", amount: 25, share: 0.01, source: "spendingPower" },
+      ],
+    }));
+    const minted = (kind: string) =>
+      r.memory
+        .collection("bankMoneyMoves")
+        .docs.filter((m) => m.kind === kind)
+        .flatMap((m) => m.legs as { kind: string; amount: number }[])
+        .filter((l) => l.kind === "mint")
+        .reduce((n, l) => n + l.amount, 0);
+    expect(minted("producer_household_new_income")).toBeCloseTo(40 * RATE, 6);
+    expect(minted("producer_household_spending_power")).toBeCloseTo(25 * RATE, 6);
+    const [outcome] = r.memory.collection("producerMarketOutcomes").docs;
+    expect((outcome.newHouseholdIncome as { totalAnchor: number }).totalAnchor).toBeCloseTo(40, 6);
+    expect((outcome.householdSpendingPower as { totalAnchor: number }).totalAnchor).toBeCloseTo(
+      25,
+      6
+    );
+    expect(r.turnWarnings.join(" ")).not.toContain("New household income audit");
   });
 });

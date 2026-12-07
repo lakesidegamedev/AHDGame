@@ -114,6 +114,11 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   // Minimum plant share for public buying and household transfers. Fresh worlds
   // only: a running world switches it on as a deliberate staged change.
   producerDemandFloorStage: 1,
+  // Fit, policy and event legs, the monopoly charge and the dominance cost on
+  // funded sectors. Absent means on, so a running world already has them.
+  fundedRevenueEffects: true,
+  fundedMonopolyCharge: true,
+  fundedDominanceCost: true,
   // Growth signal measured as value added. A running world keeps gross output
   // so a basis switch cannot show up as a recession.
   outputBasis: "value_added",
@@ -122,6 +127,10 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   crisisV2StagesEnabled: true,
   campaignLiveGdpBasisEnabled: true,
   cyberOperationsEnabled: true,
+  // The defence requirements board: the ministry posts production from arsenal shortfalls.
+  // Absent reads as on, so a world seeded before this key existed still gets a board; an
+  // operator silences it with an explicit 0.
+  defenceBoardStage: 1,
 } as const satisfies Partial<GameConfig>;
 
 export type FreshWorldGameConfigFlagKey = keyof typeof FRESH_WORLD_GAME_CONFIG_FLAGS;
@@ -181,6 +190,10 @@ export const NON_GAMEPLAY_GAME_CONFIG_FIELDS: Readonly<Record<string, string>> =
     "superseded alternative to householdConsumptionEnabled; enabling both double-counts consumer demand",
   marketGovernorGlideMode:
     "operator transition control for one world's launch-governor glide, set with its start turn; fresh worlds have no glide",
+  producerDemandScaleRampPaused:
+    "ops soft-freeze kill switch for the opt-in M4 demand-scale ramp; absent defaults unpaused while producerDemandScaleRampStage defaults off",
+  producerDemandScaleRampConserveM2:
+    "funding-mode guard for the opt-in M4 demand-scale ramp; absent defaults true (conserved externalBroadMoney transfers, delta M2 = 0) when the ramp is enabled",
 };
 
 /**

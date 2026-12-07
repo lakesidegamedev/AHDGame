@@ -146,3 +146,16 @@ describe("producer stage env wider economy", () => {
     expect(producerStageEnv({ wideEconomyStage: 2 }).wideEconomyStage).toBe(2);
   });
 });
+
+describe("producer stage env extraction rebalance", () => {
+  it("keeps extraction rebalance off by default and passes stage and start turn through", () => {
+    expect(producerStageEnv(null).extractionRebalanceStage).toBe(0);
+    expect(producerStageEnv(null).extractionRebalanceStartTurn).toBeUndefined();
+    const on = producerStageEnv({
+      producerExtractionRebalanceStage: 1,
+      producerExtractionRebalanceStartTurn: 418,
+    });
+    expect(on.extractionRebalanceStage).toBe(1);
+    expect(on.extractionRebalanceStartTurn).toBe(418);
+  });
+});

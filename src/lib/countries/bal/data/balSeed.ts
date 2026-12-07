@@ -1,4 +1,4 @@
-import type { EasternBlocSeedConfig } from "@/lib/admin/seed/seedEasternBloc";
+import type { EasternBlocSeedConfig } from "@/lib/seeds/shared/easternBlocSeedTypes";
 import { balRegions } from "@/lib/seeds/bal/balRegions";
 import { balRegions1953 } from "@/lib/seeds/bal/balRegions1953";
 import { balParties } from "@/lib/seeds/bal/balParties";

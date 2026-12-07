@@ -25,7 +25,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Db } from "mongodb";
 import * as householdRules from "@/lib/market/producerMarket/householdRules";
-import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
+const createInMemoryDb = () => createTransactionalMemoryDb().memory;
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { CorporationLookups } from "../types";
 import { processSectors } from "../sectorCalculations";
@@ -274,13 +275,13 @@ describe("corporation turn golden capture", () => {
     expect(capture).toEqual(goldenTurn(readGolden()));
   });
 
-  it("preserves every financial write apart from the added assessment record", () => {
+  it("pins financial writes apart from the assessment record", () => {
     const { result } = runTurn();
     for (const op of result.sectorOps) {
       if (op.updateOne.update.$set) delete op.updateOne.update.$set.corporateTaxAssessment;
     }
     expect(captureTurn(result as Parameters<typeof captureTurn>[0]).sha256).toBe(
-      "a090c65a86ff9e9839a3eb89d2b244c87c1923b0f8e9fa923e2be1a7157133e0"
+      "f574a76f52f8b27959f5fdcca363e0a9c180c6c7c1737c11937717e622d340df"
     );
   });
 

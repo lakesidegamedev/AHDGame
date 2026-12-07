@@ -233,6 +233,24 @@ describe("computeDecayDeltas", () => {
 });
 
 describe("planStateRegDriftDecay", () => {
+  it("scales passive registration movement on a four-turn slot", () => {
+    const input = {
+      countryId: "US" as const,
+      stateId: "CA",
+      parties: [makeRow("1", 40, 20)],
+      pool: makePool(30, 50),
+      turn: 8,
+      now: new Date(),
+    };
+    const hourly = planStateRegDriftDecay(input)!;
+    const staggered = planStateRegDriftDecay({ ...input, cadence: 4 })!;
+    expect(staggered.partyUpdates[0].newReg - 20).toBeGreaterThan(
+      hourly.partyUpdates[0].newReg - 20
+    );
+    expect(staggered.poolUpdate.newIndependent + staggered.poolUpdate.newUnregistered).toBeCloseTo(
+      100 - staggered.partyUpdates[0].newReg
+    );
+  });
   it("returns null only when the state has no party rows at all", () => {
     const planned = planStateRegDriftDecay({
       countryId: "US",

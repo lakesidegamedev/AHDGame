@@ -66,6 +66,47 @@ describe("regional debt turn", () => {
     expect(region?.financing).toMatchObject({ principal: 200.1, borrowed: 100.1 });
   });
 
+  it("charges only the part of authorized spending the producer market did not pay", async () => {
+    const db = createInMemoryDb() as unknown as Db;
+    const states = db.collection("stateBudgets");
+    await states.insertOne({
+      _id: "TX" as never,
+      countryId: "US",
+      balance: 30,
+      revenue: { total: 0 },
+      spending: { total: 4800 },
+    });
+    const leg = {
+      applied: true,
+      collection: "stateBudgets",
+      filter: { _id: "TX" },
+      path: "balance",
+    };
+    await db.collection("bankMoneyMoves").insertMany([
+      {
+        _id: "producer-state-public-funding:world:1:US:TX" as never,
+        status: "applied",
+        legs: [{ ...leg, kind: "debit", amount: 40 }],
+      },
+      {
+        _id: "producer-state-public-return:world:1:US:TX" as never,
+        status: "applied",
+        legs: [{ ...leg, kind: "credit", amount: 20 }],
+      },
+      {
+        _id: "producer-state-public-funding:world:2:US:TX" as never,
+        status: "applied",
+        legs: [{ ...leg, kind: "debit", amount: 100 }],
+      },
+    ]);
+    await processRegionalDebt(db, 1, "world");
+    // Opened at 50, paid 20 through the market, and owed 100 in all.
+    expect((await states.findOne({ _id: "TX" as never }))?.financing).toMatchObject({
+      principal: 50,
+      cash: 0,
+    });
+  });
+
   it.each(["revenue", "authority"] as const)(
     "retries a concurrent %s change with the new funding inputs",
     async (kind) => {

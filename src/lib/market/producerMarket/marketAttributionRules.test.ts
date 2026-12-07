@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { advanceProducerEconomy, type ProductionPlan } from "./production";
 import {
+  carriedStockByBook,
   marketAccountKind,
   marketAttributionGaps,
   totalOf,
@@ -151,6 +152,9 @@ describe("market attribution", () => {
       .companyBooks!.filter((c) => c.countryId === "US")
       .reduce((n, c) => n + c.offered, 0);
     expect(companyOffered).toBeCloseTo(us.supplyBy.company!, 9);
+    // The US plant made nothing this turn and offered 4 units of old stock.
+    expect(us.carriedStock).toBeCloseTo(4, 9);
+    expect(fr.carriedStock).toBeUndefined();
   });
 
   it("reports any book total that some volume does not account for", () => {
@@ -164,5 +168,45 @@ describe("market attribution", () => {
     expect(gaps).toEqual([
       expect.objectContaining({ countryId: "US", commodity: "advertising", measure: "supply" }),
     ]);
+  });
+});
+
+describe("old stock per country book", () => {
+  it("is what a plant offered beyond this turn's output; own-site deliveries do not change it", () => {
+    const stock = carriedStockByBook(
+      [
+        // Made 100 and offered 130: 30 of the offer is old stock, whatever its own sites took.
+        {
+          id: "p1",
+          products: [
+            {
+              commodity: "steel",
+              producedUnits: 100,
+              internalDeliveredUnits: 20,
+              offeredUnits: 130,
+            },
+          ],
+        },
+        // Offered only this turn's output: no stock.
+        { id: "p2", products: [{ commodity: "steel", producedUnits: 40, offeredUnits: 40 }] },
+        // A service with heavy own use offers what it made: no stock.
+        {
+          id: "p4",
+          products: [
+            {
+              commodity: "advertising",
+              producedUnits: 50,
+              internalDeliveredUnits: 30,
+              offeredUnits: 50,
+            },
+          ],
+        },
+        { id: "p3", products: [{ commodity: "steel", producedUnits: 0, offeredUnits: 5 }] },
+      ],
+      (id) => (id === "p3" ? "CA" : "US")
+    );
+    expect(stock.get("US\0steel")).toBeCloseTo(30, 9);
+    expect(stock.has("US\0advertising")).toBe(false);
+    expect(stock.get("CA\0steel")).toBeCloseTo(5, 9);
   });
 });

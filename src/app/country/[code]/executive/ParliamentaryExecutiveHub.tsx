@@ -1,3 +1,4 @@
+import { pmMemberNominationSeat } from "@/lib/government/pmMemberNomination";
 import { formedGovernmentLabel } from "@/lib/country/rules/governmentStanding";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { getDb } from "@/lib/mongodb";
@@ -364,7 +365,10 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
       viewerCharacterId,
       govFormation.majorityThreshold
     );
-    return eligibility.eligible;
+    return (
+      eligibility.eligible ||
+      !!(await pmMemberNominationSeat(db, countryId, viewerCharacterId, lowerChamberKey))
+    );
   };
 
   // Find Opposition Leader: chair of the largest party or coalition NOT in
@@ -540,6 +544,9 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
         activeAppointmentVotes={activeAppointmentVotes}
         activeNoConfidenceVote={activeNoConfidenceVote}
         viewerMayAppoint={viewerMayAppoint}
+        memberMayNominate={
+          countryHasFeature("pmNominationByLowerMember", countryId) && viewerIsMember
+        }
         viewerIsCommonsMp={viewerIsMember}
         viewerMayProposeNoConfidence={viewerMayProposeNoConfidence}
         noConfidenceCooldownTurns={noConfidenceCooldownTurns}
@@ -551,7 +558,7 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
 
       <section className="mb-2">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-semibold text-muted">Executive leadership</h2>
+          <h2 className="text-body font-semibold text-muted">Executive leadership</h2>
         </div>
       </section>
 

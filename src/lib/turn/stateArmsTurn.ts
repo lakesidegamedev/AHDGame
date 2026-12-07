@@ -1,3 +1,5 @@
+import { withTurnValueSettlement } from "./withTurnValueSettlement";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { MilitaryUnit } from "@/lib/db/types/militaryUnit";
@@ -28,24 +30,33 @@ export interface StateArmsResult {
 }
 
 /**
- * Per-turn: credit a planned-defence economy's arsenal with what its state
- * factories made.
- *
- * Runs BEFORE `applyDefenceRefit` so materiel is in the store before it can be
- * issued, or every lot idles a turn.
- *
- * A market economy gets no rate but does get the emergency floor
- * (`materielFloor`): one lot into an empty domain, switched off once the store
- * is non-empty. Without it a nation with no contract pipeline has no route back
- * from 0/0/0 equipment.
- *
- * The arsenal is read before the roster so the floor stays cheap.
+ * Produce materiel before repair and refit. Planned defence economies supply
+ * stock up to roster demand. The emergency floor gives market economies one
+ * lot in an empty domain that has formations needing equipment.
  */
 export async function applyStateArmsProduction(
   db: Db,
   countryId: string,
-  knownUnits?: MilitaryUnit[]
+  _knownUnits?: MilitaryUnit[],
+  currentTurn?: number,
+  preloaded?: { hasEligibleWork: boolean; expectedWorldId?: string }
 ): Promise<StateArmsResult> {
+  if (preloaded?.hasEligibleWork === false) return { lots: 0, domain: null };
+  const turn =
+    currentTurn ??
+    (await gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }))
+      ?.currentTurn ??
+    0;
+  return withTurnValueSettlement(
+    db,
+    "state-arms-production",
+    turn,
+    (db) => produceStateArms(db, countryId),
+    { sourceKey: `${countryId}:${turn}`, expectedWorldId: preloaded?.expectedWorldId }
+  );
+}
+
+async function produceStateArms(db: Db, countryId: string): Promise<StateArmsResult> {
   const planned = stateArmsLotsPerTurn(countryId);
   const arsenal = await getNationalArsenal(db, countryId);
 
@@ -55,13 +66,30 @@ export async function applyStateArmsProduction(
     return { lots: 0, domain: null };
   }
 
-  const units =
-    knownUnits ??
-    ((await getMilitaryUnitsCollection(db)
-      .find({ countryId: countryId as CountryId })
-      .toArray()) as MilitaryUnit[]);
+  const units = (await getMilitaryUnitsCollection(db)
+    .find({ countryId: countryId as CountryId })
+    .toArray()) as MilitaryUnit[];
   if (units.length === 0) return { lots: 0, domain: null };
 
+  const allocation = planStateArmsProduction(countryId, units, arsenal.stock);
+  if (!allocation || allocation.lots <= 0) return { lots: 0, domain: null };
+
+  await depositLots(
+    db,
+    countryId,
+    allocation.domain as Parameters<typeof depositLots>[2],
+    allocation.lots,
+    STATE_ARMS_GRADE
+  );
+  return { lots: allocation.lots, domain: allocation.domain };
+}
+
+export function planStateArmsProduction(
+  countryId: string,
+  units: MilitaryUnit[],
+  stock: Partial<Record<MilitaryUnit["domain"], number>>
+) {
+  const planned = stateArmsLotsPerTurn(countryId);
   // What each domain still needs to top its formations up, and the size of one full
   // re-equip of that domain's roster, which is as much as the store may bank.
   const domains: Record<string, DomainDemand> = {};
@@ -74,7 +102,7 @@ export async function applyStateArmsProduction(
     const d = (domains[u.domain] ??= {
       need: 0,
       ceiling: 0,
-      stock: arsenal.stock[u.domain as keyof typeof arsenal.stock] ?? 0,
+      stock: stock[u.domain] ?? 0,
     });
     d.need += lotsToFillUnit(u, full);
     d.ceiling += full;
@@ -83,18 +111,8 @@ export async function applyStateArmsProduction(
   // Planned production reaches every domain below its ceiling. The floor reaches only the
   // empty ones, which is what stops one lot a turn becoming a second supply line.
   const floor = planned > 0 ? null : materielFloor(countryId, domains);
-  const allocation = stateArmsAllocation(
+  return stateArmsAllocation(
     planned > 0 ? planned : (floor?.lots ?? 0),
     planned > 0 ? domains : (floor?.domains ?? {})
   );
-  if (!allocation || allocation.lots <= 0) return { lots: 0, domain: null };
-
-  await depositLots(
-    db,
-    countryId,
-    allocation.domain as Parameters<typeof depositLots>[2],
-    allocation.lots,
-    STATE_ARMS_GRADE
-  );
-  return { lots: allocation.lots, domain: allocation.domain };
 }

@@ -1,5 +1,7 @@
 import { settleRegionalBudget } from "@/lib/governmentFinance/rules/regionalSettlement";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
+import type { MoneyMoveRecordLeg } from "@/lib/banking/moneyMove";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import type { StateBudget } from "@/lib/db/types/budget";
 import type { RegionalBudget } from "@/lib/db/types/regionalBudget";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
@@ -8,11 +10,37 @@ import { loadCountryTiers } from "@/lib/country/countryTier";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { settleRegionalDebt } from "./rules/regionalDebt";
 
-export async function processRegionalDebt(db: Db, turn: number) {
+async function loadPaidRegionalTransport(db: Db, worldEpoch: string, turn: number) {
+  const ranges = ["funding", "return"].map((kind) => {
+    const prefix = `producer-state-public-${kind}:${worldEpoch}:${turn}:`;
+    return { _id: { $gte: prefix, $lt: prefix + "\uFFFF" } };
+  });
+  const rows = await bankMoneyMovesCollection<{ _id: string; legs: MoneyMoveRecordLeg[] }>(db)
+    .find({ $or: ranges, status: "applied" }, { projection: { legs: 1 } })
+    .toArray();
+  const paid = new Map<string, number>();
+  for (const { legs } of rows) {
+    for (const leg of legs) {
+      if (
+        !leg.applied ||
+        (leg.collection !== "stateBudgets" && leg.collection !== "regionalBudgets") ||
+        (leg.kind !== "credit" && leg.kind !== "debit") ||
+        typeof leg.filter?._id !== "string"
+      )
+        continue;
+      const key = `${leg.collection}:${leg.filter._id}`;
+      const amount = leg.kind === "debit" ? leg.amount : -leg.amount;
+      paid.set(key, (paid.get(key) ?? 0) + amount);
+    }
+  }
+  return paid;
+}
+
+export async function processRegionalDebt(db: Db, turn: number, transportWorldEpoch?: string) {
   const countries = (await loadCountryTiers(db)).fullSimulationIds;
   if (!countries.length) return { regionsProcessed: 0 };
   const filter = { countryId: { $in: countries } };
-  const [states, regions] = await Promise.all([
+  const [states, regions, paidTransport] = await Promise.all([
     stateBudgetsCollection(db)
       .find(filter, {
         projection: {
@@ -39,6 +67,7 @@ export async function processRegionalDebt(db: Db, turn: number) {
         },
       })
       .toArray(),
+    transportWorldEpoch ? loadPaidRegionalTransport(db, transportWorldEpoch, turn) : null,
   ]);
   const authoritativeRegions = new Set(regions.map((r) => `${r.countryId}:${r._id}`));
   const stateOps: AnyBulkWriteOperation<StateBudget>[] = [];
@@ -56,6 +85,7 @@ export async function processRegionalDebt(db: Db, turn: number) {
       openingCash: budget.balance ?? 0,
       annualRevenue: budget.revenue.total,
       annualPrimarySpending: spending.total - (spending.interestPayments ?? 0),
+      primarySpendingAlreadyPaid: paidTransport?.get(`stateBudgets:${budget._id}`),
       turn,
       turnsPerYear: TURNS_PER_YEAR,
     });
@@ -95,6 +125,7 @@ export async function processRegionalDebt(db: Db, turn: number) {
       openingCash: budget.financing?.cash ?? 0,
       annualRevenue: budget.totalBudget,
       annualPrimarySpending: budget.enactedBillCosts,
+      primarySpendingAlreadyPaid: paidTransport?.get(`regionalBudgets:${budget._id}`),
       turn,
       turnsPerYear: TURNS_PER_YEAR,
     });
@@ -105,6 +136,7 @@ export async function processRegionalDebt(db: Db, turn: number) {
           _id: budget._id,
           countryId: budget.countryId,
           "financing.lastSettledTurn": budget.financing?.lastSettledTurn ?? { $exists: false },
+          financing: budget.financing ?? { $exists: false },
           enactedBillCosts: budget.enactedBillCosts,
           totalBudget: budget.totalBudget,
           programSettlements: budget.programSettlements ?? { $exists: false },

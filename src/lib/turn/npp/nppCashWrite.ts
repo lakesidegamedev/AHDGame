@@ -24,7 +24,7 @@ import type { ObjectId } from "mongodb";
 import type { NppCorpDecision } from "./corpDecisionTypes";
 
 export type NppCorpUpdateOp = {
-  filter: { _id: ObjectId; unlockedTechNodeIds?: { $ne: string } };
+  filter: { _id: ObjectId; unlockedTechNodeIds?: { $ne: string }; [key: string]: unknown };
   update: {
     /** Omitted entirely when there is nothing to set — Mongo rejects `$set: {}`. */
     $set?: Record<string, unknown>;

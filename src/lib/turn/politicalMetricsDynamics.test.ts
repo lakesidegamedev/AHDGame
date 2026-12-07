@@ -1,11 +1,21 @@
+vi.mock("@/lib/turn/withTurnValueSettlement", () => ({
+  withTurnValueSettlement: async (
+    db: unknown,
+    _phase: string,
+    _turn: number,
+    work: (db: unknown) => Promise<unknown>
+  ) => work(db),
+}));
+import { historyAppendInfo } from "@/lib/test-utils/historyAppendInfo";
 import type { Db } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { getCatalog } from "@/lib/politicalLegislation/catalog";
 import { lawTargets } from "@/lib/politicalLegislation/dynamics";
-import { processPoliticalMetricsDynamics } from "./politicalMetricsDynamics";
+import { HISTORY_CADENCE_TURNS, processPoliticalMetricsDynamics } from "./politicalMetricsDynamics";
 import { TIER2_SOURCES } from "@/lib/politicalMetrics/macroFamilySources";
 import { ENGINE_PATHS_BY_FAMILY } from "@/lib/politicalMetrics/engineTerm";
+import { foldCabinetResidualsBySource } from "@/lib/politicalMetrics/cabinetResidual";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
@@ -26,7 +36,7 @@ function baselineLevels(countryId: "US" | "UK" | "RU") {
 /**
  * A chainable find() cursor. The overrides below must support `.project()`
  * because the phase now also runs the metric engine's provider reads (spending,
- * approval, sector mix) to evaluate the political nodes — a bare `{ toArray }`
+ * approval, sector mix) to evaluate the political nodes - a bare `{ toArray }`
  * stub throws the moment a provider projects.
  */
 function cursorOf(rows: unknown[]) {
@@ -75,7 +85,9 @@ describe("processPoliticalMetricsDynamics", () => {
     ]) {
       db.collection(name);
     }
-    db.collectionMocks.politicalCabinetContribution.findOne = vi.fn().mockResolvedValue(null);
+    db.collectionMocks.politicalCabinetContribution.find = vi
+      .fn()
+      .mockImplementation(() => cursorOf([]));
   });
 
   function wire({
@@ -91,10 +103,10 @@ describe("processPoliticalMetricsDynamics", () => {
   }) {
     db.collectionMocks.macroMetrics.find = vi
       .fn()
-      .mockImplementation((filter?: { countryId?: string }) =>
+      .mockImplementation((filter?: { countryId?: string | { $in: string[] } }) =>
         cursorOf(
-          (macroDocs as Array<{ countryId?: string }>).filter(
-            (d) => d.countryId === filter?.countryId
+          (macroDocs as Array<{ countryId?: string }>).filter((d) =>
+            matchesCountry(d.countryId, filter?.countryId)
           )
         )
       );
@@ -107,10 +119,10 @@ describe("processPoliticalMetricsDynamics", () => {
       ]);
     db.collectionMocks.politicalMetrics.find = vi
       .fn()
-      .mockImplementation((filter?: { countryId?: string }) =>
+      .mockImplementation((filter?: { countryId?: string | { $in: string[] } }) =>
         cursorOf(
-          (metricsDocs as Array<{ countryId?: string }>).filter(
-            (d) => d.countryId === filter?.countryId
+          (metricsDocs as Array<{ countryId?: string }>).filter((d) =>
+            matchesCountry(d.countryId, filter?.countryId)
           )
         )
       );
@@ -146,6 +158,53 @@ describe("processPoliticalMetricsDynamics", () => {
     return ops[0].updateOne.update.$set.values;
   }
 
+  it("publishes the same history through the deferred hook and shares each budget snapshot", async () => {
+    const turn = HISTORY_CADENCE_TURNS;
+    const run = () =>
+      wire({
+        metricsDocs: [
+          {
+            _id: "R1",
+            countryId: "UK",
+            values: flatValues(45),
+            residuals: equilibriumResiduals("UK", flatValues(50)),
+          },
+        ],
+      });
+    run();
+    const sync = await processPoliticalMetricsDynamics(db as unknown as Db, turn);
+    const historyNames = ["politicalMetricsHistory", "politicalMetricsRegionHistory"];
+    const syncWrites = historyNames.map((name) => {
+      const bulk = db.collectionMocks[name]!.bulkWrite;
+      expect(bulk).toHaveBeenCalledTimes(1);
+      const writes = bulk.mock.calls[0];
+      bulk.mockClear();
+      return writes;
+    });
+
+    run();
+    const jobs: Array<() => Promise<void>> = [];
+    for (const name of ["states", "stateBudgets", "federalBudget"])
+      db.collectionMocks[name]!.find.mockClear();
+    const deferred = await processPoliticalMetricsDynamics(db as unknown as Db, turn, 1, {
+      deferHistory: (_label, job) => jobs.push(job),
+    });
+    expect(deferred).toEqual(sync);
+    for (const name of ["states", "stateBudgets", "federalBudget"])
+      expect(db.collectionMocks[name]!.find).toHaveBeenCalledTimes(1);
+    for (const name of historyNames)
+      expect(db.collectionMocks[name]!.bulkWrite).not.toHaveBeenCalled();
+    expect(jobs).toHaveLength(1);
+    await jobs[0]!();
+    const stripTime = (writes: unknown) =>
+      JSON.stringify(writes, (key, value: unknown) => (key === "updatedAt" ? undefined : value));
+    historyNames.forEach((name, i) => {
+      const bulk = db.collectionMocks[name]!.bulkWrite;
+      expect(bulk).toHaveBeenCalledTimes(1);
+      expect(stripTime(bulk.mock.calls[0])).toBe(stripTime(syncWrites[i]));
+    });
+  });
+
   it("drifts a displaced region toward its target via one bulkWrite per country", async () => {
     const values = flatValues(50);
     const residuals = equilibriumResiduals("UK", values);
@@ -169,7 +228,7 @@ describe("processPoliticalMetricsDynamics", () => {
     const next = ops[0].updateOne.update.$set.values;
     // Directional, not the old exact 40.05. The composed target now carries the
     // bounded ENGINE term as well as the law ladder, and this fixture seeds no
-    // budgets — a country funding nothing, which the causal model reads as poor
+    // budgets - a country funding nothing, which the causal model reads as poor
     // services and which legitimately moves the target. `driftStep`'s exact
     // arithmetic is pinned in dynamics.test.ts; what belongs here is that the
     // displaced family moves and the whole board is driven in one write.
@@ -181,7 +240,7 @@ describe("processPoliticalMetricsDynamics", () => {
     // Was "docs already at equilibrium produce no writes". Sitting at the LAW
     // equilibrium is no longer the same as sitting at rest: the composed target
     // also carries the bounded engine term, so a family the engine models does
-    // move even from its law equilibrium — that IS the channel working.
+    // move even from its law equilibrium - that IS the channel working.
     // What must still hold is the converse: a family with NO engine node behind
     // it has nothing to bend it, so law equilibrium is still true equilibrium.
     const next = await runFlatUk();
@@ -249,7 +308,7 @@ describe("processPoliticalMetricsDynamics", () => {
   it("drives NON-PLAYABLE boards too, not just the four with a law catalog", async () => {
     // The step-6 cutover pointed every board country's consumers at the board.
     // The dynamics phase used to iterate LAW_COUNTRY_IDS, so a non-playable's
-    // board was written once at seed and then frozen forever — its approval,
+    // board was written once at seed and then frozen forever - its approval,
     // corp margins and crisis triggers could never move again.
     const values = flatValues(50);
     wire({
@@ -263,7 +322,7 @@ describe("processPoliticalMetricsDynamics", () => {
     expect(db.collectionMocks.politicalMetrics.bulkWrite).toHaveBeenCalled();
   });
 
-  it("adopts a non-playable's seeded values as equilibrium — no cutover lurch", async () => {
+  it("adopts a non-playable's seeded values as equilibrium - no cutover lurch", async () => {
     // A country with no new-generation catalog composes a ZERO law target, so
     // the self-heal must record residual = value. If getCatalog returned
     // undefined the phase would throw; if the residual were wrong the whole
@@ -305,7 +364,7 @@ describe("processPoliticalMetricsDynamics", () => {
   // composed target also carries the bounded macro and engine terms, so a family
   // the engine models moves from law equilibrium on its own. To assert anything
   // about the CABINET channel these tests isolate it on a family the engine has
-  // no opinion about — there, law equilibrium is still true equilibrium, so any
+  // no opinion about - there, law equilibrium is still true equilibrium, so any
   // movement is the cabinet channel and nothing else.
   const unmodelledFamilies = (values: Record<string, number>) =>
     Object.keys(values).filter((id) => !(id in ENGINE_PATHS_BY_FAMILY));
@@ -320,12 +379,11 @@ describe("processPoliticalMetricsDynamics", () => {
         { _id: "R1", countryId: "UK", values, residuals: equilibriumResiduals("UK", values) },
       ],
     });
-    db.collectionMocks.politicalCabinetContribution.findOne = vi.fn().mockResolvedValue({
-      _id: "UK",
-      countryId: "UK",
-      contribution: { [family]: 5 },
-      turn: 4,
-    });
+    db.collectionMocks.politicalCabinetContribution.find = vi
+      .fn()
+      .mockImplementation(() =>
+        cursorOf([{ _id: "UK", countryId: "UK", contribution: { [family]: 5 }, turn: 4 }])
+      );
 
     const result = await processPoliticalMetricsDynamics(db as unknown as Db, 5);
     expect(result.regionsDrifted).toBeGreaterThanOrEqual(1);
@@ -343,6 +401,32 @@ describe("processPoliticalMetricsDynamics", () => {
     expect(op.updateOne.update.$set.cabinetResiduals[family]).toBeGreaterThan(4);
     // …and the value drifts UP toward the cabinet-lifted target (was 50).
     expect(op.updateOne.update.$set.values[family]).toBeGreaterThan(50);
+  });
+
+  it("folds cabinet drift once per elapsed turn on a cadence update", async () => {
+    const values = flatValues(50);
+    const family = unmodelledFamilies(values)[0];
+    wire({
+      metricsDocs: [
+        { _id: "R1", countryId: "UK", values, residuals: equilibriumResiduals("UK", values) },
+      ],
+    });
+    db.collectionMocks.politicalCabinetContribution.find = vi
+      .fn()
+      .mockImplementation(() =>
+        cursorOf([{ _id: "UK", countryId: "UK", contribution: { [family]: 5 }, turn: 7 }])
+      );
+    await processPoliticalMetricsDynamics(db as never, 7, 4);
+    const ops = db.collectionMocks.politicalMetrics.bulkWrite.mock.calls[0][0] as Array<{
+      updateOne: {
+        update: { $set: { cabinetResidualsBySource: Record<string, Record<string, number>> } };
+      };
+    }>;
+    let expected: Record<string, Record<string, number>> = {};
+    for (let step = 0; step < 4; step++) {
+      expected = foldCabinetResidualsBySource(expected, { legacy: { [family]: 5 } });
+    }
+    expect(ops[0].updateOne.update.$set.cabinetResidualsBySource).toEqual(expected);
   });
 
   /**
@@ -368,17 +452,21 @@ describe("processPoliticalMetricsDynamics", () => {
         },
       ],
     });
-    db.collectionMocks.politicalCabinetContribution.findOne = vi.fn().mockResolvedValue({
-      _id: "UK",
-      countryId: "UK",
-      contribution: { [family]: 5 },
-      regional: { R1: { [family]: 2 } },
-      sources: {
-        settings: { contribution: { [family]: 5 }, regional: {} },
-        estates: { contribution: {}, regional: { R1: { [family]: 2 } } },
-      },
-      turn: 4,
-    });
+    db.collectionMocks.politicalCabinetContribution.find = vi.fn().mockImplementation(() =>
+      cursorOf([
+        {
+          _id: "UK",
+          countryId: "UK",
+          contribution: { [family]: 5 },
+          regional: { R1: { [family]: 2 } },
+          sources: {
+            settings: { contribution: { [family]: 5 }, regional: {} },
+            estates: { contribution: {}, regional: { R1: { [family]: 2 } } },
+          },
+          turn: 4,
+        },
+      ])
+    );
 
     await processPoliticalMetricsDynamics(db as unknown as Db, 5);
     const op = (db.collectionMocks.politicalMetrics.bulkWrite as ReturnType<typeof vi.fn>).mock
@@ -421,13 +509,17 @@ describe("processPoliticalMetricsDynamics", () => {
         },
       ],
     });
-    db.collectionMocks.politicalCabinetContribution.findOne = vi.fn().mockResolvedValue({
-      _id: "UK",
-      countryId: "UK",
-      contribution: {},
-      regional: { R1: { [family]: 5 } },
-      turn: 4,
-    });
+    db.collectionMocks.politicalCabinetContribution.find = vi.fn().mockImplementation(() =>
+      cursorOf([
+        {
+          _id: "UK",
+          countryId: "UK",
+          contribution: {},
+          regional: { R1: { [family]: 5 } },
+          turn: 4,
+        },
+      ])
+    );
 
     await processPoliticalMetricsDynamics(db as unknown as Db, 5);
     const ops = (db.collectionMocks.politicalMetrics.bulkWrite as ReturnType<typeof vi.fn>).mock
@@ -537,16 +629,18 @@ describe("trend history (§5)", () => {
     ]) {
       db.collection(name);
     }
-    db.collectionMocks.politicalCabinetContribution.findOne = vi.fn().mockResolvedValue(null);
+    db.collectionMocks.politicalCabinetContribution.find = vi
+      .fn()
+      .mockImplementation(() => cursorOf([]));
     const values = flatValues(50);
     // The phase derives its country list from the collection, so a fixture
     // without `distinct` would process nothing at all.
     db.collectionMocks.politicalMetrics.distinct = vi.fn().mockResolvedValue(["UK"]);
     db.collectionMocks.politicalMetrics.find = vi
       .fn()
-      .mockImplementation((filter?: { countryId?: string }) => ({
+      .mockImplementation((filter?: { countryId?: string | { $in: string[] } }) => ({
         toArray: vi.fn().mockResolvedValue(
-          filter?.countryId === "UK"
+          matchesCountry("UK", filter?.countryId)
             ? [
                 {
                   _id: "R1",
@@ -575,16 +669,15 @@ describe("trend history (§5)", () => {
 
   it("appends a pop-weighted national snapshot with the 365 cap on the 24-turn cadence", async () => {
     await processPoliticalMetricsDynamics(db as unknown as Db, 48);
-    const call = (db.collectionMocks.politicalMetricsHistory.updateOne as ReturnType<typeof vi.fn>)
-      .mock.calls[0];
-    expect(call[0]).toEqual({ _id: "UK" });
-    const update = call[1] as {
-      $push: {
-        entries: { $each: Array<{ turn: number; values: Record<string, number> }>; $slice: number };
-      };
-    };
-    expect(update.$push.entries.$slice).toBe(-365);
-    const entry = update.$push.entries.$each[0];
+    const call = (db.collectionMocks.politicalMetricsHistory.bulkWrite as ReturnType<typeof vi.fn>)
+      .mock.calls[0][0][0].updateOne;
+    expect(call.filter).toEqual({ _id: "UK" });
+    const update = call.update as Array<{ $set: { entries: unknown } }>;
+    const publication = historyAppendInfo<{ turn: number; values: Record<string, number> }>(
+      update[0].$set.entries
+    );
+    expect(publication.cap).toBe(365);
+    const entry = publication.point;
     expect(entry.turn).toBe(48);
     // The snapshot is the POST-DRIFT population-weighted mean, 1M vs 3M. Taken
     // from the values actually written rather than from a hand-computed target:
@@ -605,7 +698,7 @@ describe("trend history (§5)", () => {
     expect(entry.values["health.universalCare"]).toBeCloseTo(expected, 6);
     // Both regions share a target, so the SPREAD between them narrows. Not
     // "R1 rose": with no budgets seeded the causal model reads this country as
-    // funding nothing, which can put the shared target below both regions —
+    // funding nothing, which can put the shared target below both regions -
     // convergence is the invariant here, direction is not.
     const spread = Math.abs(
       byRegion.get("R2")!["health.universalCare"] - byRegion.get("R1")!["health.universalCare"]
@@ -615,11 +708,11 @@ describe("trend history (§5)", () => {
 
   it("does not append off-cadence", async () => {
     await processPoliticalMetricsDynamics(db as unknown as Db, 47);
-    expect(db.collectionMocks.politicalMetricsHistory.updateOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks.politicalMetricsHistory.bulkWrite).not.toHaveBeenCalled();
   });
 });
 
-describe("Bridge B — macro conditions bend the political equilibrium", () => {
+describe("Bridge B - macro conditions bend the political equilibrium", () => {
   let db: MockDb;
 
   beforeEach(() => {
@@ -652,19 +745,21 @@ describe("Bridge B — macro conditions bend the political equilibrium", () => {
     db.collectionMocks.politicalMetrics.distinct = vi.fn().mockResolvedValue(["US"]);
     db.collectionMocks.politicalMetrics.find = vi
       .fn()
-      .mockImplementation((f?: { countryId?: string }) => ({
-        toArray: vi.fn().mockResolvedValue(f?.countryId === "US" ? [doc] : []),
+      .mockImplementation((f?: { countryId?: string | { $in: string[] } }) => ({
+        toArray: vi.fn().mockResolvedValue(matchesCountry("US", f?.countryId) ? [doc] : []),
       }));
     db.collectionMocks.statePolicies.find = vi
       .fn()
       .mockImplementation(() => ({ toArray: vi.fn().mockResolvedValue([]) }));
     db.collectionMocks.macroMetrics.find = vi
       .fn()
-      .mockImplementation((f?: { countryId?: string }) => ({
+      .mockImplementation((f?: { countryId?: string | { $in: string[] } }) => ({
         toArray: vi
           .fn()
           .mockResolvedValue(
-            (macroDocs as Array<{ countryId?: string }>).filter((d) => d.countryId === f?.countryId)
+            (macroDocs as Array<{ countryId?: string }>).filter((d) =>
+              matchesCountry(d.countryId, f?.countryId)
+            )
           ),
       }));
     return processPoliticalMetricsDynamics(db as unknown as Db, 100).then(() => {
@@ -702,7 +797,7 @@ describe("Bridge B — macro conditions bend the political equilibrium", () => {
   it("reaches a family with no DIRECT macro source through the causal chain", async () => {
     // This asserted equality before the engine term existed: `order.safety` has
     // no TIER2_SOURCES row, so Bridge B could never touch it and a depression
-    // left it alone. It is no longer alone — the engine's public-safety nodes
+    // left it alone. It is no longer alone - the engine's public-safety nodes
     // read economic conditions, so macro now reaches the family INDIRECTLY, via
     // the modelled causal chain rather than the direct bridge. A slump making
     // the streets less safe is the intended behaviour; the old equality would
@@ -717,7 +812,7 @@ describe("Bridge B — macro conditions bend the political equilibrium", () => {
   });
 });
 
-describe("engine term — funded services bend the political equilibrium", () => {
+describe("engine term - funded services bend the political equilibrium", () => {
   let db: MockDb;
   beforeEach(() => {
     db = createMockDb();
@@ -771,10 +866,10 @@ describe("engine term — funded services bend the political equilibrium", () =>
     for (const id of moved) expect(funded[id]).toBeGreaterThan(starved[id]);
   });
 
-  it("leaves the stored residuals alone — the term is per-turn, not structural", async () => {
+  it("leaves the stored residuals alone - the term is per-turn, not structural", async () => {
     // Same rule Bridge B follows: `residuals` is the structural gap fixed at
     // reset and the self-heal recomputes it from the composed LAW target, so
-    // banking a per-turn causal term into it would corrupt every later heal —
+    // banking a per-turn causal term into it would corrupt every later heal -
     // and would make one well-funded turn permanently redefine the country.
     const values = flatValues(50);
     db.collection("politicalMetrics").distinct = vi.fn().mockResolvedValue(["UK"]);
@@ -796,3 +891,13 @@ describe("engine term — funded services bend the political equilibrium", () =>
     expect(ops[0].updateOne.update.$set.residuals).toBeUndefined();
   });
 });
+
+function matchesCountry(
+  country: string | undefined,
+  condition: string | { $in: string[] } | undefined
+): boolean {
+  if (condition === undefined) return true;
+  return typeof condition === "object"
+    ? condition.$in.includes(country ?? "")
+    : country === condition;
+}

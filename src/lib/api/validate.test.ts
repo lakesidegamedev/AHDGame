@@ -141,3 +141,22 @@ describe("parseJsonBody - body size cap", () => {
     if (result.success) expect(result.data).toEqual({ a: "ok" });
   });
 });
+
+it("accepts an empty object only when empty JSON bodies are explicitly allowed", async () => {
+  const request = () => new Request("http://localhost/action", { method: "POST" });
+  const schema = z.object({ settleBonds: z.boolean().optional() });
+  expect(await parseJsonBody(request(), schema, { allowEmpty: true })).toEqual({
+    success: true,
+    data: {},
+  });
+  expect((await parseJsonBody(request(), schema)).success).toBe(false);
+  expect(
+    (
+      await parseJsonBody(
+        new Request("http://localhost/action", { method: "POST", body: "{" }),
+        schema,
+        { allowEmpty: true }
+      )
+    ).success
+  ).toBe(false);
+});

@@ -38,6 +38,7 @@ export default function BuildMarketReadout({
   const covered = readout.products.filter(
     (p) => p.verdict !== "waiting" && p.verdict !== "unknown"
   );
+  const unfilled = readout.products.filter((p) => (p.unmet ?? 0) > 0);
 
   const capSignal = readout.products.some((product) => product.capHiddenUnmet != null);
   const headline =
@@ -49,16 +50,20 @@ export default function BuildMarketReadout({
         })
       : readout.summary === "some-waiting"
         ? capSignal
-          ? t("headlineSomePaidOrdersWaiting", { waiting: names(waiting) })
-          : t("headlineSomeWaiting", {
-              waiting: names(waiting),
-              covered: names(covered),
-              facilities: sites,
-            })
+          ? t("headlineSomePaidOrdersWaiting", { waiting: names(unfilled) })
+          : covered.some((p) => (p.unmet ?? 0) > 0)
+            ? t("headlineSomeRoom", { waiting: names(waiting), facilities: sites })
+            : t("headlineSomeWaiting", {
+                waiting: names(waiting),
+                covered: names(covered),
+                facilities: sites,
+              })
         : readout.summary === "none-waiting"
-          ? capSignal
-            ? t("headlinePaidOrdersCovered")
-            : t("headlineNoneWaiting", { facilities: sites })
+          ? readout.hasUnfilledOrders
+            ? t("headlineUnfilled")
+            : capSignal
+              ? t("headlinePaidOrdersCovered")
+              : t("headlineNoneWaiting", { facilities: sites })
           : buildRoomVerdict(measuredRoomUnits) === "none"
             ? t("headlineNoRoom", { facilities: sites })
             : buildRoomVerdict(measuredRoomUnits) === "room"
@@ -72,8 +77,8 @@ export default function BuildMarketReadout({
       data-testid="build-market-readout"
     >
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-body-sm font-semibold text-foreground">{t("title")}</h3>
-        <span className="text-body-xs text-muted">{t("lastTurn")}</span>
+        <h3 className="text-body-lg font-semibold text-foreground">{t("title")}</h3>
+        <span className="text-body-sm text-muted">{t("lastTurn")}</span>
       </div>
       <p className="mt-1 text-body-sm text-foreground" data-testid="build-market-headline">
         {headline}
@@ -83,8 +88,8 @@ export default function BuildMarketReadout({
           <ProductRow key={product.commodity} product={product} site={site} sites={sites} />
         ))}
       </ul>
-      {capSignal && <p className="mt-3 text-body-xs text-muted">{t("capNote")}</p>}
-      <p className="mt-3 text-body-xs text-muted">{t("notALimit")}</p>
+      {capSignal && <p className="mt-3 text-body-sm text-muted">{t("capNote")}</p>}
+      <p className="mt-3 text-body-sm text-muted">{t("notALimit")}</p>
     </section>
   );
 }
@@ -106,6 +111,10 @@ function ProductRow({
       : null;
   const chip = {
     waiting: { text: t("chipWaiting"), cls: "border-success/40 bg-success/10 text-success" },
+    "partial-room": {
+      text: t("chipPartialRoom"),
+      cls: "border-warning/40 bg-warning/10 text-warning",
+    },
     "idle-covers": { text: t("chipIdle"), cls: "border-warning/40 bg-warning/10 text-warning" },
     covered: {
       text: t(product.capHiddenUnmet != null ? "chipPaidOrdersCovered" : "chipCovered"),
@@ -122,13 +131,15 @@ function ProductRow({
           facility: site,
           facilities: sites,
         })
-      : product.verdict === "idle-covers"
-        ? t("detailIdle", { unmet: units(product.unmet ?? 0) })
-        : product.verdict === "covered"
-          ? t("detailCovered")
-          : product.verdict === "no-orders"
-            ? t("detailNoOrders")
-            : t("detailUnknown");
+      : product.verdict === "partial-room"
+        ? t("detailPartialRoom", { unmet: units(product.unmet ?? 0), facility: site })
+        : product.verdict === "idle-covers"
+          ? t("detailIdle", { unmet: units(product.unmet ?? 0) })
+          : product.verdict === "covered"
+            ? t("detailCovered")
+            : product.verdict === "no-orders"
+              ? t("detailNoOrders")
+              : t("detailUnknown");
 
   return (
     <li data-testid={`build-market-row-${product.commodity}`}>
@@ -137,7 +148,7 @@ function ProductRow({
           {COMMODITY_LABELS[product.commodity]}
         </span>
         <span
-          className={`shrink-0 rounded-full border px-2 py-0.5 text-body-xs font-semibold ${chip.cls}`}
+          className={`shrink-0 rounded-full border px-2 py-0.5 text-body-sm font-semibold ${chip.cls}`}
         >
           {chip.text}
         </span>
@@ -154,7 +165,7 @@ function ProductRow({
           <div className="h-full bg-muted" style={{ width: `${filledPct}%` }} />
         </div>
       )}
-      <p className="mt-1 text-body-xs text-muted">
+      <p className="mt-1 text-body-sm text-muted">
         {product.ordered != null && product.filled != null && (
           <span className="tabular-nums">
             {t("orderedFilled", { ordered: units(product.ordered), filled: units(product.filled) })}

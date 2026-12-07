@@ -63,13 +63,24 @@ export async function loadPrerequisiteLaneResearch(
     for (const req of strategy.requiresLaneResearch ?? []) lanes.add(req.lane);
   }
   if (lanes.size === 0) return undefined;
-  const entries = await Promise.all(
-    [...lanes].map(
-      async (lane) =>
-        [lane, await loadSectorFrontierResearch(db, lane as OperatingSectorType)] as const
-    )
-  );
-  return new Map(entries);
+  const laneList = [...lanes];
+  const rows = await corporationsCollection(db)
+    .aggregate<{ _id: string; total: number }>([
+      { $match: { type: { $in: laneList }, frontierResearchSpent: { $gt: 0 } } },
+      { $group: { _id: "$type", total: { $sum: "$frontierResearchSpent" } } },
+    ])
+    .toArray();
+  const byLane = new Map<string, number>(laneList.map((lane) => [lane, 0]));
+  for (const row of rows) {
+    if (
+      typeof row._id === "string" &&
+      typeof row.total === "number" &&
+      Number.isFinite(row.total)
+    ) {
+      byLane.set(row._id, row.total);
+    }
+  }
+  return byLane;
 }
 
 /** One grouped corporation identity and its summed frontier research. */

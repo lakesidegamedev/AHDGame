@@ -1,4 +1,5 @@
-import { corporateDiscretionaryCashGuard } from "@/lib/corporations/rules/discretionaryCash";
+import { retoolQuote } from "@/lib/corporations/rules/retoolQuote";
+import { commitSiteCashMutation } from "@/lib/corporations/siteCashMutation";
 import { requireSpendableCorporateCash } from "@/lib/api/corporations/requireSpendableCash";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
@@ -10,8 +11,6 @@ import {
   resolveCorporation,
   requireCeoOrDirectingParent,
 } from "@/lib/api/corporations/resolveQuery";
-import type { CorporateSector, GameConfig, GameState } from "@/lib/db/types";
-import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 
 import {
   SECTOR_STRATEGIES,
@@ -36,11 +35,7 @@ import {
   resolveSectorHostCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import { distributeConversionSpread } from "@/lib/currency/marketMaker";
-import {
-  COUNTRY_CURRENCY_MAP,
-  SECTOR_FX_SPREAD,
-  type CurrencyCode,
-} from "@/lib/constants/currencies";
+import { SECTOR_FX_SPREAD, type CurrencyCode } from "@/lib/constants/currencies";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { insufficientCapitalMessage } from "@/lib/currency/insufficientCapitalMessage";
 import { isExtractionStrategyZeroYield } from "@/lib/corporations/extractionStrategyAvailability";
@@ -48,7 +43,7 @@ import {
   shortageRetoolDecision,
   SHORTAGE_RETOOL_TRANSITION_HEADSTART,
 } from "@/lib/corporations/shortageRetool";
-import type { CommodityPrice } from "@/lib/db/types";
+
 import type { CommodityType } from "@/lib/constants/commodities";
 import { getStrategyAvailability, sunsetRetoolCostMultiplier } from "@/lib/constants/techTree";
 import {
@@ -67,7 +62,7 @@ import {
   methodBuildDelayTurns,
   methodTransitionStartTurn,
 } from "@/lib/corporations/rules/methodAdoption";
-import { corporationsCollection } from "@/lib/db/repositories/corporations";
+
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -224,8 +219,7 @@ export async function setSectorStrategy(request: Request, { params }: RouteParam
         ? loadSectorFrontierResearch(db, sectorType)
         : undefined,
       loadPrerequisiteLaneResearch(db, [targetStrategy], techTreesEnabled),
-      // Diffusion worlds: the method must have reached the sector's country.
-      // A player company may license it early where a foreign company runs it.
+      // Some methods follow country diffusion. Player research unlocks are worldwide.
       loadStrategyDiffusionWorld(db, {
         preset: gameState?.preset,
         techTreesEnabled,
@@ -315,24 +309,20 @@ export async function setSectorStrategy(request: Request, { params }: RouteParam
       resolveSectorHostCurrencyCode(sector, corporation),
       sectorHostRate
     );
-    // The method's downside is a one-off bill that waivers on the retool fee do not cover.
-    const adoptionSurchargeAnchor =
-      sectorRevenueAnchor * methodAdoptionSurchargeFraction(targetStrategy);
-    const retoolCostAnchor =
-      (shortageDiscount.qualifies || freeConversion
-        ? 0
-        : sectorRevenueAnchor * STRATEGY_RETOOL_COST_FRACTION * sunsetCostMultiplier) +
-      adoptionSurchargeAnchor;
-    // Foreign-sector FX friction (symmetry with the foreign operating-income
-    // spread): retooling a sector in a different-currency country incurs the
-    // reduced sector spread on top of the base cost, routed to the CB system.
-    const corpCcy = (liquidCode ?? null) as CurrencyCode | null;
-    const sectorCcy = (COUNTRY_CURRENCY_MAP[
-      sector.countryId as keyof typeof COUNTRY_CURRENCY_MAP
-    ] ?? null) as CurrencyCode | null;
+    const corpCcy = liquidCode ?? null;
+    const sectorCcy = resolveSectorHostCurrencyCode(sector, corporation) ?? null;
     const isForeignSector = !!corpCcy && !!sectorCcy && corpCcy !== sectorCcy;
-    const foreignSpreadAnchor = isForeignSector ? retoolCostAnchor * SECTOR_FX_SPREAD : 0;
-    const totalCostAnchor = retoolCostAnchor + foreignSpreadAnchor;
+    const quote = retoolQuote({
+      revenueAnchor: sectorRevenueAnchor,
+      baseFraction: STRATEGY_RETOOL_COST_FRACTION,
+      multiplier: sunsetCostMultiplier,
+      downsideFraction: methodAdoptionSurchargeFraction(targetStrategy),
+      freeConversion,
+      shortageDiscount: shortageDiscount.qualifies,
+      foreignSpreadRate: isForeignSector ? SECTOR_FX_SPREAD : 0,
+    });
+    const totalCostAnchor = quote.retoolCost;
+    const foreignSpreadAnchor = quote.foreignSpread;
     const corpCapitalAnchor = corpLiquidCapitalToAnchor(
       corporation.liquidCapital,
       corporation,
@@ -380,38 +370,48 @@ export async function setSectorStrategy(request: Request, { params }: RouteParam
     });
 
     // Apply changes atomically
-    const debit = await corporationsCollection(db).updateOne(
-      {
-        _id: corporation._id,
-        liquidCapital: { $gte: retoolCostInCorpCapital },
-        ...corporateDiscretionaryCashGuard(),
+    const changed = await commitSiteCashMutation(db, {
+      corporation,
+      chargeLocal: retoolCostInCorpCapital,
+      now: new Date(),
+      record: async (tx) => {
+        await emitSectorRetoolTx(
+          tx,
+          {
+            corporationId: corporation._id,
+            corporationName: corporation.name ?? "Corporation",
+            corporationSequentialId: corporation.sequentialId,
+            amountLocal: retoolCostInCorpCapital,
+            currencyCode: (liquidCode ?? "USD") as CurrencyCode,
+            turn: currentTurn,
+            createdAt: new Date(),
+            action: "retool",
+            sectorId: sector._id,
+            sectorType: sector.sectorType,
+            fromStrategyId: currentStrategyId,
+            toStrategyId: strategyId,
+          },
+          { atomic: true }
+        );
       },
-      { $inc: { liquidCapital: -retoolCostInCorpCapital }, $set: { updatedAt: new Date() } }
-    );
-    if (debit.matchedCount !== 1)
-      return errorResponse(
-        409,
-        "Insufficient spendable corporate funds, or outstanding taxes and payables."
-      );
-    // The debit committed: record it in the corporation's finance history.
-    await emitSectorRetoolTx(db, {
-      corporationId: corporation._id,
-      corporationName: corporation.name ?? "Corporation",
-      corporationSequentialId: corporation.sequentialId,
-      amountLocal: retoolCostInCorpCapital,
-      currencyCode: (liquidCode ?? "USD") as CurrencyCode,
-      turn: currentTurn,
-      createdAt: new Date(),
-      action: "retool",
-      sectorId: sector._id,
-      sectorType: sector.sectorType,
-      fromStrategyId: currentStrategyId,
-      toStrategyId: strategyId,
-    });
-    await Promise.all([
-      corporateSectorsCollection(db).updateOne(
-        { _id: sector._id },
-        {
+      site: {
+        filter: {
+          _id: sector._id,
+          corporationId: sector.corporationId,
+          strategyId: Object.hasOwn(sector, "strategyId") ? sector.strategyId : { $exists: false },
+          transitionFromStrategyId: Object.hasOwn(sector, "transitionFromStrategyId")
+            ? sector.transitionFromStrategyId
+            : { $exists: false },
+          capitalStock: Object.hasOwn(sector, "capitalStock")
+            ? sector.capitalStock
+            : { $exists: false },
+          buildQueue: Object.hasOwn(sector, "buildQueue") ? sector.buildQueue : { $exists: false },
+          constructionPropertyTransition: { $exists: false },
+          producerCapacity: Object.hasOwn(sector, "producerCapacity")
+            ? sector.producerCapacity
+            : { $exists: false },
+        },
+        update: {
           $set: {
             strategyId,
             transitionFromStrategyId: currentStrategyId,
@@ -443,9 +443,10 @@ export async function setSectorStrategy(request: Request, { params }: RouteParam
               : {}),
             updatedAt: new Date(),
           },
-        }
-      ),
-    ]);
+        },
+      },
+    });
+    if (!changed) return errorResponse(409, "The sector or treasury changed. Get a new quote.");
 
     // Route the foreign-sector FX spread (already added to the debit) to the CB
     // system — reserve → the sector-country CB; revenue → the corp's CB.
@@ -462,14 +463,14 @@ export async function setSectorStrategy(request: Request, { params }: RouteParam
       strategyName: targetStrategy.name,
       // retoolCost is returned in ₳ so the client can format via
       // formatAmount(retoolCost, corp.liquidCurrencyCode).
-      retoolCost: Math.round(retoolCostAnchor),
+      retoolCost: quote.retoolCost,
       spreadPaid: Math.round(foreignSpreadAnchor),
       transitionTurns: shortageDiscount.qualifies
         ? STRATEGY_TRANSITION_TURNS - SHORTAGE_RETOOL_TRANSITION_HEADSTART
         : STRATEGY_TRANSITION_TURNS,
       cooldownTurns: STRATEGY_COOLDOWN_TURNS,
       buildDelayTurns: methodBuildDelayTurns(targetStrategy),
-      adoptionSurcharge: Math.round(adoptionSurchargeAnchor),
+      adoptionSurcharge: quote.downsideCharge,
       freeConversion,
       // Shortage-destination discount metadata (client toast/messaging).
       shortageDiscount: shortageDiscount.qualifies

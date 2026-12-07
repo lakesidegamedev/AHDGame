@@ -18,7 +18,7 @@ import type { PlantsData, Financials, CorporationRef } from "../types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import DetailsDisclosure from "../components/DetailsDisclosure";
 import { fmtUnits, fmtPct, PLANTS_CLOCK_NOTE } from "../lib/plants";
-import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
+import { TURNS_PER_DAY, type OperatingSectorType } from "@/lib/constants/corporationsClient";
 import { facilityPlural } from "@/lib/constants/facilityVocabulary";
 import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commoditiesCore";
 import { unitsSoldShare } from "@/lib/corporations/fundedClearingReading";
@@ -68,15 +68,15 @@ export default function MarketMoneyPanel({
   const supplyText = useTranslations("corporations.internalSupply");
   const sites = facilityPlural(sectorType);
   const { formatAmount, formatPrice, toInternalFrom } = useCurrency();
-  const money = (anchor: number) => formatAmount(anchor);
+  const liquidCode = (corporation.liquidCurrencyCode as CurrencyCode | undefined) ?? undefined;
+  const money = (anchor: number) => formatAmount(anchor, liquidCode);
   // Per-unit figures are often well under $1 (plants mixPrice). formatAmount
   // rounds to whole currency units and painted "$0" on a real ~$0.05 sale
   // (ticket #1026). formatPrice keeps cent / sub-cent precision.
-  const unitMoney = (anchor: number) => formatPrice(anchor);
+  const unitMoney = (anchor: number) => formatPrice(anchor, liquidCode);
   const pnl = plants.pnl;
   const truth = plants.truth ?? null;
 
-  const liquidCode = (corporation.liquidCurrencyCode as CurrencyCode | undefined) ?? undefined;
   const corpMoney = (val: number) =>
     formatAmount(liquidCode ? toInternalFrom(val, liquidCode) : val, liquidCode);
 
@@ -86,6 +86,7 @@ export default function MarketMoneyPanel({
   const unsold = settlement?.unsold ?? plants.unsoldUnits ?? 0;
   const sellingShare = settlement ? unitsSoldShare(offered, sold) : (truth?.soldFraction ?? null);
   const split = outputSalesSplit(outputs);
+  const hasUnfilledOrders = plants.buildDemand?.some((row) => (row.unmet ?? 0) > 0) ?? false;
   const ownSite = settlement?.ownSites ?? plants.ownSiteUnits ?? 0;
   const reconciledSplit = settlement && Math.abs(offered - sold - ownSite - unsold) < 1e-6;
   const [shownSold, shownOwnSite, shownUnsold] = reconciledSplit
@@ -131,7 +132,7 @@ export default function MarketMoneyPanel({
       ? [
           {
             key: "stockCredit",
-            label: "Output added to stock at cost",
+            label: "Stock credit for unsold output",
             value: -statement.inventoryCredit,
             help: "Production cost retained as stock, separate from sales income.",
           },
@@ -260,6 +261,12 @@ export default function MarketMoneyPanel({
             value: otherSplit.managementOverheadAnchor ?? 0,
             help: "A share of this site's sales charged for the size of the whole company. It is separate from the corporation overhead row in the details below, which is head office cost used for the tax estimate.",
           },
+          {
+            key: "dominance-cost",
+            label: "Dominance cost",
+            value: otherSplit.dominanceCostAnchor ?? 0,
+            help: "Extra running cost because your company holds more than half of this sector in the state. It grows with your share and applies to sites in that state only.",
+          },
         ].filter((line) => Math.round(line.value) !== 0)
       : []),
     ...(!otherSplit || Math.round(otherSplit.remainderAnchor) !== 0
@@ -290,7 +297,9 @@ export default function MarketMoneyPanel({
     },
   ];
 
-  const totalCosts = costLines.reduce((s, l) => s + l.value, 0);
+  const grossCosts = costLines.reduce((sum, line) => sum + Math.max(0, line.value), 0);
+  const credits = costLines.reduce((sum, line) => sum + Math.min(0, line.value), 0);
+  const totalCosts = grossCosts + credits;
   // A cost line is only ever shown as a subtraction when it IS one. A negative
   // line is a credit, so it renders "+ $X" in the profit tone. Printing
   // "− −$34K" (or clamping the value away) is what broke the on-screen sum.
@@ -298,7 +307,7 @@ export default function MarketMoneyPanel({
 
   return (
     <div className="rounded-xl border border-card-border bg-card p-6 shadow-card">
-      <h2 className="flex items-center gap-2 text-heading-sm font-bold text-foreground">
+      <h2 className="flex items-center gap-2 text-heading font-bold text-foreground">
         <Coins className="h-4 w-4 text-muted" aria-hidden />
         Market and money
       </h2>
@@ -381,7 +390,7 @@ export default function MarketMoneyPanel({
 
       {/* Units chain ────────────────────────────────────────────────────────*/}
       {settlement && (
-        <p className="mb-2 text-body-xs text-muted">
+        <p className="mb-2 text-body-sm text-muted">
           Settled turn {settlement.turn} · quantities per financial day
         </p>
       )}
@@ -461,6 +470,11 @@ export default function MarketMoneyPanel({
             <>
               {`Most of it was ${listOutputs(split.stuck)}. ${listOutputs(split.selling)} ${split.selling.some((o) => o.ownSites) ? "found buyers or fed your sites" : "found buyers"}. Each product has its own row under "What goes in, what comes out" below.`}
             </>
+          ) : hasUnfilledOrders ? (
+            <>
+              Paid orders went unfilled. Check Market &amp; supply for the orders and sales by
+              product.
+            </>
           ) : (plants.demandGapUnits ?? 0) >= 1 ? (
             <>{t("mixedOutputAppetite")}</>
           ) : (
@@ -475,7 +489,7 @@ export default function MarketMoneyPanel({
       {/* Glut explainer: below half fill the missing sales are not a pricing
           tweak away, the market simply does not want the output. Say so plainly
           (same tone as the demand-gap copy above, ticket #1027 follow-up). */}
-      {placement != null && placement.unsold > 0.5 && !split && (
+      {placement != null && placement.unsold > 0.5 && !split && !hasUnfilledOrders && (
         <p className="mt-2 text-body-sm text-muted">
           {deliveryLimitedShown
             ? "The rest of the shortfall is demand. Output beyond what buyers need goes unsold, and extra sales have to be won from rivals on price."
@@ -506,6 +520,36 @@ export default function MarketMoneyPanel({
           bold
           help="Income from outside buyers, plus any internal supply income allocated by your own sites. Internal allocations do not change the company's total cash."
         />
+        {pnl.revenueEffects && (
+          <>
+            <Row
+              label="Sales to buyers"
+              value={money(pnl.salesRevenueAnchor ?? 0)}
+              tone="success"
+              indent
+              help="What buyers paid for what you sold, before the effects below."
+            />
+            {pnl.revenueEffects.map((effect) => (
+              <Row
+                key={effect.key}
+                label={effect.label}
+                value={`${effect.anchor >= 0 ? "+ " : "− "}${money(Math.abs(effect.anchor))}`}
+                tone={effect.anchor >= 0 ? "success" : "error"}
+                indent
+                help="Applied to the revenue you sold this turn. Sales plus these lines is your total revenue. All the effects together are capped at 30% of sales, up or down."
+              />
+            ))}
+            {(pnl.subsidyReceivedAnchor ?? 0) > 0 && (
+              <Row
+                label="Subsidy received"
+                value={`+ ${money(pnl.subsidyReceivedAnchor ?? 0)}`}
+                tone="success"
+                indent
+                help="Paid by the government from its sector subsidy budget. It is not sales revenue and is not part of the revenue total above."
+              />
+            )}
+          </>
+        )}
         {!!pnl.internalSupplyIncomeAnchor && (
           <Row
             label={supplyText("transferIncome")}
@@ -541,7 +585,7 @@ export default function MarketMoneyPanel({
                 <div key={r.key} className="flex items-center justify-between text-body-sm">
                   <span className="text-muted">
                     {r.label}{" "}
-                    <span className="text-[11px] tabular-nums opacity-70">
+                    <span className="text-body-sm tabular-nums opacity-70">
                       {r.pp > 0 ? "+" : ""}
                       {r.pp.toFixed(1)}pp
                     </span>
@@ -564,8 +608,26 @@ export default function MarketMoneyPanel({
             </div>
           </details>
         )}
+        {credits < 0 && (
+          <div className="space-y-1 border-t border-card-border pt-2">
+            <Row
+              label="Gross costs"
+              value={signedCost(grossCosts)}
+              tone="error"
+              help="All expenses before credits are applied."
+            />
+            <Row
+              label="Credits against costs"
+              value={signedCost(credits)}
+              tone="success"
+              help="Amounts that offset the expenses above."
+            />
+          </div>
+        )}
         <div className="flex items-center justify-between border-t border-card-border pt-2">
-          <span className="text-body-sm text-muted">All costs</span>
+          <span className="text-body-sm text-muted">
+            {credits < 0 ? "Net costs after credits" : "Total costs"}
+          </span>
           <span className="text-body-sm tabular-nums text-muted">{signedCost(totalCosts)}</span>
         </div>
         <div className="border-t border-card-border pt-2">
@@ -577,6 +639,10 @@ export default function MarketMoneyPanel({
             help="Revenue minus every cost line above, exactly. A line shown with a + is a credit, so it adds back instead of taking away. Corporation-level costs and tax are settled on the corporation page."
           />
         </div>
+        <p className="text-body-sm text-muted">
+          Per turn ({TURNS_PER_DAY} per financial day) · {money(pnl.revenueAnchor / TURNS_PER_DAY)}{" "}
+          revenue · {money(pnl.profitAnchor / TURNS_PER_DAY)} operating profit
+        </p>
         {!!pnl.ownSiteMemoAnchor && (
           <div className="flex items-center justify-between text-body-sm">
             <InfoTooltip
@@ -670,7 +736,7 @@ export default function MarketMoneyPanel({
             </>
           )}
         </dl>
-        <p className="mt-2 text-body-xs text-muted">
+        <p className="mt-2 text-body-sm text-muted">
           A plus sign marks a credit. Operating cost lines reconcile to booked operating profit.
           Company overhead and income tax assessments are shown separately.
         </p>
@@ -705,7 +771,7 @@ function UnitTile({
       <InfoTooltip
         width={260}
         trigger={
-          <span className="cursor-help border-b border-dotted border-muted/40 text-sm font-semibold text-foreground">
+          <span className="cursor-help border-b border-dotted border-muted/40 text-body font-semibold text-foreground">
             {label}
           </span>
         }
@@ -715,7 +781,7 @@ function UnitTile({
       </InfoTooltip>
       <p className={`mt-1 text-body-lg font-bold tabular-nums ${toneClass}`}>{value}</p>
       {chip && (
-        <span className="mt-1 inline-flex rounded-full border border-success/30 bg-success/10 px-1.5 py-0 text-body-xs font-semibold text-success">
+        <span className="mt-1 inline-flex rounded-full border border-success/30 bg-success/10 px-1.5 py-0 text-body-sm font-semibold text-success">
           {chip}
         </span>
       )}

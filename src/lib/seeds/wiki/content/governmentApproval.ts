@@ -59,7 +59,7 @@ Each condition needs all of its metric tests to be true. Effects stack. Here are
 | High Corruption | -3 | Corruption index at least 58 and public trust at most 35 |
 | Fiscal Crisis | -2 | Budget balance at or below -5.0% of GDP |
 
-The other 76 cover economy, health, safety, environment, government, society, infrastructure, media and population. Most are worth 1 point either way. Fiscal Crisis is where the [National Budget](/wiki/national-budget) bites: higher debt bands also cut public trust, and a deficit worse than 5% of GDP can trigger it. Conditions moved by policy feed how people judge the government (see [Policy Effects](/wiki/policy-effects)).
+The other 76 cover economy, health, safety, environment, government, society, infrastructure, media and population. Most are worth 1 point either way. Fiscal Crisis is where the [National Budget](/wiki/national-budget) bites: higher debt bands also cut public trust, and a deficit of 5% of GDP or more can trigger it. National debt and deficits also apply separate approval penalties, and a surplus can earn approval bonuses. Conditions moved by policy feed how people judge the government (see [Policy Effects](/wiki/policy-effects)).
 
 ## The national modifiers
 
@@ -88,6 +88,10 @@ war-exhaustion-curve
 | Bank failures | A recent bank failure costs approval for a while (worlds with private banking only) |
 
 Joint statements by [International Organizations](/wiki/international-organizations) add or subtract points while they last, a union ban with a crackdown costs 2 points ([Unions](/wiki/unions)), and an unpopular taking costs approval and legitimacy ([Nationalization](/wiki/nationalization)). A map over its fairness ceiling lowers that state's approval by 2 to 5 points ([US House Redistricting & Gerrymandering](/wiki/us-house-redistricting)). Legislators who voted For an enacted bill see approval shift among population groups ([Bills & Legislation](/wiki/bills-legislation)).
+
+### Country announcements
+
+On the Executive page, including the US White House page, the head of government, cabinet members and the vice president can send a country announcement. Each eligible sender can send one every 12 real hours. The message arrives as an in-game notification for player characters in the sender's country. Government approval changes from the head of government's national address follow the separate rule in the table above.
 
 ### The cabinet bill
 

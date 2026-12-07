@@ -22,6 +22,8 @@ export interface OrderOfBattleView {
   arrearsRatio?: number;
   /** The viewer nation's department-wide readiness tier, which scales the same baseline. */
   readinessTier?: string | null;
+  /** The viewer nation's unmet materiel reserve share, which suppresses it too. */
+  arsenalSuppression?: number;
 }
 
 /**
@@ -82,7 +84,8 @@ export function OrderOfBattlePanel({ view }: { view: OrderOfBattleView }) {
             const target = readinessBaselineOf(
               f.posture,
               view.arrearsRatio ?? 0,
-              view.readinessTier
+              view.readinessTier,
+              view.arsenalSuppression ?? 0
             );
             const turnsToFull =
               f.readiness >= target
@@ -128,7 +131,7 @@ export function OrderOfBattlePanel({ view }: { view: OrderOfBattleView }) {
                   {turnsToFull != null && (
                     <>
                       <br />
-                      <span style={{ color: MIL_COLOR.green, fontSize: 9 }}>
+                      <span style={{ color: MIL_COLOR.green, fontSize: 12 }}>
                         +{READINESS_DRIFT_STEP}%/turn · full in {turnsToFull}
                       </span>
                     </>

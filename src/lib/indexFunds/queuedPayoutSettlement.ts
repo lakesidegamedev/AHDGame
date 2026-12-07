@@ -37,6 +37,15 @@ export interface HolderCreditTarget {
   path: string;
 }
 
+/** The balance document a queued payout credits. */
+export function queuedRedemptionHolderKey(
+  entry: Pick<IndexFundRedemptionQueueEntry, "characterId" | "imperialCharacterId" | "nppId">
+): string {
+  if (entry.characterId) return `characters:${entry.characterId}`;
+  if (entry.imperialCharacterId) return `imperialCharacters:${entry.imperialCharacterId}`;
+  return `npps:${entry.nppId}`;
+}
+
 export function holderCreditTarget(
   fund: IndexFund,
   entry: Pick<IndexFundRedemptionQueueEntry, "characterId" | "imperialCharacterId" | "nppId">,
@@ -64,11 +73,17 @@ export type ClaimedRedemption = IndexFundRedemptionQueueEntry & {
   /** Set while this claim is a member of a batched payout; see queuedPayoutBatch.ts. */
   payoutBatch?: PayoutBatchMarker;
 };
-export async function loadQueuedPayoutAuditContext(db: Db) {
+export async function loadQueuedPayoutAuditContext(
+  db: Db,
+  preloaded?: { thresholds: Awaited<ReturnType<typeof loadTxThresholds>>; turnLength: number }
+) {
   const [thresholds, turnLength, config, ledgerTurn] = await Promise.all([
-    loadTxThresholds(db),
-    loadTurnLengthMinutes(db),
-    gameConfigCollection(db).findOne({ _id: "default" }),
+    preloaded?.thresholds ?? loadTxThresholds(db),
+    preloaded?.turnLength ?? loadTurnLengthMinutes(db),
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { ledgerShadow: 1, auditLog: 1 } }
+    ),
     resolveLedgerTurn(db),
   ]);
   return {

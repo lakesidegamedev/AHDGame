@@ -23,7 +23,10 @@ describe("activeAppointmentVoteFilter", () => {
       countryId: "UK",
       status: "active",
       office: { $exists: false },
-      $or: [{ coalitionId: 9 }, { nominatedByCharacterId: nominator }],
+      $or: [
+        { coalitionId: 9, nominationMode: { $ne: "member" } },
+        { nominatedByCharacterId: nominator },
+      ],
     });
   });
 
@@ -45,7 +48,10 @@ describe("activeAppointmentVoteFilter", () => {
       countryId: "RU",
       status: "active",
       office: "headOfState",
-      $or: [{ coalitionId: null, nomineePartyId: "4" }, { nominatedByCharacterId: nominator }],
+      $or: [
+        { coalitionId: null, nomineePartyId: "4", nominationMode: { $ne: "member" } },
+        { nominatedByCharacterId: nominator },
+      ],
     });
   });
 });

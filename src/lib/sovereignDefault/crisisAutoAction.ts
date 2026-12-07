@@ -7,7 +7,6 @@
  */
 
 import type { Db } from "mongodb";
-import type { SovereignCrisisDecision } from "@/lib/db/types/sovereignCrisisDecision";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { applyRepudiateResolution } from "./resolution/repudiate";
 import type { CountryId } from "@/lib/constants/countries";
@@ -40,41 +39,46 @@ export async function processCrisisAutoActions(
   // Disabled countries are gated from entering crisisPending (crisisDetection.ts
   // access guard), so scanning all is safe.
   const budgets = await federalBudgetCollection(db)
-    .find({
-      sovereignCrisisState: "crisisPending",
-      // Turn-first expiry (freezes on pause) with a wall-clock fallback for any
-      // crisis fired before `crisisAutoActionAt.turn` existed.
-      $or: [
-        { "crisisAutoActionAt.turn": { $lte: currentTurn } },
-        {
-          "crisisAutoActionAt.turn": { $exists: false },
-          "crisisAutoActionAt.realtimeMs": { $lte: realtimeMs },
-        },
-      ],
-    })
+    .find(
+      {
+        sovereignCrisisState: "crisisPending",
+        // Turn-first expiry (freezes on pause) with a wall-clock fallback for any
+        // crisis fired before `crisisAutoActionAt.turn` existed.
+        $or: [
+          { "crisisAutoActionAt.turn": { $lte: currentTurn } },
+          {
+            "crisisAutoActionAt.turn": { $exists: false },
+            "crisisAutoActionAt.realtimeMs": { $lte: realtimeMs },
+          },
+        ],
+      },
+      { projection: { countryId: 1 } }
+    )
     .toArray();
 
   report.countriesChecked = budgets.length;
 
+  if (budgets.length === 0) return report;
+  const decisions = await sovereignCrisisDecisionsCollection(db)
+    .find(
+      {
+        countryCode: { $in: budgets.map((budget) => budget.countryId as CountryId) },
+        state: "open",
+      },
+      { projection: { countryCode: 1, proposingCharacterId: 1 } }
+    )
+    .toArray();
+  const decisionByCountry = new Map<string, (typeof decisions)[number]>();
+  for (const decision of decisions)
+    if (!decisionByCountry.has(decision.countryCode))
+      decisionByCountry.set(decision.countryCode, decision);
+
+  const missingDecisionIds: string[] = [];
   for (const budget of budgets) {
     const countryCode = budget.countryId as CountryId;
-
-    // Find the open SovereignCrisisDecision for this country.
-    const decision = await sovereignCrisisDecisionsCollection(db).findOne({
-      countryCode,
-      state: "open",
-    });
-
+    const decision = decisionByCountry.get(countryCode);
     if (!decision) {
-      // Decision row is missing or already in a terminal state — clear the timer
-      // so we don't attempt again next turn.
-      await federalBudgetCollection(db).updateOne(
-        { _id: getNationalBudgetId(countryCode) },
-        { $set: { crisisAutoActionAt: null } }
-      );
-      console.warn(
-        `[crisisAutoAction] ${countryCode}: crisisAutoActionAt expired but no open decision found — cleared timer`
-      );
+      missingDecisionIds.push(getNationalBudgetId(countryCode));
       continue;
     }
 
@@ -89,9 +93,8 @@ export async function processCrisisAutoActions(
         realtimeMs,
         decisionId: decision._id,
         executiveCharacterId: null,
-        // applyRepudiateResolution will update the decision row (state → "ratified",
-        // executiveChoice → "repudiate"). We do NOT set skipDecisionUpdate here
-        // because the decision row is still "open" — the orchestrator owns it.
+        proposingCharacterId: decision.proposingCharacterId ?? null,
+        deferNews: true,
       });
 
       if (result.ok) {
@@ -109,5 +112,14 @@ export async function processCrisisAutoActions(
     }
   }
 
+  if (missingDecisionIds.length) {
+    await federalBudgetCollection(db).updateMany(
+      { _id: { $in: missingDecisionIds }, sovereignCrisisState: "crisisPending" },
+      { $set: { crisisAutoActionAt: null } }
+    );
+    console.warn(
+      `[crisisAutoAction] Cleared expired timers with no open decisions: ${missingDecisionIds.join(", ")}`
+    );
+  }
   return report;
 }

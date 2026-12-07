@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { RegionPageSkeleton, RegionTabsSkeleton } from "./RegionPageSkeleton";
 import { notFound } from "next/navigation";
 import { getDb } from "@/lib/mongodb";
-import type { State, PoliticalParty, GameState, GameConfig } from "@/lib/db/types";
+import type { State, GameState, GameConfig } from "@/lib/db/types";
 import type { StateDemographics } from "@/lib/db/types/demographics";
 import {
   canonicalRegionId,
@@ -25,6 +25,8 @@ import { getRegionCensusData } from "@/lib/seeds/regionCensusData";
 import { regionUrl as buildRegionUrl, regionApprovalUrl, countryUrl } from "@/lib/urls";
 import { StatePageTabs } from "@/components/StatePageTabs";
 import { RegionHeader } from "@/components/state/RegionHeader";
+import { SenateAppointmentButton } from "@/components/governors/SenateAppointmentButton";
+import { getVacantUSSenateClasses } from "@/lib/governors/senateVacancy";
 import { getBucketProfileForRegion } from "@/lib/demographics/bucketProfile";
 import { loadProfileLegislativePriorities } from "@/lib/demographics/legislativePriorities/overrides";
 import { priorityWorldContext } from "@/lib/demographics/legislativePriorities/rules";
@@ -35,13 +37,13 @@ import UKRegionClient from "@/app/uk/region/[regionId]/UKRegionClient";
 import { getStateOverview } from "@/lib/states/overview/getStateOverview";
 import { getStateRegLedger } from "@/lib/states/overview/getStateRegLedger";
 import { isSameCountry } from "@/lib/api/sameCountry";
-import type { RegionPartyPosition } from "@/lib/demographics/preferredParty";
 import {
   toIsoStringOrNull,
   getRegionState,
   getUserData,
   getCurrentPartyNav,
   getRegionDemographics,
+  getElectorateProjectionParties,
   getRegionTurnout,
   getStatePartyBudgets,
   getRegionPartyOrg,
@@ -57,7 +59,6 @@ import { getRegionOfficialBuckets } from "@/lib/legislature/chamberOfficeType";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
-import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { demographicDefaultsCollection } from "@/lib/db/repositories/demographicDefaults";
 import { loadCountryLeanScale } from "@/lib/regionLean/loadCountryLeanScale";
@@ -360,12 +361,12 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
 
   // The remaining reads below all depend only on data this batch already
   // returned, so they resolve together instead of as three separate round
-  // trips: viewer party, office access and the region's major parties.
+  // trips: viewer party, office access and the region's active parties.
   const [
     regionalConditionsOverviewEnabled,
     currentParty,
     officeCanManage,
-    regionPartyDocs,
+    regionParties,
     leanScale,
   ] = await Promise.all([
     // Pure config check — no round trip, kept in the batch for ordering.
@@ -382,28 +383,7 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
           (access) => access.canManage
         )
       : Promise.resolve(false),
-    // Region major parties (with positions) for the Demographics dossier's
-    // preferred-party derivation. `isDefault` parties are the country's built-in
-    // major parties and are the only records that reliably carry econ/social
-    // positions; the semantic `majorPartyIds` codes have no PoliticalParty field
-    // to match against, so we select by `isDefault` here.
-    politicalPartiesCollection(db)
-      .find({ countryId, isDefault: true })
-      .project<
-        Pick<
-          PoliticalParty,
-          "sequentialId" | "name" | "abbreviation" | "color" | "economicPosition" | "socialPosition"
-        >
-      >({
-        sequentialId: 1,
-        name: 1,
-        abbreviation: 1,
-        color: 1,
-        economicPosition: 1,
-        socialPosition: 1,
-      })
-      .sort({ sequentialId: 1 })
-      .toArray(),
+    getElectorateProjectionParties(db, countryId),
     loadCountryLeanScale(db, countryId),
   ]);
 
@@ -466,6 +446,13 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
   const regionalExecutiveOfficeKey = getRegionalExecutiveOfficeKey(countryId);
   const governor = officials.find((o) => o.officeType === regionalExecutiveOfficeKey) ?? null;
   const governorDisplayName = governor?.characterName;
+  const viewerCharacterId = userData?.character?._id;
+  const senateVacancies =
+    countryId === COUNTRY_CONFIGS.US.id &&
+    viewerCharacterId &&
+    governor?.characterId?.equals(viewerCharacterId)
+      ? await getVacantUSSenateClasses(db, stateId)
+      : [];
 
   const serializedGovernor = governor
     ? {
@@ -495,15 +482,6 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
   const leanDisplay = calculatedLeans
     ? regionLeanDisplay(leanScale, calculatedLeans.economicLean, calculatedLeans.socialLean)
     : null;
-  const regionParties: RegionPartyPosition[] = regionPartyDocs.map((p) => ({
-    partyId: String(p.sequentialId),
-    name: p.name,
-    abbreviation: p.abbreviation ?? String(p.sequentialId),
-    color: p.color ?? "#888888",
-    economicPosition: p.economicPosition ?? 0,
-    socialPosition: p.socialPosition ?? 0,
-  }));
-
   const { senatorTypes, houseRepTypes, stateSenatorTypes } = getRegionOfficialBuckets(countryId);
 
   const serializeOfficial = (o: (typeof officials)[number]) => ({
@@ -614,6 +592,25 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
           }}
           currentParty={currentParty}
         />
+
+        {senateVacancies.length > 0 && (
+          <section
+            aria-labelledby="senate-vacancy-title"
+            className="mb-6 rounded-xl border border-card-border bg-card p-4"
+          >
+            <h2 id="senate-vacancy-title" className="mb-2 text-heading font-semibold">
+              US Senate vacancies
+            </h2>
+            <ul className="space-y-2">
+              {senateVacancies.map((senateClass) => (
+                <li key={senateClass} className="flex flex-wrap items-center justify-between gap-2">
+                  <span>Class {senateClass}</span>
+                  <SenateAppointmentButton state={stateId} senateClass={senateClass} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {/* Tabbed Content */}
         <Suspense fallback={<RegionTabsSkeleton />}>

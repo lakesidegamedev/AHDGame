@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { LOT_COST_SHARE } from "@/lib/military/arsenal";
+import { LOT_COST_SHARE, LOT_PRICE_UPLIFT } from "@/lib/military/arsenal";
 import { JP_MILITARY_SCALE } from "@/lib/countries/jp/institutionsFacts";
 import { LOT_COST_INDEX_MAX } from "@/lib/military/defenceLotEconomics";
 import { NOMINAL_PRICE_RATIOS } from "@/lib/military/defencePriceRatios";
@@ -7,11 +7,14 @@ import { defenceLiveLotFloor, suggestedDefenceMaximumPricePerLot } from "./defen
 
 /** Live JP federalBudget.gdp from ticket 1617, turn ~287. */
 const JP_GDP = 568_386_963_509_097.4;
-const JP_LOT_PRICE = Math.max(1, Math.round(JP_GDP * LOT_COST_SHARE * JP_MILITARY_SCALE));
+const JP_LOT_PRICE = Math.max(
+  1,
+  Math.round(JP_GDP * LOT_COST_SHARE * JP_MILITARY_SCALE * LOT_PRICE_UPLIFT)
+);
 
 describe("defenceLiveLotFloor", () => {
   it("matches the live JP lot price at yen GDP scale under nominal ratios", () => {
-    expect(JP_LOT_PRICE).toBe(159_148_349_783);
+    expect(JP_LOT_PRICE).toBe(1_105_402_492);
     const floor = defenceLiveLotFloor({
       component: "naval",
       grade: 2,

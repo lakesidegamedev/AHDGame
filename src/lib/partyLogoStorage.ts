@@ -31,3 +31,11 @@ export function getLocalPartyLogoFilenamePrefix(
 ): string {
   return `${countryId.toLowerCase()}-${normalizePartyId(partyId)}-`;
 }
+
+export const PARTY_LOGO_ALLOWED_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+export const PARTY_LOGO_MAX_SIZE = 2 * 1024 * 1024;
