@@ -85,6 +85,7 @@ export function landedPriceGate(
       byCountry: Map<string, PricedOffer[]>;
       byAccount: Map<string, string[]>;
       restrictions: Restrictions;
+      excludedByIndexes: Map<string, readonly string[]>;
     }
   >();
   const ownerOf = new Map(offers.map((offer) => [offer.id, offer.accountId]));
@@ -92,7 +93,13 @@ export function landedPriceGate(
     const key = `${offer.commodity}\0${offer.book}`;
     let book = byBook.get(key);
     if (!book) {
-      book = { ids: [], byCountry: new Map(), byAccount: new Map(), restrictions: new Map() };
+      book = {
+        ids: [],
+        byCountry: new Map(),
+        byAccount: new Map(),
+        restrictions: new Map(),
+        excludedByIndexes: new Map(),
+      };
       byBook.set(key, book);
     }
     const accountId = ownerOf.get(offer.id)!;
@@ -110,13 +117,17 @@ export function landedPriceGate(
     for (const rows of book.byCountry.values()) rows.sort((a, b) => b.unitPrice - a.unitPrice);
 
   const excludedCache = new Map<string, readonly string[]>();
-  const excludedByContent = new Map<string, readonly string[]>();
-  const internExcluded = (ids: readonly string[]): readonly string[] => {
-    if (ids.length === 0) return EMPTY_EXCLUDED;
-    const key = JSON.stringify(ids);
-    const cached = excludedByContent.get(key);
-    if (cached) return cached;
-    excludedByContent.set(key, ids);
+  type Book = NonNullable<ReturnType<typeof byBook.get>>;
+  const indexesOf = new WeakMap<readonly string[], readonly number[]>();
+  const internExcluded = (book: Book, indexes: readonly number[]): readonly string[] => {
+    if (indexes.length === 0) return EMPTY_EXCLUDED;
+    const key = indexes.join(",");
+    let ids = book.excludedByIndexes.get(key);
+    if (!ids) {
+      ids = indexes.map((index) => book.ids[index]);
+      book.excludedByIndexes.set(key, ids);
+      indexesOf.set(ids, indexes);
+    }
     return ids;
   };
   const excludedFor = (
@@ -147,7 +158,7 @@ export function landedPriceGate(
       for (let i = 0; i < lo; i++) indexes.push(rows[i].index);
     }
     indexes.sort((a, b) => a - b);
-    const ids = internExcluded(indexes.map((i) => book.ids[i]));
+    const ids = internExcluded(book, indexes);
     excludedCache.set(key, ids);
     return ids;
   };
@@ -160,6 +171,7 @@ export function landedPriceGate(
   };
   const exclusionsByAccount = new WeakMap<readonly string[], Map<string, readonly string[]>>();
   const excludedExceptOwn = (
+    book: Book,
     excluded: readonly string[],
     accountId: string,
     owned: readonly string[]
@@ -170,7 +182,10 @@ export function landedPriceGate(
     if (cached) return cached;
     const drop = setOf(excluded);
     const ids = owned.some((id) => drop.has(id))
-      ? internExcluded(excluded.filter((id) => ownerOf.get(id) !== accountId))
+      ? internExcluded(
+          book,
+          indexesOf.get(excluded)!.filter((index) => ownerOf.get(book.ids[index]) !== accountId)
+        )
       : excluded;
     byAccount.set(accountId, ids);
     return ids;
@@ -195,7 +210,7 @@ export function landedPriceGate(
       let excluded = excludedFor(order, book, bookKey);
       if (excluded.length === 0) return order;
       const owned = book.byAccount.get(order.accountId);
-      if (owned) excluded = excludedExceptOwn(excluded, order.accountId, owned);
+      if (owned) excluded = excludedExceptOwn(book, excluded, order.accountId, owned);
       if (excluded.length === 0) return order;
 
       const prior = order.eligibleOfferIds;

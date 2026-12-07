@@ -1,4 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { ObjectId } from "mongodb";
+import * as corporateCredit from "@/lib/bonds/corporateCredit";
+import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
+import { buildProductionTurnWorld } from "./__fixtures__/productionTurnWorld";
+import { processSectors } from "./sectorCalculations";
+import * as sharePriceFormula from "./sharePriceFormula";
 import { allocateAdvertisingSellerAnchors } from "./settleCorporationAccounts";
 
 describe("advertising seller allocation", () => {
@@ -42,6 +48,79 @@ describe("advertising seller allocation", () => {
     );
     for (const [id, amount] of pooled) {
       expect(Math.abs(amount - (reference.get(id) ?? 0))).toBeLessThan(1e-8);
+    }
+  });
+});
+
+describe("corporation settlement metadata", () => {
+  it("shares ownership and FX inputs and values only outstanding queued construction", () => {
+    const world = buildProductionTurnWorld({ corporations: 2, sectorsPerCorp: 2 });
+    const [corp] = world.corporations;
+    const [settled, building] = world.sectors.filter(
+      (s) => String(s.corporationId) === String(corp._id)
+    );
+    const ceoId = new ObjectId();
+    corp.ceoId = ceoId;
+    corp.ceoType = "character";
+    corp.totalShares = 1_000;
+    corp.shareholders = [
+      { characterId: ceoId, shares: 670 },
+      { fundId: new ObjectId(), shares: 160 },
+      { fundId: new ObjectId(), shares: 100, passiveIndexEligible: false },
+    ];
+    const fxRate = 2.5;
+    world.lookups.exchangeRatesByCurrency.set("USD", fxRate);
+    settled.buildQueue = [
+      { unitsOrdered: 10, costPaidAnchor: 123, startTurn: world.turn - 8, onlineTurn: world.turn },
+    ];
+    building.buildQueue = [
+      {
+        unitsOrdered: 20,
+        costPaidAnchor: 601.25,
+        startTurn: world.turn - 2,
+        onlineTurn: world.turn + 6,
+        smooth: true,
+      },
+    ];
+    building.constructionInProgressAnchor = 9999;
+
+    const expectedCip = corporateCredit.sumCorporateSectorConstructionInProgress(
+      world.sectors,
+      corp._id,
+      world.turn
+    );
+    const credit = vi.spyOn(corporateCredit, "computeCorporateCreditAtTurn");
+    const sharePrices = vi.spyOn(sharePriceFormula, "computeSharePrices");
+    try {
+      const result = processSectors(
+        world.lookups,
+        world.turn,
+        world.now,
+        true,
+        1991,
+        world.labour,
+        world.market
+      );
+
+      expect(expectedCip).toBeGreaterThan(0);
+      expect(credit.mock.calls[0][0]).toMatchObject({
+        ceoOwnershipFraction: 0.67,
+        indexFundOwnershipFraction: 0.16,
+        constructionInProgressAnchor: expectedCip,
+      });
+      const [priceInput] = sharePrices.mock.calls[0][0];
+      expect(priceInput).toMatchObject({
+        ceoOwnershipFraction: 0.67,
+        indexFundOwnershipFraction: 0.16,
+        previousSharePrice: readCorpEconomicAnchor(corp.sharePrice ?? 0.1, "USD", fxRate),
+      });
+      const prices = sharePrices.mock.results[0].value as Map<string, number>;
+      expect(result.corpSnapshots[0].actualSharePrice).toBe(
+        writeCorpEconomicLocal(prices.get(corp._id.toString())!, "USD", fxRate)
+      );
+    } finally {
+      credit.mockRestore();
+      sharePrices.mockRestore();
     }
   });
 });

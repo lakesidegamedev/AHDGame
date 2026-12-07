@@ -888,12 +888,17 @@ export async function settleProducerTurn(
           payload.targets
         );
       let stageMs = 0;
+      let activeStages = 0;
+      let stageStarted = 0;
       const encoded = await encodeReceiptAsync(payload, undefined, {
         trustedPlain: true,
         onCompressedBatch: async (chunks) => {
-          const started = performance.now();
-          await stageReceiptChunks(db, chunks);
-          stageMs += performance.now() - started;
+          if (activeStages++ === 0) stageStarted = performance.now();
+          try {
+            await stageReceiptChunks(db, chunks);
+          } finally {
+            if (--activeStages === 0) stageMs += performance.now() - stageStarted;
+          }
         },
       });
       phaseSteps.mark("producerMarket.encodeReceipt");

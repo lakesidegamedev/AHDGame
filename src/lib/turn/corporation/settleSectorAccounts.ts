@@ -58,6 +58,7 @@ const productAllocationsByProject = new WeakMap<
   ManufacturingProductProject,
   Map<string, ManufacturingProductProject["allocations"][number]>
 >();
+const EMPTY_INPUT_UNITS = new Map<CommodityType, number>();
 const stampedFundedUpdates = new WeakSet<object>();
 
 export function isStampedFundedUpdate(update: object): boolean {
@@ -152,7 +153,7 @@ export function settleSectorAccounts(
         physicalPnl: null,
         sectorNPV: 0,
         capitalBookAnchor: context.sector.capitalBookAnchor ?? 0,
-        inputUnitsByCommodity: new Map<CommodityType, number>(),
+        inputUnitsByCommodity: EMPTY_INPUT_UNITS,
       }
     : decomposePhysicalCosts(physicalCostInput!);
 
@@ -285,12 +286,14 @@ export function settleSectorAccounts(
     currentGrowthRate: context.newCurrentGrowthRate,
     // Persisted so the brake is durable: without this the next turn's trend
     // simply pulls the rate straight back toward the old, unaffordable target.
-    targetGrowthRate: context.brakedTargetRate,
-    currentGrowthCost: writeCorpEconomicLocal(
-      context.newGrowthCost,
-      context.sectorCurrencyCode,
-      context.sectorFxRate
-    ),
+    targetGrowthRate: context.plantsEnabled ? 0 : context.brakedTargetRate,
+    currentGrowthCost: context.plantsEnabled
+      ? 0
+      : writeCorpEconomicLocal(
+          context.newGrowthCost,
+          context.sectorCurrencyCode,
+          context.sectorFxRate
+        ),
     workers: context.computedWorkers,
     workersDesired: context.desiredWorkers,
     labourStaffingFactor: context.staffingFactor,
@@ -410,18 +413,6 @@ export function settleSectorAccounts(
           sectorFxRate: context.sectorFxRate,
         })
       );
-    // Legacy growth fields are vestigial under plants: capacity is the only
-    // thing that moves output, and the flip credit above compensates any
-    // in-flight paid ramp. Zeroing the target lets `currentGrowthRate` trend to
-    // 0 over the following turns (no cliff - this turn's growth cost is still
-    // charged in full, so the flip turn itself is unchanged).
-    // The policy computation above is NOT dead, only its revenue leg: the
-    // trended rate still bills the decaying `hourlyGrowthCost` through the
-    // physical PnL, seeds next turn's trend, and seeds `legacyRevenueShadow`
-    // on the flip turn. Do not "clean up" the compute-then-zero into a skip
-    // without rehoming all three.
-    sectorUpdate.targetGrowthRate = 0;
-    sectorUpdate.currentGrowthCost = 0;
     // NOT written back: `mothballed` is derived here purely from the stored
     // field, so echoing it is a no-op that can only do harm - the turn
     // processor's snapshot is taken at turn start, so a player who mothballs
@@ -757,7 +748,9 @@ export function settleSectorAccounts(
     // aggregation/tax rails; carry cost lands in `costs` below. The freight
     // billing credit (canonical freight billing, flag-gated, 0 otherwise) is
     // haulage income and rides the same rails.
-    hourlyRevenue: context.hourlyRevenue + hourlyInventoryRevenue + context.freightBilling.credit,
+    hourlyRevenue: inlineFunded
+      ? 0
+      : context.hourlyRevenue + hourlyInventoryRevenue + context.freightBilling.credit,
     newCurrentGrowthRate: context.newCurrentGrowthRate,
     // P3.5: under plants this is the DERIVED margin (profit ÷ revenue), not the
     // modifier stack - see `reportedEffectiveMargin`.
@@ -771,17 +764,18 @@ export function settleSectorAccounts(
     // the corp neither earns nor bleeds while dormant. Under the trade-exposure
     // model the sector still operates, so maintenance (which already scaled down
     // with the reduced hourlyRevenue) and growth/regulatory costs still apply.
-    costs: context.embargoLegacyMothball
-      ? 0
-      : (physicalPnl?.totalCost ??
-          context.maintenance +
-            context.plantsUpkeepCost +
-            context.hourlyGrowthCost +
-            context.regulatoryBurden) +
-        hourlyInventoryCarry +
-        // Canonical freight billing: the shipping bill is a real cost leg
-        // (flag-gated, 0 otherwise), the buyer half of the haul transfer.
-        context.freightBilling.charge,
+    costs:
+      inlineFunded || context.embargoLegacyMothball
+        ? 0
+        : (physicalPnl?.totalCost ??
+            context.maintenance +
+              context.plantsUpkeepCost +
+              context.hourlyGrowthCost +
+              context.regulatoryBurden) +
+          hourlyInventoryCarry +
+          // Canonical freight billing: the shipping bill is a real cost leg
+          // (flag-gated, 0 otherwise), the buyer half of the haul transfer.
+          context.freightBilling.charge,
     /** P3a: idle-capacity (or mothball) upkeep charged this turn, ₳/turn. */
     plantsUpkeepCost: context.plantsUpkeepCost,
     workers: context.computedWorkers,

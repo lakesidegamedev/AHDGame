@@ -50,6 +50,8 @@ const DOCUMENT_LIMIT = 12 * 1024 * 1024;
 const ROOT_DECODE_LIMIT = 16 * 1024 * 1024;
 const CHUNK_DECODE_LIMIT = 2 * TABLE_CHUNK_BYTES;
 const COMPRESSION_LANES = 8;
+const STAGE_BATCH_SIZE = 32;
+const STAGE_LANES = 2;
 const ZSTD_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: 1 } };
 const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 const encode = (json: string | Buffer) => zstdCompressSync(json, ZSTD_OPTIONS).toString("base64");
@@ -91,6 +93,7 @@ function serializePlainPrimitiveObject(item: object): string | null {
   if (
     "$producerReceiptArray" in rec ||
     "$producerReceiptVersion" in rec ||
+    "$producerReceiptObject" in rec ||
     "$producerReceiptTable" in rec
   )
     throw new Error("Reserved producer receipt field");
@@ -305,75 +308,122 @@ function prepareReceipt(
   }
   const arrays = new WeakMap<unknown[], unknown>();
   const directArrays = new WeakSet<unknown[]>();
+  let sectorTailFields: unknown;
   if (options?.trustedPlain && value && typeof value === "object") {
     const root = value as Record<string, unknown>;
     const request = root.request as Record<string, unknown> | undefined;
     const result = root.result as Record<string, unknown> | undefined;
+    sectorTailFields = root.sectorTailFields;
     for (const candidate of [root.targets, root.capacities, request?.producers, result?.producers])
       if (Array.isArray(candidate)) directArrays.add(candidate);
   }
-  function canSerializeDirectly(rows: unknown[]): boolean {
-    for (let index = 0; index < rows.length; index++) if (!Object.hasOwn(rows, index)) return false;
-    const visiting = new WeakSet<object>();
-    const valid = new WeakSet<object>();
-    let inspected = 0;
-    const check = (item: unknown, nested: boolean): boolean => {
-      if ((inspected++ & 1023) === 0) checkBudget?.();
-      if (!item || typeof item !== "object")
-        return typeof item !== "bigint" && typeof item !== "function" && typeof item !== "symbol";
-      if (valid.has(item)) return true;
-      if ((!options?.trustedPlain && types.isProxy(item)) || visiting.has(item)) return false;
-      visiting.add(item);
-      let accepted: boolean;
-      if (Array.isArray(item)) {
-        let stringCharacters = 2;
-        let allStrings = item.length > 8;
-        if (allStrings)
-          for (const value of item) {
-            if (typeof value !== "string") {
-              allStrings = false;
-              break;
-            }
-            stringCharacters += value.length + 3;
-          }
-        accepted =
-          Object.getPrototypeOf(item) === Array.prototype &&
-          !("toJSON" in item) &&
-          !arrays.has(item) &&
-          (!nested || item.length <= 128) &&
-          !(
-            nested &&
-            allStrings &&
-            stringCharacters > 256 &&
-            stringCharacters <= ARRAY_CHUNK_BYTES
-          ) &&
-          item.every((value) => check(value, true));
-      } else {
-        accepted = Object.getPrototypeOf(item) === Object.prototype && !("toJSON" in item);
-        if (accepted)
-          for (const key of Object.keys(item)) {
-            const descriptor = options?.trustedPlain
-              ? undefined
-              : Object.getOwnPropertyDescriptor(item, key);
-            if (
-              key === "__proto__" ||
-              key.startsWith("$producerReceipt") ||
-              (!options?.trustedPlain && (!descriptor || !Object.hasOwn(descriptor, "value"))) ||
-              !check(
-                options?.trustedPlain ? (item as Record<string, unknown>)[key] : descriptor?.value,
-                true
-              )
-            ) {
-              accepted = false;
-              break;
-            }
-          }
+  let inspected = 0;
+  function canSerializeDirectly(item: unknown, depth = 0): boolean {
+    if ((inspected++ & 1023) === 0) checkBudget?.();
+    if (!item || typeof item !== "object")
+      return typeof item !== "bigint" && typeof item !== "function" && typeof item !== "symbol";
+    if (depth > 32 || "toJSON" in item) return false;
+    if (Array.isArray(item)) {
+      if (arrays.has(item) || (depth > 0 && item.length > 128)) return false;
+      let stringCharacters = depth > 0 && item.length > 8 ? 2 : 0;
+      for (let index = 0; index < item.length; index++) {
+        const cell: unknown = item[index];
+        if (
+          (cell === undefined && !Object.hasOwn(item, index)) ||
+          (cell !== null && typeof cell === "object" && !canSerializeDirectly(cell, depth + 1)) ||
+          typeof cell === "bigint" ||
+          typeof cell === "function" ||
+          typeof cell === "symbol"
+        )
+          return false;
+        if (typeof cell === "string" && stringCharacters > 0) stringCharacters += cell.length + 3;
+        else stringCharacters = 0;
       }
-      visiting.delete(item);
-      if (accepted) valid.add(item);
-      return accepted;
+      return stringCharacters <= 256 || stringCharacters > ARRAY_CHUNK_BYTES;
+    }
+    const record = item as Record<string, unknown>;
+    if (
+      record.constructor !== Object ||
+      "$producerReceiptArray" in record ||
+      "$producerReceiptVersion" in record ||
+      "$producerReceiptObject" in record ||
+      "$producerReceiptTable" in record
+    )
+      return false;
+    for (const key in record) {
+      if (!Object.hasOwn(record, key)) continue;
+      if (key === "__proto__" || (key[0] === "$" && key.startsWith("$producerReceipt")))
+        return false;
+      const cell = record[key];
+      if (cell !== null && typeof cell === "object") {
+        if (!canSerializeDirectly(cell, depth + 1)) return false;
+      } else if (typeof cell === "bigint" || typeof cell === "function" || typeof cell === "symbol")
+        return false;
+    }
+    return true;
+  }
+  type JsonRows = { body: string; bytes: number };
+  function saveBatches(batches: Iterable<JsonRows>): string[] {
+    const ids: string[] = [];
+    let parts: string[] = [];
+    let size = 2;
+    const flush = () => {
+      if (!parts.length) return;
+      checkBudget?.();
+      ids.push(saveChunk(`[${parts.join(",")}]`));
+      parts = [];
+      size = 2;
     };
-    return rows.every((row) => check(row, true));
+    for (const { body, bytes } of batches) {
+      if (size + bytes > ARRAY_CHUNK_BYTES) flush();
+      parts.push(body);
+      size += bytes;
+    }
+    flush();
+    return ids;
+  }
+  function* directBatches(rows: unknown[]): Iterable<JsonRows> {
+    for (let start = 0; start < rows.length;) {
+      checkBudget?.();
+      let count = Math.min(128, rows.length - start);
+      for (;;) {
+        const body = JSON.stringify(rows.slice(start, start + count)).slice(1, -1);
+        const bytes = Buffer.byteLength(body) + 1;
+        if (bytes + 2 <= ARRAY_CHUNK_BYTES) {
+          yield { body, bytes };
+          break;
+        }
+        if (count === 1) throw new Error("Producer receipt row exceeds chunk limit");
+        count = Math.ceil(count / 2);
+      }
+      start += count;
+    }
+  }
+  function stageSectorTail(item: object) {
+    const pairs = Object.entries(item);
+    if (pairs.length <= 128) return undefined;
+    const fragments: JsonRows[] = [];
+    for (let start = 0; start < pairs.length;) {
+      let count = Math.min(128, pairs.length - start);
+      for (;;) {
+        const fragment = Object.fromEntries(pairs.slice(start, start + count));
+        const body = JSON.stringify(canSerializeDirectly(fragment) ? fragment : visit(fragment));
+        const bytes = Buffer.byteLength(body) + 1;
+        if (bytes + 2 <= ARRAY_CHUNK_BYTES) {
+          fragments.push({ body, bytes });
+          break;
+        }
+        if (count === 1) return undefined;
+        count = Math.ceil(count / 2);
+      }
+      start += count;
+    }
+    return {
+      $producerReceiptObject: {
+        $producerReceiptArray: saveBatches(fragments),
+        count: fragments.length,
+      },
+    };
   }
   const binaryFills =
     options?.trustedPlain &&
@@ -427,7 +477,12 @@ function prepareReceipt(
     const proto = Object.getPrototypeOf(item);
     if (array ? proto !== Array.prototype : proto !== Object.prototype && proto !== null)
       return EXOTIC;
-    if ("$producerReceiptArray" in item || "$producerReceiptVersion" in item || "toJSON" in item)
+    if (
+      "$producerReceiptArray" in item ||
+      "$producerReceiptVersion" in item ||
+      "$producerReceiptObject" in item ||
+      "toJSON" in item
+    )
       return EXOTIC;
     if (array) {
       if (arrays.has(item as unknown[])) return NEEDS_VISIT;
@@ -479,37 +534,10 @@ function prepareReceipt(
         }
         if (options?.trustedPlain && item !== binaryFills) {
           if (directArrays.has(item) && canSerializeDirectly(item)) {
-            const ids: string[] = [];
-            let parts: string[] = [];
-            let size = 2;
-            const flushDirect = () => {
-              if (!parts.length) return;
-              checkBudget?.();
-              ids.push(saveChunk(`[${parts.join(",")}]`));
-              parts = [];
-              size = 2;
+            const marker = {
+              $producerReceiptArray: saveBatches(directBatches(item)),
+              count: len,
             };
-            for (let start = 0; start < len;) {
-              checkBudget?.();
-              let end = Math.min(start + 128, len);
-              let body: string;
-              let bytes: number;
-              do {
-                const json = JSON.stringify(item.slice(start, end));
-                body = json.slice(1, -1);
-                bytes = Buffer.byteLength(body) + 1;
-                if (bytes + 2 <= ARRAY_CHUNK_BYTES) break;
-                end = start + Math.ceil((end - start) / 2);
-              } while (end > start + 1);
-              if (bytes + 2 > ARRAY_CHUNK_BYTES)
-                throw new Error("Producer receipt row exceeds chunk limit");
-              if (size + bytes > ARRAY_CHUNK_BYTES) flushDirect();
-              parts.push(body);
-              size += bytes;
-              start = end;
-            }
-            flushDirect();
-            const marker = { $producerReceiptArray: ids, count: len };
             arrays.set(item, marker);
             return marker;
           }
@@ -688,9 +716,14 @@ function prepareReceipt(
       if (
         "$producerReceiptArray" in rec ||
         "$producerReceiptVersion" in rec ||
+        "$producerReceiptObject" in rec ||
         "$producerReceiptTable" in rec
       )
         throw new Error("Reserved producer receipt field");
+      if (item === sectorTailFields && item !== value && !("toJSON" in item)) {
+        const marker = stageSectorTail(item);
+        if (marker) return marker;
+      }
       let copy: Record<string, unknown> | undefined;
       for (const key of Object.keys(rec)) {
         if (key.startsWith("$producerReceipt")) throw new Error("Reserved producer receipt field");
@@ -711,6 +744,7 @@ function prepareReceipt(
     if (
       "$producerReceiptArray" in item ||
       "$producerReceiptVersion" in item ||
+      "$producerReceiptObject" in item ||
       "$producerReceiptTable" in item
     )
       throw new Error("Reserved producer receipt field");
@@ -793,42 +827,66 @@ export async function encodeReceiptAsync(
     onCompressedBatch?: (chunks: ReceiptChunk[]) => Promise<void>;
   }
 ): Promise<EncodedReceipt> {
-  const chunks: ReceiptChunk[] = [];
-  const pending: Promise<void>[] = [];
-  const flushes: Promise<void>[] = [];
-  let completed: ReceiptChunk[] = [];
-  const flush = () => {
-    if (!completed.length || !options?.onCompressedBatch) return;
-    const batch = completed;
-    completed = [];
-    flushes.push(options.onCompressedBatch(batch));
+  const chunks = new Map<string, ReceiptChunk>();
+  const scheduled = new Set<string>();
+  const writeBatch = options?.onCompressedBatch;
+  const completed: ReceiptChunk[] = [];
+  const flushes = new Set<Promise<void>>();
+  let writeFailure: { error: unknown } | undefined;
+  const flush = async (minimum: number) => {
+    if (!writeBatch) return;
+    while (completed.length >= minimum && !writeFailure) {
+      if (flushes.size >= STAGE_LANES) {
+        await Promise.race(flushes);
+        continue;
+      }
+      const batch = completed.splice(0, STAGE_BATCH_SIZE);
+      const job: Promise<void> = Promise.resolve()
+        .then(() => writeBatch(batch))
+        .catch((error: unknown) => {
+          writeFailure ??= { error };
+        })
+        .finally(() => {
+          flushes.delete(job);
+        });
+      flushes.add(job);
+    }
   };
   const lanes: Promise<void>[] = Array.from({ length: COMPRESSION_LANES }, () => Promise.resolve());
   let failure: { index: number; error: unknown } | undefined;
   let json: string;
   let manifestIds: string[] = [];
-  const preencodedIds = new Set<string>();
   const scheduleChunk = (id: string, bytes: Buffer) => {
-    const slot = pending.length;
+    if (scheduled.has(id)) return;
+    const slot = scheduled.size;
+    scheduled.add(id);
     const lane = slot % COMPRESSION_LANES;
     const compression =
       slot < COMPRESSION_LANES
         ? compressAsync(bytes, ZSTD_OPTIONS)
         : lanes[lane]!.then(() => compressAsync(bytes, ZSTD_OPTIONS));
-    const job = compression
-      .then((compressed) => {
+    lanes[lane] = compression
+      .then(async (compressed) => {
         checkBudget?.();
-        chunks[slot] = newChunk(id, new Binary(compressed));
-        if (options?.onCompressedBatch) {
-          completed.push(chunks[slot]);
-          if (completed.length >= 64) flush();
+        const chunk = newChunk(id, new Binary(compressed));
+        chunks.set(id, chunk);
+        if (writeBatch && !writeFailure) {
+          completed.push(chunk);
+          if (completed.length >= STAGE_BATCH_SIZE) await flush(STAGE_BATCH_SIZE);
         }
       })
       .catch((error: unknown) => {
         if (!failure || slot < failure.index) failure = { index: slot, error };
       });
-    lanes[lane] = job;
-    pending.push(job);
+  };
+  const preencode = (encodeChunks: (onChunk: (bytes: Buffer) => void) => Buffer[] | null) => {
+    const ids: string[] = [];
+    const encoded = encodeChunks((bytes) => {
+      const id = hash(bytes);
+      ids.push(id);
+      scheduleChunk(id, bytes);
+    });
+    return encoded ? ids : null;
   };
   try {
     let preencodedBinary: { $producerReceiptArray: string[]; count: number } | null | undefined;
@@ -843,21 +901,9 @@ export async function encodeReceiptAsync(
         ? (tradeReceipt as Record<string, unknown>).fills
         : null;
     if (options?.trustedPlain && Array.isArray(fills)) {
-      const ids: string[] = [];
-      const binary = encodeBinaryFills(fills, (bytes) => {
-        const id = hash(bytes);
-        ids.push(id);
-        if (!preencodedIds.has(id)) {
-          preencodedIds.add(id);
-          scheduleChunk(id, bytes);
-        }
-      });
-      preencodedBinary = binary ? { $producerReceiptArray: ids, count: fills.length } : null;
-      if (pending.length) {
-        await Promise.all(pending);
-        flush();
-        await new Promise<void>((resolve) => setImmediate(resolve));
-      }
+      const ids = preencode((onChunk) => encodeBinaryFills(fills, onChunk));
+      preencodedBinary = ids ? { $producerReceiptArray: ids, count: fills.length } : null;
+      await new Promise<void>((resolve) => setImmediate(resolve));
     }
     const preencodedTables = new WeakMap<
       unknown[],
@@ -873,10 +919,12 @@ export async function encodeReceiptAsync(
           : null;
       const resultRecord =
         result && typeof result === "object" ? (result as Record<string, unknown>) : null;
+      const close = resultRecord?.close;
       const containers = [
         root,
         request,
         resultRecord,
+        close && typeof close === "object" ? (close as Record<string, unknown>) : null,
         tradeReceipt && typeof tradeReceipt === "object"
           ? (tradeReceipt as Record<string, unknown>)
           : null,
@@ -898,22 +946,13 @@ export async function encodeReceiptAsync(
             preencodedTables.has(candidate)
           )
             continue;
-          const ids: string[] = [];
-          const table = encodeBinaryTable(candidate, checkBudget, (bytes) => {
-            const id = hash(bytes);
-            ids.push(id);
-            if (!preencodedIds.has(id)) {
-              preencodedIds.add(id);
-              scheduleChunk(id, bytes);
-            }
-          });
-          if (table)
+          const ids = preencode((onChunk) => encodeBinaryTable(candidate, checkBudget, onChunk));
+          if (ids)
             preencodedTables.set(candidate, {
               $producerReceiptArray: ids,
               count: candidate.length,
             });
           await new Promise<void>((resolve) => setImmediate(resolve));
-          flush();
         }
       }
     }
@@ -925,13 +964,13 @@ export async function encodeReceiptAsync(
       onChunk: scheduleChunk,
     }));
   } finally {
-    await Promise.all(pending);
+    await Promise.all(lanes);
+    await flush(1);
+    await Promise.all(flushes);
   }
-  flush();
-  await Promise.all(flushes);
   if (failure) throw failure.error;
-  const byId = new Map(chunks.map((chunk) => [chunk._id, chunk]));
-  const orderedChunks = manifestIds.map((id) => byId.get(id)!);
+  if (writeFailure) throw writeFailure.error;
+  const orderedChunks = manifestIds.map((id) => chunks.get(id)!);
   checkBudget?.();
   const payload = (await compressAsync(json, ZSTD_OPTIONS)).toString("base64");
   checkBudget?.();
@@ -1178,6 +1217,17 @@ export async function decodeReceipt(
       return rows;
     }
     if (!value || typeof value !== "object") return value;
+    if ("$producerReceiptObject" in value) {
+      const fragments = restore(value.$producerReceiptObject);
+      if (!Array.isArray(fragments)) throw new Error("Invalid producer receipt object chunk");
+      return Object.fromEntries(
+        fragments.flatMap((fragment: unknown) => {
+          if (!fragment || typeof fragment !== "object" || Array.isArray(fragment))
+            throw new Error("Invalid producer receipt object chunk");
+          return Object.entries(fragment);
+        })
+      );
+    }
     if ("$producerReceiptArray" in value) {
       const marker = value as { $producerReceiptArray: string[]; count: number };
       const key = JSON.stringify(marker.$producerReceiptArray);

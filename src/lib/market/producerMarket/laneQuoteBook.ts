@@ -211,29 +211,61 @@ export function quoteProducerOnLaneBook(
     else hi = mid;
   }
   hi = bound;
+  if (
+    !Number.isFinite(ceiling) ||
+    !Number.isFinite(floorReach) ||
+    !Number.isFinite(noSaleProfit) ||
+    !Number.isFinite(units * floorReach) ||
+    !Number.isFinite(units * ceiling) ||
+    !Number.isFinite(book.supplyBefore[book.supplyPrices.length])
+  )
+    return exact();
   let bestPrice = 0;
   let bestSold = 0;
   let anySold = false;
   let bestProfit = -Infinity;
   let runnerProfit = -Infinity;
-  const score = (
+  const visitCandidates = (
+    score: (price: number, reach: number, cheaper: number, tied: number, above: number) => void
+  ) => {
+    for (let i = lo; i < hi; i++)
+      score(
+        candidates[i],
+        demandAfter[book.laneDemandIndices[i]],
+        book.laneSupplyBefore[i],
+        book.laneSupplyTied[i],
+        book.laneSupplyAfter[i]
+      );
+    for (const price of [reference, anchor, minAskFloor, ceiling]) {
+      if (price >= minAskFloor && price <= ceiling)
+        score(price, ...(price === minAskFloor ? floorVolumes : lookup(price)));
+    }
+  };
+  const soldAt = (reach: number, before: number, competition: number) => {
+    const denominator = units + competition;
+    return denominator > 0
+      ? Math.min(units, (Math.max(0, reach - before) * units) / denominator)
+      : 0;
+  };
+  const profitAt = (price: number, sold: number) => sold * price - variable * units - fixed;
+  const approximateSold = (
     price: number,
     reach: number,
     cheaper: number,
     tied: number,
-    atOrAbove: number
-  ) => {
-    if (price < minAskFloor || price > ceiling) return;
-    const otherBefore = cheaper - (ownPrice < price ? ownUnits : 0);
-    const otherTied = tied - (ownPrice === price ? ownUnits : 0);
-    const otherAfter = atOrAbove - (ownPrice >= price ? ownUnits : 0);
-    const denominator = units + (input.competitorsMatch ? otherAfter : otherTied);
-    const sold =
-      denominator > 0
-        ? Math.min(units, (Math.max(0, reach - otherBefore) * units) / denominator)
-        : 0;
+    above: number
+  ) =>
+    soldAt(
+      reach,
+      cheaper - (ownPrice < price ? ownUnits : 0),
+      input.competitorsMatch
+        ? above - (ownPrice >= price ? ownUnits : 0)
+        : tied - (ownPrice === price ? ownUnits : 0)
+    );
+  visitCandidates((price, reach, cheaper, tied, above) => {
+    const sold = approximateSold(price, reach, cheaper, tied, above);
     if (sold > 0) anySold = true;
-    const profit = sold * price - variable * units - fixed;
+    const profit = profitAt(price, sold);
     if (profit > bestProfit || (profit === bestProfit && price < bestPrice)) {
       if (bestPrice !== price) runnerProfit = Math.max(runnerProfit, bestProfit);
       bestProfit = profit;
@@ -242,20 +274,7 @@ export function quoteProducerOnLaneBook(
     } else if (price !== bestPrice) {
       runnerProfit = Math.max(runnerProfit, profit);
     }
-  };
-  for (let i = lo; i < hi; i++)
-    score(
-      candidates[i],
-      demandAfter[book.laneDemandIndices[i]],
-      book.laneSupplyBefore[i],
-      book.laneSupplyTied[i],
-      book.laneSupplyAfter[i]
-    );
-  const endpoints = [reference, anchor, minAskFloor, ceiling];
-  for (const price of endpoints) {
-    const [reach, cheaper, tied, atOrAbove] = price === minAskFloor ? floorVolumes : lookup(price);
-    score(price, reach, cheaper, tied, atOrAbove);
-  }
+  });
   const scalarSupplyExact = book.scalarSupplyExact && Number.isSafeInteger(ownUnits);
   if (canResolveZeroSales && !anySold && bestPrice === minAskFloor) {
     // The prefix before our own level is unchanged by exclusion and bounds exact supply below.
@@ -267,12 +286,11 @@ export function quoteProducerOnLaneBook(
           : lookup(ownPrice)[1];
     if (Number.isFinite(floorReach) && cheaper >= floorReach) return noSaleQuote();
   }
-  if (bestProfit - runnerProfit <= 1e-12 && (anySold || floorReach > 0)) return exact();
-  let excludedSupply: { before: number[]; after: number[] } | undefined;
+  let excludedSupply: { before: Float64Array; after: Float64Array } | undefined;
   const supplyExcept = () => {
     if (excludedSupply) return excludedSupply;
-    const excludedBefore = new Array<number>(book.supplyPrices.length + 1).fill(0);
-    const excludedAfter = new Array<number>(book.supplyPrices.length + 1).fill(0);
+    const excludedBefore = new Float64Array(book.supplyPrices.length + 1);
+    const excludedAfter = new Float64Array(book.supplyPrices.length + 1);
     for (let i = 0; i < book.supplyPrices.length; i++) {
       const current = book.supplyPrices[i];
       const volume = Math.max(0, book.supplyVolumes[i] - (current === ownPrice ? ownUnits : 0));
@@ -287,7 +305,7 @@ export function quoteProducerOnLaneBook(
     excludedSupply = { before: excludedBefore, after: excludedAfter };
     return excludedSupply;
   };
-  const exactAt = (price: number): ReturnType<typeof quoteProducer> => {
+  const exactAt = (price: number, reach = lookup(price)[0]): ReturnType<typeof quoteProducer> => {
     const excluded = supplyExcept();
     let lo = 0;
     let hi = book.supplyPrices.length;
@@ -302,75 +320,98 @@ export function quoteProducerOnLaneBook(
       book.supplyPrices[lo] === price
         ? Math.max(0, book.supplyVolumes[lo] - (ownPrice === price ? ownUnits : 0))
         : 0;
-    const reach = lookup(price)[0];
-    const denominator = units + (input.competitorsMatch ? after : tied);
-    const sold =
-      denominator > 0 ? Math.min(units, (Math.max(0, reach - before) * units) / denominator) : 0;
+    const sold = soldAt(reach, before, input.competitorsMatch ? after : tied);
     return {
       unitPrice: price,
       breakEvenUnitPrice: breakEven,
       expectedSoldUnits: sold,
-      expectedProfit: sold * price - variable * units - fixed,
+      expectedProfit: profitAt(price, sold),
     };
   };
-  if (!input.buyerTieBreak)
-    return input.priceOnly === true || scalarSupplyExact
-      ? {
-          unitPrice: bestPrice,
-          breakEvenUnitPrice: breakEven,
-          expectedSoldUnits: bestSold,
-          expectedProfit: bestProfit,
+  const exactChoice = () => {
+    const original = exactAt(bestPrice);
+    let best = original;
+    // Bound the error from summing and then subtracting our offer. A candidate
+    // whose upper bound cannot reach the cutoff needs no exact estimate.
+    const error =
+      book.supplyBefore[book.supplyPrices.length] *
+      Number.EPSILON *
+      (4 * book.supplyPrices.length + 8);
+    const score = (
+      minimum: () => number,
+      consider: (quote: typeof best, reach: number) => void,
+      minimumReach?: () => number
+    ) =>
+      visitCandidates((price, reach, cheaper, tied, above) => {
+        if (minimumReach && reach < minimumReach()) return;
+        if (price === bestPrice) {
+          consider(original, reach);
+          return;
         }
-      : exactAt(bestPrice);
-  const boundary = bestProfit - Math.abs(bestProfit) * ASK_BUYER_TIE_PROFIT_SHARE;
+        const before = ownPrice < price ? Math.max(0, cheaper - ownUnits - error) : cheaper;
+        const competition = input.competitorsMatch
+          ? ownPrice >= price
+            ? Math.max(0, above - ownUnits - error)
+            : above
+          : Math.max(0, tied - (ownPrice === price ? ownUnits : 0));
+        if (profitAt(price, soldAt(reach, before, competition)) >= minimum())
+          consider(exactAt(price, reach), reach);
+      });
+    const higherProfit = (a: typeof best, b: typeof best) =>
+      a.expectedProfit > b.expectedProfit ||
+      (a.expectedProfit === b.expectedProfit && a.unitPrice < b.unitPrice);
+    score(
+      () => best.expectedProfit,
+      (quote) => {
+        if (higherProfit(quote, best)) best = quote;
+      }
+    );
+    if (!input.buyerTieBreak) return best;
+    const boundary =
+      best.expectedProfit - Math.abs(best.expectedProfit) * ASK_BUYER_TIE_PROFIT_SHARE;
+    let reach = lookup(best.unitPrice)[0];
+    score(
+      () => boundary,
+      (quote, candidateReach) => {
+        if (
+          quote.expectedProfit >= boundary &&
+          (candidateReach > reach || (candidateReach === reach && higherProfit(quote, best)))
+        ) {
+          best = quote;
+          reach = candidateReach;
+        }
+      },
+      () => reach
+    );
+    return best;
+  };
+  if (!scalarSupplyExact && bestProfit - runnerProfit <= 1e-12 && (anySold || floorReach > 0))
+    return exactChoice();
   let tiePrice = bestPrice;
   let tieSold = bestSold;
   let tieProfit = bestProfit;
-  let tieReach = lookup(bestPrice)[0];
-  let nearBoundary = false;
-  const tieScore = (
-    price: number,
-    reach: number,
-    cheaper: number,
-    tied: number,
-    atOrAbove: number
-  ) => {
-    if (price < minAskFloor || price > ceiling) return;
-    const otherBefore = cheaper - (ownPrice < price ? ownUnits : 0);
-    const otherTied = tied - (ownPrice === price ? ownUnits : 0);
-    const otherAfter = atOrAbove - (ownPrice >= price ? ownUnits : 0);
-    const denominator = units + (input.competitorsMatch ? otherAfter : otherTied);
-    const sold =
-      denominator > 0
-        ? Math.min(units, (Math.max(0, reach - otherBefore) * units) / denominator)
-        : 0;
-    const profit = sold * price - variable * units - fixed;
-    if (Math.abs(profit - boundary) <= 1e-12) nearBoundary = true;
-    if (profit < boundary) return;
-    if (
-      reach > tieReach ||
-      (reach === tieReach && (profit > tieProfit || (profit === tieProfit && price < tiePrice)))
-    ) {
-      tieReach = reach;
-      tieProfit = profit;
-      tiePrice = price;
-      tieSold = sold;
-    }
-  };
-  for (let i = lo; i < hi; i++)
-    tieScore(
-      candidates[i],
-      demandAfter[book.laneDemandIndices[i]],
-      book.laneSupplyBefore[i],
-      book.laneSupplyTied[i],
-      book.laneSupplyAfter[i]
-    );
-  for (const price of endpoints) {
-    const [reach, cheaper, tied, atOrAbove] = price === minAskFloor ? floorVolumes : lookup(price);
-    tieScore(price, reach, cheaper, tied, atOrAbove);
+  if (input.buyerTieBreak) {
+    const boundary = bestProfit - Math.abs(bestProfit) * ASK_BUYER_TIE_PROFIT_SHARE;
+    let tieReach = lookup(bestPrice)[0];
+    let nearBoundary = false;
+    visitCandidates((price, reach, cheaper, tied, above) => {
+      const sold = approximateSold(price, reach, cheaper, tied, above);
+      const profit = profitAt(price, sold);
+      if (Math.abs(profit - boundary) <= 1e-12) nearBoundary = true;
+      if (
+        profit >= boundary &&
+        (reach > tieReach ||
+          (reach === tieReach &&
+            (profit > tieProfit || (profit === tieProfit && price < tiePrice))))
+      ) {
+        tieReach = reach;
+        tieProfit = profit;
+        tiePrice = price;
+        tieSold = sold;
+      }
+    });
+    if (!scalarSupplyExact && nearBoundary) return exactChoice();
   }
-  if (nearBoundary) return exact();
-  // The exact estimate at a selected price cannot change that price.
   return input.priceOnly === true || scalarSupplyExact
     ? {
         unitPrice: tiePrice,
