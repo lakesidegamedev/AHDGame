@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { applyMoneyMove, resumeMoneyMove } from "./moneyMove";
+import { withSettlementReadSnapshot } from "./settlementReadSnapshot";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
@@ -39,29 +40,31 @@ it("overlaps receipt release with a distinct second target and skips journal rer
     return updatePayee(filter, update, options);
   });
 
-  const moved = applyMoneyMove(db, {
-    key: "two-legs",
-    kind: "test",
-    record: { projections: [{ applied: false }] },
-    legs: [
-      {
-        kind: "debit",
-        amount: 10,
-        collection: "sources",
-        filter: { _id: "payer" },
-        path: "cash",
-        note: "debit",
-      },
-      {
-        kind: "credit",
-        amount: 10,
-        collection: "wallets",
-        filter: { _id: "payee" },
-        path: "cash",
-        note: "credit",
-      },
-    ],
-  });
+  const moved = withSettlementReadSnapshot(() =>
+    applyMoneyMove(db, {
+      key: "two-legs",
+      kind: "test",
+      record: { projections: [{ applied: false }] },
+      legs: [
+        {
+          kind: "debit",
+          amount: 10,
+          collection: "sources",
+          filter: { _id: "payer" },
+          path: "cash",
+          note: "debit",
+        },
+        {
+          kind: "credit",
+          amount: 10,
+          collection: "wallets",
+          filter: { _id: "payee" },
+          path: "cash",
+          note: "credit",
+        },
+      ],
+    })
+  );
   await Promise.race([delivery, moved]);
   try {
     expect(payer.docs[0].pendingMoneyMoveReceipt).toBeDefined();

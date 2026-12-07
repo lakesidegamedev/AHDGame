@@ -1,6 +1,5 @@
 import {
   cashTargetKey,
-  findCashTargetId,
   preflightCashPrecisionWithTargets,
   type PreflightTargetRows,
 } from "./preflightCashPrecision";
@@ -53,7 +52,6 @@ import {
 import { validEquityCustodyMutation } from "./rules/equityCustody";
 import { countBankingEvent } from "@/lib/banking/telemetry";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
-import { moneyMoveTargetsCollection } from "@/lib/db/repositories/moneyMoveTargets";
 import {
   settlementReadEpoch,
   settlementTargetSnapshot,
@@ -418,7 +416,9 @@ export async function applyMoneyMove(db: Db, move: MoneyMove): Promise<MoneyMove
       return { status: "replayed", applied: [] };
     }
     for (const leg of unbound) {
-      const target = await findCashTargetId(db, leg);
+      const target = await db
+        .collection(leg.collection!)
+        .findOne(leg.filter!, { projection: { _id: 1 } });
       if (!target) {
         bindingError = `Money move ${move.key} (${leg.note}) has no matching target.`;
         break;
@@ -579,7 +579,8 @@ async function acknowledgeLeg(
     )
       throw new Error("Money movement target outcome requires journal reconciliation");
   }
-  const release = moneyMoveTargetsCollection<LegTarget>(db, collection)
+  const release = db
+    .collection<LegTarget>(collection)
     .updateOne({ _id: id, [PENDING_LEG]: receipt } as Filter<LegTarget>, {
       $unset: { [PENDING_LEG]: "" },
     })
@@ -615,7 +616,7 @@ async function applyLeg(
     return `Leg ${i} of ${key} attempts to change reserved settlement metadata.`;
   if (invalidLegInc(leg)) return `Leg ${i} of ${key} carries invalid extra counters.`;
 
-  const target = moneyMoveTargetsCollection<LegTarget>(db, leg.collection);
+  const target = db.collection<LegTarget>(leg.collection);
   const id = { _id: leg.filter._id } as Filter<LegTarget>;
   const stamp = legStamp(key, i);
   // bounded-cas-retry(maxAttempts=5): Retry competing account generations.
@@ -639,9 +640,9 @@ async function applyLeg(
     // a racing delivery consumes the generation the cash write would use.
     const useRecord =
       readSnapshot &&
+      readSnapshot.epoch !== undefined &&
       readSnapshot.record.genericMoneyMoveVersion === 2 &&
-      (preflight ||
-        (cached && readSnapshot.epoch !== undefined && cached.epoch <= readSnapshot.epoch));
+      (preflight || (cached && cached.epoch <= readSnapshot.epoch));
     const record = useRecord
       ? readSnapshot.record
       : await records.findOne(
@@ -817,7 +818,7 @@ async function deliverCashLegsInBatch(
   // Only batch the next collection run. Finish its fallback legs before
   // touching another collection, so an earlier refusal still stops the move.
   const collection = legs[indices[0]]?.collection;
-  const targets = collection ? moneyMoveTargetsCollection<LegTarget>(db, collection) : null;
+  const targets = collection ? db.collection<LegTarget>(collection) : null;
   const result = () => ({ collection: collection ?? "", targets, delivered, receipts });
   const group: number[] = [];
   const targetKey = (leg: MoneyMoveRecordLeg) =>

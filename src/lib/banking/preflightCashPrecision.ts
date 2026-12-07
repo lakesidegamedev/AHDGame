@@ -23,12 +23,6 @@ function balanceAt(row: Document, path: string): number {
 
 export type PreflightTargetRows = Map<string, Map<string, CashTarget>>;
 
-export function findCashTargetId(db: Db, leg: MoneyMoveLeg) {
-  return moneyMoveTargetsCollection(db, leg.collection!).findOne(leg.filter!, {
-    projection: { _id: 1 },
-  });
-}
-
 /** Batch only balance fields; never repeat an expression for every payout recipient. */
 export async function preflightCashPrecision(
   db: Db,

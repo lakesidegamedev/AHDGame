@@ -48,12 +48,12 @@ import {
   bindProjectionTargets,
   invalidProjectionTarget,
   isUpdateProjection,
+  prepareLoanProjectionBatch,
+  flushLoanProjectionBatch,
   prepareProjectionBatches,
   flushProjectionBatch,
-  type ProjectionCompletion,
 } from "./projectionSettlement";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
-import { moneyMoveTargetsCollection } from "@/lib/db/repositories/moneyMoveTargets";
 import { settlementReadEpoch } from "./settlementReadSnapshot";
 export { reviveObjectIds } from "./settlementEncoding";
 
@@ -208,7 +208,7 @@ export async function applyProjection(
   projection: TransitionProjection,
   _stamp?: string
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const collection = moneyMoveTargetsCollection(db, projection.collection);
+  const collection = db.collection(projection.collection);
   if (projection.inserts) return applyInsertBatch(collection, projection.inserts);
   if (projection.insert) {
     try {
@@ -571,6 +571,15 @@ async function finishProjections(
     ownedRecords && records.length > 1
       ? await prepareProjectionBatches(db, transition.key, ownedRecords)
       : undefined;
+  const loanBatch =
+    ownedRecords && records.length > 1
+      ? await prepareLoanProjectionBatch(
+          db,
+          transition.key,
+          records.map((r) => r.projection),
+          { _id: transition.key, status: "partial", projections: ownedRecords }
+        )
+      : undefined;
   if (ownedRecords && records.length > 1) {
     const claimedAt = new Date();
     const claim = await journal.updateOne(
@@ -627,7 +636,7 @@ async function finishProjections(
   // duplicate-key no-op. Their "applied" marks therefore ride on the next
   // journal write this pass makes instead of costing one write each.
   const insertMarks: Record<string, unknown> = {};
-  const completion: ProjectionCompletion = { marks: insertMarks, completed: false };
+  const activeLoanBatch = ownsAllProjections ? loanBatch : undefined;
   let batchEnd = 0;
   let batchDelivered = new Set<number>();
   let failed: { index: number; projection: TransitionProjection; error: string } | undefined;
@@ -640,18 +649,12 @@ async function finishProjections(
       continue;
     }
     const projection = record.projection;
+    if (projection.collection !== "bankLoans")
+      await flushLoanProjectionBatch(db, transition.key, activeLoanBatch);
     const batch = ownsAllProjections ? batches?.get(i) : undefined;
     if (batch) {
       batchEnd = batch.end;
-      batchDelivered = await flushProjectionBatch(
-        db,
-        transition.key,
-        batch,
-        i,
-        batch.end === records.length && result.appliedProjections.length === i
-          ? completion
-          : undefined
-      );
+      batchDelivered = await flushProjectionBatch(db, transition.key, batch);
     }
     if (batchDelivered.has(i)) {
       result.appliedProjections.push(i);
@@ -691,19 +694,14 @@ async function finishProjections(
       continue;
     }
 
-    // Claim pruning needs the final receipt released while its journal is still recoverable.
-    const finishWithAck =
-      i === records.length - 1 &&
-      result.appliedProjections.length === i &&
-      (projection.collection !== "sovereignCouponClaims" || boundSession(db));
     const outcome = isUpdateProjection(projection)
       ? await applyProtectedProjection(
           db,
           transition.key,
           i,
           projection,
-          i >= batchEnd && record.receiptProtocol ? readSnapshot : undefined,
-          finishWithAck ? completion : undefined
+          activeLoanBatch,
+          i >= batchEnd && record.receiptProtocol ? readSnapshot : undefined
         )
       : (preInserted.get(i) ??
         (await applyProjection(db, projection, projectionStamp(transition.key, i))));
@@ -725,6 +723,7 @@ async function finishProjections(
     if (ownedSingleReceipt) insertMarks[`projections.${i}.claimedAt`] = new Date();
   }
 
+  await flushLoanProjectionBatch(db, transition.key, activeLoanBatch);
   if (failed) {
     // Keep update claims intact: a legacy ambiguity must never become a
     // fresh admission on the next recovery attempt. New protocols may retry
@@ -760,7 +759,6 @@ async function finishProjections(
     return result;
   }
 
-  if (completion.completed) return result;
   if (result.appliedProjections.length === records.length) {
     await journal.updateOne(
       { _id: transition.key },

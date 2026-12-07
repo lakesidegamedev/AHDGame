@@ -123,7 +123,7 @@ export async function loadIncomePayoutReferenceContext(
             })
             .toArray(),
         ]);
-  const actorsByKey = new Map([
+  const actorsByKey = new Map<string, (typeof regularActors)[number]>([
     ...regularActors.map((actor) => [`characters:${actor._id.toHexString()}`, actor] as const),
     ...imperialActors.map(
       (actor) => [`imperialCharacters:${actor._id.toHexString()}`, actor] as const
@@ -141,6 +141,8 @@ export async function loadIncomePayoutReferenceContext(
     state,
     rates: new Map<string, number>(exchange.map((row) => [row.currencyCode, row.rate])),
     config,
+    regularActors,
+    imperialActors,
     actorsByKey,
     medianByState: new Map(
       medians.map((row) => [

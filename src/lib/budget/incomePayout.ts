@@ -126,7 +126,7 @@ export async function creditIncomeAfterTax(
         sellers.flatMap((seller) => {
           const key = stockSellerKey(seller);
           const context = sharedContexts.get(key);
-          return context ? [[key, { ...context }] as const] : [];
+          return context ? [[key, { ...context, tier: context.tier as number }] as const] : [];
         })
       );
       const earningsByActor =
