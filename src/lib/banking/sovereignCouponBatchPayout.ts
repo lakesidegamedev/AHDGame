@@ -198,28 +198,31 @@ export async function loadCouponTargetReadiness(
   }
   const foundIds = new Map<string, Set<string>>();
   const corporationsById = new Map<string, Corporation>();
-  for (const [collection, ids] of collections) {
-    const found =
-      collection === "corporations"
-        ? await db
-            .collection<Corporation>(collection)
-            .find(
-              { _id: { $in: [...ids].map((id) => new ObjectId(id)) } },
-              { projection: { _id: 1, countryId: 1, liquidCurrencyCode: 1 } }
-            )
-            .toArray()
-        : await db
-            .collection<{ _id: ObjectId }>(collection)
-            .find(
-              { _id: { $in: [...ids].map((id) => new ObjectId(id)) } },
-              { projection: { _id: 1 } }
-            )
-            .toArray();
-    foundIds.set(collection, new Set(found.map((row) => row._id.toHexString())));
-    if (collection === "corporations") {
-      for (const corp of found as Corporation[]) corporationsById.set(corp._id.toHexString(), corp);
-    }
-  }
+  await Promise.all(
+    [...collections].map(async ([collection, ids]) => {
+      const found =
+        collection === "corporations"
+          ? await db
+              .collection<Corporation>(collection)
+              .find(
+                { _id: { $in: [...ids].map((id) => new ObjectId(id)) } },
+                { projection: { _id: 1, countryId: 1, liquidCurrencyCode: 1 } }
+              )
+              .toArray()
+          : await db
+              .collection<{ _id: ObjectId }>(collection)
+              .find(
+                { _id: { $in: [...ids].map((id) => new ObjectId(id)) } },
+                { projection: { _id: 1 } }
+              )
+              .toArray();
+      foundIds.set(collection, new Set(found.map((row) => row._id.toHexString())));
+      if (collection === "corporations") {
+        for (const corp of found as Corporation[])
+          corporationsById.set(corp._id.toHexString(), corp);
+      }
+    })
+  );
   const ready = new Set<string>();
   for (const claim of claims) {
     const hasAllTargets = claim.holders.every((holder) => {

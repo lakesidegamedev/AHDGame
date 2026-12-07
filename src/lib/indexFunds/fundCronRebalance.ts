@@ -1,8 +1,13 @@
+import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
 import { loadActiveWaiverIds, resolveDueListingPetitions } from "./petitions/service";
 import { bankFundAcceptsSubscriptions } from "./managerEligibility";
 import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 import { loadFloatAuditContext, type FloatAuditContext } from "./fundFloatTradePlan";
-import { executeFundShareBuys, type FundShareBuyBatch } from "./fundFloatBuyExecution";
+import {
+  executeFundFloatBuyWave,
+  executeFundShareBuys,
+  type FundShareBuyBatch,
+} from "./fundFloatBuyExecution";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import type {
@@ -54,7 +59,7 @@ import {
   INDEX_FUND_BID_MAX_OPEN_TURNS,
 } from "@/lib/indexFunds/fundBidPolicy";
 import { type CurrencyCode } from "@/lib/constants/currencies";
-import { loadEquityPoolsByCurrency } from "@/lib/equities/marketPool";
+import { equityPoolCurrency, loadEquityPoolsByCurrency } from "@/lib/equities/marketPool";
 import type { EquityMarketPool } from "@/lib/db/types";
 import { isStaggeredTurn } from "@/lib/turn/staggerPhase";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -358,6 +363,146 @@ export type TargetQuoteStage = {
   shared?: FundRebalanceReads;
 };
 
+export async function executeFundTargetFloatPass(
+  db: Db,
+  funds: IndexFund[],
+  corps: EligibleCorpRow[],
+  exchangeRates: Partial<Record<string, number>>,
+  capRemaining: Map<string, number>,
+  turn: number,
+  readsFor: (fund: IndexFund) => FundRebalanceReads,
+  report: { result: FundCronResult; dirtyFunds: Set<string> }
+): Promise<TargetQuoteStage[]> {
+  const { result, dirtyFunds } = report;
+  const byId = new Map(corps.map((corp) => [String(corp._id), corp]));
+  const stages = funds.map((fund) => {
+    const ids = [...fund.holdings, ...fund.targetConstituents].map(({ corporationId }) =>
+      String(corporationId)
+    );
+    const currencies = new Set(
+      ids.flatMap((id) => {
+        const corp = byId.get(id);
+        return corp ? [equityPoolCurrency(corp)] : [];
+      })
+    );
+    return {
+      fund,
+      shared: readsFor(fund),
+      keys: [
+        ...ids.map((id) => `corporations:${id}`),
+        ...[...currencies].map((code) => `equityPools:${code}`),
+      ],
+      currency: currencies.size === 1 ? [...currencies][0] : undefined,
+    };
+  });
+  const groups: (typeof stages)[] = [];
+  for (const stage of stages) {
+    const group = groups.at(-1);
+    if (stage.currency && group?.[0]?.currency === stage.currency && group.length < 8)
+      group.push(stage);
+    else groups.push([stage]);
+  }
+  const locks = new KeyedQueue();
+  const quotes = new Map<string, TargetQuoteStage>();
+  const record = (
+    { fund, shared }: (typeof stages)[number],
+    float: {
+      buys: number;
+      sells: number;
+      plan: TargetQuoteStage["plan"];
+    }
+  ) => {
+    result.floatPurchases += float.buys;
+    if (float.buys || float.sells) dirtyFunds.add(String(fund._id));
+    quotes.set(String(fund._id), { fund, plan: float.plan, shared });
+  };
+  const settleOne = async (stage: (typeof stages)[number]) => {
+    const { fund, shared } = stage;
+    try {
+      const float = await executeFundTargetFloatTrades(
+        db,
+        fund,
+        corps,
+        exchangeRates,
+        capRemaining,
+        turn,
+        shared
+      );
+      if (float) record(stage, float);
+    } catch (error) {
+      dirtyFunds.add(String(fund._id));
+      result.errors.push(
+        `Fund ${fund.slug} rebalance: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  };
+  const settleWave = async (group: typeof stages) => {
+    const { equityPools, audit } = group[0]!.shared;
+    if (
+      group.length < 2 ||
+      !equityPools ||
+      !audit ||
+      group.some(
+        ({ fund, shared }) =>
+          fund.mandate?.mode === "picked_stocks" || shared.bondPrincipalAnchor === undefined
+      )
+    )
+      return false;
+    const tentative = new Map(capRemaining);
+    const plans = group.map(({ fund, shared }) =>
+      planFundTargetRebalance({
+        fund,
+        corps,
+        exchangeRates,
+        bondPrincipalAnchor: shared.bondPrincipalAnchor!,
+        capRemainingByCorpId: tentative,
+      })
+    );
+    if (plans.some(({ buys, sells }) => !buys.length || sells.length > 0)) return false;
+    const requests = group.map(({ fund }, index) => ({
+      fund,
+      legs: plans[index]!.buys.flatMap(({ corporationId, shares, sharePriceAnchor }) => {
+        const corp = byId.get(String(corporationId));
+        return corp ? [{ corp, shares, referencePriceAnchor: sharePriceAnchor }] : [];
+      }),
+    }));
+    const counts = await executeFundFloatBuyWave(db, requests, turn, equityPools, audit);
+    if (!counts) return false;
+    group.forEach((stage, index) => {
+      const plan = plans[index]!;
+      for (const { corporationId } of plan.buys) {
+        const id = String(corporationId);
+        capRemaining.set(id, tentative.get(id)!);
+      }
+      record(stage, { buys: counts[index]!, sells: 0, plan });
+    });
+    return true;
+  };
+  await runInLanes(groups, 4, (group) =>
+    locks.run(
+      group.flatMap(({ keys }) => keys),
+      async () => {
+        try {
+          if (await settleWave(group)) return;
+        } catch (error) {
+          for (const { fund } of group) {
+            dirtyFunds.add(String(fund._id));
+            result.errors.push(
+              `Fund ${fund.slug} rebalance: ${error instanceof Error ? error.message : String(error)}`
+            );
+          }
+          return;
+        }
+        for (const stage of group) await settleOne(stage);
+      }
+    )
+  );
+  return funds.flatMap((fund) => {
+    const quote = quotes.get(String(fund._id));
+    return quote ? [quote] : [];
+  });
+}
+
 function staleTargetBidIds(fund: IndexFund, openBids: ShareOrder[], now: number): ObjectId[] {
   const inBasket = new Set(fund.targetConstituents.map((target) => String(target.corporationId)));
   return openBids
@@ -498,6 +643,25 @@ export async function finalizeFundTargetQuotes(
   return { bidsPlaced: await placeTargetBids(db, fund, bids), bidsCancelled: cancelled.length };
 }
 
+async function runDisjointFundQuoteChunks<
+  T extends {
+    fundId: ObjectId;
+    bids: readonly PlaceFundShareBuyOrderInput[];
+  },
+>(groups: T[], size: number, task: (chunk: T[]) => Promise<void>) {
+  const chunks = Array.from({ length: Math.ceil(groups.length / size) }, (_, index) =>
+    groups.slice(index * size, (index + 1) * size)
+  );
+  const locks = new KeyedQueue();
+  await runInLanes(chunks, 4, (chunk) => {
+    const keys = chunk.flatMap(({ fundId, bids }) => [
+      `fund:${fundId}`,
+      ...bids.map(({ corp }) => `corporation:${corp._id}`),
+    ]);
+    return locks.run(keys, () => task(chunk));
+  });
+}
+
 export async function settleFundTargetQuoteStages(
   db: Db,
   stages: readonly TargetQuoteStage[],
@@ -528,8 +692,11 @@ export async function settleFundTargetQuoteStages(
   const cancelledByFund = new Map<string, ObjectId[]>();
   const cancellations = quotes.filter(({ orderIds }) => orderIds.length);
   const chunkSize = 32;
-  for (let offset = 0; offset < cancellations.length; offset += chunkSize) {
-    const chunk = cancellations.slice(offset, offset + chunkSize);
+  const cancelChunks = Array.from(
+    { length: Math.ceil(cancellations.length / chunkSize) },
+    (_, index) => cancellations.slice(index * chunkSize, (index + 1) * chunkSize)
+  );
+  await runInLanes(cancelChunks, 4, async (chunk) => {
     const groups = chunk.map(({ stage, orderIds }) => ({ fund: stage.fund, orderIds }));
     let cancelled = false;
     try {
@@ -546,7 +713,7 @@ export async function settleFundTargetQuoteStages(
       cancelledByFund.set(String(fund._id), ids);
       dirtyFunds.add(String(fund._id));
     }
-  }
+  });
 
   const placements = quotes.flatMap(({ stage, openBids }) => {
     const { fund } = stage;
@@ -569,9 +736,7 @@ export async function settleFundTargetQuoteStages(
       return [];
     }
   });
-  // Neighboring funds can bid on the same issuer, so place chunks in series.
-  for (let offset = 0; offset < placements.length; offset += chunkSize) {
-    const chunk = placements.slice(offset, offset + chunkSize);
+  await runDisjointFundQuoteChunks(placements, chunkSize, async (chunk) => {
     try {
       const settled = await placeFacilityQuoteChunk(db, chunk, {
         ...audit,
@@ -581,7 +746,7 @@ export async function settleFundTargetQuoteStages(
         settled.forEach((rows, i) => {
           if (rows.some(({ bid }) => bid?.ok)) dirtyFunds.add(String(chunk[i].fundId));
         });
-        continue;
+        return;
       }
     } catch (err) {
       for (const { fund } of chunk) {
@@ -590,7 +755,7 @@ export async function settleFundTargetQuoteStages(
           `Fund ${fund.slug} rebalance: ${err instanceof Error ? err.message : String(err)}`
         );
       }
-      continue;
+      return;
     }
     for (const { fund, bids } of chunk) {
       dirtyFunds.add(String(fund._id));
@@ -602,7 +767,7 @@ export async function settleFundTargetQuoteStages(
         );
       }
     }
-  }
+  });
 }
 
 export async function rebalanceFundToTarget(

@@ -166,7 +166,18 @@ describe("settlement prefetch", () => {
       }),
     ] as unknown as Array<Record<string, unknown>>);
     db.seed("bankMoneyMoves", [
-      { _id: couponBatchKey("US", 8), status: "applied", projectionsCompletedAt: new Date() },
+      {
+        _id: couponBatchKey("US", 8),
+        status: "applied",
+        projectionsCompletedAt: new Date(),
+        event: { meta: { claimIds: "sovereign-coupon:u:8" } },
+      },
+      {
+        _id: couponBatchKey("US", 12),
+        status: "applied",
+        projectionsCompletedAt: new Date(),
+        event: { meta: { claimIds: "sovereign-coupon:already-closed:12" } },
+      },
       {
         _id: couponBatchKey("US", 7),
         kind: "sovereign_coupon_funded_batch_payout",
@@ -214,9 +225,7 @@ describe("settlement prefetch", () => {
     expect(prefetch.batchesByBudget.get("FR")?.map((batch) => batch._id)).toEqual([
       couponBatchKey("FR", 5),
     ]);
-    expect(prefetch.batchesByBudget.get("UK")?.map((batch) => batch._id)).toEqual([
-      couponBatchKey("UK", 12),
-    ]);
+    expect(prefetch.batchesByBudget.has("UK")).toBe(false);
 
     // Same answers as the per-budget readers the phase used before.
     expect(prefetch.firstOpenDueTurnByBudget.get("US")).toBe(

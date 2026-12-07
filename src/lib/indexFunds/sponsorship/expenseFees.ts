@@ -26,6 +26,26 @@ export interface ExpenseFeeOutcome {
   suspended: number;
 }
 
+export async function refreshFeeBondPrincipal(
+  db: Db,
+  funds: IndexFund[],
+  rates: Partial<Record<string, number>>,
+  preloaded: ReadonlyMap<string, number>,
+  changed: ReadonlySet<string>
+) {
+  const reprice = funds.filter(
+    (fund) =>
+      fund.sponsorCorporationId &&
+      fund.expenseRatioAnnual &&
+      (changed.has(String(fund._id)) || !preloaded.has(String(fund._id)))
+  );
+  if (!reprice.length) return preloaded;
+  const fresh = await sumFundBondHoldingsByFundId(db, reprice, rates);
+  const merged = new Map(preloaded);
+  for (const fund of reprice) merged.set(String(fund._id), fresh.get(String(fund._id)) ?? 0);
+  return merged;
+}
+
 /**
  * Required transaction: fee receipts, both cash legs and the replay guard commit
  * together. A standalone database refuses this operation without moving money.
@@ -55,9 +75,7 @@ export async function chargeSponsorExpenseFees(
   const [{ rates, bonds }, thresholds] = boundSession(db)
     ? [await loadBook(), await loadThresholds()]
     : await Promise.all([loadBook(), loadThresholds()]);
-  const now = new Date();
-  return withSessionDb(db, async (tx) => {
-    const outcome = { ...empty };
+  const loadPlan = async (tx: Db) => {
     const current = await indexFundsCollection(tx)
       .find(
         {
@@ -71,39 +89,34 @@ export async function chargeSponsorExpenseFees(
         { projection: { floatSettlementPlan: 0 } }
       )
       .toArray();
-    if (!current.length) return outcome;
-    const sponsors = await corporationsCollection(tx)
-      .find(
-        {
-          _id: {
-            $in: current.flatMap((fund) =>
-              fund.sponsorCorporationId ? [fund.sponsorCorporationId] : []
-            ),
+    if (!current.length) return { rows: [], suspended: 0 };
+    const [sponsors, escrow] = await Promise.all([
+      corporationsCollection(tx)
+        .find(
+          {
+            _id: {
+              $in: current.flatMap((fund) =>
+                fund.sponsorCorporationId ? [fund.sponsorCorporationId] : []
+              ),
+            },
           },
-        },
-        { projection: { name: 1, countryId: 1, liquidCurrencyCode: 1, bankCharter: 1 } }
-      )
-      .toArray();
+          { projection: { name: 1, countryId: 1, liquidCurrencyCode: 1, bankCharter: 1 } }
+        )
+        .toArray(),
+      loadOpenOrdersEscrowByFundId(
+        tx,
+        current.map((fund) => fund._id)
+      ),
+    ]);
     const sponsorById = new Map(sponsors.map((sponsor) => [String(sponsor._id), sponsor]));
-    const escrow = await loadOpenOrdersEscrowByFundId(
-      tx,
-      current.map((fund) => fund._id)
-    );
-    const queue = await loadQueuedRedemptionUnitsByFundId(
-      tx,
-      current.map((fund) => fund._id)
-    );
-    const fundUpdates = [];
-    const sponsorUpdates = [];
-    const receipts: IndexFundTransaction[] = [];
-    const witnesses = [];
-    for (const fund of current) {
+    let suspended = 0;
+    const rows = current.flatMap((fund) => {
       const sponsor = sponsorById.get(String(fund.sponsorCorporationId));
       if (
         !sponsor ||
         (fund.mandate?.mode === "picked_stocks" && !bankMayManageFunds(sponsor.bankCharter))
       )
-        continue;
+        return [];
       const id = String(fund._id);
       const aumAnchor = markedFundBacking({
         cashAnchor: fund.cashAnchor,
@@ -119,9 +132,34 @@ export async function chargeSponsorExpenseFees(
         cashAnchor: fund.cashAnchor,
       });
       if (feeAnchor <= 0) {
-        if (reason === "impaired" || reason === "no_cash") outcome.suspended += 1;
-        continue;
+        if (reason === "impaired" || reason === "no_cash") suspended++;
+        return [];
       }
+      return [{ fund, sponsor, feeAnchor, aumAnchor }];
+    });
+    return { rows, suspended };
+  };
+
+  if (preloaded?.bondPrincipalByFundId && !boundSession(db)) {
+    const preflight = await loadPlan(db);
+    if (!preflight.rows.length) return { ...empty, suspended: preflight.suspended };
+  }
+
+  return withSessionDb(db, async (tx) => {
+    const { rows, suspended } = await loadPlan(tx);
+    const outcome = { ...empty, suspended };
+    if (!rows.length) return outcome;
+    const queue = await loadQueuedRedemptionUnitsByFundId(
+      tx,
+      rows.map(({ fund }) => fund._id)
+    );
+    const fundUpdates = [];
+    const sponsorUpdates = [];
+    const receipts: IndexFundTransaction[] = [];
+    const witnesses = [];
+    const now = new Date();
+    for (const { fund, sponsor, feeAnchor, aumAnchor } of rows) {
+      const id = String(fund._id);
       const currencyCode = resolveCorpLiquidCurrencyCode(sponsor);
       const rate = currencyCode ? rates[currencyCode] : 1;
       if (!rate || !Number.isFinite(rate) || rate <= 0)
