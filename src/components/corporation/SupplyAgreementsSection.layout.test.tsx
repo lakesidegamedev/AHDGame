@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { beforeEach, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import SupplyAgreementsSection from "./SupplyAgreementsSection";
 import messages from "../../../messages/en/corporations.json";
@@ -75,5 +75,55 @@ it("keeps listing negotiation prefilled when the proposal opens above the board"
   expect(within(form).getAllByRole("spinbutton")[0]).toHaveProperty("value", "100");
   expect(screen.getByRole("button", { name: "Close" }).parentElement?.nextElementSibling).toBe(
     form
+  );
+});
+
+it("displays the current offer and submits its revision when accepted", async () => {
+  const agreement = {
+    _id: "agreement",
+    supplierCorpId: "supplier",
+    buyerCorpId: "buyer",
+    commodity: "steel",
+    status: "pending",
+    proposedByCorpId: "supplier",
+    volumeCap: 100,
+    pricePremium: 0,
+    exclusive: false,
+    currentOffer: {
+      revision: 3,
+      proposedByCorpId: "supplier",
+      volumeCap: 250,
+      pricePremium: 0.05,
+      priceMode: "indexed",
+      exclusive: false,
+    },
+  };
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => ({
+    ok: true,
+    json: async () =>
+      init?.method === "PATCH"
+        ? { success: true }
+        : url.includes("supply-listings")
+          ? { listings: [], ownListings: [], hasMore: false }
+          : { agreements: [agreement] },
+  }));
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <SupplyAgreementsSection corpId="buyer" />
+    </NextIntlClientProvider>
+  );
+
+  expect(await screen.findByText("250/day")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+  await waitFor(() =>
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/corporations/buyer/supply-agreements/agreement",
+      expect.objectContaining({
+        method: "PATCH",
+        body: JSON.stringify({ action: "accept", reviewedRevision: 3 }),
+      })
+    )
   );
 });
