@@ -301,17 +301,15 @@ export async function loadSovereignCouponPass(
 
   // One payee upsert and one existence read per collection for every claim the
   // pass will offer to the payout loop, frozen ones included.
-  const knownPoolCurrencies = new Set<string>();
-  for (const plan of requests)
-    for (const currencyCode of input.prefetch.poolCurrenciesByBudget.get(plan.budgetId) ?? [])
-      knownPoolCurrencies.add(currencyCode);
   const readyClaims = requests.flatMap((plan) => [
     ...(loadedByBudget.get(plan.budgetId) ?? []),
     ...plan.fresh.flatMap((row) =>
-      savedById.get(row._id)?.settledTurn !== undefined ? [] : [row.claim]
+      savedById.get(row._id)?.settledTurn !== undefined
+        ? []
+        : [savedById.get(row._id)?.claim ?? row.claim]
     ),
   ]);
-  const readyClaimIds = await loadCouponTargetReadiness(db, readyClaims, [...knownPoolCurrencies]);
+  const readyClaimIds = await loadCouponTargetReadiness(db, readyClaims);
 
   const result = new Map<string, PreparedSovereignCouponSettlement>();
   for (const plan of prepared.values()) {

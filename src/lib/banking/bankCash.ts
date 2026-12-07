@@ -17,7 +17,7 @@
  */
 
 import { ObjectId, type Db } from "mongodb";
-import { loadBankingSnapshot } from "@/lib/banking/snapshot";
+import { loadBankingSnapshot, type LoadedBankingSnapshot } from "@/lib/banking/snapshot";
 import { decideBankCommand } from "@/lib/banking/rules/decide";
 import type { BankCommand } from "@/lib/banking/rules/boundary";
 import { settleTransition } from "@/lib/banking/settlementJournal";
@@ -98,9 +98,10 @@ async function runCapitalCommand(
   db: Db,
   corporationId: ObjectId,
   command: BankCommand,
-  commandId: string
+  commandId: string,
+  snapshot?: LoadedBankingSnapshot
 ): Promise<BankCashResult> {
-  const loaded = await loadBankingSnapshot(db, corporationId);
+  const loaded = snapshot ?? (await loadBankingSnapshot(db, corporationId));
   if (!loaded) return { ok: false, error: "This corporation has no active bank charter." };
   const decision = decideBankCommand(loaded.snapshot, command, { commandId });
   if (!decision.allowed) {
@@ -228,7 +229,7 @@ export async function maybeAutoUpstreamBankProfit(
 ): Promise<number> {
   const pct = clampAutoUpstreamPercent(autoUpstreamPercent);
   if (pct <= 0 || !(bankingIncome > 0)) return 0;
-  const loaded = await loadBankingSnapshot(db, corporationId, { turn });
+  const loaded = await loadBankingSnapshot(db, corporationId);
   if (!loaded || !loaded.snapshot.charter || loaded.snapshot.charter.status !== "active") return 0;
   if (loaded.corporation.bankCharter?.lastAutoUpstreamTurn === turn) return 0;
   const sheet = bankBalanceSheet({
@@ -246,7 +247,8 @@ export async function maybeAutoUpstreamBankProfit(
     db,
     corporationId,
     { type: "upstream_cash", amount: desired },
-    "auto-upstream"
+    "auto-upstream",
+    loaded
   );
   if (!result.ok || !(result.amount > 0)) return 0;
   await corporationsCollection(db).updateOne(
