@@ -3,7 +3,7 @@
 import { Fragment, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { STATE_FLAGS } from "@/lib/constants";
+import { STATE_FLAGS } from "@/lib/constants/flags";
 import {
   OPERATING_SECTOR_TYPE_LABELS,
   MAX_GROWTH_RATE,
@@ -124,7 +124,7 @@ const clampPolicy = (n: number) => Math.max(POLICY_MIN, Math.min(POLICY_MAX, Mat
 const perTurn = (daily: number) => Math.round(scaleMoney(daily, "turn"));
 
 const cellInput =
-  "h-6 rounded-[calc(var(--corp-rad,6px)-2px)] border bg-background px-1.5 text-right text-[13px] tabular-nums text-foreground focus:border-foreground focus:outline-none disabled:opacity-50";
+  "h-6 rounded-[calc(var(--corp-rad,6px)-2px)] border bg-background px-1.5 text-right text-body-sm tabular-nums text-foreground focus:border-foreground focus:outline-none disabled:opacity-50";
 
 /** A value the CEO just saved, shown until the refreshed sector catches up. */
 interface Pending<T> {
@@ -297,9 +297,9 @@ function OperationsRow({
             )}
             <span className="truncate">{sector.displayName ?? sector.stateName}</span>
           </Link>
-          {sector.mothballed && <span className="ml-1.5 text-[11px] text-muted">mothballed</span>}
+          {sector.mothballed && <span className="ml-1.5 text-body-sm text-muted">mothballed</span>}
           {sector.embargoSuspended && (
-            <span className="ml-1.5 text-[11px] text-error">embargo</span>
+            <span className="ml-1.5 text-body-sm text-error">embargo</span>
           )}
         </Td>
         <Td className="text-muted">{sector.sectorLabel}</Td>
@@ -374,7 +374,7 @@ function OperationsRow({
             className="inline-flex items-center gap-1"
             title={`At the active level: revenue ${effects.revenue.label}, output ${effects.output.label}, inputs ${effects.input.label}. The level moves 1 point per turn toward the target.`}
           >
-            <span className={`text-[12px] ${signTone(active)}`}>{signedPct(active)}</span>
+            <span className={`text-body-sm ${signTone(active)}`}>{signedPct(active)}</span>
             <span aria-hidden className="text-muted/60">
               →
             </span>
@@ -403,7 +403,7 @@ function OperationsRow({
               value={postureValue == null ? "auto" : String(postureValue)}
               disabled={busy}
               onChange={(e) => void commitPosture(e.target.value)}
-              className="h-6 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-1 text-xs text-foreground focus:border-foreground focus:outline-none disabled:opacity-50"
+              className="h-6 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-1 text-body-sm text-foreground focus:border-foreground focus:outline-none disabled:opacity-50"
             >
               <option value="auto">Auto</option>
               {POSTURE_STEPS.map((p) => (
@@ -434,7 +434,7 @@ function OperationsRow({
             />
           </Td>
         )}
-        <Td align="right" numeric={false} className="text-xs">
+        <Td align="right" numeric={false} className="text-body-sm">
           <span className="inline-flex items-center justify-end gap-2">
             {status && (
               <span
@@ -459,7 +459,10 @@ function OperationsRow({
       {growthPreview && (
         <tr>
           <td colSpan={columnCount} className="border-b border-card-border/60 px-2 py-1.5">
-            <div className="flex flex-wrap items-center justify-end gap-2 text-xs" role="status">
+            <div
+              className="flex flex-wrap items-center justify-end gap-2 text-body-sm"
+              role="status"
+            >
               <span className="text-foreground">
                 Growth {growthPreview.target}%: about {fmt(perTurn(growthPreview.projected))}/turn
                 once ramped, now {fmt(perTurn(growthPreview.current))}/turn (
@@ -595,7 +598,7 @@ function BulkBar({
     }
   }
 
-  const fieldLabel = "flex items-center gap-1.5 text-xs text-muted";
+  const fieldLabel = "flex items-center gap-1.5 text-body-sm text-muted";
 
   return (
     <div className="space-y-1.5 border-b border-card-border/60 py-2">
@@ -611,7 +614,7 @@ function BulkBar({
               setCapacityPreview(null);
               setMessage(null);
             }}
-            className="h-7 max-w-[16rem] rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-1.5 text-xs text-foreground focus:border-foreground focus:outline-none"
+            className="h-7 max-w-[16rem] rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-1.5 text-body-sm text-foreground focus:border-foreground focus:outline-none"
           >
             {scopes.map((s) => (
               <option key={s.key} value={s.key}>
@@ -735,7 +738,7 @@ function BulkBar({
       </div>
 
       {preview && (
-        <div className="flex flex-wrap items-center gap-2 text-xs" role="status">
+        <div className="flex flex-wrap items-center gap-2 text-body-sm" role="status">
           <span className="text-foreground">
             Growth {preview.target}% on {preview.matched} sectors: about{" "}
             {fmt(perTurn(preview.projected))}/turn once ramped, now {fmt(perTurn(preview.current))}
@@ -761,7 +764,7 @@ function BulkBar({
         </div>
       )}
       {capacityPreview && (
-        <div className="flex flex-wrap items-center gap-2 text-xs" role="status">
+        <div className="flex flex-wrap items-center gap-2 text-body-sm" role="status">
           <span className="text-foreground">
             {capacityPreview.action === "mothball" ? "Mothball" : "Reactivate"}{" "}
             {capacityPreview.eligible} sectors. Production and upkeep adjust next turn.
@@ -921,7 +924,7 @@ export default function CeoOperationsTable({
       meta={`${sectors.length} sector${sectors.length === 1 ? "" : "s"}, per turn`}
     >
       {sectors.length === 0 ? (
-        <p className="py-2 text-xs text-muted">
+        <p className="py-2 text-body-sm text-muted">
           No sectors yet. Found the first plant from the Sectors tab.
         </p>
       ) : (
