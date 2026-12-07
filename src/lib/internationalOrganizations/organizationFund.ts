@@ -27,6 +27,7 @@ import {
 import { getOrganizationFundsCollection } from "@/lib/db/collections";
 import { loadOrganizationDef } from "@/lib/internationalOrganizations/service";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import { fundedOrganizationCashWitnesses } from "./fundedCashWitness";
 
@@ -191,13 +192,29 @@ async function chargeOrganizationDuesWork(
     const legacyDebitOps: AnyBulkWriteOperation<FederalBudget>[] = [];
     const legacyCountries = new Set(memberBudgets.map((row) => row.countryId));
     const batchedCountries = new Set<CountryId>();
+    const priorKeys =
+      fundedCash && batch
+        ? await loadOrganizationContributionReceipts(
+            db,
+            "dues",
+            batch.turn,
+            organizationId,
+            memberGdpUsd.map((m) => m.countryId)
+          )
+        : new Set<string>();
     if (fundedCash && batch) {
       const fundRate = organizationLocalPerAnchor(batch, currencyCountryId);
       const members = memberGdpUsd.flatMap((member) => {
         const dueUsd = memberDueUsd(member.gdpUsd, duesRateAnnual);
         const dueLocal = Math.round(dueUsd / getGdpAnchorRate(member.countryId, preset));
         const row = budgetByCountry.get(member.countryId);
-        if (!(dueLocal > 0) || !row || (row.treasuryCashLocal ?? 0) < dueLocal) return [];
+        if (
+          !(dueLocal > 0) ||
+          !row ||
+          priorKeys.has(member.countryId) ||
+          (row.treasuryCashLocal ?? 0) < dueLocal
+        )
+          return [];
         const treasuryRate = organizationTreasuryLocalPerAnchor(batch, member.countryId);
         return [
           { member, row, dueLocal, treasuryRate, fundAmount: (dueLocal / treasuryRate) * fundRate },
@@ -303,6 +320,9 @@ async function chargeOrganizationDuesWork(
       // that levy no tribute can reach this case, so an unmodelled member
       // simply does not contribute. Credit the fund in its (founding) currency.
       if (fundedCash && batch) {
+        const row = budgetByCountry.get(m.countryId);
+        if (!priorKeys.has(m.countryId) && (!row || (row.treasuryCashLocal ?? 0) < dueLocal))
+          continue;
         const treasuryRate = organizationTreasuryLocalPerAnchor(batch, m.countryId);
         const fundRate = organizationLocalPerAnchor(batch, currencyCountryId);
         const fundAmount = (dueLocal / treasuryRate) * fundRate;
@@ -426,7 +446,7 @@ export async function creditOrganizationFund(
 
 /**
  * Disburse `amountLocal` (in the fund's currency) only if the balance covers it
- * (atomic guarded update — the fund never goes negative). Returns whether it paid.
+ * (atomic guarded update - the fund never goes negative). Returns whether it paid.
  */
 export async function disburseFromOrganizationFund(
   db: Db,
@@ -457,4 +477,19 @@ export async function disburseFromOrganizationFund(
     });
   }
   return res.modifiedCount > 0;
+}
+
+/** Existing individual receipts retain ownership of their original cash legs. */
+export async function loadOrganizationContributionReceipts(
+  db: Db,
+  kind: "dues" | "tribute",
+  turn: number,
+  organizationId: string,
+  payers: readonly string[]
+): Promise<Set<string>> {
+  const prefix = `organization-${kind}:${turn}:${organizationId}:`;
+  const receipts = await bankMoneyMovesCollection<{ _id: string }>(db)
+    .find({ _id: { $in: payers.map((payer) => prefix + payer) } }, { projection: { _id: 1 } })
+    .toArray();
+  return new Set(receipts.map(({ _id }) => _id.slice(prefix.length)));
 }

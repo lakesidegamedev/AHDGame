@@ -1,8 +1,9 @@
+import { withSessionDb } from "@/lib/db/sessionDb";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { loadFxRatesRecord } from "@/lib/currency/corporationCapital";
 vi.mock("@/lib/currency/featureFlag", () => ({ isForexEnabled: vi.fn().mockResolvedValue(true) }));
 vi.mock("@/lib/db/sessionDb", () => ({
-  withSessionDb: async (db: Db, work: (tx: Db) => Promise<unknown>) => work(db),
+  withSessionDb: vi.fn(async (db: Db, work: (tx: Db) => Promise<unknown>) => work(db)),
 }));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
@@ -42,7 +43,10 @@ beforeEach(() => {
   db.collection("bondMarketPools");
   db.collection("indexFunds");
   db.collection("indexFundTransactions");
-  db.collectionMocks.bonds.findOne.mockResolvedValue({ _id: new ObjectId() });
+  db.collectionMocks.bonds.bulkWrite.mockImplementation(async (ops: unknown[]) => ({
+    matchedCount: ops.length,
+    modifiedCount: ops.length,
+  }));
   db.collectionMocks.indexFunds.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
 });
 
@@ -60,14 +64,11 @@ describe("sellFundBondHoldingsForCash", () => {
       depthUnitsAtBid: depth,
     } as never);
     db.collectionMocks.bondMarketPools.findOneAndUpdate.mockResolvedValue({ cashLocal: 1 });
-    db.collectionMocks.bonds.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
-    const result = await sellFundBondHoldingsForCash(
-      db as unknown as Db,
-      fund,
-      Number.POSITIVE_INFINITY
-    );
+    const result = await sellFundBondHoldingsForCash(db as never, fund, Number.POSITIVE_INFINITY);
     const sold = Math.min(10, depth) + Math.min(20, depth);
     expect(result).toEqual({ unitsSold: sold, proceedsAnchor: sold * 980, bondsTouched: 2 });
+    expect(withSessionDb).toHaveBeenCalledOnce();
+    expect(db.collectionMocks.bondMarketPools.find).toHaveBeenCalledOnce();
   });
 
   it("sells enough units at the bid to cover the need, converts to anchor, and releases units to the pool", async () => {
@@ -85,26 +86,32 @@ describe("sellFundBondHoldingsForCash", () => {
       depthUnitsAtBid: 1_000,
     } as never);
     db.collectionMocks.bondMarketPools.findOneAndUpdate.mockResolvedValue({ cashLocal: 1 });
-    db.collectionMocks.bonds.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
 
-    const result = await sellFundBondHoldingsForCash(db as unknown as Db, fund, 2_000);
+    const result = await sellFundBondHoldingsForCash(db as never, fund, 2_000);
 
     expect(result.unitsSold).toBe(5);
     expect(result.proceedsAnchor).toBe(2_475);
-    expect(db.collectionMocks.bonds.updateOne).toHaveBeenCalledWith(
-      {
-        _id: bond._id,
-        holders: { $elemMatch: { fundId, units: { $gte: 5 } } },
-      },
-      expect.objectContaining({ $inc: { "holders.$.units": -5, publicFloat: 5 } })
+    expect(db.collectionMocks.bonds.bulkWrite).toHaveBeenCalledWith(
+      [
+        {
+          updateOne: {
+            filter: {
+              _id: bond._id,
+              holders: { $elemMatch: { fundId, units: { $gte: 5 } } },
+            },
+            update: expect.objectContaining({ $inc: { "holders.$.units": -5, publicFloat: 5 } }),
+          },
+        },
+      ],
+      { ordered: false }
     );
     expect(db.collectionMocks.indexFunds.updateOne).toHaveBeenCalledWith(
       { _id: fundId },
       expect.objectContaining({ $inc: { cashAnchor: 2_475 } })
     );
-    expect(db.collectionMocks.indexFundTransactions.insertOne).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "bond_sale", amountAnchor: 2_475 })
-    );
+    expect(db.collectionMocks.indexFundTransactions.insertMany).toHaveBeenCalledWith([
+      expect.objectContaining({ kind: "bond_sale", amountAnchor: 2_475 }),
+    ]);
   });
 
   it("sells nothing into a pool with no depth", async () => {
@@ -119,9 +126,9 @@ describe("sellFundBondHoldingsForCash", () => {
       ],
     });
     vi.mocked(loadBondQuote).mockResolvedValue({ bidPerUnit: 980, depthUnitsAtBid: 0 } as never);
-    const result = await sellFundBondHoldingsForCash(db as unknown as Db, fund, 5_000);
+    const result = await sellFundBondHoldingsForCash(db as never, fund, 5_000);
     expect(result.unitsSold).toBe(0);
-    expect(db.collectionMocks.bonds.updateOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks.bonds.bulkWrite).not.toHaveBeenCalled();
   });
 
   it("emits one fund-subject bond_sell row per committed sale when a turn is passed", async () => {
@@ -135,9 +142,8 @@ describe("sellFundBondHoldingsForCash", () => {
     db.collectionMocks.bonds.find.mockReturnValue({ toArray: async () => [bond] });
     vi.mocked(loadBondQuote).mockResolvedValue({ bidPerUnit: 980, depthUnitsAtBid: 100 } as never);
     db.collectionMocks.bondMarketPools.findOneAndUpdate.mockResolvedValue({ cashLocal: 1 });
-    db.collectionMocks.bonds.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
 
-    const result = await sellFundBondHoldingsForCash(db as unknown as Db, fund, 1_000, new Date(), {
+    const result = await sellFundBondHoldingsForCash(db as never, fund, 1_000, new Date(), {
       turn: 7,
       thresholds: { fund: {} },
     } as never);
@@ -172,9 +178,8 @@ describe("sellFundBondHoldingsForCash", () => {
     db.collectionMocks.bonds.find.mockReturnValue({ toArray: async () => [bond] });
     vi.mocked(loadBondQuote).mockResolvedValue({ bidPerUnit: 980, depthUnitsAtBid: 100 } as never);
     db.collectionMocks.bondMarketPools.findOneAndUpdate.mockResolvedValue({ cashLocal: 1 });
-    db.collectionMocks.bonds.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
 
-    const result = await sellFundBondHoldingsForCash(db as unknown as Db, fund, 1_000);
+    const result = await sellFundBondHoldingsForCash(db as never, fund, 1_000);
 
     expect(result.unitsSold).toBe(2);
     expect(emitTx).not.toHaveBeenCalled();
@@ -187,12 +192,13 @@ describe("sellFundBondHoldingsForCash", () => {
       marketPrice: 1,
       holders: [{ fundId, units: 10 }],
     };
-    db.collectionMocks.bonds.find.mockReturnValue({ toArray: async () => [bond] });
+    db.collectionMocks.bonds.find
+      .mockReturnValueOnce({ toArray: async () => [bond] })
+      .mockReturnValueOnce({ toArray: async () => [] });
     vi.mocked(loadBondQuote).mockResolvedValue({ bidPerUnit: 980, depthUnitsAtBid: 100 } as never);
     db.collectionMocks.bondMarketPools.findOneAndUpdate.mockResolvedValue({ cashLocal: 1 });
-    db.collectionMocks.bonds.findOne.mockResolvedValue(null);
 
-    const result = await sellFundBondHoldingsForCash(db as unknown as Db, fund, 1_000);
+    const result = await sellFundBondHoldingsForCash(db as never, fund, 1_000);
     expect(result.unitsSold).toBe(0);
     expect(db.collectionMocks.bondMarketPools.findOneAndUpdate).not.toHaveBeenCalled();
   });
@@ -207,7 +213,7 @@ describe("sellFundBondHoldingsForCash", () => {
       };
       db.collectionMocks.bonds.find.mockReturnValue({ toArray: async () => [bond] });
       vi.mocked(loadFxRatesRecord).mockResolvedValue(rate === undefined ? {} : { GBP: rate });
-      expect(await sellFundBondHoldingsForCash(db as unknown as Db, fund, 1000)).toEqual({
+      expect(await sellFundBondHoldingsForCash(db as never, fund, 1000)).toEqual({
         proceedsAnchor: 0,
         unitsSold: 0,
         bondsTouched: 0,

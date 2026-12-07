@@ -57,7 +57,6 @@ import {
   insertFundTransactionsBulk,
 } from "@/lib/indexFunds/fundQueries";
 import { calculateBackingRatio } from "@/lib/indexFunds/unitAccounting";
-import { loadActiveWaiverIds, resolveDueListingPetitions } from "./petitions/service";
 import { resolveShareExecutionPrice } from "@/lib/corporations/marketExecution";
 import { computeHoldingsValueAnchor } from "@/lib/indexFunds/fundAllocation";
 import {
@@ -124,6 +123,7 @@ import {
   settleFundTargetQuoteStages,
   fundFxRateMap,
   rebalanceConstituents,
+  resolveListingWaivers,
   type FundRebalanceReads,
   type TargetQuoteStage,
   type FundCronResult,
@@ -434,17 +434,6 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   const currentTurn = options?.currentTurn ?? 0;
   const { deployBondReserves, refreshEquityQuotes } = getIndexFundHeavyPasses(options);
 
-  try {
-    await recoverAllFundFloatSettlements(db);
-    result.redemptionsPaid += (await recoverAllQueuedPayouts(db, currentTurn)).recovered;
-  } catch (error) {
-    result.errors.push(
-      `Fund settlement recovery: ${error instanceof Error ? error.message : String(error)}`
-    );
-    // Do not reprice or trade against a fund whose original payout is incomplete.
-    return result;
-  }
-
   // Env-gated pass-level timing (SIM_CORP_TIMING=1), same mechanism as the
   // corporation/NPP turn phases - zero-cost when off.
   const timingOn = workerConfig.simCorpTiming();
@@ -460,7 +449,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     _tPrev = nowMs;
   };
 
-  const [liquidityConfig, subhourState] = await Promise.all([
+  const inputs = Promise.all([
     gameConfigCollection(db).findOne(
       { _id: "default" },
       {
@@ -470,6 +459,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
           equityLiquidityFacilityEnabled: 1,
           simSandbox: 1,
           ledgerShadow: 1,
+          nppFundRedemptionEnabled: 1,
         },
       }
     ),
@@ -480,6 +470,20 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
           { projection: { fastMode: 1, subhourNppTurns: 1 } }
         ),
   ]);
+  void inputs.catch(() => undefined);
+  try {
+    await recoverAllFundFloatSettlements(db);
+    result.redemptionsPaid += (await recoverAllQueuedPayouts(db, currentTurn)).recovered;
+  } catch (error) {
+    result.errors.push(
+      `Fund settlement recovery: ${error instanceof Error ? error.message : String(error)}`
+    );
+    // Do not reprice or trade against a fund whose original payout is incomplete.
+    await Promise.allSettled([inputs]);
+    return result;
+  }
+
+  const [liquidityConfig, subhourState] = await inputs;
   const completedSubhourStep = (phase: string) =>
     !isSingleplayer() &&
     !subhourState?.fastMode &&
@@ -913,16 +917,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     dirtyFunds.clear();
   };
 
-  // A7 part 2: settle every petition whose deadline has passed BEFORE the
-  // screen runs, so a waiver granted this turn is honoured by this turn's
-  // rebalance rather than sitting inert until the next one.
-  try {
-    await resolveDueListingPetitions(db, currentTurn);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    result.errors.push(`Listing petitions: ${message}`);
-  }
-  const waivedIds = await loadActiveWaiverIds(db, currentTurn);
+  const waivedIds = await resolveListingWaivers(db, currentTurn, result.errors);
 
   // One bulk insert for every fund's rebalance record instead of one per fund.
   const rebalanceRecords: Omit<IndexFundTransaction, "_id">[] = [];
@@ -1353,6 +1348,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
         cohortInterval: nppCohortInterval,
         preloaded: {
           activeFunds,
+          gameConfig: liquidityConfig,
           ledgerShadow: liquidityConfig?.ledgerShadow === true,
           thresholds: bondDeployThresholds,
           turnLengthMinutes,
@@ -1386,7 +1382,9 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
           await import("@/lib/indexFunds/sponsorship/expenseFees");
         await refreshDirtyFunds();
         const feeFunds = [...settledFunds.values()].filter((fund) => fund.status === "active");
-        const fees = await chargeSponsorExpenseFees(db, feeFunds, currentTurn);
+        const fees = await chargeSponsorExpenseFees(db, feeFunds, currentTurn, {
+          txThresholds: bondDeployThresholds,
+        });
         result.expenseFeesCharged = fees.fundsCharged;
         result.expenseFeeAnchor = fees.totalFeeAnchor;
       } catch (err) {

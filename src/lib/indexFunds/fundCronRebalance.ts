@@ -1,3 +1,4 @@
+import { loadActiveWaiverIds, resolveDueListingPetitions } from "./petitions/service";
 import { bankFundAcceptsSubscriptions } from "./managerEligibility";
 import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 import { loadFloatAuditContext, type FloatAuditContext } from "./fundFloatTradePlan";
@@ -799,3 +800,23 @@ export async function rebalanceConstituents(
 // ── Pass 3c: Process queued redemptions ───────────────────────────────
 
 // ── Main engine ───────────────────────────────────────────────────────
+
+export async function resolveListingWaivers(
+  db: Db,
+  turn: number,
+  errors: string[]
+): Promise<Set<string>> {
+  const [resolved, waivers] = await Promise.allSettled([
+    resolveDueListingPetitions(db, turn),
+    loadActiveWaiverIds(db, turn),
+  ]);
+  if (resolved.status === "rejected") {
+    const error = resolved.reason;
+    errors.push(`Listing petitions: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  // A grant can land after the initial read, including before a later petition fails.
+  if (resolved.status === "rejected" || (resolved.value?.granted ?? 0) > 0)
+    return loadActiveWaiverIds(db, turn);
+  if (waivers.status === "rejected") throw waivers.reason;
+  return waivers.value;
+}

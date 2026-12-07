@@ -263,6 +263,7 @@ function buildNppSubscriptions(
  * subscriptions are dropped and logged rather than risking an over-debit.
  */
 type NPPFundInvestingInputs = {
+  gameConfig?: { nppFundRedemptionEnabled?: boolean; ledgerShadow?: boolean } | null;
   activeFunds: IndexFund[];
   ledgerShadow: boolean;
   thresholds: TxThresholds;
@@ -385,8 +386,10 @@ async function processNPPFundInvestmentsWork(
   // Archetypes for the gated autonomous redemption pass (Step 6b). Computed
   // once here from the roster already in hand - no extra NPP read.
   const archetypesByNppId = new Map<string, NppRiskArchetype>();
+  const cashByNppId = new Map<string, number>();
   for (const npp of npps) {
     archetypesByNppId.set(String(npp._id), determineNPPRiskArchetype(npp as NPP));
+    cashByNppId.set(String(npp._id), npp.nppInvestmentCashAnchor ?? 0);
   }
 
   const positionsSnapshot = npps.length
@@ -404,6 +407,16 @@ async function processNPPFundInvestmentsWork(
   // returns with zero writes, so the pass is byte-identical to its pre-flag
   // behavior. Called from both the "nothing subscribed" and the normal exit so
   // a passive NPP that already holds units still rebalances.
+  let gameConfig = preloaded?.gameConfig;
+  const loadGameConfig = async () => {
+    if (gameConfig === undefined) {
+      gameConfig = await gameConfigCollection(db).findOne(
+        { _id: "default" },
+        { projection: { nppFundRedemptionEnabled: 1, ledgerShadow: 1 } }
+      );
+    }
+    return gameConfig;
+  };
   const runNppRedemptionPass = async (): Promise<void> => {
     try {
       const result = await processNppFundRedemptions(db, {
@@ -411,6 +424,8 @@ async function processNPPFundInvestmentsWork(
         activeFunds,
         archetypesByNppId,
         positionsSnapshot,
+        gameConfig: await loadGameConfig(),
+        cashByNppId,
       });
       redemptionsQueued += result.redemptionsQueued;
       unitsRedeemed += result.unitsRedeemed;
@@ -533,6 +548,8 @@ async function processNPPFundInvestmentsWork(
         // cash movement twice in stock-versus-flow reconciliation.
       }
 
+      const cashDelta = budget - (investedThisNPP <= budget ? investedThisNPP : 0);
+      cashByNppId.set(String(npp._id), (npp.nppInvestmentCashAnchor ?? 0) + cashDelta);
       accrualOps.push({
         updateOne: {
           filter: {
@@ -541,7 +558,7 @@ async function processNPPFundInvestmentsWork(
           },
           update: {
             $inc: {
-              nppInvestmentCashAnchor: budget - (investedThisNPP <= budget ? investedThisNPP : 0),
+              nppInvestmentCashAnchor: cashDelta,
             },
             $set: { lastIndexFundInvestmentTurn: currentTurn, updatedAt: now },
           },
@@ -565,13 +582,7 @@ async function processNPPFundInvestmentsWork(
 
   if (ledgerEntries.length > 0) {
     const ledgerShadow =
-      preloaded?.ledgerShadow ??
-      isLedgerShadowEnabledFromConfig(
-        await gameConfigCollection(db).findOne(
-          { _id: "default" },
-          { projection: { ledgerShadow: 1 } }
-        )
-      );
+      preloaded?.ledgerShadow ?? isLedgerShadowEnabledFromConfig(await loadGameConfig());
     if (ledgerShadow) {
       await emitLedgerEntries(db, ledgerEntries);
     }
