@@ -15,6 +15,7 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { assertSameCountry } from "@/lib/api/sameCountry";
 import { transitionPlayerEndorsement } from "@/lib/elections/campaigns/supportEvents";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import { playerEndorsementsCollection } from "@/lib/db/repositories/playerEndorsements";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -97,7 +98,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     try {
-      const { endorsement } = await withSessionDb(db, async (db) => {
+      const endorsement = await withSessionDb(db, async (db) => {
         const ownCandidacy = await electionCandidatesCollection(db).findOne({
           electionId: electionObjectId,
           characterId: character._id,
@@ -123,7 +124,19 @@ export async function POST(request: Request, { params }: RouteParams) {
           now: new Date(),
         });
         if (!result.endorsement) throw new Error("Missing player endorsement");
-        return { endorsement: result.endorsement };
+        return result.endorsement;
+      }).catch(async (error: unknown) => {
+        // A concurrent endorsement won the unique active-per-election index. The
+        // transaction is already aborted, so read the winning row outside it and
+        // report that endorsement rather than failing the request.
+        if ((error as { code?: number } | undefined)?.code !== 11000) throw error;
+        const winner = await playerEndorsementsCollection(db).findOne({
+          characterId: character._id,
+          electionId: electionObjectId,
+          isActive: true,
+        });
+        if (!winner) throw error;
+        return winner;
       });
 
       recordAudit({
