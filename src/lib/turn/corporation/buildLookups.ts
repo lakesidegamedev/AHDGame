@@ -73,10 +73,7 @@ import {
   type loadCorporationFederalBudgets,
 } from "./buildLookupsLoad";
 import { buildCommodityBalanceLookups } from "./buildLookupsCommodityBalances";
-import {
-  buildExtractionAndPortfolioLookups,
-  startExtractionIndependentReads,
-} from "./buildLookupsExtraction";
+import { buildExtractionAndPortfolioLookups } from "./buildLookupsExtraction";
 import { loadAutomationPolicies } from "@/lib/automationPolicy/policies";
 import { presetUsesSocietyPressures } from "@/lib/societyPressures/preset";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
@@ -170,17 +167,6 @@ export async function buildCorporationLookups(
       : undefined;
   const earlyCorporateLoanRowsRead = loadCorporateLoanDebtRows(db);
   const allStateMetricsRead = findMergedRegionMetricsMany(db, {}, { projectFields: true });
-  const earlyExtractionReads = options?.gameState
-    ? startExtractionIndependentReads(
-        db,
-        options.gameState,
-        options.productionTurn,
-        options.productionTurn ?? options.gameState.currentTurn,
-        options.extractionOutputScaleEnabled,
-        allStateMetricsRead
-      )
-    : undefined;
-
   const overheadConfigRead =
     options?.gameConfig !== undefined
       ? Promise.resolve(options.gameConfig)
@@ -264,6 +250,7 @@ export async function buildCorporationLookups(
       allTariffs,
       stateResourceCapacityDocs,
       activeSubsidies,
+      earlyExtractionReads,
     },
     overheadCfg,
     networkDoc,
