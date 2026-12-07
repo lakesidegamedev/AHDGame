@@ -34,14 +34,24 @@ describe("commodityPriceTurn", () => {
   let mockCollection: ReturnType<typeof vi.fn>;
   let fallbackCollection: ReturnType<typeof vi.fn<(name: string) => Record<string, unknown>>>;
   let mockSectorFind: ReturnType<
-    typeof vi.fn<(filter?: Record<string, unknown>, options?: unknown) => unknown>
+    typeof vi.fn<
+      (
+        filter: Record<string, unknown>,
+        options: { projection?: Record<string, unknown> }
+      ) => unknown
+    >
   >;
   let mockBulkWrite: ReturnType<typeof vi.fn>;
   let mockInsertMany: ReturnType<typeof vi.fn>;
   let mockDeleteMany: ReturnType<typeof vi.fn>;
   let mockTradeUpdateOne: ReturnType<typeof vi.fn>;
   let mockFind: ReturnType<
-    typeof vi.fn<(filter?: Record<string, unknown>, options?: unknown) => unknown>
+    typeof vi.fn<
+      (
+        filter: Record<string, unknown>,
+        options: { projection?: Record<string, unknown> }
+      ) => unknown
+    >
   >;
 
   beforeEach(() => {
@@ -119,7 +129,10 @@ describe("commodityPriceTurn", () => {
       if (name === "commodityPrices" || name in rowsByCollection) {
         return {
           ...fallback,
-          find: (filter: Record<string, unknown>, options: unknown) => {
+          find: (
+            filter: Record<string, unknown>,
+            options: { projection?: Record<string, unknown> } = {}
+          ) => {
             mockFind(filter, options);
             if (name === "corporateSectors") mockSectorFind(filter, options);
             const rows =
