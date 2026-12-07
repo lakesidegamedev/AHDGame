@@ -34,6 +34,7 @@ import {
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
+import { logger } from "@/lib/observability/logger";
 import {
   computeStockForStockCapTable,
   type CapTableHolder,
@@ -138,9 +139,14 @@ async function abortTransition(
     );
   }
 
-  console.warn(
-    `[groupRestructuring] aborted ${tr.kind} transition ${tr.id} on turn ${turn} (parent=${parent._id.toString()}, from=${tr.fromCorpId}, to=${tr.toCorpId}): ${reason}`
-  );
+  logger.warn("groupRestructuring", `aborted ${tr.kind} transition`, {
+    transitionId: tr.id,
+    turn,
+    parentId: parent._id.toString(),
+    fromCorpId: tr.fromCorpId,
+    toCorpId: tr.toCorpId,
+    reason,
+  });
 
   if (parent.userId) {
     const label = tr.kind === "merge" ? "Subsidiary merger" : "Sector transfer";
@@ -669,8 +675,9 @@ export async function settleDueGroupTransitions(
         }
       } catch (err) {
         const nextAttempts = (tr.failedAttempts ?? 0) + 1;
-        console.error(
-          `[groupRestructuring] unexpected error settling ${tr.kind} transition ${tr.id} (attempt ${nextAttempts}/${MAX_SETTLE_RETRY_ATTEMPTS}):`,
+        logger.error(
+          "groupRestructuring",
+          `unexpected error settling ${tr.kind} transition ${tr.id} (attempt ${nextAttempts}/${MAX_SETTLE_RETRY_ATTEMPTS})`,
           err
         );
         if (nextAttempts >= MAX_SETTLE_RETRY_ATTEMPTS) {

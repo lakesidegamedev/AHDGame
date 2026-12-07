@@ -1033,9 +1033,10 @@ async function settleCorporationTurnPayoutsWork(
         settled.failed > 0
       ) {
         if (settled.aborted > 0 || settled.failed > 0) {
-          console.warn(
-            `[corporationTurn] group restructuring: ${settled.mergesCompleted} merge(s), ${settled.transfersCompleted} transfer(s), ${settled.aborted} aborted, ${settled.failed} failed`
-          );
+          logger.warn("corporationTurn", "group restructuring settlements had aborts or failures", {
+            turn,
+            ...settled,
+          });
         }
         corpAuditEntries.push({
           source: "turn",
@@ -1049,7 +1050,7 @@ async function settleCorporationTurnPayoutsWork(
       }
     } catch (err) {
       if (err instanceof CorporationTurnStepRefusedError) throw err;
-      console.error("[corporationTurn] group restructuring settlement failed:", err);
+      logger.error("corporationTurn", "group restructuring settlement failed", err);
     }
 
     // Merger review (C3): decide every referral whose deadline has passed on the
