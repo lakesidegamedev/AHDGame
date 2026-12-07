@@ -1,3 +1,4 @@
+import { charactersCollection } from "@/lib/db/repositories/characters";
 /** The batched reads behind the corporation turn lookups. */
 import type { Db } from "mongodb";
 import type { CommodityPrice, CentralBank, ExchangeRate } from "@/lib/db/types";
@@ -421,6 +422,56 @@ function batched<T extends { batchSize?: (size: number) => unknown }>(cursor: T,
   return cursor;
 }
 
+export function loadCorporationFederalBudgets(db: Db, politicalMediaMarketEnabled?: boolean) {
+  return federalBudgetCollection(db)
+    .find(
+      {},
+      {
+        projection: {
+          countryId: 1,
+          "economicFactors.inflationRate": 1,
+          // Annual real growth sizes new household income (newHouseholdIncomeRules).
+          "economicFactors.gdpGrowth": 1,
+          debtToGdpRatio: 1,
+          surplus: 1,
+          gdp: 1,
+          "taxRates.domesticCorporateTax": 1,
+          "taxRates.foreignCorporateTax": 1,
+          // Pass-through owners are taxed at the top personal rate.
+          "taxRates.incomeTaxHigh": 1,
+          "taxRates.incomeTax": 1,
+          // Per-country authored GDP-share targets: updateCorporateTaxBases reads
+          // taxBaseGdpShareBaseline.{domestic,foreign}CorporateProfits as the
+          // per-country floor share instead of the universal
+          // GDP_DOMESTIC/FOREIGN_CORPORATE_FACTOR constants. Must be
+          // projected here or it silently reads undefined for every budget.
+          taxBaseGdpShareBaseline: 1,
+          // Labour system (v1 minimum wage, v3 Phase 7b union-law bias) :
+          // both read via lookups.federalBudgets in turn/corporation/index.ts
+          // (buildMinWageRatioByCountry / buildUnionLawBiasByCountry). Must
+          // be projected here or those builders silently see every budget
+          // as absent/neutral.
+          minimumWageKaitzRatio: 1,
+          // Wider-economy buyer: deflates state GDP to real GDP.
+          priceIndex: 1,
+          unionLawBias: 1,
+          unionsBanned: 1,
+          // Producer market shadow: public buyers are funded from the budget
+          // outlay by category, converted from the budget's own currency.
+          currencyCode: 1,
+          "spending.byCategory": 1,
+          ...(politicalMediaMarketEnabled === true
+            ? {
+                treasuryCashLocal: 1,
+                treasuryBalance: 1,
+              }
+            : {}),
+        },
+      }
+    )
+    .toArray();
+}
+
 /** Issues the parallel reads the lookups are built from. */
 export async function loadCorporationLookupInputs({
   db,
@@ -428,6 +479,8 @@ export async function loadCorporationLookupInputs({
   embargoTurn,
   gameState,
   reconciliation,
+  sectorReadReady,
+  federalBudgetsRead,
   gameConfigRead,
 }: {
   db: Db;
@@ -447,8 +500,10 @@ export async function loadCorporationLookupInputs({
         politicalMediaMarketEnabled?: boolean;
       }
     | undefined;
-  embargoTurn: number;
-  reconciliation?: Promise<void>;
+  embargoTurn: Promise<number>;
+  reconciliation: { tariffs: Promise<unknown>; embargoes: Promise<unknown> };
+  sectorReadReady?: Promise<unknown>;
+  federalBudgetsRead?: ReturnType<typeof loadCorporationFederalBudgets>;
   gameConfigRead: Promise<{ producerTariffStage?: number } | null>;
 }) {
   const orgMembershipDocsPromise = organizationMembershipsCollection(db)
@@ -464,8 +519,55 @@ export async function loadCorporationLookupInputs({
       ? getRegisteredCountryIds(db)
       : []
   );
+  const corporationsRead = batched(
+    corporationsCollection(db).find(
+      {},
+      {
+        projection: {
+          ...CORPORATION_TURN_BASE_PROJECTION,
+          ...(options?.mediaEditorialEnabled ? { editorialStance: 1 } : {}),
+          ...(options?.productLinesV2Enabled
+            ? {
+                manufacturingProductAdvertisingObligationsV2: 1,
+                manufacturingProductAdvertisingReceiptV2: 1,
+                manufacturingProductDevelopmentReceiptV2: 1,
+                manufacturingProductDevelopmentPaidTurnV2: 1,
+              }
+            : {}),
+          ...(options?.mediaProductSlatesEnabled
+            ? {
+                mediaProductDevelopmentReceiptV1: 1,
+                mediaProductAdvertisingReceiptV1: 1,
+                mediaProductAdvertisingObligationsV1: 1,
+              }
+            : {}),
+        },
+      }
+    ),
+    5000
+  ).toArray();
+  // Business Acumen: a character CEO grows sectors more cheaply and is less
+  // exposed to high interest rates. Vacant, NPP and imperial seats use neutral.
+  const ceoCharsRead = corporationsRead.then((corporations) => {
+    const ids = new Map<string, NonNullable<(typeof corporations)[number]["ceoId"]>>();
+    for (const corp of corporations) {
+      if (
+        !corp.federationPendingHeadquartersId &&
+        corp.ceoId &&
+        !corp.ceoVacant &&
+        (corp.ceoType === "character" || corp.ceoType == null)
+      )
+        ids.set(corp.ceoId.toString(), corp.ceoId);
+    }
+    return ids.size
+      ? charactersCollection(db)
+          .find({ _id: { $in: [...ids.values()] } }, { projection: { "stats.businessAcumen": 1 } })
+          .toArray()
+      : [];
+  });
   const [
     loadedCorporations,
+    ceoChars,
     loadedSectors,
     allStateMetrics,
     commodityPrices,
@@ -487,84 +589,62 @@ export async function loadCorporationLookupInputs({
     activeManufacturingProjects,
     activeMediaProductProjects,
   ] = await Promise.all([
-    batched(
-      corporationsCollection(db).find(
-        {},
-        {
-          projection: {
-            ...CORPORATION_TURN_BASE_PROJECTION,
-            ...(options?.mediaEditorialEnabled ? { editorialStance: 1 } : {}),
-            ...(options?.productLinesV2Enabled
-              ? {
-                  manufacturingProductAdvertisingObligationsV2: 1,
-                  manufacturingProductAdvertisingReceiptV2: 1,
-                  manufacturingProductDevelopmentReceiptV2: 1,
-                  manufacturingProductDevelopmentPaidTurnV2: 1,
-                }
-              : {}),
-            ...(options?.mediaProductSlatesEnabled
-              ? {
-                  mediaProductDevelopmentReceiptV1: 1,
-                  mediaProductAdvertisingReceiptV1: 1,
-                  mediaProductAdvertisingObligationsV1: 1,
-                }
-              : {}),
-          },
-        }
-      ),
-      5000
-    ).toArray(),
+    corporationsRead,
+    ceoCharsRead,
+    // Rebase writes to sectors must finish before this snapshot.
     // Explicit schema fields keep unknown payload out of the hot turn read.
     // The construction and PnL documents are written by their own owners.
-    batched(
-      corporateSectorsCollection(db).find(
-        {},
-        {
-          projection: {
-            ...SECTOR_TURN_BASE_PROJECTION,
-            ...(options?.funded
-              ? {}
-              : {
-                  foldedCapitalStock: 1,
-                  foldedGrowthCost: 1,
-                  foldedRevenue: 1,
-                  foldedWorkers: 1,
-                  formerCapitalStock: 1,
-                  formerCorporationId: 1,
-                  formerCountryId: 1,
-                  formerRevenue: 1,
-                  internalSupplyReceipt: 1,
-                  inventoryDrainedUnits: 1,
-                  inventorySpoiledUnits: 1,
-                  inventoryValueAnchor: 1,
-                  legacyGrowthRateShadow: 1,
-                  legacyRevenueShadow: 1,
-                  legacyTargetGrowthRateShadow: 1,
-                  nationalizationProvenance: 1,
-                  nppPickupReceipts: 1,
-                  productLineQualityByCommodity: 1,
-                  revenueShareByCommodity: 1,
-                  soldByCommodityTurn: 1,
-                  soldUnitsByCommodity: 1,
-                  soldUnitsByCommodityTurn: 1,
-                }),
-            ...(options?.explicitPlantCostsEnabled === true
-              ? { pricingMode: 1, costPlusCostBasis: 1 }
-              : {}),
-            ...(options?.omitBuildQueue ? {} : { buildQueue: 1 }),
-            ...(options?.productLinesV2Enabled
-              ? {
-                  outputUnitsByCommodity: 1,
-                  outputAnchorByCommodity: 1,
-                  productQualityByCommodity: 1,
-                  productOutputCapacityUnits: 1,
-                }
-              : {}),
-          },
-        }
-      ),
-      10000
-    ).toArray(),
+    (sectorReadReady ?? Promise.resolve()).then(() =>
+      batched(
+        corporateSectorsCollection(db).find(
+          {},
+          {
+            projection: {
+              ...SECTOR_TURN_BASE_PROJECTION,
+              ...(options?.funded
+                ? {}
+                : {
+                    foldedCapitalStock: 1,
+                    foldedGrowthCost: 1,
+                    foldedRevenue: 1,
+                    foldedWorkers: 1,
+                    formerCapitalStock: 1,
+                    formerCorporationId: 1,
+                    formerCountryId: 1,
+                    formerRevenue: 1,
+                    internalSupplyReceipt: 1,
+                    inventoryDrainedUnits: 1,
+                    inventorySpoiledUnits: 1,
+                    inventoryValueAnchor: 1,
+                    legacyGrowthRateShadow: 1,
+                    legacyRevenueShadow: 1,
+                    legacyTargetGrowthRateShadow: 1,
+                    nationalizationProvenance: 1,
+                    nppPickupReceipts: 1,
+                    productLineQualityByCommodity: 1,
+                    revenueShareByCommodity: 1,
+                    soldByCommodityTurn: 1,
+                    soldUnitsByCommodity: 1,
+                    soldUnitsByCommodityTurn: 1,
+                  }),
+              ...(options?.explicitPlantCostsEnabled === true
+                ? { pricingMode: 1, costPlusCostBasis: 1 }
+                : {}),
+              ...(options?.omitBuildQueue ? {} : { buildQueue: 1 }),
+              ...(options?.productLinesV2Enabled
+                ? {
+                    outputUnitsByCommodity: 1,
+                    outputAnchorByCommodity: 1,
+                    productQualityByCommodity: 1,
+                    productOutputCapacityUnits: 1,
+                  }
+                : {}),
+            },
+          }
+        ),
+        10000
+      ).toArray()
+    ),
     // Legacy-shaped view so the headline maps, condition modifiers, and the
     // margin engine's stored-value reads keep their single-doc shape.
     findMergedRegionMetricsMany(db, {}, { projectFields: true }),
@@ -634,53 +714,7 @@ export async function loadCorporationLookupInputs({
       ),
       5000
     ).toArray(),
-    federalBudgetCollection(db)
-      .find(
-        {},
-        {
-          projection: {
-            countryId: 1,
-            "economicFactors.inflationRate": 1,
-            // Annual real growth sizes new household income (newHouseholdIncomeRules).
-            "economicFactors.gdpGrowth": 1,
-            debtToGdpRatio: 1,
-            surplus: 1,
-            gdp: 1,
-            "taxRates.domesticCorporateTax": 1,
-            "taxRates.foreignCorporateTax": 1,
-            // Pass-through owners are taxed at the top personal rate.
-            "taxRates.incomeTaxHigh": 1,
-            "taxRates.incomeTax": 1,
-            // Per-country authored GDP-share targets: updateCorporateTaxBases reads
-            // taxBaseGdpShareBaseline.{domestic,foreign}CorporateProfits as the
-            // per-country floor share instead of the universal
-            // GDP_DOMESTIC/FOREIGN_CORPORATE_FACTOR constants. Must be
-            // projected here or it silently reads undefined for every budget.
-            taxBaseGdpShareBaseline: 1,
-            // Labour system (v1 minimum wage, v3 Phase 7b union-law bias) :
-            // both read via lookups.federalBudgets in turn/corporation/index.ts
-            // (buildMinWageRatioByCountry / buildUnionLawBiasByCountry). Must
-            // be projected here or those builders silently see every budget
-            // as absent/neutral.
-            minimumWageKaitzRatio: 1,
-            // Wider-economy buyer: deflates state GDP to real GDP.
-            priceIndex: 1,
-            unionLawBias: 1,
-            unionsBanned: 1,
-            // Producer market shadow: public buyers are funded from the budget
-            // outlay by category, converted from the budget's own currency.
-            currencyCode: 1,
-            "spending.byCategory": 1,
-            ...(options?.politicalMediaMarketEnabled === true
-              ? {
-                  treasuryCashLocal: 1,
-                  treasuryBalance: 1,
-                }
-              : {}),
-          },
-        }
-      )
-      .toArray(),
+    federalBudgetsRead ?? loadCorporationFederalBudgets(db, options?.politicalMediaMarketEnabled),
     batched(
       stateBudgetsCollection(db).find(
         {},
@@ -700,7 +734,7 @@ export async function loadCorporationLookupInputs({
       ),
       1000
     ).toArray(),
-    (reconciliation ?? Promise.resolve()).then(() =>
+    reconciliation.tariffs.then(() =>
       tariffsCollection(db)
         .find(
           {},
@@ -779,7 +813,7 @@ export async function loadCorporationLookupInputs({
     // blocs and ALL active embargoes (the suppression query above keeps only
     // comprehensive ones; the affinity graph needs every block/cap lane).
     orgMembershipDocsPromise,
-    (reconciliation ?? Promise.resolve()).then(() =>
+    Promise.all([reconciliation.embargoes, embargoTurn]).then(([, embargoTurn]) =>
       tradeEmbargoesCollection(db)
         .find(
           {
@@ -841,6 +875,7 @@ export async function loadCorporationLookupInputs({
   ]);
   return {
     loadedCorporations,
+    ceoChars,
     loadedSectors,
     activeManufacturingProjects,
     activeMediaProductProjects,

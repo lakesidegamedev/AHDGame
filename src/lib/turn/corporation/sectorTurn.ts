@@ -43,6 +43,12 @@ import { computePlantsCapacity } from "./sectorTurn/plantsCapacity";
 import { accumulateMarginModifiers } from "./sectorTurn/marginStack";
 import { resolvePlantsRevenue } from "./sectorTurn/plantsRevenue";
 import { computeGrowthAndRegulatory } from "./sectorTurn/sectorCosts";
+import {
+  getSectorTurnSharedCache,
+  recordFundedHeadcount,
+  sectorIdHex,
+} from "./sectorTurnSharedCache";
+import { MARKET_REALIZATION_DEVIATION_CAP } from "@/lib/market/capital";
 import { getSectorTurnCache } from "./sectorTurn/turnCache";
 import { resolveBuildQueueTurn, resolveFundedBuildQueueUnits } from "./sectorBuildQueueTurn";
 
@@ -87,6 +93,12 @@ import { supportsCostPlusPricing, validCostPlusBasis } from "@/lib/market/costPl
 import { shortagePolicyHeadroom } from "@/lib/market/commodityFixStages";
 import type { FundedReceipt } from "@/lib/market/producerMarket/fundedSectorRules";
 
+const UNUSED_TARIFF_MARKET = {
+  tariffs: [],
+  weights: { globalWeight: 0, nationalWeight: 0, localWeight: 0 },
+  domesticMalus: 0,
+};
+
 /** Process one sector and append its persisted update to the turn collectors. */
 function prepareProcessSector(
   env: SectorTurnEnv,
@@ -116,13 +128,14 @@ function prepareProcessSector(
     sectorOps,
   } = env;
   // The ids are read by a dozen map lookups below; convert once per sector.
-  const sectorId = sector._id.toString();
+  const sectorId = sectorIdHex(sector._id);
   const sectorReceipt = fundedReceipt ?? env.fundedReceiptsBySectorId?.get(sectorId);
   const corpId = corp._id.toString();
   const operatingSectorType = sector.sectorType;
   const turnCache = getSectorTurnCache(env);
   const { basePrices } = turnCache;
-  const techEffects = turnCache.techEffectsFor(corp, sector);
+  const sharedCache = getSectorTurnSharedCache(lookups, env);
+  const techEffects = (sharedCache?.techEffectsFor ?? turnCache.techEffectsFor)(corp, sector);
   // Normalize host-currency revenue to anchor currency. Recover corrupt values
   // here so NaN cannot spread through corporate totals and tax accruals.
   const rawSectorRevenue = Number.isFinite(sector.revenue) ? sector.revenue : 0;
@@ -262,24 +275,23 @@ function prepareProcessSector(
   // Checked on `labour.unionsEnabled` directly (not `wagesEnabled`):
   // LabourContext does not tie unionsEnabled to wagesEnabled, so this reads
   // `sector.strikeStartedAtTurn` regardless of wagesEnabled.
-  const tightness = lookups.labourTightnessByState.get(sector.stateId);
-  const stateDemandWageIndex = lookups.labourDemandWageIndexByState?.get(sector.stateId);
   const {
     outputFactor: labourOutputFactor,
     strikeMarginModifier,
     staffingFactor,
-  } = resolveSectorLabourProductionEffects(
+  } = sharedCache?.labourProductionFor(sector, sectorCountryId) ??
+  resolveSectorLabourProductionEffects(
     labour,
     sector,
-    tightness,
-    stateDemandWageIndex,
+    lookups.labourTightnessByState.get(sector.stateId),
+    lookups.labourDemandWageIndexByState?.get(sector.stateId),
     sectorCountryId
   );
   // Effective strategy rates, resolved once here and reused below by the
   // capacity haircut, price realization, and the blended commodity margin
   // modifiers (so non-standard strategies are priced against what the
   // sector actually produces/consumes).
-  const strategy = turnCache.strategyFor(sector);
+  const strategy = sharedCache?.legacyStrategyFor(sector, env) ?? turnCache.strategyFor(sector);
   const strategyRates = strategy.rates;
   // No-buyer phase-out: a mine whose recipe has no leg its state can extract
   // put nothing on the clearing book, yet the deposit ramps kept crediting it
@@ -330,6 +342,22 @@ function prepareProcessSector(
   // Pure computation in `sectorTurn/marketTiers.ts`; the orchestrator only
   // threads its inputs and consumes the legs. Names are unchanged, so every
   // reader below sees exactly what it saw before.
+  const skipLegacyMarket =
+    fundedReceiptPath &&
+    explicitPlantCostsEnabled &&
+    (lookups.fundedValuationStage ?? 0) >= 1 &&
+    !forceLegacyFundedRevenue;
+  const skipLegacyThroughput =
+    skipLegacyMarket && (!operatingCapacityEligible || physicalInputsAvailable);
+  const skipLegacyCapital = skipLegacyMarket && (sector.capitalStock ?? 0) > 0;
+  const governorLimit = market.governorCap ?? MARKET_REALIZATION_DEVIATION_CAP;
+  // Without a clearing row, skipping throughput and capital leaves just the ramp anchors.
+  const neutralFundedMarket =
+    sharedCache &&
+    inlineFunded &&
+    skipLegacyThroughput &&
+    skipLegacyCapital &&
+    (!market.clearingEnabled || !market.clearingBySectorId?.has(sectorId));
   const {
     clearing,
     clearingStartTurn,
@@ -342,35 +370,39 @@ function prepareProcessSector(
     nameplateUnits,
     newCapitalStock,
     capitalFactor,
-  } = computeMarketTiers({
-    skipLegacyThroughput:
-      fundedReceiptPath &&
-      (!operatingCapacityEligible || physicalInputsAvailable) &&
-      explicitPlantCostsEnabled &&
-      (lookups.fundedValuationStage ?? 0) >= 1 &&
-      !forceLegacyFundedRevenue,
-    skipLegacyCapital:
-      fundedReceiptPath &&
-      explicitPlantCostsEnabled &&
-      (lookups.fundedValuationStage ?? 0) >= 1 &&
-      !forceLegacyFundedRevenue &&
-      (sector.capitalStock ?? 0) > 0,
-    sector,
-    sectorId,
-    market,
-    priceRealization: strategy.priceRealization,
-    priceRatioByCommodity: lookups.priceRatioByCommodity,
-    stateInputAvailabilityByState: lookups.stateInputAvailabilityByState,
-    strategySupply: strategyRates.supply,
-    strategyDemand: strategyRates.demand,
-    wideCommodityBalances,
-    stateBalances,
-    stateId: sector.stateId,
-    currentTurn,
-    preFlipNameplateRevenue,
-    perTurnGrowthRate,
-    eraUnitScale: lookups.eraUnitScale,
-  });
+  } = neutralFundedMarket
+    ? {
+        clearing: undefined,
+        clearingStartTurn: sector.clearingStartTurn ?? undefined,
+        clearingFactor: 1,
+        priceRealization: strategy.priceRealization,
+        throughputRaw: { throughput: 1, bindingInput: null },
+        throughputStartTurn: sector.throughputStartTurn ?? undefined,
+        throughputFactor: market.throughputEnabled ? Math.max(1, 1 - governorLimit) : 1,
+        governorCap: governorLimit,
+        nameplateUnits: 0,
+        newCapitalStock: 0,
+        capitalFactor: 1,
+      }
+    : computeMarketTiers({
+        skipLegacyThroughput,
+        skipLegacyCapital,
+        sector,
+        sectorId,
+        market,
+        priceRealization: strategy.priceRealization,
+        priceRatioByCommodity: lookups.priceRatioByCommodity,
+        stateInputAvailabilityByState: lookups.stateInputAvailabilityByState,
+        strategySupply: strategyRates.supply,
+        strategyDemand: strategyRates.demand,
+        wideCommodityBalances,
+        stateBalances,
+        stateId: sector.stateId,
+        currentTurn,
+        preFlipNameplateRevenue,
+        perTurnGrowthRate,
+        eraUnitScale: lookups.eraUnitScale,
+      });
   // Resolve operation where allocated named demand and physical books are known.
   // NPP V6 and owner-enabled autopilot share this reversible rule; ordinary player
   // operation remains manual. Autopilot is owner-opted-in, so it does not depend on
@@ -513,6 +545,7 @@ function prepareProcessSector(
   // threads its inputs and consumes the legs. Runs before the revenue
   // resolution because the P3.5 disaster split it owns feeds tonnage.
   const corpCountry = corp.countryId;
+  const skipFundedRevenueMargin = skipLegacyMargin && lookups.revenueEffects?.enabled !== true;
   const politicalBoard = lookups.politicalBoardByState?.get(sector.stateId);
   const {
     disasterOutputFactor,
@@ -540,15 +573,19 @@ function prepareProcessSector(
     sector,
     sectorId,
     corpId,
-    tariffMarket:
-      env.isFunded === true && (hasFundedReceipt || sectorReceipt != null)
+    tariffMarket: skipFundedRevenueMargin
+      ? UNUSED_TARIFF_MARKET
+      : env.isFunded === true && (hasFundedReceipt || sectorReceipt != null)
         ? turnCache.fundedTariffMarketFor(sectorCountryId, operatingSectorType)
         : turnCache.tariffMarketFor(sectorCountryId, operatingSectorType),
-    subsidies: turnCache.subsidiesFor(sectorCountryId, sector.stateId),
+    subsidies: skipFundedRevenueMargin
+      ? []
+      : turnCache.subsidiesFor(sectorCountryId, sector.stateId),
     lookups,
-    turnCache,
+    turnCache: sharedCache?.marginInputsFor(turnCache) ?? turnCache,
     marginLevelTrimPp: turnCache.marginLevelTrimPp,
-    disasterPenalty: turnCache.disasterPenaltyFor(sector),
+    disasterPenalty:
+      sharedCache?.disasterPenaltyFor(sector) ?? turnCache.disasterPenaltyFor(sector),
     strategySupply: strategyRates.supply,
     strategyDemand: strategyRates.demand,
     strategyIsTransitioning: strategyRates.isTransitioning,
@@ -607,11 +644,7 @@ function prepareProcessSector(
           priorStreak: sector.lossRunStreak,
         })
       : { share: sector.lossRunShare ?? 1, streak: sector.lossRunStreak ?? 0 };
-  const skipLegacyRevenue =
-    fundedReceiptPath &&
-    explicitPlantCostsEnabled &&
-    (lookups.fundedValuationStage ?? 0) >= 1 &&
-    !forceLegacyFundedRevenue;
+  const skipLegacyRevenue = skipLegacyMarket;
   const {
     plantsExtractionHardMin,
     producedUnits,
@@ -809,32 +842,41 @@ function prepareProcessSector(
         }),
       })
     : 1;
+  const fundedHeadcount = env.fundedHeadcountBySectorId
+    ? (env.fundedHeadcountBySectorId.get(sectorId) ?? { desiredWorkers: 0, workers: 0 })
+    : undefined;
+  const labourPerUnitFactor = retainedLabourFactor(
+    operatingCrewFactor(sector, currentTurn, env.automationDisplacedByState !== undefined),
+    automation.crewRetention
+  );
+  const crewRevenue = plantsNameplateRevenue * activeFraction * plantCrew;
+  const noReferenceCrew =
+    sharedCache &&
+    skipLegacyMargin &&
+    skipLegacyRevenue &&
+    fundedHeadcount?.workers === 0 &&
+    Number.isFinite(fundedHeadcount.desiredWorkers) &&
+    Number.isFinite(crewRevenue);
   const {
     desiredWorkers,
     workers: computedWorkers,
     referenceDesiredWorkers,
-  } = resolveSectorHeadcount({
-    revenue: plantsEnabled ? plantsNameplateRevenue * activeFraction * plantCrew : newRevenue,
-    stateId: sector.stateId,
-    rawWorkforceSkillByState: lookups.rawWorkforceSkillByState,
-    politicalBoard,
-    staffingFactor,
-    labourDemandByState,
-    labourDemandWageIndexByState: env.labourDemandWageIndexByState,
-    wageLevel: labour.wagesEnabled ? sector.wageLevel : 1,
-    labourPerUnitFactor: retainedLabourFactor(
-      operatingCrewFactor(sector, currentTurn, env.automationDisplacedByState !== undefined),
-      automation.crewRetention
-    ),
-    automationDisplacedByState: env.automationDisplacedByState,
-    econWorkerScale: lookups.econWorkerScaleByCountry?.get(sector.countryId ?? corp.countryId),
-    fundedHeadcount: env.fundedHeadcountBySectorId
-      ? (env.fundedHeadcountBySectorId.get(sectorId) ?? {
-          desiredWorkers: 0,
-          workers: 0,
-        })
-      : undefined,
-  });
+  } = noReferenceCrew
+    ? recordFundedHeadcount(env, sector, fundedHeadcount, labourPerUnitFactor)
+    : resolveSectorHeadcount({
+        revenue: plantsEnabled ? crewRevenue : newRevenue,
+        stateId: sector.stateId,
+        rawWorkforceSkillByState: lookups.rawWorkforceSkillByState,
+        politicalBoard,
+        staffingFactor,
+        labourDemandByState,
+        labourDemandWageIndexByState: env.labourDemandWageIndexByState,
+        wageLevel: labour.wagesEnabled ? sector.wageLevel : 1,
+        labourPerUnitFactor,
+        automationDisplacedByState: env.automationDisplacedByState,
+        econWorkerScale: lookups.econWorkerScaleByCountry?.get(sectorCountryId),
+        fundedHeadcount,
+      });
 
   // Wanted staff the state could not supply are not paid (as in the producer path).
   const staffedShare = desiredWorkers > 0 ? computedWorkers / desiredWorkers : 0;
@@ -846,9 +888,7 @@ function prepareProcessSector(
         referenceDesiredWorkers,
       })
     : 1;
-  const explicitPayrollBasis =
-    (plantsNameplateRevenue * activeFraction * plantCrew * staffedShare * fundedShare) /
-    TURNS_PER_DAY;
+  const explicitPayrollBasis = (crewRevenue * staffedShare * fundedShare) / TURNS_PER_DAY;
 
   const specialization = skipLegacyMargin
     ? undefined
@@ -1146,7 +1186,7 @@ export type ProcessSectorStageContext = Extract<
 
 export function processSector(...args: Parameters<typeof prepareProcessSector>): SectorTurnResult {
   const prepared = prepareProcessSector(...args);
-  const receipt = args[8] ?? args[0].fundedReceiptsBySectorId?.get(args[2]._id.toString());
+  const receipt = args[8] ?? args[0].fundedReceiptsBySectorId?.get(prepared.context.sectorId);
   return settleSectorAccounts(
     prepared.context,
     args[0].isFunded === true && (args[6] === true || receipt != null),

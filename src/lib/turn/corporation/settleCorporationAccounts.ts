@@ -1,3 +1,4 @@
+import { sectorIdHex } from "./sectorTurnSharedCache";
 import { processCorporationAccount } from "./processCorporationAccount";
 
 import { holdingMaturationWrites } from "@/lib/turn/corporation/holdingMaturationWrites";
@@ -76,11 +77,19 @@ export function settleCorporationAccounts(
 
   const legacySectorOps: typeof context.sectorOps = [];
   const fundedSectorOps: typeof context.sectorOps = [];
+  const unstampedFundedOps: typeof context.sectorOps = [];
+  const stampedIds = new Set<string>();
   for (const op of context.sectorOps) {
-    const sectorId = op.updateOne.filter._id.toHexString();
+    const sectorId = sectorIdHex(op.updateOne.filter._id);
     const assessment = context.sectorTaxAssessmentsById.get(sectorId);
     if (assessment) op.updateOne.update.$set.corporateTaxAssessment = assessment;
-    (context.fundedDaily.has(sectorId) ? fundedSectorOps : legacySectorOps).push(op);
+    if (context.fundedDaily.has(sectorId)) {
+      fundedSectorOps.push(op);
+      if (isStampedFundedUpdate(op.updateOne.update)) stampedIds.add(sectorId);
+      else unstampedFundedOps.push(op);
+    } else {
+      legacySectorOps.push(op);
+    }
   }
 
   // Route only funded advertising. Buyer shares are already capped above, so
@@ -350,16 +359,10 @@ export function settleCorporationAccounts(
   }
 
   if (funded && context.fundedDaily.size > 0) {
-    const stampedIds = new Set<string>();
     const owned = new Set(SETTLEMENT_OWNED_SECTOR_FIELDS);
     let needsFiltering = false;
-    for (const op of fundedSectorOps) {
-      const id = op.updateOne.filter._id.toHexString();
+    for (const op of unstampedFundedOps) {
       const update = op.updateOne.update;
-      if (isStampedFundedUpdate(update)) {
-        stampedIds.add(id);
-        continue;
-      }
       let hasFields = false;
       for (const fields of Object.values(update)) {
         if (!fields) continue;

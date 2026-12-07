@@ -13,6 +13,7 @@ import { STORE_THROUGHPUT_MULTIPLE } from "@/lib/stores/rules/storeRules";
 import { producerRecipe } from "@/lib/market/producerMarket/recipeRules";
 import type { ProductionPlan } from "@/lib/market/producerMarket/production";
 import type { ProducerQuotePolicy } from "@/lib/market/producerMarket/rules";
+import { rememberProducerCapacityTransition } from "@/lib/market/producerMarket/settlement";
 import type { ProducerSectorTarget } from "@/lib/market/producerMarket/sectorTarget";
 
 const COMMODITY_SET: ReadonlySet<string> = new Set(COMMODITY_TYPES);
@@ -67,6 +68,8 @@ export function prepareProducerSector(input: {
   worldEpoch: string;
   turn: number;
   sector: SectorFacts;
+  sectorIdHex?: string;
+  suspended?: boolean;
   /** Resolved production method, including any product line or retool blend. */
   recipe: Parameters<typeof producerRecipe>[0];
   normalizedRecipe?: ReturnType<typeof producerRecipe>;
@@ -120,7 +123,7 @@ export function prepareProducerSector(input: {
     throw new Error(NO_PHYSICAL_CAPACITY);
   for (const amount of [input.outputMultiplier, input.labourCost, input.otherOperatingCost])
     if (!Number.isFinite(amount) || amount < 0) throw new Error("Invalid producer operating facts");
-  const id = sector._id.toHexString();
+  const id = input.sectorIdHex ?? sector._id.toHexString();
   const target: ProducerSectorTarget = {
     producerId: id,
     sectorId: id,
@@ -148,7 +151,7 @@ export function prepareProducerSector(input: {
       strategyId: sector.strategyId,
     },
   };
-  const activeFraction = activeCapacityFraction(sector);
+  const activeFraction = input.suspended ? 0 : activeCapacityFraction(sector);
   const capacity = advanceProducerCapacity({
     state: target.capacity,
     turn: input.turn,
@@ -156,6 +159,7 @@ export function prepareProducerSector(input: {
     operatingRecipeRatio: input.operatingRecipeRatio,
     recessionCapacityFactor: input.recessionCapacityFactor,
   });
+  rememberProducerCapacityTransition(target, input.turn, activeFraction, capacity);
   const recipe = input.normalizedRecipe ?? producerRecipe(input.recipe);
   const marketFor = (commodity: CommodityType) => {
     const market = input.markets.get(commodity);
