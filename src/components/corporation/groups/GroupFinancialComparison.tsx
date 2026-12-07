@@ -21,7 +21,7 @@ import type { GroupManagementView } from "./useGroupManagement";
 import { AnchorUnitNote } from "@/components/currency/AnchorUnit";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 const button =
-  "inline-flex items-center justify-center gap-2 rounded-lg border border-card-border bg-card px-3 py-2 text-body font-medium hover:bg-card-elevated disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-info";
+  "inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2.5 text-body-sm font-medium hover:bg-card-elevated disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-info";
 const tones = ["text-gold", "text-info", "text-secondary", "text-success"];
 const columns: ComparisonSort[] = ["name", "revenue", "costs", "income", "cash", "debt"];
 export function GroupFinancialComparison({
@@ -55,7 +55,9 @@ export function GroupFinancialComparison({
     .map((m) => ({
       ...m,
       currentCash:
-        validSheet?.members.find((s) => s.corporationId === m.id)?.liquidCapitalAnchor ?? null,
+        validSheet?.members.find((s) => s.corporationId === m.id)?.liquidCapitalAnchor ??
+        m.liquidCapitalAnchor ??
+        null,
       debt: m.currentDebtAnchor ?? null,
     }));
   const rows = sortComparisonMembers(selected, sort.key, sort.direction);
