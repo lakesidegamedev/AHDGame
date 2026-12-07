@@ -496,9 +496,8 @@ async function runBankingTurn(
           () => settleDepositFlowWave(db, turn, requests, !!canBatchCash)
         );
       });
-      await runInLanes(waves, BANKING_LANES, async (group) => {
-        for (const bank of group) await advance(bank);
-      });
+      const activeDepositTakers = banks.filter(({ current }) => current);
+      await runInLanes(activeDepositTakers, BANKING_LANES, advance);
       await runInLanes(waves, BANKING_LANES, async (group) => {
         const stages = group.flatMap(({ current }) =>
           current?.stage === "premium" ? [current] : []

@@ -818,11 +818,14 @@ describe("sovereign maturity wave", () => {
     wave.budgetsWithBankClaims.add("federal");
     wave.openBankClaimsLocal?.set("federal", 100);
     wave.phaseStartTreasuryCash.set("federal", total + 99);
+    const partial = planSovereignMaturityCountryWaves(world.bonds, world.plans, wave);
+    const us = world.bonds.filter(({ countryId }) => countryId === "US");
     expect(
-      planSovereignMaturityCountryWaves(world.bonds, world.plans, wave).waves.some(
-        (country) => country.countryId === "US"
-      )
-    ).toBe(false);
+      partial.waves.find(({ countryId }) => countryId === "US")?.bonds.map(({ bond }) => bond._id)
+    ).toEqual(us.slice(0, -1).map(({ _id }) => _id));
+    expect(
+      partial.perBond.filter(({ countryId }) => countryId === "US").map(({ _id }) => _id)
+    ).toEqual(us.slice(-1).map(({ _id }) => _id));
     wave.phaseStartTreasuryCash.set("federal", total + 100);
     expect(
       planSovereignMaturityCountryWaves(world.bonds, world.plans, wave).waves.some(

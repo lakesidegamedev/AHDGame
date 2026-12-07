@@ -898,17 +898,80 @@ async function recoverCompletedClaim(
   return false;
 }
 
+type FreshClaimBudget = { budgetId: string; claims: BankSovereignClaim[] };
+type BankClaimBudget = Pick<FederalBudget, "_id" | "bankSovereignClaims">;
+
+function sortedBankClaims(budget: BankClaimBudget) {
+  return [...(budget.bankSovereignClaims ?? [])].sort(
+    (a, b) => a.turn - b.turn || a.id.localeCompare(b.id)
+  );
+}
+
+async function loadBankClaimPass(db: Db, claims: BankSovereignClaim[]) {
+  const validClaims = claims.filter(({ bankId }) => ObjectId.isValid(bankId));
+  const bankIds = [...new Set(validClaims.map(({ bankId }) => bankId))].map(
+    (id) => new ObjectId(id)
+  );
+  const [receiptsByClaim, rows] = await Promise.all([
+    loadClaimReceipts(
+      db,
+      validClaims.map(({ id }) => id)
+    ),
+    bankIds.length
+      ? corporationsCollection<CorporationCharterState>(db)
+          .find(
+            { _id: { $in: bankIds } },
+            { projection: { _id: 1, bankCharter: 1, bankSovereignEscrows: 1 } }
+          )
+          .toArray()
+      : [],
+  ]);
+  return { receiptsByClaim, bankById: new Map(rows.map((row) => [String(row._id), row] as const)) };
+}
+
+type BankClaimPass = Awaited<ReturnType<typeof loadBankClaimPass>> & { batched: Set<string> };
+
+/** Pay fresh bank claims across issuers before the serial recovery pass. */
+export async function prepareBankSovereignClaimPass(
+  db: Db,
+  budgets: BankClaimBudget[],
+  attemptTurn: number
+): Promise<BankClaimPass | undefined> {
+  if (!budgets.length || boundSession(db) || typeof db.client?.startSession !== "function") return;
+  const grouped = budgets.map((budget) => ({
+    budgetId: String(budget._id),
+    claims: sortedBankClaims(budget),
+  }));
+  const data = await loadBankClaimPass(
+    db,
+    grouped.flatMap(({ claims }) => claims)
+  );
+  const batched = new Set<string>();
+  const waveSize = 24;
+  for (let start = 0; start < grouped.length; start += waveSize) {
+    const wave = grouped.slice(start, start + waveSize);
+    const settled = await settleFreshClaimWave(
+      db,
+      wave,
+      data.receiptsByClaim,
+      data.bankById,
+      attemptTurn
+    );
+    for (const id of settled) batched.add(id);
+  }
+  return { ...data, batched };
+}
+
 async function settleFreshClaimWave(
   db: Db,
-  budgetId: string,
-  claims: BankSovereignClaim[],
+  budgets: FreshClaimBudget[],
   receiptsByClaim: ReadonlyMap<string, ClaimReceiptRow[]>,
   bankById: ReadonlyMap<string, CorporationCharterState>,
   attemptTurn: number
 ): Promise<Set<string>> {
   if (boundSession(db) || typeof db.client?.startSession !== "function") return new Set();
-  const candidates: BankSovereignClaim[] = [];
-  for (const claim of claims) {
+  const eligible = new Set<string>();
+  for (const claim of budgets.flatMap(({ claims }) => claims)) {
     const bank = bankById.get(claim.bankId);
     const charter = bank?.bankCharter;
     if (
@@ -927,58 +990,80 @@ async function settleFreshClaimWave(
       charter.charteredTurn !== claim.charteredTurn ||
       charter.currency !== claim.currencyCode
     )
-      break;
-    candidates.push(claim);
+      continue;
+    eligible.add(claim.id);
   }
-  if (candidates.length < 2) return new Set();
+  if (!eligible.size) return new Set();
   try {
     const settled = await withSessionDb(db, async (tx) => {
-      const current = await federalBudgetCollection(tx).findOne(
-        { _id: budgetId },
-        { projection: { treasuryCashLocal: 1, bankSovereignClaims: 1 } }
-      );
-      const openingCash = current?.treasuryCashLocal ?? 0;
-      const selected: BankSovereignClaim[] = [];
-      let closingCash = openingCash;
-      for (const claim of candidates) {
-        if (
-          closingCash < claim.amountLocal ||
-          !cashDeltaIsRepresented(closingCash, -claim.amountLocal)
+      const currentBudgets = await federalBudgetCollection(tx)
+        .find(
+          { _id: { $in: budgets.map(({ budgetId }) => budgetId) } },
+          { projection: { treasuryCashLocal: 1, bankSovereignClaims: 1 } }
         )
-          break;
-        selected.push(claim);
-        closingCash -= claim.amountLocal;
+        .toArray();
+      const byId = new Map(currentBudgets.map((budget) => [String(budget._id), budget]));
+      const sources: AnyBulkWriteOperation<FederalBudget>[] = [];
+      const selected: { budgetId: string; claim: BankSovereignClaim }[] = [];
+      for (const { budgetId, claims } of budgets) {
+        const current = byId.get(budgetId);
+        if (!current) continue;
+        const openingCash = current.treasuryCashLocal ?? 0;
+        const chosen: BankSovereignClaim[] = [];
+        let closingCash = openingCash;
+        let reserved = 0;
+        for (const claim of claims) {
+          if (!eligible.has(claim.id)) {
+            const escrow =
+              bankById.get(claim.bankId)?.bankSovereignEscrows?.[claim.id]?.amountLocal ?? 0;
+            // A skipped earlier claim may still draw on this Treasury in the serial pass.
+            if (claim.treasuryCashLedgerEnabled && Number.isFinite(claim.amountLocal))
+              reserved += Math.max(0, claim.amountLocal - escrow);
+            continue;
+          }
+          if (
+            closingCash < claim.amountLocal + reserved ||
+            !cashDeltaIsRepresented(closingCash, -claim.amountLocal)
+          )
+            break;
+          chosen.push(claim);
+          closingCash -= claim.amountLocal;
+        }
+        if (!chosen.length) continue;
+        const total = chosen.reduce((sum, claim) => sum + claim.amountLocal, 0);
+        if (!Number.isFinite(total) || openingCash - total !== closingCash || !(total > 0))
+          continue;
+        const ids = chosen.map(({ id }) => id);
+        sources.push({
+          updateOne: {
+            filter: {
+              _id: budgetId,
+              treasuryCashLocal: openingCash,
+              bankSovereignClaims: claimsMatch(current, chosen),
+              pendingMoneyMoveReceipt: { $exists: false },
+            },
+            update: {
+              $inc: { treasuryCashLocal: -total, treasuryBalance: -total, moneyMoveRevision: 1 },
+              $set: { updatedAt: new Date() },
+              $pull: { bankSovereignClaims: { id: { $in: ids } } },
+            },
+          },
+        });
+        selected.push(...chosen.map((claim) => ({ budgetId, claim })));
       }
-      if (selected.length < 2) return [];
-      const debit = openingCash - closingCash;
-      const total = selected.reduce((sum, claim) => sum + claim.amountLocal, 0);
-      if (!Number.isFinite(total) || openingCash - total !== closingCash || debit <= 0)
-        throw new BankStageBatchGuardMiss();
+      if (!selected.length) return [];
       const prior = await loadClaimReceipts(
         tx,
-        selected.map(({ id }) => id)
+        selected.map(({ claim }) => claim.id)
       );
       if (prior.size) throw new BankStageBatchGuardMiss();
-      const ids = selected.map(({ id }) => id);
-      const source = await federalBudgetCollection(tx).updateOne(
-        {
-          _id: budgetId,
-          treasuryCashLocal: openingCash,
-          bankSovereignClaims: claimsMatch(current, selected),
-          pendingMoneyMoveReceipt: { $exists: false },
-        },
-        {
-          $inc: { treasuryCashLocal: -total, treasuryBalance: -total, moneyMoveRevision: 1 },
-          $set: { updatedAt: new Date() },
-          $pull: { bankSovereignClaims: { id: { $in: ids } } },
-        }
-      );
-      if (source.matchedCount !== 1) throw new BankStageBatchGuardMiss();
+      const source = await federalBudgetCollection(tx).bulkWrite(sources);
+      if (source.matchedCount !== sources.length) throw new BankStageBatchGuardMiss();
       const members: BankingTransition[] = [];
       const credits: AnyBulkWriteOperation<Corporation>[] = [];
       const ledger: Array<Record<string, unknown>> = [];
       const maturities: AnyBulkWriteOperation<Bond>[] = [];
-      for (const claim of selected) {
+      for (const { budgetId, claim } of selected) {
         const funding = fundingTransition(claim, budgetId, attemptTurn);
         const payout = bankPayoutTransition(claim, attemptTurn);
         members.push(funding, payout);
@@ -1029,20 +1114,20 @@ async function settleFreshClaimWave(
         await ledgerEntriesCollection<Record<string, unknown>>(tx).insertMany(ledger);
       await insertBankStageAliases(
         tx,
-        `bank-sovereign-claim-wave:${budgetId}:${attemptTurn}`,
+        `bank-sovereign-claim-wave:${budgets[0]!.budgetId}:${attemptTurn}`,
         members
       );
       return selected;
     });
-    if (settled.length) {
+    for (const budgetId of new Set(settled.map((row) => row.budgetId))) {
       forgetSettlementTarget(db, "cash", "federalBudget", budgetId);
       forgetSettlementTarget(db, "projection", "federalBudget", budgetId);
-      for (const claim of settled) {
-        forgetSettlementTarget(db, "cash", "corporations", claim.bankId);
-        forgetSettlementTarget(db, "projection", "corporations", claim.bankId);
-      }
     }
-    return new Set(settled.map(({ id }) => id));
+    for (const { claim } of settled) {
+      forgetSettlementTarget(db, "cash", "corporations", claim.bankId);
+      forgetSettlementTarget(db, "projection", "corporations", claim.bankId);
+    }
+    return new Set(settled.map(({ claim }) => claim.id));
   } catch (error) {
     if (error instanceof BankStageBatchGuardMiss || isDuplicateKeyError(error)) return new Set();
     throw error;
@@ -1068,35 +1153,15 @@ export async function settleBankSovereignClaims(
     treasuryBalance?: number;
   },
   attemptTurn: number,
-  withInsuranceLock: WithInsuranceLock = (_currency, settle) => settle()
+  withInsuranceLock: WithInsuranceLock = (_currency, settle) => settle(),
+  pass?: BankClaimPass
 ): Promise<{ paidClaimIds: string[] }> {
-  const claims = [...(budget.bankSovereignClaims ?? [])].sort(
-    (a, b) => a.turn - b.turn || a.id.localeCompare(b.id)
-  );
+  const claims = sortedBankClaims(budget);
   if (!claims.length) return { paidClaimIds: [] };
   const paidClaimIds: string[] = [];
   const budgetId = String(budget._id);
   const validClaims = claims.filter((claim) => ObjectId.isValid(claim.bankId));
-  // Both per-claim lookups below become one read for the whole book: the
-  // receipts a claim owns, and the bank documents (existence, charter epoch and
-  // funded escrow) that decide where its cash goes.
-  const receiptsByClaim = await loadClaimReceipts(
-    db,
-    validClaims.map((claim) => claim.id)
-  );
-  const bankIds = [...new Set(validClaims.map((claim) => claim.bankId))].map(
-    (bankId) => new ObjectId(bankId)
-  );
-  const bankRows: CorporationCharterState[] =
-    bankIds.length === 0
-      ? []
-      : await corporationsCollection<CorporationCharterState>(db)
-          .find(
-            { _id: { $in: bankIds } },
-            { projection: { _id: 1, bankCharter: 1, bankSovereignEscrows: 1 } }
-          )
-          .toArray();
-  const bankById = new Map(bankRows.map((row) => [String(row._id), row] as const));
+  const { receiptsByClaim, bankById } = pass ?? (await loadBankClaimPass(db, validClaims));
   // This sweep only debits the Treasury, so a claim worth more than the cash
   // (or signed balance) the caller read cannot fund here. Skipping it is the
   // same outcome as the guarded debit refusing it, without the round trips.
@@ -1107,14 +1172,15 @@ export async function settleBankSovereignClaims(
     ? budget.treasuryBalance
     : undefined;
 
-  const batched = await settleFreshClaimWave(
-    db,
-    budgetId,
-    claims,
-    receiptsByClaim,
-    bankById,
-    attemptTurn
-  );
+  const batched =
+    pass?.batched ??
+    (await settleFreshClaimWave(
+      db,
+      [{ budgetId, claims }],
+      receiptsByClaim,
+      bankById,
+      attemptTurn
+    ));
   const missingSlots = validClaims.flatMap((claim) => {
     const bank = bankById.get(claim.bankId);
     const available = claim.treasuryCashLedgerEnabled ? availableCash : availableBalance;

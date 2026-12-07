@@ -270,20 +270,25 @@ export async function prepareSovereignPublicFloatNovationWave(
   now: Date
 ): Promise<Map<string, NonNullable<Bond["sovereignMaturityClaim"]>>> {
   const frozenQuotes = new Map<string, NonNullable<Bond["sovereignMaturityClaim"]>>();
-  const groups = new Map<string, Bond[]>();
+  const candidates: Bond[] = [];
   for (const bond of dueSovereignBonds) {
     const plan = maturityPlans.get(bond._id.toHexString());
     if (!bond.countryId || bond.publicFloat <= 0 || !plan || plan.bankUnits > 0) continue;
     if (wave.waveOwnedBondIds.has(bond._id.toHexString())) continue;
     const claim = bond.sovereignMaturityClaim;
-    if (claim && (claim.escrowLocal !== 0 || claim.fundingAttemptTurn !== undefined || claim.paid))
+    if (
+      claim &&
+      (claim.escrowLocal !== 0 ||
+        claim.fundingAttemptTurn !== undefined ||
+        claim.paid ||
+        claim.dueTurn !== bond.maturityTurn ||
+        wave.inFlightMaturityClaimIds.has(claim.id) ||
+        !claim.publicFloatDisposition)
+    )
       continue;
-    const key = `${bond.countryId}:${plan.currencyCode}`;
-    const group = groups.get(key);
-    if (group) group.push(bond);
-    else groups.set(key, [bond]);
+    candidates.push(bond);
   }
-  const candidates = [...groups.values()].filter((group) => group.length > 1).flat();
+  if (candidates.length < 2) return frozenQuotes;
   const writes: AnyBulkWriteOperation<Bond>[] = [];
   const awaitingReadback: Array<{ bond: Bond; claimId: string }> = [];
   for (const bond of candidates) {
@@ -472,6 +477,7 @@ export interface SovereignMaturityWaveCountry {
   budgetId: string;
   currencyCode: CurrencyCode;
   localPerAnchor: number;
+  bankClaimReserveLocal?: number;
   /** Due bonds in bond-phase order, with the plan built for each. */
   bonds: Array<{ bond: Bond; plan: SovereignMaturityPlan }>;
 }
@@ -613,42 +619,46 @@ export function planSovereignMaturityCountryWaves(
     const budgetId = getNationalBudgetId(countryId as CountryId);
     const currencyCode = group[0]!.plan.currencyCode;
     const localPerAnchor = group[0]!.plan.treasuryValuation.anchorRate;
-    // One debit funds the whole wave, so the whole wave must be affordable on
-    // the cash the phase already read. A short Treasury keeps the per-bond path,
-    // which is the one that may roll an individual bond over instead.
-    const waveTotal = group.reduce(
-      (sum, row) =>
-        sum +
-        (row.bond.sovereignMaturityClaim
-          ? maturityCashLocal(row.bond.sovereignMaturityClaim)
-          : row.plan.nonBankRepaymentLocal),
-      0
-    );
     const cashAtStart = wave.phaseStartTreasuryCash.get(budgetId);
-    if (cashAtStart === undefined || cashAtStart < waveTotal) {
-      for (const row of group) perBond.push(row.bond);
-      continue;
+    const bankClaimReserveLocal = wave.budgetsWithBankClaims.has(budgetId)
+      ? (wave.openBankClaimsLocal?.get(budgetId) ?? Number.POSITIVE_INFINITY)
+      : 0;
+    const eligible: typeof group = [];
+    let waveTotal = 0;
+    let reachedCashLimit = false;
+    for (const row of group) {
+      const { bond, plan } = row;
+      const amount = bond.sovereignMaturityClaim
+        ? maturityCashLocal(bond.sovereignMaturityClaim)
+        : plan.nonBankRepaymentLocal;
+      const next = waveTotal + amount;
+      const reason = sovereignMaturityWaveIneligibility(bond, plan, wave, budgetId, 0);
+      if (reason === "bank-claims" || reason === "treasury-short") reachedCashLimit = true;
+      if (
+        reachedCashLimit ||
+        reason ||
+        plan.currencyCode !== currencyCode ||
+        plan.treasuryValuation.anchorRate !== localPerAnchor
+      ) {
+        perBond.push(bond);
+        continue;
+      }
+      if (cashAtStart === undefined || cashAtStart < next + bankClaimReserveLocal) {
+        reachedCashLimit = true;
+        perBond.push(bond);
+        continue;
+      }
+      eligible.push(row);
+      waveTotal = next;
     }
-    const eligible = group.filter(
-      (row) =>
-        row.plan.currencyCode === currencyCode &&
-        row.plan.treasuryValuation.anchorRate === localPerAnchor &&
-        sovereignMaturityWaveIneligibility(row.bond, row.plan, wave, budgetId, waveTotal) ===
-          undefined
-    );
-    if (eligible.length < 2) {
-      for (const row of group) perBond.push(row.bond);
-      continue;
-    }
-    const eligibleIds = new Set(eligible.map((row) => row.bond._id.toHexString()));
-    for (const row of group)
-      if (!eligibleIds.has(row.bond._id.toHexString())) perBond.push(row.bond);
+    if (!eligible.length) continue;
     waves.push({
       countryId,
       budgetId,
       currencyCode,
       localPerAnchor,
       bonds: eligible,
+      bankClaimReserveLocal,
     });
   }
   return { waves, perBond };
@@ -696,7 +706,7 @@ export function sovereignMaturityWaveFundingTransition(input: {
         filter: {
           _id: wave.budgetId,
           ...budgetIdentity,
-          treasuryCashLocal: { $gte: totalLocal },
+          treasuryCashLocal: { $gte: totalLocal + (wave.bankClaimReserveLocal ?? 0) },
         },
         path: "treasuryCashLocal",
         note: "Fund the whole sovereign maturity wave from Treasury cash",
