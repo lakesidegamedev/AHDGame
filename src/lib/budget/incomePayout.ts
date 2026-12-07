@@ -122,13 +122,16 @@ export async function creditIncomeAfterTax(
       const sharedContexts =
         reference.contexts ??
         (await loadStockWithholdingContexts(db, sellers, turn, { income: true, session }));
-      const contexts = new Map(
-        sellers.flatMap((seller) => {
-          const key = stockSellerKey(seller);
-          const context = sharedContexts.get(key);
-          return context ? [[key, { ...context, tier: context.tier as number }] as const] : [];
-        })
-      );
+      type StockContext =
+        Awaited<ReturnType<typeof loadStockWithholdingContexts>> extends Map<string, infer Value>
+          ? Value
+          : never;
+      const contexts = new Map<string, StockContext>();
+      for (const seller of sellers) {
+        const key = stockSellerKey(seller);
+        const context = sharedContexts.get(key);
+        if (context) contexts.set(key, { ...context });
+      }
       const earningsByActor =
         reference.earningsByActor ??
         indexIncomePayoutEarnings(

@@ -42,7 +42,7 @@ type Outcome = { ok: true; newlyApplied: boolean } | { ok: false; error: string 
 type BatchCollection = "bankLoans" | "bonds";
 type TargetId = string | number | ObjectId;
 type Delivery = {
-  id: unknown;
+  id: TargetId;
   receipt: Receipt;
   filter: Filter<Target>;
   update: UpdateFilter<Target> | Document[];
@@ -62,6 +62,10 @@ const targetProjection = { [RECEIPT]: 1, [REVISION]: 1, settledKeys: 1 };
 
 const projectionBatchCollection = (db: Db, collection: BatchCollection) =>
   collection === "bankLoans" ? bankLoansCollection<Target>(db) : bondsCollection<Target>(db);
+const projectionBatchLookupCollection = (db: Db, collection: BatchCollection) =>
+  collection === "bankLoans"
+    ? bankLoansCollection<Target & { _id: TargetId }>(db)
+    : bondsCollection<Target & { _id: TargetId }>(db);
 
 /** Read every loan target before its journal; CAS guards still serialize each write. */
 export async function prepareLoanProjectionBatch(
@@ -135,8 +139,8 @@ export async function flushLoanProjectionBatch(
 }
 
 function readBatchTargets(db: Db, collection: BatchCollection, ids: TargetId[]) {
-  return projectionBatchCollection(db, collection)
-    .find({ _id: { $in: ids } } as unknown as Filter<Target>, { projection: targetProjection })
+  return projectionBatchLookupCollection(db, collection)
+    .find({ _id: { $in: ids } }, { projection: targetProjection })
     .toArray();
 }
 
@@ -217,10 +221,8 @@ export async function flushProjectionBatch(
   );
   let delivered = batch.writes;
   if (written.modifiedCount !== delivered.length) {
-    const rows = await target
-      .find({ _id: { $in: delivered.map(({ id }) => id) } } as unknown as Filter<Target>, {
-        projection: { [RECEIPT]: 1 },
-      })
+    const rows = await projectionBatchLookupCollection(db, batch.collection)
+      .find({ _id: { $in: delivered.map(({ id }) => id) } }, { projection: { [RECEIPT]: 1 } })
       .toArray();
     const byId = new Map(rows.map((row) => [targetKey(row._id), row.pendingSettlementProjection]));
     delivered = delivered.filter(({ id, receipt }) =>

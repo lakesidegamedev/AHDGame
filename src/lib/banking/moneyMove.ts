@@ -640,9 +640,9 @@ async function applyLeg(
     // a racing delivery consumes the generation the cash write would use.
     const useRecord =
       readSnapshot &&
-      readSnapshot.epoch !== undefined &&
       readSnapshot.record.genericMoneyMoveVersion === 2 &&
-      (preflight || (cached && cached.epoch <= readSnapshot.epoch));
+      (preflight ||
+        (cached && readSnapshot.epoch !== undefined && cached.epoch <= readSnapshot.epoch));
     const record = useRecord
       ? readSnapshot.record
       : await records.findOne(
@@ -1278,7 +1278,9 @@ async function executeMoneyMove(
         i,
         leg,
         acknowledgedLegs,
-        { record, epoch: readEpoch, rows: !resuming && claimed ? preflightRows : undefined },
+        readEpoch !== undefined
+          ? { record, epoch: readEpoch, rows: !resuming && claimed ? preflightRows : undefined }
+          : undefined,
         mayDefer ? deferLegRelease : undefined,
         previousRelease,
         remainingCashAcks() === 1

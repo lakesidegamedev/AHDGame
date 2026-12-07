@@ -240,7 +240,7 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/banking/moneyMove.ts",
     owner: "applyLeg",
     argument: "leg.collection",
-    scopeHash: "5ec56d59363ef8147f42b8bc5e138ab563b6ec2023ad4a23f9e227730a00ff71",
+    scopeHash: "4c12d78baa40a20637adc147872edb0f2197b1d9e87f6b9ed2867781045d3caa",
     count: 1,
     reason: "The persisted transaction or recovery record carries its destination collection.",
   },
