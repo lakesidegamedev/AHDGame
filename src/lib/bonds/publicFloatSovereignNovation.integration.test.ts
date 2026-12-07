@@ -107,6 +107,130 @@ function changeTreasuryCurrencyBeforeFunding(db: Db, turn: number): Db {
 }
 
 describe.skipIf(!enabled)("public-float sovereign novation on sandbox Mongo", () => {
+  it("preserves partial refunding through a rolled-back pool exchange and settles it once", async () => {
+    client ??= await MongoClient.connect(uri.toString(), { maxPoolSize: 1 });
+    const db = client.db(`ahd_fixture_pool_refunding_${new ObjectId().toHexString()}`);
+    const now = new Date("2026-12-07T00:00:00.000Z");
+    const bonds = db.collection<Bond>("bonds");
+    const budgets = db.collection<{ _id: string; [key: string]: unknown }>("federalBudget");
+    const pools = db.collection<{ _id: string; cashLocal: number }>("bondMarketPools");
+    const id = new ObjectId();
+    const holderId = new ObjectId();
+    const cashLegs = [
+      {
+        collection: "bondMarketPools",
+        filter: { _id: "CNY" },
+        path: "cashLocal",
+        amount: 9_000,
+        currencyCode: "CNY" as const,
+        localPerAnchor: 7,
+        note: "Pay pool float",
+      },
+      {
+        collection: "characters",
+        filter: { _id: holderId },
+        path: "cashOnHand",
+        amount: 1_000,
+        currencyCode: "CNY" as const,
+        localPerAnchor: 7,
+        note: "Pay private holder",
+      },
+    ];
+    const bond = {
+      _id: id,
+      issuerType: "sovereign",
+      countryId: "CN",
+      currencyCode: "CNY",
+      issuerName: "Fixture Treasury",
+      corporationId: new ObjectId(),
+      totalIssued: 10_000,
+      publicFloat: 9,
+      holders: [{ characterId: holderId, units: 1 }],
+      couponRate: 5,
+      maturityTurn: 48,
+      matured: false,
+      defaulted: false,
+      sovereignMaturityClaim: {
+        id: `sovereign-maturity:${id.toHexString()}:48`,
+        dueTurn: 48,
+        currencyCode: "CNY",
+        treasuryLocalPerAnchor: 7,
+        amountLocal: 10_000,
+        escrowLocal: 2_000,
+        refundedFaceLocal: 2_000,
+        refundedHolderFaceLocal: 2_000,
+        holderLegs: cashLegs,
+        sourceHolders: [{ characterId: holderId, units: 1 }],
+        sourcePublicFloat: 9,
+        publicFloatDisposition: {
+          mode: "cash",
+          status: "refused",
+          acceptedUnits: 0,
+          refusal: "existing_maturity_funding",
+        },
+      },
+    } as Bond;
+    try {
+      await bonds.insertOne(bond);
+      await budgets.insertOne({
+        _id: "CN",
+        countryId: "CN",
+        currencyCode: "CNY",
+        treasuryCashLocal: 0,
+        treasuryBalance: 0,
+        debt: { principal: 12_000 },
+        spending: { total: 500, debtInterest: 500 },
+        surplus: 0,
+      });
+      await pools.insertOne({ _id: "CNY", cashLocal: 500 });
+      await db.collection("characters").insertOne({ _id: holderId, cashOnHand: 0 });
+      const args = {
+        dueTurn: 48,
+        currencyCode: "CNY" as const,
+        treasuryLocalPerAnchor: 7,
+        nonBankRepaymentLocal: 10_000,
+        holderLegs: cashLegs,
+        now,
+        transactionClient: client,
+      };
+
+      await expect(
+        settleFundedSovereignBondMaturity(crashAfterSourceWrite(db), { ...args, bond, turn: 51 })
+      ).rejects.toThrow("simulated crash after source stock update");
+      expect(await bonds.countDocuments()).toBe(1);
+      expect(await bonds.findOne({ _id: id })).toMatchObject({
+        totalIssued: 10_000,
+        sovereignMaturityClaim: { escrowLocal: 2_000 },
+      });
+      expect(await budgets.findOne({ _id: "CN" })).toMatchObject({ treasuryBalance: 0 });
+
+      const result = await settleFundedSovereignBondMaturity(db, { ...args, bond, turn: 52 });
+      expect(result).toMatchObject({ status: "applied", cashPaidLocal: 2_000 });
+      const settled = await bonds.findOne({ _id: id });
+      expect(settled).toMatchObject({ matured: true, sovereignMaturityClaim: { escrowLocal: 0 } });
+      expect(
+        (await settleFundedSovereignBondMaturity(db, { ...args, bond: settled!, turn: 53 }))?.key
+      ).toBe(result?.key);
+      expect(await bonds.findOne({ _id: { $ne: id } })).toMatchObject({ totalIssued: 8_000 });
+      expect(await pools.findOne({ _id: "CNY" })).toMatchObject({ cashLocal: 1_500 });
+      expect(await db.collection("characters").findOne({ _id: holderId })).toMatchObject({
+        cashOnHand: 1_000,
+      });
+      expect(await budgets.findOne({ _id: "CN" })).toMatchObject({
+        treasuryBalance: -2_000,
+        treasuryCashLocal: 0,
+        debt: { principal: 10_000 },
+      });
+      expect(
+        await db.collection("ledgerEntries").countDocuments({
+          emitSite: "budget/treasuryPaymentWitness",
+        })
+      ).toBe(1);
+    } finally {
+      await db.dropDatabase();
+    }
+  });
+
   it("rolls back a mid-swap crash and replays the original partial quote exactly once", async () => {
     client ??= await MongoClient.connect(uri.toString(), { maxPoolSize: 1 });
     const db = client.db(`ahd_fixture_public_float_novation_${new ObjectId().toHexString()}`);
