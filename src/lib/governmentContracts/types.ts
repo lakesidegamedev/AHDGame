@@ -4,7 +4,7 @@ import type { ExtractableResource } from "@/lib/constants/commodities";
 import type { CountryId } from "@/lib/constants/countries";
 
 export type ContractType = "defence" | "extraction";
-export type TenderTab = "active" | "closed" | "awarded" | "canceled";
+export type TenderTab = "active" | "closed" | "awarded" | "contractors" | "canceled";
 export type TenderTerms =
   | {
       type: "defence";
