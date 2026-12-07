@@ -52,7 +52,7 @@ type Dictionary = {
 
 function encodeRustBinaryFills(
   source: RustBinaryFillsSource,
-  onChunk?: (chunk: Buffer) => void
+  onChunk?: (chunk: Buffer, id?: string) => void
 ): Buffer[] | null {
   const { count, fillsU32, fillsF64 } = source;
   if (fillsU32.length !== count * 8 || fillsF64.length !== count * 3) return null;
@@ -73,7 +73,7 @@ function encodeRustBinaryFills(
   const encodeRange = (
     start: number,
     end: number
-  ): { chunks: Buffer[]; end: number } | "oversize" | null => {
+  ): { chunks: Buffer[]; headerId: string; end: number } | "oversize" | null => {
     const segmentEpoch = ++epoch;
     let dictionaryEstimate = 64;
     const dictionary: Dictionary = {
@@ -212,7 +212,7 @@ function encodeRustBinaryFills(
     const header = Buffer.concat([MAGIC, Buffer.from([0]), encoded]);
     const id = createHash("sha256").update(header).digest();
     for (const chunk of chunks) id.copy(chunk, 6);
-    return { chunks: [header, ...chunks], end };
+    return { chunks: [header, ...chunks], headerId: id.toString("hex"), end };
   };
   const chunks: Buffer[] = [];
   const appendRange = (start: number, end: number): number | null => {
@@ -224,7 +224,10 @@ function encodeRustBinaryFills(
       return cursor === null ? null : appendRange(cursor, end);
     }
     if (!encoded || encoded === "oversize") return null;
-    if (onChunk) encoded.chunks.forEach(onChunk);
+    if (onChunk)
+      encoded.chunks.forEach((bytes, index) =>
+        onChunk(bytes, index === 0 ? encoded.headerId : undefined)
+      );
     else chunks.push(...encoded.chunks);
     return encoded.end;
   };
@@ -238,7 +241,7 @@ function encodeRustBinaryFills(
 
 export function encodeBinaryFills(
   fills: readonly unknown[],
-  onChunk?: (chunk: Buffer) => void
+  onChunk?: (chunk: Buffer, id?: string) => void
 ): Buffer[] | null {
   const source = rustBinaryFills.get(fills);
   if (fills.length < 129) {
@@ -255,7 +258,7 @@ export function encodeBinaryFills(
   const encodeRange = (
     start: number,
     end: number
-  ): { chunks: Buffer[]; end: number } | "oversize" | null => {
+  ): { chunks: Buffer[]; headerId: string; end: number } | "oversize" | null => {
     let dictionaryEstimate = 64;
     const dictionary: Dictionary = {
       orderIds: [],
@@ -409,7 +412,7 @@ export function encodeBinaryFills(
     const header = Buffer.concat([MAGIC, Buffer.from([0]), encoded]);
     const id = createHash("sha256").update(header).digest();
     for (const chunk of chunks) id.copy(chunk, 6);
-    return { chunks: [header, ...chunks], end };
+    return { chunks: [header, ...chunks], headerId: id.toString("hex"), end };
   };
   const chunks: Buffer[] = [];
   const appendRange = (start: number, end: number): number | null => {
@@ -421,7 +424,10 @@ export function encodeBinaryFills(
       return cursor === null ? null : appendRange(cursor, end);
     }
     if (!encoded || encoded === "oversize") return null;
-    if (onChunk) encoded.chunks.forEach(onChunk);
+    if (onChunk)
+      encoded.chunks.forEach((bytes, index) =>
+        onChunk(bytes, index === 0 ? encoded.headerId : undefined)
+      );
     else chunks.push(...encoded.chunks);
     return encoded.end;
   };
