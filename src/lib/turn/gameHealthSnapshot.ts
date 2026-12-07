@@ -143,7 +143,7 @@ export async function processGameHealthSnapshot(
 
   // Check integrity cadence setting
   const healthConfig = await systemSettingsCollection(db).findOne({ _id: "healthConfig" });
-  const cadence = healthConfig?.integrityCheckCadenceTurns ?? 1;
+  const cadence = healthConfig?.integrityCheckCadenceTurns ?? 4;
   const shouldRunIntegrity = turn % cadence === 0;
 
   // Integrity checks (when the cadence matches), population and economy stats

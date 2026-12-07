@@ -7,6 +7,7 @@ import {
   processNppChairAutoRate,
   processNppCurrencyDefence,
   isStandingAdviceDue,
+  type NppChairTurnInputs,
 } from "../nppChairAutoRate";
 import { NPP_CHAIR_RATE_FLOOR, RATE_HISTORY_MAX } from "@/lib/db/types/centralBank";
 import { computeNppChairActivityTarget } from "@/lib/nppAutonomy/rules/chairRateTarget";
@@ -668,6 +669,66 @@ describe("processNppCurrencyDefence — engine 6.13 (v6)", () => {
     expect(policy.ceiling).toBeCloseTo(1.365, 6);
     expect(policy.floor).toBeCloseTo(1.17, 6);
     expect(policy.setByCharacterName).toBe("Chair NPP (autonomous chair)");
+  });
+
+  it("plans rate and band writes from the same preload without database calls", async () => {
+    const collection = vi.fn(() => {
+      throw new Error("Unexpected database access");
+    });
+    const db = { collection } as never;
+    const inputs: NppChairTurnInputs = {
+      budget: undefined,
+      nationalMetrics: undefined,
+      regions: [],
+      exchangeRate: fallen,
+      autonomyLevel: "v6",
+      chairName: "Chair NPP",
+      bankUpdates: [],
+      exchangeRateUpdates: [],
+    };
+    await processNppChairAutoRate(
+      db,
+      { ...bank, primeRate: 3 },
+      "US",
+      50,
+      null,
+      false,
+      2019,
+      undefined,
+      inputs
+    );
+    expect(await processNppCurrencyDefence(db, bank, "US", 50, 2019, undefined, inputs)).toBe(
+      "set"
+    );
+
+    expect(inputs.bankUpdates).toEqual([
+      expect.objectContaining({
+        filter: expect.objectContaining({ primeRate: 3 }),
+        update: expect.objectContaining({
+          $push: {
+            rateHistory: {
+              $each: [
+                expect.objectContaining({
+                  changedByName: "Chair NPP (autonomous chair)",
+                }),
+              ],
+              $slice: -RATE_HISTORY_MAX,
+            },
+          },
+        }),
+      }),
+    ]);
+    expect(inputs.exchangeRateUpdates).toEqual([
+      expect.objectContaining({
+        filter: { _id: "US", interventionPolicy: null },
+        update: {
+          $set: expect.objectContaining({
+            interventionPolicy: expect.objectContaining({ setByCharacterId: chairNppId }),
+          }),
+        },
+      }),
+    ]);
+    expect(collection).not.toHaveBeenCalled();
   });
 
   it("does nothing below v6", async () => {
