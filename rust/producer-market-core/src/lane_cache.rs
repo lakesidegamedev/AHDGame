@@ -146,6 +146,18 @@ fn join_resource(parents: &mut [usize], owners: &mut [usize], index: usize, lane
 }
 
 impl LaneRegions {
+    #[cfg(feature = "parallel")]
+    pub(super) fn count(&self) -> usize {
+        self.regions.len()
+    }
+
+    #[cfg(feature = "parallel")]
+    pub(super) fn caches_fair_group(&self, group: usize, whole_enabled: bool) -> bool {
+        self.fair[group]
+            .as_ref()
+            .is_some_and(|fair| !fair.require_whole || whole_enabled)
+    }
+
     pub(super) fn has_independent_regions(&self) -> bool {
         self.regions.len() > 1
     }
@@ -587,6 +599,28 @@ struct FairEntry {
 }
 
 impl FairCache {
+    #[cfg(feature = "parallel")]
+    pub(super) fn pristine_hit(
+        &self,
+        market: &BinMarket,
+        topology: &LaneRegions,
+        group: usize,
+        whole_enabled: bool,
+    ) -> bool {
+        let Some(fair) = &topology.fair[group] else {
+            return false;
+        };
+        let whole = fair.section.has_whole_orders && whole_enabled;
+        (!fair.require_whole || whole)
+            && self.entries[group].as_ref().is_some_and(|prior| {
+                prior.whole == whole
+                    && market
+                        .fair_generations
+                        .pristine(group)
+                        .is_some_and(|generation| prior.pristine_generation == Some(generation))
+            })
+    }
+
     pub(super) fn dispatch(
         &mut self,
         market: &mut BinMarket,

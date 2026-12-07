@@ -342,6 +342,7 @@ describe("chunked producer receipts", () => {
   it("round trips segmented Rust fills beyond one dictionary without reading the proxy", async () => {
     const count = 121_000;
     const orderIds = Array.from({ length: count }, (_, i) => `order:${i}:${"x".repeat(27)}`);
+    orderIds[0] = "order:\uD800:🎮";
     const fillsU32 = new Uint32Array(count * 8);
     const fillsF64 = new Float64Array(count * 3);
     for (let i = 0; i < count; i++) {
@@ -363,7 +364,7 @@ describe("chunked producer receipts", () => {
         return Reflect.get(target, key, receiver);
       },
     });
-    registerRustBinaryFills(fills, {
+    const source = {
       count,
       fillsU32,
       fillsF64,
@@ -372,10 +373,25 @@ describe("chunked producer receipts", () => {
       states: [],
       books: [],
       supSetTable: [],
-    });
+      native: {
+        fillsU32,
+        fillsF64,
+        orderIds,
+        supOffsets: Uint32Array.of(0),
+        supElems: new Uint32Array(0),
+        countryStrings: [],
+        stateStrings: [],
+        bookStrings: [],
+        offerIds: [],
+      },
+    };
+    registerRustBinaryFills(fills, source);
+    const expected = encodeBinaryFills(fills)!;
+    registerRustBinaryFills(fills, source);
     const encoded = await encodeReceiptAsync({ result: { tradeReceipt: { fills } } }, undefined, {
       trustedPlain: true,
     });
+    expect(encoded.chunks.map(({ payload }) => decompress(payload))).toStrictEqual(expected);
     const headers = encoded.chunks
       .map((chunk) => decompress(chunk.payload))
       .filter(

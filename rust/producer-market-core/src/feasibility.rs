@@ -59,6 +59,7 @@ pub fn feasible_production_sparse(
     let mut groups: FxHashMap<(u64, Vec<(usize, u64)>), usize> = FxHashMap::default();
     let mut members: Vec<Vec<usize>> = Vec::new();
     let mut group_values: Vec<f64> = Vec::new();
+    let mut sparse_rows = vec![Vec::new(); m];
     for j in 0..n {
         if !values[j].is_finite() || values[j] < 0.0 {
             return Err("Invalid production activity".into());
@@ -76,6 +77,7 @@ pub fn feasible_production_sparse(
             }
             if vals[k] != 0.0 {
                 key_col.push((i, vals[k].to_bits()));
+                sparse_rows[i].push((j, vals[k]));
             }
         }
         let key = (values[j].to_bits(), key_col);
@@ -98,21 +100,15 @@ pub fn feasible_production_sparse(
     }
     let g = members.len();
     let mut row_scale = vec![1e-12_f64; m];
-    let mut sparse_rows: Vec<Vec<(usize, f64)>> = vec![Vec::new(); m];
-    for j in 0..n {
-        for k in col_ptr[j] as usize..col_ptr[j + 1] as usize {
-            if vals[k] != 0.0 {
-                sparse_rows[row_idx[k] as usize].push((j, vals[k]));
-            }
-        }
-    }
     let mut row_groups: Vec<Vec<(usize, f64)>> = vec![Vec::new(); m];
     let mut group_rows: Vec<Vec<(usize, f64)>> = vec![Vec::new(); g];
+    let mut entries = Vec::new();
     for (gi, cols) in members.iter().enumerate() {
         let j = cols[0];
         let count = cols.len() as f64;
         group_values[gi] *= count;
-        let mut entries = Vec::with_capacity(col_ptr[j + 1] as usize - col_ptr[j] as usize);
+        entries.clear();
+        entries.reserve(col_ptr[j + 1] as usize - col_ptr[j] as usize);
         for k in col_ptr[j] as usize..col_ptr[j + 1] as usize {
             let i = row_idx[k] as usize;
             let coefficient = vals[k] * count;
@@ -120,7 +116,7 @@ pub fn feasible_production_sparse(
             entries.push((i, coefficient));
         }
         entries.sort_by_key(|&(i, _)| i);
-        for (i, coefficient) in entries {
+        for &(i, coefficient) in &entries {
             if let Some((last_i, last_coefficient)) = group_rows[gi].last_mut() {
                 if *last_i == i {
                     *last_coefficient += coefficient;

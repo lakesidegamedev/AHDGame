@@ -6,7 +6,11 @@ import {
   type RustProducerMarketMode,
 } from "@/lib/config/rustProducerMarket";
 import { bookKey } from "./bookKey";
-import { registerRustBinaryFills } from "./receiptBinaryFills";
+import {
+  registerRustBinaryFills,
+  type NativeFillSource,
+  type FillChunkOptions,
+} from "./receiptBinaryFills";
 import { markTrustedPlainRows } from "./receiptPlainRows";
 import { sortFundedCountryBookRows, type FundedCountryBookRow } from "./fundedBookRules";
 import {
@@ -21,7 +25,7 @@ export { rustProducerMarketMode, type RustProducerMarketMode };
 
 export type RustMarketInput = SettleProducerMarketStageContext["input"];
 
-type ReceiptChunkEncoding = { id: string; data: Uint8Array };
+export type ReceiptChunkEncoding = { id: string; data: Uint8Array };
 
 interface ProducerMarketRustModule {
   feasible_production_json(inputJson: string): string;
@@ -36,6 +40,14 @@ interface ProducerMarketRustModule {
   settle_producer_market_json(inputJson: string): string;
   settle_producer_market_bin(u32s: Uint32Array, f64s: Float64Array): Uint8Array;
   hash_and_compress_chunks?(chunks: Uint8Array[], level: number): ReceiptChunkEncoding[];
+  hash_and_compress_chunks_async?(
+    chunks: Uint8Array[],
+    level: number
+  ): Promise<ReceiptChunkEncoding[]>;
+  encode_binary_fills_chunks?(
+    source: NativeFillSource,
+    options: FillChunkOptions
+  ): Promise<ReceiptChunkEncoding[] | null>;
   PreparedBinMarket?: new (u32s: Uint32Array, f64s: Float64Array) => PreparedBinMarketBinding;
 }
 
@@ -150,6 +162,22 @@ export function hashAndCompressReceiptChunksNative(
 ): ReceiptChunkEncoding[] | null {
   const mod = loadRustModule();
   return backend === "napi" ? (mod?.hash_and_compress_chunks?.(chunks, level) ?? null) : null;
+}
+
+export function hashAndCompressReceiptChunksNativeAsync(
+  chunks: Uint8Array[],
+  level: number
+): Promise<ReceiptChunkEncoding[]> | null {
+  const mod = loadRustModule();
+  return backend === "napi" ? (mod?.hash_and_compress_chunks_async?.(chunks, level) ?? null) : null;
+}
+
+export function encodeBinaryFillsChunksNative(
+  source: NativeFillSource,
+  options: FillChunkOptions
+): Promise<ReceiptChunkEncoding[] | null> | null {
+  const mod = loadRustModule();
+  return backend === "napi" ? (mod?.encode_binary_fills_chunks?.(source, options) ?? null) : null;
 }
 
 export function runRustFeasibleProduction(input: {
@@ -1038,6 +1066,17 @@ export function unpackRustMarket(
     states: stateList,
     books: bookList,
     supSetTable,
+    native: {
+      fillsU32,
+      fillsF64,
+      orderIds,
+      countryStrings: countryList,
+      stateStrings: stateList,
+      bookStrings: bookList,
+      offerIds,
+      supOffsets: outU32.subarray(supOffsetsBase, supElemsBase),
+      supElems: outU32.subarray(supElemsBase, supElemsBase + outTotalSupElems),
+    },
   });
 
   let internalDeliveries: ProducerMarketResult["internalDeliveries"];

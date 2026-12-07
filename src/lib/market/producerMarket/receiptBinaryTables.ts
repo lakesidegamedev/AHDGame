@@ -28,7 +28,20 @@ const listNames = new Set([
   "supplierOfferIds",
 ]);
 
-const fixedTableNames = new Set(["orders", "offers", "orderOutcomes", "cashChanges", "transfers"]);
+const fixedTableNames = new Set([
+  "orders",
+  "offers",
+  "orderOutcomes",
+  "cashChanges",
+  "transfers",
+  "externalOrders",
+  "externalOffers",
+  "accounts",
+  "prices",
+  "countryBooks",
+  "regionalBooks",
+  "internalDeliveries",
+]);
 
 type ShapeNode = { next: Map<number, ShapeNode>; id?: number };
 
@@ -38,15 +51,17 @@ function sameShape(left: readonly number[], right: readonly number[]): boolean {
   return true;
 }
 
-type SegmentReference = { json: string; segment: number; index: number };
-type EncodedList = SegmentReference & { byteLength: number };
+type SegmentReference = { segment: number; index: number };
+type EncodedList = SegmentReference & { json: string; byteLength: number };
 type EncodedGroup = SegmentReference & {
   keys: string[];
+  key: string;
   limit: string;
   id: string;
   amount: number;
 };
-type TableReferences = {
+export type TableReferences = {
+  segment: number;
   lists: WeakMap<object, EncodedList>;
   groups: WeakMap<object, EncodedGroup>;
 };
@@ -206,7 +221,7 @@ function encodeBinaryTableSegment(
           )
             return null;
           cached = {
-            json: JSON.stringify(group),
+            key: `${limit}${keys[0] === "id" ? 0 : 1}${id}\0${amount}`,
             keys,
             limit,
             id,
@@ -219,7 +234,7 @@ function encodeBinaryTableSegment(
         if (cached.limit !== limit) return null;
         kind = "group";
         if (cached.segment !== segment) {
-          let id = groupIds.get(cached.json);
+          let id = groupIds.get(cached.key);
           if (id === undefined) {
             id = groups.length;
             groups.push({
@@ -233,7 +248,7 @@ function encodeBinaryTableSegment(
               String(groups[id].id).length +
               String(cached.amount).length +
               1;
-            groupIds.set(cached.json, id);
+            groupIds.set(cached.key, id);
           }
           cached.index = id;
           cached.segment = segment;
@@ -395,15 +410,14 @@ export function encodeBinaryTable(
   rows: readonly unknown[],
   checkBudget?: () => void,
   onChunk?: (chunk: Buffer, id?: string) => void,
-  tableName?: string
+  tableName?: string,
+  references: TableReferences = { lists: new WeakMap(), groups: new WeakMap(), segment: 0 }
 ): Buffer[] | null {
   if (rows.length < 129) return null;
   // Dictionary boundaries are part of the content hash.
   const segmentCount = Math.ceil(rows.length / ROWS_PER_DICTIONARY);
   const segmentSize = Math.ceil(rows.length / segmentCount);
   const chunks: Buffer[] = [];
-  const references: TableReferences = { lists: new WeakMap(), groups: new WeakMap() };
-  let segment = 0;
   const trustedRows = hasTrustedPlainRows(rows);
   const fixedTable = trustedRows || (tableName !== undefined && fixedTableNames.has(tableName));
   for (let start = 0; start < rows.length;) {
@@ -412,7 +426,7 @@ export function encodeBinaryTable(
       start,
       Math.min(start + segmentSize, rows.length),
       references,
-      ++segment,
+      ++references.segment,
       fixedTable,
       trustedRows,
       checkBudget

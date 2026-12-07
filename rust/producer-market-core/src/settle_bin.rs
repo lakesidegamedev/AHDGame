@@ -5,6 +5,8 @@ mod lane_cache;
 use crate::demand_curve::allocate_preference_groups;
 use crate::demand_curve::PreferenceGroup;
 use indexmap::IndexMap;
+#[cfg(feature = "parallel")]
+use lane_cache::FairCache;
 use lane_cache::{BalanceDelta, FairGenerations, FairResource, LaneCache, LaneRegions};
 use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
 #[cfg(not(feature = "parallel"))]
@@ -914,6 +916,12 @@ struct RunScratch {
     after_market: Vec<u32>,
     #[cfg(test)]
     unfiltered_phase_two: bool,
+    #[cfg(all(test, feature = "parallel"))]
+    sequential_clearing: bool,
+    #[cfg(all(test, feature = "parallel"))]
+    fair_wave_jobs: usize,
+    #[cfg(all(test, feature = "parallel"))]
+    region_jobs: usize,
     local_rows: Vec<u32>,
     local_curve: LocalCurveScratch,
     own_all: Vec<u32>,
@@ -4764,6 +4772,21 @@ impl BinMarket {
             }};
         }
 
+        #[cfg(feature = "parallel")]
+        let parallel = crate::pool().current_num_threads() > 1;
+        #[cfg(all(test, feature = "parallel"))]
+        let parallel = parallel && !scratch.sequential_clearing;
+        #[cfg(feature = "parallel")]
+        let mut region_plans = if parallel && hits.is_none() {
+            self.plan_region_heads(sorted_orders, topology)
+        } else {
+            FxHashMap::default()
+        };
+        #[cfg(all(test, feature = "parallel"))]
+        {
+            scratch.region_jobs += region_plans.len();
+        }
+
         macro_rules! clear_order_dispatch {
             ($order_idx:expr) => {{
                 let oidx = $order_idx;
@@ -4772,7 +4795,18 @@ impl BinMarket {
                         let gidx = order_fair_group[oidx as usize];
                         if gidx != NONE {
                             if fair_groups[gidx as usize].orders[0] == oidx {
+                                #[cfg(feature = "parallel")]
+                                let region_plan = region_plans.remove(&gidx);
+                                #[allow(unused_mut)]
                                 let mut clear = |market: &mut Self| {
+                                    #[cfg(feature = "parallel")]
+                                    if let Some(plan) = region_plan {
+                                        return plan?.replay(
+                                            market,
+                                            &fair_groups[gidx as usize],
+                                            &mut scratch.fair,
+                                        );
+                                    }
                                     market.clear_fair_group(
                                         &fair_groups[gidx as usize],
                                         &mut scratch.fair,
@@ -4848,8 +4882,10 @@ impl BinMarket {
                 }
             } else {
                 #[cfg(feature = "parallel")]
-                if hits.is_none()
+                if parallel
+                    && !cached_order(oi)
                     && order_fair_group[oi] != NONE
+                    && !region_plans.contains_key(&order_fair_group[oi])
                     && fair_groups[order_fair_group[oi] as usize].orders[0] == order_idx
                 {
                     let consumed = self.fair_wave(
@@ -4858,6 +4894,12 @@ impl BinMarket {
                         false,
                         &mut scratch.fair,
                         &mut scratch.own_all,
+                        #[cfg(test)]
+                        &mut scratch.fair_wave_jobs,
+                        hits,
+                        fair_cache.as_deref_mut(),
+                        cache_whole,
+                        &region_plans,
                     )?;
                     if consumed != 0 {
                         market_index += consumed - 1;
@@ -4873,8 +4915,10 @@ impl BinMarket {
             while index < deferred.len() {
                 let order_idx = deferred[index];
                 #[cfg(feature = "parallel")]
-                if hits.is_none()
+                if parallel
+                    && !cached_order(order_idx as usize)
                     && order_fair_group[order_idx as usize] != NONE
+                    && !region_plans.contains_key(&order_fair_group[order_idx as usize])
                     && fair_groups[order_fair_group[order_idx as usize] as usize].orders[0]
                         == order_idx
                 {
@@ -4884,6 +4928,12 @@ impl BinMarket {
                         true,
                         &mut scratch.fair,
                         &mut scratch.own_all,
+                        #[cfg(test)]
+                        &mut scratch.fair_wave_jobs,
+                        hits,
+                        fair_cache.as_deref_mut(),
+                        cache_whole,
+                        &region_plans,
                     )?;
                     if consumed != 0 {
                         index += consumed;
@@ -5393,9 +5443,21 @@ enum FairBudgetCheck {
 }
 
 #[cfg(feature = "parallel")]
+impl FairBudgetCheck {
+    fn account(&self) -> u32 {
+        match *self {
+            Self::Cap { account, .. } | Self::Total { account, .. } | Self::Debit { account, .. } => {
+                account
+            }
+        }
+    }
+}
+
+#[cfg(feature = "parallel")]
 struct FairPreview<'a> {
     market: &'a BinMarket,
     shared: &'a FxHashSet<u32>,
+    record_all_checks: bool,
     pools: Vec<BinPool>,
     accrued_sold: Vec<Vec<f64>>,
     budgets: FxHashMap<u32, f64>,
@@ -5412,10 +5474,12 @@ impl<'a> FairPreview<'a> {
         lane: usize,
         shared: &'a FxHashSet<u32>,
         has_subsets: bool,
+        record_all_checks: bool,
     ) -> Self {
         Self {
             market,
             shared,
+            record_all_checks,
             pools: market.lane_levels[lane]
                 .iter()
                 .map(|level| {
@@ -5447,6 +5511,10 @@ impl<'a> FairPreview<'a> {
         }
     }
 
+    fn record_check(&self, account: u32) -> bool {
+        self.record_all_checks || self.shared.contains(&account)
+    }
+
     fn budget(&self, account: u32) -> f64 {
         self.budgets
             .get(&account)
@@ -5475,7 +5543,7 @@ impl<'a> FairPreview<'a> {
         self.segments.last_mut().unwrap().trades.push(trade);
         self.budgets
             .insert(member.acct, (self.budget(member.acct) - amount).max(0.0));
-        if self.shared.contains(&member.acct) {
+        if self.record_check(member.acct) {
             self.checks.push(FairBudgetCheck::Debit {
                 account: member.acct,
                 amount,
@@ -5503,17 +5571,22 @@ impl<'a> FairPreview<'a> {
 #[cfg(feature = "parallel")]
 struct FairGroupPlan {
     lane: usize,
-    group: usize,
     segments: Vec<FairSegmentPlan>,
     checks: Vec<FairBudgetCheck>,
 }
 
 #[cfg(feature = "parallel")]
 impl FairGroupPlan {
-    fn still_fits(&self, market: &BinMarket) -> bool {
+    fn still_fits(&self, market: &BinMarket, shared: &FxHashSet<u32>) -> bool {
+        if shared.is_empty() {
+            return true;
+        }
         // Recreate rounded debits against the actual opening balance and verify every cap.
         let mut budgets = FxHashMap::default();
         for check in &self.checks {
+            if !shared.contains(&check.account()) {
+                continue;
+            }
             match *check {
                 FairBudgetCheck::Cap {
                     account,
@@ -5555,6 +5628,46 @@ impl FairGroupPlan {
             }
         }
         true
+    }
+
+    fn verify_cache_budgets(&self, market: &mut BinMarket) {
+        let mut shadow = FxHashMap::default();
+        for check in &self.checks {
+            let account = check.account() as usize;
+            let budget = shadow
+                .entry(account)
+                .or_insert(market.fair_budget_shadow[account]);
+            if budget.is_nan() {
+                continue;
+            }
+            match *check {
+                FairBudgetCheck::Cap {
+                    other_budget,
+                    price,
+                    units,
+                    ..
+                } => {
+                    if fair_units_for_budget(budget.min(other_budget), price, units)
+                        != fair_units_for_budget(other_budget, price, units)
+                    {
+                        *budget = f64::NAN;
+                    }
+                }
+                FairBudgetCheck::Total { price, total, .. } => {
+                    if *budget / price < total {
+                        *budget = f64::NAN;
+                    }
+                }
+                FairBudgetCheck::Debit { amount, .. } => {
+                    *budget = (*budget - amount).max(0.0);
+                }
+            }
+        }
+        for (account, budget) in shadow {
+            if budget.is_nan() {
+                market.fair_budget_shadow[account] = f64::NAN;
+            }
+        }
     }
 
     fn replay(
@@ -5618,6 +5731,95 @@ impl FairGroupPlan {
 
 #[cfg(feature = "parallel")]
 impl BinMarket {
+    fn plan_fair_group(
+        &self,
+        topology: &StaticTopology,
+        group: usize,
+        shared: &FxHashSet<u32>,
+        record_all_checks: bool,
+    ) -> Result<FairGroupPlan, String> {
+        let group_topology = &topology.fair_groups[group];
+        let lane = self.order_lane[group_topology.orders[0] as usize] as usize;
+        let has_subsets = group_topology.routed || self.has_demand_curve && self.has_pref_factors;
+        let mut execution = FairExecution::Preview(FairPreview::new(
+            self,
+            lane,
+            shared,
+            has_subsets,
+            record_all_checks,
+        ));
+        execution.clear(group_topology, &mut FairScratch::default(), &mut Vec::new())?;
+        let FairExecution::Preview(preview) = execution else {
+            unreachable!()
+        };
+        Ok(FairGroupPlan {
+            lane,
+            segments: preview.segments,
+            checks: preview.checks,
+        })
+    }
+
+    fn plan_region_heads(
+        &self,
+        orders: &[u32],
+        topology: &StaticTopology,
+    ) -> FxHashMap<u32, Result<FairGroupPlan, String>> {
+        let Some(regions) = &topology.lane_regions else {
+            return FxHashMap::default();
+        };
+        if !regions.has_independent_regions() {
+            return FxHashMap::default();
+        }
+        // Freight can mutate a region ahead of its first market dispatch.
+        let mut seen = vec![false; regions.count()];
+        for freight in topology.deferred_freight_by_prio.values().flatten() {
+            seen[regions.order_region[*freight as usize]] = true;
+        }
+        let limit = crate::pool().current_num_threads() * 8;
+        let mut jobs = Vec::new();
+        for &order in orders {
+            let oi = order as usize;
+            let acct = self.order_acct[oi] as usize;
+            if self.order_flags[oi] & OF_AFTER_MARKET != 0
+                || self.market_first[acct]
+                || topology.outside_first_accts[acct]
+            {
+                continue;
+            }
+            if std::mem::replace(&mut seen[regions.order_region[oi]], true) {
+                continue;
+            }
+            let group = topology.order_fair_group[oi];
+            let lane = self.order_lane[oi] as usize;
+            if group != NONE
+                && topology.fair_groups[group as usize].orders[0] == order
+                && !topology.fair_groups[group as usize]
+                    .orders
+                    .iter()
+                    .any(|&member| {
+                        self.own_by_lane[lane].contains_key(&self.order_acct[member as usize])
+                    })
+            {
+                jobs.push(group);
+                if jobs.len() == limit {
+                    break;
+                }
+            }
+        }
+        if jobs.len() < 2 {
+            return FxHashMap::default();
+        }
+        let shared = FxHashSet::default();
+        crate::map_ordered(jobs, |group| {
+            (
+                group,
+                self.plan_fair_group(topology, group as usize, &shared, false),
+            )
+        })
+        .into_iter()
+        .collect()
+    }
+
     fn fair_wave(
         &mut self,
         orders: &[u32],
@@ -5625,12 +5827,15 @@ impl BinMarket {
         deferred_pass: bool,
         scratch: &mut FairScratch,
         own_scratch: &mut Vec<u32>,
+        #[cfg(test)] jobs_run: &mut usize,
+        hits: Option<&[bool]>,
+        mut fair_cache: Option<&mut FairCache>,
+        cache_whole: bool,
+        region_plans: &FxHashMap<u32, Result<FairGroupPlan, String>>,
     ) -> Result<usize, String> {
         let priority = self.order_priority[orders[0] as usize].to_bits();
-        let limit = crate::pool().current_num_threads().saturating_mul(2);
-        if limit <= 2 {
-            return Ok(0);
-        }
+        let limit = crate::pool().current_num_threads() * 8;
+        let regions = topology.lane_regions.as_ref();
         let mut lanes = FxHashSet::default();
         let mut quantity = FxHashSet::default();
         let mut spend = FxHashSet::default();
@@ -5642,8 +5847,7 @@ impl BinMarket {
             let oi = order as usize;
             let group = topology.order_fair_group[oi];
             let account = self.order_acct[oi] as usize;
-            if group == NONE
-                || self.order_priority[oi].to_bits() != priority
+            if self.order_priority[oi].to_bits() != priority
                 || self.order_flags[oi] & OF_AFTER_MARKET != 0
                 || !deferred_pass
                     && self.order_comm[oi] == self.freight_comm
@@ -5654,13 +5858,20 @@ impl BinMarket {
             {
                 break;
             }
+            if hits.is_some_and(|hits| hits[regions.unwrap().order_region[oi]]) {
+                count += 1;
+                continue;
+            }
+            if group == NONE {
+                break;
+            }
             let group_topology = &topology.fair_groups[group as usize];
             if group_topology.orders[0] != order {
                 count += 1;
                 continue;
             }
             let lane = self.order_lane[oi] as usize;
-            if lanes.contains(&lane) {
+            if region_plans.contains_key(&group) || lanes.contains(&lane) {
                 break;
             }
             let mut buyers = FxHashMap::<u32, f64>::default();
@@ -5728,46 +5939,56 @@ impl BinMarket {
                 }
             }
             lanes.insert(lane);
-            jobs.push((lane, group as usize));
+            let group = group as usize;
+            let pristine_hit = fair_cache.as_ref().is_some_and(|cache| {
+                cache.pristine_hit(self, regions.unwrap(), group, cache_whole)
+            });
+            jobs.push((group, pristine_hit));
             count += 1;
             if jobs.len() == limit {
                 break;
             }
         }
-        if jobs.len() < 2 {
+        let uncached = jobs.iter().filter(|(_, hit)| !hit).count();
+        if uncached < 2 {
             return Ok(0);
         }
+        #[cfg(test)]
+        {
+            *jobs_run += uncached;
+        }
 
-        // Allocation works on local budgets and pool scalars. Replay holds the
-        // global fill, cash, trade flow and dirty-offer append order.
-        let plans = crate::map_ordered(jobs, |(lane, group)| {
-            let group_topology = &topology.fair_groups[group];
-            let has_subsets =
-                group_topology.routed || self.has_demand_curve && self.has_pref_factors;
-            let mut execution =
-                FairExecution::Preview(FairPreview::new(self, lane, &shared, has_subsets));
-            execution.clear(
-                &topology.fair_groups[group],
-                &mut FairScratch::default(),
-                &mut Vec::new(),
-            )?;
-            let FairExecution::Preview(preview) = execution else {
-                unreachable!()
-            };
-            Ok::<_, String>(FairGroupPlan {
-                lane,
-                group,
-                segments: preview.segments,
-                checks: preview.checks,
-            })
+        // Replay in dispatch order to preserve global fills, flows and book totals.
+        let plans = crate::map_ordered(jobs, |(group, hit)| {
+            let record_checks = fair_cache
+                .as_ref()
+                .is_some_and(|_| regions.unwrap().caches_fair_group(group, cache_whole));
+            let plan =
+                (!hit).then(|| self.plan_fair_group(topology, group, &shared, record_checks));
+            (group, plan)
         });
-        for plan in plans {
-            let plan = plan?;
-            if plan.still_fits(self) {
-                let group = &topology.fair_groups[plan.group];
-                plan.replay(self, group, scratch)?;
+        for (group, plan) in plans {
+            let section = &topology.fair_groups[group];
+            let before = self.trade_count;
+            let clear = |market: &mut Self| {
+                if let Some(plan) = plan {
+                    let plan = plan?;
+                    if plan.still_fits(market, &shared) {
+                        if market.record_balance_deltas {
+                            plan.verify_cache_budgets(market);
+                        }
+                        return plan.replay(market, section, scratch);
+                    }
+                }
+                market.clear_fair_group(section, scratch, own_scratch)
+            };
+            if let Some(cache) = &mut fair_cache {
+                let regions = regions.unwrap();
+                cache.dispatch(self, regions, group, cache_whole, clear)?;
+                self.region_trades[regions.order_region[section.orders[0] as usize]] +=
+                    self.trade_count - before;
             } else {
-                self.clear_fair_group(&topology.fair_groups[plan.group], scratch, own_scratch)?;
+                clear(self)?;
             }
         }
         Ok(count)
@@ -5848,7 +6069,7 @@ impl FairExecution<'_> {
             Self::Preview(preview) => {
                 let cap =
                     fair_units_for_budget(preview.budget(account).min(other_budget), price, units);
-                if preview.shared.contains(&account) {
+                if preview.record_check(account) {
                     preview.checks.push(FairBudgetCheck::Cap {
                         account,
                         other_budget,
@@ -5886,7 +6107,7 @@ impl FairExecution<'_> {
             Self::Preview(preview) => {
                 for &mi in proposals {
                     let member = &members[mi];
-                    if preview.shared.contains(&member.acct) {
+                    if preview.record_check(member.acct) {
                         let total = totals[member.acct_limit_idx];
                         let cap = preview.budget(member.acct) / price;
                         preview.checks.push(FairBudgetCheck::Total {
@@ -7589,6 +7810,128 @@ mod prepared_tests {
             bits(&actual.market.carried_budget),
             bits(&expected.market.carried_budget)
         );
+    }
+
+    #[cfg(feature = "parallel")]
+    fn independent_fair_regions(distinct_priorities: bool) -> (Vec<u32>, Vec<f64>) {
+        const LANES: u32 = 3;
+        const BUYERS: u32 = 4;
+        const ACCOUNTS: u32 = LANES * (BUYERS + 1);
+        let mut indices = vec![0; 22];
+        indices[..5].copy_from_slice(&[
+            HF_HAS_DEMAND_CURVE | HF_DEFER_WHOLE_ON_OVERDRAFT,
+            ACCOUNTS,
+            LANES,
+            LANES * BUYERS,
+            LANES,
+        ]);
+        indices[12] = NONE;
+        indices.extend([0; LANES as usize]);
+        indices.extend(0..LANES);
+        let mut values = vec![25.75; ACCOUNTS as usize];
+        values.extend(vec![0.0; ACCOUNTS as usize]);
+        for lane in 0..LANES {
+            indices.extend([lane, lane, 0, lane, 0, NONE, 0, lane]);
+            values.extend([5.875, 1.125, 0.0, 0.0]);
+        }
+        // Dispatch in descending lane order while region indices are ascending.
+        for lane in (0..LANES).rev() {
+            for buyer in 0..BUYERS {
+                indices.extend([
+                    LANES + lane * BUYERS + buyer,
+                    lane,
+                    0,
+                    lane,
+                    1,
+                    NONE,
+                    lane,
+                    NONE,
+                    NONE,
+                    NONE,
+                    NONE,
+                    0,
+                    0,
+                    0,
+                    0,
+                    OF_FAIR_SHARE | OF_WHOLE_UNITS,
+                ]);
+                values.extend([
+                    3.125,
+                    3.75,
+                    0.0,
+                    0.0,
+                    if distinct_priorities {
+                        lane as f64
+                    } else {
+                        0.0
+                    },
+                ]);
+            }
+        }
+        indices.extend(0..LANES * BUYERS);
+        indices.push(0);
+        values.push(1.0);
+        (indices, values)
+    }
+
+    #[cfg(feature = "parallel")]
+    #[test]
+    fn cached_fair_wave_skips_region_hits_and_preserves_market_bits() {
+        let (indices, values) = independent_fair_regions(false);
+        let mut parallel = PreparedBinMarketCore::new(&indices, &values).unwrap();
+        let mut serial = PreparedBinMarketCore::new(&indices, &values).unwrap();
+        serial.scratch.sequential_clearing = true;
+        for market in [&mut parallel, &mut serial] {
+            market.set_flags(HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES, false);
+            market.settle_planning().unwrap();
+        }
+        assert_market_bits(&parallel, &serial);
+        let previous_jobs = parallel.scratch.fair_wave_jobs;
+
+        // Patch the outside lanes so the middle region can still replay.
+        for market in [&mut parallel, &mut serial] {
+            market.patch_offers(&[0, 2], &[4.5, 6.25]).unwrap();
+            market.settle_planning().unwrap();
+            assert!(market.lane_cache.hits[1]);
+        }
+        assert_market_bits(&parallel, &serial);
+        assert_eq!(parallel.market.region_trades, serial.market.region_trades);
+        if crate::pool().current_num_threads() > 1 {
+            assert!(previous_jobs >= 3);
+            assert!(parallel.scratch.fair_wave_jobs >= previous_jobs + 2);
+        }
+    }
+
+    #[cfg(feature = "parallel")]
+    #[test]
+    fn independent_region_plans_keep_tracked_output_and_flow_bytes() {
+        let (indices, values) = independent_fair_regions(true);
+        let mut parallel = PreparedBinMarketCore::new(&indices, &values).unwrap();
+        let mut serial = PreparedBinMarketCore::new(&indices, &values).unwrap();
+        serial.scratch.sequential_clearing = true;
+        let kinds = [0; 12];
+        for market in [&mut parallel, &mut serial] {
+            market.set_trade_flow_kinds(&kinds, 1).unwrap();
+            market.set_contract_pairs(&[3, 0, 0, NONE]).unwrap();
+        }
+        let flags = HF_HAS_DEMAND_CURVE
+            | HF_DEFER_WHOLE_ON_OVERDRAFT
+            | HF_TRACK_COUNTRY_BOOKS
+            | HF_TRACK_TRADE_FLOWS
+            | HF_TRACK_INTERNAL_DELIV;
+        assert_eq!(
+            parallel.settle_full(flags).unwrap(),
+            serial.settle_full(flags).unwrap()
+        );
+        assert_market_bits(&parallel, &serial);
+        assert_eq!(
+            parallel.trade_flow_summary(&kinds, 1).unwrap(),
+            serial.trade_flow_summary(&kinds, 1).unwrap()
+        );
+        assert_eq!(parallel.contract_pair_flows(), serial.contract_pair_flows());
+        if crate::pool().current_num_threads() > 1 {
+            assert_eq!(parallel.scratch.region_jobs, 3);
+        }
     }
 
     #[test]

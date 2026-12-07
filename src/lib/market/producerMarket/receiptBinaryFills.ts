@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { jsonStringByteLength } from "./receiptBinaryTables";
+import type { ReceiptChunkEncoding } from "./rustBridge";
 
 const MAGIC = Buffer.from([0, 0x50, 0x52, 0x46, 0x31]);
 const OMITTED = 0xffffffff;
@@ -8,6 +9,25 @@ const ROWS_PER_CHUNK = 60_000;
 const ROWS_PER_SEGMENT = 120_000;
 const MAX_DICTIONARY_BYTES = 3_500_000;
 const LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+
+export type NativeFillSource = {
+  fillsU32: Uint32Array;
+  fillsF64: Float64Array;
+  supOffsets: Uint32Array;
+  supElems: Uint32Array;
+  orderIds: readonly string[];
+  countryStrings: readonly string[];
+  stateStrings: readonly string[];
+  bookStrings: readonly string[];
+  offerIds: readonly string[];
+};
+
+export type FillChunkOptions = {
+  rowsPerChunk: number;
+  rowsPerSegment: number;
+  maxDictionaryBytes: number;
+  level: number;
+};
 
 type RustBinaryFillsSource = {
   count: number;
@@ -18,11 +38,35 @@ type RustBinaryFillsSource = {
   states: readonly string[];
   books: readonly string[];
   supSetTable: readonly string[][];
+  native?: NativeFillSource;
 };
 const rustBinaryFills = new WeakMap<readonly unknown[], RustBinaryFillsSource>();
 
 export function registerRustBinaryFills(fills: readonly unknown[], source: RustBinaryFillsSource) {
   rustBinaryFills.set(fills, source);
+}
+
+export function encodeRegisteredBinaryFillsNative(
+  fills: readonly unknown[],
+  encode: (
+    source: NativeFillSource,
+    options: FillChunkOptions
+  ) => Promise<ReceiptChunkEncoding[] | null> | null
+): Promise<ReceiptChunkEncoding[] | null> | null {
+  const source = rustBinaryFills.get(fills);
+  if (!source?.native || source.count !== fills.length || source.count < 129) return null;
+  const encoding = encode(source.native, {
+    rowsPerChunk: ROWS_PER_CHUNK,
+    rowsPerSegment: ROWS_PER_SEGMENT,
+    maxDictionaryBytes: MAX_DICTIONARY_BYTES,
+    level: -3,
+  });
+  return (
+    encoding?.then((chunks) => {
+      if (chunks && rustBinaryFills.get(fills) === source) rustBinaryFills.delete(fills);
+      return chunks;
+    }) ?? null
+  );
 }
 
 const FILL_KEYS = new Set([

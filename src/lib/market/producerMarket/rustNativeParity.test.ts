@@ -10,6 +10,8 @@ import {
   NONE,
   diffProducerMarketResults,
   hashAndCompressReceiptChunksNative,
+  hashAndCompressReceiptChunksNativeAsync,
+  encodeBinaryFillsChunksNative,
   marketOfferUnitsSlot,
   packRustMarket,
   resetRustBridgeCacheForTest,
@@ -27,6 +29,7 @@ import {
   decodeBinaryDictionary,
   decodeBinaryFills,
   encodeBinaryFills,
+  encodeRegisteredBinaryFillsNative,
 } from "./receiptBinaryFills";
 import {
   binaryTableDictionaryId,
@@ -319,6 +322,7 @@ describe("producer market native parity", () => {
     selectBackend("wasm");
     expect(solveFeasibility().sparse?.values).toHaveLength(40);
     expect(hashAndCompressReceiptChunksNative([Uint8Array.of(1)], -3)).toBeNull();
+    expect(hashAndCompressReceiptChunksNativeAsync([Uint8Array.of(1)], -3)).toBeNull();
   });
 
   it.runIf(addonPresent)(
@@ -361,7 +365,15 @@ describe("producer market native parity", () => {
 
       selectBackend("napi");
       const native = runMarket(input).result;
+      const nativeFills = await encodeRegisteredBinaryFillsNative(
+        native.tradeReceipt.fills,
+        encodeBinaryFillsChunksNative
+      );
       const fills = encodeBinaryFills(native.tradeReceipt.fills)!;
+      expect(nativeFills?.map(({ data }) => zstdDecompressSync(data))).toStrictEqual(fills);
+      expect(nativeFills?.map(({ id }) => id)).toStrictEqual(
+        fills.map((bytes) => createHash("sha256").update(bytes).digest("hex"))
+      );
       const tables = encodeBinaryTable(native.orders)!;
       expect(fills).toStrictEqual(encodeBinaryFills(wasm.tradeReceipt.fills));
       expect(tables).toStrictEqual(encodeBinaryTable(wasm.orders));
@@ -370,6 +382,7 @@ describe("producer market native parity", () => {
 
       const raw = [...fills, ...tables, Buffer.alloc(0)];
       const chunks = hashAndCompressReceiptChunksNative(raw, -3)!;
+      expect(await hashAndCompressReceiptChunksNativeAsync(raw, -3)).toStrictEqual(chunks);
       expect(chunks).toHaveLength(raw.length);
       for (const [index, plain] of raw.entries()) {
         expect(chunks[index].id).toBe(createHash("sha256").update(plain).digest("hex"));
@@ -385,7 +398,7 @@ describe("producer market native parity", () => {
       );
 
       const staged: string[] = [];
-      const nativeReceipt = await encodeReceiptAsync(source(native), undefined, {
+      const nativeReceipt = await encodeReceiptAsync(source(runMarket(input).result), undefined, {
         trustedPlain: true,
         onCompressedBatch: async (batch) => {
           staged.push(...batch.map(({ _id }) => _id));
