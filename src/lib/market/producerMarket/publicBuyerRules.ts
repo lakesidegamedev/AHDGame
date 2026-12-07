@@ -135,7 +135,7 @@ export const EXPANDED_HOUSEHOLD_TRANSFER_CATEGORIES = [
 ] as const;
 
 /** Annual transfer spending: the SUM of the transfer lines (not the first alias found). */
-function householdTransferAnnual(
+export function householdTransferAnnual(
   byCategory: Record<string, number> | undefined | null,
   extraCategories?: readonly string[]
 ): number {
