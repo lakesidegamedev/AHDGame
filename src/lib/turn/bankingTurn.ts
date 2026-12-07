@@ -55,6 +55,8 @@ import {
   loadInsurancePremiumReceiptsForTurn,
 } from "@/lib/banking/insurancePremium";
 import { unbookedSovereignAssetIncome } from "@/lib/banking/rules/sovereignClaims";
+import { unbookedNamedLoanOriginationFees } from "@/lib/banking/rules/namedOriginationFees";
+import { maybeAutoUpstreamBankProfit } from "@/lib/banking/bankCash";
 import { npcBulkInstalment } from "@/lib/banking/rules/loans";
 
 import { settleTransition } from "@/lib/banking/settlementJournal";
@@ -630,7 +632,10 @@ async function processLoanBookOnlyBank(
 
   const corporations = corporationsCollection(db);
   let publicationCharter = charter;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  let publishedIncome = 0;
+  let published = false;
+  // bounded-cas-retry(maxAttempts=3): Retry only when the single bank charter publication compare-and-set loses a concurrent fee/income write.
+  for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt > 0) {
       const latest = await corporations.findOne(
         { _id: corp._id },
@@ -648,10 +653,18 @@ async function processLoanBookOnlyBank(
     }
 
     const unbooked = unbookedSovereignAssetIncome(publicationCharter);
+    const namedOriginationFeesForTurn = unbookedNamedLoanOriginationFees(publicationCharter);
     const underwritingFeesForTurn =
       publicationCharter.lastBankingUnderwritingFeesTurn === turn
         ? (publicationCharter.lastBankingUnderwritingFees ?? 0)
         : 0;
+    const bankingIncome =
+      serviced.interestCollected -
+      serviced.writtenOff +
+      namedOriginationFeesForTurn +
+      unbooked.couponIncome +
+      unbooked.realizedGain +
+      underwritingFeesForTurn;
     const publication = await corporations.updateOne(
       bankingTurnPublicationFilter({
         bankId: corp._id,
@@ -667,6 +680,10 @@ async function processLoanBookOnlyBank(
           publicationCharter.sovereignCouponIncomeBookedLifetime,
         observedTreasuryGainPaidLifetime: publicationCharter.treasuryRealizedGainPaidLifetime,
         observedTreasuryGainBookedLifetime: publicationCharter.treasuryRealizedGainBookedLifetime,
+        observedNamedLoanOriginationFeesPaidLifetime:
+          publicationCharter.namedLoanOriginationFeesPaidLifetime,
+        observedNamedLoanOriginationFeesBookedLifetime:
+          publicationCharter.namedLoanOriginationFeesBookedLifetime,
         observedUnderwritingFeesTurn: publicationCharter.lastBankingUnderwritingFeesTurn,
         observedUnderwritingFees: publicationCharter.lastBankingUnderwritingFees,
       }),
@@ -676,12 +693,7 @@ async function processLoanBookOnlyBank(
           // end-of-pass snapshot must not overwrite a concurrent origination,
           // repayment or collateral recovery.
           "bankCharter.lastBankingTurn": turn,
-          "bankCharter.lastBankingIncome":
-            serviced.interestCollected -
-            serviced.writtenOff +
-            unbooked.couponIncome +
-            unbooked.realizedGain +
-            underwritingFeesForTurn,
+          "bankCharter.lastBankingIncome": bankingIncome,
           "bankCharter.lastBankingIncomeTurn": turn,
           // No deposit base, so no deposit interest and no premium; the loan
           // split still applies for the console breakdown.
@@ -693,7 +705,10 @@ async function processLoanBookOnlyBank(
             publicationCharter.sovereignCouponIncomePaidLifetime ?? 0,
           "bankCharter.treasuryRealizedGainBookedLifetime":
             publicationCharter.treasuryRealizedGainPaidLifetime ?? 0,
-          "bankCharter.lastBankingLoanOriginationFees": 0,
+          "bankCharter.lastBankingLoanOriginationFees": namedOriginationFeesForTurn,
+          "bankCharter.lastBankingNamedLoanOriginationFees": namedOriginationFeesForTurn,
+          "bankCharter.namedLoanOriginationFeesBookedLifetime":
+            publicationCharter.namedLoanOriginationFeesPaidLifetime ?? 0,
           "bankCharter.lastBankingUnderwritingFees": underwritingFeesForTurn,
           "bankCharter.lastBankingUnderwritingFeesTurn": turn,
           "bankCharter.lastBankingInterbankInterestPaid": 0,
@@ -705,9 +720,25 @@ async function processLoanBookOnlyBank(
         },
       }
     );
-    if (publication.matchedCount > 0) return serviced;
+    if (publication.matchedCount > 0) {
+      published = true;
+      publishedIncome = bankingIncome;
+      break;
+    }
   }
-  throw new Error(`Bank ${corp._id.toHexString()} income publication changed too often`);
+  if (!published) {
+    throw new Error(`Bank ${corp._id.toHexString()} income publication changed too often`);
+  }
+  if ((publicationCharter.autoUpstreamPercent ?? 0) > 0) {
+    await maybeAutoUpstreamBankProfit(
+      db,
+      corp._id,
+      turn,
+      publishedIncome,
+      publicationCharter.autoUpstreamPercent
+    );
+  }
+  return serviced;
 }
 
 /**
