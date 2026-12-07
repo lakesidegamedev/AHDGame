@@ -48,6 +48,11 @@ describe("seedBankingIndexes", () => {
         },
         {
           collection: "bankMoneyMoves",
+          key: { turn: 1, kind: 1, status: 1 },
+          options: expect.objectContaining({ name: "bankMoneyMoves_turn_kind_status" }),
+        },
+        {
+          collection: "bankMoneyMoves",
           key: { status: 1, turn: 1, createdAt: 1 },
           options: {
             name: "bankMoneyMoves_open_turn_createdAt",

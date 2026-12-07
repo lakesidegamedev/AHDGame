@@ -4,6 +4,106 @@ import { applyMoneyMove, resumeMoneyMove } from "./moneyMove";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
+it("overlaps receipt release with a distinct second target and skips journal rereads", async () => {
+  const { db, memory } = createTransactionalMemoryDb();
+  memory.seed("sources", [
+    { _id: "payer", cash: 30, moneyMoveRevision: 4, settledKeys: ["earlier"] },
+  ]);
+  memory.seed("wallets", [{ _id: "payee", cash: 0 }]);
+  const payer = memory.collection("sources");
+  const payee = memory.collection("wallets");
+  const journal = memory.collection("bankMoneyMoves");
+  const reads = [payer, payee, journal].map((collection) => vi.spyOn(collection, "findOne"));
+  const writes = vi.spyOn(journal, "updateOne");
+  const precisionRead = vi.spyOn(payer, "find");
+  let allowRelease!: () => void;
+  let deliveryStarted!: () => void;
+  const release = new Promise<void>((resolve) => {
+    allowRelease = resolve;
+  });
+  const delivery = new Promise<void>((resolve) => {
+    deliveryStarted = resolve;
+  });
+  const updatePayer = payer.updateOne.bind(payer);
+  const updatePayee = payee.updateOne.bind(payee);
+  vi.spyOn(payer, "updateOne").mockImplementation(async (filter, update, options) => {
+    if (
+      !Array.isArray(update) &&
+      (update.$unset as Record<string, unknown> | undefined)?.pendingMoneyMoveReceipt === ""
+    )
+      await release;
+    return updatePayer(filter, update, options);
+  });
+  vi.spyOn(payee, "updateOne").mockImplementation(async (filter, update, options) => {
+    deliveryStarted();
+    return updatePayee(filter, update, options);
+  });
+
+  const moved = applyMoneyMove(db, {
+    key: "two-legs",
+    kind: "test",
+    record: { projections: [{ applied: false }] },
+    legs: [
+      {
+        kind: "debit",
+        amount: 10,
+        collection: "sources",
+        filter: { _id: "payer" },
+        path: "cash",
+        note: "debit",
+      },
+      {
+        kind: "credit",
+        amount: 10,
+        collection: "wallets",
+        filter: { _id: "payee" },
+        path: "cash",
+        note: "credit",
+      },
+    ],
+  });
+  await Promise.race([delivery, moved]);
+  try {
+    expect(payer.docs[0].pendingMoneyMoveReceipt).toBeDefined();
+    expect(writes).toHaveBeenCalledTimes(1);
+  } finally {
+    allowRelease();
+  }
+  expect(await moved).toMatchObject({ status: "applied", applied: [0, 1] });
+  for (const read of reads) expect(read).not.toHaveBeenCalled();
+  expect(precisionRead).toHaveBeenCalledWith(
+    { _id: { $in: ["payer"] } },
+    {
+      projection: {
+        _id: 1,
+        cash: 1,
+        moneyMoveRevision: 1,
+        pendingMoneyMoveReceipt: 1,
+        settledKeys: 1,
+      },
+    }
+  );
+  expect(writes).toHaveBeenCalledTimes(2);
+  expect(payer.docs[0]).toMatchObject({
+    cash: 20,
+    moneyMoveRevision: 5,
+    settledKeys: ["earlier", "two-legs#leg0"],
+  });
+  expect(payee.docs[0]).toMatchObject({
+    cash: 10,
+    moneyMoveRevision: 1,
+    settledKeys: ["two-legs#leg1"],
+  });
+  expect(payer.docs[0].pendingMoneyMoveReceipt).toBeUndefined();
+  expect(payee.docs[0].pendingMoneyMoveReceipt).toBeUndefined();
+  expect(journal.docs[0]).toMatchObject({
+    status: "partial",
+    completedAt: expect.any(Date),
+    ackRevision: 3,
+    legs: [{ applied: true }, { applied: true }],
+  });
+});
+
 it("reuses fresh precision reads for a batched credit cohort", async () => {
   const { db, memory } = createTransactionalMemoryDb();
   memory.seed("sources", [{ _id: "source", cash: 100 }]);

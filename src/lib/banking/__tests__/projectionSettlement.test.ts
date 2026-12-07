@@ -317,3 +317,63 @@ describe("protected pipeline projection", () => {
     expect(f.memory.collection(MONEY_MOVE_COLLECTION).docs).toHaveLength(0);
   });
 });
+
+describe("protected projection batches", () => {
+  it.each([false, true])("batches both collections and retries a CAS miss=%s", async (miss) => {
+    const f = setup();
+    const collections = ["bankLoans", "bonds"];
+    f.transition.projections = collections.flatMap((collection) => {
+      const ids = [new ObjectId(), new ObjectId()];
+      f.memory.seed(
+        collection,
+        ids.map((_id) => ({ _id, total: 0 }))
+      );
+      return ids.map((id) => ({
+        collection,
+        filter: { _id: oid(id.toHexString()) },
+        update: { $inc: { total: 100 } },
+        note: "add to target total",
+      }));
+    });
+    const loans = vi.spyOn(f.memory.collection("bankLoans"), "bulkWrite");
+    const bonds = f.memory.collection("bonds");
+    const writeBonds = bonds.bulkWrite.bind(bonds);
+    const bondWrites = vi.spyOn(bonds, "bulkWrite");
+    if (miss)
+      bondWrites.mockImplementationOnce((ops) => {
+        bonds.docs[0].settlementProjectionRevision = 4;
+        return writeBonds(ops);
+      });
+    const journal = f.memory.collection(MONEY_MOVE_COLLECTION);
+    const read = vi.spyOn(journal, "findOne");
+    const ack = vi.spyOn(journal, "updateOne");
+
+    expect(await settleTransition(f.db, f.transition)).toMatchObject({
+      status: "applied",
+      appliedProjections: [0, 1, 2, 3],
+      newlyAppliedProjections: [0, 1, 2, 3],
+    });
+    if (!miss) expect(read).not.toHaveBeenCalled();
+    for (const bulk of [loans, bondWrites]) {
+      expect(bulk).toHaveBeenCalledTimes(2);
+      expect(bulk.mock.calls[0][0]).toHaveLength(2);
+      expect(bulk).toHaveBeenCalledWith(expect.any(Array), { ordered: false });
+    }
+    const lastAck = ack.mock.calls
+      .map(([, update]) =>
+        !Array.isArray(update) ? (update.$set as Document | undefined) : undefined
+      )
+      .find((set) => set?.projectionsCompletedAt);
+    expect(lastAck).toMatchObject({ status: "applied" });
+    if (!miss) expect(lastAck?.["projections.3.applied"]).toBe(true);
+    for (const [i, doc] of [...f.memory.collection("bankLoans").docs, ...bonds.docs].entries()) {
+      expect(doc).toMatchObject({
+        total: 100,
+        settlementProjectionRevision: i === 2 && miss ? 5 : 1,
+        settledKeys: [`${f.transition.key}#${i}`],
+      });
+      expect(doc.pendingSettlementProjection).toBeUndefined();
+    }
+    expect((await recoverProjections(f.db, f.transition.key)).newlyAppliedProjections).toEqual([]);
+  });
+});

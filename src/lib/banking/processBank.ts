@@ -365,29 +365,33 @@ export async function processOneBank(
   let npcInterestPaid = roundSavingsAmount(npcInterestDue * interestScale, currency);
 
   if (playerInterestPaid > 0 && credits.length > 0 && policy.savingsAccounts === "authoritative") {
-    // Under the account model the interest does not leave the vault: the
-    // depositor's claim grows, the bank's liability grows by the same amount,
-    // and the cash stays where it is as that claim's backing. Paying it out of
-    // the vault as well would charge the bank twice (once in cash, once in
-    // liability) and leave the account's backing short by exactly the
-    // interest. So this is a settlement with no legs and a projection per
-    // account, each stamped, so a crash part-way finishes on the next attempt
-    // and a replay credits nothing twice.
-    const settledIncome = await creditIncomeAfterTax(
-      db,
-      "bank-interest:" + bankIdHex,
-      turn,
-      new Date(),
-      credits.map(({ pc, paid }) => ({
-        characterId: pc.characterId,
-        ownerCollection: "characters" as const,
-        currency,
-        gross: paid,
-        income: paid,
-        destination: "currencyBalances.savings." + currency,
-        interest: { authoritative: true, bankId: corp._id },
-      })),
-      { referenceContext: caches.referenceContext }
+    // Net interest increases deposit liabilities. Only withholding draws vault cash.
+    const referenceContext = caches.referenceContext;
+    const treasuryKeys = [`incomeTaxTreasury:${live.countryId ?? currency}`];
+    for (const { pc } of credits) {
+      const key = `characters:${pc.characterId.toHexString()}`;
+      const countryId = referenceContext?.contexts?.get(key)?.countryId;
+      if (countryId) treasuryKeys.push(`incomeTaxTreasury:${countryId}`);
+      for (const debt of referenceContext?.debtsByActor?.get(key) ?? [])
+        treasuryKeys.push(`incomeTaxTreasury:${debt.countryId}`);
+    }
+    const settledIncome = await stageLocks.run(treasuryKeys, () =>
+      creditIncomeAfterTax(
+        db,
+        "bank-interest:" + bankIdHex,
+        turn,
+        new Date(),
+        credits.map(({ pc, paid }) => ({
+          characterId: pc.characterId,
+          ownerCollection: "characters" as const,
+          currency,
+          gross: paid,
+          income: paid,
+          destination: "currencyBalances.savings." + currency,
+          interest: { authoritative: true, bankId: corp._id },
+        })),
+        { referenceContext }
+      )
     );
     const withheld = settledIncome.reduce((sum, credit) => sum + credit.gross - credit.net, 0);
     for (const credit of settledIncome)
