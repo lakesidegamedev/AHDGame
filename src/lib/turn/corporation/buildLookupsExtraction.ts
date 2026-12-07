@@ -477,7 +477,8 @@ export async function buildExtractionAndPortfolioLookups({
     corporations,
     bondsHeldByCorpId,
     imfPrincipalAnchorByLenderCorpId,
-    exchangeRatesByCurrency
+    exchangeRatesByCurrency,
+    { bondAndImfPortfolioAnchorByCorpId, crossCorpStockHoldingsByHolderCorpId }
   );
 
   // FTA coverage shares : used by getDomesticTariffMalus and getTariffBlendWeights

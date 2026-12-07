@@ -130,11 +130,11 @@ export function contractLotProductionCost(
  * less this margin. Cost is derived from price, not built up from the
  * commodity recipe, or a delivered lot would consume almost nothing.
  *
- * 15% sits at the top of the real-primes range (~9-11% operating, ~10-15%
- * government fee targets): worth chasing, not a windfall. Just above the
- * 12% `MIN_CONTRACT_MARGIN` floor, so the negotiable band is a real range.
+ * A supplier fronts the commodity bill and a bond before the first delivery, so the margin
+ * also pays for that working capital. 25% is ten points above the old target and well above
+ * the 12% `MIN_CONTRACT_MARGIN` floor, so the negotiable band is a real range.
  */
-export const TARGET_SUPPLIER_MARGIN = 0.15;
+export const TARGET_SUPPLIER_MARGIN = 0.25;
 
 /**
  * Bounds on how far the commodity market may move a lot's build cost from its nominal share.
@@ -357,6 +357,14 @@ export function awardFactoryAllocation(input: {
  * two contracts at once - a plant could previously be double-booked and paid twice for
  * materiel it only built once, on top of whatever the market was still told it supplied.
  */
+/** Turns a board order must take from signing, however fast the plant. */
+export const MIN_BOARD_ORDER_TURNS = 10;
+
+/** Most lots a board order may take in one turn, so it cannot close before the minimum. */
+export function boardOrderLotsPerTurnCap(lotsOrdered: number): number {
+  return Math.max(1, Math.ceil(Math.max(1, lotsOrdered) / MIN_BOARD_ORDER_TURNS));
+}
+
 export function contractLotsThisTurn(rawLots: number, assignedFactories: number): number {
   if (!(rawLots > 0)) return 0;
   const assigned = Math.max(

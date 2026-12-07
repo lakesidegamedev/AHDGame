@@ -15,7 +15,7 @@ import {
   runCorporationProducerMarket,
   type ProducerWalletScope,
 } from "./producerMarketPhase";
-import { advanceStateRuns, returnStateRunAdvances } from "./stateRunAdvance";
+import { advanceStateRuns, returnStateRunAdvances, stateAdvanceReturnKey } from "./stateRunAdvance";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
@@ -355,18 +355,24 @@ describe("state operating advance on a funded turn", () => {
     const moveFind = vi.spyOn(w.memory.collection("bankMoneyMoves"), "find");
     const returned = await returnStateRunAdvances(w.db, w.ctx, advances, closingCash);
     const prefix = "producer-state-advance-return-batch:world:1:";
-    expect(
-      moveFind.mock.calls.some(
-        ([filter]) =>
-          JSON.stringify(filter) ===
-          JSON.stringify({
-            $or: [
-              { _id: "producer-state-advance-return-world:world:1" },
-              { _id: { $gte: prefix, $lt: `${prefix}\uffff` } },
-            ],
-          })
-      )
-    ).toBe(true);
+    expect(moveFind.mock.calls.filter(([filter]) => filter?.$or)).toEqual([
+      [
+        {
+          $or: [
+            {
+              _id: {
+                $in: [
+                  ...[...advances.keys()].sort().map((id) => stateAdvanceReturnKey("world", 1, id)),
+                  "producer-state-advance-return-world:world:1",
+                ],
+              },
+            },
+            { _id: { $gte: prefix, $lt: `${prefix}\uffff` } },
+          ],
+        },
+        { projection: { status: 1, legs: 1 } },
+      ],
+    ]);
     expect(returned).toEqual(
       new Map([
         [w.state._id.toHexString(), 20],

@@ -132,7 +132,9 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // when clearing is on it replaces the Tier-1 multiplier, ramped in per
   // sector so posture/volume shocks fade in like every other constraint.
   const sectorId = input.sectorId ?? sector._id.toString();
-  const clearing = market.clearingEnabled ? market.clearingBySectorId?.get(sectorId) : undefined;
+  const clearingBook = market.clearingBySectorId;
+  const clearing =
+    market.clearingEnabled && clearingBook?.size ? clearingBook.get(sectorId) : undefined;
   const clearingStartTurn =
     market.clearingEnabled && clearing && clearing.factor < 1
       ? (sector.clearingStartTurn ?? currentTurn)
@@ -178,11 +180,10 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // The launch-safety governor adds only the downside floor: an input-starved
   // sector's revenue can't be cut more than `cap` below the ledger baseline
   // (throughput's baseline is 1 - ledger has no input gate). No second ramp.
-  const throughputRamped = capacityHaircutFactor(
-    throughputRaw.throughput,
-    throughputStartTurn,
-    currentTurn
-  );
+  const throughputRamped =
+    throughputRaw.throughput >= 1
+      ? 1
+      : capacityHaircutFactor(throughputRaw.throughput, throughputStartTurn, currentTurn);
   const governorCap = market.governorCap ?? MARKET_REALIZATION_DEVIATION_CAP;
   const throughputFactor = market.throughputEnabled
     ? Math.max(throughputRamped, 1 - governorCap)

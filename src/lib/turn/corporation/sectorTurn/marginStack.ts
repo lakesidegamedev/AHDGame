@@ -135,7 +135,6 @@ export interface MarginStackResult {
   foreignTariffMod: number;
   domesticTariffMod: number;
   subsidyMod: number;
-  effectiveSupply: Partial<Record<CommodityType, number>> | undefined;
   effectiveDemand: Partial<Record<CommodityType, number>> | undefined;
   commodityMod: number;
   surplusMod: number;
@@ -188,15 +187,18 @@ function scaleCommodityRates<T extends Partial<Record<string, number>>>(
   let out: Record<string, number | undefined> | undefined;
   for (const commodity in mult) {
     if (!Object.hasOwn(mult, commodity)) continue;
+    const rate = rates[commodity];
+    const multiplier = mult[commodity];
+    if (rate == null || multiplier === 1) continue;
     out ??= { ...rates };
-    const rate = out[commodity];
-    if (rate != null) out[commodity] = rate * mult[commodity];
+    out[commodity] = rate * multiplier;
   }
   return out ? (out as T) : rates;
 }
 
-const EMPTY_EXPORT_INTENSITY: ReadonlyMap<CommodityType, number> = new Map();
 const EMPTY_BALANCES: CorporationLookups["globalCommodityBalances"] = new Map();
+const EMPTY_RATES: Partial<Record<CommodityType, number>> = {};
+const FUNDED_COMMODITY_MODIFIERS = { inputMod: 0, surplusMod: 0 };
 
 export function accumulateMarginModifiers(input: MarginStackInput): MarginStackResult {
   const {
@@ -298,36 +300,40 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
           corpCountry
         );
   const { globalWeight, nationalWeight, localWeight } = tariffMarket.weights;
-  const nationalBalances =
-    lookups.nationalCommodityBalancesByCountry.get(sectorCountryId) ?? EMPTY_BALANCES;
   // Commodity shortage modifier: logarithmic penalty for input shortages.
   // The blended modifier uses `strategyRates` so it reflects what the sector
   // actually produces/consumes on its current strategy - without that
   // override, sectors on non-standard strategies would be priced against
   // SECTOR_DEMAND/SECTOR_SUPPLY (the "standard" recipe).
-  const stateBalances = lookups.rawStateBalances.get(sector.stateId) ?? EMPTY_BALANCES;
-  const baseSupply = skipFundedMarginSupply
-    ? (strategySupply ?? {})
-    : applyExtractionResourceCapacityToSupply(
-        operatingSectorType,
-        strategySupply ?? {},
-        lookups.stateResourceCapacityByState.get(sector.stateId)
-      );
+  const exportIntensity =
+    skipFundedMarginSupply || embargoTradeExposureActive
+      ? undefined
+      : lookups.exportIntensityByCountry.get(sectorCountryId);
+  const needsSupply = !isFunded || !!exportIntensity?.size;
+  const supply = strategySupply ?? EMPTY_RATES;
+  const baseSupply =
+    needsSupply && operatingSectorType === "extraction"
+      ? applyExtractionResourceCapacityToSupply(
+          operatingSectorType,
+          supply,
+          lookups.stateResourceCapacityByState.get(sector.stateId)
+        )
+      : supply;
   // Tech production-method effects: scale specific commodity output up and
   // input (demand) down. No-op for commodities a node doesn't target.
-  const effectiveSupply = skipFundedMarginSupply
-    ? baseSupply
-    : scaleCommodityRates(baseSupply, techEffects.outputRateMult);
+  const effectiveSupply = needsSupply
+    ? scaleCommodityRates(baseSupply, techEffects.outputRateMult)
+    : baseSupply;
   const effectiveDemand = isFunded
     ? (strategyDemand ?? {})
     : scaleCommodityRates(strategyDemand ?? {}, techEffects.inputRateMult);
-  const { inputMod: commodityMod, surplusMod } = input.isFunded
-    ? { inputMod: 0, surplusMod: 0 }
+  const { inputMod: commodityMod, surplusMod } = isFunded
+    ? FUNDED_COMMODITY_MODIFIERS
     : computeBlendedMarginModifiers(
         operatingSectorType,
         wideCommodityBalances,
-        nationalBalances,
-        stateBalances,
+        lookups.nationalCommodityBalancesByCountry.get(sectorCountryId) ?? EMPTY_BALANCES,
+        lookups.rawStateBalances.get(sector.stateId) ?? EMPTY_BALANCES,
         globalWeight,
         nationalWeight,
         localWeight,
@@ -336,22 +342,17 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
       );
   // Export reward: margin premium for commodities this country exports into foreign deficits (export intensity from prior turn's trade snapshot, one-turn lag). Empty map before first trade turn means 0.
   // Under the trade-exposure embargo, remaining sales are domestic, so no export-reward premium.
-  const exportPremiumMod =
-    embargoTradeExposureActive || skipFundedMarginSupply
-      ? 0
-      : (input.turnCache?.exportPremiumFor(
-          sectorCountryId,
-          operatingSectorType,
-          sector.strategyId ?? "standard",
-          effectiveSupply,
-          !strategyIsTransitioning &&
-            operatingSectorType !== "extraction" &&
-            Object.keys(techEffects.outputRateMult ?? {}).length === 0
-        ) ??
-        computeExportPremium(
-          effectiveSupply,
-          lookups.exportIntensityByCountry.get(sectorCountryId) ?? EMPTY_EXPORT_INTENSITY
-        ));
+  const exportPremiumMod = !exportIntensity?.size
+    ? 0
+    : (input.turnCache?.exportPremiumFor(
+        sectorCountryId,
+        operatingSectorType,
+        sector.strategyId ?? "standard",
+        effectiveSupply,
+        !strategyIsTransitioning &&
+          operatingSectorType !== "extraction" &&
+          Object.keys(techEffects.outputRateMult ?? {}).length === 0
+      ) ?? computeExportPremium(effectiveSupply, exportIntensity));
   // Home state +5%, home nation +2.5%, international 0%
   const homeLocationMod = getHomeLocationMarginBonus(
     sector.stateId,
@@ -623,7 +624,6 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     foreignTariffMod,
     domesticTariffMod,
     subsidyMod,
-    effectiveSupply,
     effectiveDemand,
     commodityMod,
     surplusMod,

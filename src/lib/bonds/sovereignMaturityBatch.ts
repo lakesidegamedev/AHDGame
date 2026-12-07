@@ -235,7 +235,7 @@ async function settleCountryWave(
   waveCountry: SovereignMaturityWaveCountry
 ): Promise<WaveOutcome> {
   const skipped = waveCountry.bonds.map(({ bond }) => bond._id.toHexString());
-  const claims = await freezeWaveQuotes(db, waveCountry, input.now);
+  const claims = await freezeWaveQuotes(db, waveCountry, input.turn, input.now);
   if (!claims) return { entries: new Map(), skipped, held: [] };
   if (!(await reserveWaveFundingTurn(db, waveCountry, claims, input.turn)))
     return { entries: new Map(), skipped, held: [] };
@@ -336,11 +336,13 @@ async function settleCountryWave(
 async function freezeWaveQuotes(
   db: Db,
   waveCountry: SovereignMaturityWaveCountry,
+  turn: number,
   now: Date
 ): Promise<Map<string, MaturityClaim> | undefined> {
   const missing = waveCountry.bonds.filter(({ bond }) => !bond.sovereignMaturityClaim);
+  let reservedFreshClaims = false;
   if (missing.length > 0) {
-    await bondsCollection(db).bulkWrite(
+    const result = await bondsCollection(db).bulkWrite(
       missing.map(({ bond, plan }) => ({
         updateOne: {
           filter: {
@@ -366,6 +368,7 @@ async function freezeWaveQuotes(
                 treasuryLocalPerAnchor: plan.treasuryValuation.anchorRate,
                 amountLocal: plan.nonBankRepaymentLocal,
                 escrowLocal: 0,
+                fundingAttemptTurn: turn,
                 sourceHolders: bond.holders ?? [],
                 sourcePublicFloat: bond.publicFloat,
                 sourceCentralBankHoldings: bond.centralBankHoldings,
@@ -380,6 +383,7 @@ async function freezeWaveQuotes(
         },
       }))
     );
+    reservedFreshClaims = result.matchedCount === missing.length;
   }
   const rows = await bondsCollection(db)
     .find(
@@ -397,7 +401,10 @@ async function freezeWaveQuotes(
       claim.id !== `sovereign-maturity:${bondId}:${bond.maturityTurn}` ||
       claim.dueTurn !== bond.maturityTurn ||
       claim.escrowLocal !== 0 ||
-      claim.fundingAttemptTurn !== undefined ||
+      (claim.fundingAttemptTurn !== undefined &&
+        (claim.fundingAttemptTurn !== turn ||
+          !reservedFreshClaims ||
+          bond.sovereignMaturityClaim !== undefined)) ||
       claim.paid === true ||
       claim.forcedRollover !== undefined ||
       !isCashSovereignMaturityDisposition(claim.publicFloatDisposition) ||
@@ -410,7 +417,7 @@ async function freezeWaveQuotes(
 }
 
 /**
- * Reserve this turn's funding attempt on every claim in one write, with the
+ * Reserve this turn's funding attempt on existing claims in one write, with the
  * guard the per-bond path uses. A lost race leaves the whole country to the
  * per-bond path, which reads each reservation and funds under its own key.
  */
@@ -420,20 +427,24 @@ async function reserveWaveFundingTurn(
   claims: ReadonlyMap<string, MaturityClaim>,
   turn: number
 ): Promise<boolean> {
-  const writes = waveCountry.bonds.map(({ bond }) => {
+  const writes = waveCountry.bonds.flatMap(({ bond }) => {
     const claim = claims.get(bond._id.toHexString())!;
-    return {
-      updateOne: {
-        filter: {
-          _id: bond._id,
-          "sovereignMaturityClaim.id": claim.id,
-          "sovereignMaturityClaim.escrowLocal": claim.escrowLocal,
-          "sovereignMaturityClaim.fundingAttemptTurn": { $exists: false },
+    if (claim.fundingAttemptTurn === turn) return [];
+    return [
+      {
+        updateOne: {
+          filter: {
+            _id: bond._id,
+            "sovereignMaturityClaim.id": claim.id,
+            "sovereignMaturityClaim.escrowLocal": claim.escrowLocal,
+            "sovereignMaturityClaim.fundingAttemptTurn": { $exists: false },
+          },
+          update: { $set: { "sovereignMaturityClaim.fundingAttemptTurn": turn } },
         },
-        update: { $set: { "sovereignMaturityClaim.fundingAttemptTurn": turn } },
       },
-    };
+    ];
   });
+  if (writes.length === 0) return true;
   const result = await bondsCollection(db).bulkWrite(writes);
   return result.matchedCount === writes.length;
 }

@@ -1,10 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { buildTradeAffinity, type TradeAffinityContext } from "./tradeAffinity";
-import { getBaseAffinity } from "./affinity";
-import { ftaPairKey, type FtaPairSet } from "@/lib/tariffs/ftaOverrides";
+import { computeAffinity, getBaseAffinity } from "./affinity";
+import { ftaPairKey, isFtaActive, type FtaPairSet } from "@/lib/tariffs/ftaOverrides";
 import { TRADE_FTA_AFFINITY_BONUS, TRADE_BLOC_AFFINITY_BONUS } from "./constants";
 import type { Tariff } from "@/lib/db/types/tariff";
 import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
+import { PRIMARY_SECTOR_BY_COMMODITY } from "./commoditySector";
+import { tariffRateToImportCostMultiplier } from "./rules/importCostMultiplier";
+import { treatyAffinityMultiplier, treatyImportCostMultiplier } from "./rules/treatyTrade";
+import { importerTariffOnFlow } from "./tariffDrag";
 
 const ctx = (over: Partial<TradeAffinityContext> = {}): TradeAffinityContext => ({
   ftaPairs: new Set() as FtaPairSet,
@@ -81,6 +85,69 @@ describe("buildTradeAffinity", () => {
     const base = buildTradeAffinity(ctx()).affinityFor("steel", "US", "CN");
     const dragged = buildTradeAffinity(ctx({ tariffs })).affinityFor("steel", "US", "CN");
     expect(dragged).toBeLessThan(base);
+  });
+
+  it("matches uncached affinity and cost across directed routes and commodities", () => {
+    const snapshot = ctx({
+      ftaPairs: new Set([ftaPairKey("US", "JP")]),
+      blocsByCountry: new Map([
+        ["US", new Set(["CRITICAL_MINERALS_CLUB", "NATO"])],
+        ["JP", new Set(["NATO"])],
+        ["CN", new Set(["CRITICAL_MINERALS_CLUB"])],
+      ]),
+      activeTreaties: new Set(["CRITICAL_MINERALS_CLUB"]),
+      tariffs: [
+        { countryId: "CN", scopeType: "economy_wide", rate: 10 } as Tariff,
+        {
+          countryId: "CN",
+          scopeType: "sector",
+          targetSectorType: "extraction",
+          rate: 20,
+        } as Tariff,
+        {
+          countryId: "CN",
+          scopeType: "origin_country",
+          targetOriginCountryId: "US",
+          rate: 30,
+        } as Tariff,
+        { countryId: "JP", scopeType: "economy_wide", rate: 40 } as Tariff,
+        { countryId: "CN", scopeType: "corporation", rate: 80 } as Tariff,
+      ],
+    });
+    const policy = buildTradeAffinity(snapshot);
+    for (const [exporter, importer] of [
+      ["US", "CN"],
+      ["CN", "US"],
+      ["US", "JP"],
+      ["JP", "CN"],
+      ["US", "US"],
+    ] as const) {
+      const exporterBlocs = snapshot.blocsByCountry.get(exporter);
+      const importerBlocs = snapshot.blocsByCountry.get(importer);
+      for (const commodity of ["iron", "steel", "oil"] as const) {
+        const sector = PRIMARY_SECTOR_BY_COMMODITY[commodity];
+        const rate = sector
+          ? importerTariffOnFlow(snapshot.tariffs, snapshot.ftaPairs, importer, exporter, sector)
+          : 0;
+        const treaty = [commodity, exporterBlocs, importerBlocs, snapshot.activeTreaties] as const;
+        const treatyCost = treatyImportCostMultiplier(...treaty);
+        const cost = tariffRateToImportCostMultiplier(rate) * treatyCost;
+        const affinity =
+          computeAffinity({
+            exporter,
+            importer,
+            commodity,
+            ftaCovered: isFtaActive(snapshot.ftaPairs, exporter, importer),
+            sharedBloc: [...(exporterBlocs ?? [])].some((org) => importerBlocs?.has(org)),
+            importerTariffRate: cost / treatyCost - 1,
+            blocked: false,
+          }) * treatyAffinityMultiplier(...treaty);
+        expect(policy.importCostMultiplierFor(commodity, exporter, importer)).toBe(cost);
+        expect(policy.affinityFor(commodity, exporter, importer)).toBe(affinity);
+        expect(policy.affinityFor(commodity, exporter, importer)).toBe(affinity);
+        expect(policy.importCostMultiplierFor(commodity, exporter, importer)).toBe(cost);
+      }
+    }
   });
 
   it("blocks a flow under a block embargo", () => {

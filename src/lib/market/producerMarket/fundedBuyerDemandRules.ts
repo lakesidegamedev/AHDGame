@@ -78,7 +78,7 @@ export function fundedBuyerDemandRows(
     const requested = rawRequested - spilled;
     const delivered = Number.isFinite(o.deliveredUnits) ? Math.max(0, o.deliveredUnits) : 0;
     if (requested <= 0 && delivered <= 0) continue;
-    const key = JSON.stringify([o.commodity, kind]);
+    const key = `${o.commodity}\0${kind}`;
     const row = rows.get(key) ?? { commodity: o.commodity, kind, requested: 0, delivered: 0 };
     row.requested += requested * unitScale;
     row.delivered += delivered * unitScale;

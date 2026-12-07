@@ -30,6 +30,7 @@ vi.mock("@/lib/corporations/marketQuote", () => ({
 }));
 
 import { getDb } from "@/lib/mongodb";
+import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getPublicShareQuote, getRoundedPublicMarketCap } from "@/lib/corporations/marketQuote";
 
 describe("stockExchangeSnapshot", () => {
@@ -52,6 +53,17 @@ describe("stockExchangeSnapshot", () => {
     updateMany: vi.fn().mockResolvedValue({ matchedCount: 0, modifiedCount: 0 }),
   });
 
+  const createCorporationChain = (rows: unknown[]) => {
+    const chain = createMockChain(rows);
+    chain.aggregate.mockReturnValue(createMockChain([]));
+    return chain;
+  };
+
+  function mockCollections(overrides: Record<string, unknown>) {
+    const defaults = mockCollection.getMockImplementation()!;
+    mockCollection.mockImplementation((name) => overrides[name] ?? defaults(name));
+  }
+
   beforeEach(() => {
     resetCorpFxRateCacheForTests();
     mockUpdateOne = vi.fn();
@@ -63,11 +75,6 @@ describe("stockExchangeSnapshot", () => {
       }
       return { ok: 1 };
     });
-    // Default collection mock: returns an empty chain (find/sort/project/aggregate/toArray).
-    // Individual tests override with `.mockReturnValueOnce(createMockChain([...]))` for the
-    // collections they care about; any collection not covered falls through to this default
-    // empty chain, so new upstream fetches (e.g. federalBudget for tax-rate lookups) don't
-    // blow up pre-existing tests.
     mockCollection = vi.fn().mockImplementation((name) => ({
       find: vi.fn().mockReturnThis(),
       sort: vi.fn().mockReturnThis(),
@@ -160,36 +167,32 @@ describe("stockExchangeSnapshot", () => {
       "reads settled income rather than repricing operations, with loan proof %s",
       async (complete) => {
         const corp = createCorporation({ liquidCurrencyCode: "USD", marketingBudget: 1e9 });
-        mockCollection
-          .mockReturnValueOnce(createMockChain([corp]))
-          .mockReturnValueOnce(createMockChain([]))
-          .mockReturnValueOnce(
-            createMockChain([
-              createSector({ corporationId: corp._id, revenue: 1e12, profitMargin: 90 }),
-            ])
-          )
-          .mockReturnValueOnce(
-            createMockChain([
-              {
-                _id: corp._id,
-                settled: {
-                  turn: 99,
-                  sharePrice: 100,
-                  totalShares: 1000,
-                  financial: {
-                    currencyCode: "USD",
-                    fxRateAtWrite: 1,
-                    income: 500,
-                    revenue: 1000,
-                    ...(complete ? { settledBankLoanInterestPaid: 50 } : {}),
-                    settledBondCouponIncome: 20,
-                    settledBondInterestPaid: 10,
-                    dividendIncomeReceived: 5,
-                  },
+        mockCollections({
+          corporations: createCorporationChain([corp]),
+          corporateSectors: createMockChain([
+            createSector({ corporationId: corp._id, revenue: 1e12, profitMargin: 90 }),
+          ]),
+          corporationHistory: createMockChain([
+            {
+              _id: corp._id,
+              settled: {
+                turn: 99,
+                sharePrice: 100,
+                totalShares: 1000,
+                financial: {
+                  currencyCode: "USD",
+                  fxRateAtWrite: 1,
+                  income: 500,
+                  revenue: 1000,
+                  ...(complete ? { settledBankLoanInterestPaid: 50 } : {}),
+                  settledBondCouponIncome: 20,
+                  settledBondInterestPaid: 10,
+                  dividendIncomeReceived: 5,
                 },
               },
-            ])
-          );
+            },
+          ]),
+        });
         vi.mocked(getPublicShareQuote).mockReturnValue(100);
         vi.mocked(getRoundedPublicMarketCap).mockReturnValue(100000);
         await generateStockExchangeSnapshots(100, mockDb);
@@ -215,7 +218,9 @@ describe("stockExchangeSnapshot", () => {
 
     it("repairs public IPO corporations left hidden by their auction shell", async () => {
       const corporations = createMockChain([]);
-      mockCollection.mockReturnValueOnce(corporations);
+      mockCollections({
+        corporations: corporations,
+      });
 
       await generateStockExchangeSnapshots(100, mockDb);
 
@@ -231,18 +236,15 @@ describe("stockExchangeSnapshot", () => {
 
     it("filters out hidden corporations", async () => {
       const corpId = new ObjectId();
-      mockCollection
-        .mockReturnValueOnce(
-          createMockChain([createCorporation({ _id: corpId, hiddenFromExchange: false })])
-        )
-        .mockReturnValueOnce(createMockChain([createCharacter()]))
-        .mockReturnValueOnce(createMockChain([createSector({ corporationId: corpId })]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([createStateMetrics()]))
-        .mockReturnValueOnce(createMockChain([createState()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([createState()]));
+      mockCollections({
+        corporations: createCorporationChain([
+          createCorporation({ _id: corpId, hiddenFromExchange: false }),
+        ]),
+        characters: createMockChain([createCharacter()]),
+        corporateSectors: createMockChain([createSector({ corporationId: corpId })]),
+        macroMetrics: createMockChain([createStateMetrics()]),
+        states: createMockChain([createState()]),
+      });
 
       vi.mocked(getPublicShareQuote).mockReturnValue(100);
       vi.mocked(getRoundedPublicMarketCap).mockReturnValue(100000);
@@ -257,7 +259,7 @@ describe("stockExchangeSnapshot", () => {
       // Private corps must not appear on stock exchanges. The filter is enforced
       // at the MongoDB query level in stockExchangeSnapshot.ts:
       //   { hiddenFromExchange: { $ne: true }, isPrivate: { $ne: true } }
-      // This is a smoke test — the query filter is verified by source inspection.
+      // This is a smoke test - the query filter is verified by source inspection.
       await generateStockExchangeSnapshots(100, mockDb);
 
       // Find the call where mockCollection was invoked with "corporations"
@@ -267,16 +269,12 @@ describe("stockExchangeSnapshot", () => {
 
     it("fetches CEO character data for corporations", async () => {
       const ceoId = new ObjectId();
-      mockCollection
-        .mockReturnValueOnce(createMockChain([createCorporation({ ceoId, ceoVacant: false })]))
-        .mockReturnValueOnce(createMockChain([createCharacter({ _id: ceoId })]))
-        .mockReturnValueOnce(createMockChain([])) // sectors
-        .mockReturnValueOnce(createMockChain([])) // history
-        .mockReturnValueOnce(createMockChain([createStateMetrics()]))
-        .mockReturnValueOnce(createMockChain([createState()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]));
+      mockCollections({
+        corporations: createCorporationChain([createCorporation({ ceoId, ceoVacant: false })]),
+        characters: createMockChain([createCharacter({ _id: ceoId })]),
+        macroMetrics: createMockChain([createStateMetrics()]),
+        states: createMockChain([createState()]),
+      });
 
       await generateStockExchangeSnapshots(100, mockDb);
 
@@ -287,16 +285,13 @@ describe("stockExchangeSnapshot", () => {
     it("fetches sector data for revenue/income calculations", async () => {
       const corpId = new ObjectId();
       const sectorChain = createMockChain([createSector({ corporationId: corpId })]);
-      mockCollection
-        .mockReturnValueOnce(createMockChain([createCorporation({ _id: corpId })]))
-        .mockReturnValueOnce(createMockChain([createCharacter()]))
-        .mockReturnValueOnce(sectorChain)
-        .mockReturnValueOnce(createMockChain([])) // history
-        .mockReturnValueOnce(createMockChain([createStateMetrics()]))
-        .mockReturnValueOnce(createMockChain([createState()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]));
+      mockCollections({
+        corporations: createCorporationChain([createCorporation({ _id: corpId })]),
+        characters: createMockChain([createCharacter()]),
+        corporateSectors: sectorChain,
+        macroMetrics: createMockChain([createStateMetrics()]),
+        states: createMockChain([createState()]),
+      });
 
       await generateStockExchangeSnapshots(100, mockDb);
 
@@ -327,18 +322,15 @@ describe("stockExchangeSnapshot", () => {
 
     it("fetches 24-turn price history", async () => {
       const corpId = new ObjectId();
-      mockCollection
-        .mockReturnValueOnce(createMockChain([createCorporation({ _id: corpId })]))
-        .mockReturnValueOnce(createMockChain([createCharacter()]))
-        .mockReturnValueOnce(createMockChain([])) // sectors
-        .mockReturnValueOnce(
-          createMockChain([{ _id: corpId, history: [{ turn: 76, sharePrice: 95 }] }])
-        ) // history
-        .mockReturnValueOnce(createMockChain([createStateMetrics()]))
-        .mockReturnValueOnce(createMockChain([createState()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]));
+      mockCollections({
+        corporations: createCorporationChain([createCorporation({ _id: corpId })]),
+        characters: createMockChain([createCharacter()]),
+        corporationHistory: createMockChain([
+          { _id: corpId, history: [{ turn: 76, sharePrice: 95 }] },
+        ]),
+        macroMetrics: createMockChain([createStateMetrics()]),
+        states: createMockChain([createState()]),
+      });
 
       await generateStockExchangeSnapshots(100, mockDb);
 
@@ -361,16 +353,12 @@ describe("stockExchangeSnapshot", () => {
       });
 
       const states = [createState({ _id: "NY" }), createState({ _id: "ENG", name: "England" })];
-      mockCollection
-        .mockReturnValueOnce(createMockChain([usCorp, ukCorp]))
-        .mockReturnValueOnce(createMockChain([createCharacter()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([createStateMetrics()]))
-        .mockReturnValueOnce(createMockChain(states))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain(states));
+      mockCollections({
+        corporations: createCorporationChain([usCorp, ukCorp]),
+        characters: createMockChain([createCharacter()]),
+        macroMetrics: createMockChain([createStateMetrics()]),
+        states: createMockChain(states),
+      });
 
       vi.mocked(getPublicShareQuote).mockReturnValue(100);
       vi.mocked(getRoundedPublicMarketCap).mockReturnValue(100000);
@@ -385,6 +373,8 @@ describe("stockExchangeSnapshot", () => {
       // on it, so `toBeDefined()` alone never tested assignment at all.
       expect(nyseCall![1].$set.listings.map((l: { name: string }) => l.name)).toEqual(["US Corp"]);
       expect(ftseCall![1].$set.listings.map((l: { name: string }) => l.name)).toEqual(["UK Corp"]);
+      expect(ftseCall![1].$set.listings[0].headquartersStateName).toBe("England");
+      expect(mockCollection.mock.calls.filter(([name]) => name === "states")).toHaveLength(1);
     });
 
     it("keeps a venue-less corporation out of every per-venue snapshot", async () => {
@@ -398,16 +388,12 @@ describe("stockExchangeSnapshot", () => {
         headquartersState: "NY",
       });
       const states = [createState({ _id: "NY" })];
-      mockCollection
-        .mockReturnValueOnce(createMockChain([frCorp]))
-        .mockReturnValueOnce(createMockChain([createCharacter()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([createStateMetrics()]))
-        .mockReturnValueOnce(createMockChain(states))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain(states));
+      mockCollections({
+        corporations: createCorporationChain([frCorp]),
+        characters: createMockChain([createCharacter()]),
+        macroMetrics: createMockChain([createStateMetrics()]),
+        states: createMockChain(states),
+      });
 
       vi.mocked(getPublicShareQuote).mockReturnValue(100);
       vi.mocked(getRoundedPublicMarketCap).mockReturnValue(100000);
@@ -430,16 +416,12 @@ describe("stockExchangeSnapshot", () => {
         headquartersState: "NY",
       });
       const states = [createState({ _id: "NY" })];
-      mockCollection
-        .mockReturnValueOnce(createMockChain([ruCorp]))
-        .mockReturnValueOnce(createMockChain([createCharacter()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([createStateMetrics()]))
-        .mockReturnValueOnce(createMockChain(states))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain(states));
+      mockCollections({
+        corporations: createCorporationChain([ruCorp]),
+        characters: createMockChain([createCharacter()]),
+        macroMetrics: createMockChain([createStateMetrics()]),
+        states: createMockChain(states),
+      });
 
       vi.mocked(getPublicShareQuote).mockReturnValue(100);
       vi.mocked(getRoundedPublicMarketCap).mockReturnValue(100000);
@@ -466,16 +448,12 @@ describe("stockExchangeSnapshot", () => {
         headquartersState: "NY",
       });
       const states = [createState({ _id: "NY" })];
-      mockCollection
-        .mockReturnValueOnce(createMockChain([tickered, legacy]))
-        .mockReturnValueOnce(createMockChain([createCharacter()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([createStateMetrics()]))
-        .mockReturnValueOnce(createMockChain(states))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain(states));
+      mockCollections({
+        corporations: createCorporationChain([tickered, legacy]),
+        characters: createMockChain([createCharacter()]),
+        macroMetrics: createMockChain([createStateMetrics()]),
+        states: createMockChain(states),
+      });
 
       vi.mocked(getPublicShareQuote).mockReturnValue(100);
       vi.mocked(getRoundedPublicMarketCap).mockReturnValue(100000);
@@ -553,25 +531,20 @@ describe("stockExchangeSnapshot", () => {
 
     it("calculates price change 24h correctly", async () => {
       const corpId = new ObjectId();
-      mockCollection
-        .mockReturnValueOnce(createMockChain([createCorporation({ _id: corpId, sharePrice: 110 })]))
-        .mockReturnValueOnce(createMockChain([createCharacter()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(
-          createMockChain([
-            {
-              _id: corpId,
-              h1: { turn: 99, sharePrice: 100 },
-              h24: { turn: 76, sharePrice: 100 },
-              h48: { turn: 52, sharePrice: 100 },
-            },
-          ])
-        )
-        .mockReturnValueOnce(createMockChain([createStateMetrics()]))
-        .mockReturnValueOnce(createMockChain([createState()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]));
+      mockCollections({
+        corporations: createCorporationChain([createCorporation({ _id: corpId, sharePrice: 110 })]),
+        characters: createMockChain([createCharacter()]),
+        corporationHistory: createMockChain([
+          {
+            _id: corpId,
+            h1: { turn: 99, sharePrice: 100 },
+            h24: { turn: 76, sharePrice: 100 },
+            h48: { turn: 52, sharePrice: 100 },
+          },
+        ]),
+        macroMetrics: createMockChain([createStateMetrics()]),
+        states: createMockChain([createState()]),
+      });
 
       vi.mocked(getPublicShareQuote).mockImplementation((corp) => corp.sharePrice ?? 100);
       vi.mocked(getRoundedPublicMarketCap).mockReturnValue(110000);
@@ -587,16 +560,12 @@ describe("stockExchangeSnapshot", () => {
 
     it("handles missing 24h history gracefully", async () => {
       const corpId = new ObjectId();
-      mockCollection
-        .mockReturnValueOnce(createMockChain([createCorporation({ _id: corpId })]))
-        .mockReturnValueOnce(createMockChain([createCharacter()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([])) // No history
-        .mockReturnValueOnce(createMockChain([createStateMetrics()]))
-        .mockReturnValueOnce(createMockChain([createState()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]));
+      mockCollections({
+        corporations: createCorporationChain([createCorporation({ _id: corpId })]),
+        characters: createMockChain([createCharacter()]),
+        macroMetrics: createMockChain([createStateMetrics()]),
+        states: createMockChain([createState()]),
+      });
 
       vi.mocked(getPublicShareQuote).mockReturnValue(100);
       vi.mocked(getRoundedPublicMarketCap).mockReturnValue(100000);
@@ -616,16 +585,13 @@ describe("stockExchangeSnapshot", () => {
       // array. Each target is now its own bounded, index-ordered branch.
       const corpId = new ObjectId();
       const historyChain = createMockChain([]);
-      mockCollection
-        .mockReturnValueOnce(createMockChain([createCorporation({ _id: corpId })]))
-        .mockReturnValueOnce(createMockChain([createCharacter()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(historyChain)
-        .mockReturnValueOnce(createMockChain([createStateMetrics()]))
-        .mockReturnValueOnce(createMockChain([createState()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]));
+      mockCollections({
+        corporations: createCorporationChain([createCorporation({ _id: corpId })]),
+        characters: createMockChain([createCharacter()]),
+        corporationHistory: historyChain,
+        macroMetrics: createMockChain([createStateMetrics()]),
+        states: createMockChain([createState()]),
+      });
 
       vi.mocked(getPublicShareQuote).mockReturnValue(100);
       vi.mocked(getRoundedPublicMarketCap).mockReturnValue(100000);
@@ -650,28 +616,46 @@ describe("stockExchangeSnapshot", () => {
       expect(earliestBranch[1].$sort).toEqual({ corporationId: -1, turn: 1 });
     });
 
+    it("reads settled income after loan interest publishes", async () => {
+      const history = createMockChain([]);
+      mockCollections({
+        corporations: createCorporationChain([createCorporation()]),
+        corporationHistory: history,
+      });
+      let publishInterest!: () => void;
+      const interestPublished = new Promise<void>((resolve) => {
+        publishInterest = resolve;
+      });
+      const snapshot = generateStockExchangeSnapshots(100, mockDb, interestPublished);
+
+      await vi.waitFor(() => expect(history.aggregate).toHaveBeenCalledTimes(4));
+      const settledRead = () =>
+        history.aggregate.mock.calls.find(([pipeline]) => pipeline[0].$match.turn.$lte === 100);
+      expect(settledRead()).toBeUndefined();
+
+      publishInterest();
+      await snapshot;
+
+      expect(settledRead()).toBeDefined();
+    });
+
     it("falls back to the earliest row when no row is at or before the target", async () => {
       // A corporation listed inside the 48-turn window has no row at or before
       // turn-48, so the 48h comparison uses its oldest row.
       const corpId = new ObjectId();
-      mockCollection
-        .mockReturnValueOnce(createMockChain([createCorporation({ _id: corpId, sharePrice: 50 })]))
-        .mockReturnValueOnce(createMockChain([createCharacter()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(
-          createMockChain([
-            {
-              _id: corpId,
-              h1: { turn: 99, sharePrice: 100, totalShares: 1000 },
-              earliest: { turn: 60, sharePrice: 40, totalShares: 1000 },
-            },
-          ])
-        )
-        .mockReturnValueOnce(createMockChain([createStateMetrics()]))
-        .mockReturnValueOnce(createMockChain([createState()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]));
+      mockCollections({
+        corporations: createCorporationChain([createCorporation({ _id: corpId, sharePrice: 50 })]),
+        characters: createMockChain([createCharacter()]),
+        corporationHistory: createMockChain([
+          {
+            _id: corpId,
+            h1: { turn: 99, sharePrice: 100, totalShares: 1000 },
+            earliest: { turn: 60, sharePrice: 40, totalShares: 1000 },
+          },
+        ]),
+        macroMetrics: createMockChain([createStateMetrics()]),
+        states: createMockChain([createState()]),
+      });
 
       vi.mocked(getPublicShareQuote).mockImplementation((corp) => corp.sharePrice ?? 100);
       vi.mocked(getRoundedPublicMarketCap).mockReturnValue(50000);
@@ -689,16 +673,12 @@ describe("stockExchangeSnapshot", () => {
       const natcorp = createCorporation({ countryOwnerId: "US" });
       const regularCorp = createCorporation({ countryOwnerId: null });
 
-      mockCollection
-        .mockReturnValueOnce(createMockChain([natcorp, regularCorp]))
-        .mockReturnValueOnce(createMockChain([createCharacter()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([createStateMetrics()]))
-        .mockReturnValueOnce(createMockChain([createState()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]));
+      mockCollections({
+        corporations: createCorporationChain([natcorp, regularCorp]),
+        characters: createMockChain([createCharacter()]),
+        macroMetrics: createMockChain([createStateMetrics()]),
+        states: createMockChain([createState()]),
+      });
 
       vi.mocked(getPublicShareQuote).mockReturnValue(100);
       vi.mocked(getRoundedPublicMarketCap).mockReturnValue(100000);
@@ -714,16 +694,12 @@ describe("stockExchangeSnapshot", () => {
     });
 
     it("creates one snapshot per registered exchange plus the global board", async () => {
-      mockCollection
-        .mockReturnValueOnce(createMockChain([createCorporation()]))
-        .mockReturnValueOnce(createMockChain([createCharacter()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([createStateMetrics()]))
-        .mockReturnValueOnce(createMockChain([createState()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]));
+      mockCollections({
+        corporations: createCorporationChain([createCorporation()]),
+        characters: createMockChain([createCharacter()]),
+        macroMetrics: createMockChain([createStateMetrics()]),
+        states: createMockChain([createState()]),
+      });
 
       vi.mocked(getPublicShareQuote).mockReturnValue(100);
       vi.mocked(getRoundedPublicMarketCap).mockReturnValue(100000);
@@ -782,16 +758,11 @@ describe("stockExchangeSnapshot", () => {
       const lowCapCorp = createCorporation({ name: "Low Cap" });
       const highCapCorp = createCorporation({ name: "High Cap" });
 
-      mockCollection
-        .mockReturnValueOnce(createMockChain([lowCapCorp, highCapCorp]))
-        .mockReturnValueOnce(createMockChain([createCharacter()]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([])) // stateMetrics
-        .mockReturnValueOnce(createMockChain([createState()])) // allStates
-        .mockReturnValueOnce(createMockChain([])) // subsidies
-        .mockReturnValueOnce(createMockChain([])) // bonds
-        .mockReturnValueOnce(createMockChain([])); // HQ states
+      mockCollections({
+        corporations: createCorporationChain([lowCapCorp, highCapCorp]),
+        characters: createMockChain([createCharacter()]),
+        states: createMockChain([createState()]),
+      });
 
       vi.mocked(getPublicShareQuote).mockReturnValue(100);
       vi.mocked(getRoundedPublicMarketCap).mockImplementation((corp: any) => {
@@ -812,16 +783,10 @@ describe("stockExchangeSnapshot", () => {
     });
 
     it("handles vacant CEO position", async () => {
-      mockCollection
-        .mockReturnValueOnce(createMockChain([createCorporation({ ceoVacant: true })]))
-        .mockReturnValueOnce(createMockChain([])) // No characters to fetch
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([])) // stateMetrics
-        .mockReturnValueOnce(createMockChain([createState()])) // allStates
-        .mockReturnValueOnce(createMockChain([])) // subsidies
-        .mockReturnValueOnce(createMockChain([])) // bonds
-        .mockReturnValueOnce(createMockChain([])); // HQ states
+      mockCollections({
+        corporations: createCorporationChain([createCorporation({ ceoVacant: true })]),
+        states: createMockChain([createState()]),
+      });
 
       vi.mocked(getPublicShareQuote).mockReturnValue(100);
       vi.mocked(getRoundedPublicMarketCap).mockReturnValue(100000);
@@ -889,62 +854,53 @@ describe("stockExchangeSnapshot", () => {
       const nanId = new ObjectId();
       const noHistId = new ObjectId();
       const noCeo = { ceoId: undefined, ceoVacant: true };
-      mockCollection
-        .mockReturnValueOnce(
-          createMockChain([
-            createCorporation({
-              _id: pubId,
-              name: "Pub Co",
-              sharePrice: 100,
-              totalShares: 1000,
-              publicFloat: 500,
-              ...noCeo,
-            }),
-            createCorporation({
-              _id: soeId,
-              name: "Zero SoE",
-              sharePrice: 100,
-              totalShares: 0,
-              publicFloat: 0,
-              countryOwnerId: "RU",
-              ...noCeo,
-            }),
-            createCorporation({
-              _id: nanId,
-              name: "Legacy NaN",
-              sharePrice: NaN,
-              totalShares: 1000,
-              publicFloat: 500,
-              ...noCeo,
-            }),
-            createCorporation({
-              _id: noHistId,
-              name: "No Hist",
-              sharePrice: 50,
-              totalShares: 500,
-              publicFloat: 100,
-              ...noCeo,
-            }),
-          ])
-        )
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(
-          createMockChain([
-            {
-              _id: pubId,
-              h1: { turn: 99, sharePrice: 90, totalShares: 1000 },
-              h24: { turn: 76, sharePrice: 80, totalShares: 1000 },
-              h48: { turn: 52, sharePrice: 50, totalShares: 500 },
-            },
-            { _id: soeId, h1: { turn: 99, sharePrice: 50, totalShares: 0 } },
-            { _id: nanId, h1: { turn: 99, sharePrice: 90, totalShares: 1000 } },
-          ])
-        )
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]));
+      mockCollections({
+        corporations: createCorporationChain([
+          createCorporation({
+            _id: pubId,
+            name: "Pub Co",
+            sharePrice: 100,
+            totalShares: 1000,
+            publicFloat: 500,
+            ...noCeo,
+          }),
+          createCorporation({
+            _id: soeId,
+            name: "Zero SoE",
+            sharePrice: 100,
+            totalShares: 0,
+            publicFloat: 0,
+            countryOwnerId: "RU",
+            ...noCeo,
+          }),
+          createCorporation({
+            _id: nanId,
+            name: "Legacy NaN",
+            sharePrice: NaN,
+            totalShares: 1000,
+            publicFloat: 500,
+            ...noCeo,
+          }),
+          createCorporation({
+            _id: noHistId,
+            name: "No Hist",
+            sharePrice: 50,
+            totalShares: 500,
+            publicFloat: 100,
+            ...noCeo,
+          }),
+        ]),
+        corporationHistory: createMockChain([
+          {
+            _id: pubId,
+            h1: { turn: 99, sharePrice: 90, totalShares: 1000 },
+            h24: { turn: 76, sharePrice: 80, totalShares: 1000 },
+            h48: { turn: 52, sharePrice: 50, totalShares: 500 },
+          },
+          { _id: soeId, h1: { turn: 99, sharePrice: 50, totalShares: 0 } },
+          { _id: nanId, h1: { turn: 99, sharePrice: 90, totalShares: 1000 } },
+        ]),
+      });
 
       vi.mocked(getPublicShareQuote).mockImplementation((corp: any) => corp.sharePrice ?? 100);
       vi.mocked(getRoundedPublicMarketCap).mockImplementation(
@@ -988,21 +944,15 @@ describe("stockExchangeSnapshot", () => {
 
     it("calculates average sector growth correctly", async () => {
       const corpId = new ObjectId();
-      mockCollection
-        .mockReturnValueOnce(createMockChain([createCorporation({ _id: corpId })]))
-        .mockReturnValueOnce(createMockChain([createCharacter()]))
-        .mockReturnValueOnce(
-          createMockChain([
-            createSector({ corporationId: corpId, targetGrowthRate: 4, currentGrowthRate: 4 }),
-            createSector({ corporationId: corpId, targetGrowthRate: 6, currentGrowthRate: 6 }),
-          ])
-        )
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([])) // stateMetrics
-        .mockReturnValueOnce(createMockChain([createState()])) // allStates
-        .mockReturnValueOnce(createMockChain([])) // subsidies
-        .mockReturnValueOnce(createMockChain([])) // bonds
-        .mockReturnValueOnce(createMockChain([])); // HQ states
+      mockCollections({
+        corporations: createCorporationChain([createCorporation({ _id: corpId })]),
+        characters: createMockChain([createCharacter()]),
+        corporateSectors: createMockChain([
+          createSector({ corporationId: corpId, targetGrowthRate: 4, currentGrowthRate: 4 }),
+          createSector({ corporationId: corpId, targetGrowthRate: 6, currentGrowthRate: 6 }),
+        ]),
+        states: createMockChain([createState()]),
+      });
 
       vi.mocked(getPublicShareQuote).mockReturnValue(100);
       vi.mocked(getRoundedPublicMarketCap).mockReturnValue(100000);
@@ -1018,20 +968,14 @@ describe("stockExchangeSnapshot", () => {
 
     it("reads the sector's current growth rather than the CEO's target", async () => {
       const corpId = new ObjectId();
-      mockCollection
-        .mockReturnValueOnce(createMockChain([createCorporation({ _id: corpId })]))
-        .mockReturnValueOnce(createMockChain([createCharacter()]))
-        .mockReturnValueOnce(
-          createMockChain([
-            createSector({ corporationId: corpId, targetGrowthRate: 0, currentGrowthRate: 3 }),
-          ])
-        )
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([])) // stateMetrics
-        .mockReturnValueOnce(createMockChain([createState()])) // allStates
-        .mockReturnValueOnce(createMockChain([])) // subsidies
-        .mockReturnValueOnce(createMockChain([])) // bonds
-        .mockReturnValueOnce(createMockChain([])); // HQ states
+      mockCollections({
+        corporations: createCorporationChain([createCorporation({ _id: corpId })]),
+        characters: createMockChain([createCharacter()]),
+        corporateSectors: createMockChain([
+          createSector({ corporationId: corpId, targetGrowthRate: 0, currentGrowthRate: 3 }),
+        ]),
+        states: createMockChain([createState()]),
+      });
 
       vi.mocked(getPublicShareQuote).mockReturnValue(100);
       vi.mocked(getRoundedPublicMarketCap).mockReturnValue(100000);
@@ -1055,48 +999,34 @@ describe("stockExchangeSnapshot", () => {
       const snapshotsBulkWrite = vi.fn().mockResolvedValue({ ok: 1 });
       const historyBulkWrite = vi.fn().mockResolvedValue({ ok: 1 });
 
-      mockCollection
-        .mockReturnValueOnce(
-          createMockChain([
-            {
-              _id: charId,
-              userId,
-              name: "Debtor",
-              homeState: "NY",
-              countryId: "US",
-              cashOnHand: 1_000,
-              currencyBalances: {},
-              sequentialId: 12,
-              lineOfCredit: {
-                balances: { USD: 300 },
-                arrears: {},
-              },
+      mockCollections({
+        characters: createMockChain([
+          {
+            _id: charId,
+            userId,
+            name: "Debtor",
+            homeState: "NY",
+            countryId: "US",
+            cashOnHand: 1_000,
+            currencyBalances: {},
+            sequentialId: 12,
+            lineOfCredit: {
+              balances: { USD: 300 },
+              arrears: {},
             },
-          ])
-        )
-        .mockReturnValueOnce(
-          createMockChain([
-            {
-              _id: userId,
-              isBanned: false,
-            },
-          ])
-        )
-        .mockReturnValueOnce(createMockChain([{ _id: "NY", name: "New York" }]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([]))
-        .mockReturnValueOnce(createMockChain([])) // FX cache world epoch
-        .mockReturnValueOnce(createMockChain([])) // exchangeRates (loadValuationFxRates)
-        .mockReturnValueOnce(createMockChain([])) // gameState preset (loadValuationFxRates)
-        .mockReturnValueOnce(createMockChain([])) // corporations held by corporations (withHeldStakeIssuers)
-        .mockReturnValueOnce(createMockChain([])) // indexFundPositions (loadFundValueByCharacter)
-        .mockReturnValueOnce(
-          createMockChain([
-            { characterId: charId, currency: "USD", federal: 100, regional: 0, sourceFx: 1 },
-          ])
-        ) // unpaid income tax
-        // wealthListSnapshots collection — bulkWrite at the end
-        .mockReturnValueOnce({
+          },
+        ]),
+        users: createMockChain([
+          {
+            _id: userId,
+            isBanned: false,
+          },
+        ]),
+        states: createMockChain([{ _id: "NY", name: "New York" }]),
+        playerIncomeTaxAssessments: createMockChain([
+          { characterId: charId, currency: "USD", federal: 100, regional: 0, sourceFx: 1 },
+        ]),
+        wealthListSnapshots: {
           find: vi.fn().mockReturnThis(),
           sort: vi.fn().mockReturnThis(),
           project: vi.fn().mockReturnThis(),
@@ -1104,9 +1034,8 @@ describe("stockExchangeSnapshot", () => {
           toArray: vi.fn().mockResolvedValue([]),
           updateOne: mockUpdateOne,
           bulkWrite: snapshotsBulkWrite,
-        })
-        // wealthListHistory collection — bulkWrite for archive
-        .mockReturnValueOnce({
+        },
+        wealthListHistory: {
           find: vi.fn().mockReturnThis(),
           sort: vi.fn().mockReturnThis(),
           project: vi.fn().mockReturnThis(),
@@ -1114,14 +1043,11 @@ describe("stockExchangeSnapshot", () => {
           toArray: vi.fn().mockResolvedValue([]),
           updateOne: mockUpdateOne,
           bulkWrite: historyBulkWrite,
-        });
+        },
+      });
 
       await generateWealthListSnapshots(100);
 
-      // Snapshot ops come through bulkWrite on wealthListSnapshots — find the
-      // "global" upsert op and inspect the snapshot payload.
-      // The order of bulkWrite (snapshots) vs the wealthListHistory bulkWrite
-      // depends on collection() call ordering; both are captured.
       const snapshotOps = snapshotsBulkWrite.mock.calls[0]?.[0] ?? [];
       const globalOp = snapshotOps.find(
         (op: { updateOne?: { filter?: { _id?: unknown } } }) =>
@@ -1133,6 +1059,52 @@ describe("stockExchangeSnapshot", () => {
       expect(snapshot.entries[0].cashValue).toBe(1000);
       expect(snapshot.entries[0].locDebtValue).toBe(300);
       expect(snapshot.entries[0].totalWealth).toBe(600);
+    });
+    it("uses one FX read while retaining wallet and issuer quote selection", async () => {
+      vi.mocked(isForexEnabled).mockResolvedValueOnce(true);
+      const characterId = new ObjectId();
+      const snapshots = vi.fn().mockResolvedValue({ ok: 1 });
+      const history = vi.fn().mockResolvedValue({ ok: 1 });
+      mockCollections({
+        characters: createMockChain([
+          {
+            _id: characterId,
+            userId: new ObjectId(),
+            name: "Investor",
+            countryId: "DE",
+            homeState: "BE",
+            currencyBalances: { personal: { EUR: 120 } },
+          },
+        ]),
+        corporations: createMockChain([
+          {
+            _id: new ObjectId(),
+            liquidCurrencyCode: "EUR",
+            sharePrice: 30,
+            totalShares: 100,
+            shareholders: [{ characterId, shares: 10 }],
+          },
+        ]),
+        exchangeRates: createMockChain([
+          { _id: "DE", currencyCode: "EUR", rate: 2 },
+          { _id: "IT", currencyCode: "EUR", rate: 4 },
+        ]),
+        wealthListHistory: { bulkWrite: history },
+        wealthListSnapshots: { bulkWrite: snapshots },
+      });
+      vi.mocked(getPublicShareQuote).mockImplementation((corp) => corp.sharePrice ?? 100);
+
+      await generateWealthListSnapshots(100, mockDb);
+
+      expect(mockCollection.mock.calls.filter(([name]) => name === "exchangeRates")).toHaveLength(
+        1
+      );
+      const globalSnapshot = snapshots.mock.calls[0][0][0].updateOne.update.$set;
+      const globalHistory = history.mock.calls[0][0][0].updateOne.update.$set;
+      expect(globalSnapshot.entries).toEqual([
+        expect.objectContaining({ stockValue: 150, cashValue: 30, totalWealth: 180 }),
+      ]);
+      expect(globalHistory.entries).toEqual(globalSnapshot.entries);
     });
   });
 
@@ -1153,14 +1125,7 @@ describe("stockExchangeSnapshot", () => {
       ...overrides,
     });
 
-    it("returns early when no corporations have shareholders", async () => {
-      mockCollection
-        .mockReturnValueOnce(createMockChain([])) // corporations
-        .mockReturnValueOnce(createMockChain([])) // FX cache world epoch
-        .mockReturnValueOnce(createMockChain([])) // exchangeRates (loadValuationFxRates)
-        .mockReturnValueOnce(createMockChain([])) // gameState preset (loadValuationFxRates)
-        .mockReturnValue({ updateOne: mockUpdateOne });
-
+    it("writes empty rankings when no corporations have shareholders", async () => {
       await generateInvestorRankingSnapshot(100, mockDb);
 
       // Even with no shareholders, it still creates an empty snapshot
@@ -1174,27 +1139,21 @@ describe("stockExchangeSnapshot", () => {
       const char1Id = new ObjectId("507f1f77bcf86cd799439011");
       const char2Id = new ObjectId("507f1f77bcf86cd799439012");
 
-      mockCollection
-        .mockReturnValueOnce(
-          createMockChain([
-            createCorporationWithShareholders({
-              shareholders: [
-                { characterId: char1Id, shares: 100 },
-                { characterId: char2Id, shares: 50 },
-              ],
-              sharePrice: 100,
-            }),
-          ])
-        )
-        .mockReturnValueOnce(createMockChain([])) // FX cache world epoch
-        .mockReturnValueOnce(createMockChain([])) // exchangeRates (loadValuationFxRates)
-        .mockReturnValueOnce(createMockChain([])) // gameState preset (loadValuationFxRates)
-        .mockReturnValueOnce(
-          createMockChain([
-            createCharacter({ _id: char1Id, name: "Investor 1" }),
-            createCharacter({ _id: char2Id, name: "Investor 2" }),
-          ])
-        );
+      mockCollections({
+        corporations: createMockChain([
+          createCorporationWithShareholders({
+            shareholders: [
+              { characterId: char1Id, shares: 100 },
+              { characterId: char2Id, shares: 50 },
+            ],
+            sharePrice: 100,
+          }),
+        ]),
+        characters: createMockChain([
+          createCharacter({ _id: char1Id, name: "Investor 1" }),
+          createCharacter({ _id: char2Id, name: "Investor 2" }),
+        ]),
+      });
 
       await generateInvestorRankingSnapshot(100, mockDb);
 
@@ -1234,12 +1193,10 @@ describe("stockExchangeSnapshot", () => {
         },
       ];
 
-      mockCollection
-        .mockReturnValueOnce(createMockChain(corps))
-        .mockReturnValueOnce(createMockChain([])) // FX cache world epoch
-        .mockReturnValueOnce(createMockChain([])) // exchangeRates (loadValuationFxRates)
-        .mockReturnValueOnce(createMockChain([])) // gameState preset (loadValuationFxRates)
-        .mockReturnValueOnce(createMockChain([createCharacter({ _id: charId, name: "Investor" })]));
+      mockCollections({
+        corporations: createMockChain(corps),
+        characters: createMockChain([createCharacter({ _id: charId, name: "Investor" })]),
+      });
 
       vi.mocked(getPublicShareQuote).mockImplementation((corp) => {
         return corp.sharePrice ?? 100;
@@ -1257,28 +1214,22 @@ describe("stockExchangeSnapshot", () => {
       const richId = new ObjectId("507f1f77bcf86cd799439011");
       const poorId = new ObjectId("507f1f77bcf86cd799439012");
 
-      mockCollection
-        .mockReturnValueOnce(
-          createMockChain([
-            {
-              _id: new ObjectId(),
-              shareholders: [
-                { characterId: richId, shares: 1000 },
-                { characterId: poorId, shares: 100 },
-              ],
-              sharePrice: 100,
-            },
-          ])
-        )
-        .mockReturnValueOnce(createMockChain([])) // FX cache world epoch
-        .mockReturnValueOnce(createMockChain([])) // exchangeRates (loadValuationFxRates)
-        .mockReturnValueOnce(createMockChain([])) // gameState preset (loadValuationFxRates)
-        .mockReturnValueOnce(
-          createMockChain([
-            createCharacter({ _id: richId, name: "Rich Investor" }),
-            createCharacter({ _id: poorId, name: "Poor Investor" }),
-          ])
-        );
+      mockCollections({
+        corporations: createMockChain([
+          {
+            _id: new ObjectId(),
+            shareholders: [
+              { characterId: richId, shares: 1000 },
+              { characterId: poorId, shares: 100 },
+            ],
+            sharePrice: 100,
+          },
+        ]),
+        characters: createMockChain([
+          createCharacter({ _id: richId, name: "Rich Investor" }),
+          createCharacter({ _id: poorId, name: "Poor Investor" }),
+        ]),
+      });
 
       await generateInvestorRankingSnapshot(100, mockDb);
 
@@ -1303,18 +1254,17 @@ describe("stockExchangeSnapshot", () => {
     });
 
     it("handles corporations with no shareholders", async () => {
-      mockCollection
-        .mockReturnValueOnce(
-          createMockChain([
-            { _id: new ObjectId(), shareholders: [], sharePrice: 100 },
-            {
-              _id: new ObjectId(),
-              shareholders: [{ characterId: new ObjectId(), shares: 50 }],
-              sharePrice: 100,
-            },
-          ])
-        )
-        .mockReturnValueOnce(createMockChain([createCharacter({ name: "Investor" })]));
+      mockCollections({
+        corporations: createMockChain([
+          { _id: new ObjectId(), shareholders: [], sharePrice: 100 },
+          {
+            _id: new ObjectId(),
+            shareholders: [{ characterId: new ObjectId(), shares: 50 }],
+            sharePrice: 100,
+          },
+        ]),
+        characters: createMockChain([createCharacter({ name: "Investor" })]),
+      });
 
       await generateInvestorRankingSnapshot(100, mockDb);
 
@@ -1337,9 +1287,10 @@ describe("stockExchangeSnapshot", () => {
         sharePrice: 100,
       };
 
-      mockCollection
-        .mockReturnValueOnce(createMockChain([corp]))
-        .mockReturnValueOnce(createMockChain(investors.slice(0, 100))); // Only top 100 fetched
+      mockCollections({
+        corporations: createMockChain([corp]),
+        characters: createMockChain(investors.slice(0, 100)),
+      });
 
       await generateInvestorRankingSnapshot(100, mockDb);
 
@@ -1361,17 +1312,16 @@ describe("stockExchangeSnapshot", () => {
       const charId = new ObjectId("507f1f77bcf86cd799439011");
       const charIdStr = charId.toString();
 
-      mockCollection
-        .mockReturnValueOnce(
-          createMockChain([
-            {
-              _id: new ObjectId(),
-              shareholders: [{ characterId: charId, shares: 100 }],
-              sharePrice: 100,
-            },
-          ])
-        )
-        .mockReturnValueOnce(createMockChain([createCharacter({ _id: charId, name: "Investor" })]));
+      mockCollections({
+        corporations: createMockChain([
+          {
+            _id: new ObjectId(),
+            shareholders: [{ characterId: charId, shares: 100 }],
+            sharePrice: 100,
+          },
+        ]),
+        characters: createMockChain([createCharacter({ _id: charId, name: "Investor" })]),
+      });
 
       await generateInvestorRankingSnapshot(100, mockDb);
 

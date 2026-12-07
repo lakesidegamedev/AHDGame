@@ -239,7 +239,11 @@ describe("named loan origination", () => {
       },
     });
     expect(transition.projections[1].update).toEqual({
-      $inc: { "bankCharter.totalLoans": 100_000, "bankCharter.loanOriginationFeesLifetime": 1_000 },
+      $inc: {
+        "bankCharter.totalLoans": 100_000,
+        "bankCharter.loanOriginationFeesLifetime": 1_000,
+        "bankCharter.namedLoanOriginationFeesPaidLifetime": 1_000,
+      },
     });
     expect(decision.derived).toMatchObject({ ratePercent: 6, pending: false });
   });
@@ -293,7 +297,7 @@ describe("named loan origination", () => {
   });
 
   it("names the binding cap when the principal is too large", () => {
-    // headroom = 4M * 0.9 - 2M = 1.6M; cash 1M binds first.
+    // headroom = 4M * 0.9 - 2M = 1.6M; cash 1M - 400k required reserves = 600k binds first.
     expect(
       decide({
         type: "originate_named_loan",
@@ -304,8 +308,8 @@ describe("named loan origination", () => {
       })
     ).toMatchObject({
       allowed: false,
-      refusal: { code: "cap", cap: "cashReserves", max: 1_000_000 },
-      message: "Principal exceeds the bank's cash reserves (max 1000000)",
+      refusal: { code: "cap", cap: "cashReserves", max: 600_000 },
+      message: "Principal exceeds the bank's cash reserves (max 600000)",
     });
     const poor = { ...borrower, incomePerTurn: 1_000 };
     expect(
@@ -407,7 +411,11 @@ describe("pending loan decisions", () => {
     );
     expect(decision.transition.legs.map((leg) => leg.amount)).toEqual([49_500, 49_500]);
     expect(decision.transition.projections[1].update).toEqual({
-      $inc: { "bankCharter.totalLoans": 50_000, "bankCharter.loanOriginationFeesLifetime": 500 },
+      $inc: {
+        "bankCharter.totalLoans": 50_000,
+        "bankCharter.loanOriginationFeesLifetime": 500,
+        "bankCharter.namedLoanOriginationFeesPaidLifetime": 500,
+      },
     });
     expect(decision.derived).toMatchObject({ originationFee: 500, proceeds: 49_500 });
   });

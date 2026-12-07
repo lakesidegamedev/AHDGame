@@ -19,6 +19,7 @@ import { DEFENCE_TERMINATION_CAUSE_TURNS } from "@/lib/military/defenceTerminati
 import {
   BOARD_MAX_LOTS_PER_OFFER,
   BOARD_OFFER_LIFETIME_TURNS,
+  BOARD_PLANNED_LOTS_PER_TURN,
 } from "@/lib/military/procurementBoard/rules";
 import { AggTile, MilIcon, domainIcon, fmtMoneyAbs } from "./militaryUi";
 import { ActingLockNote, useActingLock } from "../ActingLock";
@@ -163,7 +164,7 @@ export function ArsenalTab({
   const postingValue = postings.reduce((sum, p) => sum + p.value, 0);
   const [postingOpen, setPostingOpen] = useState(false);
   const [postComponent, setPostComponent] = useState<UnitDomain>("ground");
-  const [postLots, setPostLots] = useState(2);
+  const [postLots, setPostLots] = useState(BOARD_PLANNED_LOTS_PER_TURN);
   const [postUrgent, setPostUrgent] = useState(false);
 
   async function submitPosting(event: FormEvent) {

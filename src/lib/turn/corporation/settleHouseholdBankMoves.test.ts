@@ -7,6 +7,7 @@ import {
   quoteFundedHouseholdBankMoves,
   settleHouseholdBankMoves,
 } from "./settleHouseholdBankMoves";
+import { producerWalletId } from "./producerWallets";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
@@ -89,4 +90,103 @@ it("publishes only applied transfers and preserves the original quote on replay"
   );
   expect(memory.collection("centralBanks").docs[0].externalBroadMoney).toBe(pool + 6_437.25);
   expect(memory.collection("bankMoneyMoves").docs).toHaveLength(2);
+});
+
+it("resolves stateId from canonical household wallet ids on replay when omitted from stateForWallet", async () => {
+  const memory = createInMemoryDb();
+  const db = memory as unknown as Db;
+  const legacyWallet = producerWalletId("world", {
+    kind: "households",
+    countryId: "IE",
+    stateId: "DUB",
+    currency: "IEP",
+  });
+  memory.seed("bankMoneyMoves", [
+    {
+      _id: "producer-hh-bank:world:3:batch:60baede71afefdcb",
+      kind: "producer_household_bank_deposit",
+      turn: 3,
+      status: "applied",
+      legs: [
+        {
+          kind: "debit",
+          amount: 1000,
+          valuation: { currencyCode: "EUR", localPerAnchor: 1 },
+          collection: "centralBanks",
+          filter: { _id: "IE" },
+          path: "externalBroadMoney",
+          applied: true,
+        },
+        {
+          kind: "credit",
+          amount: 1000,
+          valuation: { currencyCode: "EUR", localPerAnchor: 1 },
+          collection: "producerEconomyAccounts",
+          filter: { _id: legacyWallet },
+          path: "cash",
+          applied: true,
+        },
+      ],
+    },
+  ]);
+
+  const closing = await settleHouseholdBankMoves(db, {
+    worldEpoch: "world",
+    turn: 3,
+    planned: [],
+    opening: { DUB: 2500 },
+    stateForWallet: () => undefined,
+    apply: producerMoveApplier(db, 3),
+  });
+  expect(closing.DUB).toBeCloseTo(1500, 8);
+});
+
+it("rejects mismatched worldEpoch or non-household wallet ids missing from stateForWallet", async () => {
+  const memory = createInMemoryDb();
+  const db = memory as unknown as Db;
+  const otherWorldWallet = producerWalletId("other-world", {
+    kind: "households",
+    countryId: "IE",
+    stateId: "DUB",
+    currency: "IEP",
+  });
+  memory.seed("bankMoneyMoves", [
+    {
+      _id: "producer-hh-bank:world:3:batch:wrong-epoch",
+      kind: "producer_household_bank_deposit",
+      turn: 3,
+      status: "applied",
+      legs: [
+        {
+          kind: "debit",
+          amount: 500,
+          valuation: { currencyCode: "EUR", localPerAnchor: 1 },
+          collection: "centralBanks",
+          filter: { _id: "IE" },
+          path: "externalBroadMoney",
+          applied: true,
+        },
+        {
+          kind: "credit",
+          amount: 500,
+          valuation: { currencyCode: "EUR", localPerAnchor: 1 },
+          collection: "producerEconomyAccounts",
+          filter: { _id: otherWorldWallet },
+          path: "cash",
+          applied: true,
+        },
+      ],
+    },
+  ]);
+
+  await expect(
+    settleHouseholdBankMoves(db, {
+      worldEpoch: "world",
+      turn: 3,
+      planned: [],
+      opening: { DUB: 2500 },
+      stateForWallet: () => undefined,
+      apply: producerMoveApplier(db, 3),
+    })
+  ).rejects.toThrow("Missing household deposit basis");
 });

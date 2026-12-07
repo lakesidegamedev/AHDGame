@@ -98,6 +98,8 @@ export interface PortfolioHoldings {
   annualInterestAnchor: number;
   dailyInterestAnchor: number;
   dailyBankLoanInterestAnchor?: number;
+  dailyBankLoanPrincipalAnchor?: number;
+  activeBankLoanCount?: number;
   supplyAgreementSettlementDaily: number;
   supplyAgreementUnpaidAnchor: number;
 }
@@ -388,19 +390,19 @@ export async function loadPortfolioHoldings(
     return sum + corpCapitalToAnchor((b.couponRate / 100) * b.totalIssued, bondCcy, bondFxRate);
   }, 0);
   const dailyInterestAnchor = annualInterestAnchor / GAME_DAYS_PER_YEAR_RATIO;
-  const dailyBankLoanInterestAnchor = loans.reduce((sum, loan) => {
-    if (!["current", "arrears"].includes(loan.status)) return sum;
-    const interest = namedLoanInstalment(loan, currentTurn + 1).interestDue;
-    return (
-      sum +
-      corpCapitalToAnchor(
-        interest,
-        loan.currency,
-        fxRateForCorpFromMap({ liquidCurrencyCode: loan.currency }, fxByCurrency)
-      ) *
-        TURNS_PER_DAY
-    );
-  }, 0);
+  let dailyBankLoanInterestAnchor = 0;
+  let dailyBankLoanPrincipalAnchor = 0;
+  let activeBankLoanCount = 0;
+  for (const loan of loans) {
+    if (!["current", "arrears"].includes(loan.status)) continue;
+    activeBankLoanCount += 1;
+    const instalment = namedLoanInstalment(loan, currentTurn + 1);
+    const loanRate = fxRateForCorpFromMap({ liquidCurrencyCode: loan.currency }, fxByCurrency);
+    dailyBankLoanInterestAnchor +=
+      corpCapitalToAnchor(instalment.currentInterestDue, loan.currency, loanRate) * TURNS_PER_DAY;
+    dailyBankLoanPrincipalAnchor +=
+      corpCapitalToAnchor(instalment.principalDue, loan.currency, loanRate) * TURNS_PER_DAY;
+  }
 
   return {
     outstandingBonds,
@@ -424,6 +426,8 @@ export async function loadPortfolioHoldings(
     annualInterestAnchor,
     dailyInterestAnchor,
     dailyBankLoanInterestAnchor,
+    dailyBankLoanPrincipalAnchor,
+    activeBankLoanCount,
     supplyAgreementSettlementDaily,
     supplyAgreementUnpaidAnchor,
   };

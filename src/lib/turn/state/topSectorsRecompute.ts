@@ -50,7 +50,7 @@ export async function processTopSectorsRecompute(
   // One aggregation per (state, type, owner, host country): `revenue` is stored
   // in each site's host currency, so rows are converted to ₳ before they are
   // added across owners (a foreign site and a domestic one do not share a unit).
-  const rows = await corporateSectorsCollection<Document>(db)
+  const sectorsP = corporateSectorsCollection<Document>(db)
     .aggregate<AggRow>([
       {
         $group: {
@@ -65,11 +65,17 @@ export async function processTopSectorsRecompute(
       },
     ])
     .toArray();
-  const [owners, fx] = await Promise.all([
-    loadOwnerCurrencyInfo(
-      db,
-      rows.map((r) => r._id.corporationId as string)
+  const [rows, owners, states, fx] = await Promise.all([
+    sectorsP,
+    sectorsP.then((sectors) =>
+      loadOwnerCurrencyInfo(
+        db,
+        sectors.map((row) => row._id.corporationId as string)
+      )
     ),
+    statesCollection(db)
+      .find({}, { projection: { _id: 1, sectorSpecializations: 1 } })
+      .toArray(),
     loadValuationFxRates(db),
   ]);
   const anchorByStateType = new Map<string, { row: AggRow["_id"]; revenue: number }>();
@@ -105,14 +111,6 @@ export async function processTopSectorsRecompute(
       byState.set(row.stateId, list);
     }
   }
-
-  // Tag each entry with its specialization bonus (if any) and write to
-  // every state that has at least one active sector. States without
-  // activity keep their existing cache (or no cache) — the Overview
-  // fallback handles those.
-  const states = await statesCollection(db)
-    .find({}, { projection: { _id: 1, sectorSpecializations: 1 } })
-    .toArray();
 
   const result: TopSectorsRecomputeResult = {
     statesProcessed: states.length,

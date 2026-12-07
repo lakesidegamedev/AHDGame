@@ -4,6 +4,7 @@
  */
 import { type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { Bond } from "@/lib/db/types/bond";
+import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import { BOND_UNIT_FACE_VALUE, type BondMaturityTurns } from "@/lib/db/types/bond";
 import { getBankId } from "@/lib/centralBank/helpers";
@@ -90,6 +91,48 @@ async function freezeDisposition(
           )
         : Promise.resolve(null),
   ]);
+  const disposition = buildPublicFloatDisposition(bond, claim, {
+    pool,
+    centralBank,
+    budget,
+    turn,
+    allowNovation,
+    now,
+    consolidateReplacement,
+  });
+  await bondsCollection(db).updateOne(
+    {
+      _id: bond._id,
+      "sovereignMaturityClaim.id": claim.id,
+      "sovereignMaturityClaim.publicFloatDisposition": { $exists: false },
+    },
+    { $set: { "sovereignMaturityClaim.publicFloatDisposition": disposition, updatedAt: now } }
+  );
+  const saved = await bondsCollection(db).findOne(
+    { _id: bond._id },
+    { projection: { sovereignMaturityClaim: 1 } }
+  );
+  const frozen = saved?.sovereignMaturityClaim;
+  if (!frozen || frozen.id !== claim.id || !frozen.publicFloatDisposition)
+    throw new Error("Sovereign maturity disposition could not be frozen");
+  return frozen;
+}
+
+function buildPublicFloatDisposition(
+  bond: Bond,
+  claim: MaturityClaim,
+  input: {
+    pool?: Pick<BondMarketPool, "appetiteByCountry"> | null;
+    centralBank?: { primeRate: number } | null;
+    budget?: { countryId?: string; currencyCode?: string } | null;
+    turn: number;
+    allowNovation: boolean;
+    now: Date;
+    consolidateReplacement: boolean;
+  }
+): Disposition {
+  const { pool, centralBank, budget, turn, allowNovation, now, consolidateReplacement } = input;
+  const countryId = bond.countryId;
   const budgetCurrencyCode = countryId
     ? ((budget ? resolveCountryCurrencyCode(budget) : null) ??
       COUNTRY_CURRENCY_MAP[countryId] ??
@@ -123,7 +166,7 @@ async function freezeDisposition(
     budget.countryId === countryId &&
     budgetCurrencyCode === claim.currencyCode &&
     (!bond.currencyCode || bond.currencyCode === budgetCurrencyCode);
-  const disposition: Disposition = canNovate
+  return canNovate
     ? {
         mode: "novation",
         status: "reserved",
@@ -164,22 +207,6 @@ async function freezeDisposition(
         ),
       }
     : refusedPublicFloatDisposition(plan, allowNovation);
-  await bondsCollection(db).updateOne(
-    {
-      _id: bond._id,
-      "sovereignMaturityClaim.id": claim.id,
-      "sovereignMaturityClaim.publicFloatDisposition": { $exists: false },
-    },
-    { $set: { "sovereignMaturityClaim.publicFloatDisposition": disposition, updatedAt: now } }
-  );
-  const saved = await bondsCollection(db).findOne(
-    { _id: bond._id },
-    { projection: { sovereignMaturityClaim: 1 } }
-  );
-  const frozen = saved?.sovereignMaturityClaim;
-  if (!frozen || frozen.id !== claim.id || !frozen.publicFloatDisposition)
-    throw new Error("Sovereign maturity disposition could not be frozen");
-  return frozen;
 }
 
 async function applyDisposition(
@@ -401,15 +428,23 @@ async function applyDisposition(
   return applied;
 }
 
-export async function reserveSovereignPublicFloatDisposition(
-  db: Db,
+export function sovereignPublicFloatDispositionForWave(
   bond: Bond,
   claim: MaturityClaim,
   turn: number,
   now: Date,
-  maturityWave: SovereignMaturityWave
-): Promise<MaturityClaim> {
-  return freezeDisposition(db, bond, claim, turn, true, now, true, maturityWave);
+  wave: SovereignMaturityWave
+): Disposition {
+  const countryId = bond.countryId;
+  return buildPublicFloatDisposition(bond, claim, {
+    pool: wave.poolByCurrency.get(claim.currencyCode),
+    centralBank: countryId ? wave.centralBankById.get(getBankId(countryId)) : undefined,
+    budget: countryId ? wave.budgetById.get(nationalBudgetId(countryId)) : undefined,
+    turn,
+    allowNovation: true,
+    now,
+    consolidateReplacement: true,
+  });
 }
 
 /** Commit source rebases and their shared replacement issues in one transaction per Treasury currency. */

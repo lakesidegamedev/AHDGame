@@ -147,6 +147,18 @@ class PreparedBinMarket {
     /**
      * @returns {Float64Array}
      */
+    read_compact_preview() {
+        const ret = wasm.preparedbinmarket_read_compact_preview(this.__wbg_ptr);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @returns {Float64Array}
+     */
     read_planning_outputs() {
         const ret = wasm.preparedbinmarket_read_planning_outputs(this.__wbg_ptr);
         if (ret[3]) {
@@ -185,6 +197,19 @@ class PreparedBinMarket {
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
+    }
+    /**
+     * @param {boolean} seeded_fills
+     * @returns {Float64Array}
+     */
+    settle_compact_preview(seeded_fills) {
+        const ret = wasm.preparedbinmarket_settle_compact_preview(this.__wbg_ptr, seeded_fills);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
     }
     /**
      * @returns {Float64Array}

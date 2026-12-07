@@ -8,7 +8,6 @@ import type { BankLoan } from "@/lib/db/types/bank";
 import type { Character } from "@/lib/db/types/character";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { CorporationHistory } from "@/lib/db/types/corporationHistory";
-import type { IndexFund } from "@/lib/db/types/indexFund";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { isBlockedBorrower, type ResolveFundConstituents } from "@/lib/banking/blacklist";
 import {
@@ -34,6 +33,8 @@ import { decideBankCommand } from "@/lib/banking/rules/decide";
 import type { BorrowerSnapshot } from "@/lib/banking/rules/boundary";
 import { reviveObjectIds, settleTransition } from "@/lib/banking/settlementJournal";
 import { quoteLoanOrigination } from "@/lib/banking/rules/loanFees";
+import { loadCorporateUnderwritingMetrics } from "@/lib/banking/corporateUnderwritingLoader";
+import { preDebtServiceCorpIncome } from "@/lib/banking/rules/corporateUnderwriting";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
@@ -89,8 +90,11 @@ export type BorrowerFacingLoan = {
   principal: number;
   originationFee?: number;
   outstanding: number;
+  unpaidInterest?: number;
+  arrearsTurns?: number;
   ratePercent: number;
   originatedTurn: number;
+  requestedTurn?: number;
   termTurns: number;
   status: BankLoan["status"];
 };
@@ -139,13 +143,26 @@ export async function averageCorpIncomePerTurnByIds(
   if (corporationIds.length === 0) return result;
   const windowStart = Math.max(1, currentTurn - CORP_INCOME_AVERAGING_TURNS + 1);
   const rows = await corporationHistoryCollection<
-    Pick<CorporationHistory, "corporationId" | "income">
+    Pick<
+      CorporationHistory,
+      | "corporationId"
+      | "income"
+      | "dividendPaidPerTurn"
+      | "settledBondCouponIncome"
+      | "perTurnBondCouponIncome"
+    >
   >(db)
     .find({
       corporationId: { $in: [...corporationIds] },
       turn: { $gte: windowStart, $lte: currentTurn },
     })
-    .project({ corporationId: 1, income: 1 })
+    .project({
+      corporationId: 1,
+      income: 1,
+      dividendPaidPerTurn: 1,
+      settledBondCouponIncome: 1,
+      perTurnBondCouponIncome: 1,
+    })
     .toArray();
   const totals = new Map<string, { sum: number; count: number }>();
   for (const row of rows) {
@@ -154,7 +171,7 @@ export async function averageCorpIncomePerTurnByIds(
       (corporationIds.length === 1 ? corporationIds[0].toString() : undefined);
     if (!key) continue;
     const entry = totals.get(key) ?? { sum: 0, count: 0 };
-    if (typeof row.income === "number" && Number.isFinite(row.income)) entry.sum += row.income;
+    entry.sum += preDebtServiceCorpIncome(row);
     entry.count += 1;
     totals.set(key, entry);
   }
@@ -169,28 +186,43 @@ async function committedNamedLoanPaymentPerTurn(
   db: Db,
   borrower: LoanBorrower,
   currentTurn: number,
-  currency: CurrencyCode
+  currency: CurrencyCode,
+  excludeLoanId?: ObjectId
 ): Promise<number> {
+  const filter: Record<string, unknown> = {
+    borrowerType: borrower.type,
+    borrowerId: borrower.id,
+    status: { $in: ["pending", "current", "arrears"] },
+  };
+  if (excludeLoanId) {
+    filter._id = { $ne: excludeLoanId };
+  }
   const loans = await bankLoansCollection<
-    Pick<BankLoan, "outstanding" | "ratePercent" | "originatedTurn" | "termTurns" | "currency">
+    Pick<
+      BankLoan,
+      "outstanding" | "ratePercent" | "originatedTurn" | "termTurns" | "currency" | "status"
+    >
   >(db)
-    .find({
-      borrowerType: borrower.type,
-      borrowerId: borrower.id,
-      status: { $in: ["current", "arrears"] },
+    .find(filter)
+    .project({
+      outstanding: 1,
+      ratePercent: 1,
+      originatedTurn: 1,
+      termTurns: 1,
+      currency: 1,
+      status: 1,
     })
-    .project({ outstanding: 1, ratePercent: 1, originatedTurn: 1, termTurns: 1, currency: 1 })
     .toArray();
   const rates = loans.some((loan) => loan.currency !== currency)
     ? await loadFxRatesByCurrency(db)
     : new Map<CurrencyCode, number>();
   let sum = 0;
   for (const loan of loans) {
-    const payment = namedLoanPaymentDue(
-      loan.outstanding,
-      loan.ratePercent,
-      remainingLoanTurns(loan.originatedTurn, loan.termTurns, currentTurn)
-    );
+    const remaining =
+      loan.status === "pending"
+        ? Math.max(1, loan.termTurns)
+        : remainingLoanTurns(loan.originatedTurn, loan.termTurns, currentTurn);
+    const payment = namedLoanPaymentDue(loan.outstanding, loan.ratePercent, remaining);
     if (
       loan.currency !== currency &&
       (!((rates.get(loan.currency) ?? 0) > 0) || !((rates.get(currency) ?? 0) > 0))
@@ -259,7 +291,8 @@ export async function loadBorrowerSnapshot(
   charter: NonNullable<Corporation["bankCharter"]>,
   currency: CurrencyCode,
   borrower: LoanBorrower,
-  currentTurn: number
+  currentTurn: number,
+  options: { excludeLoanId?: ObjectId } = {}
 ): Promise<{ snapshot: BorrowerSnapshot; name: string } | { error: string }> {
   const resolveFunds = await buildFundConstituentResolver(db, charter.blacklist?.indexFundIds);
   if (borrower.type === "character") {
@@ -275,7 +308,8 @@ export async function loadBorrowerSnapshot(
           db,
           borrower,
           currentTurn,
-          currency
+          currency,
+          options.excludeLoanId
         ),
         blocked: isBlockedBorrower(charter, { characterId: borrower.id.toString() }, resolveFunds),
         currencyMatches: true,
@@ -284,20 +318,29 @@ export async function loadBorrowerSnapshot(
   }
   const corp = await corporationsCollection(db).findOne({ _id: borrower.id });
   if (!corp) return { error: "Borrower corporation not found" };
+  const [incomePerTurn, namedLoanCommitted] = await Promise.all([
+    averageCorpIncomePerTurn(db, borrower.id, currentTurn),
+    committedNamedLoanPaymentPerTurn(db, borrower, currentTurn, currency, options.excludeLoanId),
+  ]);
+  const underwriting = await loadCorporateUnderwritingMetrics(
+    db,
+    corp,
+    currency,
+    currentTurn,
+    incomePerTurn,
+    options.excludeLoanId
+  );
   return {
     name: corp.name ?? "Borrower",
     snapshot: {
       type: "corporation",
       id: borrower.id.toString(),
-      incomePerTurn: await averageCorpIncomePerTurn(db, borrower.id, currentTurn),
-      committedPaymentPerTurn: await committedNamedLoanPaymentPerTurn(
-        db,
-        borrower,
-        currentTurn,
-        currency
-      ),
+      incomePerTurn,
+      committedPaymentPerTurn: namedLoanCommitted + underwriting.otherDebtServicePerTurn,
       blocked: isBlockedBorrower(charter, { corporationId: borrower.id.toString() }, resolveFunds),
       currencyMatches: resolveCorpLiquidCurrencyCode(corp) === currency,
+      ...(corp.creditRatingSnapshot ? { creditRating: corp.creditRatingSnapshot } : {}),
+      equityCap: underwriting.equityCap,
     },
   };
 }
@@ -487,7 +530,7 @@ export async function listBorrowerFacingLoans(
 
   const loans = await bankLoansCollection(db)
     .find({
-      status: { $in: ["current", "arrears", "defaulted"] },
+      status: { $in: ["pending", "current", "arrears", "defaulted"] },
       $or: borrowerClause,
     })
     .sort({ originatedTurn: -1 })
@@ -524,8 +567,11 @@ export async function listBorrowerFacingLoans(
       principal: loan.principal,
       ...(loan.originationFee === undefined ? {} : { originationFee: loan.originationFee }),
       outstanding: loan.outstanding,
+      ...(loan.unpaidInterest ? { unpaidInterest: loan.unpaidInterest } : {}),
+      ...(loan.arrearsTurns ? { arrearsTurns: loan.arrearsTurns } : {}),
       ratePercent: loan.ratePercent,
       originatedTurn: loan.originatedTurn,
+      ...(loan.requestedTurn === undefined ? {} : { requestedTurn: loan.requestedTurn }),
       termTurns: loan.termTurns,
       status: loan.status,
     };

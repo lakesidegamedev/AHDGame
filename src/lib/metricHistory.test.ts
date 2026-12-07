@@ -76,14 +76,24 @@ describe("snapshotMetricHistory", () => {
     });
   });
 
-  it("writes independent snapshots in batches of 25", async () => {
-    const docs = Array.from({ length: 26 }, (_, index) => ({
+  it("writes batches of 50 with no more than two in flight", async () => {
+    const docs = Array.from({ length: 101 }, (_, index) => ({
       _id: `state-${index}`,
       economic: { unemploymentRate: { value: index } },
     }));
     const db = makeDb(docs);
-    expect(await snapshotMetricHistory(mongoDb(db), 12)).toBe(26);
-    expect(db._bulkWrite.mock.calls.map(([ops]) => ops.length)).toEqual([25, 1]);
+    const releases: Array<() => void> = [];
+    db._bulkWrite.mockImplementation(() => new Promise<void>((resolve) => releases.push(resolve)));
+    const snapshot = snapshotMetricHistory(mongoDb(db), 12);
+
+    await vi.waitFor(() => expect(db._bulkWrite).toHaveBeenCalledTimes(2));
+    expect(db._bulkWrite.mock.calls.map(([ops]) => ops.length)).toEqual([50, 50]);
+
+    releases[0]!();
+    await vi.waitFor(() => expect(db._bulkWrite).toHaveBeenCalledTimes(3));
+    expect(db._bulkWrite.mock.calls.map(([ops]) => ops.length)).toEqual([50, 50, 1]);
     expect(db._bulkWrite.mock.calls.every(([, options]) => options.ordered === false)).toBe(true);
+    releases.slice(1).forEach((release) => release());
+    expect(await snapshot).toBe(101);
   });
 });

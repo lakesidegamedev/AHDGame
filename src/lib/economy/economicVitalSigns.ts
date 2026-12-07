@@ -9,7 +9,7 @@ import type { LedgerReconciliation } from "@/lib/ledger/types";
 import type { BalanceSnapshot } from "@/lib/ledger/types";
 import type { CommoditySourcingDoc } from "@/lib/logistics/sourcingLedger";
 import { computeSectorCommodityUnits } from "@/lib/corporations/corpCommodityFlows";
-import { resolveFormalizedGroups } from "@/lib/corporations/groups/groupMembership";
+import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import type { SovereignDemandGapFund } from "@/lib/bonds/sovereignIssueDiagnostics";
@@ -242,9 +242,8 @@ export async function snapshotEconomicVitalSigns(
     reconciliation,
     balanceSnapshot,
     ledgerWindow,
-    groupMembership,
     exchangeRates,
-    ringFencedCorps,
+    corporations,
     states,
     entryFunnel,
     eraUnitScale,
@@ -429,18 +428,18 @@ export async function snapshotEconomicVitalSigns(
       { projection: { balances: 1 } }
     ),
     loadLedgerTurnoverAndCount(db, windowStart, turn),
-    resolveFormalizedGroups(db),
     exchangeRatesCollection(db)
       .find({}, { projection: { currencyCode: 1, rate: 1, capitalControls: 1 } })
       .toArray(),
-    // Ring-fenced money lives on corporations, outside the ledger: active bank
-    // charter reserves plus share-escrow balances. Narrow projection on
-    // purpose: only the classification and balance fields below are read.
     corporationsCollection(db)
       .find(
-        { $or: [{ bankCharter: { $exists: true } }, { shareEscrowBalance: { $exists: true } }] },
+        {},
         {
           projection: {
+            shareholders: 1,
+            totalShares: 1,
+            superShareMultiplier: 1,
+            subsidiaryFormalizedAtTurn: 1,
             "bankCharter.status": 1,
             "bankCharter.currency": 1,
             "bankCharter.cashReserves": 1,
@@ -508,15 +507,20 @@ export async function snapshotEconomicVitalSigns(
   ]);
   const fxByCurrency = new Map(exchangeRates.map((row) => [row.currencyCode, row.rate]));
   if (!fxByCurrency.has("USD")) fxByCurrency.set("USD", 1);
-  const ringFenced: RingFencedCashRow[] = ringFencedCorps.map((corp) => ({
-    charterActive: corp.bankCharter?.status === "active",
-    charterCurrency: corp.bankCharter?.currency ?? "USD",
-    cashReserves: corp.bankCharter?.cashReserves,
-    // Absent on pre-forex corps: home currency, same fallback the
-    // corporation type documents for liquidCapital.
-    liquidCurrency: corp.liquidCurrencyCode ?? "USD",
-    escrowBalance: corp.shareEscrowBalance,
-  }));
+  const groupMembership = resolveGroupRows(corporations);
+  const ringFenced: RingFencedCashRow[] = corporations
+    .filter(
+      (corp) => corp.bankCharter?.status === "active" || typeof corp.shareEscrowBalance === "number"
+    )
+    .map((corp) => ({
+      charterActive: corp.bankCharter?.status === "active",
+      charterCurrency: corp.bankCharter?.currency ?? "USD",
+      cashReserves: corp.bankCharter?.cashReserves,
+      // Absent on pre-forex corps: home currency, same fallback the
+      // corporation type documents for liquidCapital.
+      liquidCurrency: corp.liquidCurrencyCode ?? "USD",
+      escrowBalance: corp.shareEscrowBalance,
+    }));
   const commodityParticipants: CommodityParticipant[] = [];
   for (const sector of sectors) {
     const corporationId = sector.corporationId.toString();

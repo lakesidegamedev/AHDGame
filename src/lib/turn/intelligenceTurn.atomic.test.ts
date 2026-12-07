@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { networkUpkeep } from "@/lib/intelligence/cost";
 import { processIntelligenceTurn } from "./intelligenceTurn";
 vi.mock("@/lib/coldwar/tension", () => ({ getColdWarTension: async () => ({ value: 40 }) }));
@@ -70,6 +71,33 @@ describe("intelligence funding and network delivery", () => {
       ).toBe(100000 + Math.round(1000 - networkUpkeep("steady", 1000000)));
     }
   );
+  it("seeds and accrues in one budget write and preserves the existing receipt key", async () => {
+    const { db, memory } = fixture();
+    await gameStateCollection(db).updateOne(
+      { _id: "current" },
+      { $set: { resetWorldId: "reset-id" } }
+    );
+    await db
+      .collection("federalBudget")
+      .updateOne({}, { $unset: { intelligenceAppropriation: "" } });
+    await db.collection("intelligenceNetworks").updateOne({}, { $set: { lastOpTurn: 100 } });
+    const budget = memory.collection("federalBudget");
+    const writes = vi.spyOn(budget, "bulkWrite");
+    const settled = await processIntelligenceTurn(db, 100, "synthetic-intelligence");
+    expect(settled.countriesAccrued).toBe(1);
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect((await budget.findOne({}))?.intelligenceAppropriation).toEqual({
+      accruedThroughTurn: 100,
+      balance: Math.round(1000 - networkUpkeep("steady", 1000000)),
+    });
+    expect((await db.collection("intelligenceNetworks").findOne({}))?.suspicion).toBe(40);
+    expect(await processIntelligenceTurn(db, 100)).toEqual(settled);
+    expect(writes).toHaveBeenCalledTimes(1);
+
+    await expect(processIntelligenceTurn(db, 100, "stale-epoch")).rejects.toThrow("World changed");
+    expect(writes).toHaveBeenCalledTimes(1);
+  });
+
   it("overlapping phase retries settle one appropriation and one progress step", async () => {
     const { db } = fixture();
     const replies = await Promise.all([

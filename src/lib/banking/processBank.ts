@@ -29,6 +29,8 @@ import {
   type FrozenInsurancePremiumReceipt,
 } from "@/lib/banking/insurancePremium";
 import { unbookedSovereignAssetIncome } from "@/lib/banking/rules/sovereignClaims";
+import { unbookedNamedLoanOriginationFees } from "@/lib/banking/rules/namedOriginationFees";
+import { maybeAutoUpstreamBankProfit } from "@/lib/banking/bankCash";
 import { npcFlowDelta, perTurnInterest } from "@/lib/banking/rules/loans";
 import { npcBulkCashUnit, truncateNpcBulkCash } from "@/lib/banking/rules/npcBulkCash";
 import {
@@ -622,20 +624,26 @@ export async function processOneBank(
   let bankingIncome = baseBankingIncome;
   let sovereignCouponIncomeForTurn = 0;
   let treasuryRealizedGainForTurn = 0;
+  let namedOriginationFeesForTurn = 0;
   let underwritingFeesForTurn = 0;
   let published = false;
   let superseded = false;
   const corporations = corporationsCollection(db);
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  // bounded-cas-retry(maxAttempts=3): Retry only when the single bank charter publication compare-and-set loses a concurrent fee/income write.
+  for (let attempt = 0; attempt < 3; attempt++) {
     const unbooked = unbookedSovereignAssetIncome(publicationCharter);
     sovereignCouponIncomeForTurn = unbooked.couponIncome;
     treasuryRealizedGainForTurn = unbooked.realizedGain;
+    namedOriginationFeesForTurn = unbookedNamedLoanOriginationFees(publicationCharter);
     underwritingFeesForTurn =
       publicationCharter.lastBankingUnderwritingFeesTurn === turn
         ? (publicationCharter.lastBankingUnderwritingFees ?? 0)
         : 0;
+    const totalOriginationFeesForTurn =
+      result.loanOriginationFeesCollected + namedOriginationFeesForTurn;
     bankingIncome =
       baseBankingIncome +
+      namedOriginationFeesForTurn +
       sovereignCouponIncomeForTurn +
       treasuryRealizedGainForTurn +
       underwritingFeesForTurn;
@@ -655,6 +663,10 @@ export async function processOneBank(
           publicationCharter.sovereignCouponIncomeBookedLifetime,
         observedTreasuryGainPaidLifetime: publicationCharter.treasuryRealizedGainPaidLifetime,
         observedTreasuryGainBookedLifetime: publicationCharter.treasuryRealizedGainBookedLifetime,
+        observedNamedLoanOriginationFeesPaidLifetime:
+          publicationCharter.namedLoanOriginationFeesPaidLifetime,
+        observedNamedLoanOriginationFeesBookedLifetime:
+          publicationCharter.namedLoanOriginationFeesBookedLifetime,
         observedUnderwritingFeesTurn: publicationCharter.lastBankingUnderwritingFeesTurn,
         observedUnderwritingFees: publicationCharter.lastBankingUnderwritingFees,
       }),
@@ -684,7 +696,10 @@ export async function processOneBank(
             publicationCharter.sovereignCouponIncomePaidLifetime ?? 0,
           "bankCharter.treasuryRealizedGainBookedLifetime":
             publicationCharter.treasuryRealizedGainPaidLifetime ?? 0,
-          "bankCharter.lastBankingLoanOriginationFees": result.loanOriginationFeesCollected,
+          "bankCharter.lastBankingLoanOriginationFees": totalOriginationFeesForTurn,
+          "bankCharter.lastBankingNamedLoanOriginationFees": namedOriginationFeesForTurn,
+          "bankCharter.namedLoanOriginationFeesBookedLifetime":
+            publicationCharter.namedLoanOriginationFeesPaidLifetime ?? 0,
           "bankCharter.lastBankingUnderwritingFees": underwritingFeesForTurn,
           "bankCharter.lastBankingUnderwritingFeesTurn": turn,
           "bankCharter.lastBankingInterbankInterestPaid": 0,
@@ -727,7 +742,18 @@ export async function processOneBank(
     );
   }
 
+  result.loanOriginationFeesCollected += namedOriginationFeesForTurn;
   result.bankingIncome = bankingIncome;
+
+  if (published && !superseded && (publicationCharter.autoUpstreamPercent ?? 0) > 0) {
+    await maybeAutoUpstreamBankProfit(
+      db,
+      corp._id,
+      turn,
+      bankingIncome,
+      publicationCharter.autoUpstreamPercent
+    );
+  }
 
   return result;
 }

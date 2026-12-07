@@ -20,7 +20,7 @@ import {
   type PreparedBinMarketBinding,
   type RustMarketInput,
 } from "./rustBridge";
-import { nonNegative } from "./producerQuotes";
+import { compareId, nonNegative, rustBinaryFillViews } from "./producerQuotes";
 import { fundedBuyerKind } from "./fundedBuyerDemandRules";
 import { seedProducerTradeFlowSummary } from "./tradeFlowSummary";
 import {
@@ -28,11 +28,28 @@ import {
   seedFundedSupplySettlementSummary,
   type FundedDeliveryAgreement,
 } from "@/lib/turn/corporation/rules/contractFundedDeliveries";
-import type { ProducerOffer, PurchaseOrder } from "./rules";
+import type { ProducerMarketResult, ProducerOffer, PurchaseOrder } from "./rules";
+import { rustBinaryReceiptOrderIndices } from "./wideEconomyRules";
 
 type FullPassOptions = Pick<RustMarketInput, "omitReceiptFills" | "trackCountryBooks"> & {
   skipPrices?: boolean;
 };
+
+type CompactPreview = Pick<ProducerMarketResult, "accounts"> & {
+  offers: Pick<ProducerMarketResult["offers"][number], "id" | "offeredUnits" | "deliveredUnits">[];
+  orders: Pick<ProducerMarketResult["orders"][number], "id" | "deliveredUnits" | "cost">[];
+  seededFills?: Map<string, { units: number; cost: number }>;
+};
+
+type CompactBinding = PreparedBinMarketBinding & {
+  settle_compact_preview?(seededFills: boolean): Float64Array;
+  read_compact_preview?(): Float64Array;
+};
+type PreparedKernel = new (u32s: Uint32Array, f64s: Float64Array) => CompactBinding;
+
+function byId<T extends { id: string }>(rows: T[], sorted: boolean): T[] {
+  return sorted ? rows : rows.sort((a, b) => compareId(a.id, b.id));
+}
 
 export function canPrepareRustSettleProducerMarket(
   input: Pick<RustMarketInput, "electricityNetwork">
@@ -57,7 +74,7 @@ export function prepareRustSettleProducerMarket(
     ? new PreparedRustMarket(
         input,
         packRustMarket(input, true, spilloverHouseholdIds),
-        Kernel,
+        Kernel as PreparedKernel,
         buyerOrderIds,
         templateOrderIds,
         contractPairs
@@ -71,7 +88,7 @@ export class PreparedRustMarket {
   private readonly offerUnits: Float64Array;
   private readonly creditStart: number;
   private readonly baseFlags: number;
-  private readonly wasmMarket: PreparedBinMarketBinding;
+  private readonly wasmMarket: CompactBinding;
   private disposed = false;
   private readonly dirtyOffers = new Set<number>();
   private readonly dirtyOrders = new Set<number>();
@@ -104,7 +121,7 @@ export class PreparedRustMarket {
   constructor(
     private readonly input: RustMarketInput,
     private readonly packed: PackedRustMarket,
-    Kernel: NonNullable<ReturnType<typeof rustPreparedMarketKernel>>,
+    Kernel: PreparedKernel,
     buyerOrderIds: readonly string[],
     templateOrderIds: readonly string[] = [],
     private readonly contractPairs?: readonly FundedDeliveryAgreement[]
@@ -521,6 +538,62 @@ export class PreparedRustMarket {
     return this.decodeFullPass(bytes, { trackCountryBooks, omitReceiptFills, skipPrices });
   }
 
+  settleCompactPreviewPass(includeSeededFills = true): CompactPreview {
+    if (!this.wasmMarket.settle_compact_preview) {
+      const result = this.settleFullPass({
+        trackCountryBooks: false,
+        omitReceiptFills: true,
+        skipPrices: true,
+      });
+      return includeSeededFills ? { ...result, seededFills: this.wideSeededFills() } : result;
+    }
+    this.lastCompactOutput = false;
+    this.setWholeUnits(true);
+    this.flushPatches();
+    const result = this.decodeCompactPreview(
+      this.wasmMarket.settle_compact_preview(includeSeededFills)
+    );
+    if (includeSeededFills) result.seededFills = this.wideSeededFills();
+    return result;
+  }
+
+  readLastCompactPreviewPass(): CompactPreview {
+    if (!this.lastCompactOutput) throw new Error("No current compact store pass to read");
+    return this.wasmMarket.read_compact_preview
+      ? this.decodeCompactPreview(this.wasmMarket.read_compact_preview())
+      : this.readLastFullPass();
+  }
+
+  private decodeCompactPreview(values: Float64Array): CompactPreview {
+    const { accounts, offers, orders } = this.input;
+    const orderStart = accounts.length + offers.length;
+    const costStart = orderStart + orders.length;
+    const orderRows: CompactPreview["orders"] = [];
+    for (let i = 0; i < orders.length; i++) {
+      if (this.activeOrderMask[i])
+        orderRows.push({
+          id: orders[i].id,
+          deliveredUnits: values[orderStart + i],
+          cost: values[costStart + i],
+        });
+    }
+    return {
+      accounts: byId(
+        accounts.map(({ id }, i) => ({ id, cash: values[i] })),
+        this.packed.accountsSortedById
+      ),
+      offers: byId(
+        offers.map(({ id }, i) => ({
+          id,
+          offeredUnits: this.packed.f64s[marketOfferUnitsSlot(this.packed, i)],
+          deliveredUnits: values[accounts.length + i],
+        })),
+        this.packed.offersSortedById
+      ),
+      orders: byId(orderRows, this.packed.ordersSortedById),
+    };
+  }
+
   readLastFullPass({
     trackCountryBooks = false,
     omitReceiptFills = true,
@@ -556,13 +629,24 @@ export class PreparedRustMarket {
       bytes,
       this.templateIds.size ? this.activeOrderMask : undefined
     );
+    const { orders, fills } = result.tradeReceipt;
+    if (orders.length !== snapshot.orders.length && rustBinaryFillViews.has(fills)) {
+      const slots = new Uint32Array(snapshot.orders.length).fill(NONE);
+      let next = 0;
+      for (let i = 0; i < slots.length; i++) if (this.activeOrderMask[i]) slots[i] = next++;
+      rustBinaryReceiptOrderIndices.set(fills, slots);
+    }
     if (rawSummary && this.contractPairs?.length) {
       const rows = (
         this.wasmMarket as PreparedBinMarketBinding & { contract_pair_flows(): Float64Array }
       ).contract_pair_flows();
       const flows = new Map<string, number>();
       for (let i = 0; i < rows.length; i += 5) {
-        const [buyer, seller, comm, state, units] = rows.slice(i, i + 5);
+        const buyer = rows[i];
+        const seller = rows[i + 1];
+        const comm = rows[i + 2];
+        const state = rows[i + 3];
+        const units = rows[i + 4];
         if (!(units > 0) || !Number.isFinite(units)) continue;
         const commodity = this.packed.commList[comm];
         const scope = state === NONE ? commodity : `${commodity}@${this.packed.stateList[state]}`;
@@ -750,6 +834,11 @@ export function bindPreparedProductionMarket(
     }
     dirtyCreditIds.clear();
   };
+  const patchCash = () => {
+    patch();
+    let index = 0;
+    for (const value of cash.values()) market.setAccountCash(index++, value);
+  };
   return {
     dispose: () => market.dispose(),
     settlePlanningPass: () => {
@@ -757,29 +846,25 @@ export function bindPreparedProductionMarket(
       return market.settlePlanningPass();
     },
     settleFullPass: (options: FullPassOptions) => {
-      patch();
-      let index = 0;
-      for (const value of cash.values()) market.setAccountCash(index++, value);
+      patchCash();
       return market.settleFullPass(options);
     },
-    readLastFullPass: (options: FullPassOptions) => market.readLastFullPass(options),
+    settleCompactPreviewPass: (includeSeededFills: boolean) => {
+      patchCash();
+      return market.settleCompactPreviewPass(includeSeededFills);
+    },
+    readLastCompactPreviewPass: () => market.readLastCompactPreviewPass(),
     settleCreditPass: () => {
-      patch();
-      let index = 0;
-      for (const value of cash.values()) market.setAccountCash(index++, value);
+      patchCash();
       return market.settleCreditPass();
     },
     settlePlanningCreditPass: () => {
-      patch();
-      let index = 0;
-      for (const value of cash.values()) market.setAccountCash(index++, value);
+      patchCash();
       return market.settlePlanningCreditPass();
     },
     readPlanningOutputs: () => market.readPlanningOutputs(),
     settleStorePass: () => {
-      patch();
-      let index = 0;
-      for (const value of cash.values()) market.setAccountCash(index++, value);
+      patchCash();
       return market.settleStorePass();
     },
     patchBuyerOrdersIfCompatible: (orders: readonly PurchaseOrder[]) =>
@@ -789,7 +874,6 @@ export function bindPreparedProductionMarket(
     patchResidualOrdersOnly: (orders: readonly PurchaseOrder[]) =>
       market.patchResidualOrdersOnly(orders),
     patchSpilloverUnits: (units: ReadonlyMap<string, number>) => market.patchSpilloverUnits(units),
-    wideSeededFills: () => market.wideSeededFills(),
     orderIndex: (id: string) => market.orderIndex(id),
     setAccountCredit: (index: number, value: number) => market.setAccountCredit(index, value),
     creditAccounts,

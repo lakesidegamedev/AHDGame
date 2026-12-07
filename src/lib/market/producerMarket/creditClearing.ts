@@ -5,12 +5,16 @@ export function settleWithinProducerCredit<Result extends { accounts: readonly B
   creditTrial: (() => readonly Balance[]) | undefined,
   credit: Record<string, number>,
   cutCredit: (id: string, closingCash: number) => boolean,
-  options: { creditLikelyClean?: boolean } = {}
+  options: { creditLikelyClean?: boolean; onClearCredit?: (id: string) => void } = {}
 ): Result {
   const cut = (accounts: readonly Balance[]) => {
     let changed = false;
     for (const account of accounts) if (cutCredit(account.id, account.cash)) changed = true;
     return changed;
+  };
+  const clear = (id: string) => {
+    delete credit[id];
+    options.onClearCredit?.(id);
   };
   if (!creditTrial) {
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -21,14 +25,14 @@ export function settleWithinProducerCredit<Result extends { accounts: readonly B
     let anyNegative = false;
     for (const account of check.accounts) {
       if (account.cash < 0 && credit[account.id] != null) {
-        delete credit[account.id];
+        clear(account.id);
         anyNegative = true;
       }
     }
     if (!anyNegative) return check;
     const afterZero = fullTrial();
     if (!cut(afterZero.accounts)) return afterZero;
-    for (const id of Object.keys(credit)) delete credit[id];
+    for (const id of Object.keys(credit)) clear(id);
     return fullTrial();
   }
   if (options.creditLikelyClean) {
@@ -42,13 +46,13 @@ export function settleWithinProducerCredit<Result extends { accounts: readonly B
   let anyNegative = false;
   for (const account of check) {
     if (account.cash < 0 && credit[account.id] != null) {
-      delete credit[account.id];
+      clear(account.id);
       anyNegative = true;
     }
   }
   if (!anyNegative) return fullTrial();
   const afterZero = creditTrial();
   if (!cut(afterZero)) return fullTrial();
-  for (const id of Object.keys(credit)) delete credit[id];
+  for (const id of Object.keys(credit)) clear(id);
   return fullTrial();
 }

@@ -1,5 +1,6 @@
 import type { FederalBudget } from "@/lib/db/types/budget";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import { afterCommit } from "@/lib/db/sessionDb";
 /**
  * Per-turn recovery processor — runs from the bond turn pipeline.
@@ -41,17 +42,6 @@ export async function processSovereignRecoveryTurn(
       }
     )
     .toArray();
-  if (recovering.length === 0) return { countriesEvaluated: 0, countriesExited: [] };
-  return withTurnValueSettlement(db, "sovereign-recovery", currentTurn, (db) =>
-    applyRecovery(db, currentTurn, recovering)
-  );
-}
-
-async function applyRecovery(
-  db: Db,
-  currentTurn: number,
-  recovering: FederalBudget[]
-): Promise<RecoveryTurnReport> {
   const countriesExited: string[] = [];
   const ops: AnyBulkWriteOperation<FederalBudget>[] = [];
 
@@ -76,15 +66,20 @@ async function applyRecovery(
     ops.push({ updateOne: { filter: { _id: budget._id }, update: { $set: transition.set } } });
 
     if (transition.exitedRecovery) {
-      const code = budget.countryId ?? String(budget._id);
-      countriesExited.push(code);
-      await afterCommit(db, () => emitRecoveryCompleteNews(code, currentTurn));
+      countriesExited.push(budget.countryId ?? String(budget._id));
     }
   }
 
-  if (ops.length) await federalBudgetCollection(db).bulkWrite(ops);
-  return {
-    countriesEvaluated: recovering.length,
-    countriesExited,
-  };
+  const report = { countriesEvaluated: recovering.length, countriesExited };
+  if (ops.length === 0) return report;
+  return withTurnValueSettlement(db, "sovereign-recovery", currentTurn, async (tx) => {
+    await federalBudgetCollection(tx).bulkWrite(ops);
+    await afterCommit(tx, () => {
+      for (const code of countriesExited)
+        deferAfterTurn("sovereignDefault.recoveryComplete", () =>
+          emitRecoveryCompleteNews(code, currentTurn)
+        );
+    });
+    return report;
+  });
 }

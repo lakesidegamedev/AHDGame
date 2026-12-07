@@ -352,6 +352,30 @@ describe("applyDefenceDeliveries", () => {
     expect(r.lots).toBe(5);
   });
 
+  // A posted order is 500 lots of equipment; without a floor the largest plant closes one in
+  // a fraction of a turn and smaller suppliers never get a look in.
+  it("spreads a board order over at least ten turns, whatever the plant can build", async () => {
+    const w = world();
+    Object.assign(w.contracts[0], {
+      boardOfferId: "offer-1",
+      lotsOrdered: 500,
+      lotsDelivered: 0,
+      pricePerLot: 100,
+      encumberedAmount: 50_000,
+    });
+    w.encumbered = 50_000;
+
+    const first = await applyDefenceDeliveries(stubDb(w), "US", 1953, 3, 1);
+    expect(first.lots).toBe(50);
+
+    let total = first.lots;
+    for (let turn = 2; turn <= 10; turn++) {
+      total += (await applyDefenceDeliveries(stubDb(w), "US", 1953, 3, turn)).lots;
+    }
+    expect(total).toBe(500);
+    expect(w.contracts[0].status).toBe("complete");
+  });
+
   // Ticket #1171. A plant can have more output ready than the final lots an order needs. The
   // order's exact encumbrance funds those lots, then reaches zero. Comparing the leftover plant
   // output with that exhausted envelope before noticing the completed order stamped a false

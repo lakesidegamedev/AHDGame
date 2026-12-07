@@ -44,11 +44,12 @@ export function cutShortCreditAccounts(
 
 export function planningCreditCutter(
   credit: Record<string, number>,
-  dirtyIds: Set<string>
+  dirtyIds: Set<string>,
+  threshold = -1e-9
 ): (id: string, cash: number) => boolean {
   return (id, cash) => {
     const line = credit[id];
-    if (line == null || !(cash < -1e-9)) return false;
+    if (line == null || !(cash < threshold)) return false;
     const next = Math.max(0, line + cash * (1 + 1e-9) - 1e-9);
     if (next > 0) credit[id] = next;
     else delete credit[id];

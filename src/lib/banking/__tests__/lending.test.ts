@@ -298,8 +298,20 @@ describe("banking lending", () => {
     });
 
     it("rejects principal over lendable headroom and names the cap", async () => {
-      // headroom = 1M x 0.9 - 0 = 900k; cash 10M does not bind.
+      // headroom = 1M x 0.9 - 0 = 900k; cash 10M does not bind; seed sector assets so equity does not bind.
       const { memory, bank } = world();
+      memory.seed("corporateSectors", [
+        {
+          _id: new ObjectId(),
+          corporationId: BORROWER_CORP,
+          countryId: "US",
+          stateId: "CA",
+          sectorType: "manufacturing",
+          revenue: 5_000_000,
+          profit: 1_000_000,
+          capitalStock: 50,
+        },
+      ]);
       const result = await originate(
         memory,
         bank,
@@ -312,8 +324,43 @@ describe("banking lending", () => {
       });
     });
 
-    it("rejects principal over the bank's cash reserves, not the holding company's treasury", async () => {
-      const { memory, bank } = world({ cashReserves: 100_000, npcDeposits: 5_000_000 });
+    it("rejects principal over the credit-tiered corporate leverage limit (Cap 4)", async () => {
+      // Borrower has $250k net equity (no sectors) and unrated 1.25x cap -> max $312,500.
+      const { memory, bank } = world();
+      const result = await originate(
+        memory,
+        bank,
+        { type: "corporation", id: BORROWER_CORP },
+        500_000
+      );
+      expect(result).toEqual({
+        ok: false,
+        error: "Principal exceeds corporate leverage limit (max 312500)",
+      });
+    });
+
+    it("applies credit-tiered spread to rated corporate borrowers and counts corporate bond interest in DTI", async () => {
+      const { memory, bank } = world();
+      const borrowerDoc = memory
+        .collection("corporations")
+        .docs.find((d) => (d._id as ObjectId).equals(BORROWER_CORP))!;
+      borrowerDoc.creditRatingSnapshot = "BB";
+      borrowerDoc.liquidCapital = 2_000_000;
+      const result = await originate(
+        memory,
+        bank,
+        { type: "corporation", id: BORROWER_CORP },
+        100_000
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      // Prime 5 + offset 1 + BB spread 1.5 = 7.5%
+      expect(result.loan.ratePercent).toBe(7.5);
+    });
+
+    it("rejects principal over the bank's free cash reserves above required reserves, not the holding company's treasury", async () => {
+      // Required reserves = 5M * 0.1 = 500k; 600k cash leaves 100k free to lend.
+      const { memory, bank } = world({ cashReserves: 600_000, npcDeposits: 5_000_000 });
       const result = await originate(
         memory,
         bank,
@@ -610,7 +657,7 @@ describe("banking lending", () => {
       });
 
       const query = db.collectionMocks.bankLoans!.find.mock.calls[0][0];
-      expect(query.status).toEqual({ $in: ["current", "arrears", "defaulted"] });
+      expect(query.status).toEqual({ $in: ["pending", "current", "arrears", "defaulted"] });
 
       expect(rows).toHaveLength(2);
       expect(rows[0]).toMatchObject({

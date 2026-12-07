@@ -1,25 +1,16 @@
-/**
- * National-turn phase: recompute each country's State Ownership Concentration
- * Index (SOCI) from live corporate-sector revenue and persist it to the
- * federalBudget doc (rebalance 2026-06-24). Runs every turn for every country
- * (a country with no state-owned corp recomputes to 0), so SOCI tracks both
- * nationalizations and private-economy growth without artificial decay.
- */
+/** Refresh each country's state ownership concentration from live sector revenue. */
 import type { CountryId } from "@/lib/constants/countries";
 import { getDb } from "@/lib/mongodb";
 import { loadFxRatesByCurrency } from "@/lib/currency/corporationCapital";
 import { computeStateOwnershipConcentrations } from "@/lib/nationalization/concentration";
 import { logger } from "../observability/logger";
-import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 
 export async function processStateOwnershipConcentration(
   turn: number
 ): Promise<{ countriesUpdated: number }> {
   const db = await getDb();
-  const budgets = await (
-    await getFederalBudgetCollection(db)
-  )
+  const budgets = await federalBudgetCollection(db)
     .find({}, { projection: { countryId: 1 } })
     .toArray();
 

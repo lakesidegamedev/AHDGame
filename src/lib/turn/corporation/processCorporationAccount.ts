@@ -448,12 +448,17 @@ function prepareProcessCorporationAccount(
   );
   const isNationalEnterprise = !!corp.countryOwnerId;
   const perTurnBondDragOnNetIncome = isNationalEnterprise ? 0 : perTurnBondInterestExpense;
-  // Interest a corporation pays on its own bonds is deductible: it is a
-  // corp-level cost, apportioned across sectors by revenue share like the
-  // other overhead. Coupon income it earns as a holder stays taxable below,
-  // so the base is no longer asymmetric. National enterprises pay no issuer
-  // interest (waived above), so they deduct nothing.
-  const corpLevelTaxCosts = corpLevelCosts + perTurnBondDragOnNetIncome;
+  const perTurnBankLoanInterestAnchor =
+    context.lookups.corporateLoanInterestAnchorByCorpId?.get(corp._id.toString()) ?? 0;
+  const perTurnBankLoanPaymentAnchor =
+    context.lookups.corporateLoanPaymentAnchorByCorpId?.get(corp._id.toString()) ?? 0;
+  // Interest a corporation pays on its own bonds and bank loans is deductible:
+  // it is a corp-level cost, apportioned across sectors by revenue share like
+  // other overhead. Coupon income earned as a holder stays taxable below.
+  // National enterprises have issuer bond interest waived, but still pay and
+  // deduct bank-loan interest when borrowing from private banks.
+  const corpLevelTaxCosts =
+    corpLevelCosts + perTurnBondDragOnNetIncome + perTurnBankLoanInterestAnchor;
 
   let totalFederalTax = 0;
   let totalStateTax = 0;
@@ -670,7 +675,10 @@ function prepareProcessCorporationAccount(
   const corporateTaxOwed = totalFederalTax + totalStateTax;
   const afterTaxOperating = incomePreDividends - corporateTaxOwed;
   const netIncomeBeforeDividends =
-    afterTaxOperating + perTurnBondCouponIncome - perTurnBondDragOnNetIncome;
+    afterTaxOperating +
+    perTurnBondCouponIncome -
+    perTurnBondDragOnNetIncome -
+    perTurnBankLoanInterestAnchor;
 
   // Capture realized margin for Business-Acumen growth tiering (CEO success).
   context.profitMarginByCorpId.set(
@@ -769,6 +777,8 @@ function prepareProcessCorporationAccount(
       perTurnBondCouponIncome,
       perTurnBondInterestExpense,
       perTurnBondDragOnNetIncome,
+      perTurnBankLoanInterestAnchor,
+      perTurnBankLoanPaymentAnchor,
       taxPaidByState,
       taxPaidByCountryDomestic,
       taxPaidByCountryForeign,

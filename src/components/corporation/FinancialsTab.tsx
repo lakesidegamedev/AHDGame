@@ -619,6 +619,11 @@ export default function FinancialsTab({
                           label="Bank loan interest"
                           amount={cost(financials.bankLoanInterestCost ?? 0)}
                           pct={pctOf(financials.bankLoanInterestCost ?? 0)}
+                          note={
+                            (financials.bankLoanPrincipalCost ?? 0) > 0
+                              ? `tax-deductible · plus ${money.fmt(Math.round(scale(financials.bankLoanPrincipalCost ?? 0)))} scheduled principal`
+                              : "tax-deductible"
+                          }
                         />
                       )}
                       {financials.bondInterestCost > 0 && (
@@ -974,31 +979,50 @@ export default function FinancialsTab({
                   <StatementGroup>Liabilities</StatementGroup>
                   {balanceSheet.liabilities.totalDebt > 0 ? (
                     <>
-                      <StatementLine
-                        indent
-                        label={`Bond debt, ${balanceSheet.liabilities.bondCount} issue${balanceSheet.liabilities.bondCount === 1 ? "" : "s"}`}
-                        amount={fmt(
-                          balanceSheet.liabilities.debtBreakdown?.bonds ??
-                            balanceSheet.liabilities.totalDebt
-                        )}
-                        note={`interest ${money.fmt(scaleMoney(balanceSheet.liabilities.dailyInterestCost, "turn"))} a turn`}
-                      />
+                      {(balanceSheet.liabilities.bondCount > 0 ||
+                        (balanceSheet.liabilities.debtBreakdown?.bonds ?? 0) > 0 ||
+                        !balanceSheet.liabilities.debtBreakdown) && (
+                        <StatementLine
+                          indent
+                          label={`Bond debt, ${balanceSheet.liabilities.bondCount} issue${balanceSheet.liabilities.bondCount === 1 ? "" : "s"}`}
+                          amount={fmt(
+                            balanceSheet.liabilities.debtBreakdown?.bonds ??
+                              balanceSheet.liabilities.totalDebt
+                          )}
+                          note={`interest ${money.fmt(scaleMoney(balanceSheet.liabilities.dailyInterestCost, "turn"))} a turn`}
+                        />
+                      )}
                       {Object.entries(balanceSheet.liabilities.debtBreakdown ?? {})
                         .filter(([key, value]) => key !== "bonds" && value > 0)
-                        .map(([key, value]) => (
-                          <StatementLine
-                            key={key}
-                            indent
-                            label={
-                              key === "loans"
-                                ? "Bank loans"
-                                : key === "arrears"
-                                  ? "Operating and tax payables"
-                                  : "IMF facility principal"
-                            }
-                            amount={fmt(value)}
-                          />
-                        ))}
+                        .map(([key, value]) => {
+                          const loanCount = balanceSheet.liabilities.bankLoanCount ?? 0;
+                          const loanTurnPayment = scaleMoney(
+                            (balanceSheet.liabilities.dailyBankLoanInterestCost ?? 0) +
+                              (balanceSheet.liabilities.dailyBankLoanPrincipalCost ?? 0),
+                            "turn"
+                          );
+                          return (
+                            <StatementLine
+                              key={key}
+                              indent
+                              label={
+                                key === "loans"
+                                  ? loanCount > 0
+                                    ? `Bank loans, ${loanCount} ${loanCount === 1 ? "loan" : "loans"}`
+                                    : "Bank loans"
+                                  : key === "arrears"
+                                    ? "Operating and tax payables"
+                                    : "IMF facility principal"
+                              }
+                              amount={fmt(value)}
+                              note={
+                                key === "loans" && loanTurnPayment > 0
+                                  ? `payment ${money.fmt(Math.round(loanTurnPayment))} a turn (P+I)`
+                                  : undefined
+                              }
+                            />
+                          );
+                        })}
                       <StatementLine
                         strong
                         label="Total liabilities"

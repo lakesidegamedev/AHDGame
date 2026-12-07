@@ -5,6 +5,8 @@ import type { Corporation } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/constants/bonds";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
+  buildBondAndImfPortfolioAnchorByCorpId,
+  buildCrossCorpStockHoldingsByHolderCorpId,
   buildImfPrincipalAnchorByLenderCorpId,
   buildPortfolioAnchorValueByCorpId,
   crossCorpStockAnchorFromQuotes,
@@ -73,6 +75,44 @@ describe("buildImfPrincipalAnchorByLenderCorpId", () => {
 });
 
 describe("buildPortfolioAnchorValueByCorpId", () => {
+  it("produces the same mixed portfolio from either or both precomputed maps", () => {
+    const holder = new ObjectId();
+    const issuer = {
+      _id: new ObjectId(),
+      countryId: "JP",
+      liquidCurrencyCode: "JPY",
+      sharePrice: 200,
+      shareholders: [{ corporationId: holder, shares: 300 }],
+    } as Corporation;
+    const corporations = [issuer];
+    const bond = { currencyCode: "JPY", marketPrice: 1.05 } as Bond;
+    const bonds = new Map([[holder.toString(), [{ bond, units: 10 }]]]);
+    const principal = new Map([[holder.toString(), 500]]);
+    const bondAndImfPortfolioAnchorByCorpId = buildBondAndImfPortfolioAnchorByCorpId(
+      bonds,
+      principal,
+      CROSS_FX
+    );
+    const crossCorpStockHoldingsByHolderCorpId =
+      buildCrossCorpStockHoldingsByHolderCorpId(corporations);
+    const expected = buildPortfolioAnchorValueByCorpId(corporations, bonds, principal, CROSS_FX);
+    expect(expected.get(holder.toString())).toBeGreaterThan(
+      bondAndImfPortfolioAnchorByCorpId.get(holder.toString())!
+    );
+    for (const precomputed of [
+      { bondAndImfPortfolioAnchorByCorpId },
+      { crossCorpStockHoldingsByHolderCorpId },
+      { bondAndImfPortfolioAnchorByCorpId, crossCorpStockHoldingsByHolderCorpId },
+    ]) {
+      expect(
+        buildPortfolioAnchorValueByCorpId(corporations, bonds, principal, CROSS_FX, precomputed)
+      ).toEqual(expected);
+    }
+    expect(bondAndImfPortfolioAnchorByCorpId).toEqual(
+      buildBondAndImfPortfolioAnchorByCorpId(bonds, principal, CROSS_FX)
+    );
+  });
+
   it("sums bond mark-to-market for the holder corporation (passthrough)", () => {
     const holderId = new ObjectId();
     const issuerId = new ObjectId();

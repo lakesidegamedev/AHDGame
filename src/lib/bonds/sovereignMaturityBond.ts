@@ -133,6 +133,7 @@ export async function settleSovereignBondMaturityBond(
         turn,
         now,
         consolidateRollover: input.consolidateRollover,
+        maturityWave: input.maturityWave,
       });
       const paid = await settleBankSovereignClaims(db, refinanced ?? budgetWithClaims!, turn);
       const paidIds = new Set(paid?.paidClaimIds ?? []);
@@ -234,6 +235,7 @@ async function fundBankMaturityClaims(
     turn: number;
     now: Date;
     consolidateRollover?: boolean;
+    maturityWave?: SovereignMaturityWave;
   }
 ): Promise<ClaimBudget | null> {
   const { bond, dueClaims, budget, countryId, budgetId, bondCcy, turn, now, consolidateRollover } =
@@ -311,7 +313,11 @@ async function fundBankMaturityClaims(
       countryId,
       budgetId,
       currencyCode: bondCcy,
-      couponRate: await marketSovereignRolloverCoupon(db, countryId as CountryId),
+      couponRate: await marketSovereignRolloverCoupon(
+        db,
+        countryId as CountryId,
+        input.maturityWave
+      ),
       scope: "bank",
       consolidateReplacement: consolidateRollover === true,
       followOn: {

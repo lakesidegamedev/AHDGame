@@ -22,6 +22,7 @@ import { commodityFlowsCollection } from "@/lib/db/repositories/commodityFlows";
 import type { Document } from "mongodb";
 import { commodityPriceHistoryCollection } from "@/lib/db/repositories/commodityPriceHistory";
 import { tradeFlowSnapshotsCollection } from "@/lib/db/repositories/tradeFlowSnapshots";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 
 export interface TurnPersistenceInputs {
   marketSystemMode: Parameters<typeof marketAtLeast>[0];
@@ -124,9 +125,10 @@ export async function persistTurnOutputs(
     tradeClearing,
     reachableBooks,
     countries,
+    worldEpoch,
   } = inputs;
 
-  // Store price history snapshots for charting — uses the actual applied price
+  // Store price history snapshots using the actual applied price
   // (including drift, pegs, and nudges) so charts match what players see.
   const historyDocs = buildPriceHistoryDocs({
     global,
@@ -142,7 +144,6 @@ export async function persistTurnOutputs(
   });
   // Upsert by {commodity, turn} so cron retries overwrite rather than append.
   // Run price history, commodity flow ledger, and trade snapshot persistence concurrently.
-  const pruneCutoff = turn - 240;
   const priceHistoryTask = (async () => {
     if (historyDocs.length > 0) {
       await commodityPriceHistoryCollection<Document>(db).bulkWrite(
@@ -155,11 +156,6 @@ export async function persistTurnOutputs(
         })),
         { ordered: false }
       );
-    }
-    if (pruneCutoff > 0 && turn % 24 === 0) {
-      await commodityPriceHistoryCollection<Document>(db).deleteMany({
-        turn: { $lt: pruneCutoff },
-      });
     }
   })();
 
@@ -204,12 +200,6 @@ export async function persistTurnOutputs(
             { ordered: false }
           );
         }
-        const flowPruneCutoff = turn - COMMODITY_FLOW_RETENTION_TURNS;
-        if (flowPruneCutoff > 0 && turn % 24 === 0) {
-          await commodityFlowsCollection<Document>(db).deleteMany({
-            turn: { $lt: flowPruneCutoff },
-          });
-        }
       })()
     : Promise.resolve();
 
@@ -253,43 +243,52 @@ export async function persistTurnOutputs(
     { upsert: true }
   );
 
-  // The ledger is the sole authority for corporation commodity output. It has
-  // now applied real plant production, extraction realization/capacity, output
-  // mixes, embargoes, policy, and diversions. Only producers have output to persist.
-  const corpOutputTask =
-    corporationIds.length > 0
-      ? (async () => {
-          // On a funded turn the settled market says what each company offered, per
-          // turn, the same units the market screens show (perTurnUnits).
-          const settled = await settledCompanyOutput(db, turn, inputs.worldEpoch);
-          const output = settled ?? supplyByCorporation;
-          const producingIds = corporationIds.filter((id) =>
-            [...(output.get(id.toString())?.values() ?? [])].some((units) => units > 0)
-          );
-          if (producingIds.length === 0) return;
-          await corporationHistoryCollection(db).bulkWrite(
-            settled
-              ? buildCorporationCommodityOutputOps(
-                  producingIds,
-                  settled,
-                  turn,
-                  "market-receipts-per-turn-v1"
-                )
-              : buildCorporationCommodityOutputOps(producingIds, supplyByCorporation, turn),
-            {
-              ordered: false,
-            }
-          );
-        })()
-      : Promise.resolve();
-
   await Promise.all([
     priceHistoryTask,
     flowLedgerTask,
     tradeSnapshotTask,
-    corpOutputTask,
     inputs.persistSourcing?.(),
   ]);
+
+  if (corporationIds.length > 0) {
+    deferAfterTurn("commodityPrices.corporationOutput", async () => {
+      // Funded turns chart the settled market's offers in per-turn units.
+      const settled = await settledCompanyOutput(db, turn, worldEpoch);
+      const output = settled ?? supplyByCorporation;
+      const producingIds = corporationIds.filter((id) =>
+        [...(output.get(id.toString())?.values() ?? [])].some((units) => units > 0)
+      );
+      if (producingIds.length === 0) return;
+      await corporationHistoryCollection(db).bulkWrite(
+        buildCorporationCommodityOutputOps(
+          producingIds,
+          output,
+          turn,
+          settled ? "market-receipts-per-turn-v1" : "plants-ledger-v1"
+        ),
+        { ordered: false }
+      );
+    });
+  }
+
+  if (turn % 24 === 0) {
+    const pricePruneCutoff = turn - 240;
+    if (pricePruneCutoff > 0) {
+      deferAfterTurn("commodityPrices.priceHistoryRetention", async () => {
+        await commodityPriceHistoryCollection<Document>(db).deleteMany({
+          turn: { $lt: pricePruneCutoff },
+        });
+      });
+    }
+    const flowPruneCutoff = turn - COMMODITY_FLOW_RETENTION_TURNS;
+    if (flowPruneCutoff > 0 && marketAtLeast(marketSystemMode, "ledger")) {
+      deferAfterTurn("commodityPrices.flowRetention", async () => {
+        await commodityFlowsCollection<Document>(db).deleteMany({
+          turn: { $lt: flowPruneCutoff },
+        });
+      });
+    }
+  }
 
   return { tradeClearedVolume: tradeSnapshot.world.clearedVolume };
 }
