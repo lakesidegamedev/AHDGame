@@ -121,21 +121,21 @@ const ACTIVE_CRISIS_PROJECTION = {
 async function loadRegionalApprovalModifiers(
   db: Db,
   gameState: import("@/lib/db/types").GameState | null,
-  allStateMetrics: readonly { _id: unknown; countryId?: string }[],
+  states: readonly { _id: unknown; countryId?: string }[],
   resetBoards: readonly ResetMetricSnapshot[],
   cabinetEffects: Awaited<ReturnType<typeof loadCabinetGameplayEffects>>
 ) {
   const resetCountries = RESET_V2_COUNTRIES.filter(
     (country) => resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
   );
-  const metricStateIdsByCountry = new Map<string, string[]>();
+  const stateIdsByCountry = new Map<string, string[]>();
   if (resetCountries.length > 0) {
-    for (const { _id, countryId } of allStateMetrics) {
+    for (const { _id, countryId } of states) {
       const stateId = String(_id);
       if (!countryId || NATIONAL_SCOPE_IDS.has(stateId)) continue;
-      const stateIds = metricStateIdsByCountry.get(countryId);
+      const stateIds = stateIdsByCountry.get(countryId);
       if (stateIds) stateIds.push(stateId);
-      else metricStateIdsByCountry.set(countryId, [stateId]);
+      else stateIdsByCountry.set(countryId, [stateId]);
     }
   }
   return new Map(
@@ -147,7 +147,7 @@ async function loadRegionalApprovalModifiers(
             await loadResetApprovalModifiers(
               db,
               country,
-              metricStateIdsByCountry.get(country) ?? [],
+              stateIdsByCountry.get(country) ?? [],
               gameState,
               undefined,
               resetBoards,
@@ -164,7 +164,7 @@ function startPoliticalLookupReads(
   db: Db,
   gameState: import("@/lib/db/types").GameState | null,
   productionTurn: number | undefined,
-  allStateMetrics: Promise<readonly { _id: unknown; countryId?: string }[]>
+  states: Promise<readonly { _id: unknown; countryId?: string }[]>
 ) {
   const resetCountries = RESET_V2_COUNTRIES.filter(
     (country) => resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
@@ -186,9 +186,9 @@ function startPoliticalLookupReads(
       .toArray(),
     resetBoards,
   ]);
-  const resetConditions = Promise.all([allStateMetrics, resetBoards, cabinetEffects]).then(
-    ([metrics, boards, cabinet]) =>
-      loadRegionalApprovalModifiers(db, gameState, metrics, boards, cabinet)
+  const resetConditions = Promise.all([states, resetBoards, cabinetEffects]).then(
+    ([regions, boards, cabinet]) =>
+      loadRegionalApprovalModifiers(db, gameState, regions, boards, cabinet)
   );
   void politicalReads.catch(() => {});
   void resetConditions.catch(() => {});
@@ -201,7 +201,7 @@ export function startExtractionIndependentReads(
   productionTurn: number | undefined,
   scarTurn: number,
   extractionOutputScaleEnabled: boolean | undefined,
-  allStateMetrics: Promise<readonly { _id: unknown; countryId?: string }[]>
+  states: Promise<readonly { _id: unknown; countryId?: string }[]>
 ) {
   const climateProfile = climateProfileForStartingYear(gameState?.startingYear);
   return {
@@ -229,7 +229,7 @@ export function startExtractionIndependentReads(
           loadTransitionPolicies(db),
         ])
       : Promise.resolve(null),
-    ...startPoliticalLookupReads(db, gameState, productionTurn, allStateMetrics),
+    ...startPoliticalLookupReads(db, gameState, productionTurn, states),
   };
 }
 
@@ -642,7 +642,7 @@ export async function buildExtractionAndPortfolioLookups({
       db,
       gameState,
       options?.productionTurn,
-      Promise.resolve(allStateMetrics)
+      Promise.resolve(states.length > 0 ? states : allStateMetrics)
     );
   const activeDisasterEffectsByState = buildDisasterEffectsByState(
     disasterCrises,

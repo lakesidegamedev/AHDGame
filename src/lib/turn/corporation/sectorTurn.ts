@@ -363,13 +363,16 @@ function prepareProcessSector(
     skipLegacyMarket && (!operatingCapacityEligible || physicalInputsAvailable);
   const skipLegacyCapital = skipLegacyMarket && (sector.capitalStock ?? 0) > 0;
   const governorLimit = market.governorCap ?? MARKET_REALIZATION_DEVIATION_CAP;
-  // Without a clearing row, skipping throughput and capital leaves just the ramp anchors.
+  const clearingRow = market.clearingEnabled ? market.clearingBySectorId?.get(sectorId) : undefined;
+  const ignoresLegacyClearing =
+    skipLegacyMargin && sector.sectorType !== "media" && !clearingRow?.productProjectId;
+  // With no clearing, throughput or capital leg, only the ramp anchors remain.
   const neutralFundedMarket =
     sharedCache &&
     inlineFunded &&
     skipLegacyThroughput &&
     skipLegacyCapital &&
-    (!market.clearingEnabled || !market.clearingBySectorId?.has(sectorId));
+    (ignoresLegacyClearing || !clearingRow);
   const {
     clearing,
     clearingStartTurn,
@@ -401,7 +404,10 @@ function prepareProcessSector(
         skipLegacyCapital,
         sector,
         sectorId,
-        market,
+        market:
+          ignoresLegacyClearing && clearingRow
+            ? { ...market, clearingBySectorId: undefined }
+            : market,
         priceRealization: strategy.priceRealization,
         priceRatioByCommodity: lookups.priceRatioByCommodity,
         stateInputAvailabilityByState: lookups.stateInputAvailabilityByState,
@@ -419,7 +425,7 @@ function prepareProcessSector(
     skipLegacyMargin &&
     sharedCache?.hasSupplierContracts(corpId) === false &&
     !market.contractProductionTargetBySectorId?.has(sectorId) &&
-    !clearing &&
+    (ignoresLegacyClearing || !clearing) &&
     !embargoTradeExposureActive &&
     newGrowthCost === 0;
   const throttleLegBalance =
@@ -921,7 +927,8 @@ function prepareProcessSector(
   const noReferenceCrew =
     skipLegacyMargin &&
     skipLegacyRevenue &&
-    fundedHeadcount?.workers === 0 &&
+    fundedHeadcount != null &&
+    (fundedHeadcount.workers === 0 || crewRevenue === 0 || fundedHeadcount.desiredWorkers === 0) &&
     Number.isFinite(fundedHeadcount.desiredWorkers) &&
     Number.isFinite(crewRevenue);
   const headcountBasis = {

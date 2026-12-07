@@ -7,7 +7,14 @@ import { computeCountryEconScaleMetrics } from "@/lib/extraction/rules/econScale
 import { sumActiveCorporateDailyAnchorByCountry } from "@/lib/extraction/slidingDepositContext";
 import { econWorkerDemandScale, laborMarketHeatScore } from "@/lib/labour/rules/slidingLaborScale";
 import { employmentStaffingTightness } from "@/lib/labour/rules/employment";
-import type { FederalBudget, CentralBank, Bond, GameState, State } from "@/lib/db/types";
+import type {
+  FederalBudget,
+  CentralBank,
+  Bond,
+  Corporation,
+  GameState,
+  State,
+} from "@/lib/db/types";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import {
   HONEST_LOANS_STAGE,
@@ -56,7 +63,7 @@ import { INVESTOR_CONFIDENCE_BASELINE } from "@/lib/nationalization/constants";
 import { NATIONAL_SCOPE } from "@/lib/constants/nationalScope";
 import type { EconomicModelState } from "@/lib/constants/economicModels";
 import type { CorporationLookups } from "./types";
-import { corpCapitalToAnchor, withAuthoredEraRates } from "@/lib/currency/corporationCapital";
+import { corpCapitalToAnchor } from "@/lib/currency/corporationCapital";
 import { buildSectorShareMaps } from "@/lib/corporations/marketShare";
 import { buildSovereignDefaultMarginByCorpId } from "@/lib/sovereignDefault/marginPenalty/buildPerCorpMap";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
@@ -69,7 +76,9 @@ import { ownRouteKey, recordedGroupRouteMembers } from "@/lib/market/internalSup
 import { countBlockEmbargoes, tradeEligibilityScope } from "./rules/tradeEligibilityScope";
 import { loadBlockadeClosure } from "@/lib/turn/commodity/blockadeClosure";
 import {
+  corporationExchangeRates,
   loadCorporationLookupInputs,
+  type loadCorporationExchangeRates,
   type loadCorporationFederalBudgets,
 } from "./buildLookupsLoad";
 import { buildCommodityBalanceLookups } from "./buildLookupsCommodityBalances";
@@ -146,6 +155,8 @@ export async function buildCorporationLookups(
     onProductInputs?: (reads: CorporationProductReads) => void;
     extractionOutputScaleEnabled?: boolean;
     federalBudgetsRead?: ReturnType<typeof loadCorporationFederalBudgets>;
+    exchangeRatesRead?: ReturnType<typeof loadCorporationExchangeRates>;
+    onCorporations?: (corporations: Corporation[]) => void;
   }
 ): Promise<CorporationLookups> {
   const embargoTurnRead =
@@ -269,6 +280,7 @@ export async function buildCorporationLookups(
       onProductInputs: options?.onProductInputs,
       allStateMetricsRead,
       federalBudgetsRead: options?.federalBudgetsRead,
+      exchangeRatesRead: options?.exchangeRatesRead,
     }),
     overheadConfigRead,
     embargoTurnRead.then((embargoTurn) =>
@@ -350,6 +362,7 @@ export async function buildCorporationLookups(
         stateCountryMap.get(corp.headquartersState) ?? "US";
     }
   }
+  options?.onCorporations?.(corporations);
   for (const sector of allSectors) {
     if (options?.plantsEnabled && sector.transitionFromStrategyId) {
       Object.assign(
@@ -417,13 +430,7 @@ export async function buildCorporationLookups(
   // is a single-currency sum, but for corps whose bonds span currencies the
   // raw sum mixes denominations (and the share-price formula reads this map
   // as ₳). Normalize per-bond. (A27)
-  const exchangeRatesByCurrency = new Map<CurrencyCode, number>(
-    exchangeRateDocs.map((r) => [r.currencyCode as CurrencyCode, r.rate])
-  );
-  // Currencies without a live row (command-economy codes, and the era codes FRF
-  // and ITL that cross-border sectors are stored in) still need an economic
-  // rate; 1.0 would misstate every anchor value. Shared with the readers.
-  withAuthoredEraRates(exchangeRatesByCurrency, worldPreset);
+  const exchangeRatesByCurrency = corporationExchangeRates(exchangeRateDocs, worldPreset);
   const issuedBondDebtByCorpId = new Map<string, number>();
   for (const [corpId, bonds] of bondsByCorpId) {
     const issuer = corpById.get(corpId);

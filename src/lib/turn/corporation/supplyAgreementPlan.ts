@@ -1,5 +1,5 @@
 import { runInLanes } from "@/lib/turn/settlementLanes";
-import { gzipSync, gunzipSync } from "node:zlib";
+import { constants, gunzipSync, zstdCompressSync, zstdDecompressSync } from "node:zlib";
 import { BSON, Binary, type Db } from "mongodb";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -62,17 +62,6 @@ interface CashReceipt {
   result: SupplyCashPlanManifest;
   supplyProjectionsComplete?: boolean;
 }
-function normalizeUndefined<T>(value: T): T {
-  if (Array.isArray(value))
-    return value.map((entry) => (entry === undefined ? null : normalizeUndefined(entry))) as T;
-  if (value !== null && typeof value === "object" && value.constructor === Object)
-    return Object.fromEntries(
-      Object.entries(value)
-        .filter(([, entry]) => entry !== undefined)
-        .map(([key, entry]) => [key, normalizeUndefined(entry)])
-    ) as T;
-  return value;
-}
 function planPartOf(row: StoredPlanPart): SupplyPlanPart {
   if (row.compressedResult) {
     const encoded = row.compressedResult;
@@ -85,7 +74,9 @@ function planPartOf(row: StoredPlanPart): SupplyPlanPart {
               ? storedBuffer.data
               : (Object.values(storedBuffer) as number[])
           );
-    return (BSON.deserialize(gunzipSync(raw)) as { result: SupplyPlanPart }).result;
+    const isZstd = raw[0] === 0x28 && raw[1] === 0xb5 && raw[2] === 0x2f && raw[3] === 0xfd;
+    const decoded = isZstd ? zstdDecompressSync(raw) : gunzipSync(raw);
+    return (BSON.deserialize(decoded) as { result: SupplyPlanPart }).result;
   }
   if (row.result) return row.result;
   throw new Error("Frozen supply settlement plan is incomplete");
@@ -136,8 +127,10 @@ export async function prepareSupplyCashPlan(
           txEntries: plan.txEntries.slice(start, end),
         };
         const serialized = BSON.serialize({ result: part });
-        if (receiveFreshParts) freshParts.push(normalizeUndefined(part));
-        const compressed = gzipSync(serialized, { level: 1 });
+        if (receiveFreshParts) freshParts.push(part);
+        const compressed = zstdCompressSync(serialized, {
+          params: { [constants.ZSTD_c_compressionLevel]: -3 },
+        });
         if (compressed.length > CHUNK_ENCODED_BYTES)
           throw new Error("Frozen supply settlement chunk exceeds the storage limit");
         docs.push({
