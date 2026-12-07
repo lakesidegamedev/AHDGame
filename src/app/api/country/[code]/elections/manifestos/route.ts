@@ -19,7 +19,6 @@ import { requireHumanSessionWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { withNoStore } from "@/lib/api/withNoStore";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { PoliticalParty } from "@/lib/db/types";
 import { pledgeCatalogFor } from "@/lib/countries/uk/manifesto/pledgeCatalog";
 import { getManifestosForElections } from "@/lib/db/collections/manifestos";
 import { MANIFESTO_PLEDGE_COUNT, MAX_MANIFESTO_ELECTION_IDS } from "@/lib/db/types/manifesto";
@@ -69,10 +68,13 @@ export const GET = withNoStore(
       if (!auth.ok) return auth.response;
 
       const db = await getDb();
-      const party = await politicalPartiesCollection(db).findOne({
-        countryId,
-        chairId: auth.user.character._id,
-      });
+      const party = await politicalPartiesCollection(db).findOne(
+        {
+          countryId,
+          chairId: auth.user.character._id,
+        },
+        { projection: { name: 1, sequentialId: 1 } }
+      );
 
       const catalog = pledgeCatalogFor(countryId).map((e) => ({
         id: e.id,

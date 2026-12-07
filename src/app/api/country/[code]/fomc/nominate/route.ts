@@ -130,7 +130,10 @@ export async function POST(request: Request, context: RouteContext) {
     let nomineeName: string;
     let nomineeParty: string | undefined;
     if (nomineeCharacterId) {
-      const char = await charactersCollection(db).findOne({ _id: nomineeCharacterId });
+      const char = await charactersCollection(db).findOne(
+        { _id: nomineeCharacterId },
+        { projection: { _id: 1, userId: 1, countryId: 1, name: 1, party: 1 } }
+      );
       if (!char) return NextResponse.json(notFound("Nominee not found").toJson(), { status: 404 });
       if (fedChair) {
         const active = char.userId ? await getCharacterByUserId(db, char.userId) : null;
@@ -165,7 +168,10 @@ export async function POST(request: Request, context: RouteContext) {
       nomineeName = char.name;
       nomineeParty = char.party;
     } else {
-      const npp = await nppsCollection(db).findOne({ _id: nomineeNppId! });
+      const npp = await nppsCollection(db).findOne(
+        { _id: nomineeNppId! },
+        { projection: { _id: 1, name: 1, party: 1 } }
+      );
       if (!npp) return NextResponse.json(notFound("Nominee not found").toJson(), { status: 404 });
       if (fedChair && !(await eligibleFedChairNpp(db, npp._id)))
         return errorResponse(400, "Nominee is not eligible for Fed chair.");

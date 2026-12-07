@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { COUNTRY_DISPLAY_LABELS } from "@/lib/constants/countryDisplayLabels";
+import { getTreasuryIdentity } from "@/lib/constants/treasuryIdentity";
 import { publicPageMetadata } from "@/lib/siteMetadata";
+import { COUNTRY_LABELS } from "./BudgetLabels";
 import { NationalBudgetClient } from "./NationalBudgetClient";
 
 interface PageProps {
@@ -21,6 +24,21 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   });
 }
 
-export default function NationalBudgetPage() {
-  return <NationalBudgetClient />;
+export default async function NationalBudgetPage({ params }: PageProps) {
+  const { code } = await params;
+  const normalizedCode = code.toUpperCase();
+  const countryId = Object.hasOwn(COUNTRY_DISPLAY_LABELS, normalizedCode)
+    ? (normalizedCode as CountryId)
+    : "US";
+  const labelsKey = Object.hasOwn(COUNTRY_LABELS, countryId)
+    ? (countryId as keyof typeof COUNTRY_LABELS)
+    : "US";
+  return (
+    <NationalBudgetClient
+      countryId={countryId}
+      labels={COUNTRY_LABELS[labelsKey]}
+      treasuryIdentity={getTreasuryIdentity(countryId)}
+      executiveLabel={COUNTRY_DISPLAY_LABELS[countryId].executiveLabel}
+    />
+  );
 }
