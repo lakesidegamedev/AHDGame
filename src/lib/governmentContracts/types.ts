@@ -98,3 +98,29 @@ export interface TenderView extends Omit<
     { basis: "owner" | "shareholding"; stakeShare: number; favorabilityPenalty: number }
   >;
 }
+
+/** One corporation's standing on the awarded board, ranked by signed contract value. */
+export interface ContractorStanding {
+  corporationId: string;
+  name: string;
+  /** Signed value of its awarded contracts, in the country's local currency. */
+  value: number;
+  orders: number;
+}
+/** A public disclosure of an award the minister made to a corporation they hold. */
+export interface MinisterAwardView {
+  tenderId: string;
+  title: string;
+  corporationName: string;
+  ministerName?: string;
+  favorabilityPenalty: number;
+  value: number;
+}
+/** Country-wide awarded-board figures. Independent of the page being viewed. */
+export interface AwardedBoardSummary {
+  contractors: ContractorStanding[];
+  ministerAwards: MinisterAwardView[];
+  /** Signed value per award, oldest first, for the trend chart. */
+  awards: { turn: number; value: number; name: string }[];
+  awardedCount: number;
+}

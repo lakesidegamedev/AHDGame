@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
-import { listGovernmentTenders, tenderView } from "./queries";
+import { awardedBoardSummary, listGovernmentTenders, tenderView } from "./queries";
 import type { GovernmentTender } from "./types";
 
 describe("public tender response", () => {
@@ -53,6 +53,58 @@ describe("public tender response", () => {
 });
 
 describe("awarded board listing", () => {
+  it("ranks every award by signed contract value, including awards past the first page", async () => {
+    const db = createMockDb();
+    const acme = new ObjectId(),
+      borealis = new ObjectId(),
+      legacy = new ObjectId();
+    const acmeContract = new ObjectId(),
+      borealisContract = new ObjectId(),
+      legacyContract = new ObjectId();
+    const tender = (id: string, contract: ObjectId, winner: string | undefined, turn: number) => ({
+      _id: id,
+      countryId: "US",
+      title: `Order ${id}`,
+      terms: { type: "defence", component: "rifles", lots: 10, grade: 1, maximumPricePerLot: 200 },
+      status: "awarded",
+      contractId: contract.toHexString(),
+      winningCorporationId: winner,
+      reservedAmount: 999_999,
+      publishedTurn: turn,
+      awardedTurn: turn,
+      updatedAt: new Date(0),
+    });
+    db.collection("governmentTenders")
+      .find()
+      .toArray.mockResolvedValue([
+        tender("t1", acmeContract, acme.toHexString(), 4),
+        tender("t2", borealisContract, borealis.toHexString(), 5),
+        tender("t3", legacyContract, undefined, 6),
+      ]);
+    db.collection("defenceContracts")
+      .find()
+      .toArray.mockResolvedValue([
+        { _id: acmeContract, corporationId: acme, lotsOrdered: 10, pricePerLot: 90 },
+        { _id: borealisContract, corporationId: borealis, lotsOrdered: 5, pricePerLot: 100 },
+        { _id: legacyContract, corporationId: legacy, lotsOrdered: 2, pricePerLot: 200 },
+      ]);
+    db.collection("corporations")
+      .find()
+      .toArray.mockResolvedValue([
+        { _id: acme, name: "Acme Arms" },
+        { _id: borealis, name: "Borealis Works" },
+        { _id: legacy, name: "Legacy Foundry" },
+      ]);
+
+    const summary = await awardedBoardSummary(db as unknown as Db, "US");
+
+    expect(summary.awardedCount).toBe(3);
+    expect(summary.contractors).toEqual([
+      { corporationId: acme.toHexString(), name: "Acme Arms", value: 900, orders: 1 },
+      { corporationId: borealis.toHexString(), name: "Borealis Works", value: 500, orders: 1 },
+      { corporationId: legacy.toHexString(), name: "Legacy Foundry", value: 400, orders: 1 },
+    ]);
+  });
   it("carries the public declared interest but not the minister's character id", async () => {
     const db = createMockDb();
     const corporationId = new ObjectId();
@@ -103,5 +155,6 @@ describe("awarded board listing", () => {
     });
     expect(JSON.stringify(listing)).not.toContain("private-character");
     expect(listing.tenders[0]).not.toHaveProperty("awardSelfDealing");
+    expect(listing.awardedSummary?.contractors[0]).toMatchObject({ name: "Acme Arms" });
   });
 });
