@@ -26,6 +26,7 @@ import {
   encodeBinaryTable,
   isBinaryTableChunk,
 } from "./receiptBinaryTables";
+import { createPlainReceiptValidator, stageDirectRows } from "./receiptPlainRows";
 
 interface ReceiptChunk {
   _id: string;
@@ -50,7 +51,7 @@ const TABLE_ROWS_PER_CHUNK = 8192;
 const DOCUMENT_LIMIT = 12 * 1024 * 1024;
 const ROOT_DECODE_LIMIT = 16 * 1024 * 1024;
 const CHUNK_DECODE_LIMIT = 2 * TABLE_CHUNK_BYTES;
-const COMPRESSION_LANES = 8;
+const COMPRESSION_LANES = 12;
 const STAGE_BATCH_SIZE = 32;
 const STAGE_LANES = 4;
 const ZSTD_CHUNK_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: -3 } };
@@ -287,90 +288,6 @@ function decodeTableChunk(value: unknown): unknown[] | null {
 type ChunkArray = { $producerReceiptArray: string[]; count: number };
 type ChunkObject = { $producerReceiptObject: ChunkArray };
 
-function canStagePlainRows(rows: unknown[], start: number, end: number): boolean {
-  const pending: object[] = [];
-  const append = (cell: unknown) => {
-    if (cell === null) return true;
-    const type = typeof cell;
-    if (type === "object") pending.push(cell as object);
-    return type !== "bigint" && type !== "function" && type !== "symbol";
-  };
-  for (let i = start; i < end; i++) {
-    if (!Object.hasOwn(rows, i) || !append(rows[i])) return false;
-    // Leave nested lists eligible for their own manifest references.
-    let inspected = 0;
-    while (pending.length) {
-      const item = pending.pop()!;
-      if (++inspected > 32 || types.isProxy(item) || "toJSON" in item) return false;
-      if (Array.isArray(item)) {
-        if (item.length > 8 || Object.getPrototypeOf(item) !== Array.prototype) return false;
-        for (let i = 0; i < item.length; i++)
-          if (!Object.hasOwn(item, i) || !append(item[i])) return false;
-      } else {
-        if (Object.getPrototypeOf(item) !== Object.prototype) return false;
-        const row = item as Record<string, unknown>;
-        for (const key of Object.keys(row)) {
-          if (key === "__proto__" || (key[0] === "$" && key.startsWith("$producerReceipt")))
-            return false;
-          if (!append(row[key])) return false;
-        }
-      }
-    }
-  }
-  return true;
-}
-
-async function stageDirectRows(
-  count: number,
-  serialize: (start: number, end: number) => string | undefined,
-  save: (bytes: Buffer) => string,
-  checkBudget?: () => void
-): Promise<ChunkArray | undefined> {
-  const ids: string[] = [];
-  const parts: string[] = [];
-  let size = 2;
-  let rows = 0;
-  let sinceYield = 0;
-  const flush = () => {
-    if (!parts.length) return;
-    ids.push(save(Buffer.from(`[${parts.join(",")}]`)));
-    parts.length = 0;
-    size = 2;
-  };
-  for (let start = 0; start < count;) {
-    checkBudget?.();
-    let length = Math.min(512, count - start);
-    for (;;) {
-      const end = start + length;
-      const body = serialize(start, end);
-      if (body === undefined) return undefined;
-      const bytes = Buffer.byteLength(body) + 1;
-      if (size + bytes > ARRAY_CHUNK_BYTES && length > 128) {
-        length = 128;
-        continue;
-      }
-      if (bytes + 2 > ARRAY_CHUNK_BYTES) {
-        if (length === 1) return undefined;
-        length = Math.ceil(length / 2);
-        continue;
-      }
-      if (size + bytes > ARRAY_CHUNK_BYTES) flush();
-      parts.push(body);
-      size += bytes;
-      rows += Math.ceil(length / 128);
-      start = end;
-      break;
-    }
-    sinceYield += length;
-    if (sinceYield >= 512) {
-      sinceYield = 0;
-      await setImmediate();
-    }
-  }
-  flush();
-  return { $producerReceiptArray: ids, count: rows };
-}
-
 function prepareReceipt(
   value: unknown,
   checkBudget?: () => void,
@@ -380,7 +297,7 @@ function prepareReceipt(
     preencodedBinary?: { $producerReceiptArray: string[]; count: number } | null;
     initialChunkIds?: readonly string[];
     preencodedTables?: WeakMap<unknown[], ChunkArray>;
-    preencodedTail?: WeakMap<object, ChunkObject>;
+    preencodedObjects?: WeakMap<object, ChunkObject>;
   }
 ) {
   const chunkIds = new Set<string>(options?.initialChunkIds);
@@ -817,13 +734,12 @@ function prepareReceipt(
         "$producerReceiptTable" in rec
       )
         throw new Error("Reserved producer receipt field");
+      const preencoded = options.preencodedObjects?.get(item);
+      if (preencoded) {
+        for (const id of preencoded.$producerReceiptObject.$producerReceiptArray) chunkIds.add(id);
+        return preencoded;
+      }
       if (item === sectorTailFields && item !== value && !("toJSON" in item)) {
-        const preencoded = options?.preencodedTail?.get(item);
-        if (preencoded) {
-          for (const id of preencoded.$producerReceiptObject.$producerReceiptArray)
-            chunkIds.add(id);
-          return preencoded;
-        }
         const marker = stageSectorTail(rec);
         if (marker) return marker;
       }
@@ -1020,7 +936,13 @@ export async function encodeReceiptAsync(
       await setImmediate();
     }
     const preencodedTables = new WeakMap<unknown[], ChunkArray>();
-    const preencodedTail = new WeakMap<object, ChunkObject>();
+    const preencodedObjects = new WeakMap<object, ChunkObject>();
+    const canStagePlainRows = createPlainReceiptValidator(ARRAY_CHUNK_BYTES);
+    const saveStaged = (bytes: Buffer) => {
+      const id = hash(bytes);
+      scheduleChunk(id, bytes);
+      return id;
+    };
     const directRows = async (rows: unknown[]) => {
       if (
         rows.length <= 128 ||
@@ -1037,20 +959,17 @@ export async function encodeReceiptAsync(
       }
       const marker = await stageDirectRows(
         rows.length,
+        ARRAY_CHUNK_BYTES,
         (start, end) => JSON.stringify(rows.slice(start, end)).slice(1, -1),
-        (bytes) => {
-          const id = hash(bytes);
-          scheduleChunk(id, bytes);
-          return id;
-        },
+        saveStaged,
         checkBudget
       );
       if (marker) preencodedTables.set(rows, { ...marker, count: rows.length });
     };
-    const prepareTail = async (row: Record<string, unknown> | undefined) => {
+    const prepareObject = async (row: Record<string, unknown> | undefined) => {
       if (
         !row ||
-        preencodedTail.has(row) ||
+        preencodedObjects.has(row) ||
         types.isProxy(row) ||
         Object.getPrototypeOf(row) !== Object.prototype ||
         "toJSON" in row
@@ -1066,6 +985,7 @@ export async function encodeReceiptAsync(
       }
       const marker = await stageDirectRows(
         keys.length,
+        ARRAY_CHUNK_BYTES,
         (start, end) => {
           const parts: string[] = [];
           for (let i = start; i < end; i += 128) {
@@ -1076,14 +996,10 @@ export async function encodeReceiptAsync(
           }
           return parts.join(",");
         },
-        (bytes) => {
-          const id = hash(bytes);
-          scheduleChunk(id, bytes);
-          return id;
-        },
+        saveStaged,
         checkBudget
       );
-      if (marker) preencodedTail.set(row, { $producerReceiptObject: marker });
+      if (marker) preencodedObjects.set(row, { $producerReceiptObject: marker });
     };
     if (options?.trustedPlain && root) {
       const request =
@@ -1092,37 +1008,63 @@ export async function encodeReceiptAsync(
           : null;
       const resultRecord =
         result && typeof result === "object" ? (result as Record<string, unknown>) : null;
-      const close = resultRecord?.close;
+      const close = resultRecord?.close as Record<string, unknown> | undefined;
+      const stores = resultRecord?.storeSales as Record<string, unknown> | undefined;
+      const meta = close?.meta as Record<string, unknown> | undefined;
+      const host = meta?.fundedHost as Record<string, unknown> | undefined;
+      const hostDemand = host?.demand as Record<string, unknown> | undefined;
       const containers = [
         root,
         request,
         resultRecord,
-        close && typeof close === "object" ? (close as Record<string, unknown>) : null,
+        close,
+        stores,
+        meta,
+        host,
+        hostDemand,
         tradeReceipt && typeof tradeReceipt === "object"
           ? (tradeReceipt as Record<string, unknown>)
           : null,
       ];
-      const direct = [root.targets, root.capacities, request?.producers, resultRecord?.producers];
+      const direct = new Set([
+        root.targets,
+        root.capacities,
+        request?.producers,
+        resultRecord?.producers,
+        resultRecord?.countryBookAttribution,
+        stores?.stores,
+        fills,
+      ]);
       for (const rows of direct) if (Array.isArray(rows) && rows !== fills) await directRows(rows);
-      const excluded = new Set([...direct, fills]);
       if (root.sectorTailFields && typeof root.sectorTailFields === "object")
-        await prepareTail(root.sectorTailFields as Record<string, unknown>);
+        await prepareObject(root.sectorTailFields as Record<string, unknown>);
       for (const container of containers) {
         if (!container) continue;
-        for (const candidate of Object.values(container)) {
+        for (const [name, candidate] of Object.entries(container)) {
+          if (
+            container === meta &&
+            candidate &&
+            typeof candidate === "object" &&
+            !Array.isArray(candidate)
+          )
+            await prepareObject(candidate as Record<string, unknown>);
           if (
             !Array.isArray(candidate) ||
             candidate.length <= 128 ||
-            excluded.has(candidate) ||
+            direct.has(candidate) ||
             preencodedTables.has(candidate)
           )
             continue;
-          const ids = preencode((onChunk) => encodeBinaryTable(candidate, checkBudget, onChunk));
+          const ids = preencode((onChunk) =>
+            encodeBinaryTable(candidate, checkBudget, onChunk, name)
+          );
           if (ids)
             preencodedTables.set(candidate, {
               $producerReceiptArray: ids,
               count: candidate.length,
             });
+          if (!ids && (container === meta || container === host || container === hostDemand))
+            await directRows(candidate);
           await setImmediate();
         }
       }
@@ -1132,11 +1074,11 @@ export async function encodeReceiptAsync(
       ...(preencodedBinary !== undefined ? { preencodedBinary } : {}),
       initialChunkIds: preencodedBinary?.$producerReceiptArray,
       preencodedTables,
-      preencodedTail,
+      preencodedObjects,
       onChunk: scheduleChunk,
     });
     const resolvedTail = await tail;
-    if (options?.trustedPlain) await prepareTail(resolvedTail);
+    if (options?.trustedPlain) await prepareObject(resolvedTail);
     ({ json, ids: manifestIds } = finish(resolvedTail));
   } finally {
     await Promise.all(lanes);

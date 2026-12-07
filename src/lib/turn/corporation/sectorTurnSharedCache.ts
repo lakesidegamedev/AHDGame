@@ -7,6 +7,13 @@ import { accumulateLabourDemand } from "@/lib/labour/labourMarket";
 import { displacedWorkers } from "@/lib/societyPressures/rules/automation";
 import { computePriceRealization } from "@/lib/market/priceRealization";
 import { unitYieldForSupply } from "@/lib/constants/capacityEconomy";
+import {
+  getExpropriationRiskMarginModifier,
+  getStateSectorSpecializationMarginBonus,
+} from "@/lib/constants/corporations";
+import { corpAlignmentModifier } from "@/lib/economicModels/effects";
+import { getSubsidyMarginModifier } from "@/lib/subsidies/subsidyEffects";
+import type { CountryId } from "@/lib/constants/countries";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { AggregatedTechEffects } from "@/lib/constants/techTree";
 import type { getSectorTurnCache } from "./sectorTurn/turnCache";
@@ -59,6 +66,57 @@ export function stateMarginCacheFor(
   return turnCacheEntry(types, sectorType, () => new Map());
 }
 
+export function createFundedRevenueLocation(
+  lookups: SectorTurnEnv["lookups"],
+  countryId: CountryId,
+  stateId: string,
+  sectorType: CorporateSector["sectorType"]
+) {
+  const subsidyByEligibility = new Map<string, number>();
+  return {
+    stateSpecialization: getStateSectorSpecializationMarginBonus(
+      lookups.stateSectorSpecializationByState.get(stateId),
+      sectorType
+    ),
+    economicModel: corpAlignmentModifier(
+      lookups.economicModelByCountry?.get(countryId),
+      sectorType
+    ),
+    expropriationRisk: getExpropriationRiskMarginModifier(
+      lookups.investorConfidenceByCountry?.get(countryId) ?? null
+    ),
+    regionalCondition: lookups.regionalConditionMarginByState?.get(stateId) ?? 0,
+    subsidyFor(
+      subsidies: SectorTurnEnv["lookups"]["activeSubsidies"],
+      headquartersState: string,
+      corpCountry: CountryId,
+      strategyId: string | undefined
+    ) {
+      if (!subsidies.length) return 0;
+      const key = `${headquartersState === stateId}:${corpCountry === countryId}:${strategyId ?? "standard"}`;
+      return turnCacheEntry(subsidyByEligibility, key, () =>
+        getSubsidyMarginModifier(
+          subsidies,
+          headquartersState,
+          sectorType,
+          stateId,
+          strategyId,
+          countryId,
+          corpCountry
+        )
+      );
+    },
+  };
+}
+
+export function fundedMacroMargins(lookups: SectorTurnEnv["lookups"], countryId: CountryId) {
+  return {
+    inflationMod: lookups.macroInflationByCountry.get(countryId) ?? 0,
+    debtToGdpMod: lookups.macroDebtToGdpByCountry.get(countryId) ?? 0,
+    deficitMod: lookups.macroDeficitByCountry.get(countryId) ?? 0,
+  };
+}
+
 type SharedCacheInputs = Pick<
   SectorTurnEnv,
   "lookups" | "currentTurn" | "currentYear" | "techTreesEnabled" | "labour"
@@ -98,6 +156,10 @@ export function createSectorTurnSharedCache(input: SharedCacheInputs) {
     string,
     Map<string, Map<string | null, ReturnType<typeof computeDisasterPenaltySplit>>>
   >();
+  const revenueLocations = new Map<
+    CountryId,
+    Map<string, Map<CorporateSector["sectorType"], ReturnType<typeof createFundedRevenueLocation>>>
+  >();
   const metrics: StateMargins = new Map();
   const metricTotals: StateMargins = new Map();
   const strategies = new Map<string, Map<string, ReturnType<typeof getEffectiveStrategyRates>>>();
@@ -111,6 +173,8 @@ export function createSectorTurnSharedCache(input: SharedCacheInputs) {
     WeakMap<LegacyStrategy["rates"], LegacyStrategy>
   >();
   const marginsByTurnCache = new WeakMap<TurnCache, MarginInputs>();
+  const overheadByCorp = new WeakMap<object, number>();
+  const macroMargins = new Map<CountryId, ReturnType<typeof fundedMacroMargins>>();
 
   const cache = {
     matches: (
@@ -127,7 +191,7 @@ export function createSectorTurnSharedCache(input: SharedCacheInputs) {
       techBySector.set(sector, { corp, effects });
       return effects;
     },
-    labourProductionFor(sector: CorporateSector, countryId: string) {
+    labourProductionFor(sector: CorporateSector, countryId: string, sectorId: string) {
       const cached = productionBySector.get(sector);
       if (cached?.countryId === countryId) return cached.effects;
       const effects = resolveSectorLabourProductionEffects(
@@ -135,7 +199,8 @@ export function createSectorTurnSharedCache(input: SharedCacheInputs) {
         sector,
         lookups.labourTightnessByState.get(sector.stateId),
         lookups.labourDemandWageIndexByState?.get(sector.stateId),
-        countryId
+        countryId,
+        sectorId
       );
       productionBySector.set(sector, { countryId, effects });
       return effects;
@@ -152,6 +217,20 @@ export function createSectorTurnSharedCache(input: SharedCacheInputs) {
         )
       );
     },
+    fundedRevenueLocationFor(
+      countryId: CountryId,
+      stateId: string,
+      sectorType: CorporateSector["sectorType"]
+    ) {
+      const byState = turnCacheEntry(revenueLocations, countryId, () => new Map());
+      const byType = turnCacheEntry(byState, stateId, () => new Map());
+      return turnCacheEntry(byType, sectorType, () =>
+        createFundedRevenueLocation(lookups, countryId, stateId, sectorType)
+      );
+    },
+    fundedMacroMarginsFor(countryId: CountryId) {
+      return turnCacheEntry(macroMargins, countryId, () => fundedMacroMargins(lookups, countryId));
+    },
     stateMetricMarginFor(stateId: string, facts: StateMetricMarginInput, skipBreakdown = false) {
       if (facts.transitionFromStrategyId)
         return computeStateMetricMarginTotals(facts, skipBreakdown);
@@ -167,7 +246,10 @@ export function createSectorTurnSharedCache(input: SharedCacheInputs) {
       );
     },
     stateMetricTotalsFor(
-      sector: CorporateSector,
+      sector: Pick<
+        CorporateSector,
+        "stateId" | "sectorType" | "strategyId" | "transitionFromStrategyId"
+      >,
       countryId: string,
       facts: () => StateMetricMarginInput
     ) {
@@ -182,7 +264,8 @@ export function createSectorTurnSharedCache(input: SharedCacheInputs) {
       let inputs = marginsByTurnCache.get(turnCache);
       if (!inputs) {
         inputs = {
-          managementOverheadFor: turnCache.managementOverheadFor,
+          managementOverheadFor: (corp) =>
+            turnCacheEntry(overheadByCorp, corp, () => turnCache.managementOverheadFor(corp)),
           exportPremiumFor: turnCache.exportPremiumFor,
           stateMetricMarginFor: (stateId, _, facts) => this.stateMetricMarginFor(stateId, facts),
         };

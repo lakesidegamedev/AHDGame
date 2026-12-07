@@ -11,6 +11,7 @@ import { producerPublicCarryCollection } from "@/lib/db/repositories/producerPub
 import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
 import { capCarry, carryTotal, type LineCarry } from "@/lib/market/producerMarket/publicCarryRules";
 import type { CorporationLookups } from "./types";
+import { sectorIdHex } from "./sectorTurnSharedCache";
 
 /**
  * The last settled funded producer turn this turn opens from. Normally the
@@ -106,7 +107,7 @@ export function liveCarry(
 ): ShadowCarryState {
   const valueAddedByCountry: Record<string, number> = {};
   for (const corp of lookups.corporations)
-    for (const sector of lookups.sectorsByCorp.get(corp._id.toString()) ?? []) {
+    for (const sector of lookups.sectorsByCorp.get(sectorIdHex(corp._id)) ?? []) {
       const country = String(sector.countryId ?? corp.countryId ?? "");
       const r = sector.producerSettlement;
       let va: number;

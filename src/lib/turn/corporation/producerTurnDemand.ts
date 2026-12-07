@@ -221,6 +221,7 @@ export async function buildProducerTurnDemand(
   const headcountBySectorId = new Map<string, { desiredWorkers: number; workers: number }>();
   const walletScopes: ReturnType<typeof prepareProducerPhysicalSector>["walletScopes"][number][] =
     [];
+  const seenWalletScopes = new Set<string>();
   const legacyBySectorId = legacyPnlBySectorId(input.sectorOps);
   const env = isolatedShadowEnv(input.env);
   const sharedCache = getSectorTurnSharedCache(lookups, env);
@@ -335,7 +336,7 @@ export async function buildProducerTurnDemand(
   const hostRateByCurrency = legacyBySectorId.size ? new Map<CurrencyCode, number>() : null;
   const buildingSectors: BuildingSector[] = [];
   for (const corp of lookups.corporations) {
-    const corpId = corp._id.toString();
+    const corpId = sectorIdHex(corp._id);
     const internalSupplyPolicy = pricingPolicies?.get(corpId)?.policy;
     for (const sector of lookups.sectorsByCorp.get(corpId) ?? []) {
       const sectorCountry = String(sector.countryId ?? corp.countryId ?? "");
@@ -374,7 +375,7 @@ export async function buildProducerTurnDemand(
           basePrices: base,
           resolvedTechEffects:
             env.currentYear != null ? techEffectsFor(corp, openedSector) : undefined,
-          ...physicalScratch,
+          scratch: physicalScratch,
           wagesEnabledLabour,
           countryBook: true,
         });
@@ -427,7 +428,16 @@ export async function buildProducerTurnDemand(
           desiredWorkers: headcount.desiredWorkers,
           workers: headcount.workers,
         });
-        walletScopes.push(...scopes);
+        for (const scope of scopes) {
+          const id =
+            scope.kind === "households"
+              ? plan.labourRecipientAccountId
+              : plan.operatingRecipientAccountId;
+          if (!seenWalletScopes.has(id)) {
+            seenWalletScopes.add(id);
+            walletScopes.push(scope);
+          }
+        }
         {
           const list = spendingPowerPlants.get(sector.stateId) ?? [];
           list.push({
@@ -1090,7 +1100,7 @@ export async function buildProducerTurnDemand(
   // corporation's own account (only corporations with plants hold one).
   const corpCountry = new Map<string, string>();
   const marketingBudgets = lookups.corporations.flatMap((corp) => {
-    const id = corp._id.toString();
+    const id = sectorIdHex(corp._id);
     const cash = cashByCorp.get(id);
     if (cash == null || !((corp.marketingBudget ?? 0) > 0)) return [];
     corpCountry.set(id, String(corp.countryId ?? ""));

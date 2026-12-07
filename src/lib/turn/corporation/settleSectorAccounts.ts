@@ -903,19 +903,7 @@ export function settleSectorAccounts(
       : context.fundedRegulatoryBurdenRate,
     fundedDominancePenaltyPp:
       context.dominanceCostPct > 0 ? -context.dominanceCostPct : context.fundedSizeLegs.dominance,
-    // Revenue effects and the dominance cost: absent when off.
-    ...(!context.embargoLegacyMothball &&
-    (context.lookups.revenueEffects?.enabled === true ||
-      context.lookups.revenueEffects?.monopolyCharge === true)
-      ? {
-          fundedRevenueLegs: context.revenueEffectLegs,
-          fundedSubsidyPp:
-            context.lookups.revenueEffects?.enabled === true ? context.subsidyMod : 0,
-        }
-      : {}),
-    ...(!context.embargoLegacyMothball && context.dominanceCostPct > 0
-      ? { fundedDominanceCostPct: context.dominanceCostPct }
-      : {}),
+    ...fundedRevenueAdjustments(context),
     nameplateHourlyGrowthCost: context.embargoLegacyMothball
       ? 0
       : context.nameplateHourlyGrowthCost,
@@ -990,6 +978,29 @@ export function settleSectorAccounts(
     );
   }
   return result;
+}
+
+function fundedRevenueAdjustments(
+  context: Pick<
+    ProcessSectorStageContext,
+    "embargoLegacyMothball" | "lookups" | "revenueEffectLegs" | "subsidyMod" | "dominanceCostPct"
+  >
+) {
+  return {
+    // Revenue effects and the dominance cost: absent when off.
+    ...(!context.embargoLegacyMothball &&
+    (context.lookups.revenueEffects?.enabled === true ||
+      context.lookups.revenueEffects?.monopolyCharge === true)
+      ? {
+          fundedRevenueLegs: context.revenueEffectLegs,
+          fundedSubsidyPp:
+            context.lookups.revenueEffects?.enabled === true ? context.subsidyMod : 0,
+        }
+      : {}),
+    ...(!context.embargoLegacyMothball && context.dominanceCostPct > 0
+      ? { fundedDominanceCostPct: context.dominanceCostPct }
+      : {}),
+  };
 }
 
 export function processFundedSectorInline(
@@ -1115,7 +1126,7 @@ export function processFundedSectorInline(
     ...(context.plantsMixPrice > 0 ? { outputMixPriceAnchor: context.plantsMixPrice } : {}),
     commodityMod: 0,
     surplusMod: 0,
-    exportPremiumMod: 0,
+    exportPremiumMod: context.exportPremiumMod,
     macroMod: context.inflationMod + context.debtToGdpMod + context.deficitMod,
     stateMetricsCappedTotal: context.stateMetricMargin.cappedTotal,
     stateMetricsLegacyTotal: context.stateMetricMargin.legacyTotal,
@@ -1133,15 +1144,7 @@ export function processFundedSectorInline(
       : context.fundedRegulatoryBurdenRate,
     fundedDominancePenaltyPp:
       context.dominanceCostPct > 0 ? -context.dominanceCostPct : context.fundedSizeLegs.dominance,
-    ...(!context.embargoLegacyMothball && context.lookups.revenueEffects?.monopolyCharge === true
-      ? {
-          fundedRevenueLegs: context.revenueEffectLegs,
-          fundedSubsidyPp: 0,
-        }
-      : {}),
-    ...(!context.embargoLegacyMothball && context.dominanceCostPct > 0
-      ? { fundedDominanceCostPct: context.dominanceCostPct }
-      : {}),
+    ...fundedRevenueAdjustments(context),
     nameplateHourlyGrowthCost: context.embargoLegacyMothball
       ? 0
       : context.nameplateHourlyGrowthCost,
