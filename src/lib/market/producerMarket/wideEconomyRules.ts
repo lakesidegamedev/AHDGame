@@ -297,7 +297,15 @@ export function withWideEconomyFallback(
   laneKey: (commodity: string, book: string) => string,
   exportTo: ReadonlySet<string> = new Set()
 ): PurchaseOrder[] {
-  if (offers.length === 0) return [...orders];
+  return orders.map(wideEconomyFallbackOrder(offers, laneKey, exportTo));
+}
+
+export function wideEconomyFallbackOrder(
+  offers: readonly ProducerOffer[],
+  laneKey: (commodity: string, book: string) => string,
+  exportTo: ReadonlySet<string> = new Set()
+): (order: PurchaseOrder) => PurchaseOrder {
+  if (offers.length === 0) return (order) => order;
   const prefix = wideEconomyFillBook("");
   const byLane = new Map<string, Map<string | undefined, ProducerOffer[]>>();
   const worldByLane = new Map<string, ProducerOffer[]>();
@@ -327,7 +335,7 @@ export function withWideEconomyFallback(
     }
   }
   const fallbackCache = new Map<string, Map<string, Map<number, readonly string[]>>>();
-  return orders.map((o) => {
+  return (o) => {
     if (!o.countryId || o.afterMarket || sellers.has(o.accountId)) return o;
     if (o.supplierOfferId || o.contractUnitPrice != null) return o;
     const lane = laneKey(o.commodity, o.book);
@@ -349,7 +357,7 @@ export function withWideEconomyFallback(
       byLimit.set(o.maximumUnitPrice, (ids = eligible));
     }
     return ids.length > 0 ? { ...o, fallbackOfferIds: ids } : o;
-  });
+  };
 }
 
 /** A lane is short when its real unmet share is above this... */

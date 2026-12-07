@@ -33,6 +33,10 @@ import {
 import { releaseCarriedLines } from "@/lib/market/rules/publicCarryRelease";
 import { flooredPlantShare } from "@/lib/market/producerMarket/demandFloorRules";
 import {
+  groupAdvisoryBuyerFunding,
+  mergeCountryFundingRows,
+} from "@/lib/market/producerMarket/groupAdvisoryBuyerRules";
+import {
   investmentBuyerFunding,
   type BuildingSector,
 } from "@/lib/market/producerMarket/capitalSpendRules";
@@ -897,10 +901,9 @@ export async function buildProducerTurnDemand(
   const budgetCountries = new Set(lookups.federalBudgets.map((b) => String(b.countryId)));
   // Construction work on outstanding build orders, bought from producers. The
   // builds were paid when placed; this gives that cash its destination.
-  const investmentFunding = investmentBuyerFunding(
-    buildingSectors,
-    input.turn,
-    extractionRebalance.capitalGoodsBasket
+  const investmentFunding = mergeCountryFundingRows(
+    investmentBuyerFunding(buildingSectors, input.turn, extractionRebalance.capitalGoodsBasket),
+    groupAdvisoryBuyerFunding(lookups.corporations, input.turn)
   )
     // A construction buyer settles in its country's budget currency.
     .filter((f) => budgetCountries.has(f.countryId))

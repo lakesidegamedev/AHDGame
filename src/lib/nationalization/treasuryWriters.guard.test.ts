@@ -80,6 +80,10 @@ const REGISTRY: Record<string, Registered> = {
     writers: ["creditTreasuryProceedsFromAnchor"],
     witness: [{ kind: "flow", flows: ["regulatory_fine"] }],
   },
+  "src/lib/corporations/subsidiaries/commands/groupRestructuring.ts": {
+    writers: ["creditTreasuryProceedsPaired"],
+    witness: [{ kind: "own-row", txTypes: ["gov_tax_revenue"] }],
+  },
   "src/lib/corporations/subsidiaries/commands/spinOff.ts": {
     writers: ["creditTreasuryProceedsPaired"],
     witness: [{ kind: "own-row", txTypes: ["gov_tax_revenue"] }],

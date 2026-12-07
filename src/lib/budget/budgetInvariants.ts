@@ -119,7 +119,9 @@ export async function reconcileFederalBudgetInvariants(
 ): Promise<InvariantReconciliation> {
   const result: InvariantReconciliation = { checked: 0, corrected: 0, skipped: 0 };
   try {
-    const [budgets, bonds] = await Promise.all([
+    const bondsColl = bondsCollection(db);
+    const useBondAggregate = typeof bondsColl.aggregate === "function";
+    const [budgets, bondAggregation, bondRows] = await Promise.all([
       federalBudgetCollection(db)
         .find(
           {},
@@ -142,34 +144,82 @@ export async function reconcileFederalBudgetInvariants(
           }
         )
         .toArray(),
-      bondsCollection(db)
-        .find(
-          { issuerType: "sovereign", matured: false, defaulted: false },
-          // The outstanding helper re-checks the query-filtered fields, so
-          // they must be projected: a doc arriving without `issuerType`
-          // reads as non-sovereign and contributes 0, which would re-point
-          // every stored principal at zero.
-          {
-            projection: {
-              countryId: 1,
-              issuerType: 1,
-              matured: 1,
-              defaulted: 1,
-              totalIssued: 1,
-              restructureHaircutPercent: 1,
-            },
-          }
-        )
-        .toArray(),
+      useBondAggregate
+        ? bondsColl
+            .aggregate<{ _id: string; principal: number }>([
+              { $match: { issuerType: "sovereign", matured: false, defaulted: false } },
+              {
+                // Mirror sovereignBondOutstanding's positive face and fractional haircut gates.
+                $group: {
+                  _id: "$countryId",
+                  principal: {
+                    $sum: {
+                      $cond: [
+                        { $and: [{ $isNumber: "$totalIssued" }, { $gt: ["$totalIssued", 0] }] },
+                        {
+                          $multiply: [
+                            "$totalIssued",
+                            {
+                              $subtract: [
+                                1,
+                                {
+                                  $cond: [
+                                    {
+                                      $and: [
+                                        { $isNumber: "$restructureHaircutPercent" },
+                                        { $gt: ["$restructureHaircutPercent", 0] },
+                                        { $lt: ["$restructureHaircutPercent", 1] },
+                                      ],
+                                    },
+                                    "$restructureHaircutPercent",
+                                    0,
+                                  ],
+                                },
+                              ],
+                            },
+                          ],
+                        },
+                        0,
+                      ],
+                    },
+                  },
+                },
+              },
+            ])
+            .toArray()
+        : Promise.resolve(null),
+      useBondAggregate
+        ? Promise.resolve(null)
+        : bondsColl
+            .find(
+              { issuerType: "sovereign", matured: false, defaulted: false },
+              {
+                projection: {
+                  countryId: 1,
+                  issuerType: 1,
+                  matured: 1,
+                  defaulted: 1,
+                  totalIssued: 1,
+                  restructureHaircutPercent: 1,
+                },
+              }
+            )
+            .toArray(),
     ]);
     result.checked = budgets.length;
-
     const outstandingByCountry = new Map<string, number>();
-    for (const bond of bonds) {
-      if (!bond.countryId) continue;
-      const key = String(bond.countryId);
-      const prior = outstandingByCountry.get(key) ?? 0;
-      outstandingByCountry.set(key, prior + sovereignBondOutstanding(bond));
+    if (bondAggregation) {
+      for (const row of bondAggregation) {
+        if (row._id) outstandingByCountry.set(String(row._id), row.principal);
+      }
+    } else {
+      for (const bond of bondRows ?? []) {
+        if (!bond.countryId) continue;
+        outstandingByCountry.set(
+          bond.countryId,
+          (outstandingByCountry.get(bond.countryId) ?? 0) + sovereignBondOutstanding(bond)
+        );
+      }
     }
 
     const ops = [];

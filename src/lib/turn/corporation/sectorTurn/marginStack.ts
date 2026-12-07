@@ -47,6 +47,7 @@ import { appliedDominanceMarginPenalty } from "@/lib/corporations/rules/dominanc
 import { capSizeCosts } from "@/lib/corporations/rules/sizeCostCap";
 import type { RevenueEffectLegs } from "@/lib/corporations/rules/revenueEffects";
 import { dominanceCostPct, monopolyChargePct } from "@/lib/corporations/rules/dominanceCharges";
+import { groupRestructuringMarginPenalty } from "@/lib/corporations/subsidiaries/rules/restructuring";
 import { resolveSectorMandate } from "@/lib/nationalization/soeMandates";
 import { corpAlignmentModifier } from "@/lib/economicModels/effects";
 import type { getSectorTechEffects } from "@/lib/constants/techTree";
@@ -71,6 +72,7 @@ export interface MarginStackInput {
     | "type"
     | "secondaryType"
     | "typeSwitchTurn"
+    | "groupRestructuringPenalty"
     | "countryOwnerId"
     | "logisticsStrength"
     | "soeMandate"
@@ -680,7 +682,9 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     corp.typeSwitchTurn != null &&
     turn != null &&
     turn - corp.typeSwitchTurn < TYPE_SWITCH_PENALTY_TURNS;
-  const typeSwitchMod = typeSwitchPenaltyActive ? TYPE_SWITCH_MARGIN_PENALTY : 0;
+  const typeSwitchMod =
+    (typeSwitchPenaltyActive ? TYPE_SWITCH_MARGIN_PENALTY : 0) +
+    groupRestructuringMarginPenalty(corp.groupRestructuringPenalty, turn);
   const {
     sprawlMod,
     managementOverheadMod,

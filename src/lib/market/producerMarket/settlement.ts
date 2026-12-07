@@ -1,3 +1,4 @@
+import { markTrustedPlainRows, MAX_INLINE_RECEIPT_ROWS } from "./receiptPlainRows";
 import { compareElectricity } from "@/lib/electricityNetwork/comparison";
 import type { ElectricityReport } from "@/lib/electricityNetwork/rules/report";
 import type { ElectricityNetwork } from "@/lib/electricityNetwork/rules/types";
@@ -971,14 +972,33 @@ export async function settleProducerTurn(
               }),
       };
     });
+    const targets = input.targets.every(
+      (target) =>
+        preparedCapacityTransitions.has(target) &&
+        target.capacity.buildQueue.length <= MAX_INLINE_RECEIPT_ROWS
+    )
+      ? markTrustedPlainRows(input.targets)
+      : input.targets;
     const capacityByProducer = new Map(capacities.map((row) => [row.producerId, row.closing]));
-    const production: EconomyInput = {
-      ...input.production,
-      producers: input.production.producers.map((plan) => ({
-        ...plan,
-        capacityUnits: capacityByProducer.get(plan.id)?.capacityUnits ?? NaN,
-      })),
-    };
+    if (
+      capacities.every(({ closing }) => closing.state.buildQueue.length <= MAX_INLINE_RECEIPT_ROWS)
+    )
+      markTrustedPlainRows(capacities);
+    const producers = input.production.producers.map((plan) => ({
+      ...plan,
+      capacityUnits: capacityByProducer.get(plan.id)?.capacityUnits ?? NaN,
+    }));
+    if (
+      producers.every(
+        (plan) =>
+          plan.inputs.length <= MAX_INLINE_RECEIPT_ROWS &&
+          plan.outputs.length <= MAX_INLINE_RECEIPT_ROWS &&
+          plan.inputStock.length <= MAX_INLINE_RECEIPT_ROWS &&
+          plan.outputStock.length <= MAX_INLINE_RECEIPT_ROWS
+      )
+    )
+      markTrustedPlainRows(producers);
+    const production: EconomyInput = { ...input.production, producers };
     clock.lap("capacityMs");
     const electricityPassLimit = production.maximumPlanningPasses;
     // Freeze one market run. Runs again at most once, below, with the
@@ -1001,7 +1021,7 @@ export async function settleProducerTurn(
         worldEpoch: input.worldEpoch,
         request: frozenRequest,
         bindings: input.bindings,
-        targets: input.targets,
+        targets,
         capacities,
         result: (() => {
           phaseSteps.mark("producerMarket.prepare");
