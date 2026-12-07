@@ -114,7 +114,10 @@ export async function POST(request: Request) {
 
       const gameState = await getGameState(db);
       const turn = gameState?.currentTurn ?? 0;
-      const after = await charactersCollection(db).findOne({ _id: character._id });
+      const after = await charactersCollection(db).findOne(
+        { _id: character._id },
+        { projection: { lineOfCredit: 1 } }
+      );
       if (after?.lineOfCredit) {
         await insertLocLedgerEntry(db, {
           characterId: character._id,

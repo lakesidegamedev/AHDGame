@@ -11,37 +11,28 @@ import { fetchJson } from "@/lib/observability/fetchJson";
 import { CARDS } from "./actionsConstants";
 import type { ActionsViewMode } from "./actionsTypes";
 import ActionCard from "./components/ActionCard";
-import ActionCardCompact from "./components/ActionCardCompact";
 import ActionsHero, { ActionsHeroLoading } from "./components/ActionsHero";
-import { EventsPanel } from "./components/EventsPanel";
 import { useActionsController } from "./useActionsController";
 import { useGameTurnStatus } from "@/hooks/useGameEvents";
 import { actionCardProps } from "./actionCardProps";
 import { getActionImage } from "@/lib/images/actionImages";
 
-// Conditional banners: each renders nothing unless the player has a pending
-// event, a live debate, an active crisis or an unendorsed home presidential
-// race. The first three render as items inside `EventsPanel`. They are code-split so the action grid's first load does not carry
-// them or the metric catalogue behind the crisis card. Each still
-// server-renders when it has something to show, so nothing reserves space and
-// then moves.
-const NullFallback = () => null;
-const PlayerEventCard = dynamic(() => import("./components/PlayerEventCard"), {
-  loading: NullFallback,
-});
-const DebateCard = dynamic(() => import("./components/DebateCard"), { loading: NullFallback });
-const CrisisActionCard = dynamic(() => import("./components/CrisisActionCard"), {
-  loading: NullFallback,
-});
-const EndorsePresidentCard = dynamic(() => import("./components/EndorsePresidentCard"), {
-  loading: NullFallback,
-});
-const CampaignActionModal = dynamic(() =>
-  import("./components/CampaignActionModal").then((module) => module.CampaignActionModal)
-);
 import CategoryFilter from "./components/CategoryFilter";
 import ViewToggle from "./components/ViewToggle";
 import CategoryHeading from "./components/CategoryHeading";
+import { Skeleton } from "@/components/ui/Skeleton";
+
+const ActionEvents = dynamic(() => import("./components/ActionEvents"), { ssr: false });
+const EndorsePresidentCard = dynamic(() => import("./components/EndorsePresidentCard"), {
+  ssr: false,
+});
+const CampaignActionModal = dynamic(
+  () => import("./components/CampaignActionModal").then((m) => m.CampaignActionModal),
+  { ssr: false }
+);
+const ActionCardCompact = dynamic(() => import("./components/ActionCardCompact"), {
+  loading: () => <Skeleton className="h-16 w-full rounded-none" />,
+});
 
 const CATEGORIES = ["all", "influence", "money", "research"];
 const PAGE_CONTENT = "mx-auto max-w-7xl px-4 sm:px-6 py-8 space-y-8 overflow-x-hidden";
@@ -61,15 +52,13 @@ export interface InitialActionsHero {
   imageUrl: string;
   eraLabel: string;
   era: string;
-  countryId?: string | null;
-  viewMode?: ActionsViewMode;
 }
 
 export default function ActionsClient({ initialHero }: { initialHero: InitialActionsHero | null }) {
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [selectedViewMode, setViewMode] = useState<ActionsViewMode | null>(null);
   const browserViewMode = useSyncExternalStore(subscribeToViewMode, readViewMode, () => null);
-  const viewMode = selectedViewMode ?? initialHero?.viewMode ?? browserViewMode ?? "cards";
+  const viewMode = selectedViewMode ?? browserViewMode ?? "cards";
 
   // The account's saved preference wins over this browser's.
   const adoptStoredViewMode = useCallback((mode: ActionsViewMode) => {
@@ -189,11 +178,7 @@ export default function ActionsClient({ initialHero }: { initialHero: InitialAct
 
         {ready && (
           <>
-            <EventsPanel>
-              <PlayerEventCard />
-              <DebateCard imageUrl={debateImage} />
-              <CrisisActionCard />
-            </EventsPanel>
+            <ActionEvents debateImage={debateImage} />
             <EndorsePresidentCard />
           </>
         )}
