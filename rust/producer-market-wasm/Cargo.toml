@@ -8,13 +8,5 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-indexmap = { version = "2", features = ["serde"] }
-rustc-hash = "2"
-serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["float_roundtrip"] }
-wasm-bindgen = "0.2"
-
-[profile.release]
-opt-level = 3
-lto = true
-codegen-units = 1
+producer-market-core = { path = "../producer-market-core", default-features = false }
+wasm-bindgen = "=0.2.126"

@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { types } from "node:util";
+import { hasTrustedPlainRows } from "./receiptPlainRows";
 
 const MAGIC = Buffer.from([0, 0x50, 0x52, 0x42, 0x32]);
 const OMITTED = 0xffffffff;
@@ -62,6 +64,14 @@ export function isBinaryTableChunk(bytes: Buffer): boolean {
   return bytes.length >= 5 && bytes.subarray(0, 5).equals(MAGIC);
 }
 
+function matchesKeyOrder(row: Record<string, unknown>, expectedKeys: readonly string[]): boolean {
+  let index = 0;
+  for (const key in row) {
+    if (Object.hasOwn(row, key) && key !== expectedKeys[index++]) return false;
+  }
+  return index === expectedKeys.length;
+}
+
 function encodeBinaryTableSegment(
   rows: readonly unknown[],
   start: number,
@@ -69,6 +79,7 @@ function encodeBinaryTableSegment(
   references: TableReferences,
   segment: number,
   fixedTable: boolean,
+  trustedRows: boolean,
   checkBudget?: () => void
 ): { chunks: Buffer[]; headerId: string; end: number } | null {
   const columns: Column[] = [];
@@ -85,14 +96,14 @@ function encodeBinaryTableSegment(
   const rowOffsets = new Uint32Array(end - start);
   const firstRow = rows[start];
   if (!firstRow || typeof firstRow !== "object" || Array.isArray(firstRow)) return null;
-  const firstRowColumns = Object.keys(firstRow).length;
-  let cells = new Float64Array(Math.min((end - start) * firstRowColumns, MAX_ROW_BYTES / 8));
+  const firstKeys = Object.keys(firstRow);
+  let cells = new Float64Array(Math.min((end - start) * firstKeys.length, MAX_ROW_BYTES / 8));
   let cellCount = 0;
   const shapeScratch: number[] = [];
 
   let headerEstimate = 6 + '{"columns":[],"shapes":[],"strings":[],"lists":[],"groups":[]}'.length;
   let previousShape = -1;
-  let previousKeys: string[] = [];
+  let expectedKeys: string[] = [];
   let previousColumns: number[] = [];
   const changedColumns: { index: number; kind: Kind; nullable?: true }[] = [];
   const intern = (value: string, values: string[], ids: Map<string, number>) => {
@@ -109,7 +120,7 @@ function encodeBinaryTableSegment(
     if (((rowIndex - start) & 1023) === 0) checkBudget?.();
     const raw = rows[rowIndex];
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-    if (Object.getPrototypeOf(raw) !== Object.prototype) return null;
+    if (!trustedRows && Object.getPrototypeOf(raw) !== Object.prototype) return null;
     const row = raw as Record<string, unknown>;
     const columnCount = columns.length;
     const shapeCount = shapes.length;
@@ -119,9 +130,16 @@ function encodeBinaryTableSegment(
     changedColumns.length = 0;
     shapeScratch.length = 0;
     rowOffsets[rowIndex - start] = cellCount;
-    const keys = Object.keys(row);
-    let knownShape = fixedTable && keys.length > 0 && keys.length === previousKeys.length;
-    for (let i = 0; knownShape && i < keys.length; i++) knownShape = keys[i] === previousKeys[i];
+    let knownShape =
+      fixedTable &&
+      expectedKeys.length > 0 &&
+      (trustedRows || !types.isProxy(row)) &&
+      matchesKeyOrder(row, expectedKeys);
+    const keys = knownShape
+      ? expectedKeys
+      : rowIndex === start && trustedRows
+        ? firstKeys
+        : Object.keys(row);
     for (let i = 0; i < keys.length; i++) {
       const name = keys[i];
       if (!knownShape && (name === "__proto__" || name.startsWith("$producerReceipt"))) return null;
@@ -274,10 +292,10 @@ function encodeBinaryTableSegment(
       shapeId = node.id;
     }
     if (!knownShape && fixedTable && keys.length > 0 && keys.length === shapeScratch.length) {
-      previousKeys = keys;
+      expectedKeys = keys;
       previousColumns = shapes[shapeId];
     } else if (!knownShape) {
-      previousKeys = [];
+      expectedKeys = [];
       previousColumns = [];
     }
     previousShape = shapeId;
@@ -309,17 +327,21 @@ function encodeBinaryTableSegment(
     Buffer.from(`\0${header},"lists":[${lists.join(",")}],"groups":${JSON.stringify(groups)}}`),
   ]);
   const headerId = createHash("sha256").update(first).digest();
-  const uintColumns = columns.flatMap((column, index) => (column.kind === "number" ? [] : [index]));
-  const floatColumns = columns.flatMap((column, index) =>
-    column.kind === "number" ? [index] : []
+  const uintColumns: number[] = [];
+  const floatColumns: number[] = [];
+  columns.forEach(({ kind }, index) =>
+    (kind === "number" ? floatColumns : uintColumns).push(index)
   );
   const perRow = 4 + uintColumns.length * 4 + floatColumns.length * 8;
   const rowsPerChunk = Math.min(MAX_ROWS, Math.floor((MAX_ROW_BYTES - 56) / perRow));
   if (rowsPerChunk < 1) return null;
   const chunks = [first];
+  const encodedColumns = new Uint32Array(columns.length);
+  uintColumns.forEach((column, index) => (encodedColumns[column] = index));
+  floatColumns.forEach((column, index) => (encodedColumns[column] = uintColumns.length + index));
   const shapePositions = shapes.map((shape) => {
     const positions = new Int32Array(columns.length).fill(-1);
-    shape.forEach((column, index) => (positions[column] = index));
+    shape.forEach((column, index) => (positions[encodedColumns[column]] = index));
     return positions;
   });
   const rowCount = end - start;
@@ -346,14 +368,16 @@ function encodeBinaryTableSegment(
       const offset = rowOffsets[chunkStart + index];
       const positions = shapePositions[shape];
       uints[index] = shape;
-      for (let col = 0; col < uintColumns.length; col++) {
-        const position = positions[uintColumns[col]];
+      let dest = count + index;
+      for (let col = 0; col < uintColumns.length; col++, dest += count) {
+        const position = positions[col];
         const cell = position < 0 ? NaN : cells[offset + position];
-        uints[count * (col + 1) + index] = Number.isNaN(cell) ? OMITTED : cell;
+        uints[dest] = Number.isNaN(cell) ? OMITTED : cell;
       }
-      for (let col = 0; col < floatColumns.length; col++) {
-        const position = positions[floatColumns[col]];
-        floats[count * col + index] = position < 0 ? 0 : cells[offset + position];
+      dest = index;
+      for (let col = uintColumns.length; col < positions.length; col++, dest += count) {
+        const position = positions[col];
+        floats[dest] = position < 0 ? 0 : cells[offset + position];
       }
     }
     if (!LITTLE_ENDIAN) {
@@ -380,7 +404,8 @@ export function encodeBinaryTable(
   const chunks: Buffer[] = [];
   const references: TableReferences = { lists: new WeakMap(), groups: new WeakMap() };
   let segment = 0;
-  const fixedTable = tableName !== undefined && fixedTableNames.has(tableName);
+  const trustedRows = hasTrustedPlainRows(rows);
+  const fixedTable = trustedRows || (tableName !== undefined && fixedTableNames.has(tableName));
   for (let start = 0; start < rows.length;) {
     const encoded = encodeBinaryTableSegment(
       rows,
@@ -389,6 +414,7 @@ export function encodeBinaryTable(
       references,
       ++segment,
       fixedTable,
+      trustedRows,
       checkBudget
     );
     if (!encoded) return null;
