@@ -212,7 +212,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
         {
           issuerType: "sovereign",
           defaulted: { $ne: true },
-          matured: false,
+          matured: { $ne: true },
           maturityTurn: { $gte: _turn },
         },
         {
