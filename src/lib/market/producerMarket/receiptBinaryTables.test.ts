@@ -6,6 +6,7 @@ import {
   decodeBinaryTableDictionary,
   encodeBinaryTable,
   jsonStringByteLength,
+  type TableReferences,
 } from "./receiptBinaryTables";
 
 function roundTrip(chunks: Buffer[]): Record<string, unknown>[] {
@@ -75,12 +76,27 @@ describe("binary receipt tables", () => {
     const chunks = encodeBinaryTable(rows);
     expect(chunks).not.toBeNull();
     expect(validations).toBe(1);
-    expect(groupKeyReads).toBe(2);
+    expect(groupKeyReads).toBe(1);
     const decoded = roundTrip(chunks!);
     expect(decoded).toHaveLength(rows.length);
     expect(decoded[0]).toEqual(rows[0]);
     expect(decoded[10_000]).toEqual(rows[10_000]);
     expect(decoded[20_000]).toEqual(rows[20_000]);
+  });
+
+  it("keeps local dictionary indexes when sharing order references across tables", () => {
+    const spendGroup = { id: "shared\0spend", maximumSpend: 10 };
+    const eligibleOfferIds = ["shared"];
+    const first = Array.from({ length: 129 }, (_, id) => ({ id, spendGroup, eligibleOfferIds }));
+    const second = [
+      { id: -1, spendGroup: { id: "other", maximumSpend: 10 }, eligibleOfferIds: ["other"] },
+      ...first,
+    ];
+    const references: TableReferences = { lists: new WeakMap(), groups: new WeakMap(), segment: 0 };
+    encodeBinaryTable(first, undefined, undefined, "externalOrders", references);
+    const chunks = encodeBinaryTable(second, undefined, undefined, "orders", references)!;
+    expect(chunks).toStrictEqual(encodeBinaryTable(second));
+    expect(roundTrip(chunks)).toStrictEqual(second);
   });
 
   it("preserves bytes on fixed tables when optional fields disappear or change position", () => {

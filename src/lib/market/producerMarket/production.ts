@@ -1,3 +1,4 @@
+import { markTrustedPlainRows } from "./receiptPlainRows";
 import { productionOrderOutcomes } from "./productionOrderOutcomes";
 import {
   attributeCountryBooks,
@@ -619,14 +620,11 @@ export function advanceProducerEconomy(
   const wideOffers = wideEconomyFallbackOffers(input.residualOffers ?? [], skipWide);
   const wideBoostOffers = wideEconomyFallbackOffers(input.residualBoostOffers ?? [], skipWide);
   const wideExportTo = new Set(input.residualExportBuyers ?? []);
-  // Plant inputs fall back on the base share only; final buyers and exports
-  // may also take a short lane's extra units. Input order ids, prices and
-  // routes are fixed for the turn (only units change per trial), so both
-  // landed-price gating and wide-economy fallback lists are computed once per
-  // input order id instead of rebuilt on every trial.
+  // Plants fall back on the base share. Final buyers can also take a short lane's extra units.
+  // Trial orders reuse the landed-price and wide-economy routes for their fixed order ids.
   const seedInputOrders = orders.slice(consumerOrders.length);
   const inputIds = new Set(seedInputOrders.map((o) => o.id));
-  const finalBuyerFallback = new Map<string, PurchaseOrder>();
+  const finalBuyerFallback = new Map<string, { first: PurchaseOrder; fallback: PurchaseOrder }>();
   const plantInputFallbackById = new Map<string, readonly string[] | undefined>();
   const withWideFallback = (orders: readonly PurchaseOrder[]) => {
     if (wideOffers.length + wideBoostOffers.length === 0) return [...orders];
@@ -653,10 +651,11 @@ export function advanceProducerEconomy(
       );
       for (let i = 0; i < unseenOthers.length; i++) {
         const o = mapped[i];
-        finalBuyerFallback.set(
-          unseenOthers[i].id,
-          o.fallbackOfferIds ? { ...o, fallbackCashOnly: true } : o
-        );
+        finalBuyerFallback.set(o.id, {
+          first: unseenOthers[i],
+          fallback:
+            o.fallbackOfferIds && !o.fallbackCashOnly ? { ...o, fallbackCashOnly: true } : o,
+        });
       }
     }
     if (unseenPlants.length > 0) {
@@ -669,12 +668,13 @@ export function advanceProducerEconomy(
     let w = 0;
     for (let i = 0; i < others.length; i++) {
       const current = others[i];
-      out[w++] = { ...finalBuyerFallback.get(current.id)!, ...current };
+      const { first, fallback } = finalBuyerFallback.get(current.id)!;
+      out[w++] = current === first && fallback === first ? current : { ...fallback, ...current };
     }
     for (let i = 0; i < plantInputs.length; i++) {
       const o = plantInputs[i];
       const fb = plantInputFallbackById.get(o.id);
-      out[w++] = fb ? { ...o, fallbackOfferIds: fb } : o;
+      out[w++] = fb && fb !== o.fallbackOfferIds ? { ...o, fallbackOfferIds: fb } : o;
     }
     return out;
   };
@@ -711,12 +711,18 @@ export function advanceProducerEconomy(
         const elig = gatedEligibleByInputId.get(o.id);
         out[i] = elig !== o.eligibleOfferIds ? { ...o, eligibleOfferIds: elig } : o;
       } else {
-        out[i] = {
-          ...gated.get(o.id)!,
-          units: o.units,
-          ...(o.maximumSpend !== undefined ? { maximumSpend: o.maximumSpend } : {}),
-          ...(o.spendGroup ? { spendGroup: o.spendGroup } : {}),
-        };
+        const cached = gated.get(o.id)!;
+        out[i] =
+          Object.is(cached.units, o.units) &&
+          (o.maximumSpend === undefined || Object.is(cached.maximumSpend, o.maximumSpend)) &&
+          (!o.spendGroup || cached.spendGroup === o.spendGroup)
+            ? cached
+            : {
+                ...cached,
+                units: o.units,
+                ...(o.maximumSpend !== undefined ? { maximumSpend: o.maximumSpend } : {}),
+                ...(o.spendGroup ? { spendGroup: o.spendGroup } : {}),
+              };
       }
     }
     return out;
@@ -1409,6 +1415,7 @@ export function advanceProducerEconomy(
     for (const t of storeSales?.transfers ?? [])
       cashChanges.transfer(t.fromAccountId, t.toAccountId, t.amount);
     if (storeSales?.stores?.length) {
+      markTrustedPlainRows(storeSales.stores);
       const planById = new Map(plans.map((p) => [p.id, p]));
       for (const row of storeSales.stores) {
         const result = resultById.get(row.storeId);
@@ -1432,7 +1439,7 @@ export function advanceProducerEconomy(
         result.cashFlow += row.markupEarned;
       }
     }
-    const movements = cashChanges.rows();
+    const movements = markTrustedPlainRows(cashChanges.rows());
     clock.lap("resultsMs");
     return {
       accounts: closingProducerCash(input.accounts, movements, closingAccounts),
@@ -1451,9 +1458,11 @@ export function advanceProducerEconomy(
       ...(market.regionalBooks ? { regionalBooks: market.regionalBooks } : {}),
       ...(attribution
         ? {
-            countryBookAttribution: withCarriedStock(
-              attribution.books,
-              carriedStockByBook(results, (id) => countryOfProducer?.(id))
+            countryBookAttribution: markTrustedPlainRows(
+              withCarriedStock(
+                attribution.books,
+                carriedStockByBook(results, (id) => countryOfProducer?.(id))
+              )
             ),
             companyBooks: attribution.companies,
           }

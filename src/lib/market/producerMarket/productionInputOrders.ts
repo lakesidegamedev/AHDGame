@@ -1,7 +1,11 @@
 /** Feasible run segments and the input orders producers place before clearing. */
 import type { ProducerEconomyInput } from "./productionTypes";
 import { type PurchaseOrder, type ProducerOffer, quoteProducer } from "./rules";
-import { compileLaneQuoteBooks, laneDemandExcept, quoteProducerOnLaneBook } from "./laneQuoteBook";
+import {
+  compileLaneQuoteBooks,
+  quoteProducerOnLaneBook,
+  type CompiledQuoteBook,
+} from "./laneQuoteBook";
 import { minorInputs } from "./makeDoRules";
 import { feasibleProductionSparse } from "./productionFeasibilityRules";
 import { laneKeyOf } from "./laneKey";
@@ -33,6 +37,34 @@ const outputOfferId = (producerId: string, commodity: string) =>
   `[${quoteIdPart(producerId)},"output",${quoteIdPart(commodity)}]`;
 const segmentIdPrefix = (id: string) =>
   /^[a-zA-Z0-9_-]+$/.test(id) ? `["${id}",` : `[${JSON.stringify(id)},`;
+
+function createSellerQuoteBooks() {
+  let demandAfter = new Float64Array(0);
+  const views = new WeakMap<CompiledQuoteBook, CompiledQuoteBook>();
+  const noOwners: CompiledQuoteBook["demandOwners"] = new Map();
+  return (book: CompiledQuoteBook | undefined, accountId: string) => {
+    const ownDemand = book?.demandOwners.get(accountId);
+    if (!book || !ownDemand?.size) return book;
+    const count = book.demandPrices.length;
+    if (demandAfter.length <= count) demandAfter = new Float64Array(count + 1);
+    let view = views.get(book);
+    if (!view) {
+      view = { ...book, demandOwners: noOwners };
+      views.set(book, view);
+    }
+    let highest = 0;
+    demandAfter[count] = 0;
+    for (let i = count - 1; i >= 0; i--) {
+      const price = book.demandPrices[i];
+      const units = Math.max(0, book.demandVolumes[i] - (ownDemand.get(price) ?? 0));
+      demandAfter[i] = demandAfter[i + 1] + units;
+      if (units > 0 && price > highest) highest = price;
+    }
+    view.demandAfter = demandAfter;
+    view.maxPositiveDemandPrice = highest;
+    return view;
+  };
+}
 
 /** Finds a physically feasible run mix and builds the input orders for it. */
 export function buildProducerInputOrders({
@@ -558,9 +590,13 @@ export function buildProducerInputOrders({
   for (const book of supplyBooks.values())
     book.sortedPrices = [...book.levels.keys()].sort((a, b) => a - b);
   const compiledQuoteBooks = compileLaneQuoteBooks(demandBooks, supplyBooks);
+  const sellerQuoteBook = createSellerQuoteBooks();
   for (const pending of pendingQuotes) {
     const lane = laneKeyOf(pending.offer.commodity, pending.offer.book);
-    const book = compiledQuoteBooks.get(lane);
+    const book =
+      pending.quote.policy.kind === "automatic"
+        ? sellerQuoteBook(compiledQuoteBooks.get(lane), pending.offer.accountId)
+        : undefined;
     const supply = supplyBooks.get(lane)!;
     const exact = () =>
       quoteProducer({
@@ -613,9 +649,7 @@ export function buildProducerInputOrders({
     // so shortages compress margins rather than forcing prolonged below-cost sales.
     let postedPrice = rawPostedPrice;
     if (input.resilientProfitability && pending.quote.policy.kind === "automatic") {
-      const highestBuyerBid = book
-        ? laneDemandExcept(book, pending.offer.accountId).maxPositiveDemandPrice
-        : 0;
+      const highestBuyerBid = book?.maxPositiveDemandPrice ?? 0;
       postedPrice = costPassthroughAskFloor({
         candidateAsk: rawPostedPrice,
         variableUnitCost: pending.marketVariableUnitCost,
