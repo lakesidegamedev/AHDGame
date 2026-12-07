@@ -10,7 +10,11 @@ import { getCurrentTurn } from "@/lib/currentTurn";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
 import { oid } from "@/lib/banking/rules/boundary";
 import { decideNamedLoanRepayment } from "@/lib/banking/rules/namedLoanRepayment";
-import { resumeSettlement, settleTransition } from "@/lib/banking/settlementJournal";
+import {
+  resumeSettlement,
+  settleTransition,
+  unfinishedSettlementFilter,
+} from "@/lib/banking/settlementJournal";
 import { emitBankingAuditEvent } from "@/lib/banking/auditEvents";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import { findDeadBanksWithLoans, recoveryTargetFor } from "@/lib/banking/deadBankLoans";
@@ -23,6 +27,7 @@ import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { afterCommit } from "@/lib/db/sessionDb";
 import type { LoanServiceTarget } from "@/lib/banking/rules/loanServicing";
 
 const REPAYMENT_LOCK_TTL_MS = 60_000;
@@ -239,6 +244,33 @@ export async function repayNamedLoan(
     return { ok: false, error: "Loan has no named borrower." };
   }
 
+  // An interrupted instalment can still own the loan after its turn releases the fence.
+  if (!initialLoan.constructionCollateral) {
+    const unfinished = await bankMoneyMovesCollection(db).findOne(
+      {
+        ...unfinishedSettlementFilter(),
+        kind: { $in: ["loan_service", "loan_service_batch"] },
+        projections: {
+          $elemMatch: {
+            collection: "bankLoans",
+            applied: { $ne: true },
+            $or: [
+              { "projection.filter._id": loanId },
+              { "projection.filter._id": { $eq: oid(loanId.toHexString()) } },
+            ],
+          },
+        },
+      },
+      { projection: { _id: 1 } }
+    );
+    if (unfinished)
+      return {
+        ok: false,
+        conflict: true,
+        error: "This loan has a scheduled instalment in flight. Try again shortly.",
+      };
+  }
+
   const turn = await getCurrentTurn(db);
   const lockKey = `loan-early-repay:${loanId.toHexString()}:${turn}:${commandId}`;
   const locked = await acquireLoanRepaymentLock(db, initialLoan, lockKey);
@@ -339,16 +371,15 @@ export async function repayNamedLoan(
           principalPaid: decision.principalPaid,
         },
       });
-      emitBankingAuditEvent(
-        {
+      await afterCommit(db, () =>
+        emitBankingAuditEvent({
           ...transition.event,
           turn,
           outcome: "ok",
           currency: loan.currency,
           bankId: loan.bankCorporationId.toString(),
           settlementId: transition.key,
-        },
-        db
+        })
       );
     }
 
