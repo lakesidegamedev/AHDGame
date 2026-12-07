@@ -2,16 +2,9 @@
 import { createHash } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 import { promisify, types } from "node:util";
-import {
-  gunzipSync,
-  zstdCompress,
-  zstdCompressSync,
-  zstdDecompressSync,
-  constants,
-} from "node:zlib";
+import { zstdCompress, zstdCompressSync, constants } from "node:zlib";
 import { Binary, type Db } from "mongodb";
 import { producerEconomyTurnChunksCollection } from "@/lib/db/repositories/producerEconomyTurnChunks";
-import { runInLanes } from "@/lib/turn/settlementLanes";
 import {
   binaryDictionaryId,
   decodeBinaryDictionary,
@@ -26,6 +19,7 @@ import {
   decodeBinaryTableDictionary,
   encodeBinaryTable,
   isBinaryTableChunk,
+  type BinaryTableSegment,
   type TableReferences,
 } from "./receiptBinaryTables";
 import {
@@ -39,62 +33,40 @@ import {
 import {
   encodeBinaryFillsChunksNative,
   hashAndCompressReceiptChunksNativeAsync,
+  nativeBinaryTableEncoder,
   rustProducerMarketBackend,
+  type ReceiptChunkEncoding,
 } from "./rustBridge";
 
-interface ReceiptChunk {
-  _id: string;
-  payload: Binary | string;
-}
+import {
+  decodeReceiptPayload as decode,
+  newReceiptChunk as newChunk,
+  RECEIPT_CHUNK_DECODE_LIMIT as CHUNK_DECODE_LIMIT,
+  type ReceiptChunk,
+} from "./receiptChunks";
+export { stageReceiptChunks } from "./receiptChunks";
+
 export interface EncodedReceipt {
   payload: string;
   digest: string;
   chunks: ReceiptChunk[];
 }
-// Only chunks hashed and encoded by this call path can use byte-for-byte
-// read-back verification. Reconstructed or mutated chunks still need decoding.
-const encodedChunks = new WeakMap<ReceiptChunk, { id: string; payload: Binary | string }>();
-const newChunk = (id: string, payload: Binary | string): ReceiptChunk => {
-  const chunk = { _id: id, payload };
-  encodedChunks.set(chunk, { id, payload: chunk.payload });
-  return chunk;
-};
 const ARRAY_CHUNK_BYTES = 4 * 1024 * 1024;
 const TABLE_CHUNK_BYTES = ARRAY_CHUNK_BYTES;
 const TABLE_ROWS_PER_CHUNK = 8192;
 const DOCUMENT_LIMIT = 12 * 1024 * 1024;
 const ROOT_DECODE_LIMIT = 16 * 1024 * 1024;
-const CHUNK_DECODE_LIMIT = 2 * TABLE_CHUNK_BYTES;
 const COMPRESSION_LANES = 12;
-const NATIVE_BATCH_BYTES = 32 * 1024 * 1024;
-const NATIVE_BATCH_CHUNKS = 64;
+const NATIVE_BATCH_BYTES = 8 * 1024 * 1024;
+const NATIVE_BATCH_CHUNKS = 16;
 const NATIVE_MIN_CHUNK_BYTES = 64 * 1024;
-const STAGE_BATCH_SIZE = 32;
+const STAGE_BATCH_SIZE = 12;
 const STAGE_LANES = 4;
 const ZSTD_CHUNK_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: -3 } };
 const ZSTD_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: -1 } };
 const ZSTD_DOCUMENT_FALLBACK = { params: { [constants.ZSTD_c_compressionLevel]: 1 } };
 const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 const compressAsync = promisify(zstdCompress);
-const chunkBytes = (payload: Binary | string): Buffer => {
-  if (typeof payload === "string") return Buffer.from(payload, "base64");
-  if (payload instanceof Binary) return Buffer.from(payload.buffer);
-  // The in-memory DB copies BSON values as plain objects in tests.
-  const copied = payload as { buffer?: Record<string, number> };
-  if (copied.buffer && typeof copied.buffer === "object")
-    return Buffer.from(Object.values(copied.buffer));
-  throw new Error("Invalid producer receipt chunk payload");
-};
-const decode = (payload: Binary | string, limit: number) => {
-  const bytes = chunkBytes(payload);
-  return bytes.length >= 4 &&
-    bytes[0] === 0x28 &&
-    bytes[1] === 0xb5 &&
-    bytes[2] === 0x2f &&
-    bytes[3] === 0xfd
-    ? zstdDecompressSync(bytes, { maxOutputLength: limit })
-    : gunzipSync(bytes, { maxOutputLength: limit });
-};
 
 // Inspect accessors without creating a property descriptor for each field.
 const lookupGetter = Reflect.get(Object.prototype, "__lookupGetter__") as (
@@ -980,6 +952,8 @@ export async function encodeReceiptAsync(
     ids?.push("");
     pending.push({ bytes, ids, index, prehashed });
     pendingBytes += bytes.length;
+    if (pendingBytes >= NATIVE_BATCH_BYTES || pending.length >= NATIVE_BATCH_CHUNKS)
+      void compressPending();
   };
   const preencode = (
     encodeChunks: (onChunk: (bytes: Buffer, id?: string) => void) => Buffer[] | null,
@@ -990,6 +964,7 @@ export async function encodeReceiptAsync(
     if (!encoded) onFailure?.(ids);
     return encoded ? ids : null;
   };
+  const nativeEncodes: Promise<unknown>[] = [];
   try {
     let preencodedBinary: { $producerReceiptArray: string[]; count: number } | null | undefined;
     const root = value && typeof value === "object" ? (value as Record<string, unknown>) : null;
@@ -1002,19 +977,23 @@ export async function encodeReceiptAsync(
       tradeReceipt && typeof tradeReceipt === "object"
         ? (tradeReceipt as Record<string, unknown>).fills
         : null;
-    if (options?.trustedPlain && Array.isArray(fills)) {
-      const encoded = native
-        ? await encodeRegisteredBinaryFillsNative(fills, encodeBinaryFillsChunksNative)
+    const stageNativeChunks = (chunks: ReceiptChunkEncoding[]) =>
+      chunks.map(({ id, data }) => {
+        scheduleChunk(id, null, data);
+        return id;
+      });
+    const nativeFills =
+      native && Array.isArray(fills)
+        ? encodeRegisteredBinaryFillsNative(fills, encodeBinaryFillsChunksNative)?.then(
+            (chunks) => chunks && stageNativeChunks(chunks)
+          )
         : null;
-      const ids = encoded
-        ? encoded.map(({ id, data }) => {
-            scheduleChunk(id, null, data);
-            return id;
-          })
-        : preencode((onChunk) => encodeBinaryFills(fills, onChunk));
-      preencodedBinary = ids ? { $producerReceiptArray: ids, count: fills.length } : null;
-      await setImmediate();
+    if (nativeFills) {
+      void nativeFills.catch(() => undefined);
+      nativeEncodes.push(nativeFills);
     }
+    const encodeNativeTable = native ? nativeBinaryTableEncoder() : undefined;
+    const queuedNativeTables = new WeakSet<unknown[]>();
     const preencodedTables = new WeakMap<unknown[], ChunkArray>();
     const failedBinaryTables = new WeakSet<unknown[]>();
     const failedBinaryTablePrefixes = new WeakMap<unknown[], string[]>();
@@ -1129,12 +1108,43 @@ export async function encodeReceiptAsync(
             candidate.length <= 128 ||
             direct.has(candidate) ||
             preencodedTables.has(candidate) ||
+            queuedNativeTables.has(candidate) ||
             failedBinaryTables.has(candidate)
           )
             continue;
           const shared =
             (container === request && name === "externalOrders") ||
             (container === tradeReceipt && name === "orders");
+          if (
+            encodeNativeTable &&
+            ((container === tradeReceipt && (name === "orders" || name === "offers")) ||
+              (container === resultRecord && name === "orderOutcomes"))
+          ) {
+            const segments: BinaryTableSegment[] = [];
+            if (
+              encodeBinaryTable(
+                candidate,
+                checkBudget,
+                undefined,
+                name,
+                shared ? orderReferences : undefined,
+                (segment) => segments.push(segment)
+              )
+            ) {
+              queuedNativeTables.add(candidate);
+              const job = encodeNativeTable(segments, -3).then((chunks) => {
+                const ids = stageNativeChunks(chunks);
+                preencodedTables.set(candidate, {
+                  $producerReceiptArray: ids,
+                  count: candidate.length,
+                });
+              });
+              void job.catch(() => undefined);
+              nativeEncodes.push(job);
+              await setImmediate();
+              continue;
+            }
+          }
           const ids = preencode(
             (onChunk) =>
               encodeBinaryTable(
@@ -1160,6 +1170,11 @@ export async function encodeReceiptAsync(
         }
       }
     }
+    if (options?.trustedPlain && Array.isArray(fills)) {
+      const ids = (await nativeFills) ?? preencode((onChunk) => encodeBinaryFills(fills, onChunk));
+      preencodedBinary = ids ? { $producerReceiptArray: ids, count: fills.length } : null;
+    }
+    await Promise.all(nativeEncodes);
     // Resolve every chunk ID before the manifest or another chunk can refer to it.
     await drainNative();
     const finish = prepareReceipt(value, checkBudget, {
@@ -1179,6 +1194,7 @@ export async function encodeReceiptAsync(
     ({ json, ids: manifestIds } = finish(resolvedTail));
     await drainNative();
   } finally {
+    await Promise.allSettled(nativeEncodes);
     await nativeWork;
     await Promise.all(lanes);
     await flush(1);
@@ -1193,126 +1209,6 @@ export async function encodeReceiptAsync(
     payload = (await compressAsync(json, ZSTD_DOCUMENT_FALLBACK)).toString("base64");
   checkBudget?.();
   return finishReceipt(json, payload, orderedChunks);
-}
-
-function isDuplicateChunkError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  if ("err" in error && error.err) return false;
-  if ("writeErrors" in error && Array.isArray(error.writeErrors) && error.writeErrors.length)
-    return error.writeErrors.every(
-      (write: unknown) =>
-        !!write && typeof write === "object" && "code" in write && write.code === 11000
-    );
-  return "code" in error && error.code === 11000;
-}
-
-/** All chunks land before the caller atomically claims the complete manifest. */
-export async function stageReceiptChunks(
-  db: Db,
-  chunks: readonly ReceiptChunk[],
-  checkBudget?: () => void
-): Promise<void> {
-  if (!chunks.length) return;
-  checkBudget?.();
-  // Content hash is the primary key. Mongo's built-in unique _id index is sufficient.
-  // Split large chunk sets into bounded parallel batches to overlap wire and server time.
-  const collection = producerEconomyTurnChunksCollection<ReceiptChunk>(db);
-  const inserted = new Set<string>();
-  const ambiguous = new Set<string>();
-  const sizeOf = ({ payload }: ReceiptChunk) =>
-    typeof payload === "string" ? Buffer.byteLength(payload) : payload.length();
-  const CHUNK_WRITE_LANES = 8;
-  const unique = [...new Map(chunks.map((row) => [row._id, row])).values()];
-  const lanes = Array.from({ length: CHUNK_WRITE_LANES }, () => ({
-    bytes: 0,
-    batchBytes: 0,
-    batches: [] as ReceiptChunk[][],
-  }));
-  for (const chunk of unique.length <= 8 ? [] : [...unique].sort((a, b) => sizeOf(b) - sizeOf(a))) {
-    const lane = lanes.reduce((best, candidate) =>
-      candidate.bytes < best.bytes ? candidate : best
-    );
-    const size = sizeOf(chunk);
-    let batch = lane.batches.at(-1);
-    if (!batch || lane.batchBytes + size > 5 * 1024 * 1024) {
-      batch = [];
-      lane.batches.push(batch);
-      lane.batchBytes = 0;
-    }
-    batch.push(chunk);
-    lane.bytes += size;
-    lane.batchBytes += size;
-  }
-  const insertBatch = async (batch: ReceiptChunk[], retry = false) => {
-    checkBudget?.();
-    try {
-      await collection.insertMany(batch, { ordered: false });
-      for (const chunk of batch) inserted.add(chunk._id);
-    } catch (error) {
-      if (!isDuplicateChunkError(error)) throw error;
-      const duplicate = error as {
-        insertedIds?: Record<number, unknown>;
-        result?: { insertedIds?: Record<number, unknown> };
-        writeErrors?: { index?: number }[];
-      };
-      const ids = duplicate.insertedIds ?? duplicate.result?.insertedIds;
-      if (ids) for (const id of Object.values(ids)) inserted.add(String(id));
-      else if (
-        duplicate.writeErrors?.length &&
-        duplicate.writeErrors.every(({ index }) => Number.isInteger(index))
-      ) {
-        const failed = new Set(duplicate.writeErrors.map(({ index }) => index));
-        batch.forEach((chunk, index) => {
-          if (!failed.has(index)) inserted.add(chunk._id);
-        });
-      } else if (!retry) {
-        for (const chunk of batch) ambiguous.add(chunk._id);
-      }
-    }
-  };
-  const batches = unique.length <= 8 ? [unique] : lanes.flatMap(({ batches }) => batches);
-  await runInLanes(batches, CHUNK_WRITE_LANES, (batch) => insertBatch(batch));
-  const verify = unique.filter((chunk) => {
-    const encoded = encodedChunks.get(chunk);
-    return (
-      !inserted.has(chunk._id) || encoded?.id !== chunk._id || encoded.payload !== chunk.payload
-    );
-  });
-  if (!verify.length) return;
-  const readBack = async (rows: ReceiptChunk[]) => {
-    const expected = new Map(rows.map((chunk) => [chunk._id, encodedChunks.get(chunk)]));
-    const stored = collection.find({ _id: { $in: [...expected.keys()] } }).batchSize(64);
-    const found = new Set<string>();
-    for await (const chunk of stored) {
-      checkBudget?.();
-      found.add(chunk._id);
-      const encoded = expected.get(chunk._id);
-      if (
-        encoded?.id === chunk._id &&
-        (encoded.payload === chunk.payload ||
-          (encoded.payload instanceof Binary &&
-            chunk.payload instanceof Binary &&
-            Buffer.compare(encoded.payload.buffer, chunk.payload.buffer) === 0))
-      )
-        continue;
-      if (hash(decode(chunk.payload, CHUNK_DECODE_LIMIT)) !== chunk._id)
-        throw new Error("Staged producer receipt chunk checksum mismatch");
-    }
-    return rows.filter((chunk) => !found.has(chunk._id));
-  };
-  let missing = await readBack(verify);
-  if (missing.length && missing.every((chunk) => ambiguous.has(chunk._id))) {
-    // A duplicate without write details may have interrupted a partial insert.
-    await insertBatch(missing, true);
-    missing = missing.filter((chunk) => {
-      const encoded = encodedChunks.get(chunk);
-      return (
-        !inserted.has(chunk._id) || encoded?.id !== chunk._id || encoded.payload !== chunk.payload
-      );
-    });
-    if (missing.length) missing = await readBack(missing);
-  }
-  if (missing.length) throw new Error("Missing staged producer receipt chunk");
 }
 
 export async function decodeReceipt(

@@ -4,8 +4,11 @@ import { type PurchaseOrder, type ProducerOffer, quoteProducer } from "./rules";
 import {
   compileLaneQuoteBooks,
   quoteProducerOnLaneBook,
+  quoteProducersOnLaneBooks,
+  laneDemandExcept,
   type CompiledQuoteBook,
 } from "./laneQuoteBook";
+import { nativeLaneQuoter } from "./rustBridge";
 import { minorInputs } from "./makeDoRules";
 import { feasibleProductionSparse } from "./productionFeasibilityRules";
 import { laneKeyOf } from "./laneKey";
@@ -590,15 +593,9 @@ export function buildProducerInputOrders({
   for (const book of supplyBooks.values())
     book.sortedPrices = [...book.levels.keys()].sort((a, b) => a - b);
   const compiledQuoteBooks = compileLaneQuoteBooks(demandBooks, supplyBooks);
-  const sellerQuoteBook = createSellerQuoteBooks();
-  for (const pending of pendingQuotes) {
-    const lane = laneKeyOf(pending.offer.commodity, pending.offer.book);
-    const book =
-      pending.quote.policy.kind === "automatic"
-        ? sellerQuoteBook(compiledQuoteBooks.get(lane), pending.offer.accountId)
-        : undefined;
+  const exactQuote = (pending: (typeof pendingQuotes)[number], lane: string) => {
     const supply = supplyBooks.get(lane)!;
-    const exact = () =>
+    return () =>
       quoteProducer({
         ...pending.quote,
         priceOnly: true,
@@ -617,17 +614,44 @@ export function buildProducerInputOrders({
           ),
         })),
       });
-    const quote =
-      pending.quote.policy.kind === "automatic"
-        ? quoteProducerOnLaneBook(
-            { ...pending.quote, priceOnly: true },
-            book,
-            pending.offer.accountId,
-            pending.offer.unitPrice,
-            pending.offer.units,
-            exact
-          )
-        : pending.openingQuote!;
+  };
+  const nativeQuote = pendingQuotes.length > 1 ? nativeLaneQuoter() : undefined;
+  const nativeQuotes = nativeQuote
+    ? quoteProducersOnLaneBooks(
+        pendingQuotes
+          .filter(({ quote }) => quote.policy.kind === "automatic")
+          .map((pending) => {
+            const lane = laneKeyOf(pending.offer.commodity, pending.offer.book);
+            return {
+              input: { ...pending.quote, priceOnly: true },
+              book: compiledQuoteBooks.get(lane),
+              sellerAccountId: pending.offer.accountId,
+              ownPrice: pending.offer.unitPrice,
+              ownUnits: pending.offer.units,
+              exact: exactQuote(pending, lane),
+            };
+          }),
+        nativeQuote
+      )
+    : undefined;
+  let nativeIndex = 0;
+  const sellerQuoteBook = createSellerQuoteBooks();
+  for (const pending of pendingQuotes) {
+    const lane = laneKeyOf(pending.offer.commodity, pending.offer.book);
+    const automatic = pending.quote.policy.kind === "automatic";
+    const compiled = automatic ? compiledQuoteBooks.get(lane) : undefined;
+    const book = nativeQuotes ? compiled : sellerQuoteBook(compiled, pending.offer.accountId);
+    const quote = automatic
+      ? (nativeQuotes?.[nativeIndex++] ??
+        quoteProducerOnLaneBook(
+          { ...pending.quote, priceOnly: true },
+          book,
+          pending.offer.accountId,
+          pending.offer.unitPrice,
+          pending.offer.units,
+          exactQuote(pending, lane)
+        ))
+      : pending.openingQuote!;
     const candidatePrice = markedDownAsk(
       quote.unitPrice,
       pending.markdown.reference,
@@ -649,7 +673,9 @@ export function buildProducerInputOrders({
     // so shortages compress margins rather than forcing prolonged below-cost sales.
     let postedPrice = rawPostedPrice;
     if (input.resilientProfitability && pending.quote.policy.kind === "automatic") {
-      const highestBuyerBid = book?.maxPositiveDemandPrice ?? 0;
+      const highestBuyerBid = book
+        ? laneDemandExcept(book, pending.offer.accountId).maxPositiveDemandPrice
+        : 0;
       postedPrice = costPassthroughAskFloor({
         candidateAsk: rawPostedPrice,
         variableUnitCost: pending.marketVariableUnitCost,

@@ -1,4 +1,4 @@
-import { markTrustedPlainRows } from "./receiptPlainRows";
+import { markTrustedPlainRows, MAX_INLINE_RECEIPT_ROWS } from "./receiptPlainRows";
 import { productionOrderOutcomes } from "./productionOrderOutcomes";
 import {
   attributeCountryBooks,
@@ -38,7 +38,7 @@ import { spilloverOrderOutcomes } from "./productionSpillover";
 import {
   residualWideEconomyBuyers,
   wideEconomyFallbackOffers,
-  withWideEconomyFallback,
+  wideEconomyFallbackOrder,
   wideEconomySales,
   withWideEconomyFills,
 } from "./wideEconomyRules";
@@ -54,7 +54,7 @@ import {
   stageClock,
   type StageTimings,
 } from "./stageTimings";
-import { landedPriceGate } from "./tariffRules";
+import { landedPriceOrderGate } from "./tariffRules";
 import {
   buildProducerInputOrders,
   inputOrderId,
@@ -613,7 +613,7 @@ export function advanceProducerEconomy(
   });
   setupClock.lap("setupInputOrdersMs");
   const postedOffers = new Map(offers.map((o) => [o.id, o]));
-  const landedGate = input.importTariffs ? landedPriceGate(offers, input.importTariffs) : null;
+  const landedGate = input.importTariffs ? landedPriceOrderGate(offers, input.importTariffs) : null;
   let spilloverUnits = new Map<string, number>();
   let trialRuns = 0; // timing only
   const skipWide = input.electricityNetwork ? (c: string) => c === "energy" : undefined;
@@ -624,108 +624,99 @@ export function advanceProducerEconomy(
   // Trial orders reuse the landed-price and wide-economy routes for their fixed order ids.
   const seedInputOrders = orders.slice(consumerOrders.length);
   const inputIds = new Set(seedInputOrders.map((o) => o.id));
-  const finalBuyerFallback = new Map<string, { first: PurchaseOrder; fallback: PurchaseOrder }>();
-  const plantInputFallbackById = new Map<string, readonly string[] | undefined>();
-  const withWideFallback = (orders: readonly PurchaseOrder[]) => {
-    if (wideOffers.length + wideBoostOffers.length === 0) return [...orders];
-    const plantInputs: PurchaseOrder[] = [];
-    const others: PurchaseOrder[] = [];
-    const unseenOthers: PurchaseOrder[] = [];
-    const unseenPlants: PurchaseOrder[] = [];
-    for (let i = 0; i < orders.length; i++) {
-      const o = orders[i];
-      if (inputIds.has(o.id)) {
-        plantInputs.push(o);
-        if (!plantInputFallbackById.has(o.id)) unseenPlants.push(o);
+  const hasWideFallback = wideOffers.length + wideBoostOffers.length > 0;
+  const routeBuyer = wideEconomyFallbackOrder(
+    [...wideOffers, ...wideBoostOffers],
+    laneKeyOf,
+    wideExportTo
+  );
+  const routePlant = wideEconomyFallbackOrder(wideOffers, laneKeyOf);
+  const buyerRoutes = new Map<
+    string,
+    {
+      gated: PurchaseOrder;
+      first?: PurchaseOrder;
+      fallback?: PurchaseOrder;
+    }
+  >();
+  const plantRoutes = new Map<
+    string,
+    {
+      eligible: PurchaseOrder["eligibleOfferIds"];
+      fallback?: PurchaseOrder["fallbackOfferIds"];
+      routed?: true;
+    }
+  >();
+  const routeOrders = (orders: readonly PurchaseOrder[]) => {
+    const buyers: PurchaseOrder[] = [];
+    const plants: PurchaseOrder[] = [];
+    for (const order of orders) {
+      if (inputIds.has(order.id)) {
+        let route = plantRoutes.get(order.id);
+        if (!route) {
+          route = {
+            eligible: (landedGate?.(order) ?? order).eligibleOfferIds,
+            fallback: undefined,
+          };
+          plantRoutes.set(order.id, route);
+        }
+        let current =
+          landedGate && route.eligible !== order.eligibleOfferIds
+            ? { ...order, eligibleOfferIds: route.eligible }
+            : order;
+        if (excludedBuyers.has(current.accountId)) continue;
+        if (hasWideFallback) {
+          if (!route.routed) {
+            route.fallback = routePlant(current).fallbackOfferIds;
+            route.routed = true;
+          }
+          if (route.fallback && route.fallback !== current.fallbackOfferIds)
+            current = { ...current, fallbackOfferIds: route.fallback };
+        }
+        (hasWideFallback ? plants : buyers).push(current);
       } else {
-        others.push(o);
-        if (!finalBuyerFallback.has(o.id)) unseenOthers.push(o);
-      }
-    }
-    if (unseenOthers.length > 0) {
-      const mapped = withWideEconomyFallback(
-        unseenOthers,
-        [...wideOffers, ...wideBoostOffers],
-        laneKeyOf,
-        wideExportTo
-      );
-      for (let i = 0; i < unseenOthers.length; i++) {
-        const o = mapped[i];
-        finalBuyerFallback.set(o.id, {
-          first: unseenOthers[i],
-          fallback:
-            o.fallbackOfferIds && !o.fallbackCashOnly ? { ...o, fallbackCashOnly: true } : o,
-        });
-      }
-    }
-    if (unseenPlants.length > 0) {
-      const mapped = withWideEconomyFallback(unseenPlants, wideOffers, laneKeyOf);
-      for (let i = 0; i < unseenPlants.length; i++) {
-        plantInputFallbackById.set(unseenPlants[i].id, mapped[i].fallbackOfferIds);
-      }
-    }
-    const out: PurchaseOrder[] = new Array(others.length + plantInputs.length);
-    let w = 0;
-    for (let i = 0; i < others.length; i++) {
-      const current = others[i];
-      const { first, fallback } = finalBuyerFallback.get(current.id)!;
-      out[w++] = current === first && fallback === first ? current : { ...fallback, ...current };
-    }
-    for (let i = 0; i < plantInputs.length; i++) {
-      const o = plantInputs[i];
-      const fb = plantInputFallbackById.get(o.id);
-      out[w++] = fb && fb !== o.fallbackOfferIds ? { ...o, fallbackOfferIds: fb } : o;
-    }
-    return out;
-  };
-  // The landed-price gate depends only on the order's fixed route/price fields,
-  // so final buyers reuse the gated object and plant inputs reuse eligibleOfferIds by id.
-  const gated = new Map<string, PurchaseOrder>();
-  const gatedEligibleByInputId = new Map<string, readonly string[] | undefined>();
-  const gateOrders = (orders: readonly PurchaseOrder[]) => {
-    if (!landedGate) return [...orders];
-    const unseenRef: PurchaseOrder[] = [];
-    const unseenInput: PurchaseOrder[] = [];
-    for (let i = 0; i < orders.length; i++) {
-      const o = orders[i];
-      if (inputIds.has(o.id)) {
-        if (!gatedEligibleByInputId.has(o.id)) unseenInput.push(o);
-      } else if (!gated.has(o.id)) {
-        unseenRef.push(o);
-      }
-    }
-    if (unseenRef.length > 0) {
-      const mapped = landedGate(unseenRef);
-      for (let i = 0; i < unseenRef.length; i++) gated.set(unseenRef[i].id, mapped[i]);
-    }
-    if (unseenInput.length > 0) {
-      const mapped = landedGate(unseenInput);
-      for (let i = 0; i < unseenInput.length; i++) {
-        gatedEligibleByInputId.set(unseenInput[i].id, mapped[i].eligibleOfferIds);
-      }
-    }
-    const out: PurchaseOrder[] = new Array(orders.length);
-    for (let i = 0; i < orders.length; i++) {
-      const o = orders[i];
-      if (inputIds.has(o.id)) {
-        const elig = gatedEligibleByInputId.get(o.id);
-        out[i] = elig !== o.eligibleOfferIds ? { ...o, eligibleOfferIds: elig } : o;
-      } else {
-        const cached = gated.get(o.id)!;
-        out[i] =
-          Object.is(cached.units, o.units) &&
-          (o.maximumSpend === undefined || Object.is(cached.maximumSpend, o.maximumSpend)) &&
-          (!o.spendGroup || cached.spendGroup === o.spendGroup)
-            ? cached
+        let route = buyerRoutes.get(order.id);
+        if (!route) {
+          route = { gated: landedGate?.(order) ?? order };
+          buyerRoutes.set(order.id, route);
+        }
+        const { gated } = route;
+        const current =
+          !landedGate ||
+          (Object.is(gated.units, order.units) &&
+            (order.maximumSpend === undefined ||
+              Object.is(gated.maximumSpend, order.maximumSpend)) &&
+            (!order.spendGroup || gated.spendGroup === order.spendGroup))
+            ? landedGate
+              ? gated
+              : order
             : {
-                ...cached,
-                units: o.units,
-                ...(o.maximumSpend !== undefined ? { maximumSpend: o.maximumSpend } : {}),
-                ...(o.spendGroup ? { spendGroup: o.spendGroup } : {}),
+                ...gated,
+                units: order.units,
+                ...(order.maximumSpend !== undefined ? { maximumSpend: order.maximumSpend } : {}),
+                ...(order.spendGroup ? { spendGroup: order.spendGroup } : {}),
               };
+        if (excludedBuyers.has(current.accountId)) continue;
+        if (!hasWideFallback) {
+          buyers.push(current);
+          continue;
+        }
+        if (!route.fallback) {
+          const fallback = routeBuyer(current);
+          route.first = current;
+          route.fallback =
+            fallback.fallbackOfferIds && !fallback.fallbackCashOnly
+              ? { ...fallback, fallbackCashOnly: true }
+              : fallback;
+        }
+        buyers.push(
+          current === route.first && route.fallback === route.first
+            ? current
+            : { ...route.fallback, ...current }
+        );
       }
     }
-    return out;
+    return buyers.concat(plants);
   };
   const staticOffers: ProducerOffer[] = [
     ...(input.externalOffers ?? []),
@@ -745,7 +736,7 @@ export function advanceProducerEconomy(
   const prepareBuyerOrders = (buyerOrders: readonly PurchaseOrder[]): PurchaseOrder[] => {
     let cached = preparedBuyerCache.get(buyerOrders);
     if (!cached) {
-      cached = withWideFallback(buying(gateOrders(buyerOrders))).sort(compareTrialOrders);
+      cached = routeOrders(buyerOrders).sort(compareTrialOrders);
       preparedBuyerCache.set(buyerOrders, cached);
     }
     return cached;
@@ -753,10 +744,7 @@ export function advanceProducerEconomy(
   const sortedInputIndices = seedInputOrders
     .map((_, i) => i)
     .sort((a, b) => compareTrialOrders(seedInputOrders[a], seedInputOrders[b]));
-  const preparedSeedInputs = markCompetitiveHomeCountryFirst(
-    withWideFallback(buying(gateOrders(seedInputOrders))),
-    offers
-  );
+  const preparedSeedInputs = markCompetitiveHomeCountryFirst(routeOrders(seedInputOrders), offers);
   const preparedInputMeta = indexById(preparedSeedInputs);
   const usePrepared = canPrepareRustSettleProducerMarket(input);
   if (usePrepared) prepareBuyerOrders(consumerOrders);
@@ -1439,6 +1427,16 @@ export function advanceProducerEconomy(
         result.cashFlow += row.markupEarned;
       }
     }
+    if (
+      results.every(
+        (row) =>
+          row.inputStock.length <= MAX_INLINE_RECEIPT_ROWS &&
+          row.outputStock.length <= MAX_INLINE_RECEIPT_ROWS &&
+          row.products.length <= MAX_INLINE_RECEIPT_ROWS &&
+          (row.inputReceipts?.length ?? 0) <= MAX_INLINE_RECEIPT_ROWS
+      )
+    )
+      markTrustedPlainRows(results);
     const movements = markTrustedPlainRows(cashChanges.rows());
     clock.lap("resultsMs");
     return {
