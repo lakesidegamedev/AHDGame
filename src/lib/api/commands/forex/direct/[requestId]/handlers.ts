@@ -1,3 +1,4 @@
+import { unexpiredOrderFilter } from "@/lib/forex/fillRecovery";
 import { euroLedgerCrossRate } from "@/lib/currency/euro/rules";
 import { loadEuroMonetaryUnion } from "@/lib/currency/euro/service";
 // POST: accept or decline a direct trade request
@@ -339,11 +340,11 @@ export async function POST(request: Request, { params }: RouteParams) {
     await runWithOptionalTransaction(
       async (session) => {
         const claimedOrder = await currencyOrdersCollection(db).findOneAndUpdate(
-          { _id: order._id, status: "open" },
+          { _id: order._id, status: "open", ...(await unexpiredOrderFilter(db, session)) },
           { $set: { status: "processing", updatedAt: now } },
           { returnDocument: "before", session }
         );
-        if (!claimedOrder) throw badRequest("Trade request is no longer open");
+        if (!claimedOrder) throw badRequest("Trade request expired or is no longer open");
 
         const targetUpdate = await charactersCollection(db).updateOne(
           {
@@ -389,11 +390,11 @@ export async function POST(request: Request, { params }: RouteParams) {
       },
       async () => {
         const claimedOrder = await currencyOrdersCollection(db).findOneAndUpdate(
-          { _id: order._id, status: "open" },
+          { _id: order._id, status: "open", ...(await unexpiredOrderFilter(db)) },
           { $set: { status: "processing", updatedAt: now } },
           { returnDocument: "before" }
         );
-        if (!claimedOrder) throw badRequest("Trade request is no longer open");
+        if (!claimedOrder) throw badRequest("Trade request expired or is no longer open");
 
         let targetDebited = false;
         let senderCredited = false;

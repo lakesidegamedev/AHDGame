@@ -26,8 +26,8 @@ it.each([
   [1000, "1.0K"],
   [1000000, "1.00M"],
   [-1000000, "-1,000,000"],
-  [NaN, "NaN"],
-  [Infinity, "InfinityM"],
+  [NaN, "—"],
+  [Infinity, "—"],
 ] as const)("preserves forex amount thresholds for %s", (value, expected) => {
   expect(formatAmount(value)).toBe(expected);
 });

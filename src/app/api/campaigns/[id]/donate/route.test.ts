@@ -21,6 +21,9 @@ import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
+// Route imports are dynamic per case; the cold module graph can exceed the default budget.
+vi.setConfig({ testTimeout: 60_000 });
+
 vi.mock("@/lib/mongodb", () => ({
   getDb: vi.fn(),
   getMongoClient: vi.fn(async () => ({

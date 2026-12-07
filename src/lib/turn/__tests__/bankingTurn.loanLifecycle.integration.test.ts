@@ -9,7 +9,8 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import type { BankCharter, BankLoan } from "@/lib/db/types/bank";
 import { ARREARS_DEFAULT_TURNS } from "@/lib/banking/rules/loans";
 import { originateLoan } from "@/lib/banking/lending";
@@ -31,7 +32,7 @@ function makeWorld(borrowerCash: number): {
   bankId: ObjectId;
   borrowerId: ObjectId;
 } {
-  const db = createInMemoryDb();
+  const { memory: db } = createTransactionalMemoryDb();
   const bankId = new ObjectId();
   const borrowerId = new ObjectId();
   db.seed("gameConfig", [{ _id: "default", privateBankingEnabled: true }]);

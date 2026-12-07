@@ -1,3 +1,4 @@
+import { withNoStore } from "@/lib/api/withNoStore";
 import { vacateBannedOfficerSeats } from "@/lib/parties/bannedOfficers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -38,7 +39,7 @@ const querySchema = z.object({
 // is a member of it, matching the send route this figure serves, so no one can
 // read another player's treasury intake or a rival party's.
 // Errors: 400, 401, 403, 404, 429
-export async function GET(request: Request, { params }: RouteParams) {
+async function handleGET(request: Request, { params }: RouteParams) {
   try {
     const { code, id: partyId } = await params;
     const countryId = code.toUpperCase() as CountryId;
@@ -123,3 +124,9 @@ export async function GET(request: Request, { params }: RouteParams) {
     return handleRouteError(error);
   }
 }
+
+export const GET = withNoStore(async (request: Request, context: RouteParams) => {
+  const response = await handleGET(request, context);
+  response.headers.set("Cache-Control", "private, no-store, no-transform");
+  return response;
+});

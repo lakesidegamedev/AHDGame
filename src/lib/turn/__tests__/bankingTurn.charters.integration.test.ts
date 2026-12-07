@@ -15,7 +15,8 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import type { Corporation } from "@/lib/db/types";
 import type { BankCharter, BankCharterType, BankLoan } from "@/lib/db/types/bank";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -61,7 +62,7 @@ interface World {
 }
 
 function makeWorld(type: BankCharterType): World {
-  const db = createInMemoryDb();
+  const { memory: db } = createTransactionalMemoryDb();
   const bankId = new ObjectId();
   const borrowerId = new ObjectId();
   db.seed("gameConfig", [{ _id: "default", privateBankingEnabled: true }]);

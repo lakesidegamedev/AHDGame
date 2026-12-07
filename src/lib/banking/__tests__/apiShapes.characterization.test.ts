@@ -26,6 +26,10 @@ vi.setConfig({ testTimeout: 60_000 });
 const CONSOLE_TEST_TIMEOUT_MS = 120_000;
 
 // Shape tests isolate the transaction boundary; interruption tests exercise the real wrapper.
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (transactionDb: unknown) => unknown) => work(db),
+}));
 vi.mock("@/lib/api/withRecordedEconomicCommand", () => ({
   withRecordedEconomicCommand: async (
     db: Db,
