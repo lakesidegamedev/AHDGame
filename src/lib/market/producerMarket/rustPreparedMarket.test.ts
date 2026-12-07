@@ -578,16 +578,18 @@ describe("prepared WASM market", () => {
     };
     const planning = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settlePlanningPass");
     const full = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settleFullPass");
-    const preview = vi.spyOn(
+    const compactRead = vi.spyOn(
       preparedMarket.PreparedRustMarket.prototype,
-      "settleCompactPreviewPass"
+      "readLastCompactPreviewPass"
     );
+    const settleCredit = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settleCreditPass");
     const credit = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "setAccountCredit");
     const fast = run();
     expect(fast.result.planning).toBeDefined();
     expect(planning).toHaveBeenCalledTimes(fast.result.planning!.passes);
     expect(fast.result.planning!.passes).toBeGreaterThan(1);
-    expect(preview.mock.calls).toEqual([[false]]);
+    expect(settleCredit).toHaveBeenCalledWith(false);
+    expect(compactRead).toHaveBeenCalledTimes(2);
     expect(full).toHaveBeenCalledTimes(1);
     const creditLines = credit.mock.calls.map(([, line]) => line);
     expect(creditLines[0]).toBeGreaterThan(0);
@@ -623,12 +625,17 @@ describe("prepared WASM market", () => {
     const input = producerEconomy();
     input.residualOrders = [{ ...input.residualOrders![0], commodity: "missing-commodity" }];
     const full = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settleFullPass");
-    const preview = vi.spyOn(
+    const settleCredit = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settleCreditPass");
+    const compactRead = vi.spyOn(
       preparedMarket.PreparedRustMarket.prototype,
-      "settleCompactPreviewPass"
+      "readLastCompactPreviewPass"
     );
     const fast = advanceProducerEconomy(input);
-    expect(preview.mock.calls).toEqual([[false], [true]]);
+    expect(settleCredit.mock.calls.filter(([seeded]) => seeded !== undefined)).toEqual([
+      [false],
+      [true],
+    ]);
+    expect(compactRead).toHaveBeenCalledTimes(3);
     expect(full).toHaveBeenCalledTimes(1);
     const withoutPreparation = vi
       .spyOn(preparedMarket, "canPrepareRustSettleProducerMarket")
