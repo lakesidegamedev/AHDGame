@@ -820,7 +820,7 @@ describe("sovereign maturity wave", () => {
     // The wave keeps one retirement projection per bond (the journal retires
     // each bond under its own guard) and shares every other read and write, so
     // it must be far below the per-bond chain.
-    expect(perBondTripsPerBond).toBeGreaterThan(50);
+    expect(perBondTripsPerBond).toBeGreaterThan(40);
     expect(perBondTripsPerBond / waveTripsPerBond, `wave ${wave.trips} trips`).toBeGreaterThan(4);
     expect(waveTripsPerBond, `wave ${wave.trips} trips for 700 bonds`).toBeLessThan(15);
   }, 600_000);

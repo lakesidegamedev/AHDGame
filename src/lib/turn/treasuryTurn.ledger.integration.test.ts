@@ -184,10 +184,10 @@ describe("treasury accrual stock-flow ownership", () => {
 
     await processTreasuryTurn(10);
 
-    // One grouping builds the settleable payee locks and the phase prefetch adds
-    // the oldest-open and pool-currency groupings. Each is grouped by budget id
-    // and scoped to the budgets it serves, never a whole-collection scan.
-    expect(aggregate).toHaveBeenCalledTimes(3);
+    // The phase prefetch runs only the oldest-open aggregation once, deriving
+    // pool currencies from loaded claims and skipping settleable holder keys
+    // when passable budgets cover the cohort.
+    expect(aggregate).toHaveBeenCalledTimes(1);
     for (const [pipeline] of aggregate.mock.calls) {
       const [match] = pipeline as Array<{ $match?: Record<string, unknown> }>;
       const filter = match.$match ?? {};

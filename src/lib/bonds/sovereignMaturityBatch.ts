@@ -39,15 +39,7 @@ import { bondsCollection } from "@/lib/db/repositories/bonds";
 type MaturityClaim = NonNullable<Bond["sovereignMaturityClaim"]>;
 type WaveBond = SovereignMaturityWaveCountry["bonds"][number];
 
-/**
- * Bonds per payout receipt.
- *
- * The journal re-reads a receipt's frozen projection list every time it applies
- * one projection, so one receipt per Treasury would ship the whole plan (a few
- * hundred KB) N times over. A chunk keeps that read bounded while still paying
- * each payee once for every bond in it. The funding move stays per Treasury:
- * its only projection is the signed-position update.
- */
+// Bound the number of holder credits and bond retirements in one journal receipt.
 const PAYOUT_CHUNK_BONDS = 25;
 
 /** Bonds a wave settled, and bonds the caller must still settle one at a time. */

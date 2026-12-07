@@ -158,7 +158,8 @@ export async function settleableSovereignCouponHolderKeys(
     branches.push({ budgetId, "claim.amountLocal": { $lte: Math.max(0, cashLocal) } });
   // A claim a receipt already owns is loaded and resumed whatever it is worth.
   const receipts = [...new Set(receiptClaimIds)];
-  if (receipts.length > 0) branches.push({ _id: { $in: receipts } });
+  if (receipts.length > 0)
+    branches.push({ budgetId: { $in: [...cashLocalByBudget.keys()] }, _id: { $in: receipts } });
   if (!branches.length) return new Map();
   const rows = await sovereignCouponClaimStore(db)
     .aggregate<SettleableHolderKeyRow>([
@@ -199,21 +200,21 @@ async function loadOpenSovereignCouponClaims(
   return rows.map((row) => row.claim);
 }
 
-/**
- * Every per-claim coupon payout the journal still knows about, read once for
- * the whole turn. A budget then filters it to the claims it actually loaded.
- *
- * The per-claim alternative builds an `$or` with one `_id` regex per open claim
- * (tens of thousands of clauses per budget, hundreds of thousands per turn)
- * and makes the server evaluate all of them over the whole money-move
- * collection. One indexed prefix scan is the same answer for every budget.
- */
+/** Older completed payouts already settled their claim in the journal. */
 export async function loadSovereignCouponPriorPayouts(
-  db: Db
+  db: Db,
+  turn: number
 ): Promise<Array<{ _id: string; status: string }>> {
   return bankMoneyMovesCollection<{ _id: string; status: string }>(db)
     .find(
-      { _id: { $regex: "^sovereign-coupon:" }, status: { $in: ["partial", "applied"] } },
+      {
+        _id: { $regex: "^sovereign-coupon:" },
+        $or: [
+          { status: "partial" },
+          { status: "applied", projectionsCompletedAt: { $exists: false } },
+          { turn, status: "applied" },
+        ],
+      },
       { projection: { _id: 1, status: 1 } }
     )
     .toArray();
@@ -625,7 +626,7 @@ export async function settleFundedSovereignCoupons(
   let budgetPriors: Array<{ _id: string; status: string }> | undefined;
   let cashBound: number | undefined;
   let batches: CouponBatchRecord[] | undefined;
-  let poolCurrencies: string[] | undefined;
+  let standalonePoolCurrencies: string[] | undefined;
   if (prepared) {
     budgetPriors = prepared.priorMoves;
     cashBound = prepared.cashBound;
@@ -649,26 +650,19 @@ export async function settleFundedSovereignCoupons(
       cashBound = Math.min(cashBound, Math.max(0, input.lockedCashBoundLocal));
     if (input.prefetch) {
       batches = [...(input.prefetch.batchesByBudget.get(budgetId) ?? [])];
-      poolCurrencies = [...(input.prefetch.poolCurrenciesByBudget.get(budgetId) ?? [])];
     } else {
       const legacyFirst = pinnedLegacy.length
         ? Math.min(...pinnedLegacy.map((claim) => claim.dueTurn))
         : null;
-      [batches, poolCurrencies] = await Promise.all([
-        (async () => {
-          const storeFirst = await firstOpenSovereignCouponDueTurn(db, budgetId);
-          // With no queued claim at all the historical loader would still probe
-          // this turn's batch key (the fresh claims are in the list). Keep that.
-          const first =
-            storeFirst === null && legacyFirst === null
-              ? input.turn
-              : storeFirst === null
-                ? legacyFirst
-                : legacyFirst === null
-                  ? storeFirst
-                  : Math.min(storeFirst, legacyFirst);
-          return loadCouponBatches(db, budgetId, first, input.turn);
-        })(),
+      [batches, standalonePoolCurrencies] = await Promise.all([
+        firstOpenSovereignCouponDueTurn(db, budgetId).then((storeFirst) =>
+          loadCouponBatches(
+            db,
+            budgetId,
+            Math.min(storeFirst ?? input.turn, legacyFirst ?? input.turn),
+            input.turn
+          )
+        ),
         openSovereignCouponPoolCurrencies(db, budgetId),
       ]);
     }
@@ -784,7 +778,7 @@ export async function settleFundedSovereignCoupons(
     ? prepared.readyClaimIds
     : skipSettlementWork
       ? new Set<string>()
-      : await loadCouponTargetReadiness(db, claims, poolCurrencies);
+      : await loadCouponTargetReadiness(db, claims, standalonePoolCurrencies);
   // Claims a grouped receipt already owns settle only through that receipt.
   // Only a receipt whose every leg and projection landed closes its members;
   // one refused on resume moved no cash and leaves them owed.

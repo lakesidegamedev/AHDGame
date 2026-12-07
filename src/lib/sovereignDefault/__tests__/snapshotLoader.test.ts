@@ -108,7 +108,7 @@ describe("loadCountrySovereignSnapshot", () => {
   });
 });
 
-describe("loadCountrySovereignSnapshot — federalBudget _id legacy mapping", () => {
+describe("loadCountrySovereignSnapshot - federalBudget _id legacy mapping", () => {
   it("US uses _id: 'federal' (legacy)", async () => {
     const fakeDb = makeFakeDb({
       federalBudget: [
@@ -133,7 +133,7 @@ describe("loadCountrySovereignSnapshot — federalBudget _id legacy mapping", ()
   it("returns null for US when federalBudget _id is mistakenly 'US' instead of 'federal'", async () => {
     // This guards the legacy mapping. If `federalBudgets._id === "US"` is ever
     // introduced for the US row, the lookup at `_id: "federal"` returns null
-    // and the loader correctly reports the country as missing — preferable to
+    // and the loader correctly reports the country as missing - preferable to
     // silently hitting the wrong row.
     const fakeDb = makeFakeDb({
       federalBudget: [
@@ -176,7 +176,7 @@ describe("loadCountrySovereignSnapshot — federalBudget _id legacy mapping", ()
   });
 });
 
-describe("loadCountrySovereignSnapshot — edge cases", () => {
+describe("loadCountrySovereignSnapshot - edge cases", () => {
   it("handles missing centralBank by defaulting coupon rate to 0", async () => {
     const fakeDb = makeFakeDb({
       federalBudget: [
@@ -328,6 +328,57 @@ describe("loadCountrySovereignSnapshot — edge cases", () => {
     });
     const result = await loadCountrySovereignSnapshot(fakeDb as never, "US", 100);
     expect(result?.fxDepreciationRate10t).toBeCloseTo(0.2);
+  });
+
+  it("uses the history tail and preserves the oldest-rate fallback for stale quotes", async () => {
+    const rateHistory = Array.from({ length: 60 }, (_, turn) => ({
+      turn,
+      rate: turn === 0 || turn === 50 ? 1 : 1.1,
+    }));
+    const db = makeFakeDb({
+      federalBudget: [
+        {
+          _id: "federal",
+          countryId: "US",
+          debtToGdpRatio: 1,
+          economicFactors: { inflationRate: 2 },
+          creditRating: "AAA",
+        },
+      ],
+      centralBanks: [],
+      exchangeRates: [{ _id: "US", rate: 1.2, rateHistory }],
+      politicalMetrics: [],
+    });
+    const exchange = db.collection("exchangeRates");
+    const tracked = {
+      collection: (name: string) => (name === "exchangeRates" ? exchange : db.collection(name)),
+    };
+    const findOne = exchange.findOne;
+    findOne.mockImplementation(
+      async (_query, options?: { projection?: { rateHistory?: { $slice: number } } }) => {
+        const slice = options?.projection?.rateHistory?.$slice;
+        return {
+          _id: "US",
+          rate: 1.2,
+          rateHistory: slice === undefined ? rateHistory : rateHistory.slice(slice),
+        };
+      }
+    );
+    expect(
+      (await loadCountrySovereignSnapshot(tracked as never, "US", 60))?.fxDepreciationRate10t
+    ).toBeCloseTo(0.2);
+    expect(findOne).toHaveBeenCalledTimes(1);
+    expect(findOne).toHaveBeenLastCalledWith(
+      { _id: "US" },
+      {
+        projection: { rate: 1, rateHistory: { $slice: -15 } },
+      }
+    );
+
+    expect(
+      (await loadCountrySovereignSnapshot(tracked as never, "US", 100))?.fxDepreciationRate10t
+    ).toBeCloseTo(0.2);
+    expect(findOne).toHaveBeenCalledTimes(3);
   });
 
   it("returns 0 (not negative) when currency appreciated (rate dropped)", async () => {
