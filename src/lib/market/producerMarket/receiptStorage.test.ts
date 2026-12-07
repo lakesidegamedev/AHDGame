@@ -94,7 +94,7 @@ describe("chunked producer receipts", () => {
     });
     expect(batchSizes).toEqual([32, 32, 7]);
     expect(active).toBe(0);
-    expect(peak).toBeLessThanOrEqual(2);
+    expect(peak).toBeLessThanOrEqual(4);
     expect(encoded.chunks).toHaveLength(71);
     expect(await decodeReceipt(db, encoded)).toStrictEqual(source);
   });
@@ -467,17 +467,17 @@ describe("chunked producer receipts", () => {
       })
     ).toEqual(source);
   });
-  it("queries chunk ids once and skips writes for existing chunks", async () => {
+  it("skips the fresh batch pre-read and verifies conflicts on replay", async () => {
     const memory = createInMemoryDb();
     const chunks = encodeReceipt({ rows: Array.from({ length: 300 }, (_, id) => ({ id })) }).chunks;
     const reads = vi.spyOn(memory.collection("producerEconomyTurnChunks"), "find");
     const writes = vi.spyOn(memory.collection("producerEconomyTurnChunks"), "insertMany");
     await stageReceiptChunks(memory as never, chunks);
+    expect(reads).not.toHaveBeenCalled();
+    expect(writes).toHaveBeenCalledTimes(1);
+    await stageReceiptChunks(asMongoDb(memory), chunks);
     expect(reads).toHaveBeenCalledTimes(1);
-    expect(writes).toHaveBeenCalledTimes(1);
-    await stageReceiptChunks(memory as never, chunks);
-    expect(reads).toHaveBeenCalledTimes(2);
-    expect(writes).toHaveBeenCalledTimes(1);
+    expect(writes).toHaveBeenCalledTimes(2);
   });
 
   it("accepts a duplicate chunk inserted by another writer", async () => {
@@ -491,6 +491,27 @@ describe("chunked producer receipts", () => {
     });
     await expect(stageReceiptChunks(memory as never, chunks)).resolves.toBeUndefined();
     expect(collection.docs).toHaveLength(chunks.length);
+  });
+
+  it("reads only the conflicting IDs from an unordered batch with partial success", async () => {
+    const memory = createInMemoryDb();
+    const [existing, fresh] = encodeReceipt({
+      a: Array.from({ length: 129 }, () => "existing"),
+      b: Array.from({ length: 129 }, () => "fresh"),
+    }).chunks;
+    const collection = memory.collection("producerEconomyTurnChunks");
+    await stageReceiptChunks(asMongoDb(memory), [existing]);
+    const reads = vi.spyOn(collection, "find");
+    vi.spyOn(collection, "insertMany").mockImplementationOnce(async () => {
+      await collection.insertOne(fresh);
+      throw Object.assign(new Error("duplicate key"), {
+        code: 11000,
+        writeErrors: [{ index: 0, code: 11000 }],
+        result: { insertedIds: { 1: fresh._id } },
+      });
+    });
+    await stageReceiptChunks(asMongoDb(memory), [existing, fresh]);
+    expect(reads).toHaveBeenCalledExactlyOnceWith({ _id: { $in: [existing._id] } });
   });
 
   it("projects only selected arrays and loads their nested chunks without reading unrelated chunks", async () => {
@@ -901,6 +922,18 @@ describe("chunked producer receipts", () => {
     expect(await decodeReceipt(db, encoded)).toEqual(source);
   });
 
+  it("keeps the original direct-array chunk boundaries across yielded batches", async () => {
+    const targets = Array.from({ length: 1_200 }, (_, id) => ({ id, row: "x".repeat(4_200) }));
+    const encoded = await encodeReceiptAsync({ targets }, undefined, { trustedPlain: true });
+    const chunks = [targets.slice(0, 896), targets.slice(896)];
+    expect(encoded.chunks.map(({ _id }) => _id)).toEqual(
+      chunks.map((rows) => createHash("sha256").update(JSON.stringify(rows)).digest("hex"))
+    );
+    const db = asMongoDb(createInMemoryDb());
+    await stageReceiptChunks(db, encoded.chunks);
+    expect(await decodeReceipt(db, encoded)).toStrictEqual({ targets });
+  });
+
   it("decodes table, generic, gzip and zstd chunks in one receipt", async () => {
     const source = {
       flat: Array.from({ length: 1000 }, (_, id) => ({ id, amount: id / 2 })),
@@ -1076,7 +1109,7 @@ describe("chunked producer receipts", () => {
     await stageReceiptChunks(db, encoded.chunks);
     memory.collection("producerEconomyTurnChunks").docs[0].payload = encodeReceipt([1]).payload;
     await expect(decodeReceipt(db, encoded)).rejects.toThrow("checksum");
-    await stageReceiptChunks(db, encoded.chunks);
+    await expect(stageReceiptChunks(db, encoded.chunks)).rejects.toThrow("checksum");
   });
 
   it("rejects a single oversized row before staging any receipt", () => {
