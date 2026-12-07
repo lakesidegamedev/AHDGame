@@ -247,10 +247,10 @@ export async function flushProjectionBatch(
     { $set: marks }
   );
   if (!ack.matchedCount) throw new Error("Projection batch requires journal reconciliation");
-  await target.bulkWrite(
+  await projectionBatchLookupCollection(db, batch.collection).bulkWrite(
     delivered.map(({ id, receipt }) => ({
       updateOne: {
-        filter: { _id: id, [RECEIPT]: receipt } as Filter<Target>,
+        filter: { _id: id, [RECEIPT]: receipt },
         update: { $unset: { [RECEIPT]: "" } },
       },
     })),
