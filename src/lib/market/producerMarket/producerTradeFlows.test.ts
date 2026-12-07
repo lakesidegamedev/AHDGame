@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  forEachProducerTradeFlow,
   producerTradeFlows,
   producerTrades,
   type ProducerOffer,
@@ -64,6 +65,17 @@ describe("named-supplier trade replay", () => {
     ]) {
       const r = receipt(offers, ids);
       expect([...producerTradeFlows(r)]).toEqual(withoutId(producerTrades(r)));
+      const visited: Array<{ offerId: string; units: number; amount: number }> = [];
+      forEachProducerTradeFlow(r, (_kind, o, _ord, units, _unitPrice, amount) => {
+        visited.push({ offerId: o.id, units, amount });
+      });
+      expect(visited).toEqual(
+        [...producerTradeFlows(r)].map((t) => ({
+          offerId: t.offerId,
+          units: t.units,
+          amount: t.amount,
+        }))
+      );
     }
   });
 });

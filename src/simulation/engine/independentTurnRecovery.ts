@@ -75,6 +75,12 @@ const INDEPENDENT_PHASES = new Set([
 export const isIndependentPoliticalPhase = (phase: string): boolean =>
   INDEPENDENT_PHASES.has(phase);
 
+const earlyAdapterWork = new WeakMap<TurnExecutionContext, Promise<unknown>>();
+
+export function trackEarlyAdapterWork(context: TurnExecutionContext, work: Promise<unknown>) {
+  earlyAdapterWork.set(context, work);
+}
+
 export async function executeTurnAdapters(input: {
   adapters: readonly TurnPhaseAdapter[];
   context: TurnExecutionContext;
@@ -82,7 +88,32 @@ export async function executeTurnAdapters(input: {
   createIndependentRuntime: () => TurnPhaseRuntime;
   currentPhaseRef: { current: string | null };
 }): Promise<void> {
-  for (const [index, adapter] of input.adapters.entries()) {
+  for (let index = 0; index < input.adapters.length; index++) {
+    const adapter = input.adapters[index]!;
+    if (adapter.key === "financialTail") {
+      const political = input.adapters.slice(index + 1, index + 5);
+      if (
+        political.length !== 4 ||
+        political.some((entry) => !INDEPENDENT_POLITICAL_CHAIN.has(entry.key))
+      ) {
+        throw new Error("Financial tail requires the complete political chain");
+      }
+      // Campaigns wait for the resource adapter's bond and credit settlement.
+      // Party setup may already be running, and its adapter joins that work.
+      const [tail, chain] = await Promise.allSettled([
+        adapter.execute(input.context, input.runtime),
+        (async () => {
+          for (const entry of political) await entry.execute(input.context, input.runtime);
+        })(),
+      ]);
+      if (tail.status === "rejected" || chain.status === "rejected") {
+        await earlyAdapterWork.get(input.context);
+        if (tail.status === "rejected") throw tail.reason;
+        if (chain.status === "rejected") throw chain.reason;
+      }
+      index += political.length;
+      continue;
+    }
     try {
       await adapter.execute(input.context, input.runtime);
     } catch (error) {

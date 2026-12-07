@@ -8,6 +8,7 @@ import { publishTenderSchema } from "@/lib/governmentContracts/schemas";
 import { publishTender } from "@/lib/governmentContracts/commands";
 import { normalizePage } from "@/lib/governmentContracts/rules";
 import { listGovernmentTenders } from "@/lib/governmentContracts/queries";
+import { loadCountryRequirements } from "@/lib/governmentContracts/requirements";
 import type { TenderTab, ContractType } from "@/lib/governmentContracts/types";
 type Context = { params: Promise<{ code: string }> };
 export async function GET(request: Request, { params }: Context) {
@@ -28,19 +29,23 @@ export async function GET(request: Request, { params }: Context) {
       !["all", "defence", "extraction"].includes(type)
     )
       return errorResponse(400, "Invalid contract tab or type.");
-    return privateJson(
-      await listGovernmentTenders(
-        db,
-        countryId,
-        tab as TenderTab,
-        type === "all" ? undefined : (type as ContractType),
-        normalizePage(q.get("page")),
-        turn,
-        viewer
-          ? { userId: viewer.userId, ...(supplier !== "mine" ? { corporationId: supplier } : {}) }
-          : undefined
-      )
+    const listing = await listGovernmentTenders(
+      db,
+      countryId,
+      tab as TenderTab,
+      type === "all" ? undefined : (type as ContractType),
+      normalizePage(q.get("page")),
+      turn,
+      viewer
+        ? { userId: viewer.userId, ...(supplier !== "mine" ? { corporationId: supplier } : {}) }
+        : undefined
     );
+    // The same postings the minister's panel shows, so a supplier browsing the country board
+    // sees what the ministry is short of without having to find the right corporation page.
+    // Extraction tenders carry no requirement, so the read is skipped for that filter.
+    const requirements =
+      type === "extraction" ? undefined : await loadCountryRequirements(db, countryId, turn);
+    return privateJson({ ...listing, ...(requirements ? { requirements } : {}) });
   } catch (e) {
     return contractRouteError(e, request);
   }

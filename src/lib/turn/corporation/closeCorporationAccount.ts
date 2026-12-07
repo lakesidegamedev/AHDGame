@@ -8,12 +8,6 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 
 import { COUNTRY_CURRENCY_MAP, SECTOR_FX_SPREAD } from "@/lib/constants/currencies";
 import {
-  computeCorporateCreditAtTurn,
-  corporateCashArrearsAnchor,
-  sumCorporateSectorConstructionInProgress,
-} from "@/lib/bonds/corporateCredit";
-import { ceoOwnershipFraction } from "@/lib/corporations/ceoOwnership";
-import {
   calcMarketingGrowth,
   calcLogisticsStrengthAfterTurn,
   calcRdScoreAfterTurn,
@@ -21,17 +15,15 @@ import {
   TURNS_PER_DAY,
 } from "@/lib/constants/corporations";
 import { marketingStrengthAfterTurn } from "@/lib/corporations/strengthUpkeep";
-import { managementOverheadPpForCorp } from "@/lib/turn/corporation/managementOverhead";
+import { getSectorTurnCache } from "./sectorTurn/turnCache";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import {
   anchorToCorpCapital,
   corpCapitalToAnchor,
-  fxRateForCorpFromMap,
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import { writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 
-import { indexFundOwnershipFraction } from "@/lib/corporations/indexOwnership";
 import { getShareBuybackMode } from "@/lib/corporations/shareBuybackMode";
 import { computeEscrowFundingTransfer } from "@/lib/corporations/escrowFunding";
 import { pushEarningsHistory } from "@/lib/turn/corporation/earningsRollingAverage";
@@ -57,16 +49,21 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
     ((context.corp.shareholders?.length ?? 0) > 0 || (context.corp.publicFloat ?? 0) > 0)
   ) {
     const rawDividendPool = context.netIncomeBeforeDividends * (context.payoutDividendRate / 100);
+    const loanPaymentReserve = Math.max(0, context.perTurnBankLoanPaymentAnchor ?? 0);
+    const dividendCashCeiling = context.context.treasuryCashLedgerEnabled
+      ? corporatePayoutCash({
+          cash: context.liquidCapitalAnchor,
+          income: context.afterTaxOperating,
+          alreadySettled: context.context.funded?.settledProfitByCorp.get(context.corpId) ?? 0,
+          reservedDebtService: loanPaymentReserve,
+        })
+      : loanPaymentReserve > 0
+        ? Math.max(0, context.liquidCapitalAnchor + context.afterTaxOperating - loanPaymentReserve)
+        : Infinity;
     context.hourlyDividendPayout = Math.min(
       rawDividendPool,
       Math.max(0, context.netIncomeBeforeDividends),
-      context.context.treasuryCashLedgerEnabled
-        ? corporatePayoutCash({
-            cash: context.liquidCapitalAnchor,
-            income: context.afterTaxOperating,
-            alreadySettled: context.context.funded?.settledProfitByCorp.get(context.corpId) ?? 0,
-          })
-        : Infinity
+      dividendCashCeiling
     );
     // Shares issued for an IPO but not yet placed have no holder and earn no dividend.
     const unplacedIpoShares =
@@ -395,28 +392,11 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
     projects: advertisingProjects,
   });
   if (
+    advertisingProjects.length > 0 &&
     Number.isSafeInteger(context.context.currentTurn) &&
     context.context.totalAdvertisingDeliveredValueAnchor > 0
   ) {
     const currencyCode = context.resolvedHomeCurrency ?? "USD";
-    const sellerQuotes = context.context.advertisingSellerDeliveredValues.flatMap(
-      ([sellerId, value]) => {
-        const seller = context.context.lookups.corpById.get(sellerId);
-        if (!seller) return [];
-        return [
-          {
-            corporationId: sellerId,
-            deliveredValueAnchor: value,
-            currencyCode: resolveCorpLiquidCurrencyCode(seller) ?? "USD",
-            localPerAnchor: fxRateForCorpFromMap(
-              seller,
-              context.context.lookups.exchangeRatesByCurrency
-            ),
-            ...productAdvertisingDenominationWitness(seller),
-          },
-        ];
-      }
-    );
     const buyerDenomination = productAdvertisingDenominationWitness(context.corp);
     for (const project of advertisingProjects) {
       const quote = quoteFundedProductAdvertising({
@@ -427,7 +407,7 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
           localPerAnchor: context.localFxRate,
           ...buyerDenomination,
         },
-        sellers: sellerQuotes,
+        sellers: context.context.advertisingSellerQuotes,
       });
       if (!quote) continue;
       const obligation = { projectId: project.id, turn: context.context.currentTurn, ...quote };
@@ -452,46 +432,6 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
   // Split escalation decay: reduce by 1 each turn (minimum 0)
   const currentEscalation = context.corp.splitEscalation ?? 0;
   const newEscalation = Math.max(0, currentEscalation - 1);
-
-  // Credit math lives in ₳: liquidCapital normalized to ₳, plus per-turn income (₳).
-  // `fxByCurrency` lets the scorer anchor-normalize bond principal / coupon so
-  // debt/equity and interest-coverage ratios compare coherent units.
-  const bondList = context.context.lookups.bondsByCorpId.get(context.corp._id.toString()) ?? [];
-
-  const creditPack = computeCorporateCreditAtTurn({
-    liquidCapitalAnchor: endLiquidAnchor,
-    incomePerTurn: income,
-    sectorNpv: context.corpSectorNPV,
-    bonds: bondList,
-    corporationId: context.corp._id,
-    currentTurn: context.context.currentTurn,
-    bondDefaultCreditPenaltyUntilTurn: context.corp.bondDefaultCreditPenaltyUntilTurn,
-    previousCompositeScore: context.corp.creditCompositeSnapshot ?? undefined,
-    fxByCurrency: context.context.lookups.exchangeRatesByCurrency,
-    ceoOwnershipFraction: ceoOwnershipFraction(context.corp),
-    // Suggestion #62: index-fund ownership earns a one-notch credit upgrade,
-    // netted against the insider-concentration downgrade above.
-    indexFundOwnershipFraction: indexFundOwnershipFraction(context.corp),
-    isPrivate: context.corp.isPrivate ?? false,
-    // P3a: capitalized build spend is an asset. `computeCorporateCreditAtTurn`
-    // grew this leg but no production call site passed it, so a corp that had
-    // just paid into a plant still read as having destroyed that equity and
-    // got downgraded for investing — the exact failure the parameter exists to
-    // prevent. 0 for every pre-P3a corp, so non-plants ratings are unchanged.
-    constructionInProgressAnchor: sumCorporateSectorConstructionInProgress(
-      context.sectors,
-      context.corp._id,
-      context.context.currentTurn
-    ),
-    otherLiabilitiesAnchor:
-      corporateCashArrearsAnchor({
-        producerPayables: context.corp.producerPayables?.claims,
-        operatingByCurrency: context.corp.operatingCashArrearsByCurrency,
-        federalTaxByCountryAnchor: context.corp.federalTaxArrearsAnchorByCountry,
-        fxByCurrency: context.context.lookups.exchangeRatesByCurrency,
-      }) +
-      (context.context.lookups.corporateLoanDebtByCorpId?.get(context.corp._id.toString()) ?? 0),
-  });
 
   // Capture snapshot for history charts + credit time series
   context.context.corpSnapshots.push({
@@ -542,8 +482,8 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
     ...((context.context.lookups.fundedValuationStage ?? 0) >= 1 && context.context.funded
       ? { realOutputAnchor: context.corpRealOutput }
       : {}),
-    creditComposite: creditPack.creditRating.compositeScore,
-    creditRating: creditPack.creditRating.rating,
+    creditComposite: context.corp.creditCompositeSnapshot ?? 0,
+    creditRating: context.corp.creditRatingSnapshot ?? "",
     marginDiagnostic:
       context.corpRevenue > 0
         ? {
@@ -604,13 +544,12 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
           sharePrice: placeholderSharePrice,
           splitEscalation: newEscalation,
           // Applied management overhead (group basis when on), for the sector page.
-          managementOverheadPp: managementOverheadPpForCorp(context.corp, context.context.lookups),
+          managementOverheadPp: getSectorTurnCache(
+            context.context.sectorTurnEnv
+          ).managementOverheadFor(context.corp),
           countryId: context.corpCountryId,
           updatedAt: context.context.now,
-          creditRatingSnapshot: creditPack.creditRating.rating,
-          creditCompositeSnapshot: creditPack.creditRating.compositeScore,
           creditSnapshotTurn: context.context.currentTurn,
-          creditRatingComponents: creditPack.creditRating.components,
           ...(participatesInMediaAdSettlement
             ? { advertisingMarketSettledTurnV1: context.context.currentTurn }
             : {}),

@@ -46,6 +46,8 @@ export function householdPurchaseOrders(input: {
     commodity: string;
     book: string;
     maximumUnitPrice: number;
+    /** Optional higher bid ceiling (keeps baseUnits anchored at maximumUnitPrice while budget caps spend). */
+    ceilingUnitPrice?: number;
     /** Relative basket weights, after any income or demographic adjustment. */
     weight: number;
     eligibleOfferIds?: readonly string[];
@@ -62,6 +64,8 @@ export function householdPurchaseOrders(input: {
   demandCurve?: { incomeIndex?: number };
   /** Opt-in: settle whole purchases per commodity across all of this household’s orders. */
   wholeUnits?: boolean;
+  /** Freight orders defer their state-first pass until higher-priority orders clear (see PurchaseOrder). */
+  stateFirstAfterHigherPriority?: boolean;
 }): PurchaseOrder[] {
   if (
     !input.accountId ||
@@ -108,6 +112,12 @@ export function householdPurchaseOrders(input: {
     .map((p) => {
       const maximumSpend =
         input.cash * input.spendFraction * (p.weight / totalWeight) * p.budgetScale;
+      const ceiling =
+        typeof p.ceilingUnitPrice === "number" &&
+        Number.isFinite(p.ceilingUnitPrice) &&
+        p.ceilingUnitPrice > p.maximumUnitPrice
+          ? p.ceilingUnitPrice
+          : p.maximumUnitPrice;
       return {
         id: JSON.stringify(
           p.viaStore
@@ -123,13 +133,44 @@ export function householdPurchaseOrders(input: {
         commodity: p.commodity,
         book: p.book,
         units: maximumSpend / p.maximumUnitPrice,
-        maximumUnitPrice: p.maximumUnitPrice,
+        maximumUnitPrice: ceiling,
         maximumSpend,
         eligibleOfferIds: p.eligibleOfferIds,
         ...(input.countryId ? { countryId: input.countryId } : {}),
         ...(input.stateId ? { stateId: input.stateId } : {}),
+        ...stateFreightDeferral(input, p.commodity),
       };
     });
+}
+
+export const FUNDED_BUYER_PRICE_HEADROOM = 3;
+
+/**
+ * Lifts each household product's bid ceiling by `multiplier` while keeping
+ * `maximumUnitPrice` (and therefore base unit demand and lower ladder steps)
+ * anchored to the reference headroom; `spendGroup.maximumSpend` still caps outlay.
+ */
+export function withHouseholdBidCeiling<
+  T extends { products: readonly { maximumUnitPrice: number; ceilingUnitPrice?: number }[] },
+>(specs: readonly T[], multiplier: number): T[] {
+  if (!(Number.isFinite(multiplier) && multiplier > 1)) return [...specs];
+  return specs.map((h) => ({
+    ...h,
+    products: h.products.map((p) => ({
+      ...p,
+      ceilingUnitPrice: Math.max(p.ceilingUnitPrice ?? 0, p.maximumUnitPrice * multiplier),
+    })),
+  }));
+}
+
+/** Only a freight order with a state has a state-first pass to defer. */
+function stateFreightDeferral(
+  input: { stateId?: string; stateFirstAfterHigherPriority?: boolean },
+  commodity: string
+): { stateFirstAfterHigherPriority?: true } {
+  return input.stateFirstAfterHigherPriority && input.stateId && commodity === "freight"
+    ? { stateFirstAfterHigherPriority: true }
+    : {};
 }
 
 type BasketProduct = Parameters<typeof householdPurchaseOrders>[0]["products"][number];
@@ -211,6 +252,7 @@ function demandCurveOrders(
     for (const step of demandSteps({
       budget,
       maximumUnitPrice: p.maximumUnitPrice,
+      ceilingUnitPrice: p.ceilingUnitPrice,
       priceElasticity: demandElasticity(p.commodity).price,
     })) {
       orders.push({
@@ -244,6 +286,7 @@ function demandCurveOrders(
         ...(step.step > 0 ? { demandStep: step.step } : {}),
         ...(input.countryId ? { countryId: input.countryId } : {}),
         ...(input.stateId ? { stateId: input.stateId } : {}),
+        ...stateFreightDeferral(input, p.commodity),
       });
     }
   }

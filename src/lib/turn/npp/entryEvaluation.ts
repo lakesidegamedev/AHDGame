@@ -20,6 +20,7 @@ import {
   buildNppMarketEntryDiagnostic,
 } from "@/lib/turn/npp/entryDiagnostics";
 import { bucketKey } from "@/lib/market/marketBuckets";
+import { isPhysicallyShort } from "@/lib/turn/npp/rules/marketSaturation";
 import { ORDINARY_ENTRY_MIN_SHORTAGE } from "@/lib/turn/npp/nppCorporationTuning";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 import type { MarketCandidate } from "@/lib/turn/npp/marketCandidates";
@@ -157,18 +158,27 @@ export function evaluateNppEntry(input: NppEntryEvaluationInput): NppEntryEvalua
       )
     : undefined;
   const expansionShortageScore = entryCandidateShortageScore ?? 1;
-  const criticalShortage = expansionShortageScore >= ESSENTIAL_SHORTAGE_SCORE;
+  // Require a confirmed physical shortage (unmet demand > 0), not just a high
+  // nominal price ratio from cumulative inflation, so AI corps never pile into
+  // glutted goods (e.g. -64% building_materials or -31% consumer_goods).
+  const entryCandidatePhysicallyShort =
+    entryCandidate != null
+      ? isPhysicallyShort(placementSignals?.unmetDemandUnitsOf, () =>
+          placementSignals!.unmetDemandUnitsOf!(entryCandidate, { aggregate: "max" })
+        )
+      : false;
+  const criticalShortage =
+    expansionShortageScore >= ESSENTIAL_SHORTAGE_SCORE && entryCandidatePhysicallyShort;
   // A measured critical shortage is demand evidence in its own right. Let it
   // bypass the backward-looking profit and margin screen, but none of the
   // entry rails below: cohort, logistics, cash, build sizing and queue pacing
   // remain authoritative. This is deliberately limited to the same threshold
   // used by the exceptional-shortage credit path.
   //
-  // Freight cannot be traded between countries, so a critical logistics
-  // shortage additionally ignores the strategy expansion lever and uses a
-  // widened cohort slot. No other sector type gets either relaxation.
-  const criticalLogistics = criticalShortage && entryCandidate?.sectorType === "logistics";
-  const allowExpansion = input.allowExpansion || criticalLogistics;
+  // Uniform rule across all sectors: any measured critical shortage relaxes the
+  // strategy expansion lever and uses the widened cohort slot (no sector allowlist).
+  const criticalShortageOverride = criticalShortage && entryCandidate != null;
+  const allowExpansion = input.allowExpansion || criticalShortageOverride;
   const expansion =
     allowExpansion &&
     ((input.profitable && input.marginPct >= input.marginFloorPct) || criticalShortage) &&
@@ -178,10 +188,10 @@ export function evaluateNppEntry(input: NppEntryEvaluationInput): NppEntryEvalua
   const hasLogisticsCapacity = input.sectorCount < input.logisticsSupportedSectors;
   const marketEntryEligible =
     input.ordinaryEntryEligible !== false ||
-    (criticalLogistics && input.criticalLogisticsEntryEligible === true);
+    (criticalShortageOverride && input.criticalLogisticsEntryEligible === true);
   const shortageEntryEligible =
     input.shortageEntryEligible === true ||
-    (criticalLogistics && input.criticalLogisticsShortageEligible === true);
+    (criticalShortageOverride && input.criticalLogisticsShortageEligible === true);
   const exceptionalShortageEntry =
     expansion !== null &&
     criticalShortage &&

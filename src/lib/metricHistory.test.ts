@@ -11,6 +11,8 @@ import { describe, it, expect, vi } from "vitest";
 import type { Db } from "mongodb";
 import { METRIC_HISTORY_CAP, snapshotMetricHistory } from "./metricHistory";
 
+const mongoDb = (value: unknown): Db => value as Db;
+
 function makeDb(stateMetrics: unknown[]) {
   const bulkWrite = vi.fn().mockResolvedValue({ ok: 1 });
 
@@ -53,21 +55,16 @@ describe("snapshotMetricHistory", () => {
       },
     ]);
 
-    await snapshotMetricHistory(db as unknown as Db, 12);
+    const snapshots = await snapshotMetricHistory(mongoDb(db), 12);
+    expect(snapshots).toBe(3);
 
-    // Two bulkWrite calls: one for states, one for nationals
-    expect(db._bulkWrite).toHaveBeenCalledTimes(2);
+    expect(db._bulkWrite).toHaveBeenCalledTimes(1);
 
-    const [stateOps] = db._bulkWrite.mock.calls[0] as [unknown[]];
-    expect(stateOps.length).toBe(2); // TX and NY
-
-    const [nationalOps] = db._bulkWrite.mock.calls[1] as [unknown[]];
-    expect(nationalOps.length).toBe(1); // federal
-
-    const federalOp = (
-      nationalOps as Array<{ updateOne: { filter: { _id: string }; update: unknown } }>
-    )[0];
-    expect(federalOp.updateOne.filter._id).toBe("federal");
+    const [ops] = db._bulkWrite.mock.calls[0] as Array<
+      Array<{ updateOne: { filter: { _id: string }; update: unknown } }>
+    >;
+    expect(ops.map((op) => op.updateOne.filter._id)).toEqual(["TX", "NY", "federal"]);
+    const federalOp = ops[2];
     const update = federalOp.updateOne.update as Array<{ $set: Record<string, unknown> }>;
     expect(historyAppendInfo(update[0].$set["economic.unemploymentRate"])).toEqual({
       point: { turn: 12, value: 9.5 },
@@ -77,5 +74,26 @@ describe("snapshotMetricHistory", () => {
       point: { turn: 12, value: 2.7 },
       cap: METRIC_HISTORY_CAP,
     });
+  });
+
+  it("writes batches of 50 with no more than two in flight", async () => {
+    const docs = Array.from({ length: 101 }, (_, index) => ({
+      _id: `state-${index}`,
+      economic: { unemploymentRate: { value: index } },
+    }));
+    const db = makeDb(docs);
+    const releases: Array<() => void> = [];
+    db._bulkWrite.mockImplementation(() => new Promise<void>((resolve) => releases.push(resolve)));
+    const snapshot = snapshotMetricHistory(mongoDb(db), 12);
+
+    await vi.waitFor(() => expect(db._bulkWrite).toHaveBeenCalledTimes(2));
+    expect(db._bulkWrite.mock.calls.map(([ops]) => ops.length)).toEqual([50, 50]);
+
+    releases[0]!();
+    await vi.waitFor(() => expect(db._bulkWrite).toHaveBeenCalledTimes(3));
+    expect(db._bulkWrite.mock.calls.map(([ops]) => ops.length)).toEqual([50, 50, 1]);
+    expect(db._bulkWrite.mock.calls.every(([, options]) => options.ordered === false)).toBe(true);
+    releases.slice(1).forEach((release) => release());
+    expect(await snapshot).toBe(101);
   });
 });

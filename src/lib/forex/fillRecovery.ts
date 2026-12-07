@@ -1,3 +1,4 @@
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 /**
  * Durable peer-fill for forex limit orders on standalone Mongo.
  *
@@ -167,6 +168,25 @@ export function buildFillIntent(args: BuildFillIntentArgs): ProcessingFillIntent
   };
 }
 
+export async function unexpiredOrderFilter(
+  db: Db,
+  session?: ClientSession
+): Promise<Filter<CurrencyOrder>> {
+  const state = await gameStateCollection(db).findOne(
+    { _id: "current" },
+    { projection: { currentTurn: 1 }, session }
+  );
+  const currentTurn = state?.currentTurn;
+  return {
+    $or: [
+      { expiresAtTurn: { $exists: false } },
+      ...(currentTurn !== undefined && Number.isInteger(currentTurn)
+        ? [{ expiresAtTurn: { $gt: currentTurn } }]
+        : []),
+    ],
+  };
+}
+
 /**
  * Claim the order for the sequential path, writing the intent in the same
  * atomic write as the status flip. Returns the pre-claim document, or null
@@ -179,7 +199,7 @@ export async function claimFillWithIntent(
   now: Date
 ): Promise<CurrencyOrder | null> {
   return currencyOrdersCollection(db).findOneAndUpdate(
-    claimFilter,
+    { ...claimFilter, ...(await unexpiredOrderFilter(db)) },
     {
       $set: {
         status: "processing",

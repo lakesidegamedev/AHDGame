@@ -1,3 +1,4 @@
+import { getGameState } from "@/lib/gameState";
 import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import type { Db, ObjectId } from "mongodb";
@@ -6,10 +7,12 @@ import type { Bill, BillProvision } from "@/lib/db/types/legislation";
 import { validateBudget } from "@/lib/countries/uk/budget/budgetValidation";
 import { applyConfidenceEventToGov } from "@/lib/countries/uk/confidence/confidenceGaugeStore";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
+import { buildAnnualBudgetProvisions } from "@/lib/countries/uk/budget/annualBudget";
+import { boundSession } from "@/lib/db/sessionDb";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { ukBudgetsCollection } from "@/lib/db/repositories/ukBudgets";
 
-/** Hours a Budget vote runs — mirrors the UK bill voting window. */
+/** The Budget uses the UK bill voting window. */
 const BUDGET_VOTING_HOURS = 24;
 
 /**
@@ -43,16 +46,21 @@ export async function ensureBudgetDraftForFiscalYear(
   const col = getUKBudgetsCollection(db);
   const existing = await col.findOne({ fiscalYear });
   if (existing) return false;
-  await col.insertOne({
-    fiscalYear,
-    status: "draft",
-    chancellorCharacterId: null,
-    taxRates: {},
-    programLevels: {},
-    createdAt: now,
-    updatedAt: now,
-  } as UKBudget);
-  return true;
+  try {
+    await col.insertOne({
+      fiscalYear,
+      status: "draft",
+      chancellorCharacterId: null,
+      taxRates: {},
+      programLevels: {},
+      createdAt: now,
+      updatedAt: now,
+    } as UKBudget);
+    return true;
+  } catch (error) {
+    if ((error as { code?: number })?.code !== 11000 || boundSession(db)) throw error;
+    return false;
+  }
 }
 
 export interface UpsertBudgetDraftInput {
@@ -85,27 +93,31 @@ export async function upsertBudgetDraft(
   if (existing && existing.status !== "draft") {
     return { ok: false, error: "budget already tabled" };
   }
-  const updated = await col.updateOne(
-    existing ? { fiscalYear: input.fiscalYear, status: "draft" } : { fiscalYear: input.fiscalYear },
-    {
-      $set: {
-        chancellorCharacterId: input.chancellorCharacterId,
-        taxRates: input.taxRates,
-        programLevels: input.programLevels,
-        updatedAt: input.now,
+  try {
+    const updated = await col.updateOne(
+      { fiscalYear: input.fiscalYear, status: "draft" },
+      {
+        $set: {
+          chancellorCharacterId: input.chancellorCharacterId,
+          taxRates: input.taxRates,
+          programLevels: input.programLevels,
+          updatedAt: input.now,
+        },
+        $setOnInsert: {
+          fiscalYear: input.fiscalYear,
+          status: "draft" as UKBudgetStatus,
+          createdAt: input.now,
+        },
       },
-      $setOnInsert: {
-        fiscalYear: input.fiscalYear,
-        status: "draft" as UKBudgetStatus,
-        createdAt: input.now,
-      },
-    },
-    { upsert: true }
-  );
-  if (existing && updated.matchedCount === 0) {
-    return { ok: false, error: "budget already tabled" };
+      { upsert: true }
+    );
+    return updated.matchedCount === 1 || updated.upsertedCount === 1
+      ? { ok: true }
+      : { ok: false, error: "budget already tabled" };
+  } catch (error) {
+    if ((error as { code?: number })?.code !== 11000 || boundSession(db)) throw error;
+    return { ok: false, error: "budget changed before it could be saved" };
   }
-  return { ok: true };
 }
 
 /** Table a draft Budget before the Commons. Validates it first. */
@@ -179,12 +191,6 @@ export async function createBudgetBill(
   return res.insertedId;
 }
 
-/**
- * Move a draft before the Commons and create its bill as one lifecycle action.
- * On standalone Mongo, where transactions are unavailable, a clean insert
- * failure reopens the draft. An ambiguous insert is detected by reading the
- * fiscal-year bill before deciding whether rollback is safe.
- */
 export async function tableBudgetWithBill(
   db: Db,
   args: Parameters<typeof createBudgetBill>[1]
@@ -203,6 +209,7 @@ async function tableBudgetWithBillInTransaction(
     const billId = await createBudgetBill(db, args);
     return { ok: true, billId };
   } catch (error) {
+    if (boundSession(db)) throw error;
     let existingBill: Pick<Bill, "_id"> | null;
     try {
       existingBill = await billsCollection(db).findOne(
@@ -223,6 +230,36 @@ async function tableBudgetWithBillInTransaction(
       { $set: { status: "draft", tabledAt: null, updatedAt: args.now } }
     );
     throw error;
+  }
+}
+
+export async function compileAndTableBudget(
+  db: Db,
+  input: UpsertBudgetDraftInput & { chancellorName: string | null; chancellorParty: string | null }
+): Promise<TabledBudgetResult & { status?: number }> {
+  try {
+    return await withAtomicResult(db, async (db) => {
+      const current = await getBudgetForFiscalYear(db, input.fiscalYear);
+      if (current && current.status !== "draft") {
+        return { ok: false, status: 409, error: "budget already tabled" };
+      }
+      const compiled = await buildAnnualBudgetProvisions(db, input);
+      if (!compiled.ok) return { ...compiled, status: 400 };
+      const saved = await upsertBudgetDraft(db, input);
+      if (!saved.ok) return { ...saved, status: 409 };
+      const gameState = await getGameState(db);
+      return tableBudgetWithBillInTransaction(db, {
+        ...input,
+        currentTurn: gameState?.currentTurn ?? 0,
+        provisions: compiled.provisions,
+      });
+    });
+  } catch (error) {
+    const duplicate = error as { code?: number; keyPattern?: { fiscalYear?: number } };
+    if (duplicate?.code !== 11000 || duplicate.keyPattern?.fiscalYear !== 1) {
+      throw error;
+    }
+    return { ok: false, status: 409, error: "budget changed before it could be tabled" };
   }
 }
 

@@ -32,17 +32,9 @@ describe("reconcileSignedTariffBills", () => {
   });
 
   it("seeds baseline economy-wide tariffs from the national budget when no tariff docs exist", async () => {
-    db.collectionMocks.tariffs.findOne.mockResolvedValue(null);
-    db.collectionMocks.federalBudget.findOne.mockResolvedValue({
-      _id: "federal",
-      taxRates: {
-        incomeTax: 20,
-        domesticCorporateTax: 21,
-        foreignCorporateTax: 21,
-        payrollTax: 15,
-        tariffs: 0,
-        salesTax: 0,
-      },
+    db.collectionMocks.tariffs.find.mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) });
+    db.collectionMocks.federalBudget.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: "federal", taxRates: { tariffs: 0 } }]),
     });
     db.collectionMocks.bills.find.mockReturnValue({
       sort: vi.fn().mockReturnValue({
@@ -52,17 +44,17 @@ describe("reconcileSignedTariffBills", () => {
 
     await reconcileSignedTariffBills(db as unknown as Db, "US");
 
-    expect(db.collectionMocks.tariffs.updateOne).toHaveBeenCalledWith(
-      {
-        countryId: "US",
-        scopeType: "economy_wide",
-      },
-      expect.objectContaining({
-        $set: expect.objectContaining({
-          rate: 0,
+    expect(db.collectionMocks.tariffs.bulkWrite).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          updateOne: expect.objectContaining({
+            filter: { countryId: "US", scopeType: "economy_wide" },
+            update: expect.objectContaining({ $set: expect.objectContaining({ rate: 0 }) }),
+            upsert: true,
+          }),
         }),
-      }),
-      { upsert: true }
+      ],
+      { ordered: true }
     );
   });
 
@@ -70,14 +62,8 @@ describe("reconcileSignedTariffBills", () => {
     const earlierBillId = new ObjectId();
     const laterBillId = new ObjectId();
 
-    db.collectionMocks.tariffs.findOne.mockResolvedValue({
-      _id: new ObjectId(),
-      countryId: "US",
-      scopeType: "economy_wide",
-      rate: 2,
-      sourceBillId: new ObjectId(),
-      createdAt: new Date("2026-04-25T04:00:00Z"),
-      updatedAt: new Date("2026-04-25T04:00:00Z"),
+    db.collectionMocks.tariffs.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ countryId: "US" }]),
     });
 
     db.collectionMocks.bills.find.mockReturnValue({
@@ -119,7 +105,7 @@ describe("reconcileSignedTariffBills", () => {
 
     await reconcileSignedTariffBills(db as unknown as Db, "US");
 
-    expect(db.collectionMocks.tariffs.findOne).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks.tariffs.find).toHaveBeenCalledTimes(1);
     expect(db.collectionMocks.tariffs.updateOne).not.toHaveBeenCalled();
     expect(db.collectionMocks.tariffs.bulkWrite).toHaveBeenCalledTimes(1);
 
@@ -134,10 +120,14 @@ describe("reconcileSignedTariffBills", () => {
     expect(ops[0].updateOne.update.$set.rate).toBe(20);
     expect(ops[1].updateOne.update.$set.rate).toBe(40);
     expect(ops[1].updateOne.update.$set.sourceBillId).toStrictEqual(laterBillId);
+    await reconcileSignedTariffBills(db as never, "US");
+    expect(db.collectionMocks.tariffs.bulkWrite).toHaveBeenCalledTimes(1);
   });
 
   it("flushes ordered scope updates around an economy-wide budget sync", async () => {
-    db.collectionMocks.tariffs.findOne.mockResolvedValue({ rate: 2 });
+    db.collectionMocks.tariffs.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ countryId: "US" }]),
+    });
     db.collectionMocks.federalBudget.findOne.mockResolvedValue(null);
     db.collectionMocks.bills.find.mockReturnValue({
       sort: vi.fn().mockReturnValue({

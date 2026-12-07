@@ -30,6 +30,7 @@ import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
+import { KeyedQueue } from "@/lib/turn/settlementLanes";
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -86,6 +87,14 @@ type RebalanceParticipant = {
   driftShares: number;
 };
 
+type FundPlanningRow = {
+  fund: CrossRebalanceFund;
+  holdingsByCorpId: Map<string, number>;
+  targetsByCorpId: Map<string, number>;
+  holdingsValueAnchor?: number;
+  totalBackingAnchor?: number;
+};
+
 // ── Planning ──────────────────────────────────────────────────────────────
 
 export function planFundCrossRebalancing(input: {
@@ -107,6 +116,25 @@ export function planFundCrossRebalancing(input: {
   // credited back within a pass - that only keeps us more conservative.)
   const fundCashRemaining = new Map<string, number>();
   const fundEquityRemaining = new Map<string, number>();
+  const fundRows: FundPlanningRow[] = input.funds
+    .filter((fund) => fund.status === "active" && fund.mandate?.mode !== "picked_stocks")
+    .map((fund) => {
+      const holdingsByCorpId = new Map<string, number>();
+      for (const holding of fund.holdings) {
+        const id = holding.corporationId.toString();
+        if (!holdingsByCorpId.has(id)) holdingsByCorpId.set(id, holding.shares);
+      }
+      const targetsByCorpId = new Map<string, number>();
+      for (const target of fund.targetConstituents) {
+        const id = target.corporationId.toString();
+        if (!targetsByCorpId.has(id)) targetsByCorpId.set(id, target.targetWeight);
+      }
+      return {
+        fund,
+        holdingsByCorpId,
+        targetsByCorpId,
+      };
+    });
 
   for (const corp of input.corps) {
     const executionPrice = resolveShareExecutionPrice(corp);
@@ -114,7 +142,7 @@ export function planFundCrossRebalancing(input: {
 
     const participants = buildCorpParticipants({
       corp,
-      funds: input.funds,
+      fundRows,
       exchangeRates: input.exchangeRates,
       bondPrincipalByFundId,
     });
@@ -195,36 +223,33 @@ export function planFundCrossRebalancing(input: {
 
 function buildCorpParticipants(input: {
   corp: CrossRebalanceCorp;
-  funds: CrossRebalanceFund[];
+  fundRows: FundPlanningRow[];
   exchangeRates: Partial<Record<CurrencyCode, number>>;
   bondPrincipalByFundId: Map<string, number>;
 }): RebalanceParticipant[] {
-  const { corp, funds, exchangeRates, bondPrincipalByFundId } = input;
+  const { corp, fundRows, exchangeRates, bondPrincipalByFundId } = input;
   const executionPrice = resolveShareExecutionPrice(corp);
   if (!Number.isFinite(executionPrice) || executionPrice <= 0) return [];
 
+  const priceAnchor = convertLocalPriceToAnchor(
+    executionPrice,
+    corp.liquidCurrencyCode,
+    exchangeRates
+  );
+  if (priceAnchor === null || priceAnchor <= 0) return [];
+
   const participants: RebalanceParticipant[] = [];
+  const corpId = corp._id.toString();
 
-  for (const fund of funds) {
-    if (fund.status !== "active" || fund.mandate?.mode === "picked_stocks") continue;
-
-    const priceAnchor = convertLocalPriceToAnchor(
-      executionPrice,
-      corp.liquidCurrencyCode,
-      exchangeRates
-    );
-    if (priceAnchor === null || priceAnchor <= 0) continue;
-
-    const holding = fund.holdings.find((h) => h.corporationId.toString() === corp._id.toString());
-    const target = fund.targetConstituents.find(
-      (t) => t.corporationId.toString() === corp._id.toString()
-    );
-
-    const shares = holding?.shares ?? 0;
-    const targetWeight = target?.targetWeight ?? 0;
-    const holdingsValueAnchor = computeHoldingsValueAnchor(fund);
-    const bondPrincipalAnchor = bondPrincipalByFundId.get(fund._id.toString()) ?? 0;
-    const totalBackingAnchor = fund.cashAnchor + holdingsValueAnchor + bondPrincipalAnchor;
+  for (const row of fundRows) {
+    const { fund } = row;
+    const shares = row.holdingsByCorpId.get(corpId) ?? 0;
+    const targetWeight = row.targetsByCorpId.get(corpId) ?? 0;
+    const holdingsValueAnchor = (row.holdingsValueAnchor ??= computeHoldingsValueAnchor(fund));
+    const totalBackingAnchor = (row.totalBackingAnchor ??=
+      fund.cashAnchor +
+      holdingsValueAnchor +
+      (bondPrincipalByFundId.get(fund._id.toString()) ?? 0));
 
     if (totalBackingAnchor <= 0) continue;
 
@@ -281,16 +306,52 @@ export async function executeFundCrossRebalancing(
 
   if (plans.length === 0) return result;
 
-  for (const plan of plans) {
-    try {
-      const executed = await executeSingleTransfer(db, plan, currentTurn);
+  let rates: Awaited<ReturnType<typeof loadFxRatesByCurrency>>;
+  try {
+    rates = await loadFxRatesByCurrency(db);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    result.errors = plans.map(
+      (plan) =>
+        `Cross-rebalance ${plan.corporationId} ${plan.sellerFundId}→${plan.buyerFundId}: ${message}`
+    );
+    return result;
+  }
+  const locks = new KeyedQueue();
+  const running = new Set<Promise<void>>();
+  const outcomes = await Promise.allSettled(
+    plans.map((plan) =>
+      locks.run(
+        [`fund:${plan.sellerFundId}`, `fund:${plan.buyerFundId}`, `corp:${plan.corporationId}`],
+        async () => {
+          while (running.size >= 8) await Promise.race(running);
+          const work = executeSingleTransfer(db, plan, currentTurn, rates);
+          const done = work.then(
+            () => {},
+            () => {}
+          );
+          running.add(done);
+          try {
+            return await work;
+          } finally {
+            running.delete(done);
+          }
+        }
+      )
+    )
+  );
+  for (const [index, outcome] of outcomes.entries()) {
+    const plan = plans[index];
+    if (outcome.status === "fulfilled") {
+      const executed = outcome.value;
       if (executed) {
         result.transfers++;
         result.sharesTransferred += executed.shares;
         result.valueTransferred += executed.valueAnchor;
       }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+    } else {
+      const message =
+        outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason);
       result.errors.push(
         `Cross-rebalance ${plan.corporationId} ${plan.sellerFundId}→${plan.buyerFundId}: ${message}`
       );
@@ -303,7 +364,8 @@ export async function executeFundCrossRebalancing(
 async function executeSingleTransfer(
   db: Db,
   plan: PlannedCrossTransfer,
-  currentTurn: number
+  currentTurn: number,
+  rates: Awaited<ReturnType<typeof loadFxRatesByCurrency>>
 ): Promise<{ shares: number; valueAnchor: number } | null> {
   const outcome = await withAtomicResult(db, (db) =>
     withTurnValueSettlement(
@@ -326,7 +388,10 @@ async function executeSingleTransfer(
         const [seller, buyer, corp] = await Promise.all([
           getFundById(db, plan.sellerFundId),
           getFundById(db, plan.buyerFundId),
-          corporationsCollection(db).findOne({ _id: plan.corporationId }),
+          corporationsCollection(db).findOne(
+            { _id: plan.corporationId },
+            { projection: { _id: 1, countryId: 1, liquidCurrencyCode: 1 } }
+          ),
         ]);
         if (
           !seller ||
@@ -346,7 +411,7 @@ async function executeSingleTransfer(
           return refused;
         const currency = resolveCorpLiquidCurrencyCode(corp);
         if (!currency) return refused;
-        const rate = requireCurrencyRate(currency, (await loadFxRatesByCurrency(db)).get(currency));
+        const rate = requireCurrencyRate(currency, rates.get(currency));
         const executionPrice = plan.pricePerShareAnchor * rate;
         if (!Number.isFinite(executionPrice) || executionPrice <= 0) return refused;
         const now = new Date();

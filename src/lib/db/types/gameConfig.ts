@@ -808,6 +808,12 @@ export interface GameConfig extends ProducerGameConfig {
    * See src/lib/market/clearing.ts (qualityPremiumMultiplier).
    */
   qualityPremiumPricingEnabled?: boolean;
+  /**
+   * Defence requirements board rollout stage. Absent or >= 1 has the ministry post
+   * production requirements every turn from each country's arsenal shortfall; 0 posts
+   * nothing and leaves tenders and existing contracts exactly as they were.
+   */
+  defenceBoardStage?: number;
   /** Funded political advertising orders, settled against unsold media output. */
   politicalMediaMarketEnabled?: boolean;
   /** Fresh-world explicit plant overhead. Default off preserves legacy residuals. */

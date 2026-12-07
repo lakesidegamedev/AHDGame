@@ -568,6 +568,13 @@ export async function prepareFundFloatTrade(db: Db, input: Input) {
       },
     }
   );
+  const expected = input.expectedGeneration ?? input.fund.floatSettlementGeneration ?? 0;
+  if (
+    !fundRow ||
+    fundRow.floatSettlementPlan?.state === "pending" ||
+    (fundRow.floatSettlementGeneration ?? 0) !== expected
+  )
+    return undefined;
   const snapshot = await corporationsCollection<CorpSnapshot>(db).findOne(
     { _id: input.corp._id },
     {
@@ -588,9 +595,7 @@ export async function prepareFundFloatTrade(db: Db, input: Input) {
       },
     }
   );
-  if (!fundRow || !snapshot || fundRow.floatSettlementPlan?.state === "pending") return undefined;
-  const expected = input.expectedGeneration ?? input.fund.floatSettlementGeneration ?? 0;
-  if ((fundRow.floatSettlementGeneration ?? 0) !== expected) return undefined;
+  if (!snapshot) return undefined;
   const fund = { ...input.fund, ...fundRow };
   if (input.direction === "buy" && fund.cashAnchor < input.amountAnchor) return undefined;
   if (input.direction === "buy" && fund.mandate?.mode === "picked_stocks") {
@@ -680,7 +685,7 @@ export async function prepareFundFloatTrade(db: Db, input: Input) {
 }
 
 /** A batch stays well under the 16 MB document limit: the plan lives on the fund document. */
-const BATCH_MAX_TRADES = 24;
+const BATCH_MAX_TRADES = 48;
 const BATCH_MAX_CUSTODY_BYTES = 2_000_000;
 
 export type FundFloatBatchTrade = Pick<

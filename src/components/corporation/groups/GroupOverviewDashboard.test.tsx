@@ -64,12 +64,36 @@ describe("Group overview dashboard", () => {
   });
   it("changes the real history window with the range buttons", () => {
     mount();
-    const table = screen.getByRole("table", { hidden: true });
+    const table = screen.getByRole("table", { name: "Revenue trend", hidden: true });
     expect(within(table).getAllByRole("row", { hidden: true })).toHaveLength(25);
     fireEvent.click(screen.getByRole("button", { name: "12 turns" }));
     expect(within(table).getAllByRole("row", { hidden: true })).toHaveLength(13);
     fireEvent.click(screen.getByRole("button", { name: "48 turns" }));
     expect(within(table).getAllByRole("row", { hidden: true })).toHaveLength(49);
+  });
+  it("shows unformalized controlled subsidiaries with a Formalize action and restructuring buttons for owners", () => {
+    const value = structuredClone(data);
+    value.canManage = true;
+    value.members[1].isFormalized = false;
+    value.members[1].parentControl = { corporationId: "a", votingPercent: 55.2 };
+    const onFormalize = vi.fn();
+    const onOpenModal = vi.fn();
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <GroupOverviewDashboard
+          data={value}
+          sheet={sheet}
+          onFormalize={onFormalize}
+          onOpenModal={onOpenModal}
+        />
+      </NextIntlClientProvider>
+    );
+    expect(screen.getByText("Unformalized")).toBeTruthy();
+    const childRow = screen.getByRole("link", { name: "Child" }).closest("tr")!;
+    fireEvent.click(within(childRow).getByRole("button", { name: "Formalize" }));
+    expect(onFormalize).toHaveBeenCalledWith("b");
+    fireEvent.click(within(childRow).getByRole("button", { name: "Merge" }));
+    expect(onOpenModal).toHaveBeenCalledWith({ kind: "merge", fromId: "b" });
   });
   it("preserves privacy and does not derive missing private totals by subtraction", () => {
     const value = structuredClone(data);

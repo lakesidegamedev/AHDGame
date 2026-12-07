@@ -9,7 +9,7 @@ import type { Suggestion, SuggestionStatus } from "@/lib/db/types";
 import { getSuggestionsCollection } from "@/lib/db/collections/suggestions";
 import { computeUnreadCommentCounts, loadReadMapForSuggestions } from "@/lib/suggestions/readState";
 import { loadReporterDisplayMap, type ReporterDisplay } from "@/lib/suggestions/reporterDisplay";
-import { suggestionDiscordMessageUrl } from "@/lib/suggestions/discordLink";
+import { suggestionDiscordMessageUrls } from "@/lib/suggestions/discordLink";
 import {
   discordSubmitHandleForChip,
   discordSubmitPrimaryLabel,
@@ -123,9 +123,7 @@ async function handleGET(request: Request) {
       }
     }
 
-    const discordUrls = await Promise.all(
-      items.map((s) => suggestionDiscordMessageUrl(s.discordMessageId))
-    );
+    const discordUrls = await suggestionDiscordMessageUrls(items.map((s) => s.discordMessageId));
     const list = items.map((s, i) =>
       serializeListItem(
         s,

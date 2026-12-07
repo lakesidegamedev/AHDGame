@@ -159,7 +159,9 @@ export function advanceProducerCapacity(input: {
       "closing paid capacity basis"
     );
   }
-  const buildQueue = state.buildQueue.filter((order) => order.onlineTurn > turn);
+  const buildQueue = state.buildQueue.every((order) => order.onlineTurn > turn)
+    ? (state.buildQueue as SectorBuildOrder[])
+    : state.buildQueue.filter((order) => order.onlineTurn > turn);
   const constructionInProgressAnchor = nonNegative(
     queueUndeliveredCost(buildQueue, turn),
     "closing construction value"

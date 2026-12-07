@@ -169,9 +169,11 @@ export default function MarketPositionPanel({
             .join(", "),
         })
       : readout?.summary === "none-waiting"
-        ? readout.products.some((p) => p.capHiddenUnmet != null)
-          ? readoutText("sidebarCapped")
-          : readoutText("sidebarNone")
+        ? readout.hasUnfilledOrders
+          ? readoutText("sidebarUnfilled")
+          : readout.products.some((p) => p.capHiddenUnmet != null)
+            ? readoutText("sidebarCapped")
+            : readoutText("sidebarNone")
         : null;
 
   const unservedLines = (room?.buildDemand ?? []).flatMap((row) => {
@@ -300,23 +302,36 @@ export default function MarketPositionPanel({
                   className={`ml-auto text-right tabular-nums font-medium ${(buyersRoomUnits ?? 0) > 0 || readout?.summary === "some-waiting" ? "text-foreground" : "text-muted"}`}
                   title={
                     buyersRoomUnits != null
-                      ? `${fmtUnits(buyersRoomUnits)} ${CAPACITY_UNIT_LABEL} of unmet demand`
+                      ? t("buildRoomCapacity", {
+                          units: fmtUnits(buyersRoomUnits),
+                          unit: CAPACITY_UNIT_LABEL,
+                        })
                       : undefined
                   }
                 >
                   {roomValue
                     ? roomValue
-                    : buyersRoomUnits == null
-                      ? t("estimateUnavailable")
-                      : t("estimatedBuildPlants", {
-                          plants: roomInPlantsLabel(buyersRoomUnits, sector),
-                        })}
+                    : buyersRoomUnits === 0 && readout?.hasUnfilledOrders
+                      ? readoutText("sidebarUnfilled")
+                      : buyersRoomUnits == null
+                        ? t("estimateUnavailable")
+                        : t("estimatedBuildPlants", {
+                            plants: roomInPlantsLabel(buyersRoomUnits, sector),
+                          })}
                 </span>
               </div>
             </>
           )}
         </div>
       </div>
+
+      {market.totalMarket <= 0 && (
+        <p className="mt-2 text-body-sm leading-snug text-muted" data-testid="market-zero-note">
+          Total market measures producer revenue and rounds small amounts to zero.
+          {room?.buildDemand?.some((row) => (row.unmet ?? 0) > 0) &&
+            " Paid orders went unfilled. Check Operations → Pricing posture to see your asking price."}
+        </p>
+      )}
 
       {/* Compact mode shows Total market once, above the legend. */}
       {compact ? null : (

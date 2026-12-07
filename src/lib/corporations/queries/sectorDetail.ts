@@ -5,7 +5,7 @@ import { corpCanProspect } from "@/lib/constants/prospecting";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import { getAuthUser } from "@/lib/auth";
+import { getAuthUser, type AuthUser } from "@/lib/auth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { loadCommandEconomyBlockedCountries } from "@/lib/economy/queries/commandEconomyMarketGate";
@@ -55,6 +55,7 @@ import {
   type ResourceOpportunity,
 } from "@/lib/corporations/queries/extractionOpportunities";
 import type { ExtractableResource } from "@/lib/constants/commodities";
+import { consumerEconomyShare } from "@/lib/market/producerMarket/consumerEconomyRules";
 import { buildSectorCommoditySections } from "@/lib/corporations/queries/sectorDetailCommodities";
 import { sectorEconomicRevenue } from "@/lib/corporations/sectorRevenueBasis";
 import { scaleSiteStatement } from "@/lib/corporations/rules/siteStatement";
@@ -83,7 +84,15 @@ interface RouteParams {
  * GET /api/corporations/[id]/sectors/[sectorId]
  * Full sector detail with margin modifier breakdown and market context.
  */
-export async function getCorporationSectorDetail(request: Request, { params }: RouteParams) {
+export function getCorporationSectorDetail(request: Request, route: RouteParams) {
+  return sectorDetailForViewer(request, route, () => getAuthUser().catch(() => null));
+}
+
+export async function sectorDetailForViewer(
+  request: Request,
+  { params }: RouteParams,
+  readViewer: () => Promise<AuthUser | null>
+) {
   try {
     const { id, sectorId } = await params;
     const db = await getDb();
@@ -119,6 +128,8 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
           treasuryCashLedgerEnabled: 1,
           minimumWageLawStage: 1,
           producerMarketLiveFromTurn: 1,
+          producerConsumerEconomyStage: 1,
+          producerConsumerEconomyStartTurn: 1,
           ...RUN_REPORT_STAGE_PROJECTION,
         },
       }
@@ -148,7 +159,7 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
         : undefined;
 
     // Check if requesting user is CEO
-    const user = await getAuthUser().catch(() => null);
+    const user = await readViewer();
     const isCeo = !!user && requireCeo(corporation, user) === null;
     const {
       allTariffs,
@@ -319,10 +330,15 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
     // see computeSectorExtractionCapacityContext (no-op for other sectors).
     const {
       stateResources,
+      storedStateResources,
+      seededStateResources,
+      extractionRebalanceShare,
+      countryEconScale,
+      marketHeatByResource,
       thisSectorMultipliers,
       strategyCapacityMultipliers,
       extractionDesiredByResource,
-    } = await computeSectorExtractionCapacityContext(db, sector, sectorType);
+    } = await computeSectorExtractionCapacityContext(db, sector, sectorType, currentTurn);
 
     // Signpost (Track 2): when this extraction sector is capacity-bound on one
     // or more resources, point the player at other states where those resources
@@ -344,7 +360,9 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
         const opportunities = await computeResourceOpportunities(
           db,
           [...bindingResources],
-          sector.stateId
+          sector.stateId,
+          3,
+          currentTurn
         );
         extractionOpportunities = opportunities.length > 0 ? opportunities : null;
       }
@@ -409,6 +427,11 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
       stateResources,
       thisSectorMultipliers,
       governorCap: governorConfig?.marketGovernorCap,
+      consumerShare: consumerEconomyShare(
+        governorConfig?.producerConsumerEconomyStage,
+        governorConfig?.producerConsumerEconomyStartTurn,
+        currentTurn
+      ),
     });
 
     // Dynamic crisis effects must feed the same effective margin used for
@@ -819,6 +842,16 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
       // convention: the page reads its own GET, no separate flags endpoint).
       prospectingEnabled: await isProspectingEnabled(),
       stateResources: stateResources ?? null,
+      extractionProspectingContext:
+        sectorType === "extraction" && stateResources
+          ? {
+              storedStateResources: storedStateResources ?? {},
+              seededStateResources,
+              rebalanceShare: extractionRebalanceShare,
+              econScale: countryEconScale,
+              marketHeatByResource,
+            }
+          : null,
       // Extraction only, per-resource deposit view for the sector's state:
       // capacity, total desired output across the state's extraction sectors,
       // and headroom (capacity − desired; negative = oversubscribed). null for

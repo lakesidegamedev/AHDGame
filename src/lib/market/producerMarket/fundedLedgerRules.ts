@@ -30,12 +30,24 @@ export interface FundedLedgerRow {
   demand: number;
 }
 
+function memoizedLocation<T extends string | null | undefined>(resolve: (id: string) => T) {
+  const cache = new Map<string, T>();
+  return (id: string) => {
+    const value = cache.get(id);
+    if (value !== undefined || cache.has(id)) return value as T;
+    const resolved = resolve(id);
+    cache.set(id, resolved);
+    return resolved;
+  };
+}
+
 export function fundedLedgerRows(input: {
   outcomes: readonly {
     commodity: string;
     book: string;
     accountId: string;
     requestedUnits: number;
+    spilloverRequestedUnits?: number;
   }[];
   products: readonly {
     producerId: string;
@@ -73,15 +85,26 @@ export function fundedLedgerRows(input: {
     return r;
   };
   const bookState = (book: string) => (book.startsWith("state:") ? book.slice(6) : null);
-  for (const o of input.outcomes)
-    if (Number.isFinite(o.requestedUnits) && o.requestedUnits > 0) {
-      const stateId = bookState(o.book) ?? input.stateOfAccount(o.accountId);
-      const countryId = stateId == null ? input.countryOfAccount?.(o.accountId) : null;
-      row(o.commodity, stateId, countryId).demand += o.requestedUnits * input.unitScale;
-    }
+  const stateOfAccount = memoizedLocation(input.stateOfAccount);
+  const countryOfAccount = input.countryOfAccount && memoizedLocation(input.countryOfAccount);
+  const stateOfProducer = memoizedLocation(input.stateOfProducer);
+  for (const o of input.outcomes) {
+    if (!Number.isFinite(o.requestedUnits) || !(o.requestedUnits > 0)) continue;
+    const spilled =
+      typeof o.spilloverRequestedUnits === "number" &&
+      Number.isFinite(o.spilloverRequestedUnits) &&
+      o.spilloverRequestedUnits > 0
+        ? Math.min(o.requestedUnits, o.spilloverRequestedUnits)
+        : 0;
+    const demand = o.requestedUnits - spilled;
+    if (!(demand > 0)) continue;
+    const stateId = bookState(o.book) ?? stateOfAccount(o.accountId);
+    const countryId = stateId == null ? countryOfAccount?.(o.accountId) : null;
+    row(o.commodity, stateId, countryId).demand += demand * input.unitScale;
+  }
   for (const p of input.products)
     if (Number.isFinite(p.offeredUnits) && p.offeredUnits > 0) {
-      const stateId = bookState(p.book) ?? input.stateOfProducer(p.producerId);
+      const stateId = bookState(p.book) ?? stateOfProducer(p.producerId);
       row(p.commodity, stateId, stateId == null ? p.countryId : null).supply +=
         p.offeredUnits * input.unitScale;
     }

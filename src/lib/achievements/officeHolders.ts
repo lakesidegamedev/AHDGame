@@ -15,17 +15,23 @@ import { loadCharacterNames, withCharacterName } from "./characterNames";
 
 export async function awardOfficeHolderAchievements(
   db: Db,
-  characters: ReadonlyArray<{ _id: ObjectId; userId: ObjectId }>
+  characters: ReadonlyArray<{ _id: ObjectId; userId: ObjectId }>,
+  preloaded?: {
+    cabinetRows: ReadonlyArray<{ characterId?: ObjectId | null }>;
+    chairRows: ReadonlyArray<{ chairCharacterId?: ObjectId | null }>;
+  }
 ): Promise<number> {
   try {
-    const [cabinetRows, chairRows] = await Promise.all([
-      getCabinetMembersCollection(db)
-        .find({ characterId: { $ne: null } }, { projection: { characterId: 1 } })
-        .toArray(),
-      centralBanksCollection(db)
-        .find({ chairCharacterId: { $ne: null } }, { projection: { chairCharacterId: 1 } })
-        .toArray(),
-    ]);
+    const [cabinetRows, chairRows] = preloaded
+      ? [preloaded.cabinetRows, preloaded.chairRows]
+      : await Promise.all([
+          getCabinetMembersCollection(db)
+            .find({ characterId: { $ne: null } }, { projection: { characterId: 1 } })
+            .toArray(),
+          centralBanksCollection(db)
+            .find({ chairCharacterId: { $ne: null } }, { projection: { chairCharacterId: 1 } })
+            .toArray(),
+        ]);
     const cabinetCharacterIds = new Set(
       cabinetRows.flatMap((m) => (m.characterId ? [m.characterId.toString()] : []))
     );

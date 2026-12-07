@@ -30,6 +30,7 @@ import { Badge, Button, EmptyState, Input, Skeleton } from "@/components/ui";
 import { useToast } from "@/contexts/ToastContext";
 
 import { formatBankMoney, formatRatePercent } from "@/components/banking/formatBankMoney";
+import { namedLoanInstalment } from "@/lib/banking/rules/loans";
 import { PrivateLoanModal } from "@/app/banking/PrivateLoanModal";
 import { PrivateDepositModal } from "@/app/banking/PrivateDepositModal";
 
@@ -42,6 +43,11 @@ type HubCeoCorporation = {
   liquidCapital: number;
   incomePerTurn: number;
   currency: CurrencyCode;
+  creditRating?: string | null;
+  otherDebtServicePerTurn?: number;
+  equityCap?: number;
+  netBookEquity?: number;
+  existingTotalDebt?: number;
 };
 
 type HubLoan = {
@@ -56,8 +62,11 @@ type HubLoan = {
   creditedTo: "personalCash" | "corporationLiquidCapital";
   principal: number;
   outstanding: number;
+  unpaidInterest?: number;
+  arrearsTurns?: number;
   ratePercent: number;
   originatedTurn: number;
+  requestedTurn?: number;
   termTurns: number;
   status: string;
 };
@@ -244,7 +253,14 @@ export function BankingHubClient() {
               showToast={showToast}
             />
           </div>
-          <YourLoansSection loans={data.loans ?? []} />
+          <YourLoansSection
+            loans={data.loans ?? []}
+            currentTurn={data.currentTurn}
+            personalCash={data.personalCash ?? {}}
+            ceoCorporations={data.ceoCorporations ?? []}
+            onChanged={load}
+            showToast={showToast}
+          />
         </section>
       )}
 
@@ -755,86 +771,304 @@ function GetLoanForm({
     </>
   );
 }
-function YourLoansSection({ loans }: { loans: HubLoan[] }) {
+function YourLoansSection({
+  loans,
+  currentTurn,
+  personalCash,
+  ceoCorporations,
+  onChanged,
+  showToast,
+}: {
+  loans: HubLoan[];
+  currentTurn: number;
+  personalCash: Partial<Record<CurrencyCode, number>>;
+  ceoCorporations: HubCeoCorporation[];
+  onChanged: () => Promise<void>;
+  showToast: (msg: string, type?: "success" | "error" | "info" | "warning") => void;
+}) {
+  const [payingId, setPayingId] = useState<string | null>(null);
+  const [repayAmount, setRepayAmount] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const availableFor = (loan: HubLoan): number => {
+    if (loan.borrowerType === "character") {
+      return Math.max(0, personalCash[loan.currency] ?? 0);
+    }
+    const corp = ceoCorporations.find((c) => c.id === loan.borrowerId);
+    return Math.max(0, corp?.liquidCapital ?? 0);
+  };
+
+  const openRepay = (loan: HubLoan) => {
+    setPayingId(loan.id);
+    const payoff = Math.round((loan.outstanding + (loan.unpaidInterest ?? 0)) * 100) / 100;
+    const fill = Math.min(payoff, Math.floor(availableFor(loan)));
+    setRepayAmount(fill > 0 ? String(fill) : "");
+  };
+
+  const submitRepay = async (loan: HubLoan, payOff: boolean) => {
+    const parsed = parseFloat(repayAmount);
+    if (!payOff && (!Number.isFinite(parsed) || parsed <= 0)) {
+      showToast("Enter a positive repayment amount.", "error");
+      return;
+    }
+    setBusyId(loan.id);
+    try {
+      const res = await fetch(`/api/banking/loans/${loan.id}/repay`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payOff ? { payOff: true } : { amount: parsed }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        payment?: number;
+        remainingOutstanding?: number;
+      };
+      if (!res.ok) {
+        showToast(apiErrorText(json, "Could not process loan repayment"), "error");
+        return;
+      }
+      const paidText = formatBankMoney(json.payment ?? parsed, loan.currency);
+      showToast(
+        (json.remainingOutstanding ?? 0) <= 0
+          ? `Paid off ${loan.bankName} loan (${paidText}).`
+          : `Paid ${paidText} toward ${loan.bankName} loan.`,
+        "success"
+      );
+      setPayingId(null);
+      setRepayAmount("");
+      await onChanged();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const cancelPending = async (loan: HubLoan) => {
+    setBusyId(loan.id);
+    try {
+      const res = await fetch(`/api/banking/loans/${loan.id}`, { method: "DELETE" });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        showToast(apiErrorText(json, "Could not cancel loan request"), "error");
+        return;
+      }
+      showToast(`Cancelled pending loan request with ${loan.bankName}.`, "success");
+      await onChanged();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const payingLoan = payingId ? (loans.find((l) => l.id === payingId) ?? null) : null;
+
   return (
     <div className="overflow-hidden rounded-2xl border border-card-border bg-card shadow-card">
       <AccountCardHeader
         icon={HandCoins}
         title="Your loans"
-        description="Private-bank credit already drawn. Character loans land in personal cash; corporation loans land in that company's liquid capital."
+        description="Private-bank credit drawn or awaiting approval. Character loans use personal cash; corporation loans use that company's liquid capital."
       />
       {loans.length === 0 ? (
         <EmptyState
           title="No open private-bank loans"
-          description="New credit appears here as soon as it is originated, including where the proceeds were credited."
+          description="New credit appears here as soon as it is originated or queued for approval, including where proceeds go."
         />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-body">
-            <thead>
-              <tr className="border-b border-card-border text-left text-body font-semibold text-foreground">
-                <th className="px-5 py-3 font-semibold">Bank</th>
-                <th className="px-4 py-3 font-semibold">Borrower</th>
-                <th className="px-4 py-3 font-semibold">Credited to</th>
-                <th className="px-4 py-3 font-semibold text-right">Outstanding</th>
-                <th className="px-4 py-3 font-semibold text-right">Rate</th>
-                <th className="px-5 py-3 font-semibold">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-card-border">
-              {loans.map((loan) => (
-                <tr key={loan.id}>
-                  <td className="px-5 py-3">
-                    <Link
-                      href={
-                        loan.bankSequentialId != null
-                          ? `/corporation/${loan.bankSequentialId}?tab=bank`
-                          : `/corporation/${loan.bankCorporationId}?tab=bank`
-                      }
-                      className="font-medium text-primary hover:opacity-80"
-                    >
-                      {loan.bankName}
-                    </Link>
-                    <p className="font-mono text-body-sm text-muted">{loan.currency}</p>
-                  </td>
-                  <td className="px-4 py-3">
-                    {loan.borrowerName}
-                    <p className="text-body-sm text-muted">
-                      {loan.borrowerType === "character" ? "Personal" : "Corporation"}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3 text-muted">
-                    {loan.creditedTo === "personalCash"
-                      ? "Personal cash"
-                      : `${loan.borrowerName} liquid capital`}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono tabular-nums">
-                    {formatBankMoney(loan.outstanding, loan.currency)}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono tabular-nums">
-                    {formatRatePercent(loan.ratePercent)}
-                  </td>
-                  <td className="px-5 py-3">
-                    <Badge
-                      color={
-                        loan.status === "current"
-                          ? "success"
-                          : loan.status === "arrears"
-                            ? "warning"
-                            : loan.status === "defaulted"
-                              ? "error"
-                              : "default"
-                      }
-                      variant="subtle"
-                    >
-                      {loan.status}
-                    </Badge>
-                  </td>
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[780px] text-body">
+              <thead>
+                <tr className="border-b border-card-border text-left text-body font-semibold text-foreground">
+                  <th className="px-5 py-3 font-semibold">Bank</th>
+                  <th className="px-4 py-3 font-semibold">Borrower</th>
+                  <th className="px-4 py-3 font-semibold text-right">Principal</th>
+                  <th className="px-4 py-3 font-semibold text-right">Remaining</th>
+                  <th className="px-4 py-3 font-semibold text-right">Payment / turn</th>
+                  <th className="px-4 py-3 font-semibold text-right">Rate &amp; term</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-5 py-3 font-semibold text-right">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-card-border">
+                {loans.map((loan) => {
+                  const isActive = loan.status === "current" || loan.status === "arrears";
+                  const isPending = loan.status === "pending";
+                  const inst = isActive
+                    ? namedLoanInstalment(
+                        {
+                          outstanding: loan.outstanding,
+                          ratePercent: loan.ratePercent,
+                          originatedTurn: loan.originatedTurn,
+                          termTurns: loan.termTurns,
+                          arrearsTurns: loan.arrearsTurns,
+                          unpaidInterest: loan.unpaidInterest,
+                        },
+                        currentTurn + 1
+                      )
+                    : null;
+                  const busy = busyId === loan.id;
+                  return (
+                    <tr key={loan.id}>
+                      <td className="px-5 py-3">
+                        <Link
+                          href={
+                            loan.bankSequentialId != null
+                              ? `/corporation/${loan.bankSequentialId}?tab=bank`
+                              : `/corporation/${loan.bankCorporationId}?tab=bank`
+                          }
+                          className="font-medium text-primary hover:opacity-80"
+                        >
+                          {loan.bankName}
+                        </Link>
+                        <p className="font-mono text-body-sm text-muted">{loan.currency}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        {loan.borrowerName}
+                        <p className="text-body-sm text-muted">
+                          {loan.creditedTo === "personalCash"
+                            ? "Personal cash"
+                            : `${loan.borrowerName} liquid capital`}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums text-muted">
+                        {formatBankMoney(loan.principal, loan.currency)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums">
+                        <div>{formatBankMoney(loan.outstanding, loan.currency)}</div>
+                        {(loan.unpaidInterest ?? 0) > 0 && (
+                          <div className="text-body-sm text-warning">
+                            +{formatBankMoney(loan.unpaidInterest!, loan.currency)} unpaid int.
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums">
+                        {inst ? (
+                          <div>
+                            <div>{formatBankMoney(inst.paymentDue, loan.currency)}</div>
+                            <div className="text-body-sm text-muted">
+                              {formatBankMoney(inst.principalDue, loan.currency)} P +{" "}
+                              {formatBankMoney(inst.interestDue, loan.currency)} I
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums">
+                        <div>{formatRatePercent(loan.ratePercent)}</div>
+                        <div className="text-body-sm text-muted">
+                          {isPending
+                            ? `${loan.termTurns}t`
+                            : inst
+                              ? `${inst.remainingTurns}t left`
+                              : `${loan.termTurns}t`}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge
+                          color={
+                            loan.status === "current"
+                              ? "success"
+                              : loan.status === "arrears"
+                                ? "warning"
+                                : loan.status === "defaulted"
+                                  ? "error"
+                                  : "default"
+                          }
+                          variant="subtle"
+                        >
+                          {loan.status === "arrears" && loan.arrearsTurns
+                            ? `arrears (${loan.arrearsTurns}/8)`
+                            : loan.status}
+                        </Badge>
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        {isActive && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() =>
+                              payingId === loan.id ? setPayingId(null) : openRepay(loan)
+                            }
+                            disabled={busy}
+                          >
+                            {payingId === loan.id ? "Close" : "Pay down"}
+                          </Button>
+                        )}
+                        {isPending && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => void cancelPending(loan)}
+                            disabled={busy}
+                          >
+                            {busy ? "Cancelling..." : "Cancel"}
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {payingLoan && (
+            <div className="border-t border-card-border bg-background/50 px-5 py-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-body font-semibold text-foreground">
+                    Pay down {payingLoan.bankName} loan ({payingLoan.borrowerName})
+                  </p>
+                  <p className="text-body-sm text-muted">
+                    Payoff:{" "}
+                    <span className="font-mono text-foreground">
+                      {formatBankMoney(
+                        payingLoan.outstanding + (payingLoan.unpaidInterest ?? 0),
+                        payingLoan.currency
+                      )}
+                    </span>{" "}
+                    · Available cash:{" "}
+                    <span className="font-mono text-foreground">
+                      {formatBankMoney(availableFor(payingLoan), payingLoan.currency)}
+                    </span>
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    value={repayAmount}
+                    onChange={(e) => setRepayAmount(e.target.value)}
+                    inputMode="decimal"
+                    placeholder={`Amount (${payingLoan.currency})`}
+                    aria-label="Loan repayment amount"
+                    className="w-40 font-mono"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => void submitRepay(payingLoan, false)}
+                    disabled={busyId === payingLoan.id}
+                  >
+                    {busyId === payingLoan.id ? "Paying..." : "Apply payment"}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void submitRepay(payingLoan, true)}
+                    disabled={
+                      busyId === payingLoan.id ||
+                      availableFor(payingLoan) <
+                        payingLoan.outstanding + (payingLoan.unpaidInterest ?? 0)
+                    }
+                  >
+                    Pay off in full
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

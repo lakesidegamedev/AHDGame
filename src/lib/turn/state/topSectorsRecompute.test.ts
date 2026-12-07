@@ -39,9 +39,11 @@ describe("processTopSectorsRecompute", () => {
       },
     ]);
 
-    await processTopSectorsRecompute(db as never, 10);
+    const now = new Date(5000);
+    await processTopSectorsRecompute(db as never, 10, now);
 
     const state = await db.collection("states").findOne({ _id: "IT_NE" });
+    expect(state?.topSectorsCache).toMatchObject({ computedAtTurn: 10, computedAt: now });
     const top = (
       state as { topSectorsCache: { sectors: { sectorType: string; revenue: number }[] } }
     ).topSectorsCache.sectors;

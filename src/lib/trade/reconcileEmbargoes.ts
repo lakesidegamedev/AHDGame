@@ -9,6 +9,7 @@ type EmbargoBill = Pick<Bill, "_id" | "countryId" | "sponsorId" | "provisions">;
 
 const key = (source: string, target: string, commodity: string, direction: string) =>
   `${source}|${target}|${commodity}|${direction}`;
+const reconciledBills = new WeakMap<Db, Map<string, string>>();
 
 /**
  * Replay signed embargo / end_embargo provisions (in enactment order) into the
@@ -63,10 +64,22 @@ export async function reconcileSignedEmbargoBills(
   };
   if (countryId) query.countryId = countryId;
 
+  const scope = countryId ?? "world";
+  const previous = reconciledBills.get(db)?.get(scope);
+  if (previous !== undefined) {
+    const billStamps = await billsCollection(db)
+      .find(query, { projection: { updatedAt: 1 } })
+      .sort({ enactedAt: 1, updatedAt: 1, _id: 1 })
+      .toArray();
+    if (billStamps.map((bill) => `${bill._id}:${bill.updatedAt ?? ""}`).join("|") === previous)
+      return;
+  }
+
   const signedBills = await billsCollection(db)
-    .find(query)
+    .find(query, { projection: { countryId: 1, sponsorId: 1, provisions: 1 } })
     .sort({ enactedAt: 1, updatedAt: 1, _id: 1 })
     .toArray();
+  const watermark = signedBills.map((bill) => `${bill._id}:${bill.updatedAt ?? ""}`).join("|");
 
   const resolved = resolveLegislatedEmbargoes(signedBills, currentTurn).filter(
     (e) => !countryId || e.sourceCountry === countryId
@@ -81,4 +94,7 @@ export async function reconcileSignedEmbargoBills(
       resolved.map((e) => ({ ...e, _id: new ObjectId() }) as TradeEmbargo)
     );
   }
+  const byScope = reconciledBills.get(db) ?? new Map<string, string>();
+  byScope.set(scope, watermark);
+  reconciledBills.set(db, byScope);
 }

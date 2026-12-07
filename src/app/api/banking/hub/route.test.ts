@@ -46,7 +46,9 @@ vi.mock("@/lib/monetaryPolicy/centralBankPricing", () => ({
 vi.mock("@/lib/currency/gdpAnchorRate", () => ({ loadWorldEraUnitScale: vi.fn() }));
 vi.mock("@/lib/banking/lending", () => ({
   averageCorpIncomePerTurn: vi.fn().mockResolvedValue(0),
+  averageCorpIncomePerTurnByIds: vi.fn().mockResolvedValue(new Map()),
   characterIncomeInLoanCurrency: vi.fn().mockResolvedValue(0),
+  characterIncomeByLoanCurrencies: vi.fn().mockResolvedValue({}),
   listBorrowerFacingLoans: vi.fn().mockResolvedValue([]),
 }));
 vi.mock("@/lib/currency/corporationCapital", async (importOriginal) => ({

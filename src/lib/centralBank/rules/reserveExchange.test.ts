@@ -3,11 +3,11 @@ import { reserveExchangeQuote } from "./reserveExchange";
 describe("reserve exchange denominations", () => {
   it("converts a foreign spread to home units before rounding", () => {
     expect(reserveExchangeQuote(100000, 100, 1, 1)).toMatchObject({
-      spreadFee: 1000,
-      receivedAmount: 990,
-      revenueHome: 5,
+      spreadFee: 400,
+      receivedAmount: 996,
+      revenueHome: 2,
     });
-    expect(reserveExchangeQuote(100000, 100, 1, 100)).toMatchObject({ revenueHome: 500 });
+    expect(reserveExchangeQuote(100000, 100, 1, 100)).toMatchObject({ revenueHome: 200 });
     expect(reserveExchangeQuote(100, 1, 0.75, 1)).toMatchObject({
       receivedAmount: 74,
       revenueHome: 0,

@@ -5,9 +5,12 @@ import { ObjectId } from "mongodb";
 import type { CorporateSector } from "@/lib/db/types";
 import { eraScaledBasePrices, type CommodityType } from "@/lib/constants/commodities";
 import { makeCorporation } from "@/lib/test-utils/factories";
-import { producerRunBudget } from "@/lib/market/producerMarket/productionPlan";
+import { NEUTRAL_TECH_EFFECTS } from "@/lib/constants/techTree";
+import { producerRunBudget, recentSoldOf } from "@/lib/market/producerMarket/productionPlan";
 import { newEntrantProducerBooks } from "@/lib/market/producerMarket/openingState";
+import { shadowCountryBooks } from "@/lib/market/producerMarket/shadowCarryRules";
 import {
+  createProducerPhysicalScratch,
   prepareProducerPhysicalSector,
   withStateBooks,
   type ProducerPhysicalEnv,
@@ -60,6 +63,160 @@ function fixture() {
 }
 
 describe("physical producer preparation", () => {
+  it("reuses matching market snapshots and separates different policy bids", () => {
+    const { input, env, sector } = fixture();
+    env.lookups.reachablePriceRatioByCountry = new Map([
+      ["US", new Map<CommodityType, number>([["financial_services", 1.2]])],
+      ["DE", new Map<CommodityType, number>([["financial_services", 1.8]])],
+    ]);
+    env.lookups.statePriceRatioByState = new Map([
+      ["CA", new Map<CommodityType, number>([["financial_services", 1.1]])],
+      ["TX", new Map<CommodityType, number>([["financial_services", 1.5]])],
+    ]);
+    const scratch = createProducerPhysicalScratch();
+    const tech = NEUTRAL_TECH_EFFECTS;
+    const first = prepareProducerPhysicalSector({
+      ...input,
+      scratch,
+      resolvedTechEffects: tech,
+    }).prepared.plan;
+    const second = prepareProducerPhysicalSector({
+      ...input,
+      scratch,
+      resolvedTechEffects: tech,
+    }).prepared.plan;
+    expect(second.inputs).toBe(first.inputs);
+    expect(second.outputs).toEqual(first.outputs);
+    expect(scratch.recipeLocations.size).toBe(1);
+
+    const changed = prepareProducerPhysicalSector({
+      ...input,
+      sector: { ...sector, productionPolicyLevel: 20 },
+      scratch,
+      resolvedTechEffects: tech,
+    }).prepared.plan;
+    const uncached = prepareProducerPhysicalSector({
+      ...input,
+      sector: { ...sector, productionPolicyLevel: 20 },
+      resolvedTechEffects: tech,
+    }).prepared.plan;
+    expect(changed.inputs).toEqual(uncached.inputs);
+    expect(changed.outputs).toEqual(uncached.outputs);
+    expect(scratch.recipeLocations.size).toBe(1);
+
+    for (const location of [
+      { stateId: "TX", countryId: "US" as const },
+      { stateId: "CA", countryId: "DE" as const },
+    ]) {
+      const locationSector = { ...sector, ...location };
+      const cached = prepareProducerPhysicalSector({
+        ...input,
+        sector: locationSector,
+        scratch,
+        resolvedTechEffects: tech,
+      }).prepared.plan;
+      const fresh = prepareProducerPhysicalSector({
+        ...input,
+        sector: locationSector,
+        resolvedTechEffects: tech,
+      }).prepared.plan;
+      expect(cached.inputs).toEqual(fresh.inputs);
+      expect(cached.outputs).toEqual(fresh.outputs);
+    }
+    expect(scratch.recipeLocations.size).toBe(3);
+  });
+
+  it("shares the output market across plant vintages while keeping the input bid limits", () => {
+    const { input, sector } = fixture();
+    const scratch = createProducerPhysicalScratch();
+    const priceWithVintage = (capacityVintageYear: number, softwareFactor: number) => {
+      const facts = {
+        ...input,
+        sector: { ...sector, capacityVintageYear },
+        resolvedTechEffects: {
+          ...NEUTRAL_TECH_EFFECTS,
+          inputRateMult: { software: softwareFactor },
+        },
+      };
+      const cached = prepareProducerPhysicalSector({ ...facts, scratch });
+      expect(cached).toStrictEqual(prepareProducerPhysicalSector(facts));
+      return cached.prepared.plan;
+    };
+    const recent = priceWithVintage(1990, 1);
+    const old = priceWithVintage(1950, 3);
+    expect(scratch.recipeLocations.size).toBe(1);
+    expect(old.outputs).toStrictEqual(recent.outputs);
+    expect(old.inputs).not.toStrictEqual(recent.inputs);
+  });
+
+  it("reuses normalized recipes for matching strategy, tech and policy inputs", () => {
+    const { input } = fixture();
+    const tech = {
+      ...NEUTRAL_TECH_EFFECTS,
+      outputRateMult: { financial_services: 1.2 },
+      inputRateMult: { software: 1.1 },
+    };
+    const scratch = createProducerPhysicalScratch();
+    const first = prepareProducerPhysicalSector({
+      ...input,
+      scratch,
+      resolvedTechEffects: tech,
+    }).prepared.plan;
+    const second = prepareProducerPhysicalSector({
+      ...input,
+      scratch,
+      resolvedTechEffects: tech,
+    }).prepared.plan;
+    expect(second.inputs).toEqual(first.inputs);
+    expect(second.outputs).toEqual(first.outputs);
+    expect([...scratch.recipeLocations.values()][0].byTech.get(tech)?.byPolicy.size).toBe(1);
+  });
+  it("reuses strategy rates after a retained transition timestamp has expired", () => {
+    const { input, env, sector } = fixture();
+    env.currentTurn = 20;
+    sector.transitionFromStrategyId = "standard";
+    sector.transitionStartTurn = 1;
+    sector.retoolRescaleApplied = true;
+    sector.producerCapacity!.turn = 19;
+    sector.producerInventory!.turn = 19;
+    const strategyRatesCache = new Map();
+    prepareProducerPhysicalSector({ ...input, scratch: { strategyRatesCache } });
+    expect(strategyRatesCache.size).toBe(1);
+  });
+  it("maps country-scoped plan books without changing the source sector", () => {
+    const { input, sector } = fixture();
+    sector.sectorType = "logistics";
+    sector.strategyId = "freight_only";
+    const baseline = prepareProducerPhysicalSector(input).prepared.plan;
+    const mapped = prepareProducerPhysicalSector({ ...input, countryBook: true }).prepared.plan;
+    expect(mapped).toEqual(shadowCountryBooks(baseline, "US"));
+    expect(sector.producerInventory?.outputStock).toEqual([]);
+  });
+
+  it("keeps receipt signals aligned with country book remapping", () => {
+    const { input, env, sector } = fixture();
+    sector.sectorType = "logistics";
+    sector.strategyId = "freight_only";
+    env.stockCoverTurns = 1;
+    env.shortageAskStage = 2;
+    (sector as unknown as { producerSettlement: unknown }).producerSettlement = {
+      turn: 0,
+      soldUnits: 3,
+      products: [
+        {
+          commodity: "freight",
+          book: "state:CA",
+          offeredUnits: 5,
+          soldUnits: 3,
+          askingUnitPrice: 8,
+        },
+      ],
+    };
+    const baseline = prepareProducerPhysicalSector(input).prepared.plan;
+    const mapped = prepareProducerPhysicalSector({ ...input, countryBook: true }).prepared.plan;
+    expect(mapped).toEqual(shadowCountryBooks(baseline, "US"));
+  });
+
   it("prepares a newly admitted site with paid construction and no same-turn capacity", () => {
     const { input, sector, env } = fixture();
     const order = {
@@ -124,7 +281,7 @@ describe("physical producer preparation", () => {
     };
     const { plan } = prepareProducerPhysicalSector(input).prepared;
     expect(plan.recentOfferedByOutput).toEqual({ "advertising|world": 20 });
-    expect(plan.recentSoldByOutput).toEqual({ "advertising|world": 1 });
+    expect(recentSoldOf(plan, "advertising", "world")).toBe(1);
     expect(plan.recentAskByOutput).toEqual({ "advertising|world": 10 });
   });
 
@@ -1017,6 +1174,56 @@ describe("physical producer preparation", () => {
       // recipe test pins the resulting bill to the resource share.
       expect(row.unitsPerOutput).toBeCloseTo(fullRow.unitsPerOutput, 12);
     }
+  });
+
+  it("reuses extraction recipes by resource availability and preserves policy quotes", () => {
+    const { input, env, sector } = fixture();
+    sector.sectorType = "extraction";
+    sector.strategyId = "oil_gas";
+    env.lookups.reachablePriceRatioByCountry = new Map([
+      [
+        "US",
+        new Map<CommodityType, number>([
+          ["oil", 1.37],
+          ["freight", 1.61],
+        ]),
+      ],
+    ]);
+    env.lookups.statePriceRatioByState = new Map([
+      [sector.stateId, new Map<CommodityType, number>([["freight", 1.05]])],
+    ]);
+    const tech = {
+      ...NEUTRAL_TECH_EFFECTS,
+      outputRateMult: { oil: 1.13, natural_gas: 0.87 },
+      inputRateMult: { freight: 0.79 },
+    };
+    const scratch = createProducerPhysicalScratch();
+    const prepare = (oil: number, gas: number, productionPolicyLevel = 0) => {
+      env.lookups.stateResourceCapacityByState.set(sector.stateId, { oil, natural_gas: gas });
+      const facts = {
+        ...input,
+        sector: { ...sector, productionPolicyLevel },
+        resolvedTechEffects: tech,
+      };
+      const cached = prepareProducerPhysicalSector({ ...facts, scratch });
+      expect(cached).toStrictEqual(prepareProducerPhysicalSector(facts));
+      return cached.prepared.plan;
+    };
+
+    const full = prepare(1000, 1000);
+    expect(prepare(700, 1500)).toStrictEqual(full);
+    expect([...scratch.recipeLocations.values()][0].byTech.get(tech)?.byPolicy.size).toBe(1);
+
+    const gasOnly = prepare(0, 1500);
+    expect(gasOnly.outputs.map(({ commodity }) => commodity)).toEqual(["natural_gas"]);
+    prepare(0, 1500, 16);
+    const noResources = prepare(0, 0);
+    expect(noResources.outputMultiplier).toBe(0);
+    expect(scratch.recipeLocations.size).toBe(3);
+    const policyVariants = [...scratch.recipeLocations.values()].map(
+      (location) => location.byTech.get(tech)?.byPolicy.size
+    );
+    expect(policyVariants).toEqual([1, 2, 1]);
   });
 
   it("requires actual resource and unit-basis reconciliation instead of granting output", () => {

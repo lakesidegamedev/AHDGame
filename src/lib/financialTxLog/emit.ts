@@ -34,7 +34,7 @@ export type TxInput = Omit<FinancialTxLogEntry, "_id" | "expiresAt" | "flagged">
 function amountToAnchor(
   amount: number,
   currencyCode: string,
-  ratesByCurrency: Map<string, number>
+  ratesByCurrency: ReadonlyMap<string, number>
 ): number | undefined {
   const rate = ratesByCurrency.get(currencyCode);
   if (!rate || !Number.isFinite(rate) || rate <= 0) return undefined;
@@ -55,7 +55,7 @@ export async function loadAnchorRateMap(
   return new Map(rates.map((rate) => [rate.currencyCode as string, rate.rate]));
 }
 
-function withAnchorAmount(entry: TxInput, ratesByCurrency: Map<string, number>): TxInput {
+function withAnchorAmount(entry: TxInput, ratesByCurrency: ReadonlyMap<string, number>): TxInput {
   if (entry.anchorAmount !== undefined) return entry;
   return {
     ...entry,
@@ -325,7 +325,7 @@ export function buildTxDocs(
   entries: TxInput[],
   thresholds: TxThresholds,
   turnLengthMinutes: number,
-  ratesByCurrency: Map<string, number>
+  ratesByCurrency: ReadonlyMap<string, number>
 ): FinancialTxLogEntry[] {
   return entries.map((entry) => {
     const entryWithAnchor = withAnchorAmount(entry, ratesByCurrency);
@@ -344,14 +344,15 @@ export function buildTxDocs(
 export async function emitTxBulk(
   db: Db,
   entries: TxInput[],
-  thresholds: TxThresholds
+  thresholds: TxThresholds,
+  options?: { turnLengthMinutes?: number; ratesByCurrency?: ReadonlyMap<string, number> }
 ): Promise<void> {
   if (entries.length === 0) return;
   try {
     // Load turn cadence once per call instead of per-entry — emitTxBulk is on
     // the hot path of bondTurn / corporationTurn (~hundreds of entries/turn).
-    const turnLengthMinutes = await loadTurnLengthMinutes(db);
-    const ratesByCurrency = await loadAnchorRateMap(db, entries);
+    const turnLengthMinutes = options?.turnLengthMinutes ?? (await loadTurnLengthMinutes(db));
+    const ratesByCurrency = options?.ratesByCurrency ?? (await loadAnchorRateMap(db, entries));
     const docs = buildTxDocs(entries, thresholds, turnLengthMinutes, ratesByCurrency);
     if (
       entries.some((entry) => entry.subjectType === "character" && taxablePlayerIncome(entry.type))

@@ -36,13 +36,18 @@ vi.mock("@/lib/patreon/reconcile", () => ({
   runPatreonReconcile: mockRunPatreonReconcile,
 }));
 
-const { mockRunMarketTick, mockRunHalfHourTick } = vi.hoisted(() => ({
-  mockRunMarketTick: vi.fn(),
-  mockRunHalfHourTick: vi.fn(),
-}));
+const { mockRunMarketTick, mockRunHalfHourTick, mockRunNppSubhourTick, mockTrackCheckpoint } =
+  vi.hoisted(() => ({
+    mockRunMarketTick: vi.fn(),
+    mockRunHalfHourTick: vi.fn(),
+    mockRunNppSubhourTick: vi.fn(),
+    mockTrackCheckpoint: vi.fn((_kind: string, run: () => unknown) => run()),
+  }));
 // Tick bodies (lock handling, pricing) are tested in their own modules.
 vi.mock("@/lib/turn/subhour/marketTick", () => ({ runMarketTick: mockRunMarketTick }));
 vi.mock("@/lib/turn/subhour/halfHourTick", () => ({ runHalfHourTick: mockRunHalfHourTick }));
+vi.mock("@/lib/turn/subhour/nppSubhourTick", () => ({ runNppSubhourTick: mockRunNppSubhourTick }));
+vi.mock("@/lib/turn/subhour/checkpointTelemetry", () => ({ trackCheckpoint: mockTrackCheckpoint }));
 
 // Mock mongodb: the recovery sweep calls getDb() when idle. Other callbacks
 // that reach the real getDb do so inside their own try/catch, so a stubbed
@@ -72,15 +77,10 @@ describe("cron jobs", () => {
   let consoleLogSpy: ReturnType<typeof vi.spyOn>;
   let consoleErrorSpy: ReturnType<typeof vi.fn>;
 
-  // Cold transforms belong to suite setup, outside the lifecycle assertion timeout.
-  beforeAll(async () => {
-    await import("./cron");
-  }, 30_000);
-
   // Module loading has its own setup budget; cron callback assertions keep their timeout.
   beforeAll(async () => {
     await import("./cron");
-  }, 30_000);
+  }, 120_000);
 
   beforeEach(async () => {
     const cron = await import("node-cron");
@@ -314,11 +314,7 @@ describe("cron jobs", () => {
       await initializeCronJobs();
       await initializeCronJobs(); // Call twice to test stop logic
 
-      // Eight cron jobs: turn processing, backup turn, stuck turn-lock recovery
-      // sweep, stock exchange refresh, fog of war, player random events sweep,
-      // the share-fill recovery sweep and the stale-lock watchdog. All share the
-      // same mocked handle, so stop() is called once per active job on re-init.
-      expect(mockCronJob.stop).toHaveBeenCalledTimes(8);
+      expect(mockCronJob.stop).toHaveBeenCalledTimes(12);
     });
 
     it("logs initialization message", async () => {
@@ -1264,6 +1260,40 @@ describe("cron jobs", () => {
     });
   });
 
+  it("runs each NPP group in its own checkpoint and replaces and stops all schedules", async () => {
+    const handles = new Map<string, { stop: ReturnType<typeof vi.fn> }>();
+    mockSchedule.mockImplementation((expression: string) => {
+      const handle = { start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() };
+      handles.set(expression, handle);
+      return handle;
+    });
+    mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
+    const { initializeCronJobs, restartCronWithSchedule, stopCronJobs } = await import("./cron");
+    const schedules = ["12,16 * * * *", "19,26 * * * *", "39 * * * *", "48 * * * *"];
+
+    await initializeCronJobs();
+    for (const schedule of schedules) await findScheduledCallback(schedule)();
+    expect(mockRunNppSubhourTick.mock.calls).toEqual([
+      ["postTurn"],
+      ["groupA"],
+      ["groupB"],
+      ["preTurn"],
+    ]);
+    expect(mockTrackCheckpoint.mock.calls.map(([kind]) => kind)).toEqual([
+      "npp-post-turn",
+      "npp-group-a",
+      "npp-group-b",
+      "npp-pre-turn",
+    ]);
+
+    const initialHandles = schedules.map((schedule) => handles.get(schedule)!);
+    await restartCronWithSchedule();
+    for (const handle of initialHandles) expect(handle.stop).toHaveBeenCalledTimes(1);
+    const restartedHandles = schedules.map((schedule) => handles.get(schedule)!);
+    stopCronJobs();
+    for (const handle of restartedHandles) expect(handle.stop).toHaveBeenCalledTimes(1);
+  });
+
   describe("stopCronJobs", () => {
     it("stops cron job and sets to null", async () => {
       mockInitializeGameState.mockResolvedValue(undefined);
@@ -1387,6 +1417,8 @@ describe("cron jobs with TURN_CRON_MINUTE=30", () => {
     expect(expressions.filter((e) => e === "30 * * * *")).toHaveLength(2); // turn + fog of war
     expect(expressions).toContain("0 * * * *"); // backup tick
     expect(expressions).toContain(MARKET_TICK_SCHEDULE);
+    expect(expressions).toContain("49,56 * * * *");
+    expect(expressions).toContain("9 * * * *");
     expect(MARKET_TICK_SCHEDULE).toBe("15,45 * * * *");
   }, 30_000);
 });

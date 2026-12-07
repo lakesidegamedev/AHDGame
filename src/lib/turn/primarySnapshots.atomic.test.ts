@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
+import { buildGranularElectorateSubstrate } from "@/lib/demographics/granularElectorate";
 import { recordPrimarySnapshots } from "./primarySnapshots";
 vi.mock("@/lib/demographics/granularElectorate", () => ({
-  buildGranularElectorateSubstrate: () => ({ totalPool: 1000000 }),
+  buildGranularElectorateSubstrate: vi.fn(() => ({ totalPool: 1000000 })),
 }));
 const election = new ObjectId(),
   character = new ObjectId(),
@@ -90,6 +91,19 @@ async function total(db: ReturnType<typeof fixture>["db"]) {
   );
 }
 describe("primary snapshot and ballot publication", () => {
+  it("uses the same modern substrate for campaign cells and the ballot pool", async () => {
+    const { db } = fixture();
+    await db
+      .collection("elections")
+      .updateOne({ _id: election }, { $set: { campaignRulesVersion: 1 } });
+    vi.mocked(buildGranularElectorateSubstrate).mockClear();
+
+    expect(await recordPrimarySnapshots(now, 100, undefined, { db })).toBe(1);
+
+    expect(buildGranularElectorateSubstrate).toHaveBeenCalledTimes(1);
+    expect(await total(db)).toBeGreaterThan(0);
+  });
+
   it.each(["elections", "primarySnapshots", "electionVoteTallies"])(
     "recovers a landed %s failure",
     async (collection) => {

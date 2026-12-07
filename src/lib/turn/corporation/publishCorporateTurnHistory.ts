@@ -27,9 +27,16 @@ export async function publishCorporateTurnHistory(
       upsert: true,
     },
   }));
-  try {
-    await history.bulkWrite(ops, { ordered: false });
-  } catch (error) {
+  const chunkSize = ops.length > 500 ? Math.ceil(ops.length / 4) : ops.length;
+  const writes = await Promise.allSettled(
+    Array.from({ length: Math.ceil(ops.length / chunkSize) }, (_, i) =>
+      history.bulkWrite(ops.slice(i * chunkSize, (i + 1) * chunkSize), { ordered: false })
+    )
+  );
+  for (const write of writes) {
+    if (write.status === "fulfilled") continue;
+    const error: unknown = write.reason;
+
     if (!(error instanceof MongoBulkWriteError)) throw error;
     const writeErrors = Array.isArray(error.writeErrors) ? error.writeErrors : [error.writeErrors];
     if (
@@ -38,6 +45,9 @@ export async function publishCorporateTurnHistory(
       error.result.getWriteConcernError()
     )
       throw error;
+  }
+  const failed = writes.find((write) => write.status === "rejected");
+  if (failed) {
     const turns = [...new Set(rows.map((row) => row.turn))];
     const present = await history
       .find(
@@ -46,6 +56,6 @@ export async function publishCorporateTurnHistory(
       )
       .toArray();
     const keys = new Set(present.map((row) => `${row.corporationId}:${row.turn}`));
-    if (rows.some((row) => !keys.has(`${row.corporationId}:${row.turn}`))) throw error;
+    if (rows.some((row) => !keys.has(`${row.corporationId}:${row.turn}`))) throw failed.reason;
   }
 }

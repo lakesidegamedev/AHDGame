@@ -15,7 +15,6 @@ import { corporateCashArrearsAnchor } from "@/lib/bonds/corporateCredit";
 import { isMateriallyInsolvent } from "./nppInsolvencyRules";
 import { recordAuditBulk } from "@/lib/audit/recordAudit";
 import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
-import { SETTLEMENT_HISTORY_EXCLUDED } from "@/lib/banking/settlementHistory";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -68,24 +67,42 @@ export async function processNppInsolventCorpDissolution(
   // (efficiency pressure; the reform nudge flows through the marketization
   // policy-stance term, which reads hard budgets as reformist). NPP default is
   // fairly soft, so a hands-off world keeps the historical spare-everyone shape.
-  const gc = await gameConfigCollection(db).findOne(
-    { _id: "default" },
-    { projection: { commandEconomyEnabled: 1, nppInsolvencyGraceTurns: 1 } }
-  );
+  const [gc, gs, candidates] = await Promise.all([
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { commandEconomyEnabled: 1, nppInsolvencyGraceTurns: 1 } }
+    ),
+    gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentYear: 1 } }),
+    corporationsCollection(db)
+      .find(
+        { ceoType: "npp", countryOwnerId: { $exists: false }, suspended: { $ne: true } },
+        {
+          projection: {
+            name: 1,
+            countryId: 1,
+            liquidCurrencyCode: 1,
+            liquidCapital: 1,
+            shareEscrowBalance: 1,
+            earningsHistory: { $slice: -1 },
+            nppInsolventSinceTurn: 1,
+            bankCharter: 1,
+            bankTreasuryEscrows: 1,
+            bankSovereignEscrows: 1,
+            producerPayables: 1,
+            operatingCashArrearsByCurrency: 1,
+            federalTaxArrearsAnchorByCountry: 1,
+            pendingCompensationRecoveries: 1,
+            pendingOperatingCash: 1,
+          },
+        }
+      )
+      .toArray(),
+  ]);
   const commandEconomyEnabled = gc?.commandEconomyEnabled === true;
   const graceTurns = insolvencyGraceTurns(gc?.nppInsolvencyGraceTurns);
-  const gs = await gameStateCollection(db).findOne(
-    { _id: "current" },
-    { projection: { currentYear: 1 } }
-  );
   const currentYear = gs?.currentYear ?? null;
 
-  let corps = await corporationsCollection(db)
-    .find(
-      { ceoType: "npp", countryOwnerId: { $exists: false }, suspended: { $ne: true } },
-      { projection: SETTLEMENT_HISTORY_EXCLUDED }
-    )
-    .toArray();
+  let corps = candidates;
   if (commandEconomyEnabled) {
     // Per-country budget softness (default fairly soft when not yet written).
     const softnessBudgets = await federalBudgetCollection(db)
@@ -105,19 +122,16 @@ export async function processNppInsolventCorpDissolution(
   }
   if (corps.length === 0) return { dissolved: 0, candidates: 0 };
 
-  const fxByCurrency = await loadFxRatesByCurrency(db);
-
-  // NPP issuers whose bond default has lingered past the auto-resolver's reach.
-  const lingeringDefaultIssuerIds = new Set(
-    (
-      await bondsCollection(db).distinct("corporationId", {
-        matured: false,
-        defaulted: true,
-        defaultedAtTurn: { $lte: turn - LINGERING_DEFAULT_GRACE_TURNS },
-        issuerType: { $ne: "sovereign" },
-      })
-    ).map((id) => String(id))
-  );
+  const [fxByCurrency, defaultedIssuers] = await Promise.all([
+    loadFxRatesByCurrency(db),
+    bondsCollection(db).distinct("corporationId", {
+      matured: false,
+      defaulted: true,
+      defaultedAtTurn: { $lte: turn - LINGERING_DEFAULT_GRACE_TURNS },
+      issuerType: { $ne: "sovereign" },
+    }),
+  ]);
+  const lingeringDefaultIssuerIds = new Set(defaultedIssuers.map(String));
 
   // ── Maintain the persistent-insolvency clock ──────────────────────────────
   // Effective cash includes a positive share-buyback escrow because bondTurn
@@ -126,8 +140,7 @@ export async function processNppInsolventCorpDissolution(
   // debt — is already reflected as a deeper hole at settlement; the clock
   // deliberately ignores it so this trigger is strictly conservative.)
   const clockOps: AnyBulkWriteOperation<Corporation>[] = [];
-  const effectiveAnchorById = new Map<string, number>();
-  const insolventSinceById = new Map<string, number>();
+  const insolvent: { corp: Corporation; effectiveAnchor: number }[] = [];
   for (const corp of corps) {
     const fxRate = fxRateForCorpFromMap(corp, fxByCurrency);
     const arrearsAnchor = corporateCashArrearsAnchor({
@@ -137,16 +150,14 @@ export async function processNppInsolventCorpDissolution(
     });
     const effectiveLocal = (corp.liquidCapital ?? 0) + Math.max(0, corp.shareEscrowBalance ?? 0);
     const effectiveAnchor = corpLiquidCapitalToAnchor(effectiveLocal, corp, fxRate) - arrearsAnchor;
-    const idStr = corp._id.toString();
-    effectiveAnchorById.set(idStr, effectiveAnchor);
+    const cashAnchor =
+      corpLiquidCapitalToAnchor(corp.liquidCapital ?? 0, corp, fxRate) - arrearsAnchor;
 
     const stamped = corp.nppInsolventSinceTurn;
     // Immaterial dust against a profitable corp does not start the clock, and
     // clears a stamp it already set.
     const clockRuns = isMateriallyInsolvent(effectiveAnchor, corp.earningsHistory?.at(-1));
     if (clockRuns) {
-      const since = stamped ?? turn;
-      insolventSinceById.set(idStr, since);
       if (stamped == null) {
         clockOps.push({
           updateOne: {
@@ -163,44 +174,23 @@ export async function processNppInsolventCorpDissolution(
         },
       });
     }
+
+    if (
+      cashAnchor < DISSOLUTION_ANCHOR_THRESHOLD ||
+      (clockRuns && turn - (stamped ?? turn) >= graceTurns) ||
+      lingeringDefaultIssuerIds.has(corp._id.toString())
+    ) {
+      insolvent.push({ corp, effectiveAnchor });
+    }
   }
   if (clockOps.length > 0) {
-    await corporationsCollection(db).bulkWrite(clockOps);
+    await corporationsCollection(db).bulkWrite(clockOps, { ordered: false });
   }
 
-  const insolvent = corps
-    .filter((corp) => {
-      const idStr = corp._id.toString();
-      const anchor =
-        corpLiquidCapitalToAnchor(
-          corp.liquidCapital ?? 0,
-          corp,
-          fxRateForCorpFromMap(corp, fxByCurrency)
-        ) -
-        corporateCashArrearsAnchor({
-          operatingByCurrency: corp.operatingCashArrearsByCurrency,
-          federalTaxByCountryAnchor: corp.federalTaxArrearsAnchorByCountry,
-          fxByCurrency,
-        });
-      // Trigger 1: terminally deep hole — immediate (pre-#3237 behavior).
-      if (anchor < DISSOLUTION_ANCHOR_THRESHOLD) return true;
-      // Trigger 2: persistently insolvent past the grace window and still
-      // effectively cashless this turn.
-      const since = insolventSinceById.get(idStr);
-      if (since != null && turn - since >= graceTurns) {
-        return true;
-      }
-      // Trigger 3: a bond default the auto-resolver could never cure.
-      return lingeringDefaultIssuerIds.has(idStr);
-    })
-    // Deepest holes first — clear the worst offenders when the per-turn cap bites.
-    .sort(
-      (a, b) =>
-        (effectiveAnchorById.get(a._id.toString()) ?? 0) -
-        (effectiveAnchorById.get(b._id.toString()) ?? 0)
-    );
-
-  const claimFree = insolvent.filter((corp) => !dissolutionClaimBlock(corp));
+  const claimFree = insolvent
+    .sort((a, b) => a.effectiveAnchor - b.effectiveAnchor)
+    .map(({ corp }) => corp)
+    .filter((corp) => !dissolutionClaimBlock(corp));
   const candidateIds = claimFree.map((corp) => corp._id);
   const [loans, assessments] = candidateIds.length
     ? await Promise.all([
@@ -261,6 +251,7 @@ export async function processNppInsolventCorpDissolution(
     if (attempted >= MAX_DISSOLUTION_ATTEMPTS_PER_TURN) break;
     attempted += 1;
     try {
+      // Dissolution reloads the corporation under the settlement lock.
       const result = await withCorporationSettlementLock(
         db,
         corp._id,
@@ -278,7 +269,7 @@ export async function processNppInsolventCorpDissolution(
       if (result) {
         dissolved += 1;
         console.log(
-          `[nppInsolvency] dissolved insolvent NPP corp ${corp.name} (${corp._id}) — liquidCapital ${Math.round(corp.liquidCapital ?? 0)}`
+          `[nppInsolvency] dissolved insolvent NPP corp ${corp.name} (${corp._id}) - liquidCapital ${Math.round(corp.liquidCapital ?? 0)}`
         );
         actionAuditEntries.push({
           source: "turn",

@@ -1,11 +1,16 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { CorporationDetail } from "./CorporationPageTypes";
-import { RenameCorporationSection } from "./ceo/CeoCorporationSettingsModal";
 import { useState } from "react";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS } from "@/lib/constants/sectorStrategyTypes";
+
+const RenameCorporationSection = dynamic(
+  () => import("./ceo/RenameCorporationSection").then((m) => m.RenameCorporationSection),
+  { ssr: false }
+);
 
 interface ParentDirectionNoteProps {
   corpId: string;

@@ -1,3 +1,4 @@
+import { clampedSupportDelta } from "@/lib/elections/campaigns/supportEvents";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import {
   loadCampaignCurrencyRates,
@@ -775,8 +776,6 @@ export async function fireRallyOneShot(params: {
     throw badRequest(`Insufficient actions. Need ${actionCost}, have ${campaign.actions}`);
   }
 
-  // Lookup the candidate row so we can read prior `support` and
-  // `lastRallyTurn` to enforce the one-per-turn throttle.
   const candidate = await electionCandidatesCollection(db).findOne({
     electionId: campaign.electionId,
     characterId: campaign.candidateId,
@@ -786,23 +785,20 @@ export async function fireRallyOneShot(params: {
     throw notFound("Candidate not found for this campaign");
   }
 
-  const currentTurn = await getCurrentTurn(db);
+  const gameState = await gameStateCollection<{
+    _id: string;
+    currentTurn?: number;
+    isActive?: boolean;
+  }>(db).findOne({ _id: "current" });
+  if (gameState?.isActive === false) {
+    throw new ApiError(409, "The game is currently paused.", "game_paused");
+  }
+  const currentTurn = gameState?.currentTurn ?? 0;
   if (typeof candidate.lastRallyTurn === "number" && candidate.lastRallyTurn >= currentTurn) {
     throw badRequest("Rally already fired this turn");
   }
 
   const { immediateBump, entry } = buildRallyAccrualEntry(scaledR);
-  const currentSupport = typeof candidate.support === "number" ? candidate.support : 50;
-  const nextSupport = Math.max(0, Math.min(100, currentSupport + immediateBump));
-
-  // Atomic guard: matches actions + lastRallyTurn at read time. If the
-  // candidate fired a rally between our read and write (extremely
-  // unlikely with rate-limit) the modifiedCount === 0 throws.
-  const lastRallyMatch =
-    typeof candidate.lastRallyTurn === "number"
-      ? { lastRallyTurn: candidate.lastRallyTurn }
-      : { lastRallyTurn: { $exists: false } };
-
   const campaignResult = await campaignsCollection(db).updateOne(
     { _id: campaignId, actions: { $gte: actionCost } },
     {
@@ -814,15 +810,27 @@ export async function fireRallyOneShot(params: {
     throw new ApiError(409, "Campaign actions changed since page load. Please refresh.");
   }
 
-  const candidateResult = await electionCandidatesCollection(db).updateOne(
-    { _id: candidate._id, ...lastRallyMatch },
+  const updatedCandidate = await electionCandidatesCollection(db).findOneAndUpdate(
     {
-      $set: { support: nextSupport, lastRallyTurn: currentTurn },
-      $push: { supportAccrual: entry },
-    }
+      _id: candidate._id,
+      status: "active",
+      campaignSuspended: { $ne: true },
+      $or: [{ lastRallyTurn: null as never }, { lastRallyTurn: { $lt: currentTurn } }],
+    },
+    [
+      {
+        $set: {
+          support: clampedSupportDelta(immediateBump),
+          lastRallyTurn: currentTurn,
+          supportAccrual: {
+            $concatArrays: [{ $ifNull: ["$supportAccrual", []] }, [entry]],
+          },
+        },
+      },
+    ],
+    { returnDocument: "after", projection: { support: 1 } }
   );
-  if (candidateResult.modifiedCount === 0) {
-    // Roll back the campaign action deduction.
+  if (!updatedCandidate) {
     await campaignsCollection(db).updateOne({ _id: campaignId }, { $inc: { actions: actionCost } });
     throw new ApiError(409, "Rally state changed since page load. Please refresh.");
   }
@@ -832,7 +840,7 @@ export async function fireRallyOneShot(params: {
 
   return {
     immediateBump,
-    nextSupport,
+    nextSupport: updatedCandidate.support,
     pendingDripPerTurn: entry.amountPerTurn,
     pendingDripTurnsRemaining: entry.turnsRemaining,
     actionsRemaining: campaign.actions - actionCost,

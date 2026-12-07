@@ -179,6 +179,15 @@ export async function runPrimaryStaggerWaveIfDue(
   currentTurn: number
 ): Promise<StaggerPhaseResult | null> {
   if (election.electionType !== "president") return null;
+  let turnsToEnd: number;
+  if (typeof election.primaryEndTurn === "number") {
+    turnsToEnd = election.primaryEndTurn - currentTurn;
+  } else if (election.primaryEndTime) {
+    turnsToEnd = (election.primaryEndTime.getTime() - now.getTime()) / MS_PER_HOUR;
+  } else {
+    return null;
+  }
+  if (turnsToEnd < 0 || turnsToEnd > STAGGER_WINDOW_TURNS_STRETCHED - 1) return null;
   return withSessionDb(db, (db) =>
     runPrimaryStaggerWaveInTransaction(db, election, now, currentTurn)
   );

@@ -24,6 +24,7 @@ import {
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { consumerEconomyShare } from "@/lib/market/producerMarket/consumerEconomyRules";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
 
 /**
@@ -174,16 +175,26 @@ export async function checkSupplyAgreementReach(
     readerIsBuyer: boolean;
   }
 ): Promise<string | null> {
-  const [sectors, world] = await Promise.all([
+  const [sectors, world, config] = await Promise.all([
     corporateSectorsCollection(db)
       .find({ corporationId: args.buyer._id }, { projection: REACH_SECTOR_PROJECTION })
       .toArray(),
     gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }),
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { producerConsumerEconomyStage: 1, producerConsumerEconomyStartTurn: 1 } }
+    ),
   ]);
+  const currentTurn = world?.currentTurn ?? 0;
+  const consumerShare = consumerEconomyShare(
+    config?.producerConsumerEconomyStage,
+    config?.producerConsumerEconomyStartTurn,
+    currentTurn
+  );
   const problem = supplyAgreementReachProblem({
     commodity: args.commodity,
     stateId: args.stateId,
-    buyerUse: buyerCommodityUse(sectors, args.commodity, world?.currentTurn ?? 0),
+    buyerUse: buyerCommodityUse(sectors, args.commodity, currentTurn, consumerShare),
   });
   if (!problem) return null;
   return supplyReachMessage(problem, {

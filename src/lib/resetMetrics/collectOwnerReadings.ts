@@ -110,7 +110,7 @@ export async function collectResetMetricOwnerReadings(
     (board) =>
       board.scope === "national" && dueResetMetricIds(board, turn, false, false).includes("57")
   );
-  const [macro, budgets, units] = await Promise.all([
+  const [macro, budgets, units, trade, states, world] = await Promise.all([
     macroMetricsCollection<MacroMetricsDoc>(db)
       .find(
         { _id: { $in: regionalIds } },
@@ -166,8 +166,6 @@ export async function collectResetMetricOwnerReadings(
           )
           .toArray()
       : Promise.resolve([]),
-  ]);
-  const [trade, states, world] = await Promise.all([
     tradeFlowSnapshotsCollection(db)
       .find({ turn }, { projection: { turn: 1, national: 1 } })
       .toArray(),
@@ -188,34 +186,45 @@ export async function collectResetMetricOwnerReadings(
       .toArray(),
     gameStateCollection(db).findOne({ _id: "current" }, { projection: { preset: 1 } }),
   ]);
-  const turnout = await loadTurnoutReadings(db, {
-    turn,
-    sourceTurn: Math.min(...boards.map((b) => b.sourceTurn)),
-    countries: countryIds,
-    states,
-  });
-  const stateById = new Map(states.map((s) => [s._id, s]));
-  const serviceMarkets = await commodityPricesCollection(db)
-    .find(
-      {
-        commodity: { $in: ["healthcare_services", "energy", "food", "coal", "oil", "natural_gas"] },
-        turn,
-      },
-      {
-        projection: {
-          _id: 0,
-          commodity: 1,
-          turn: 1,
-          ...Object.fromEntries(
-            regionalIds.flatMap((id) => [
-              [`stateDemand.${id}`, 1],
-              [`stateDeliveredSupply.${id}`, 1],
-            ])
-          ),
+  const [turnout, serviceMarkets] = await Promise.all([
+    loadTurnoutReadings(db, {
+      turn,
+      sourceTurn: Math.min(...boards.map((b) => b.sourceTurn)),
+      afterTurn: regionalIds.length
+        ? Math.min(
+            ...boards
+              .filter((board) => board.scope === "regional")
+              .map((board) => board.observations["51"]?.observedAtTurn ?? board.sourceTurn)
+          )
+        : turn,
+      countries: countryIds,
+      states,
+    }),
+    commodityPricesCollection(db)
+      .find(
+        {
+          commodity: {
+            $in: ["healthcare_services", "energy", "food", "coal", "oil", "natural_gas"],
+          },
+          turn,
         },
-      }
-    )
-    .toArray();
+        {
+          projection: {
+            _id: 0,
+            commodity: 1,
+            turn: 1,
+            ...Object.fromEntries(
+              regionalIds.flatMap((id) => [
+                [`stateDemand.${id}`, 1],
+                [`stateDeliveredSupply.${id}`, 1],
+              ])
+            ),
+          },
+        }
+      )
+      .toArray(),
+  ]);
+  const stateById = new Map(states.map((s) => [s._id, s]));
   const automaticCountries = countryIds.filter(
     (country) =>
       world?.preset === "1991-default" &&
@@ -250,7 +259,7 @@ export async function collectResetMetricOwnerReadings(
             .map((b) => ({ _id: b.regionId!, countryId: b.countryId })),
         })
       : undefined;
-  const pressureByBoard = await loadResetPolicyPressure(db, {
+  const pressurePromise = loadResetPolicyPressure(db, {
     worldId: boards[0]!.worldId,
     boards,
     turn,
@@ -280,18 +289,19 @@ export async function collectResetMetricOwnerReadings(
         .map((b) => b.countryId),
     ]),
   ];
-  const modeledRegionalTaxes = modeledCountryIds.length
-    ? await stateBudgetsCollection(db)
+  const modeledRegionalTaxesPromise = modeledCountryIds.length
+    ? stateBudgetsCollection(db)
         .find(
           { _id: { $in: regionalIds }, countryId: { $in: modeledCountryIds } },
           { projection: { _id: 1, countryId: 1, taxRates: 1 } }
         )
         .toArray()
-    : [];
-  const taxesByRegion = new Map(modeledRegionalTaxes.map((r) => [r._id, r]));
+    : Promise.resolve([]);
   // UK and JP regional tax owners publish annual assessments, not StateBudget rates.
-  const cohortRegionalBudgets = automaticCountries.some((c) => !countryHasFeature("usSeeds", c))
-    ? await regionalBudgetsCollection(db)
+  const cohortRegionalBudgetsPromise = automaticCountries.some(
+    (c) => !countryHasFeature("usSeeds", c)
+  )
+    ? regionalBudgetsCollection(db)
         .find(
           {
             _id: { $in: regionalIds },
@@ -309,7 +319,13 @@ export async function collectResetMetricOwnerReadings(
           }
         )
         .toArray()
-    : [];
+    : Promise.resolve([]);
+  const [pressureByBoard, modeledRegionalTaxes, cohortRegionalBudgets] = await Promise.all([
+    pressurePromise,
+    modeledRegionalTaxesPromise,
+    cohortRegionalBudgetsPromise,
+  ]);
+  const taxesByRegion = new Map(modeledRegionalTaxes.map((r) => [r._id, r]));
   const cohortTaxByRegion = new Map(cohortRegionalBudgets.map((r) => [r._id, r]));
   const regionalTaxCadence = resolveRegionalBudgetCadence();
   const macroByRegion = new Map(macro.map((r) => [r._id, r]));

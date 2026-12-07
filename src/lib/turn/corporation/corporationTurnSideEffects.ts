@@ -1,9 +1,9 @@
 import { readTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 /** Post-market side effects of the corporation turn: shadow phase, media, ventures, contracts, FX spreads and strike pulses. */
+import { workerConfig } from "@/lib/config/worker";
 import { runFundedProducerTurn } from "./fundedProducerTurn";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
-import type { GameState } from "@/lib/db/types";
-import type { CorporationTurnOptions } from "./corporationTurnOptions";
+import type { GameState, State } from "@/lib/db/types";
 import { type AnyBulkWriteOperation, ObjectId } from "mongodb";
 import type { LabourContext } from "@/lib/labour/laborCost";
 import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
@@ -24,12 +24,12 @@ import {
   applyJournaledOps,
   runJournaledStep,
   runJournaledStepWithOutput,
+  readJournal,
   CorporationTurnStepRefusedError,
   type JournalContext,
 } from "./resume/journal";
 import { resilienceStageOf } from "./resume/rules";
 import { applyOperatingCashThenDevelopmentCash } from "./manufacturingDevelopmentCashSettlement";
-import { mergeCorporationCashOps } from "./mergeCorporationCashOps";
 import { applyCorporationCashWrites } from "@/lib/turn/npp/foundingCashLedger";
 import { startNppVentures } from "@/lib/products/venture/nppStart";
 import { getNppCashFloorAnchor } from "@/lib/turn/npp/nppCashReserve";
@@ -55,6 +55,7 @@ import {
 import { persistMediaProductSales } from "@/lib/products/mediaProductSales";
 import { applyMediaEditorialEffects } from "@/lib/mediaEditorial/applyEffects";
 import { processNppSupplyAgreements } from "@/lib/turn/npp/nppSupplyAgreements";
+import { nppPhaseCompletedSubhour } from "@/lib/turn/subhour/nppSubhourTick";
 import { processNppProspecting } from "@/lib/turn/npp/nppProspecting";
 import { processNppCorpTreasury } from "@/lib/turn/npp/nppCorpTreasury";
 import { distributeConversionSpreadsBatch } from "@/lib/currency/marketMaker";
@@ -76,9 +77,227 @@ import type { CorpLoyaltyUpdate } from "@/lib/turn/corporation/brandLoyaltyTurn"
 import type { VentureDomain } from "@/lib/products/venture/types";
 import type { PoliticalMediaSettlementPlan } from "@/lib/politicalMedia/journal";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { isSingleplayer } from "@/lib/singleplayer";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import type { Document } from "mongodb";
 import { commodityQualityCollection } from "@/lib/db/repositories/commodityQuality";
+import { insertNppNewSectors } from "./corporationTurnPayouts";
+import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
+import { producerEconomyTurnsCollection } from "@/lib/db/repositories/producerEconomyTurns";
+import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
+import { loadProducerPath } from "@/lib/market/producerMarket/liveMode";
+import { recordAuditBulk } from "@/lib/audit/recordAudit";
+import { logger } from "@/lib/observability/logger";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
+import { snapshotTreasuryCurrency } from "@/lib/ledger/balanceSnapshot";
+import type { TreasuryCashContext } from "@/lib/nationalization/treasuryLedger";
+
+const nppSubhourJournalTurn = (targetTurn: number) => targetTurn + 0.5;
+
+export async function nppDecisionsHandledSubhour(
+  db: Db,
+  journal: JournalContext,
+  turn: number | undefined,
+  gameState: GameState | null,
+  config: WithId<GameConfig> | null
+): Promise<boolean> {
+  const completedCandidate =
+    typeof turn === "number" &&
+    gameState !== null &&
+    nppPhaseCompletedSubhour({ gameState, config, newTurn: turn }, "nppCorpDecisions");
+  if (
+    completedCandidate &&
+    (await gameConfigCollection(db).findOne({ _id: "default" }, { projection: { simSandbox: 1 } }))
+      ?.simSandbox !== true
+  )
+    return true;
+  if (typeof turn !== "number" || !gameState) return false;
+  const subhourState = gameState as GameState & {
+    subhourNppTurns?: { attempted?: { postTurn?: number } };
+  };
+  if (subhourState.subhourNppTurns?.attempted?.postTurn !== turn) return false;
+  const subhourJournal = await readJournal({
+    ...journal,
+    stage: 2,
+    turn: nppSubhourJournalTurn(turn),
+  });
+  if (!subhourJournal) return false;
+  const complete = [
+    "nppCorporationDecisions",
+    "nppManufacturingProjects",
+    "nppDivestment",
+    "nppSectorUpdates",
+    "nppCorporationCash",
+    "nppConstructionFinance",
+    "nppTechLedger",
+    "nppNewSectors",
+  ].every((phase) => subhourJournal.phases?.[phase] === "done");
+  if (!complete) throw new CorporationTurnStepRefusedError("nppCorpDecisions sub-hour incomplete");
+  await gameStateCollection(db).updateOne(
+    { _id: "current", currentTurn: turn - 1 },
+    { $set: { "subhourNppTurns.completed.nppCorpDecisions": turn } }
+  );
+  return true;
+}
+
+/** Run next turn's NPP decisions after the previous turn's accounts have committed. */
+export async function runNppCorporationDecisionsSubhour(
+  db: Db,
+  targetTurn: number,
+  now: Date,
+  worldEpoch: string | null | undefined
+): Promise<{ completed: boolean; corporations: number; sectors: number }> {
+  if (targetTurn <= 2) return { completed: false, corporations: 0, sectors: 0 };
+  const [config, nppCorporations] = await Promise.all([
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { producerMarketLiveFromTurn: 1 } }
+    ),
+    corporationsCollection(db).countDocuments({ ceoType: "npp" }),
+  ]);
+  const path = await loadProducerPath(db, {
+    turn: targetTurn,
+    worldEpoch,
+    liveFromTurn: config?.producerMarketLiveFromTurn,
+  });
+  const previousTurn = targetTurn - 1;
+  if (path === "funded") {
+    const settled = await producerEconomyTurnsCollection<{ _id: string; status: string }>(
+      db
+    ).findOne(
+      { worldEpoch, turn: previousTurn, status: "settled" },
+      { projection: { _id: 1, status: 1 } }
+    );
+    if (!settled) return { completed: false, corporations: 0, sectors: 0 };
+  }
+  const history =
+    path === "funded"
+      ? await corporationHistoryCollection(db)
+          .find(
+            { turn: previousTurn },
+            {
+              projection: {
+                corporationId: 1,
+                revenue: 1,
+                incomePreDividends: 1,
+                currencyCode: 1,
+                fxRateAtWrite: 1,
+              },
+            }
+          )
+          .toArray()
+      : [];
+  if (path === "funded" && history.length === 0)
+    return { completed: false, corporations: 0, sectors: 0 };
+  const settledBudgetBasisByCorpId = new Map(
+    history.map((row) => [
+      row.corporationId.toString(),
+      {
+        revenue: readCorpEconomicAnchor(row.revenue, row.currencyCode, row.fxRateAtWrite ?? 1),
+        incomePreDividends: readCorpEconomicAnchor(
+          row.incomePreDividends ?? 0,
+          row.currencyCode,
+          row.fxRateAtWrite ?? 1
+        ),
+      },
+    ])
+  );
+  // The half-turn key survives the hourly journal clear and its age pruning.
+  const journal: JournalContext = {
+    db,
+    stage: 2,
+    turn: nppSubhourJournalTurn(targetTurn),
+    worldEpoch,
+  };
+  const result = await runJournaledStepWithOutput(
+    journal,
+    "nppCorporationDecisions",
+    async () =>
+      (await readTurnValueSettlement(db, "npp-relocation-plan", targetTurn)).applied
+        ? "rerun"
+        : "refuse",
+    () =>
+      processNppCorporationDecisions(db, targetTurn, now, true, undefined, {
+        cohortParity: {
+          modulus: nppCorporations >= 16 ? 4 : 2,
+          remainder: targetTurn % (nppCorporations >= 16 ? 4 : 2),
+        },
+        ...(path === "funded" ? { settledBudgetBasisByCorpId } : {}),
+      })
+  );
+  await runJournaledStep(journal, "nppManufacturingProjects", "refuse", () =>
+    persistNppManufacturingProjects(db, result.manufacturingProductProjects)
+  );
+  await runJournaledStep(journal, "nppDivestment", "refuse", () =>
+    deleteDivestedNppSectors(db, result.divestedSectorIds)
+  );
+  await runJournaledStep(journal, "nppSectorUpdates", "refuse", async () => {
+    if (result.sectorUpdates.length > 0)
+      await corporateSectorsCollection<Document>(db).bulkWrite(
+        result.sectorUpdates.map(({ filter, update }) => ({
+          updateOne: { filter, update },
+        })) as AnyBulkWriteOperation<Document>[]
+      );
+  });
+  await runJournaledStep(journal, "nppCorporationCash", "refuse", () =>
+    applyCorporationCashWrites(
+      db,
+      result.corpUpdates.map(({ filter, update }) => ({ updateOne: { filter, update } })),
+      result.foundingCashWitnesses ?? [],
+      result.reinvestmentCashWitnesses ?? []
+    )
+  );
+  const finance = await runJournaledStepWithOutput(
+    journal,
+    "nppConstructionFinance",
+    "refuse",
+    () =>
+      attemptNppConstructionFinance({
+        db,
+        turn: targetTurn,
+        requests: result.constructionFinanceRequests,
+        backlogCount: result.constructionFinanceBacklogCount,
+      })
+  );
+  await runJournaledStep(journal, "nppTechLedger", "refuse", async () => {
+    if (result.techLedger.length > 0) {
+      const flushed = await flushNppTechUnlockLedger(db, result.techLedger);
+      const audit = buildTechUnlockFlushAudit(flushed);
+      if (audit) recordAuditBulk([audit]);
+    }
+  });
+  if (result.newSectors.length > 0) await insertNppNewSectors(db, journal, result.newSectors);
+  else await runJournaledStep(journal, "nppNewSectors", "refuse", async () => undefined);
+  if (result.constructionFinanceCandidateCount > 0)
+    await runJournaledStep(journal, "nppFinanceAudit", "refuse", async () =>
+      recordAuditBulk([
+        {
+          source: "turn",
+          category: "corp",
+          action: "corp.npp_construction_finance",
+          phase: "corporationTurn",
+          subject: { type: "corpBatch", name: "NPP private-sector construction" },
+          outcome: "ok",
+          meta: {
+            candidates: result.constructionFinanceCandidateCount,
+            attempted: result.constructionFinanceRequests.length,
+            funded: finance.funded,
+            pendingApproval: finance.pending,
+            deferredOrRejected: finance.failed,
+            failureReasons: finance.failureReasons,
+            turn: targetTurn,
+          },
+        },
+      ])
+    );
+  return {
+    completed: true,
+    corporations: result.corpUpdates.length,
+    sectors: result.newSectors.length,
+  };
+}
 
 /** Runs the side effects that follow sector processing and the bulk writes; returns the NPP sectors founded this turn. */
 export async function runCorporationTurnSideEffects({
@@ -96,7 +315,6 @@ export async function runCorporationTurnSideEffects({
   groupMembership,
   corpSnapshots,
   treasuryCashLedgerEnabled,
-  options,
   mark,
   corpOps,
   market,
@@ -144,7 +362,6 @@ export async function runCorporationTurnSideEffects({
     | undefined;
   corpSnapshots: CorpSnapshot[];
   treasuryCashLedgerEnabled: boolean;
-  options: CorporationTurnOptions;
   mark: (label: string) => void;
   corpOps: AnyBulkWriteOperation<Corporation>[];
   market: MarketContext;
@@ -195,6 +412,22 @@ export async function runCorporationTurnSideEffects({
     worldEpoch: gameState?.worldEpochId,
   };
   await drainDeferredTurnWork();
+  const dividendFundIds = new Map<string, ObjectId>();
+  if (workerConfig.batchFundDividends() !== "off") {
+    for (const snapshot of corpSnapshots) {
+      if (!(snapshot.dividendPaidPerTurn > 0)) continue;
+      for (const holder of lookups.corpById.get(snapshot.corpId.toString())?.shareholders ?? []) {
+        if (holder.fundId && holder.shares > 0)
+          dividendFundIds.set(holder.fundId.toString(), holder.fundId);
+      }
+    }
+  }
+  const dividendHoldingsTask = dividendFundIds.size
+    ? import("@/lib/indexFunds/dividendPassThrough").then(({ prefetchFundDividendHoldings }) =>
+        prefetchFundDividendHoldings(db, lookups.corpById, [...dividendFundIds.values()])
+      )
+    : undefined;
+  void dividendHoldingsTask?.catch(() => undefined);
   await runProducerMarketShadowPhase(db, {
     // Never measure a shadow beside the live funded market in the same turn.
     // The shadow is telemetry inside this phase's timeout. Skip it when the
@@ -215,6 +448,13 @@ export async function runCorporationTurnSideEffects({
 
   // Phase 2b: NPP corporation AI decisions, budgets, expansion, dividends
   // Run before bulk writes so NPP decisions are applied this turn.
+  const nppCompletedSubhour = await nppDecisionsHandledSubhour(
+    db,
+    journal,
+    turn,
+    gameState,
+    marketGovernorConfig
+  );
   const {
     corpUpdates: nppCorpUpdates,
     sectorUpdates: nppSectorUpdates,
@@ -227,32 +467,86 @@ export async function runCorporationTurnSideEffects({
     constructionFinanceRequests: nppConstructionFinanceRequests,
     constructionFinanceCandidateCount: nppConstructionFinanceCandidateCount,
     constructionFinanceBacklogCount: nppConstructionFinanceBacklogCount,
-  } = await runJournaledStepWithOutput(
-    journal,
-    "nppCorporationDecisions",
-    options.batchNppMarketEntryCredit &&
-      (await readTurnValueSettlement(db, "npp-relocation-plan", turn ?? 0)).applied
-      ? "rerun"
-      : "refuse",
-    () =>
-      processNppCorporationDecisions(db, turn ?? 0, now, techTreesEnabled, {
-        groupMembership,
-        corporations: corporationsWithReservedTaxCash(
-          lookups.corporations,
-          corpSnapshots,
-          lookups.exchangeRatesByCurrency,
-          treasuryCashLedgerEnabled
-        ),
-        issuerBondsByCorpId: lookups.bondsByCorpId,
-        heldBondsByCorpId: lookups.bondsHeldByCorpId,
-        ...(options.batchNppMarketEntryCredit ? { batchRelocationCredit: true } : {}),
-      })
-  );
+  } = nppCompletedSubhour
+    ? {
+        corpUpdates: [],
+        sectorUpdates: [],
+        newSectors: [],
+        divestedSectorIds: [],
+        techLedger: [],
+        manufacturingProductProjects: [],
+        constructionFinanceRequests: [],
+        constructionFinanceCandidateCount: 0,
+        constructionFinanceBacklogCount: 0,
+      }
+    : await runJournaledStepWithOutput(
+        journal,
+        "nppCorporationDecisions",
+        async () =>
+          (await readTurnValueSettlement(db, "npp-relocation-plan", turn ?? 0)).applied
+            ? "rerun"
+            : "refuse",
+        async () => {
+          const liveTurn =
+            turn !== undefined &&
+            turn > 2 &&
+            gameState?.isActive &&
+            gameState.isProcessing &&
+            gameState.processingKind === "turn" &&
+            !isSingleplayer();
+          const mode = liveTurn
+            ? await gameConfigCollection(db).findOne(
+                { _id: "default" },
+                { projection: { simSandbox: 1 } }
+              )
+            : null;
+          const cohortModulus =
+            lookups.corporations.filter((corp) => corp.ceoType === "npp").length >= 16 ? 4 : 2;
+          return processNppCorporationDecisions(db, turn ?? 0, now, techTreesEnabled, {
+            groupMembership,
+            ...(liveTurn && !mode?.simSandbox
+              ? {
+                  cohortParity: {
+                    modulus: cohortModulus,
+                    remainder: turn % cohortModulus,
+                  },
+                }
+              : {}),
+            corporations: corporationsWithReservedTaxCash(
+              lookups.corporations,
+              corpSnapshots,
+              lookups.exchangeRatesByCurrency,
+              treasuryCashLedgerEnabled
+            ),
+            ...(funded
+              ? {
+                  settledBudgetBasisByCorpId: new Map(
+                    corpSnapshots.map(({ corpId, revenue, incomePreDividends }) => [
+                      corpId.toString(),
+                      { revenue, incomePreDividends },
+                    ])
+                  ),
+                }
+              : {}),
+            issuerBondsByCorpId: lookups.bondsByCorpId,
+            heldBondsByCorpId: lookups.bondsHeldByCorpId,
+            globalSectors: [...lookups.sectorsByCorp.values()].flat(),
+            fxByCurrency: lookups.exchangeRatesByCurrency,
+            states: [...lookups.stateCountryMap].map(([_id, countryId]) => ({
+              _id,
+              countryId: countryId as State["countryId"],
+            })),
+            batchRelocationCredit: true,
+          });
+        }
+      );
   mark("nppCorpDecisions");
 
-  await runJournaledStep(journal, "nppManufacturingProjects", "refuse", () =>
-    persistNppManufacturingProjects(db, nppManufacturingProductProjects)
-  );
+  if (!nppCompletedSubhour)
+    await runJournaledStep(journal, "nppManufacturingProjects", "refuse", () =>
+      persistNppManufacturingProjects(db, nppManufacturingProductProjects)
+    );
+  mark("nppManufacturingProjects");
 
   corpOps.push(...groupForecastWriteOps(market, lookups));
   for (const snapshot of corpSnapshots) {
@@ -308,20 +602,19 @@ export async function runCorporationTurnSideEffects({
     });
   }
 
-  // Divest losing NPP sectors, remove from corporateSectors
-  await deleteDivestedNppSectors(db, nppDivestedSectorIds);
-
-  // v2: persist the per-state labour wage index (+ v2-3b: automation index) to
-  // stateMetrics, see persistLabourIndices for the prior-value delta capture.
-  // Only written when the labour system is on, so it's inert otherwise.
-  await persistLabourIndices({
-    db,
-    wagesEnabled: labour.wagesEnabled,
-    labourWageIndexByState,
-    automationIndexByState,
-    journal,
-    turn,
-  });
+  // Divestment and labour indices write separate collections.
+  await Promise.all([
+    deleteDivestedNppSectors(db, nppDivestedSectorIds),
+    persistLabourIndices({
+      db,
+      wagesEnabled: labour.wagesEnabled,
+      labourWageIndexByState,
+      automationIndexByState,
+      journal,
+      turn,
+    }),
+  ]);
+  mark("nppDivestment+labourIndices");
 
   // Record current-turn corporate labour demand for every region. The metric
   // engine combines it with this turn's labour force after computing supply.
@@ -333,69 +626,152 @@ export async function runCorporationTurnSideEffects({
     automationDisplacedByState,
     turn,
   });
+  mark("labourDemand");
 
   // Phase 3: Bulk write sector and corp updates
   // Every op is keyed by its sector `_id`; ops on one sector (the flip-turn
   // `$push` after the main update) stay together and in order.
-  await applyJournaledOps(journal, "sectorWrites", sectorOps as Document[], (chunk) =>
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    partitionedBulkWrite(corporateSectorsCollection<Document>(db), chunk as any[])
-  );
-  // After the sector writes, which carry each sector's own stamp: a sector
-  // founded before the next run catches its builds up from this turn.
-  if (typeof turn === "number") {
-    await gameStateCollection(db).updateOne(
-      { _id: "current" },
-      { $set: { buildDeliverySettledTurn: turn } }
-    );
-  }
-  mark("sectorBulkWrite");
-  if (corpOps.length > 0 || manufacturingDevelopmentCashOps.length > 0) {
-    // Product development is capitalized separately, after operating P&L. The
-    // explicit sequence keeps its live cash guard from racing unordered corpOps.
-    await applyOperatingCashThenDevelopmentCash({
-      productLinesV2Enabled: lookups.productLinesV2Enabled,
-      db,
-      operations: manufacturingDevelopmentCashOps,
-      turn: typeof turn === "number" ? turn : 1,
-      corporations: lookups.corporations,
-      snapshots: corpSnapshots,
-      exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
-      bondsByCorpId: lookups.bondsByCorpId,
-      sectorsByCorp: lookups.sectorsByCorp,
-      corporateLoanDebtByCorpId: lookups.corporateLoanDebtByCorpId,
-      mediaProductSlatesEnabled,
+  const sectorPlan = Promise.withResolvers<void>();
+  const cashPlan = Promise.withResolvers<void>();
+  void sectorPlan.promise.catch(() => undefined);
+  void cashPlan.promise.catch(() => undefined);
+  const waitForCashPlan = () => {
+    sectorPlan.resolve();
+    return cashPlan.promise;
+  };
+  const waitForSectorPlan = () => {
+    cashPlan.resolve();
+    return sectorPlan.promise;
+  };
+  const writeSectors = async () => {
+    await applyJournaledOps(
       journal,
-      applyOperatingCashWrites: async () => {
-        if (corpOps.length === 0) return;
-        // Merged first so the per-document merge still sees plain `_id` filters;
-        // the journal then stamps the merged ops.
-        const plan = journal.stage >= 2 ? mergeCorporationCashOps(corpOps) : corpOps;
-        await applyJournaledOps(journal, "corporationCash", plan as Document[], (chunk) =>
-          applyCorporationCashWrites(
-            db,
-            // bulkWrite op array type does not satisfy AnyBulkWriteOperation narrowing, runtime shape is valid.
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            chunk as any[],
-            foundingCashWitnesses,
-            reinvestmentCashWitnesses
-          ).then(() => undefined)
+      "sectorWrites",
+      sectorOps as AnyBulkWriteOperation<Document>[],
+      async (chunk) => {
+        await waitForCashPlan();
+        await partitionedBulkWrite(
+          corporateSectorsCollection<Document>(db),
+          chunk,
+          journal.stage >= 2 ? 1 : 4
         );
-        mark("corpCashWrites");
-        if (treasuryCashLedgerEnabled) {
-          const { settleCorporateOperatingCash } = await import("./operatingCashSettlement");
-          await settleCorporateOperatingCash(
-            db,
-            corpSnapshots,
-            turn ?? gameState?.currentTurn ?? 1,
-            now
-          );
-          mark("operatingCashSettlement");
-        }
       },
-    });
-    mark("developmentCash");
-  }
+      { parallelById: true }
+    );
+    await waitForCashPlan();
+    // After the sector writes, which carry each sector's own stamp: a sector
+    // founded before the next run catches its builds up from this turn.
+    if (typeof turn === "number") {
+      await gameStateCollection(db).updateOne(
+        { _id: "current" },
+        { $set: { buildDeliverySettledTurn: turn } }
+      );
+    }
+    mark("sectorBulkWrite");
+  };
+  const writeCash = async () => {
+    const mediaAdvertisingPushedBuyerIds: string[] = [];
+    const manufacturingAdvertisingPushedBuyerIds: string[] = [];
+    for (const operation of corpOps) {
+      if (!("updateOne" in operation)) continue;
+      const update = operation.updateOne.update;
+      if (Array.isArray(update) || !update || !("$push" in update)) continue;
+      const pushed = update.$push as Record<string, unknown> | undefined;
+      const id = operation.updateOne.filter._id;
+      if (!(id instanceof ObjectId)) continue;
+      if (pushed?.mediaProductAdvertisingObligationsV1)
+        mediaAdvertisingPushedBuyerIds.push(id.toHexString());
+      if (pushed?.manufacturingProductAdvertisingObligationsV2)
+        manufacturingAdvertisingPushedBuyerIds.push(id.toHexString());
+    }
+    if (corpOps.length > 0 || manufacturingDevelopmentCashOps.length > 0) {
+      // Product development is capitalized separately, after operating P&L. The
+      // explicit sequence keeps its live cash guard from racing unordered corpOps.
+      await applyOperatingCashThenDevelopmentCash({
+        productLinesV2Enabled: lookups.productLinesV2Enabled,
+        db,
+        operations: manufacturingDevelopmentCashOps,
+        turn: typeof turn === "number" ? turn : 1,
+        corporations: lookups.corporations,
+        corpById: lookups.corpById,
+        advertisingFieldsProjected: true,
+        mediaAdvertisingPushedBuyerIds,
+        manufacturingAdvertisingPushedBuyerIds,
+        snapshots: corpSnapshots,
+        exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
+        bondsByCorpId: lookups.bondsByCorpId,
+        sectorsByCorp: lookups.sectorsByCorp,
+        corporateLoanDebtByCorpId: lookups.corporateLoanDebtByCorpId,
+        mediaProductSlatesEnabled,
+        journal,
+        applyOperatingCashWrites: async () => {
+          if (corpOps.length === 0) return waitForSectorPlan();
+          await applyCorporationCashWrites(
+            db,
+            corpOps as AnyBulkWriteOperation<Document>[],
+            foundingCashWitnesses,
+            reinvestmentCashWitnesses,
+            (plan) =>
+              applyJournaledOps(
+                journal,
+                "corporationCash",
+                plan,
+                async (chunk) => {
+                  await waitForSectorPlan();
+                  await partitionedBulkWrite(corporationsCollection<Document>(db), chunk, 4);
+                },
+                { parallelById: true }
+              )
+          );
+          await waitForSectorPlan();
+          mark("corpCashWrites");
+          if (treasuryCashLedgerEnabled) {
+            const { settleCorporateOperatingCash } = await import("./operatingCashSettlement");
+            const treasuryContext: TreasuryCashContext = {
+              turn: turn ?? gameState?.currentTurn ?? 1,
+              preset: gameState?.preset ?? DEFAULT_SEED_PRESET,
+              ledgerShadowEnabled: marketGovernorConfig?.ledgerShadow === true,
+              treasuryCashLedgerEnabled: true,
+              rates: lookups.exchangeRatesByCurrency,
+              treasuryCurrencies: new Map(
+                lookups.federalBudgets.map((budget) => [
+                  String(budget.countryId),
+                  snapshotTreasuryCurrency({
+                    countryId: String(budget.countryId),
+                    currencyCode: budget.currencyCode as CurrencyCode | undefined,
+                  }),
+                ])
+              ),
+            };
+            await settleCorporateOperatingCash(
+              db,
+              corpSnapshots,
+              turn ?? gameState?.currentTurn ?? 1,
+              now,
+              undefined,
+              treasuryContext
+            );
+            mark("operatingCashSettlement");
+          }
+        },
+      });
+      mark("developmentCash");
+    } else await waitForSectorPlan();
+  };
+  // Both journals freeze their plans before either bulk applies, so recovery
+  // can replay both even if one lane has already changed the opening data.
+  const [sectorWrites, cashWrites] = await Promise.allSettled([
+    writeSectors().catch((error: unknown) => {
+      sectorPlan.reject(error);
+      throw error;
+    }),
+    writeCash().catch((error: unknown) => {
+      cashPlan.reject(error);
+      throw error;
+    }),
+  ]);
+  if (sectorWrites.status === "rejected") throw sectorWrites.reason;
+  if (cashWrites.status === "rejected") throw cashWrites.reason;
   if (productVentureDomainsEnabled.media || productVentureDomainsEnabled.manufacturing) {
     try {
       // Computer-run companies start their own products first; the debit,
@@ -419,7 +795,7 @@ export async function runCorporationTurnSideEffects({
       );
     } catch (error) {
       if (error instanceof CorporationTurnStepRefusedError) throw error;
-      console.error("[corporationTurn] NPP product venture start failed", error);
+      logger.error("corporationTurn", "NPP product venture start failed", error);
     }
     mark("nppVentureStarts");
     try {
@@ -436,22 +812,21 @@ export async function runCorporationTurnSideEffects({
     } catch (error) {
       if (error instanceof CorporationTurnStepRefusedError) throw error;
       // A venture fault must never stop the corporation turn.
-      console.error("[corporationTurn] product venture processing failed", error);
+      logger.error("corporationTurn", "product venture processing failed", error);
     }
     mark("productVentures");
   }
-  const constructionFinance = await runJournaledStepWithOutput(
-    journal,
-    "nppConstructionFinance",
-    "refuse",
-    () =>
-      attemptNppConstructionFinance({
-        db,
-        turn: turn ?? 0,
-        requests: nppConstructionFinanceRequests,
-        backlogCount: nppConstructionFinanceBacklogCount,
-      })
-  );
+  const constructionFinance = nppCompletedSubhour
+    ? { funded: 0, pending: 0, failed: 0, failureReasons: {} }
+    : await runJournaledStepWithOutput(journal, "nppConstructionFinance", "refuse", () =>
+        attemptNppConstructionFinance({
+          db,
+          turn: turn ?? 0,
+          requests: nppConstructionFinanceRequests,
+          backlogCount: nppConstructionFinanceBacklogCount,
+        })
+      );
+  mark("nppConstructionFinance");
   if (nppConstructionFinanceCandidateCount > 0) {
     corpAuditEntries.push({
       source: "turn",
@@ -478,6 +853,7 @@ export async function runCorporationTurnSideEffects({
     const techAudit = buildTechUnlockFlushAudit(techFlush);
     if (techAudit) corpAuditEntries.push(techAudit);
   }
+  mark("nppTechLedger");
   // One read plus one bulk write, instead of two serial round trips per
   // accrual against a collection holding one document per currency. Missing
   // pools are still skipped rather than upserted, preserving the legacy sink
@@ -485,6 +861,7 @@ export async function runCorporationTurnSideEffects({
   await runJournaledStep(journal, "equityPoolDividends", "refuse", () =>
     creditEquityPoolsBatch(db, equityPoolDividendAccruals, "dividendsIn", now)
   );
+  mark("equityPoolDividends");
   mark("sector+corp bulkWrites");
 
   // Advertising agreements attribute the spend this turn already settled across
@@ -617,13 +994,27 @@ export async function runCorporationTurnSideEffects({
 
   // Contracts read the post-bulkWrite snapshot, so this turn's mothball and
   // production-policy writes are visible to matching.
-  await runJournaledStep(journal, "nppSupplyAgreements", "refuse", () =>
-    processNppSupplyAgreements(db, turn ?? 0, now, market.plantsEnabled)
-  );
+  if (
+    !gameState ||
+    turn === undefined ||
+    !nppPhaseCompletedSubhour(
+      { gameState, config: marketGovernorConfig, newTurn: turn },
+      "nppSupplyAgreements"
+    )
+  ) {
+    await runJournaledStep(journal, "nppSupplyAgreements", "refuse", () =>
+      processNppSupplyAgreements(db, turn ?? 0, now, market.plantsEnabled, {
+        config: marketGovernorConfig ?? null,
+        gameState,
+      })
+    );
+  }
   mark("nppSupplyAgreements");
 
   const nppProspects = await runJournaledStepWithOutput(journal, "nppProspecting", "refuse", () =>
-    processNppProspecting(db, turn ?? 0, now)
+    processNppProspecting(db, turn ?? 0, now, {
+      prospectingEnabled: marketGovernorConfig?.prospectingEnabled === true,
+    })
   );
   if (nppProspects > 0) mark("nppProspecting");
 
@@ -666,5 +1057,6 @@ export async function runCorporationTurnSideEffects({
       await fireStrikeResolvedPulse(db, sectorType, countryId);
     }
   }
+  await dividendHoldingsTask?.catch(() => undefined);
   return { nppNewSectors };
 }

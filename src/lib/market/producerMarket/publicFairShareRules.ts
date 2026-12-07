@@ -23,7 +23,13 @@ export function publicFairShareOn(stage: number | null | undefined): boolean {
  * home-first pass flags. Mutates and returns the orders.
  */
 export function markPublicFairShare<T extends PurchaseOrder>(orders: T[]): T[] {
-  for (const order of orders) if (order.book === "world" && order.countryId) order.fairShare = true;
+  for (const order of orders) {
+    if (
+      (order.book === "world" && order.countryId) ||
+      (order.commodity === "freight" && order.stateId)
+    )
+      order.fairShare = true;
+  }
   return orders;
 }
 
@@ -37,22 +43,39 @@ export function proRataShares(
   supply: number,
   rows: readonly { weight: number; cap: number }[]
 ): number[] {
-  const shares = rows.map(() => 0);
+  const len = rows.length;
+  const shares = new Array<number>(len).fill(0);
   let left = supply;
-  let open = rows.flatMap((row, i) => (row.weight > 0 && row.cap > 0 ? [i] : []));
-  while (open.length > 0 && left > 0) {
-    const weight = open.reduce((sum, i) => sum + rows[i].weight, 0);
-    const capped = open.filter((i) => (left * rows[i].weight) / weight >= rows[i].cap);
-    if (capped.length === 0) {
-      for (const i of open) shares[i] = (left * rows[i].weight) / weight;
+  const open: number[] = [];
+  for (let i = 0; i < len; i++) {
+    const row = rows[i];
+    if (row.weight > 0 && row.cap > 0) open.push(i);
+  }
+  let openCount = open.length;
+  while (openCount > 0 && left > 0) {
+    let weight = 0;
+    for (let k = 0; k < openCount; k++) weight += rows[open[k]].weight;
+    let nextOpen = 0;
+    let anyCapped = false;
+    for (let k = 0; k < openCount; k++) {
+      const i = open[k];
+      const row = rows[i];
+      if ((left * row.weight) / weight >= row.cap) {
+        shares[i] = row.cap;
+        left = Math.max(0, left - row.cap);
+        anyCapped = true;
+      } else {
+        open[nextOpen++] = i;
+      }
+    }
+    if (!anyCapped) {
+      for (let k = 0; k < openCount; k++) {
+        const i = open[k];
+        shares[i] = (left * rows[i].weight) / weight;
+      }
       break;
     }
-    for (const i of capped) {
-      shares[i] = rows[i].cap;
-      left = Math.max(0, left - rows[i].cap);
-    }
-    const cappedIds = new Set(capped);
-    open = open.filter((i) => !cappedIds.has(i));
+    openCount = nextOpen;
   }
   return shares;
 }
@@ -64,21 +87,40 @@ export function capSharedShares(
 ): number[] {
   const totals = new Map<string, number>();
   const caps = new Map<string, number>();
-  limits.forEach((row, i) => {
-    for (const limit of row) {
-      totals.set(limit.id, (totals.get(limit.id) ?? 0) + shares[i]);
-      caps.set(limit.id, Math.min(caps.get(limit.id) ?? Infinity, limit.units));
+  const len = limits.length;
+  for (let i = 0; i < len; i++) {
+    const row = limits[i];
+    const share = shares[i];
+    for (let j = 0; j < row.length; j++) {
+      const limit = row[j];
+      totals.set(limit.id, (totals.get(limit.id) ?? 0) + share);
+      const prevCap = caps.get(limit.id);
+      if (prevCap === undefined || limit.units < prevCap) caps.set(limit.id, limit.units);
     }
-  });
+  }
   // Most funded books have enough shared cash. Avoid visiting every limit a
   // second time when the proposed allocation already fits every joint cap.
-  if ([...caps].every(([id, cap]) => totals.get(id)! <= cap)) return [...shares];
-  return shares.map((share, i) => {
-    let scale = 1;
-    for (const limit of limits[i]) {
-      const total = totals.get(limit.id)!;
-      if (total > 0) scale = Math.min(scale, Math.max(0, caps.get(limit.id)!) / total);
+  let fits = true;
+  for (const [id, cap] of caps) {
+    if (totals.get(id)! > cap) {
+      fits = false;
+      break;
     }
-    return share * scale;
-  });
+  }
+  if (fits) return shares.slice();
+  const out = new Array<number>(len);
+  for (let i = 0; i < len; i++) {
+    let scale = 1;
+    const row = limits[i];
+    for (let j = 0; j < row.length; j++) {
+      const id = row[j].id;
+      const total = totals.get(id)!;
+      if (total > 0) {
+        const ratio = Math.max(0, caps.get(id)!) / total;
+        if (ratio < scale) scale = ratio;
+      }
+    }
+    out[i] = shares[i] * scale;
+  }
+  return out;
 }

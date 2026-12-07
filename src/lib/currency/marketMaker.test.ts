@@ -16,10 +16,22 @@ vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 /** A code no country issues, so no central bank can receive its spread. */
 const UNKNOWN_CURRENCY = "ZZZ" as CurrencyCode;
 
+function createMarketDb() {
+  const db = createMockDb();
+  return Object.assign(db, {
+    client: {
+      startSession: () => ({
+        withTransaction: (work: (session: object) => unknown) => work({}),
+        endSession: async () => {},
+      }),
+    },
+  });
+}
+
 describe("distributeConversionSpread", () => {
   let db: MockDb;
   beforeEach(() => {
-    db = createMockDb();
+    db = createMarketDb();
     (db as unknown as Db).collection("centralBanks");
     db.collectionMocks.centralBanks.updateOne.mockResolvedValue({ modifiedCount: 1 });
   });
@@ -117,6 +129,14 @@ describe("getCountryForCurrency", () => {
     expect(getCountryForCurrency("CAD")).toBe("CA");
   });
 
+  it("resolves modern currencies to the anchor shared with their predecessor", () => {
+    expect(getCountryForCurrency("RUB")).toBe("RU");
+    expect(getCountryForCurrency("TRY")).toBe("TR");
+    expect(getCountryForCurrency("PLN")).toBe("PL");
+    expect(getCountryForCurrency("RON")).toBe("RO");
+    expect(getCountryForCurrency("BGN")).toBe("BG");
+  });
+
   it("returns null for a currency no country uses, keeping the trade guard", () => {
     expect(getCountryForCurrency(UNKNOWN_CURRENCY)).toBeNull();
   });
@@ -126,7 +146,7 @@ let db: MockDb;
 
 beforeEach(async () => {
   vi.resetModules();
-  db = createMockDb();
+  db = createMarketDb();
   const { getDb } = await import("@/lib/mongodb");
   vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
 });
@@ -169,10 +189,10 @@ describe("executeMarketMakerTrade", () => {
 
     expect(result.success).toBe(true);
     expect(result.fromAmount).toBe(1000);
-    // Spread: Math.round(1000 * 0.01) = 10
-    expect(result.spreadCharged).toBe(10);
-    // Net: 1000 - 10 = 990, toAmount: Math.round(990 * 106.0) = 104940
-    expect(result.toAmount).toBe(104940);
+    // Spread: Math.round(1000 * 0.004) = 4
+    expect(result.spreadCharged).toBe(4);
+    // Net: 1000 - 4 = 996, toAmount: Math.round(996 * 106.0) = 105576
+    expect(result.toAmount).toBe(105576);
     expect(result.effectiveRate).toBeCloseTo(106.0);
 
     // Verify character balance updates were called
@@ -193,7 +213,7 @@ describe("executeMarketMakerTrade", () => {
       currencyBalances: { personal: { USD: 5000 } },
     });
     db.collectionMocks.characters.updateOne.mockResolvedValue({ modifiedCount: 1 });
-    // US chair set spread strength to 1.5× → fee = round(1000 × 0.01 × 1.5) = 15.
+    // US chair set spread strength to 1.5× → fee = round(1000 × 0.004 × 1.5) = 6.
     db.collectionMocks.exchangeRates.findOne
       .mockResolvedValueOnce({
         _id: "US",
@@ -215,7 +235,7 @@ describe("executeMarketMakerTrade", () => {
     });
 
     expect(result.success).toBe(true);
-    expect(result.spreadCharged).toBe(15); // 1.5× the base 10
+    expect(result.spreadCharged).toBe(6); // 1.5× the base 4
   });
 
   describe("player size and liquidity fee (FX loop, ticket 1364)", () => {
@@ -268,11 +288,12 @@ describe("executeMarketMakerTrade", () => {
       });
       expect(result.success).toBe(true);
       const feeRate = result.spreadCharged / 400_000_000_000;
-      expect(feeRate).toBeGreaterThan(0.28);
+      expect(feeRate).toBeGreaterThan(0.27);
       expect(feeRate).toBeLessThanOrEqual(0.3);
       // The trade's ₳ size is recorded so later trades in the lookback see it.
       expect(db.collectionMocks.tradeHistory.insertOne).toHaveBeenCalledWith(
-        expect.objectContaining({ anchorAmount: 400_000_000_000 })
+        expect.objectContaining({ anchorAmount: 400_000_000_000 }),
+        expect.objectContaining({ session: expect.anything() })
       );
     });
 
@@ -289,7 +310,7 @@ describe("executeMarketMakerTrade", () => {
         source: "auto_dividend",
       });
       expect(result.success).toBe(true);
-      expect(result.spreadCharged).toBe(4_000_000_000);
+      expect(result.spreadCharged).toBe(1_600_000_000);
     });
 
     it("prices a trade after the trader's earlier conversions in the lookback", async () => {
@@ -460,7 +481,7 @@ describe("executeMarketMakerTrade", () => {
     expect(db.collectionMocks.characters.updateOne).not.toHaveBeenCalled();
   });
 
-  it("uses stored balance when requested amount is slightly above float balance (display 2dp vs IEEE)", async () => {
+  it("floors the spend to supported precision when display rounding exceeds the wallet", async () => {
     const typedDb = db as unknown as Db;
     typedDb.collection("exchangeRates");
     typedDb.collection("characters");
@@ -491,11 +512,11 @@ describe("executeMarketMakerTrade", () => {
     });
 
     expect(result.success).toBe(true);
-    expect(result.fromAmount).toBe(stored);
+    expect(result.fromAmount).toBe(12_002_473.04);
 
     const updateCall = db.collectionMocks.characters.updateOne.mock.calls[0];
     expect(updateCall[0]).toMatchObject({
-      [`currencyBalances.personal.GBP`]: { $gte: stored },
+      [`currencyBalances.personal.GBP`]: { $gte: 12_002_473.04 },
     });
   });
 });
@@ -510,7 +531,7 @@ it("converts euro ledger denominations at their locked quote without FX fees or 
     consentedCountries: ["DE", "IE", "UK"],
     rates: { EUR: 0.8, IEP: 0.7, GBP: 0.6 },
   }).union;
-  const db = createMockDb();
+  const db = createMarketDb();
   db.collection("gameState").findOne.mockResolvedValue({ euroMonetaryUnion: union });
   db.collection("characters").findOne.mockResolvedValue({
     currencyBalances: { personal: { GBP: 10000 } },
@@ -547,7 +568,7 @@ it.each([true, false])(
       consentedCountries: ["DE", "IE", "UK"],
       rates: { EUR: 0.8, IEP: 0.7, GBP: 0.6 },
     }).union;
-    const db = createMockDb();
+    const db = createMarketDb();
     db.collection("gameState").findOne.mockResolvedValue({ euroMonetaryUnion: union });
     db.collection("characters").findOne.mockResolvedValue({
       currencyBalances: { personal: { GBP: 10000 } },
@@ -577,7 +598,7 @@ it.each([true, false])(
     if (anchorAvailable) {
       const fee = calculateSpreadFee(1000, MARKET_MAKER_SPREAD * 1.5);
       expect(result.spreadCharged).toBe(fee);
-      expect(result.toAmount).toBe(Math.round((1000 - fee) / 1.2));
+      expect(result.toAmount).toBe(Math.floor((1000 - fee) / 1.2));
     } else expect(db.collection("characters").updateOne).not.toHaveBeenCalled();
   }
 );
@@ -593,7 +614,7 @@ it("reuses one projected quote snapshot for multiple turn payouts", async () => 
     consentedCountries: ["DE", "IE", "UK"],
     rates: { EUR: 0.8, IEP: 0.7, GBP: 0.6 },
   }).union;
-  const db = createMockDb();
+  const db = createMarketDb();
   db.collection("characters").findOne.mockResolvedValue({
     currencyBalances: { personal: { GBP: 10000 } },
   });
@@ -615,6 +636,7 @@ it("reuses one projected quote snapshot for multiple turn payouts", async () => 
       toCurrency: "USD",
       amount: 1000,
       turn: 386,
+      source: "auto_coupon",
       quoteContext,
     });
     expect(result.success).toBe(true);

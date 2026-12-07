@@ -7,7 +7,7 @@
 - [ ] Lint, format, typecheck, and tests pass locally (the CI gate)
 - [ ] New/changed API routes have integration tests
 - [ ] Changelog note added under `content/changelog/unreleased/` (`npm run changelog:new`)
-- [ ] Economy or turn-processing change: a maintainer has approved it on GitHub, or I am a trusted contributor with no conflict (the custom-rules check enforces this)
+- [ ] Economy or turn-processing change: I completed the disclosure and `Affects:` line. The economy review requirements in CONTRIBUTING.md apply to this PR (enforced by custom-rules)
 - [ ] Turn performance change: aged-world gate verdict pasted (`npm run perf:aged-benchmark -- ... --baseline before.json`, see `scripts/perf/aged-benchmark.ts`), or not a turn-path change
 
 ## Conflict of interest

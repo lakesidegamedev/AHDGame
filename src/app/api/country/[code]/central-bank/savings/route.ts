@@ -1,3 +1,4 @@
+import { withNoStore } from "@/lib/api/withNoStore";
 import { uniqueTurnHistory } from "@/lib/turn/rules/turnHistory";
 // GET /api/country/[code]/central-bank/savings — National savings totals, prime/APY, character balances, ledger, chart history
 // Auth: requireBasicAuth
@@ -43,7 +44,10 @@ import { portfolioHistoryCollection } from "@/lib/db/repositories/portfolioHisto
 
 const DEFAULT_PRIME = 2.5;
 
-export async function GET(_request: Request, { params }: { params: Promise<{ code: string }> }) {
+export const GET = withNoStore(async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ code: string }> }
+) {
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
@@ -205,4 +209,4 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
   } catch (error) {
     return handleRouteError(error);
   }
-}
+});

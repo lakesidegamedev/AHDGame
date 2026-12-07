@@ -3,12 +3,11 @@
  * processExtractionAutoStrategy ranks recipes using lagged markets and deposit room,
  * preserving player ownership, transition cooldowns and per-turn change limits.
  */
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type {
   CommodityPrice,
   Corporation,
   CorporateSector,
-  GameConfig,
   SectorBuildOrder,
   StateResourceCapacity,
 } from "@/lib/db/types";
@@ -145,7 +144,7 @@ function capacityRescaleUpdate(
  * `nppCorporationBehavior` section 2e re-scores the same sector on reachable
  * prices. Generic retools belong to 2e.
  */
-export const EXTRACTION_AUTO_STRATEGY_CADENCE_TURNS = 1;
+export const EXTRACTION_AUTO_STRATEGY_CADENCE_TURNS = 4;
 // Seven direct shortage retools plus the existing three expected-revenue
 // retools cap fleet changes at ten per turn. That can unwind a chronic shortage
 // without making a 1959 mining fleet change trades all at once.
@@ -335,15 +334,6 @@ export async function processExtractionAutoStrategy(
   );
   const soldShareWorld = soldShareWorldOf(preloadedGameState, currentTurn);
 
-  // Resolved ONCE per run and threaded into both passes' rescale calls — the
-  // D9 capacity renormalization below is plants-only.
-  const config = await gameConfigCollection(db).findOne(
-    { _id: "default" },
-    { projection: { marketSystemMode: 1, marketGovernorCap: 1 } }
-  );
-  const marketMode = isMarketSystemMode(config?.marketSystemMode) ? config.marketSystemMode : "off";
-  const plantsEnabled = marketAtLeast(marketMode, "plants");
-  const clearingEnabled = marketAtLeast(marketMode, "clearing");
   // The autopilot skips the per-corporation tech check, so it only picks
   // methods with no tech gate.
   const strategies = (SECTOR_STRATEGIES.extraction ?? []).filter(isUngatedStrategy);
@@ -354,20 +344,133 @@ export async function processExtractionAutoStrategy(
     }
   }
 
-  const prices = await commodityPricesCollection(db)
-    .find({ commodity: { $in: [...strategyCommodities] } })
-    .project<ExtractionPriceDoc>({
-      commodity: 1,
-      globalSupply: 1,
-      globalDemand: 1,
-      stateSupply: 1,
-      globalPrice: 1,
-      basePrice: 1,
-      nationalPrices: 1,
-      reachablePrices: 1,
-      stateInputAvailability: 1,
-    })
-    .toArray();
+  type NppCorporation = Pick<
+    Corporation,
+    "_id" | "countryId" | "type" | "ceoType" | "userId" | "caretakerCeo" | "earningsHistory"
+  >;
+  type CorpCandidate = NppCorporation &
+    Pick<Corporation, "countryOwnerId" | "ownershipState" | "ceoVacant">;
+  type CandidateSector = Pick<
+    CorporateSector,
+    | "_id"
+    | "corporationId"
+    | "stateId"
+    | "strategyId"
+    | "transitionFromStrategyId"
+    | "transitionCooldownUntilTurn"
+    | "parentDirectedStrategy"
+    | "capitalStock"
+    | "buildQueue"
+    | "otherOpexPerUnitAnchor"
+    | "countryId"
+    | "soldFraction"
+    | "producerSettlement"
+    | "clearingStartTurn"
+    | "throughputStartTurn"
+    | "mothballed"
+  >;
+  const [corporations, corporateSectors] = await Promise.all([
+    getCorporationsCollection(db),
+    getCorporateSectorsCollection(db),
+  ]);
+  const [config, prices, caps, corpCandidates, candidates, reachableBooks, placementBlocked] =
+    await Promise.all([
+      gameConfigCollection(db).findOne(
+        { _id: "default" },
+        { projection: { marketSystemMode: 1, marketGovernorCap: 1 } }
+      ),
+      commodityPricesCollection(db)
+        .find({ commodity: { $in: [...strategyCommodities] } })
+        .project<ExtractionPriceDoc>({
+          commodity: 1,
+          globalSupply: 1,
+          globalDemand: 1,
+          stateSupply: 1,
+          globalPrice: 1,
+          basePrice: 1,
+          nationalPrices: 1,
+          reachablePrices: 1,
+          stateInputAvailability: 1,
+        })
+        .toArray(),
+      stateResourceCapacityCollection(db)
+        .find({})
+        .project({ stateId: 1, countryId: 1, resources: 1 })
+        .toArray(),
+      corporations
+        .find({
+          $or: [
+            {
+              ceoType: "npp",
+              userId: NPC_CORPORATION_USER_ID,
+              caretakerCeo: { $exists: false },
+              suspended: { $ne: true },
+            },
+            {
+              $or: [
+                { countryOwnerId: { $type: "string", $not: /^$/ } },
+                { ownershipState: "stateOwned" },
+              ],
+              ceoVacant: true,
+              ceoType: { $ne: "character" },
+            },
+          ],
+        })
+        .project<CorpCandidate>({
+          _id: 1,
+          countryId: 1,
+          type: 1,
+          ceoType: 1,
+          userId: 1,
+          caretakerCeo: 1,
+          earningsHistory: { $slice: -1 },
+          countryOwnerId: 1,
+          ownershipState: 1,
+          ceoVacant: 1,
+        })
+        .toArray(),
+      corporateSectors
+        .find({ sectorType: "extraction" })
+        .project<CandidateSector>({
+          _id: 1,
+          corporationId: 1,
+          stateId: 1,
+          strategyId: 1,
+          transitionFromStrategyId: 1,
+          transitionCooldownUntilTurn: 1,
+          parentDirectedStrategy: 1,
+          capitalStock: 1,
+          otherOpexPerUnitAnchor: 1,
+          countryId: 1,
+          soldFraction: 1,
+          "producerSettlement.worldEpoch": 1,
+          "producerSettlement.turn": 1,
+          "producerSettlement.offeredUnits": 1,
+          "producerSettlement.soldUnits": 1,
+          "producerSettlement.products.internalDeliveredUnits": 1,
+          clearingStartTurn: 1,
+          throughputStartTurn: 1,
+          mothballed: 1,
+        })
+        .toArray(),
+      loadReachableBooks(db),
+      loadPrivateEnterpriseBlockedCountries(db),
+    ]);
+  const nppCorps = corpCandidates.filter(
+    (corp) =>
+      corp.ceoType === "npp" &&
+      corp.userId?.toString() === NPC_CORPORATION_USER_ID.toString() &&
+      !corp.caretakerCeo
+  );
+  const stateCompanies = corpCandidates.filter(
+    (corp) =>
+      corp.ceoVacant === true &&
+      corp.ceoType !== "character" &&
+      (Boolean(corp.countryOwnerId) || corp.ownershipState === "stateOwned")
+  );
+  const marketMode = isMarketSystemMode(config?.marketSystemMode) ? config.marketSystemMode : "off";
+  const plantsEnabled = marketAtLeast(marketMode, "plants");
+  const clearingEnabled = marketAtLeast(marketMode, "clearing");
 
   // Shortage resources (global S/D < threshold), with per-state supply for headroom.
   const shortage = new Map<
@@ -405,36 +508,9 @@ export async function processExtractionAutoStrategy(
     stateSupplyByResource.set(r, cp.stateSupply ?? {});
   }
 
-  const caps = await stateResourceCapacityCollection(db)
-    .find({})
-    .project({ stateId: 1, countryId: 1, resources: 1 })
-    .toArray();
   const capByState = new Map(caps.map((c) => [c.stateId, c.resources ?? {}]));
   const focusMap = focusedStrategyByResource();
 
-  type NppCorporation = Pick<
-    Corporation,
-    "_id" | "countryId" | "type" | "ceoType" | "userId" | "caretakerCeo" | "earningsHistory"
-  >;
-  const nppCorps = await (
-    await getCorporationsCollection(db)
-  )
-    .find({
-      ceoType: "npp",
-      userId: NPC_CORPORATION_USER_ID,
-      caretakerCeo: { $exists: false },
-      suspended: { $ne: true },
-    })
-    .project<NppCorporation>({
-      _id: 1,
-      countryId: 1,
-      type: 1,
-      ceoType: 1,
-      userId: 1,
-      caretakerCeo: 1,
-      earningsHistory: 1,
-    })
-    .toArray();
   const npcCorps = nppCorps.filter(
     (corp) =>
       corp.ceoType === "npp" &&
@@ -459,39 +535,6 @@ export async function processExtractionAutoStrategy(
   // ── Pass 1: standard→focused shortage conversions for NPP corps only ──────
   // Read every extraction location so placement cannot crowd an existing player
   // miner, then defensively restrict every retool to the NPP corporation set.
-  type CandidateSector = Pick<
-    CorporateSector,
-    | "_id"
-    | "corporationId"
-    | "stateId"
-    | "strategyId"
-    | "revenue"
-    | "transitionFromStrategyId"
-    | "transitionCooldownUntilTurn"
-    | "parentDirectedStrategy"
-    | "capitalStock"
-    | "buildQueue"
-    | "otherOpexPerUnitAnchor"
-  >;
-  const candidates = await (
-    await getCorporateSectorsCollection(db)
-  )
-    .find({ sectorType: "extraction" })
-    .project<CandidateSector>({
-      _id: 1,
-      corporationId: 1,
-      stateId: 1,
-      strategyId: 1,
-      revenue: 1,
-      transitionFromStrategyId: 1,
-      transitionCooldownUntilTurn: 1,
-      parentDirectedStrategy: 1,
-      capitalStock: 1,
-      buildQueue: 1,
-      otherOpexPerUnitAnchor: 1,
-    })
-    .toArray();
-
   type StrategyPick = {
     sector: CandidateSector;
     resource: ExtractableResource;
@@ -545,32 +588,17 @@ export async function processExtractionAutoStrategy(
   const chosen = picks.slice(0, EXTRACTION_AUTO_STRATEGY_MAX_PER_RUN);
 
   const byResource: Record<string, number> = {};
+  const pendingRetools: Array<{
+    sector: CandidateSector;
+    fromStrategyId: string;
+    toStrategyId: string;
+  }> = [];
   if (chosen.length > 0) {
-    const now = new Date();
-    // No retool cost is charged — this is a system nudge for distressed, mostly
-    // NPP-owned miners; charging 25% of daily revenue would deepen the very
-    // insolvencies this is trying to relieve. The 12-turn transition blend and
-    // its −5% margin penalty (getEffectiveStrategyRates) still apply.
-    await (
-      await getCorporateSectorsCollection(db)
-    ).bulkWrite(
-      chosen.map((p) => ({
-        updateOne: {
-          filter: { _id: p.sector._id },
-          update: {
-            $set: {
-              strategyId: p.strategyId,
-              transitionFromStrategyId: "standard",
-              transitionStartTurn: currentTurn,
-              transitionCooldownUntilTurn: currentTurn + STRATEGY_COOLDOWN_TURNS,
-              autoStrategyAdoptedAtTurn: currentTurn,
-              // D9: renormalize capacity for the mix change (pass 1 is always
-              // standard → focused).
-              ...capacityRescaleUpdate(p.sector, "standard", p.strategyId, plantsEnabled),
-              updatedAt: now,
-            },
-          },
-        },
+    pendingRetools.push(
+      ...chosen.map((p) => ({
+        sector: p.sector,
+        fromStrategyId: "standard",
+        toStrategyId: p.strategyId,
       }))
     );
     for (const p of chosen) {
@@ -599,57 +627,16 @@ export async function processExtractionAutoStrategy(
   const nppCountryById = new Map(npcCorps.map((c) => [c._id.toString(), c.countryId]));
   if (npcCorps.length > 0) {
     const alreadyChosen = new Set(chosen.map((p) => p.sector._id.toString()));
-    type NppSector = Pick<
-      CorporateSector,
-      | "_id"
-      | "corporationId"
-      | "countryId"
-      | "stateId"
-      | "strategyId"
-      | "soldFraction"
-      | "producerSettlement"
-      | "transitionCooldownUntilTurn"
-      | "parentDirectedStrategy"
-      | "capitalStock"
-      | "buildQueue"
-      | "otherOpexPerUnitAnchor"
-      | "clearingStartTurn"
-      | "throughputStartTurn"
-    >;
-    const nppSectors = await (
-      await getCorporateSectorsCollection(db)
-    )
-      .find({
-        sectorType: "extraction",
-        corporationId: { $in: npcCorps.map((c) => c._id as ObjectId) },
-        transitionFromStrategyId: { $in: [null, undefined] },
-        mothballed: { $ne: true },
-      })
-      .project<NppSector>({
-        _id: 1,
-        corporationId: 1,
-        countryId: 1,
-        stateId: 1,
-        strategyId: 1,
-        soldFraction: 1,
-        "producerSettlement.worldEpoch": 1,
-        "producerSettlement.turn": 1,
-        "producerSettlement.offeredUnits": 1,
-        "producerSettlement.soldUnits": 1,
-        "producerSettlement.products.internalDeliveredUnits": 1,
-        transitionCooldownUntilTurn: 1,
-        parentDirectedStrategy: 1,
-        capitalStock: 1,
-        buildQueue: 1,
-        otherOpexPerUnitAnchor: 1,
-        clearingStartTurn: 1,
-        throughputStartTurn: 1,
-      })
-      .toArray();
+    const nppIds = new Set(npcCorps.map((corp) => String(corp._id)));
+    const nppSectors = candidates.filter(
+      (sector) =>
+        nppIds.has(String(sector.corporationId)) &&
+        sector.transitionFromStrategyId == null &&
+        sector.mothballed !== true
+    );
 
     // One bounded projected snapshot read for the entire NPP cohort, never per mine.
-    const reachableBooks =
-      clearingEnabled && nppSectors.length > 0 ? await loadReachableBooks(db) : null;
+    const activeReachableBooks = clearingEnabled && nppSectors.length > 0 ? reachableBooks : null;
 
     const headroomForState = (stateId: string): CapacityHeadroomFn => {
       const stateRes = capByState.get(stateId);
@@ -663,10 +650,64 @@ export async function processExtractionAutoStrategy(
     };
 
     type Switch = {
-      sector: NppSector;
+      sector: (typeof nppSectors)[number];
       strategyId: string;
       improvement: number;
       deadDeposit: boolean;
+    };
+    type CountryPrices = Pick<
+      StrategyContributionContext,
+      "priceRatios" | "inputPriceRatios" | "balances" | "sellableShares"
+    >;
+    const pricesByCountry = new Map<string | undefined, CountryPrices>();
+    const countryPrices = (countryId: string | undefined) => {
+      const cached = pricesByCountry.get(countryId);
+      if (cached) return cached;
+      const context: CountryPrices = {
+        priceRatios: {},
+        inputPriceRatios: {},
+        balances: {},
+        sellableShares: {},
+      };
+      for (const [commodity, price] of priceByCommodity) {
+        const key = commodity as CommodityType;
+        const worldRatio = laggedPriceRatioForCountry(price, undefined);
+        const reachablePrice = countryId ? price.reachablePrices?.[countryId] : undefined;
+        const reachableRatio =
+          typeof reachablePrice === "number" &&
+          reachablePrice > 0 &&
+          price.basePrice > 0 &&
+          Number.isFinite(reachablePrice / price.basePrice)
+            ? reachablePrice / price.basePrice
+            : null;
+        context.priceRatios[key] = clearingEnabled ? (reachableRatio ?? worldRatio) : worldRatio;
+        context.inputPriceRatios![key] =
+          reachableRatio !== null
+            ? capInputPriceRatioAtWorld(worldRatio ?? undefined, reachableRatio)
+            : worldRatio;
+        const globalBalance = { supply: price.globalSupply, demand: price.globalDemand };
+        context.balances[key] = globalBalance;
+        const book = countryId ? bookFor(activeReachableBooks, countryId, key) : undefined;
+        context.sellableShares[key] = expectedSellableShare(
+          book ? { supply: book.supply, demand: reachableSellableDemand(book) } : globalBalance
+        );
+      }
+      pricesByCountry.set(countryId, context);
+      return context;
+    };
+    const availabilityByState = new Map<string, Partial<Record<CommodityType, number>>>();
+    const localInputAvailability = (stateId: string) => {
+      const cached = availabilityByState.get(stateId);
+      if (cached) return cached;
+      const values: Partial<Record<CommodityType, number>> = {};
+      for (const [commodity, price] of priceByCommodity) {
+        const availability = price.stateInputAvailability?.[stateId];
+        if (typeof availability === "number" && Number.isFinite(availability)) {
+          values[commodity as CommodityType] = availability;
+        }
+      }
+      availabilityByState.set(stateId, values);
+      return values;
     };
     const switches: Switch[] = [];
     for (const s of nppSectors) {
@@ -684,54 +725,23 @@ export async function processExtractionAutoStrategy(
       const priceRatioOf: LaggedPriceRatioFn = (commodity) =>
         laggedPriceRatioForCountry(priceByCommodity.get(commodity), countryId);
       const headroomOf = headroomForState(s.stateId);
-      let contributionContext: StrategyContributionContext | undefined;
-      if (marketMode !== "off") {
-        const context: StrategyContributionContext = {
-          mode: marketMode,
-          priceRatios: {},
-          inputPriceRatios: {},
-          balances: {},
-          sellableShares: {},
-          headroom: Object.fromEntries(
-            EXTRACTABLE_RESOURCES.map((resource) => [resource, headroomOf(resource)])
-          ),
-          currentTurn,
-          clearingStartTurn: s.clearingStartTurn ?? undefined,
-          throughputStartTurn: s.throughputStartTurn ?? undefined,
-          governorCap: config?.marketGovernorCap,
-          localInputAvailability: clearingEnabled ? {} : undefined,
-        };
-        for (const [commodity, price] of priceByCommodity) {
-          const key = commodity as CommodityType;
-          const worldRatio = laggedPriceRatioForCountry(price, undefined);
-          const reachablePrice = countryId ? price.reachablePrices?.[countryId] : undefined;
-          const reachableRatio =
-            typeof reachablePrice === "number" &&
-            reachablePrice > 0 &&
-            price.basePrice > 0 &&
-            Number.isFinite(reachablePrice / price.basePrice)
-              ? reachablePrice / price.basePrice
-              : null;
-          context.priceRatios[key] = clearingEnabled ? (reachableRatio ?? worldRatio) : worldRatio;
-          context.inputPriceRatios![key] =
-            reachableRatio !== null
-              ? capInputPriceRatioAtWorld(worldRatio ?? undefined, reachableRatio)
-              : worldRatio;
-          const globalBalance = { supply: price.globalSupply, demand: price.globalDemand };
-          context.balances[key] = globalBalance;
-          const book = countryId ? bookFor(reachableBooks, countryId, key) : undefined;
-          context.sellableShares[key] = expectedSellableShare(
-            book ? { supply: book.supply, demand: reachableSellableDemand(book) } : globalBalance
-          );
-          if (context.localInputAvailability) {
-            const availability = price.stateInputAvailability?.[s.stateId];
-            if (typeof availability === "number" && Number.isFinite(availability)) {
-              context.localInputAvailability[key] = availability;
-            }
-          }
-        }
-        contributionContext = context;
-      }
+      const contributionContext: StrategyContributionContext | undefined =
+        marketMode === "off"
+          ? undefined
+          : {
+              ...countryPrices(countryId),
+              mode: marketMode,
+              headroom: Object.fromEntries(
+                EXTRACTABLE_RESOURCES.map((resource) => [resource, headroomOf(resource)])
+              ),
+              currentTurn,
+              clearingStartTurn: s.clearingStartTurn ?? undefined,
+              throughputStartTurn: s.throughputStartTurn ?? undefined,
+              governorCap: config?.marketGovernorCap,
+              localInputAvailability: clearingEnabled
+                ? localInputAvailability(s.stateId)
+                : undefined,
+            };
       const forecastContext = contributionContext;
       const currentStrategy = strategies.find((x) => x.id === (s.strategyId ?? "standard"));
       const stateRes = capByState.get(s.stateId);
@@ -773,35 +783,11 @@ export async function processExtractionAutoStrategy(
     );
     const chosenSwitches = switches.slice(0, NPP_RESTRATEGIZE_MAX_PER_RUN);
     if (chosenSwitches.length > 0) {
-      const now = new Date();
-      // Same no-retool-cost rationale as pass 1: these are NPP-run miners the
-      // system is steering; transition blend + −5% margin penalty still apply.
-      await (
-        await getCorporateSectorsCollection(db)
-      ).bulkWrite(
-        chosenSwitches.map((p) => ({
-          updateOne: {
-            filter: { _id: p.sector._id },
-            update: {
-              $set: {
-                strategyId: p.strategyId,
-                transitionFromStrategyId: p.sector.strategyId ?? "standard",
-                transitionStartTurn: currentTurn,
-                transitionCooldownUntilTurn: currentTurn + STRATEGY_COOLDOWN_TURNS,
-                autoStrategyAdoptedAtTurn: currentTurn,
-                // D9: renormalize capacity for the mix change. Pass 2 switches
-                // between arbitrary strategies, so the ratio is read off the
-                // sector's actual current strategy.
-                ...capacityRescaleUpdate(
-                  p.sector,
-                  p.sector.strategyId ?? "standard",
-                  p.strategyId,
-                  plantsEnabled
-                ),
-                updatedAt: now,
-              },
-            },
-          },
+      pendingRetools.push(
+        ...chosenSwitches.map((p) => ({
+          sector: p.sector,
+          fromStrategyId: p.sector.strategyId ?? "standard",
+          toStrategyId: p.strategyId,
         }))
       );
       restrategized = chosenSwitches.length;
@@ -815,6 +801,36 @@ export async function processExtractionAutoStrategy(
     }
   }
 
+  const queueRows =
+    plantsEnabled && pendingRetools.length > 0
+      ? await corporateSectors
+          .find({ _id: { $in: pendingRetools.map((p) => p.sector._id) } })
+          .project<Pick<CorporateSector, "_id" | "buildQueue">>({ _id: 1, buildQueue: 1 })
+          .toArray()
+      : [];
+  const queueById = new Map(queueRows.map((row) => [String(row._id), row.buildQueue]));
+  const retoolOps: AnyBulkWriteOperation<CorporateSector>[] = pendingRetools.map((p) => ({
+    updateOne: {
+      filter: { _id: p.sector._id },
+      update: {
+        $set: {
+          strategyId: p.toStrategyId,
+          transitionFromStrategyId: p.fromStrategyId,
+          transitionStartTurn: currentTurn,
+          transitionCooldownUntilTurn: currentTurn + STRATEGY_COOLDOWN_TURNS,
+          autoStrategyAdoptedAtTurn: currentTurn,
+          ...capacityRescaleUpdate(
+            { ...p.sector, buildQueue: queueById.get(String(p.sector._id)) },
+            p.fromStrategyId,
+            p.toStrategyId,
+            plantsEnabled
+          ),
+          updatedAt: new Date(),
+        },
+      },
+    },
+  }));
+
   // System-run state companies (a National Corporation with no appointed CEO)
   // on dead deposits. They are outside the retool passes on purpose: their
   // retooling stays a deliberate act, and a state company with an appointed
@@ -822,32 +838,14 @@ export async function processExtractionAutoStrategy(
   // its recipe extracts produces nothing and still buys inputs and pays
   // labour, and state companies are exempt from every other mothball path, so
   // this is the only exit. Mothballed, never retooled; a minister can restart.
-  const stateCompanies = await (
-    await getCorporationsCollection(db)
-  )
-    .find({
-      $or: [{ countryOwnerId: { $type: "string", $not: /^$/ } }, { ownershipState: "stateOwned" }],
-      ceoVacant: true,
-      ceoType: { $ne: "character" },
-    })
-    .project<Pick<Corporation, "_id">>({ _id: 1 })
-    .toArray();
   if (stateCompanies.length > 0) {
-    const stateCompanySectors = await (
-      await getCorporateSectorsCollection(db)
-    )
-      .find({
-        sectorType: "extraction",
-        corporationId: { $in: stateCompanies.map((c) => c._id as ObjectId) },
-        mothballed: { $ne: true },
-      })
-      .project<Pick<CorporateSector, "_id" | "stateId" | "strategyId" | "capitalStock">>({
-        _id: 1,
-        stateId: 1,
-        strategyId: 1,
-        capitalStock: 1,
-      })
-      .toArray();
+    const stateCompanyIds = new Set(stateCompanies.map((corp) => String(corp._id)));
+    const stateCompanySectors = candidates.filter(
+      (sector) =>
+        stateCompanyIds.has(String(sector.corporationId)) &&
+        !nppCorpIds.has(String(sector.corporationId)) &&
+        sector.mothballed !== true
+    );
     for (const sector of stateCompanySectors) {
       const stateRes = capByState.get(sector.stateId);
       const recipe = (SECTOR_STRATEGIES.extraction ?? []).find(
@@ -869,10 +867,8 @@ export async function processExtractionAutoStrategy(
     .slice(0, EXTRACTION_DEAD_DEPOSIT_MOTHBALL_MAX_PER_RUN);
   if (mothballs.length > 0) {
     const now = new Date();
-    await (
-      await getCorporateSectorsCollection(db)
-    ).bulkWrite(
-      mothballs.map((sector) => ({
+    retoolOps.push(
+      ...mothballs.map((sector) => ({
         updateOne: {
           filter: { _id: sector._id },
           update: { $set: { mothballed: true, updatedAt: now } },
@@ -884,6 +880,7 @@ export async function processExtractionAutoStrategy(
       stateCompanyDeadMineIds.has(sector._id.toString())
     ).length;
   }
+  if (retoolOps.length > 0) await corporateSectors.bulkWrite(retoolOps, { ordered: false });
 
   const placementCandidates: Array<{
     stateId: string;
@@ -935,7 +932,6 @@ export async function processExtractionAutoStrategy(
   // candidate. Loaded lazily - no placement candidates, no extra reads, so
   // the common turn pays nothing for this gate.
   if (placementCandidates.length > 0) {
-    const placementBlocked = await loadPrivateEnterpriseBlockedCountries(db);
     if (placementBlocked.size > 0) {
       for (let i = placementCandidates.length - 1; i >= 0; i--) {
         if (placementBlocked.has(placementCandidates[i]!.countryId as CountryId)) {
@@ -953,36 +949,60 @@ export async function processExtractionAutoStrategy(
   // otherwise absorb every placement in a single turn.
   const placedStates = new Set<string>();
   const placedCountries = new Set<string>();
-  for (const candidate of placementCandidates) {
-    if (placed >= EXTRACTION_AUTO_STRATEGY_PLACEMENT_MAX_PER_RUN) break;
-    if (placedStates.has(candidate.stateId)) continue;
-    if (placedCountries.has(candidate.countryId)) continue;
-    const name = generateNppCorpName(candidate.countryId, "extraction", placedNames);
-    try {
-      await spawnNppCorporation(db, {
-        name,
-        realName: "sector",
-        type: "extraction",
-        countryId: candidate.countryId,
-        headquartersState: candidate.stateId,
-        initialStrategyId: candidate.strategyId,
-        foundedAtTurn: currentTurn,
-      });
-    } catch (err) {
-      // Mongo here is standalone, so a spawn is not transactional: a mid-spawn
-      // throw can leave an orphan corporation. Skip the candidate and keep the
-      // run going rather than aborting before stampRun and repeating forever.
-      console.warn(
-        `[extractionAutoStrategy] placement failed for ${candidate.countryId}/${candidate.stateId}:`,
-        err
-      );
-      continue;
+  let nextCandidate = 0;
+  while (
+    placed < EXTRACTION_AUTO_STRATEGY_PLACEMENT_MAX_PER_RUN &&
+    nextCandidate < placementCandidates.length
+  ) {
+    const batch: Array<{ candidate: (typeof placementCandidates)[number]; name: string }> = [];
+    const batchStates = new Set<string>();
+    const batchCountries = new Set<string>();
+    while (
+      batch.length + placed < EXTRACTION_AUTO_STRATEGY_PLACEMENT_MAX_PER_RUN &&
+      nextCandidate < placementCandidates.length
+    ) {
+      const candidate = placementCandidates[nextCandidate++];
+      if (placedStates.has(candidate.stateId) || batchStates.has(candidate.stateId)) continue;
+      if (placedCountries.has(candidate.countryId) || batchCountries.has(candidate.countryId))
+        continue;
+      const name = generateNppCorpName(candidate.countryId, "extraction", [
+        ...placedNames,
+        ...batch.map((p) => p.name),
+      ]);
+      batch.push({ candidate, name });
+      batchStates.add(candidate.stateId);
+      batchCountries.add(candidate.countryId);
     }
-    placedStates.add(candidate.stateId);
-    placedCountries.add(candidate.countryId);
-    placedNames.push(name);
-    placed += 1;
-    placedByResource[candidate.resource] = (placedByResource[candidate.resource] ?? 0) + 1;
+    const results = await Promise.all(
+      batch.map(async ({ candidate, name }) => {
+        try {
+          await spawnNppCorporation(db, {
+            name,
+            realName: "sector",
+            type: "extraction",
+            countryId: candidate.countryId,
+            headquartersState: candidate.stateId,
+            initialStrategyId: candidate.strategyId,
+            foundedAtTurn: currentTurn,
+          });
+          return true;
+        } catch (error) {
+          console.warn(
+            `[extractionAutoStrategy] placement failed for ${candidate.countryId}/${candidate.stateId}:`,
+            error
+          );
+          return false;
+        }
+      })
+    );
+    batch.forEach(({ candidate, name }, index) => {
+      if (!results[index]) return;
+      placedStates.add(candidate.stateId);
+      placedCountries.add(candidate.countryId);
+      placedNames.push(name);
+      placed += 1;
+      placedByResource[candidate.resource] = (placedByResource[candidate.resource] ?? 0) + 1;
+    });
   }
 
   await stampRun(db, currentTurn);

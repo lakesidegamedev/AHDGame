@@ -70,15 +70,13 @@ describe("plant economy share", () => {
   });
 });
 
-describe("country-wide freight", () => {
-  it("moves freight from a state book to its country book and leaves others alone", () => {
+describe("country-wide domestic services", () => {
+  it("moves all four domestic services from a state book to their country book", () => {
     expect(shadowBook("state:ca", "freight", "us")).toBe("country:us");
-    expect(shadowBook("state:ca", "healthcare_services", "us")).toBe("state:ca");
-    expect(shadowBook("world", "freight", "us")).toBe("world");
-  });
-  it("moves construction services to the country book too", () => {
+    expect(shadowBook("state:ca", "healthcare_services", "us")).toBe("country:us");
     expect(shadowBook("state:ny", "construction_services", "us")).toBe("country:us");
-    expect(shadowBook("state:ny", "real_estate_services", "us")).toBe("state:ny");
+    expect(shadowBook("state:ny", "real_estate_services", "us")).toBe("country:us");
+    expect(shadowBook("world", "freight", "us")).toBe("world");
   });
 });
 

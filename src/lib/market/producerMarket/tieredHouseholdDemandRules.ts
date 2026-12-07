@@ -155,6 +155,8 @@ export interface TieredHouseholdStateInput {
   privateHealthcareAccess?: number;
   /** Optional climate heat energy demand multiplier for hot states (default 1). */
   climateEnergyDemand?: number;
+  /** Optional public-transit vs. private-auto mobility weights (`producerPublicTransitStage`). */
+  mobilityWeights?: { freightWeight: number; vehiclesWeight: number };
   /** Optional live demand-curve state income index (from `incomeIndexByState`). */
   demandCurveIncomeIndex?: number;
   /** Whether the live demand-curve price ladder is active for this wallet. */
@@ -353,6 +355,14 @@ export function planTieredHouseholdDemand(
       ? input.privateHealthcareAccess
       : 1;
 
+  const effectiveBasket: Readonly<Partial<Record<CommodityType, number>>> = input.mobilityWeights
+    ? {
+        ...input.basket,
+        freight: input.mobilityWeights.freightWeight,
+        vehicles: input.mobilityWeights.vehiclesWeight,
+      }
+    : input.basket;
+
   // Resolve priced basket entries with climate energy and uninsured healthcare access applied.
   const pricedItems: Array<{
     commodity: CommodityType;
@@ -361,9 +371,9 @@ export function planTieredHouseholdDemand(
     book: string;
     isEssential: boolean;
   }> = [];
-  for (const [commodity, rawW] of (Object.entries(input.basket) as [CommodityType, number][]).sort(
-    ([a], [b]) => (a < b ? -1 : 1)
-  )) {
+  for (const [commodity, rawW] of (
+    Object.entries(effectiveBasket) as [CommodityType, number][]
+  ).sort(([a], [b]) => (a < b ? -1 : 1))) {
     if (typeof rawW !== "number" || !Number.isFinite(rawW) || !(rawW > 0)) continue;
     const price = input.marketUnitPrice(commodity);
     if (price == null || !Number.isFinite(price) || !(price > 0)) continue;
@@ -376,7 +386,10 @@ export function planTieredHouseholdDemand(
       baseWeight: w,
       price,
       book: input.bookForCommodity(commodity),
-      isEssential: ESSENTIAL_SET.has(commodity),
+      // Under public-transit mobility mode, passenger transit (`freight`) acts as a
+      // commute essential (heavier for low-income riders) while `vehicles` stays discretionary.
+      isEssential:
+        ESSENTIAL_SET.has(commodity) || (Boolean(input.mobilityWeights) && commodity === "freight"),
     });
   }
 

@@ -24,15 +24,37 @@ export async function loadCorporateLoanDebtAnchorByCorpId(
   db: Db,
   fxByCurrency: ReadonlyMap<CurrencyCode, number>
 ): Promise<Map<string, number>> {
-  const loans = await bankLoansCollection(db)
+  return corporateLoanDebtAnchorByCorpId(await loadCorporateLoanDebtRows(db), fxByCurrency);
+}
+
+export function loadCorporateLoanDebtRows(db: Db) {
+  return bankLoansCollection(db)
     .find(
       {
         borrowerType: "corporation",
         status: { $in: LIVE_LOAN_STATUSES },
       },
-      { projection: { borrowerId: 1, outstanding: 1, currency: 1 } }
+      {
+        projection: {
+          borrowerId: 1,
+          outstanding: 1,
+          currency: 1,
+          status: 1,
+          ratePercent: 1,
+          originatedTurn: 1,
+          termTurns: 1,
+          arrearsTurns: 1,
+          unpaidInterest: 1,
+        },
+      }
     )
     .toArray();
+}
+
+export function corporateLoanDebtAnchorByCorpId(
+  loans: Awaited<ReturnType<typeof loadCorporateLoanDebtRows>>,
+  fxByCurrency: ReadonlyMap<CurrencyCode, number>
+): Map<string, number> {
   const byCorp = new Map<string, number>();
   for (const loan of loans) {
     if (!loan.borrowerId || !(loan.outstanding > 0)) continue;

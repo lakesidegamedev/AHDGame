@@ -63,16 +63,16 @@ const rich = new Map([
 ]);
 
 describe("applyOversupplyCut", () => {
-  it("brings financial services supply to last turn's sales times 1.05", () => {
+  it("trims financial services supply smoothly toward last turn's sales times 1.10, capped at 15% per turn", () => {
     const { fintech, bank } = glutWorld();
-    // Planned 600 + 600 = 1200; last turn 1200 offered, 700 sold.
+    // Planned 600 + 600 = 1200; last turn 1200 offered, 700 sold -> floored at 0.85 (1020).
     const scales = applyOversupplyCut(
       [fintech, bank],
       new Map([["financial_services", { offered: 1200, taken: 700 }]]),
       rich
     );
-    expect(scales.get("financial_services")).toBeCloseTo(735 / 1200, 6);
-    expect(supplyOf([fintech, bank])).toBeCloseTo(735, 6);
+    expect(scales.get("financial_services")).toBeCloseTo(0.85, 6);
+    expect(supplyOf([fintech, bank])).toBeCloseTo(1020, 6);
   });
 
   it("never cuts software or the run of a plant that also makes software", () => {
@@ -139,12 +139,12 @@ describe("applyOversupplyCut", () => {
     });
     expect(scales.get("financial_services")).toBe(1);
     expect(supplyOf([fintech, bank])).toBe(1200);
-    // Fully served buyers: the same numbers still cut.
+    // Fully served buyers: the same numbers still trim smoothly at the 0.85 floor.
     const served = glutWorld();
     applyOversupplyCut([served.fintech, served.bank], last, rich, {
       "financial_services|world": 1,
     });
-    expect(supplyOf([served.fintech, served.bank])).toBeCloseTo(735, 6);
+    expect(supplyOf([served.fintech, served.bank])).toBeCloseTo(1020, 6);
   });
 
   it("leaves other goods and markets with no history alone", () => {

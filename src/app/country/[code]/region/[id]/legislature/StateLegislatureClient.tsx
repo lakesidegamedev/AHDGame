@@ -83,6 +83,7 @@ export function StateLegislatureClient({
   legislationVersion,
   canProposeViaPartyNpp = false,
   partyNppUnavailable = false,
+  partyNppUsesStateStrength = false,
 }: {
   stateId: string;
   countryId: string;
@@ -94,6 +95,7 @@ export function StateLegislatureClient({
   legislationVersion: "v1" | "v2";
   canProposeViaPartyNpp?: boolean;
   partyNppUnavailable?: boolean;
+  partyNppUsesStateStrength?: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<TabId>("bills");
   const [data, setData] = useState<LegislatureData | null>(null);
@@ -307,6 +309,7 @@ export function StateLegislatureClient({
             legislationVersion={legislationVersion}
             canProposeViaPartyNpp={canProposeViaPartyNpp}
             partyNppUnavailable={partyNppUnavailable}
+            partyNppUsesStateStrength={partyNppUsesStateStrength}
             bills={bills}
             canPropose={canPropose}
             canVote={canPropose}

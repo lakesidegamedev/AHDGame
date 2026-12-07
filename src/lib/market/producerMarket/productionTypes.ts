@@ -20,6 +20,7 @@ import type { ImportTariffTable } from "./tariffRules";
 import type { ProducerCashChange } from "./cashChangesRules";
 
 export type ProducerEconomyInput = {
+  contractPairs?: readonly import("@/lib/turn/corporation/rules/contractFundedDeliveries").FundedDeliveryAgreement[];
   electricityNetwork?: ElectricityNetwork;
   /** Frozen direct counterparty restrictions for this producer turn. */
   blockedAccountPairs?: readonly (readonly [string, readonly string[]])[];
@@ -183,6 +184,8 @@ export type ProducerEconomyResult = {
     book: string;
     /** Buyer account, so demand can be placed where the buyer is. */
     accountId: string;
+    /** Optional state tag on state-localized public freight orders for carry matching. */
+    stateId?: string;
     requestedUnits: number;
     deliveredUnits: number;
     /**
@@ -190,6 +193,8 @@ export type ProducerEconomyResult = {
      * spillover after a first choice sold out. Absent when none.
      */
     spilloverRequestedUnits?: number;
+    /** Matches substitution orders to their fallback fills. */
+    spilloverOrderId?: string;
   }>;
   /** What households bought through stores and direct this turn, and what each store earned. */
   storeSales?: import("./storeSalesRules").StoreSales;

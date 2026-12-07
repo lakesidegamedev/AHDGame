@@ -9,7 +9,8 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import type { BankCharter, BankLoan } from "@/lib/db/types/bank";
 import { ARREARS_DEFAULT_TURNS } from "@/lib/banking/rules/loans";
 import { originateLoan } from "@/lib/banking/lending";
@@ -31,7 +32,7 @@ function makeWorld(borrowerCash: number): {
   bankId: ObjectId;
   borrowerId: ObjectId;
 } {
-  const db = createInMemoryDb();
+  const { memory: db } = createTransactionalMemoryDb();
   const bankId = new ObjectId();
   const borrowerId = new ObjectId();
   db.seed("gameConfig", [{ _id: "default", privateBankingEnabled: true }]);
@@ -89,6 +90,18 @@ function makeWorld(borrowerCash: number): {
       income: 200_000,
     }))
   );
+  db.seed("corporateSectors", [
+    {
+      _id: new ObjectId(),
+      corporationId: borrowerId,
+      countryId: "US",
+      stateId: "CA",
+      sectorType: "manufacturing",
+      revenue: 1_000_000,
+      profit: 200_000,
+      capitalStock: 20,
+    },
+  ]);
   return { db, bankId, borrowerId };
 }
 
@@ -235,10 +248,16 @@ describe("named loan lifecycle through the banking turn", () => {
     expect(corp(db, borrowerId).liquidCapital).toBe(1_000_000 + PRINCIPAL - ORIGINATION_FEE);
 
     let paidInterest = 0;
-    // Straight-line principal over the turns left in the term: the last
-    // instalment falls on origination + term - 1, when one turn remains.
-    for (let turn = START + 1; turn <= START + TERM - 1; turn += 1) {
+    // Straight-line principal over the exact term: N instalments fall on
+    // turns START + 1 through START + TERM inclusive.
+    for (let turn = START + 1; turn <= START + TERM; turn += 1) {
       const first = await processBankingTurn(db as unknown as Db, turn);
+      if (turn === START + 1) {
+        expect(corp(db, bankId).bankCharter!.lastBankingNamedLoanOriginationFees).toBe(
+          ORIGINATION_FEE
+        );
+        expect(corp(db, bankId).bankCharter!.lastBankingLoanOriginationFees).toBe(ORIGINATION_FEE);
+      }
       paidInterest += first.loanInterestCollected;
       const outstandingAfterFirst = theLoan(db).outstanding;
       // Running the same turn again is a replay: nothing advances, nothing is charged.
@@ -460,7 +479,7 @@ describe("construction loan servicing through the banking turn", () => {
       ]);
       if (defaults) corp(db, borrowerId).liquidCapital = 0;
       const before = money(db);
-      const last = defaults ? START + ARREARS_DEFAULT_TURNS : START + TERM - 1;
+      const last = defaults ? START + ARREARS_DEFAULT_TURNS : START + TERM;
       for (let turn = START + 1; turn <= last; turn++) {
         await processBankingTurn(db as unknown as Db, turn);
         expect(theLoan(db).constructionSettlementOwner).toBeUndefined();

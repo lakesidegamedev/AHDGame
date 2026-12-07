@@ -258,18 +258,39 @@ function WhatIfDebtPanel({
     const newEquity = newLiquid + npv;
     const penalty = bondInfo.bondDefaultCreditPenalty?.active ?? false;
     const repaymentScale = totalDebt > 0 && d < 0 ? newDebt / totalDebt : 1;
+    if (
+      !Number.isSafeInteger(bondInfo.currentTurn) ||
+      !isFiniteNumber(newLiquid) ||
+      !isFiniteNumber(cd.annualIncome) ||
+      !isFiniteNumber(newAnnual)
+    ) {
+      return null;
+    }
+    const obligations = bondInfo.bonds.map((bond) => ({
+      principalAnchor:
+        (bond.totalIssuedAnchor ??
+          toInternalFrom(
+            bond.totalIssued,
+            bond.currencyCode as Parameters<typeof toInternalFrom>[1]
+          )) * repaymentScale,
+      maturityTurn: bond.maturityTurn,
+      matured: bond.matured,
+      defaulted: bond.defaulted,
+    }));
+    if (
+      obligations.some(
+        (o) =>
+          !o.matured &&
+          !o.defaulted &&
+          (!Number.isSafeInteger(o.maturityTurn) ||
+            !isFiniteNumber(o.principalAnchor) ||
+            o.principalAnchor < 0)
+      )
+    ) {
+      return null;
+    }
     const maturity = assessMaturityLiquidity({
-      obligations: bondInfo.bonds.map((bond) => ({
-        principalAnchor:
-          (bond.totalIssuedAnchor ??
-            toInternalFrom(
-              bond.totalIssued,
-              bond.currencyCode as Parameters<typeof toInternalFrom>[1]
-            )) * repaymentScale,
-        maturityTurn: bond.maturityTurn,
-        matured: bond.matured,
-        defaulted: bond.defaulted,
-      })),
+      obligations,
       liquidCapitalAnchor: newLiquid,
       incomePerTurn: cd.annualIncome / TURNS_PER_YEAR,
       annualCouponObligations: newAnnual,

@@ -5,18 +5,18 @@
   "totalRevenueGenerated": 6460696.071294792,
   "totalIncomeGenerated": 1622455.7820524913,
   "sectorsProcessed": 420,
-  "sha256": "2c2c757f93e0650f2514c019bf181bfb77c1c5d387021ea4c88b343c1027bd37",
+  "sha256": "dde497a099178cd70eb8460e60511209d690bb58805d370021ca33f1bfbb241b",
   "shadow": {
     "plants": 420,
     "skipped": 0,
     "prices": 15,
     "nextPrices": 27,
-    "householdSpend": 1048114.5476404934,
-    "publicSpend": 420.1251948122535,
+    "householdSpend": 786302.1594509245,
+    "publicSpend": 245.91150074225337,
     "accounts": 70,
     "carriedPlants": 420,
     "payables": 0,
-    "sha256": "9ebadc0be3c5a4c1c6b0736b7bbf666090c60872f317a62b2443ed20bf478b07"
+    "sha256": "3063839afebab58702aabd32d10752cf9683093391e597abd1f3b3ed7ef57470"
   },
   "clearing": {
     "sectorsWithClearing": 382,
@@ -36,18 +36,18 @@
     "sectorPresenceKeys": 0,
     "marketShareBySectorId": 420,
     "nationalDominanceShareBySectorId": 420,
-    "sha256": "1ed1562bc7f6c91f74f5f688d473294d1b896d7646fa062d1ee2cef288023b67"
+    "sha256": "a974dd899d940a03ad7a5e9094848b0939edd2cea5a3b735678f8b76a64342ad"
   },
   "historicalShadow": {
     "plants": 420,
     "skipped": 0,
     "prices": 15,
     "nextPrices": 27,
-    "householdSpend": 1048114.5476404929,
-    "publicSpend": 420.1251948122535,
+    "householdSpend": 786302.1594509247,
+    "publicSpend": 245.91150074221352,
     "accounts": 70,
     "carriedPlants": 420,
     "payables": 0,
-    "sha256": "ead6d147b5dd0b29a110f060fcf7114ea286e089a64bad20f5ab29b1a9b11f80"
+    "sha256": "bfcb3f427934c7f8a5878bf710179e0a40257e7818798d3f5eb675703e6bb5b0"
   }
 }

@@ -134,6 +134,7 @@ export function buildFinancials(inputs: FinancialsInputs) {
     byCountry: buildCountryStatements(totals.byCountry, inc.sectorTaxByCountry),
     bondInterestCost: Math.round(inc.dailyInterestLocal),
     bankLoanInterestCost: Math.round(inc.dailyBankLoanInterestLocal ?? 0),
+    bankLoanPrincipalCost: Math.round(inc.dailyBankLoanPrincipalLocal ?? 0),
     bondCouponIncome: Math.round(inc.dailyCouponIncomeLocal),
     dividendIncomeReceived: portfolio.dividendIncomeReceivedDaily,
     governmentBondSubsidy: Math.round(inc.governmentBondSubsidyLocal),

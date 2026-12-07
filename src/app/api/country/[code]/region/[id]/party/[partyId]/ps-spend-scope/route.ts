@@ -2,12 +2,15 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { StatePartyOrg } from "@/lib/db/types";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { isSameCountry } from "@/lib/api/sameCountry";
 import { CROSS_COUNTRY_ACTION_MESSAGE } from "@/lib/api/crossCountryGuard";
-import { resolveSpenderScopeEligibility } from "@/lib/parties/access";
+import {
+  resolveBuildOrgScopeEligibility,
+  resolveSpenderScopeEligibility,
+} from "@/lib/parties/access";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
+import { checkPartyPresence } from "@/lib/turn/partyOrg/presence";
 
 interface RouteParams {
   params: Promise<{ code: string; id: string; partyId: string }>;
@@ -23,7 +26,7 @@ interface RouteParams {
  * on it to decide whether to render the dual State/National pool buttons (the
  * only case being a character who holds both a national and a state role).
  */
-export async function GET(_request: Request, { params }: RouteParams) {
+export async function GET(request: Request, { params }: RouteParams) {
   const { code, id: regionId, partyId } = await params;
   const countryId = code.toUpperCase() as CountryId;
   if (!COUNTRY_CONFIGS[countryId]) {
@@ -58,7 +61,18 @@ export async function GET(_request: Request, { params }: RouteParams) {
     partyId: String(spenderParty.sequentialId),
   });
 
-  const eligibleScopes = resolveSpenderScopeEligibility(spenderParty, spenderRow, authUser);
+  const normalScopes = resolveSpenderScopeEligibility(spenderParty, spenderRow, authUser);
+  const eligibleScopes =
+    new URL(request.url).searchParams.get("action") === "build-org"
+      ? resolveBuildOrgScopeEligibility(spenderParty, spenderRow, authUser)
+      : normalScopes;
+  if (
+    eligibleScopes.state &&
+    !normalScopes.state &&
+    !(await checkPartyPresence(db, upperRegionId, String(spenderParty.sequentialId), countryId))
+  ) {
+    eligibleScopes.state = false;
+  }
 
   return NextResponse.json({
     ok: true,

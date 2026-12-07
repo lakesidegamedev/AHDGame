@@ -1,6 +1,9 @@
 /** Human-readable electricity comparisons use the same frozen market inputs and common-value money. */
 import type { ProducerEconomyResult } from "@/lib/market/producerMarket/productionTypes";
-import { producerTradeFlows } from "@/lib/market/producerMarket/producerQuotes";
+import {
+  producerTradeFlows,
+  rustBinaryFillViews,
+} from "@/lib/market/producerMarket/producerQuotes";
 import { createGridLedger } from "./paths";
 import type { ElectricityNetwork, ElectricityNetworkMode } from "./types";
 export interface GridFigures {
@@ -132,6 +135,79 @@ function energy(result: ProducerEconomyResult) {
   figures.averagePrice = sold > 0 ? figures.tradeValue / sold : 0;
   return { figures, received, income, sites, routes };
 }
+/**
+ * Lightweight unavailable report when the counterfactual is skipped or exceeds
+ * its compute budget. Computes only aggregate energy figures directly from
+ * energy fills, avoiding per-offer JSON.parse, site/company rollups, and grid
+ * pathfinding for arrays that are discarded as empty anyway.
+ */
+export function unavailableElectricityReport(
+  network: ElectricityNetwork,
+  actual: ProducerEconomyResult,
+  reason: string
+): ElectricityReport {
+  const receipt = actual.tradeReceipt;
+  const energyOrderIds = new Set<string>();
+  for (let i = 0; i < receipt.orders.length; i++) {
+    const o = receipt.orders[i];
+    if (o.commodity === "energy") energyOrderIds.add(o.id);
+  }
+  const figures = emptyFigures();
+  let sold = 0;
+  const view = rustBinaryFillViews.get(receipt.fills);
+  if (view) {
+    const energyOrderMask = new Uint8Array(receipt.orders.length);
+    for (let i = 0; i < receipt.orders.length; i++)
+      if (energyOrderIds.has(receipt.orders[i].id)) energyOrderMask[i] = 1;
+    for (let i = 0; i < receipt.fills.length; i++) {
+      const u = i * 8;
+      if (!energyOrderMask[view.fillsU32[u]]) continue;
+      const units = view.fillsF64[i * 3 + 1];
+      figures.delivered += units;
+      figures.dispatched += units;
+      if ((view.fillsU32[u + 1] & 1) === 0) {
+        figures.tradeValue += units * view.fillsF64[i * 3];
+        sold += units;
+      }
+    }
+  } else {
+    for (let i = 0; i < receipt.fills.length; i++) {
+      const f = receipt.fills[i];
+      if (!energyOrderIds.has(f.orderId)) continue;
+      const units = f.units;
+      const dispatched = f.grid?.dispatchedUnits ?? units;
+      figures.delivered += units;
+      figures.dispatched += dispatched;
+      if (f.kind === "sale") {
+        figures.tradeValue += units * f.unitPrice;
+        sold += units;
+      }
+    }
+  }
+  figures.losses = Math.max(0, figures.dispatched - figures.delivered);
+  figures.averagePrice = sold > 0 ? figures.tradeValue / sold : 0;
+  return {
+    version: network.version,
+    year: network.year,
+    mode: network.mode,
+    status: "unavailable",
+    reason,
+    notes: [
+      ...network.notes,
+      "Counterfactuals hold starting cash, inventory, staffing, bids and other rules fixed. They do not forecast later turns or change any live balance.",
+      "Production uses the existing make-do input-shortage rules, including minor-input premiums. This is not a model of mandatory electrical shutdowns.",
+      "Prices and money use the market anchor value. Quantities are market MWh; different sector output units must not be added together.",
+    ],
+    off: network.mode === "enforced" ? null : figures,
+    grid: network.mode === "enforced" ? figures : null,
+    companies: [],
+    sites: [],
+    routes: [],
+    lines: actual.electricity,
+    omitted: { companies: 0, sites: 0, routes: 0 },
+  };
+}
+
 export function electricityReport(
   network: ElectricityNetwork,
   off: ProducerEconomyResult,

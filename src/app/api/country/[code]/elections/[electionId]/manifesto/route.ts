@@ -1,10 +1,6 @@
 /**
  * POST /api/country/[code]/elections/[electionId]/manifesto
- * body { pledges: string[], action?: "save" | "lock" }
- * Saves or locks the party leader's manifesto. Chair only, UK only. Vote-share
- * effect gated by UK_MANIFESTO_VOTE_EFFECT. Write-only: reads come from
- * …/elections/manifestos, which serves the whole page at once; per-race GETs
- * were a traffic sink.
+ * Saves a draft or locks a complete manifesto authored by a UK party chair.
  */
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { NextResponse } from "next/server";
@@ -16,14 +12,8 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { PoliticalParty } from "@/lib/db/types";
-import type { Election } from "@/lib/db/types/election";
 import { pledgeCatalogFor } from "@/lib/countries/uk/manifesto/pledgeCatalog";
-import {
-  upsertManifestoDraft,
-  lockManifesto,
-  validateManifestoPledges,
-} from "@/lib/db/collections/manifestos";
+import { upsertManifestoDraft, saveLockedManifesto } from "@/lib/db/collections/manifestos";
 import { MANIFESTO_PLEDGE_COUNT, type Pledge } from "@/lib/db/types/manifesto";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { electionsCollection } from "@/lib/db/repositories/elections";
@@ -100,43 +90,25 @@ export async function POST(
     const validIds = new Set(pledgeCatalogFor(ctx.countryId).map((e) => e.id));
     const pledges: Pledge[] = pledgeIds.map((id) => ({ catalogEntryId: id }));
 
-    // For a save we allow a partial draft only up to the count; a lock requires
-    // exactly the full, valid set (validated inside lockManifesto too).
-    if (action === "lock") {
-      const v = validateManifestoPledges(pledges, validIds);
-      if (!v.ok) return errorResponse(400, v.error);
-    } else {
-      for (const id of pledgeIds) {
-        if (!validIds.has(id)) {
-          return errorResponse(400, `unknown pledge: ${id}`);
-        }
-      }
-    }
-
-    const partyKey = String(ctx.party.sequentialId);
-    const now = new Date();
-    const wrote = await upsertManifestoDraft(ctx.db, {
+    const input = {
       countryId: ctx.countryId,
       electionId: ctx.election._id,
-      party: partyKey,
+      party: String(ctx.party.sequentialId),
       pledges,
       authorCharacterId: ctx.characterId,
       isNPP: false,
-      now,
-    });
-    if (!wrote) {
-      return errorResponse(409, "Manifesto is locked and cannot be edited");
-    }
-
+      now: new Date(),
+    };
     if (action === "lock") {
-      const locked = await lockManifesto(ctx.db, {
-        countryId: ctx.countryId,
-        electionId: ctx.election._id,
-        party: partyKey,
-        validCatalogIds: validIds,
-        now,
-      });
-      if (!locked.ok) return errorResponse(400, locked.error);
+      const locked = await saveLockedManifesto(ctx.db, input, validIds);
+      if (!locked.ok) return errorResponse(locked.conflict ? 409 : 400, locked.error);
+    } else {
+      for (const id of pledgeIds) {
+        if (!validIds.has(id)) return errorResponse(400, `unknown pledge: ${id}`);
+      }
+      if (!(await upsertManifestoDraft(ctx.db, input))) {
+        return errorResponse(409, "Manifesto is locked and cannot be edited");
+      }
     }
 
     return NextResponse.json({ ok: true, locked: action === "lock" });

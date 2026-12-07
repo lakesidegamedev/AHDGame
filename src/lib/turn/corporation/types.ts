@@ -125,6 +125,8 @@ export interface CorporationLookups {
   stateHealthcareSpendingByState?: Map<string, number>;
   /** Annual state welfare / social / direct-payment spending (native currency), keyed by stateId. */
   stateWelfareSpendingByState?: Map<string, number>;
+  /** Annual state transportation / infrastructure spending (native currency), keyed by stateId. */
+  stateTransportSpendingByState?: Map<string, number>;
   /** State low/middle/high population income shares (from StateBudget.incomeTaxShares), keyed by stateId. */
   stateIncomeSharesByState?: Map<string, import("@/lib/budget/rules/incomeTaxTiers").IncomeShares>;
   /** State population (people), keyed by stateId. */
@@ -167,6 +169,10 @@ export interface CorporationLookups {
   labourTightnessByState: Map<string, number>;
   /** Prior-turn desired-worker-weighted wage bid for each state. */
   labourDemandWageIndexByState?: Map<string, number>;
+  /** Modeled corporate economy share of macro GDP per country when sliding rebalance is active. */
+  econScaleByCountry?: Map<string, number>;
+  /** Sliding worker demand scale per country (`<= 1`) when sliding rebalance is active. */
+  econWorkerScaleByCountry?: Map<string, number>;
   crimeRateByState: Map<string, number>;
   broadbandByState: Map<string, number>;
   roadConditionByState: Map<string, number>;
@@ -247,6 +253,10 @@ export interface CorporationLookups {
    */
   honestBalanceSheetsStage?: number;
   corporateLoanDebtByCorpId?: Map<string, number>;
+  /** Scheduled bank-loan interest due this turn, per borrowing corporation, in ₳ (tax deductible & net-income drag). */
+  corporateLoanInterestAnchorByCorpId?: Map<string, number>;
+  /** Scheduled bank-loan total payment (interest + principal) due this turn, per corp, in ₳ (reserved before dividends). */
+  corporateLoanPaymentAnchorByCorpId?: Map<string, number>;
   /** Control-group root per corporation for the dumping guard; null/absent = per corporation. */
   dumpingGuardRootByCorpId?: Map<string, string> | null;
   /**

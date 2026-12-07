@@ -951,7 +951,12 @@ export function buildSectorDetails(ctx: SectorRowContext) {
           ? Math.round(sectorRealizedRevenueLocal + storeGoodsCost)
           : null,
       profitMargin: sector.profitMargin,
-      effectiveProfitMargin,
+      effectiveProfitMargin:
+        plantsMode &&
+        shownRevenue > 0 &&
+        ((profit > 0 && effectiveProfitMargin < 0) || (profit < 0 && effectiveProfitMargin > 0))
+          ? Math.round((profit / shownRevenue) * 1000) / 10
+          : effectiveProfitMargin,
       effectiveMarginModelled: sector.effectiveMarginModelled === true,
       // "physical": effectiveProfitMargin is the engine's derived margin and
       // `physicalCosts` explains it; "additive": legacy stack recompute.

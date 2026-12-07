@@ -42,8 +42,8 @@ import {
   lawTargets,
   structuralResidual,
 } from "@/lib/politicalLegislation/dynamics";
-import { getEnactedLevels } from "@/lib/politicalLegislation/enactedLevels";
-import { getPoliticalCabinetContribution } from "@/lib/db/collections/politicalCabinetContribution";
+import { getEnactedLevelsByCountry } from "@/lib/politicalLegislation/enactedLevels";
+import { loadPoliticalCabinetContributions } from "@/lib/db/collections/politicalCabinetContribution";
 import {
   addContributions,
   foldCabinetResidualsBySource,
@@ -54,10 +54,11 @@ import {
 import { macroResidualFor } from "@/lib/politicalLegislation/macroResidual";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import { resolveGameYear } from "@/lib/era/era";
-import { spendingProvider } from "@/lib/metricEngine/spendingProvider";
-import { governmentApprovalProvider, sectorRevenueTaxProvider } from "@/lib/metricEngine/providers";
+import {
+  loadMacroSharedInputs,
+  type MacroSharedInputs,
+} from "@/lib/metricEngine/macroSharedInputs";
 import type { SectorRevenueTaxPayload } from "@/lib/metricEngine/registry/economic";
-import { getNeutralFederalSalesTaxRate, getNeutralStateSalesTaxRate } from "@/lib/turn/gdpGrowth";
 import { legacyPoliticalHalfFromBoard } from "@/lib/politicalLegislation/legacyProjection";
 import { politicalNodeTargets } from "@/lib/politicalMetrics/engineNodes";
 import { engineTermFor } from "@/lib/politicalMetrics/engineTerm";
@@ -66,8 +67,7 @@ import {
   loadDepartmentDeliveryMultipliersByCountry,
   loadRegionalDeliveryMultipliersByRegion,
 } from "@/lib/governmentFinance/deliveryMultipliers";
-import { getGameStateCollection } from "@/lib/db/collections/gameState";
-import { statesCollection } from "@/lib/db/repositories/states";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
@@ -84,7 +84,7 @@ export {
   REGION_HISTORY_MAX_ENTRIES,
 } from "@/lib/politicalMetrics/historyCadence";
 
-/** Shallow numeric-map equality — whether a cabinetResiduals fold produced a change. */
+/** Shallow numeric-map equality - whether a cabinetResiduals fold produced a change. */
 function sameNums(a: Record<string, number>, b: Record<string, number>): boolean {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   for (const k of keys) if ((a[k] ?? 0) !== (b[k] ?? 0)) return false;
@@ -124,437 +124,547 @@ function flattenLegacy(nested: Record<string, unknown> | null): Record<string, n
 
 export async function processPoliticalMetricsDynamics(
   db: Db,
-  turnNumber: number
+  turnNumber: number,
+  cadence = 1,
+  {
+    expectedWorldId,
+    deferHistory,
+    macroSharedInputs,
+  }: {
+    expectedWorldId?: string;
+    macroSharedInputs?: Promise<MacroSharedInputs>;
+    deferHistory?: (label: string, work: () => Promise<void>) => void;
+  } = {}
 ): Promise<{ countriesProcessed: number; regionsDrifted: number }> {
-  return withTurnValueSettlement(db, "political-metric-dynamics", turnNumber, (db) =>
-    processPoliticalMetricsDynamicsWork(db, turnNumber)
+  cadence = Math.max(1, Math.floor(cadence));
+  const inputs = await loadPoliticalMetricsInputs(db, turnNumber, cadence, macroSharedInputs);
+  if (!inputs) return { countriesProcessed: 0, regionsDrifted: 0 };
+  if (expectedWorldId !== undefined && inputs.eraGameState?.worldEpochId !== expectedWorldId)
+    throw new Error("World changed before political metrics dynamics");
+  let verifiedEpoch = false;
+  const result = await withTurnValueSettlement(
+    db,
+    "political-metric-dynamics",
+    turnNumber,
+    async (txDb) => {
+      if (expectedWorldId !== undefined) {
+        const world = await gameStateCollection(txDb).findOne(
+          { _id: "current", worldEpochId: expectedWorldId },
+          { projection: { _id: 1 } }
+        );
+        if (!world) throw new Error("World changed before political metrics dynamics");
+        verifiedEpoch = true;
+      }
+      return processPoliticalMetricsDynamicsWork(txDb, turnNumber, inputs, cadence);
+    }
   );
+  if (expectedWorldId !== undefined && !verifiedEpoch) {
+    const world = await gameStateCollection(db).findOne(
+      { _id: "current", worldEpochId: expectedWorldId },
+      { projection: { _id: 1 } }
+    );
+    if (!world) throw new Error("World changed before political metrics dynamics");
+  }
+  if (result.allHistoryOps.length || result.allRegionHistoryOps.length) {
+    const publish = async () => {
+      await Promise.all([
+        result.allHistoryOps.length &&
+          politicalMetricsHistoryCollection(db).bulkWrite(result.allHistoryOps, { ordered: false }),
+        result.allRegionHistoryOps.length &&
+          politicalMetricsRegionHistoryCollection(db).bulkWrite(result.allRegionHistoryOps, {
+            ordered: false,
+          }),
+      ]);
+    };
+    if (deferHistory) deferHistory("politicalMetricsDynamics.history", publish);
+    else await publish();
+  }
+  return { countriesProcessed: result.countriesProcessed, regionsDrifted: result.regionsDrifted };
 }
 
-async function processPoliticalMetricsDynamicsWork(
+async function loadPoliticalMetricsInputs(
   db: Db,
-  turnNumber: number
-): Promise<{ countriesProcessed: number; regionsDrifted: number }> {
-  let countriesProcessed = 0;
-  let regionsDrifted = 0;
-
-  // Every country that HAS a board, not just the four with a law catalog.
-  // Since the step-6 cutover the non-playables' consumers read the board, so a
-  // board nothing ever writes would freeze their approval, corp margins and
-  // crisis triggers at their seeded values forever. Their law target composes
-  // to zero (empty catalog), the self-heal adopts their seeded values as
-  // equilibrium so there is no lurch, and Bridge B's macro term is what moves
-  // them until their legislation is ported.
-  //
-  // Read from the collection rather than a constant: the seeded set is the
-  // authority, so adding a country to the board cannot leave it undriven.
-  const countryIds = (await politicalMetricsCollection(db).distinct("countryId")).filter(Boolean);
-
-  // Inputs for the ENGINE TERM — the metric engine's political nodes, which
-  // model outcomes causally (spending -> attainment, inequality -> safety) and
-  // used to own values in the retired legacy store. They are evaluated HERE
-  // rather than in `runMetricEngine` because `stateEffectsPhase` runs that
-  // engine in PARALLEL with this phase: anything it persisted would only be
-  // readable here a turn late, and every political outcome would lag its cause.
-  //
-  // These three providers are read by the engine too. The duplicate read is the
-  // price of the parallelism above; sharing them would mean serializing the two
-  // phases, which costs more than the queries do.
+  turnNumber: number,
+  cadence: number,
+  shared = loadMacroSharedInputs(db, true)
+) {
+  const docsPromise = politicalMetricsCollection(db)
+    .find(
+      {},
+      {
+        projection: {
+          countryId: 1,
+          values: 1,
+          residuals: 1,
+          cabinetResiduals: 1,
+          cabinetResidualsBySource: 1,
+          labourResiduals: 1,
+          livingConflictResiduals: 1,
+        },
+      }
+    )
+    .toArray();
+  const gameState = gameStateCollection(db).findOne(
+    { _id: "current" },
+    { projection: { currentYear: 1, currentTurn: 1, startingYear: 1, preset: 1, worldEpochId: 1 } }
+  );
   const [
+    countryInputs,
     spendingRollup,
     approvalByCountry,
     sectorTax,
     eraGameState,
     labourRelationsNudgesByCountry,
+    northernIrelandSignal,
+    terrorismSignal,
+    pandemicSignal,
+    deliveryByRegion,
+    allStates,
   ] = await Promise.all([
-    spendingProvider(db),
-    governmentApprovalProvider(db),
-    sectorRevenueTaxProvider(db),
-    (await getGameStateCollection(db)).findOne(
-      { _id: "current" },
-      {
-        projection: {
-          currentYear: 1,
-          currentTurn: 1,
-          startingYear: 1,
-        },
-      }
+    docsPromise.then((allDocs) =>
+      loadPoliticalMetricsCountryInputs(
+        db,
+        turnNumber,
+        allDocs,
+        shared.then((inputs) => inputs.federalBudgets)
+      )
     ),
+    shared.then((inputs) => inputs.spending),
+    shared.then((inputs) => inputs.governmentApproval),
+    shared.then((inputs) => inputs.sectorRevenueTax(0, { gameState, skipSalesTax: true })),
+    gameState,
     loadLabourRelationsPoliticalNudgesByCountry(db, turnNumber),
+    loadNorthernIrelandSignal(db),
+    loadTerrorismSignal(db),
+    loadPandemicSignal(db),
+    loadRegionalDeliveryMultipliersByRegion(
+      db,
+      turnNumber,
+      true,
+      undefined,
+      shared.then((inputs) => inputs.stateBudgets)
+    ),
+    shared.then((inputs) => inputs.states),
   ]);
-  const northernIrelandSignal = await loadNorthernIrelandSignal(db);
+  if (!countryInputs) return null;
+  const publishHistory = (turnNumber - (cadence > 1 ? 3 : 0)) % HISTORY_CADENCE_TURNS === 0;
+  return {
+    ...countryInputs,
+    publishHistory,
+    spendingRollup,
+    approvalByCountry,
+    sectorTax,
+    eraGameState,
+    labourRelationsNudgesByCountry,
+    northernIrelandSignal,
+    terrorismSignal,
+    pandemicSignal,
+    deliveryByRegion,
+    allStates: publishHistory ? allStates : [],
+  };
+}
+
+async function loadPoliticalMetricsCountryInputs(
+  db: Db,
+  turnNumber: number,
+  allDocs: readonly PoliticalMetricsDoc[],
+  federalBudgets: Parameters<typeof loadDepartmentDeliveryMultipliersByCountry>[4]
+) {
+  const docsByCountry = new Map<PoliticalMetricsDoc["countryId"], PoliticalMetricsDoc[]>();
+  for (const doc of allDocs) {
+    if (!doc.countryId) continue;
+    const docs = docsByCountry.get(doc.countryId) ?? [];
+    docs.push(doc);
+    docsByCountry.set(doc.countryId, docs);
+  }
+  const countryIds = [...docsByCountry.keys()];
+  if (!countryIds.length) return null;
+  const catalogByCountry = new Map(countryIds.map((id) => [id, getCatalog(id)]));
+  const allProgramLawIds = new Set<string>();
+  for (const catalog of catalogByCountry.values())
+    for (const law of catalog) if (law.kind !== "tax") allProgramLawIds.add(law.id);
+
+  const [deliveryByCountry, allMacroDocs, allRegionalRecords, levelsByCountry, cabinetByCountry] =
+    await Promise.all([
+      loadDepartmentDeliveryMultipliersByCountry(db, turnNumber, true, countryIds, federalBudgets),
+      macroMetricsCollection<MacroMetricsDoc>(db)
+        .find(
+          { countryId: { $in: countryIds } },
+          { projection: { countryId: 1, economic: 1, population: 1 } }
+        )
+        .toArray(),
+      allProgramLawIds.size
+        ? statePoliciesCollection(db)
+            .find(
+              { scope: "state", legislationTypeId: { $in: [...allProgramLawIds] } },
+              {
+                projection: {
+                  countryId: 1,
+                  stateId: 1,
+                  legislationTypeId: 1,
+                  policyOptionIndex: 1,
+                },
+              }
+            )
+            .toArray()
+        : [],
+      getEnactedLevelsByCountry(db, countryIds),
+      loadPoliticalCabinetContributions(db, countryIds),
+    ]);
+  return {
+    docsByCountry,
+    catalogByCountry,
+    deliveryByCountry,
+    allMacroDocs,
+    allRegionalRecords,
+    levelsByCountry,
+    cabinetByCountry,
+  };
+}
+
+async function processPoliticalMetricsDynamicsWork(
+  db: Db,
+  turnNumber: number,
+  inputs: NonNullable<Awaited<ReturnType<typeof loadPoliticalMetricsInputs>>>,
+  cadence: number
+) {
+  let countriesProcessed = 0;
+  let regionsDrifted = 0;
+
+  const {
+    docsByCountry,
+    publishHistory,
+    catalogByCountry,
+    spendingRollup,
+    approvalByCountry,
+    sectorTax,
+    eraGameState,
+    labourRelationsNudgesByCountry,
+    northernIrelandSignal,
+    terrorismSignal,
+    pandemicSignal,
+    deliveryByCountry,
+    deliveryByRegion,
+    allMacroDocs,
+    allRegionalRecords,
+    allStates,
+    levelsByCountry,
+    cabinetByCountry,
+  } = inputs;
   const northernIrelandEffects = northernIrelandPoliticalEffects(northernIrelandSignal);
-  const terrorismSignal = await loadTerrorismSignal(db);
-  const pandemicSignal = await loadPandemicSignal(db);
   // A metric's realistic span moves with the era, so scoring a 1953 outcome
   // against modern thresholds would read it as bottom-of-scale.
   const eraYear = eraGameState ? (resolveGameYear(eraGameState) ?? undefined) : undefined;
-  const [deliveryByCountry, deliveryByRegion] = await Promise.all([
-    loadDepartmentDeliveryMultipliersByCountry(db, turnNumber, true, countryIds),
-    loadRegionalDeliveryMultipliersByRegion(db, turnNumber, true),
-  ]);
-
-  const [allDocs, allMacroDocs, allRegionalRecords, allStates] = await Promise.all([
-    politicalMetricsCollection(db)
-      .find({ countryId: { $in: countryIds } })
-      .toArray(),
-    macroMetricsCollection<MacroMetricsDoc>(db)
-      .find(
-        { countryId: { $in: countryIds } },
-        { projection: { countryId: 1, economic: 1, population: 1 } }
-      )
-      .toArray(),
-    statePoliciesCollection(db)
-      .find(
-        {
-          scope: "state",
-          legislationTypeId: {
-            $in: [
-              ...new Set(
-                countryIds.flatMap((countryId) =>
-                  getCatalog(countryId)
-                    .filter((law) => law.kind !== "tax")
-                    .map((law) => law.id)
-                )
-              ),
-            ],
-          },
-        },
-        { projection: { countryId: 1, stateId: 1, legislationTypeId: 1, policyOptionIndex: 1 } }
-      )
-      .toArray(),
-    turnNumber % HISTORY_CADENCE_TURNS === 0
-      ? statesCollection(db)
-          .find({ countryId: { $in: countryIds } }, { projection: { countryId: 1, population: 1 } })
-          .toArray()
-      : [],
-  ]);
   const allMetricOps: AnyBulkWriteOperation<PoliticalMetricsDoc>[] = [];
   const allHistoryOps: AnyBulkWriteOperation<PoliticalMetricsHistoryDoc>[] = [];
   const allRegionHistoryOps: AnyBulkWriteOperation<PoliticalMetricsRegionHistoryDoc>[] = [];
-  await Promise.all(
-    countryIds.map(async (countryId) => {
-      const docs = allDocs.filter((doc) => doc.countryId === countryId);
-      const macroDocs = allMacroDocs.filter((doc) => doc.countryId === countryId);
-      const [nationalLevels, cabinetSnapshot] = await Promise.all([
-        getEnactedLevels(db, countryId),
-        getPoliticalCabinetContribution(db, countryId),
-      ]);
-      if (docs.length === 0) return;
-      countriesProcessed++;
+  const macroByRegion = new Map(allMacroDocs.map((doc) => [String(doc._id), doc]));
+  const populationsByCountry = new Map<string, Map<string, number>>();
+  for (const state of allStates) {
+    const populations = populationsByCountry.get(state.countryId) ?? new Map<string, number>();
+    populations.set(state._id, state.population ?? 0);
+    populationsByCountry.set(state.countryId, populations);
+  }
+  const policyRecordsByRegion = new Map<string, typeof allRegionalRecords>();
+  for (const record of allRegionalRecords) {
+    const records = policyRecordsByRegion.get(record.stateId) ?? [];
+    records.push(record);
+    policyRecordsByRegion.set(record.stateId, records);
+  }
+  for (const [countryId, docs] of docsByCountry) {
+    const catalog = catalogByCountry.get(countryId)!;
+    const nationalLevels = levelsByCountry.get(countryId) ?? new Map<string, number>();
+    const cabinetSnapshot = cabinetByCountry.get(countryId) ?? {
+      contribution: {},
+      regional: {},
+      sources: {},
+    };
+    countriesProcessed++;
 
-      const nationalMultipliers = deliveryByCountry.get(countryId);
-      const national = lawTargets(countryId, nationalLevels, nationalMultipliers);
-      const labourRelationsContribution = labourRelationsNudgesByCountry.get(countryId);
-      const labourRelationsOf = (id: PoliticalMetricId) =>
-        labourRelationsContribution?.get(id) ?? 0;
-      // Persisted per region alongside cabinetResiduals so the labour term is
-      // inspectable: a strike wave that moves the board leaves a stored number
-      // naming the metrics it moved and by how much. The provider owns the
-      // decay, so this is a snapshot of the applied offset, not an accumulator.
-      const nextLabour: Record<string, number> = {};
-      for (const [id, value] of labourRelationsContribution ?? []) nextLabour[id] = value;
+    const nationalMultipliers = deliveryByCountry.get(countryId);
+    const national = lawTargets(countryId, nationalLevels, nationalMultipliers);
+    const labourRelationsContribution = labourRelationsNudgesByCountry.get(countryId);
+    const labourRelationsOf = (id: PoliticalMetricId) => labourRelationsContribution?.get(id) ?? 0;
+    // Persisted per region alongside cabinetResiduals so the labour term is
+    // inspectable: a strike wave that moves the board leaves a stored number
+    // naming the metrics it moved and by how much. The provider owns the
+    // decay, so this is a snapshot of the applied offset, not an accumulator.
+    const nextLabour: Record<string, number> = {};
+    for (const [id, value] of labourRelationsContribution ?? []) nextLabour[id] = value;
 
-      const macroByRegion = new Map<string, Record<string, number>>();
-      for (const m of macroDocs) {
-        const flat: Record<string, number> = {};
-        for (const category of ["economic", "population"] as const) {
-          const cat = (m as unknown as Record<string, Record<string, { value?: number }>>)[
-            category
-          ];
-          if (!cat) continue;
-          for (const [metricId, mv] of Object.entries(cat)) {
-            const v = mv?.value;
-            if (typeof v === "number" && Number.isFinite(v)) flat[`${category}.${metricId}`] = v;
-          }
-        }
-        macroByRegion.set(String(m._id), flat);
-      }
-
-      // Regional enactments (supplements): one query, grouped per region.
-      const catalogLawIds = getCatalog(countryId)
-        .filter((law) => law.kind !== "tax")
-        .map((law) => law.id);
-      const regionIds = new Set(docs.map((doc) => doc._id));
-      const lawIds = new Set(catalogLawIds);
-      const regionalRecords = allRegionalRecords.filter(
-        (record) =>
-          regionIds.has(record.stateId) &&
+    const lawIds = new Set(catalog.filter((law) => law.kind !== "tax").map((law) => law.id));
+    const now = new Date();
+    const ops: AnyBulkWriteOperation<PoliticalMetricsDoc>[] = [];
+    for (const doc of docs) {
+      const levels = new Map<string, number>();
+      for (const record of policyRecordsByRegion.get(doc._id) ?? []) {
+        if (
           lawIds.has(record.legislationTypeId) &&
           (!record.countryId || record.countryId === countryId)
-      );
-      const regionalLevelsByRegion = new Map<string, Map<string, number>>();
-      for (const record of regionalRecords) {
-        const levels = regionalLevelsByRegion.get(record.stateId) ?? new Map<string, number>();
-        levels.set(
-          record.legislationTypeId,
-          Math.max(0, Math.min(4, record.policyOptionIndex ?? 0))
-        );
-        regionalLevelsByRegion.set(record.stateId, levels);
+        ) {
+          levels.set(
+            record.legislationTypeId,
+            Math.max(0, Math.min(4, record.policyOptionIndex ?? 0))
+          );
+        }
       }
-
-      const now = new Date();
-      const ops: AnyBulkWriteOperation<PoliticalMetricsDoc>[] = [];
-      for (const doc of docs) {
-        const regionalLevels = regionalLevelsByRegion.get(doc._id);
-        const regionalMultipliers = new Map(deliveryByRegion.get(doc._id) ?? []);
-        if (regionalLevels) {
-          for (const law of getCatalog(countryId)) {
-            if (
-              law.kind !== "tax" &&
-              law.allowedScope !== "national" &&
-              (regionalLevels.get(law.id) ?? 0) > 0 &&
-              !regionalMultipliers.has(law.id)
-            ) {
-              regionalMultipliers.set(law.id, 0);
-            }
+      const regionalLevels = levels.size > 0 ? levels : null;
+      const regionalMultipliers = new Map(deliveryByRegion.get(doc._id) ?? []);
+      if (regionalLevels) {
+        for (const law of catalog) {
+          if (
+            law.kind !== "tax" &&
+            law.allowedScope !== "national" &&
+            (regionalLevels.get(law.id) ?? 0) > 0 &&
+            !regionalMultipliers.has(law.id)
+          ) {
+            regionalMultipliers.set(law.id, 0);
           }
         }
-        const supplement = regionalLevels
-          ? lawTargets(countryId, regionalLevels, regionalMultipliers)
-          : (null as Record<PoliticalMetricId, number> | null);
+      }
+      const supplement = regionalLevels
+        ? lawTargets(countryId, regionalLevels, regionalMultipliers)
+        : (null as Record<PoliticalMetricId, number> | null);
 
-        const nextValues: Record<PoliticalMetricId, number> = { ...doc.values };
-        let residuals = doc.residuals;
-        let healed = false;
-        let changed = false;
+      const nextValues: Record<PoliticalMetricId, number> = { ...doc.values };
+      let residuals = doc.residuals;
+      let healed = false;
+      let changed = false;
 
-        // Accumulate and decay the cabinet contribution into this region's
-        // isolated cabinetResiduals (never the day-one `residuals`). The cap
-        // is applied PER CHANNEL (orders, tier settings, military, estates,
-        // energy, infrastructure), so one saturated channel cannot zero out
-        // the others.
-        const regionId = String(doc._id);
-        const contributionBySource: Record<string, Record<string, number>> = {};
-        for (const [source, sourceContribution] of Object.entries(cabinetSnapshot.sources)) {
-          contributionBySource[source] = addContributions(
-            sourceContribution.contribution,
-            sourceContribution.regional[regionId] ?? {}
-          );
-        }
-        if (Object.keys(cabinetSnapshot.sources).length === 0) {
-          // Pre-split snapshot: merge into one channel for this turn;
-          // the next ministerial step writes the split.
-          const merged = addContributions(
-            cabinetSnapshot.contribution,
-            cabinetSnapshot.regional[regionId] ?? {}
-          );
-          if (Object.keys(merged).length > 0) contributionBySource.legacy = merged;
-        }
-        // Docs written before the split carry only the flat total. Seed the
-        // channels from it by this turn's contribution shares rather than
-        // migrating: the applied total is unchanged on the first turn, and the
-        // 0.9 decay washes the estimate out within a few turns.
-        const prevBySource: CabinetResidualsBySource =
-          doc.cabinetResidualsBySource ??
-          seedBySourceFromLegacy(doc.cabinetResiduals ?? {}, contributionBySource);
-        const nextCabinetBySource = foldCabinetResidualsBySource(
-          prevBySource,
+      // Accumulate and decay the cabinet contribution into this region's
+      // isolated cabinetResiduals (never the day-one `residuals`). The cap
+      // is applied PER CHANNEL (orders, tier settings, military, estates,
+      // energy, infrastructure), so one saturated channel cannot zero out
+      // the others.
+      const regionId = String(doc._id);
+      const contributionBySource: Record<string, Record<string, number>> = {};
+      for (const [source, sourceContribution] of Object.entries(cabinetSnapshot.sources)) {
+        contributionBySource[source] = addContributions(
+          sourceContribution.contribution,
+          sourceContribution.regional[regionId] ?? {}
+        );
+      }
+      if (Object.keys(cabinetSnapshot.sources).length === 0) {
+        // Pre-split snapshot: merge into one channel for this turn;
+        // the next ministerial step writes the split.
+        const merged = addContributions(
+          cabinetSnapshot.contribution,
+          cabinetSnapshot.regional[regionId] ?? {}
+        );
+        if (Object.keys(merged).length > 0) contributionBySource.legacy = merged;
+      }
+      // Docs written before the split carry only the flat total. Seed the
+      // channels from it by this turn's contribution shares rather than
+      // migrating: the applied total is unchanged on the first turn, and the
+      // 0.9 decay washes the estimate out within a few turns.
+      const prevBySource: CabinetResidualsBySource =
+        doc.cabinetResidualsBySource ??
+        seedBySourceFromLegacy(doc.cabinetResiduals ?? {}, contributionBySource);
+      let nextCabinetBySource = prevBySource;
+      for (let step = 0; step < cadence; step++) {
+        nextCabinetBySource = foldCabinetResidualsBySource(
+          nextCabinetBySource,
           contributionBySource
         );
-        const nextCabinet = sumCabinetResiduals(nextCabinetBySource) as Record<
-          PoliticalMetricId,
-          number
-        >;
-        const cabinetChanged =
-          !sameNums(doc.cabinetResiduals ?? {}, nextCabinet) ||
-          !sameBySource(doc.cabinetResidualsBySource ?? {}, nextCabinetBySource);
-        const cabinetOf = (id: PoliticalMetricId) => nextCabinet[id] ?? 0;
-        const labourChanged = !sameNums(doc.labourResiduals ?? {}, nextLabour);
-        const nextConflict = { ...terrorismPoliticalEffects(terrorismSignal, countryId) };
-        for (const [id, delta] of Object.entries(
-          pandemicPoliticalEffects(pandemicSignal, countryId)
-        )) {
+      }
+      const nextCabinet = sumCabinetResiduals(nextCabinetBySource) as Record<
+        PoliticalMetricId,
+        number
+      >;
+      const cabinetChanged =
+        !sameNums(doc.cabinetResiduals ?? {}, nextCabinet) ||
+        !sameBySource(doc.cabinetResidualsBySource ?? {}, nextCabinetBySource);
+      const cabinetOf = (id: PoliticalMetricId) => nextCabinet[id] ?? 0;
+      const labourChanged = !sameNums(doc.labourResiduals ?? {}, nextLabour);
+      const nextConflict = { ...terrorismPoliticalEffects(terrorismSignal, countryId) };
+      for (const [id, delta] of Object.entries(
+        pandemicPoliticalEffects(pandemicSignal, countryId)
+      )) {
+        const key = id as PoliticalMetricId;
+        nextConflict[key] = (nextConflict[key] ?? 0) + delta;
+      }
+      if (northernIrelandRegion(countryId, String(doc._id))) {
+        for (const [id, delta] of Object.entries(northernIrelandEffects)) {
           const key = id as PoliticalMetricId;
           nextConflict[key] = (nextConflict[key] ?? 0) + delta;
         }
-        if (northernIrelandRegion(countryId, String(doc._id))) {
-          for (const [id, delta] of Object.entries(northernIrelandEffects)) {
-            const key = id as PoliticalMetricId;
-            nextConflict[key] = (nextConflict[key] ?? 0) + delta;
-          }
+      }
+      const conflictChanged = !sameNums(doc.livingConflictResiduals ?? {}, nextConflict);
+
+      // The engine term's inputs, in the legacy "category.metricId" shape the
+      // nodes were written against: the region's macro doc, plus the board
+      // projected back into legacy units. The political half is the board,
+      // there is no stored legacy political value to read any more, and that
+      // projection is the exact inverse of the derivation, so a node sees the
+      // same number a display would.
+      const macro = macroByRegion.get(String(doc._id));
+      const regionMacro =
+        macro?.countryId === countryId
+          ? flattenLegacy({ economic: macro.economic, population: macro.population })
+          : {};
+      const nodeTargets = politicalNodeTargets({
+        countryId,
+        stateId: String(doc._id),
+        legacy: {
+          ...regionMacro,
+          // Era-aware, so the projection is the exact inverse of the scoring
+          // `engineTermFor` applies to the node outputs below. Asymmetric
+          // bands made the engine term a constant.
+          ...flattenLegacy(legacyPoliticalHalfFromBoard(doc.values, { countryId, year: eraYear })),
+        },
+        spending: spendingRollup.perCapitaByRegion.get(String(doc._id)) ?? {},
+        providers: {
+          sectorRevenueTax: {
+            owned: sectorTax.ownedByState.get(String(doc._id)) ?? [],
+            background: sectorTax.backgroundByState.get(String(doc._id)) ?? [],
+          } satisfies Pick<SectorRevenueTaxPayload, "owned" | "background">,
+          // National approval applied to every region, matching the engine.
+          governmentApproval: approvalByCountry.get(countryId) ?? 45,
+        },
+      });
+
+      // §4 lazy self-heal: a doc without residuals adopts its CURRENT values
+      // as equilibrium so initialization introduces no drift.
+      if (!residuals) {
+        residuals = {} as Record<PoliticalMetricId, number>;
+        for (const [metricId, points] of Object.entries(national)) {
+          const id = metricId as PoliticalMetricId;
+          residuals[id] = structuralResidual(doc.values[id] ?? 0, points, supplement?.[id] ?? 0);
         }
-        const conflictChanged = !sameNums(doc.livingConflictResiduals ?? {}, nextConflict);
-
-        // The engine term's inputs, in the legacy "category.metricId" shape the
-        // nodes were written against: the region's macro doc, plus the board
-        // projected back into legacy units. The board is the political half —
-        // there is no stored legacy political value to read any more, and that
-        // projection is the exact inverse of the derivation, so a node sees the
-        // same number a display would.
-        const regionMacro = macroByRegion.get(String(doc._id)) ?? {};
-        const nodeTargets = politicalNodeTargets({
-          countryId,
-          stateId: String(doc._id),
-          legacy: {
-            ...regionMacro,
-            // Era-aware, so the projection is the exact inverse of the scoring
-            // `engineTermFor` applies to the node outputs below. Asymmetric
-            // bands made the engine term a constant.
-            ...flattenLegacy(
-              legacyPoliticalHalfFromBoard(doc.values, { countryId, year: eraYear })
-            ),
-          },
-          spending: spendingRollup.perCapitaByRegion.get(String(doc._id)) ?? {},
-          providers: {
-            sectorRevenueTax: {
-              owned: sectorTax.ownedByState.get(String(doc._id)) ?? [],
-              background: sectorTax.backgroundByState.get(String(doc._id)) ?? [],
-              federalSalesTax:
-                sectorTax.federalSalesTaxByCountry.get(countryId) ??
-                getNeutralFederalSalesTaxRate(countryId),
-              stateSalesTax:
-                sectorTax.stateSalesTaxByState.get(String(doc._id)) ??
-                getNeutralStateSalesTaxRate(countryId),
-              countryId,
-            } satisfies Partial<SectorRevenueTaxPayload> as SectorRevenueTaxPayload,
-            // National approval applied to every region, matching the engine.
-            governmentApproval: approvalByCountry.get(countryId) ?? 45,
-          },
-        });
-
-        // §4 lazy self-heal: a doc without residuals adopts its CURRENT values
-        // as equilibrium (the reset rule applied late) — no drift that turn.
-        if (!residuals) {
-          residuals = {} as Record<PoliticalMetricId, number>;
-          for (const [metricId, points] of Object.entries(national)) {
-            const id = metricId as PoliticalMetricId;
-            residuals[id] = structuralResidual(doc.values[id] ?? 0, points, supplement?.[id] ?? 0);
+        healed = true;
+      } else {
+        for (const [metricId, points] of Object.entries(national)) {
+          const id = metricId as PoliticalMetricId;
+          const value = doc.values[id] ?? 0;
+          // A map that predates a family (or any partial map) falls back to the SAME
+          // derivation the heal above uses; failing to add the supplement here
+          // would walk the board up every turn for regions holding regional law.
+          const structural =
+            residuals[id] ?? structuralResidual(value, points, supplement?.[id] ?? 0);
+          // Bridge B: macro reality bends the equilibrium, bounded so the law
+          // ladder still dominates. `residuals` stays structural.
+          const lawTarget = composeTarget(points, supplement?.[id] ?? 0, structural);
+          const macroTerm = macroResidualFor(id, lawTarget, regionMacro, countryId, eraYear);
+          // The engine term: the same treatment for the CAUSAL half. Bridge B
+          // asks "is the economy better or worse than the law book implies";
+          // this asks "are the services this government actually funds better
+          // or worse than it implies". Both are bounded so the law ladder still
+          // sets the equilibrium and reality only bends it, and neither is
+          // persisted into `residuals`, the structural gap fixed
+          // at reset, and the self-heal recomputes it from the composed law
+          // target, so a per-turn term folded in would corrupt every later heal.
+          const engineTerm = engineTermFor(id, lawTarget, nodeTargets, countryId, eraYear);
+          // The cabinet term is the third bend, and the only one that carries turn
+          // to turn: it lives in its own `cabinetResiduals` field, so it is
+          // persisted without contaminating the structural `residuals` the
+          // self-heal recomputes from. The labour term rides alongside in its
+          // own `labourResiduals` field for the same reason: applied here,
+          // stored there, so the strike channel can be read back.
+          const target = composeTarget(
+            points,
+            supplement?.[id] ?? 0,
+            structural +
+              macroTerm +
+              engineTerm +
+              cabinetOf(id) +
+              labourRelationsOf(id) +
+              (nextConflict[id] ?? 0)
+          );
+          let next = value;
+          for (let step = 0; step < cadence; step++) next = driftStep(next, target);
+          if (next !== value) {
+            nextValues[id] = next;
+            changed = true;
           }
-          healed = true;
-        } else {
-          for (const [metricId, points] of Object.entries(national)) {
-            const id = metricId as PoliticalMetricId;
-            const value = doc.values[id] ?? 0;
-            // A map that predates a family (or any partial map) falls back to the SAME
-            // derivation the heal above uses; failing to add the supplement here
-            // would walk the board up every turn for regions holding regional law.
-            const structural =
-              residuals[id] ?? structuralResidual(value, points, supplement?.[id] ?? 0);
-            // Bridge B: macro reality bends the equilibrium, bounded so the law
-            // ladder still dominates. NOT persisted — `residuals` stays structural.
-            const lawTarget = composeTarget(points, supplement?.[id] ?? 0, structural);
-            const macroTerm = macroResidualFor(id, lawTarget, regionMacro, countryId, eraYear);
-            // The engine term: the same treatment for the CAUSAL half. Bridge B
-            // asks "is the economy better or worse than the law book implies";
-            // this asks "are the services this government actually funds better
-            // or worse than it implies". Both are bounded so the law ladder still
-            // sets the equilibrium and reality only bends it, and neither is
-            // persisted into `residuals` — that field is the structural gap fixed
-            // at reset, and the self-heal recomputes it from the composed law
-            // target, so a per-turn term folded in would corrupt every later heal.
-            const engineTerm = engineTermFor(id, lawTarget, nodeTargets, countryId, eraYear);
-            // The cabinet term is the third bend, and the only one that carries turn
-            // to turn: it lives in its own `cabinetResiduals` field, so it is
-            // persisted without contaminating the structural `residuals` the
-            // self-heal recomputes from. The labour term rides alongside in its
-            // own `labourResiduals` field for the same reason: applied here,
-            // stored there, so the strike channel can be read back.
-            const target = composeTarget(
-              points,
-              supplement?.[id] ?? 0,
-              structural +
-                macroTerm +
-                engineTerm +
-                cabinetOf(id) +
-                labourRelationsOf(id) +
-                (nextConflict[id] ?? 0)
-            );
-            const next = driftStep(value, target);
-            if (next !== value) {
-              nextValues[id] = next;
-              changed = true;
-            }
-          }
-        }
-
-        if (healed || changed || cabinetChanged || labourChanged || conflictChanged) {
-          ops.push({
-            updateOne: {
-              filter: { _id: doc._id },
-              update: {
-                $set: {
-                  values: nextValues,
-                  ...(healed && { residuals }),
-                  ...(cabinetChanged && {
-                    cabinetResiduals: nextCabinet,
-                    cabinetResidualsBySource: nextCabinetBySource,
-                  }),
-                  ...(labourChanged && { labourResiduals: nextLabour }),
-                  ...(conflictChanged && { livingConflictResiduals: nextConflict }),
-                  lastUpdated: now,
-                },
-              },
-            },
-          });
-          if (changed) regionsDrifted++;
-          // Keep post-drift values for the history aggregate below.
-          doc.values = nextValues;
         }
       }
 
-      allMetricOps.push(...ops);
-
-      // §5 trend history: national aggregate snapshot on cadence.
-      if (turnNumber % HISTORY_CADENCE_TURNS === 0) {
-        const states = allStates.filter((state) => state.countryId === countryId);
-        const populationByRegion = new Map(states.map((s) => [s._id, s.population ?? 0]));
-        const values = aggregateNationalPoliticalMetrics(docs, populationByRegion);
-        const now = new Date();
-        allHistoryOps.push({
+      if (healed || changed || cabinetChanged || labourChanged || conflictChanged) {
+        ops.push({
           updateOne: {
-            filter: { _id: countryId },
+            filter: { _id: doc._id },
+            update: {
+              $set: {
+                values: nextValues,
+                ...(healed && { residuals }),
+                ...(cabinetChanged && {
+                  cabinetResiduals: nextCabinet,
+                  cabinetResidualsBySource: nextCabinetBySource,
+                }),
+                ...(labourChanged && { labourResiduals: nextLabour }),
+                ...(conflictChanged && { livingConflictResiduals: nextConflict }),
+                lastUpdated: now,
+              },
+            },
+          },
+        });
+        if (changed) regionsDrifted++;
+        // Keep post-drift values for the history aggregate below.
+        doc.values = nextValues;
+      }
+    }
+
+    allMetricOps.push(...ops);
+
+    // §5 trend history: national aggregate snapshot on cadence.
+    if (publishHistory) {
+      const values = aggregateNationalPoliticalMetrics(
+        docs,
+        populationsByCountry.get(countryId) ?? new Map()
+      );
+      const now = new Date();
+      allHistoryOps.push({
+        updateOne: {
+          filter: { _id: countryId },
+          update: [
+            {
+              $set: {
+                entries: appendTurnHistory(
+                  "entries",
+                  { turn: turnNumber, values },
+                  HISTORY_MAX_ENTRIES
+                ),
+                updatedAt: now,
+              },
+            },
+          ],
+          upsert: true,
+        },
+      });
+
+      // Per-region series. `doc.values` is the POST-drift map: the loop above
+      // assigned it before this point, which is why the national aggregate computed
+      // above is correct. Snapshotting the pre-drift read would make every region
+      // series lag reality by a full cadence.
+      //
+      // Rotation is $slice, never read-modify-write: a concurrent turn must not
+      // truncate the series.
+      const regionHistoryOps: AnyBulkWriteOperation<PoliticalMetricsRegionHistoryDoc>[] = docs.map(
+        (doc) => ({
+          updateOne: {
+            filter: { _id: String(doc._id) },
             update: [
               {
                 $set: {
                   entries: appendTurnHistory(
                     "entries",
-                    { turn: turnNumber, values },
-                    HISTORY_MAX_ENTRIES
+                    { turn: turnNumber, values: doc.values },
+                    REGION_HISTORY_MAX_ENTRIES
                   ),
+                  countryId: countryId as PoliticalMetricsRegionHistoryDoc["countryId"],
                   updatedAt: now,
                 },
               },
             ],
             upsert: true,
           },
-        });
+        })
+      );
+      allRegionHistoryOps.push(...regionHistoryOps);
+    }
+  }
 
-        // Per-region series. `doc.values` is the POST-drift map: the loop above
-        // assigned it before this point, which is why the national aggregate computed
-        // above is correct. Snapshotting the pre-drift read would make every region
-        // series lag reality by a full cadence.
-        //
-        // Rotation is $slice, never read-modify-write: a concurrent turn must not
-        // truncate the series.
-        const regionHistoryOps: AnyBulkWriteOperation<PoliticalMetricsRegionHistoryDoc>[] =
-          docs.map((doc) => ({
-            updateOne: {
-              filter: { _id: String(doc._id) },
-              update: [
-                {
-                  $set: {
-                    entries: appendTurnHistory(
-                      "entries",
-                      { turn: turnNumber, values: doc.values },
-                      REGION_HISTORY_MAX_ENTRIES
-                    ),
-                    countryId: countryId as PoliticalMetricsRegionHistoryDoc["countryId"],
-                    updatedAt: now,
-                  },
-                },
-              ],
-              upsert: true,
-            },
-          }));
-        allRegionHistoryOps.push(...regionHistoryOps);
-      }
-    })
-  );
-
-  if (allMetricOps.length) await politicalMetricsCollection(db).bulkWrite(allMetricOps);
-  if (allHistoryOps.length) await politicalMetricsHistoryCollection(db).bulkWrite(allHistoryOps);
-  if (allRegionHistoryOps.length)
-    await politicalMetricsRegionHistoryCollection(db).bulkWrite(allRegionHistoryOps);
-  return { countriesProcessed, regionsDrifted };
+  if (allMetricOps.length)
+    await politicalMetricsCollection(db).bulkWrite(allMetricOps, { ordered: false });
+  return { countriesProcessed, regionsDrifted, allHistoryOps, allRegionHistoryOps };
 }

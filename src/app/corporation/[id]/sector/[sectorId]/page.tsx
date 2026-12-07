@@ -15,7 +15,12 @@ import { getExchangeForCountry } from "@/lib/constants/exchangeRegistry";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { regionApiSubUrl, regionUrl } from "@/lib/urls";
-import type { StateResources, ExtractionCapacityRow, ResourceOpportunity } from "./types";
+import type {
+  StateResources,
+  ExtractionCapacityRow,
+  ExtractionProspectingContext,
+  ResourceOpportunity,
+} from "./types";
 import { MAX_GROWTH_RATE, MIN_GROWTH_RATE } from "@/lib/constants/corporationsClient";
 import { useToast } from "@/contexts/ToastContext";
 import { useCurrency } from "@/contexts/CurrencyContext";
@@ -177,6 +182,7 @@ export default function SectorDetailPage() {
     nameSaving,
     nameMessage,
     stateResources,
+    extractionProspectingContext,
     extractionCapacity,
     extractionOpportunities,
     forexEnabled,
@@ -222,6 +228,10 @@ export default function SectorDetailPage() {
         dispatch({
           type: "SET_STATE_RESOURCES",
           value: (data.stateResources as StateResources) ?? null,
+        });
+        dispatch({
+          type: "SET_EXTRACTION_PROSPECTING_CONTEXT",
+          value: (data.extractionProspectingContext as ExtractionProspectingContext) ?? null,
         });
         dispatch({
           type: "SET_EXTRACTION_CAPACITY",
@@ -745,6 +755,18 @@ export default function SectorDetailPage() {
   const exchange = exchangeName ? sector.countryId! : "global";
   const exchangeLabel = exchangeName ?? "Global";
   const corpHref = `/corporation/${corporation.sequentialId ?? corporation._id}`;
+  const marketBuildRoom = plants
+    ? {
+        demandGapUnits: plants.demandGapUnits,
+        measuredDemandGapUnits: plants.measuredDemandGapUnits,
+        roomHeldByOwnIdle: plants.roomHeldByOwnIdle,
+        buildDemand: sector.sectorType === "logistics" ? undefined : plants.buildDemand,
+        unitsPerFacility: plantSizeForSector({
+          sectorType: sector.sectorType,
+          strategyId: plants.strategyId,
+        }),
+      }
+    : null;
 
   return (
     <div className="min-h-screen bg-background pb-16">
@@ -914,21 +936,7 @@ export default function SectorDetailPage() {
                 supplies={commodities?.supplies ?? []}
                 capitalEnabled={!!capital}
                 clearingEnabled={!!pricing}
-                room={
-                  plants
-                    ? {
-                        demandGapUnits: plants.demandGapUnits,
-                        measuredDemandGapUnits: plants.measuredDemandGapUnits,
-                        roomHeldByOwnIdle: plants.roomHeldByOwnIdle,
-                        buildDemand:
-                          sector.sectorType === "logistics" ? undefined : plants.buildDemand,
-                        unitsPerFacility: plantSizeForSector({
-                          sectorType: sector.sectorType,
-                          strategyId: plants.strategyId,
-                        }),
-                      }
-                    : null
-                }
+                room={marketBuildRoom}
                 compact
               />
               {!isCeo && sector.forSale && forSaleInfo && (
@@ -1012,6 +1020,7 @@ export default function SectorDetailPage() {
                 stateResources={stateResources}
                 capacityRows={extractionCapacity}
                 opportunities={extractionOpportunities}
+                prospectingContext={extractionProspectingContext}
                 stateId={sector.stateId}
                 countryId={sectorCountryId}
                 isCeo={isCeo}
@@ -1071,6 +1080,8 @@ export default function SectorDetailPage() {
                 sectorId={sectorId}
                 isCeo={isCeo}
                 pricing={pricing}
+                operatingProfit={financials?.profit ?? null}
+                isMothballed={plants?.mothballed === true}
               />
             )}
 
@@ -1096,15 +1107,7 @@ export default function SectorDetailPage() {
               financials={financials}
               capitalEnabled={!!capital}
               clearingEnabled={!!pricing}
-              room={
-                plants
-                  ? {
-                      demandGapUnits: plants.demandGapUnits,
-                      measuredDemandGapUnits: plants.measuredDemandGapUnits,
-                      roomHeldByOwnIdle: plants.roomHeldByOwnIdle,
-                    }
-                  : null
-              }
+              room={marketBuildRoom}
             />
             {margins && (
               <MarginsPanel

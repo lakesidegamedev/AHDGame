@@ -2,6 +2,7 @@ import type { SectorTaxAssessment } from "@/lib/corporations/rules/sectorTaxes";
 import type { SettledProfitEntry } from "@/lib/market/producerMarket/rules/recentSettledProfit";
 import { settleCorporationAccounts } from "@/lib/turn/corporation/settleCorporationAccounts";
 import { presetUsesSocietyPressures } from "@/lib/societyPressures/preset";
+import { productAdvertisingDenominationWitness } from "@/lib/products/rules/productAdvertising";
 
 /**
  * The per-turn corporation ledger: why a corp lost money this turn. processSectors
@@ -147,6 +148,9 @@ function prepareProcessSectors(
     commandEconomyEnabled,
     labour,
     market,
+    isFunded: funded != null,
+    fundedReceiptsBySectorId: funded?.receiptsBySectorId,
+    fundedValuationBySectorId: funded ? new Map() : undefined,
     wageIndexByState,
     automationIndexByState,
     labourDemandByState,
@@ -216,6 +220,19 @@ function prepareProcessSectors(
     (sum, [, value]) => sum + value,
     0
   );
+  const advertisingSellerQuotes = advertisingSellerDeliveredValues.flatMap(([sellerId, value]) => {
+    const seller = lookups.corpById.get(sellerId);
+    if (!seller) return [];
+    return [
+      {
+        corporationId: sellerId,
+        deliveredValueAnchor: value,
+        currencyCode: resolveCorpLiquidCurrencyCode(seller) ?? "USD",
+        localPerAnchor: fxRateForCorpFromMap(seller, lookups.exchangeRatesByCurrency),
+        ...productAdvertisingDenominationWitness(seller),
+      },
+    ];
+  });
   const marketingOrderWeightByBuyerId = new Map<string, number>();
   if (market.clearingEnabled && totalAdvertisingDeliveredValueAnchor > 0) {
     for (const corp of lookups.corporations) {
@@ -288,6 +305,7 @@ function prepareProcessSectors(
       addToPaymentMap,
       advertisingSellerCorpIds,
       advertisingSellerDeliveredValues,
+      advertisingSellerQuotes,
       automationDisplacedByState,
       automationIndexByState,
       capitalDividendPayments,

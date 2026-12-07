@@ -1,3 +1,4 @@
+import { withNoStore } from "@/lib/api/withNoStore";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -22,7 +23,7 @@ interface RouteParams {
 // GET /api/campaigns/[id]/campaign-strength/detail — Contributors, decay, and change data for the CS tooltip on the Pres screen.
 // Auth: requireBasicAuth
 // Errors: 400, 401, 404
-export async function GET(request: Request, { params }: RouteParams) {
+async function handleGET(request: Request, { params }: RouteParams) {
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
@@ -189,3 +190,9 @@ export async function GET(request: Request, { params }: RouteParams) {
     return handleRouteError(error);
   }
 }
+
+export const GET = withNoStore(async (request: Request, context: RouteParams) => {
+  const response = await handleGET(request, context);
+  response.headers.set("Cache-Control", "private, no-store, no-transform");
+  return response;
+});

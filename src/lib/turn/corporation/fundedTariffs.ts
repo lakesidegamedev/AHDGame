@@ -12,11 +12,16 @@ import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
 import { producerTradeFlows } from "@/lib/market/producerMarket/rules";
+import { summarizeProducerTradeFlows } from "@/lib/market/producerMarket/tradeFlowSummary";
 import type {
   EconomyResult,
   SettlementCloseTransfer,
 } from "@/lib/market/producerMarket/settlement";
-import { fundedTariffs, type ImportTariffTable } from "@/lib/market/producerMarket/tariffRules";
+import {
+  createFundedTariffsAccumulator,
+  fundedTariffs,
+  type ImportTariffTable,
+} from "@/lib/market/producerMarket/tariffRules";
 import {
   automationLevyRevenueMoves,
   batchProducerMoves,
@@ -25,7 +30,7 @@ import {
 } from "@/lib/market/producerMarket/liveFundingRules";
 import type { MoneyMove } from "@/lib/banking/moneyMove";
 import {
-  automationLevyTransfers,
+  createAutomationLevyAccumulator,
   type PlantLevy,
 } from "@/lib/market/producerMarket/levyCloseRules";
 import { automationLevyInputPenalty } from "@/lib/automationPolicy/rules";
@@ -89,9 +94,10 @@ export function tariffsAtClose(input: {
   table: ImportTariffTable;
   collectorOf: (countryId: string) => string | null;
   closingCash: Map<string, number>;
+  trades?: Parameters<typeof fundedTariffs>[0]["trades"];
 }): TariffClose {
   const result = fundedTariffs({
-    trades: producerTradeFlows(input.market.tradeReceipt),
+    trades: input.trades ?? producerTradeFlows(input.market.tradeReceipt),
     table: input.table,
     collectorOf: input.collectorOf,
     cashOf: (id) => input.closingCash.get(id) ?? 0,
@@ -158,16 +164,71 @@ export function collectionsAtClose(input: {
 }): TariffClose | null {
   if (!input.table && !input.levyByPlant.size) return null;
   const collectorOf = (c: string) => input.collectors.get(c) ?? null;
-  const tariffs = input.table
-    ? tariffsAtClose({ ...input, collectorOf, table: input.table })
-    : { transfers: [], paidByAccount: new Map<string, number>(), meta: emptyTariffMeta() };
-  if (!input.levyByPlant.size) return tariffs;
-  const close = automationLevyTransfers({
-    trades: producerTradeFlows(input.market.tradeReceipt),
-    levyByPlant: input.levyByPlant,
-    collectorOf,
-    cashOf: (id) => input.closingCash.get(id) ?? 0,
-  });
+  const tariffAcc = input.table
+    ? createFundedTariffsAccumulator({
+        table: input.table,
+        collectorOf,
+        cashOf: (id) => input.closingCash.get(id) ?? 0,
+      })
+    : null;
+  const levyAcc = input.levyByPlant.size
+    ? createAutomationLevyAccumulator({
+        levyByPlant: input.levyByPlant,
+        collectorOf,
+        cashOf: (id) => input.closingCash.get(id) ?? 0,
+      })
+    : null;
+  // Reuse the single-pass WeakMap summary of settled trade flows instead of
+  // replaying all fills again for tariffs and automation levies.
+  const summary = summarizeProducerTradeFlows(input.market.tradeReceipt);
+  if (tariffAcc) {
+    for (const row of summary.crossBorderSales) {
+      tariffAcc.add(
+        "sale",
+        row.buyerAccountId,
+        row.commodity,
+        row.amount,
+        row.sellerCountry,
+        row.buyerCountry
+      );
+    }
+  }
+  if (levyAcc) {
+    for (const row of summary.saleAmountByOrderId) {
+      levyAcc.add("sale", row.orderId, row.buyerAccountId, row.amount);
+    }
+  }
+  let tariffs: TariffClose;
+  if (tariffAcc) {
+    const result = tariffAcc.finish();
+    let paid = 0;
+    for (const t of result.transfers) {
+      paid += t.amount;
+      input.closingCash.set(
+        t.fromAccountId,
+        (input.closingCash.get(t.fromAccountId) ?? 0) - t.amount
+      );
+      input.closingCash.set(t.toAccountId, (input.closingCash.get(t.toAccountId) ?? 0) + t.amount);
+    }
+    tariffs = {
+      transfers: result.transfers.map((t) => ({
+        reason: "import_tariff",
+        fromAccountId: t.fromAccountId,
+        toAccountId: t.toAccountId,
+        amountAnchor: t.amount,
+      })),
+      paidByAccount: result.paidByAccount,
+      meta: {
+        collectedByImporter: Object.fromEntries(result.collectedByImporter),
+        paid,
+        shortfall: result.shortfall,
+      },
+    };
+  } else {
+    tariffs = { transfers: [], paidByAccount: new Map<string, number>(), meta: emptyTariffMeta() };
+  }
+  if (!levyAcc) return tariffs;
+  const close = levyAcc.finish();
   let paid = 0;
   for (const t of close.transfers) {
     paid += t.amount;

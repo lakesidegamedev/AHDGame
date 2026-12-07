@@ -437,7 +437,8 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
     const defence = await loadCorporationDefenceContracts(
       db,
       corporation._id,
-      resolveGameYear(gameState ?? {}) ?? 0
+      resolveGameYear(gameState ?? {}) ?? 0,
+      currentTurn
     );
 
     if (

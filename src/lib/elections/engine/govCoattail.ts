@@ -1,6 +1,9 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import { getRegionalExecutive } from "@/lib/states/regionalExecutive";
+import { getRegionalExecutive, resolveExecutiveOffice } from "@/lib/states/regionalExecutive";
+import { regionalApprovalFilter, regionalApprovalId } from "@/lib/approval/rules/regionalIdentity";
+import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
+import { stateApprovalHistoryCollection } from "@/lib/db/repositories/stateApprovalHistory";
 import { getRegionalApprovalData } from "@/lib/states/approval/getRegionalApprovalData";
 import { approvalCoattailMultiplier, coattailMultiplierMapToPct } from "./coattailMagnitude";
 
@@ -86,4 +89,67 @@ export async function resolveGovExecutiveApproval(
 
   const data = await getRegionalApprovalData(db, countryId, stateId.toUpperCase());
   return data ? { partyId: exec.partyId, approval: data.approval } : null;
+}
+
+/** Load seated executives and committed approval snapshots across the vote sweep. */
+export async function preloadGovExecutiveApprovals(
+  db: Db,
+  regions: readonly { countryId: CountryId; stateId: string }[]
+): Promise<Map<string, Promise<Awaited<ReturnType<typeof resolveGovExecutiveApproval>>>>> {
+  const approvals = new Map<
+    string,
+    Promise<Awaited<ReturnType<typeof resolveGovExecutiveApproval>>>
+  >();
+  const seats = [];
+  for (const { countryId, stateId } of regions) {
+    const key = regionalApprovalId(countryId, stateId);
+    const office = resolveExecutiveOffice(countryId, stateId);
+    if (!office) approvals.set(key, Promise.resolve(null));
+    else
+      seats.push({ key, countryId, state: stateId.toUpperCase(), officeType: office.officeType });
+  }
+  if (!seats.length) return approvals;
+
+  const [officials, snapshots] = await Promise.all([
+    electedOfficialsCollection(db)
+      .find(
+        {
+          $or: seats.map(({ countryId, state, officeType }) => ({ countryId, state, officeType })),
+        },
+        { projection: { countryId: 1, state: 1, officeType: 1, party: 1 } }
+      )
+      .sort({ electedAt: -1 })
+      .toArray(),
+    stateApprovalHistoryCollection(db)
+      .find(
+        { $or: seats.map(({ countryId, state }) => regionalApprovalFilter(countryId, state)) },
+        { projection: { stateId: 1, countryId: 1, lastSnapshotTurn: 1, approvalRating: 1 } }
+      )
+      .toArray(),
+  ]);
+  const partiesByOffice = new Map<string, string | undefined>();
+  for (const official of officials) {
+    const key = `${official.countryId}:${official.state}:${official.officeType}`;
+    if (!partiesByOffice.has(key)) partiesByOffice.set(key, official.party ?? undefined);
+  }
+  const snapshotsByRegion = new Map<string, (typeof snapshots)[number]>();
+  for (const row of snapshots) {
+    const prefix = `${row.countryId}:`;
+    const idRegion = row._id.startsWith(prefix) ? row._id.slice(prefix.length) : row._id;
+    for (const state of [row.stateId, idRegion]) {
+      if (!state) continue;
+      const key = regionalApprovalId(row.countryId, state);
+      if (!snapshotsByRegion.has(key)) snapshotsByRegion.set(key, row);
+    }
+  }
+  for (const { key, countryId, state, officeType } of seats) {
+    const partyId = partiesByOffice.get(`${countryId}:${state}:${officeType}`);
+    const snapshot = snapshotsByRegion.get(regionalApprovalId(countryId, state));
+    if (!partyId) approvals.set(key, Promise.resolve(null));
+    else if (snapshot?.lastSnapshotTurn != null && Number.isFinite(snapshot.approvalRating)) {
+      approvals.set(key, Promise.resolve({ partyId, approval: snapshot.approvalRating }));
+    }
+    // A region without a committed snapshot still uses the full live lookup.
+  }
+  return approvals;
 }

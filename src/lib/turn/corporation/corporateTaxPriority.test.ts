@@ -78,6 +78,55 @@ function fixture(country = "US", currency = "USD", fx = 1) {
   return { memory, db: memory as unknown as Db, id, snapshot };
 }
 describe("corporate tax-first settlement", () => {
+  it("skips receipt and ledger writes for a corporation with no cash activity", async () => {
+    const f = fixture();
+    await f.db.collection("corporations").updateOne(
+      { _id: f.id },
+      {
+        $set: {
+          pendingOperatingCash: 0,
+          federalTaxArrearsAnchorByCountry: {},
+          operatingCashArrearsByCurrency: {},
+        },
+      }
+    );
+    f.snapshot.operatingCashIncomeLocal = 0;
+    f.snapshot.federalTaxByCountryAnchor = new Map();
+    const begin = vi.spyOn(transaction, "begin");
+    try {
+      await settleCorporateTaxPriority(f.db, [f.snapshot], 4, now);
+      expect(begin).not.toHaveBeenCalled();
+    } finally {
+      begin.mockRestore();
+    }
+    expect(f.snapshot.liquidCapital).toBe(100);
+    expect(f.memory.collection("bankMoneyMoves").docs).toHaveLength(0);
+    expect(f.memory.collection("ledgerEntries").docs).toHaveLength(0);
+  });
+
+  it("writes one Treasury mirror per country for a batch", async () => {
+    const f = fixture();
+    const otherId = new ObjectId();
+    await f.db.collection("corporations").insertOne({
+      _id: otherId,
+      liquidCapital: 100,
+      pendingOperatingCash: 0,
+      federalTaxArrearsAnchorByCountry: { US: 50 },
+      operatingCashArrearsByCurrency: { USD: 20 },
+    });
+    await settleCorporateTaxPriority(
+      f.db,
+      [f.snapshot, { ...f.snapshot, corpId: otherId }],
+      4,
+      now
+    );
+    const mirrors = f.memory
+      .collection("ledgerEntries")
+      .docs.filter((entry) => entry.txType === "gov_tax_revenue");
+    expect(mirrors).toHaveLength(1);
+    expect((mirrors[0].legs as { anchorAmount: number }[])[0].anchorAmount).toBe(140);
+  });
+
   it("witnesses the separate advertising adjustment without applying it to cash twice", async () => {
     const f = fixture();
     await f.db
@@ -217,7 +266,7 @@ it.each(["corporations", "federalBudget", "ledgerEntries", "bankMoneyMoves"])(
     const f = fixture();
     const faulty = withInjectedCrash(f.memory, {
       collection,
-      op: "bulkWrite",
+      op: collection === "ledgerEntries" ? "insertMany" : "bulkWrite",
       onCall: 1,
       afterWrite: true,
     });

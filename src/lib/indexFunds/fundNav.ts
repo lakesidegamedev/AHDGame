@@ -4,7 +4,7 @@
  * See recomputeNav and restoreFundCashBuffer.
  */
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund, ShareOrder, TxThresholds } from "@/lib/db/types";
 import { INDEX_FUND_INITIAL_NAV, calculateBackingRatio } from "./unitAccounting";
 import {
   computeHoldingsValueAnchor,
@@ -12,7 +12,7 @@ import {
 } from "./fundAllocation";
 import { getFundById, listFundsByIds, updateFundNav } from "./fundQueries";
 import { loadOpenOrdersEscrowByFundId, loadQueuedRedemptionUnitsByFundId } from "./fundValuation";
-import { cancelFundShareOrder } from "./fundShareOrders";
+import { cancelFundShareOrdersBatch } from "./fundShareOrders";
 import { sellFundBondHoldingsForCash } from "@/lib/bonds/sellFundBondUnits";
 import { sumFundBondHoldingsValueAnchor } from "@/lib/bonds/fundBondHoldings";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
@@ -160,46 +160,68 @@ export async function refreshFundNavsAfterBondDeployment(
 }
 
 /** Restore cash depleted by redemptions or older reserve purchases using real bond sales. */
+export function fundCashBufferShortfall(fund: IndexFund, bondPrincipalAnchor: number): number {
+  const backing = fund.cashAnchor + computeHoldingsValueAnchor(fund) + bondPrincipalAnchor;
+  return Math.max(0, backing * INDEX_FUND_RESERVE_CASH_BUFFER_FRACTION - fund.cashAnchor);
+}
+
 export async function restoreFundCashBuffer(
   db: Db,
   fund: IndexFund,
   bondPrincipalAnchor: number,
   exchangeRates: Partial<Record<string, number>>,
-  currentTurn: number
+  currentTurn: number,
+  preloaded?: {
+    openBids: Pick<ShareOrder, "_id" | "escrowAnchor">[];
+    thresholds: TxThresholds;
+    turnLengthMinutes: number;
+  }
 ): Promise<{ fund: IndexFund; bondPrincipalAnchor: number }> {
   let workingFund = fund;
-  let backing = fund.cashAnchor + computeHoldingsValueAnchor(fund) + bondPrincipalAnchor;
-  let shortfall = Math.max(0, backing * INDEX_FUND_RESERVE_CASH_BUFFER_FRACTION - fund.cashAnchor);
+  let shortfall = fundCashBufferShortfall(fund, bondPrincipalAnchor);
   if (shortfall <= 0.01) return { fund, bondPrincipalAnchor };
-  // Committed bids still back NAV but are not spendable allocation reserves.
-  // Release them before paying a dealer spread to restore the cash buffer.
-  const bids = await shareOrdersCollection(db)
-    .find({ placerFundId: fund._id, type: "buy", status: "open" })
-    .toArray();
+  // Committed bids still back NAV but are unavailable for allocation.
+  const bids =
+    preloaded?.openBids ??
+    (await shareOrdersCollection(db)
+      .find({ placerFundId: fund._id, type: "buy", status: "open" })
+      .toArray());
   let released = 0;
+  const selected: Pick<ShareOrder, "_id" | "escrowAnchor">[] = [];
   for (const bid of bids) {
     if (released * (1 - INDEX_FUND_RESERVE_CASH_BUFFER_FRACTION) >= shortfall) break;
-    await cancelFundShareOrder(db, bid._id, currentTurn, { fund });
+    selected.push(bid);
     released += bid.escrowAnchor ?? 0;
+  }
+  if (selected.length > 0) {
+    await cancelFundShareOrdersBatch(
+      db,
+      fund,
+      selected.map((bid) => bid._id),
+      currentTurn,
+      {
+        ledgerSink: [],
+        ...(preloaded && {
+          thresholds: preloaded.thresholds,
+          turnLengthMinutes: preloaded.turnLengthMinutes,
+        }),
+      }
+    );
   }
   if (released > 0) {
     workingFund = (await getFundById(db, fund._id)) ?? fund;
-    backing =
-      workingFund.cashAnchor + computeHoldingsValueAnchor(workingFund) + bondPrincipalAnchor;
-    shortfall = Math.max(
-      0,
-      backing * INDEX_FUND_RESERVE_CASH_BUFFER_FRACTION - workingFund.cashAnchor
-    );
+    shortfall = fundCashBufferShortfall(workingFund, bondPrincipalAnchor);
   }
   if (shortfall <= 0.01 || bondPrincipalAnchor <= 0)
     return { fund: workingFund, bondPrincipalAnchor };
   const sale = await sellFundBondHoldingsForCash(db, workingFund, shortfall, new Date(), {
     turn: currentTurn,
     operationKey: `cash-buffer:${currentTurn}`,
+    thresholds: preloaded?.thresholds,
   });
   if (sale.proceedsAnchor <= 0) return { fund: workingFund, bondPrincipalAnchor };
-  const updatedBonds = await sumFundBondHoldingsValueAnchor(db, fund, exchangeRates);
-  const [escrow, queue] = await Promise.all([
+  const [updatedBonds, escrow, queue] = await Promise.all([
+    sumFundBondHoldingsValueAnchor(db, fund, exchangeRates),
     loadOpenOrdersEscrowByFundId(db, [fund._id]),
     loadQueuedRedemptionUnitsByFundId(db, [fund._id]),
   ]);

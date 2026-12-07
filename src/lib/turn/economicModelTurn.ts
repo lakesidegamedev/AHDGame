@@ -1,6 +1,5 @@
 import { getDb } from "@/lib/mongodb";
 import type { Db } from "mongodb";
-import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { FederalBudget, EnactedLaw } from "@/lib/db/types/budget";
 import { NATIONAL_SCOPE, NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
@@ -92,7 +91,8 @@ function classifyAndTransition(
  */
 export async function processEconomicModelTurn(
   _turn: number,
-  startingYear?: number
+  startingYear?: number,
+  cadence = 1
 ): Promise<{ regionsProcessed: number; countriesProcessed: number }> {
   const db: Db = await getDb();
   // Era-specific seed identities (1991 vs 2019) cold-start a fresh game.
@@ -106,9 +106,11 @@ export async function processEconomicModelTurn(
     corporations,
     corporateSectors,
   ] = await Promise.all([
-    (await getStatesCollection(db)).find({}).toArray(),
+    (await getStatesCollection(db)).find({}, { projection: { _id: 1, countryId: 1 } }).toArray(),
     // SP5: the model inputs (economic.*) live on macroMetrics now.
-    macroMetricsCollection(db).find({}).toArray(),
+    macroMetricsCollection(db)
+      .find({}, { projection: { _id: 1, economicModel: 1 } })
+      .toArray(),
     sectorRevenueTaxProvider(db),
     enactedLawsCollection(db)
       .find({ repealedAt: { $exists: false } })
@@ -209,12 +211,18 @@ export async function processEconomicModelTurn(
   }> = [];
 
   const realStates = states.filter((s) => !NATIONAL_SCOPE_IDS.has(String(s._id)));
+  const statesByCountry = new Map<CountryId, typeof realStates>();
+  for (const state of realStates) {
+    const countryStates = statesByCountry.get(state.countryId) ?? [];
+    countryStates.push(state);
+    statesByCountry.set(state.countryId, countryStates);
+  }
 
   // ── National classification (Σ regional sector revenue — SSOT) ──────────────
   // The model is national only; regions inherit it via the effect channels.
   let countriesProcessed = 0;
   for (const [nationalId, countryId] of Object.entries(NATIONAL_SCOPE) as [string, CountryId][]) {
-    const countryStates = realStates.filter((s) => s.countryId === countryId);
+    const countryStates = statesByCountry.get(countryId) ?? [];
     if (countryStates.length === 0) continue;
     const byType: Record<string, number> = {};
     let total = 0;
@@ -234,12 +242,10 @@ export async function processEconomicModelTurn(
       ),
     };
     const seed = resolveSeedEconomicModel(COUNTRY_CONFIGS[countryId]?.seedEconomicModel, era);
-    const next = classifyAndTransition(
-      metricsById.get(nationalId)?.economicModel,
-      input,
-      seed,
-      now
-    );
+    let next = classifyAndTransition(metricsById.get(nationalId)?.economicModel, input, seed, now);
+    for (let step = 1; step < cadence; step++) {
+      next = classifyAndTransition(next, input, seed, now);
+    }
     ops.push({
       updateOne: { filter: { _id: nationalId }, update: { $set: { economicModel: next } } },
     });

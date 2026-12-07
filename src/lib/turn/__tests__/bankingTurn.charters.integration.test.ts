@@ -15,10 +15,12 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import type { Corporation } from "@/lib/db/types";
 import type { BankCharter, BankCharterType, BankLoan } from "@/lib/db/types/bank";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import { remainingLoanTurns } from "@/lib/banking/lendingMath";
 import { originateLoan } from "@/lib/banking/lending";
 import { processBankingTurn } from "../bankingTurn";
 
@@ -60,7 +62,7 @@ interface World {
 }
 
 function makeWorld(type: BankCharterType): World {
-  const db = createInMemoryDb();
+  const { memory: db } = createTransactionalMemoryDb();
   const bankId = new ObjectId();
   const borrowerId = new ObjectId();
   db.seed("gameConfig", [{ _id: "default", privateBankingEnabled: true }]);
@@ -171,8 +173,8 @@ describe("named loan servicing across charter types", () => {
 
   it("advances an investment bank's corporation loan by one instalment", async () => {
     const run = await originateAndRunOneTurn("investment");
-    // remainingTurns counts from origination at TURN; one turn has passed.
-    const remaining = Math.max(1, TURN + TERM - (TURN + 1));
+    // First instalment is due on TURN + 1 with all TERM instalments remaining.
+    const remaining = remainingLoanTurns(TURN, TERM, TURN + 1);
     const interestDue = (PRINCIPAL * (run.ratePercent / 100)) / TURNS_PER_YEAR;
     const principalDue = PRINCIPAL / remaining;
 

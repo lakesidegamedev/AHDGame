@@ -1,12 +1,20 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import type { Db } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { ConflictDoc } from "@/lib/db/types/conflict";
 
-vi.mock("@/lib/utils/governmentApproval", () => ({
+vi.mock("@/lib/utils/governmentApproval", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/utils/governmentApproval")>()),
   snapshotApprovalHistory: vi.fn().mockResolvedValue(undefined),
+  loadElectorateGroups: vi.fn().mockResolvedValue(new Map()),
 }));
 
+vi.mock("@/lib/news", () => ({
+  createSystemNewsPost: vi.fn(async () => {}),
+}));
+
+import { createSystemNewsPost } from "@/lib/news";
+import { drainDeferredTurnWork } from "@/lib/turn/deferredTurnWork";
 import { snapshotApprovalsForTurn } from "./approvalSnapshotRun";
 import { snapshotApprovalHistory } from "@/lib/utils/governmentApproval";
 
@@ -43,19 +51,36 @@ function wire(options: {
   documented?: string[];
   exhaustion?: Record<string, number>;
   seeded?: string[];
+  ratingsBefore?: Record<string, number>;
+  ratingsAfter?: Record<string, number>;
 }) {
-  const { conflicts = [], documented = [], exhaustion = {}, seeded = [] } = options;
+  const {
+    conflicts = [],
+    documented = [],
+    exhaustion = {},
+    seeded = [],
+    ratingsBefore = {},
+    ratingsAfter = {},
+  } = options;
   db.collection("conflicts").find.mockReturnValue(cursorOf(conflicts));
   db.collection("governmentApprovals").find.mockImplementation(
     (filter: Record<string, unknown>) => {
       const scoped = filter && Object.keys(filter).length > 0;
-      if (!scoped) return cursorOf(documented.map((id) => ({ _id: id })));
+      if (!scoped)
+        return cursorOf(documented.map((id) => ({ _id: id, approvalRating: ratingsBefore[id] })));
       const ids = (filter._id as { $in: string[] })?.$in ?? [];
-      return cursorOf(ids.map((id) => ({ _id: id, warExhaustion: exhaustion[id] ?? 0 })));
+      return cursorOf(
+        ids.map((id) => ({
+          _id: id,
+          warExhaustion: exhaustion[id] ?? 0,
+          approvalRating: ratingsAfter[id],
+        }))
+      );
     }
   );
-  db.collection("states").distinct.mockResolvedValue(seeded);
-  db.collection("stateMetrics").distinct.mockResolvedValue(seeded);
+  db.collection("states").find.mockReturnValue(
+    cursorOf(seeded.map((countryId) => ({ _id: countryId + "_1", countryId })))
+  );
 }
 
 const ACTIVE = ["US", "UK", "JP", "DE", "IE", "CN"];
@@ -92,6 +117,74 @@ describe("snapshotApprovalsForTurn", () => {
     expect(db.collection("bankFailurePoliticalEvents").find).toHaveBeenCalledTimes(1);
     expect(db.collection("gameConfig").findOne).not.toHaveBeenCalled();
   });
+  it("loads approval inputs once and groups them for each country", async () => {
+    wire({ documented: ["US"], seeded: ["US"], ratingsBefore: { US: 45 } });
+    const statementId = new ObjectId();
+    db.collection("cabinetMembers").find.mockReturnValue(
+      cursorOf([{ countryId: "US", positionId: "secretary", acting: true }])
+    );
+    db.collection("federalBudget").find.mockReturnValue(
+      cursorOf([
+        {
+          countryId: "US",
+          unionsBanned: true,
+          unionEnforcementPosture: "normal",
+          fiscalConsolidation: { lastPackage: { appliedTurn: 500, approvalCost: 2 } },
+        },
+      ])
+    );
+    db.collection("stateApprovalHistory").find.mockReturnValue(
+      cursorOf([{ countryId: "US", _id: "US:TX", stateId: "TX", approvalAdjustment: 2 }])
+    );
+    db.collection("organizationLegislation").find.mockReturnValue(
+      cursorOf([
+        {
+          _id: statementId,
+          organizationId: "UN",
+          jointStatementSubjectCountryId: "US",
+          jointStatementExpiresOnTurn: 510,
+          jointStatementStance: "condemn",
+        },
+      ])
+    );
+
+    await snapshotApprovalsForTurn(db as unknown as Db, 500);
+
+    expect(db.collection("states").distinct).not.toHaveBeenCalled();
+    for (const name of [
+      "cabinetMembers",
+      "federalBudget",
+      "stateApprovalHistory",
+      "organizationLegislation",
+    ]) {
+      expect(db.collection(name).find).toHaveBeenCalledOnce();
+    }
+    const call = vi.mocked(snapshotApprovalHistory).mock.calls.find((args) => args[1] === "US");
+    const world = call?.[6];
+    expect(call?.[4]).toEqual([
+      expect.objectContaining({ id: "fiscal_consolidation", effect: -2 }),
+    ]);
+    expect(world?.approvalsByCountry?.get("US")?.approvalRating).toBe(45);
+    expect(world?.cabinetsByCountry?.get("US")?.[0]?.acting).toBe(true);
+    expect(world?.unionBudgetsByCountry?.get("US")?.[0]?.unionEnforcementPosture).toBe("normal");
+    expect(world?.regionalHistoryByCountry?.get("US")?.[0]?.approvalAdjustment).toBe(2);
+    expect(world?.orgStatementModifiersByCountry?.get("US")).toEqual([
+      expect.objectContaining({ id: `org_statement:${statementId}`, effect: -3, expiresTurn: 510 }),
+    ]);
+  });
+
+  it("publishes approval swings through deferred turn work", async () => {
+    wire({ documented: ["US"], ratingsBefore: { US: 45 }, ratingsAfter: { US: 51 } });
+    await snapshotApprovalsForTurn(db as unknown as Db, 500);
+    expect(createSystemNewsPost).not.toHaveBeenCalled();
+    await drainDeferredTurnWork();
+    expect(createSystemNewsPost).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("45.0% to 51.0%"),
+      "general",
+      expect.objectContaining({ db, id: expect.any(ObjectId) })
+    );
+  });
+
   const run = () => snapshotApprovalsForTurn(db as unknown as Db, 500);
   const snapshotted = () =>
     vi.mocked(snapshotApprovalHistory).mock.calls.map((call) => call[1] as string);
@@ -165,7 +258,7 @@ describe("snapshotApprovalsForTurn", () => {
 
   /**
    * The regression. A guest whose war ended on a turn its exhaustion read
-   * exactly zero used to fall out of the snapshot roster entirely — and release
+   * exactly zero used to fall out of the snapshot roster entirely - and release
    * only ever runs for countries ON that roster, so its document stayed on disk
    * with nothing left that could remove it. `loadNationalApproval` prefers a
    * stored rating over its live recompute, so that country's page would have

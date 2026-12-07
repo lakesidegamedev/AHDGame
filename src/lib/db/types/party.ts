@@ -27,6 +27,7 @@ export interface ShadowCabinetAppointment {
 }
 
 export interface PoliticalParty {
+  stateProxyBuildRevision?: number;
   _id: ObjectId;
   /** Sequential ID for URLs - unique per country (e.g., /parties/1?country=us) */
   sequentialId: number;

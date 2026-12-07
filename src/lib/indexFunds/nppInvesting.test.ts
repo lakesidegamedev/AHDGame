@@ -16,8 +16,9 @@ import {
   nppAccrualDampingMultiplier,
   processNPPFundInvestments,
 } from "./nppInvesting";
-import type { NPP } from "@/lib/db/types";
+import type { IndexFund, NPP } from "@/lib/db/types";
 import { ObjectId } from "mongodb";
+import { staggerPhase } from "@/lib/turn/staggerPhase";
 
 describe("nppInvesting", () => {
   const makeNPP = (overrides: Partial<NPP> = {}): NPP => ({
@@ -86,7 +87,7 @@ describe("nppInvesting", () => {
       const aggressiveBudget = computeNPPInvestableBudget(aggressiveNPP);
 
       // Conservative invests 35+5=40% of income; aggressive invests 10+30=40%.
-      // Both invest 40% of income — the difference is which funds they choose.
+      // Both invest 40% of income - the difference is which funds they choose.
       expect(conservativeBudget).toBeGreaterThan(0);
       expect(aggressiveBudget).toBeGreaterThan(0);
     });
@@ -116,7 +117,7 @@ describe("nppInvesting", () => {
       expect(nppAccrualDampingMultiplier(usCap, usIncome)).toBe(0);
     });
 
-    it("floors at 0 above the cap — a saturated NPP is never charged", () => {
+    it("floors at 0 above the cap - a saturated NPP is never charged", () => {
       expect(nppAccrualDampingMultiplier(usCap * 10, usIncome)).toBe(0);
       expect(nppAccrualDampingMultiplier(Number.MAX_SAFE_INTEGER, usIncome)).toBe(0);
     });
@@ -243,12 +244,51 @@ describe("nppInvesting", () => {
       vi.clearAllMocks();
     });
 
+    it("serves only the due cohort with four turns of budget", async () => {
+      const currentTurn = 10;
+      const due = makeNppDoc();
+      while (staggerPhase(String(due._id), 4) !== currentTurn % 4) due._id = new ObjectId();
+      const waiting = makeNppDoc();
+      while (staggerPhase(String(waiting._id), 4) === currentTurn % 4) waiting._id = new ObjectId();
+      const dbm = await setup([due, waiting], []);
+
+      const result = await processNPPFundInvestments(dbm as never, {
+        currentTurn,
+        budgetMultiplier: 4,
+        cohortInterval: 4,
+      });
+
+      expect(result.nppsProcessed).toBe(1);
+      expect(accrualIncsFrom(dbm)).toHaveLength(1);
+    });
+
+    it("uses preloaded investing inputs and returns the fund credits", async () => {
+      const dbm = await setup([makeNppDoc()], []);
+      const result = await processNPPFundInvestments(dbm as never, {
+        currentTurn: 10,
+        preloaded: {
+          activeFunds: [activeFund as IndexFund],
+          ledgerShadow: true,
+          thresholds: {},
+          turnLengthMinutes: 60,
+          ratesByCurrency: new Map([["USD", 1]]),
+        },
+      });
+
+      expect(result.errors).toEqual([]);
+      expect(result.subscriptionDeltas).toEqual([
+        { fundId: String(FUND_ID), units: 4, cashAnchor: 400 },
+      ]);
+      expect(dbm.collection("indexFunds").find).not.toHaveBeenCalled();
+      expect(accrualIncsFrom(dbm)).toEqual([266]);
+    });
+
     it("accrues the full undamped budget at zero wealth (legacy behavior preserved)", async () => {
       const dbm = await setup([makeNppDoc()], []);
       const result = await processNPPFundInvestments(dbm as never, { currentTurn: 10 });
       expect(result.nppsProcessed).toBe(1);
       const incs = accrualIncsFrom(dbm);
-      expect(incs).toContain(666); // floor(80000/48 × 0.4)
+      expect(incs).toContain(266); // 666 accrued less 400 invested
     });
 
     it("records the NPP investment-cash accrual in the reconciliation ledger", async () => {
@@ -298,16 +338,16 @@ describe("nppInvesting", () => {
       const dbm = await setup([makeNppDoc({ nppInvestmentCashAnchor: 80_000 })], []);
       await processNPPFundInvestments(dbm as never, { currentTurn: 10 });
       const incs = accrualIncsFrom(dbm);
-      expect(incs).toContain(333); // floor(666 × 0.5)
+      expect(incs).toContain(133); // 333 accrued less 200 invested
     });
 
-    it("skips a saturated NPP entirely — no accrual, no debit, no subscriptions", async () => {
+    it("skips a saturated NPP entirely - no accrual, no debit, no subscriptions", async () => {
       const dbm = await setup([makeNppDoc({ nppInvestmentCashAnchor: 200_000 })], []);
       const result = await processNPPFundInvestments(dbm as never, { currentTurn: 10 });
       expect(result.nppsProcessed).toBe(0);
       expect(result.totalInvested).toBe(0);
       expect(dbm.collectionMocks["npps"].bulkWrite).not.toHaveBeenCalled();
-      // Money conservation: nothing was minted and nothing was destroyed —
+      // Money conservation: nothing was minted and nothing was destroyed -
       // there is no drain leg, so no financialTxLog sink entry is required.
       expect(dbm.collectionMocks["financialTxLog"]).toBeUndefined();
     });
@@ -415,7 +455,7 @@ describe("nppInvesting", () => {
 
       // Subscriptions are exactly the documented pre-flag behavior: undamped
       // accrual of 666 and a fresh 4-unit position.
-      expect(accrualIncsFrom(dbm)).toContain(666);
+      expect(accrualIncsFrom(dbm)).toContain(266);
       const summary = writeSummary(dbm);
       expect(summary.positions).toEqual([{ units: 4, avgNavAnchor: 100 }]);
       expect(summary.txs).toEqual([{ kind: "subscription", units: 4, amountAnchor: 400 }]);

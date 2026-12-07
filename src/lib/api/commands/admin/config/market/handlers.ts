@@ -18,7 +18,7 @@ import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 // The economy runs at the plants tier only; a request naming any other tier is
 // refused rather than ignored, so a stale client cannot believe it changed it.
-const patchSchema = z.object({
+export const marketSettingsSchema = z.object({
   mode: z.literal("plants").optional(),
   // Launch-safety governor (optional): bound + fade-in for the clearing/throughput
   // legs. Tunable live so the flip can be tightened/loosened without a deploy.
@@ -64,6 +64,8 @@ const patchSchema = z.object({
   // extraction revenue in the S/D ratio). Calibration stabilizer, not the
   // durable fix — see src/lib/constants/commodities.ts.
   extractionOutputScaleEnabled: z.boolean().optional(),
+  // Opt-in 24-turn extraction intensity rebalance, headroom uplift, and geology-scaled prospecting.
+  extractionRebalanceEnabled: z.boolean().optional(),
   // Command-economy regime (P0 / command-lite). Default off; stamps audit
   // fields when toggled. Tolerance lever is 0 (full repression) → 1 (tolerated).
   commandEconomyEnabled: z.boolean().optional(),
@@ -75,7 +77,7 @@ const patchSchema = z.object({
 // GET /api/admin/config/market — Market feature flags
 // Auth: requireAdmin
 // Errors: 403
-export const GET = withAdminRoute(async (_auth) => {
+export async function readMarketSettings() {
   const db = await getDb();
   const config = await gameConfigCollection(db).findOne(
     { _id: "default" },
@@ -99,6 +101,8 @@ export const GET = withAdminRoute(async (_auth) => {
         nppMarketCoverageEnabled: 1,
         nppFragileMarketSupplyEnabled: 1,
         extractionOutputScaleEnabled: 1,
+        producerExtractionRebalanceStage: 1,
+        producerExtractionRebalanceStartTurn: 1,
         commandEconomyEnabled: 1,
         mediaRegulationEnabled: 1,
         commandEconomySecondEconomyTolerance: 1,
@@ -125,6 +129,11 @@ export const GET = withAdminRoute(async (_auth) => {
     nppMarketCoverageEnabled: config?.nppMarketCoverageEnabled === true,
     nppFragileMarketSupplyEnabled: config?.nppFragileMarketSupplyEnabled === true,
     extractionOutputScaleEnabled: config?.extractionOutputScaleEnabled === true,
+    extractionRebalanceEnabled: (config?.producerExtractionRebalanceStage ?? 0) >= 1,
+    extractionRebalanceStartTurn:
+      typeof config?.producerExtractionRebalanceStartTurn === "number"
+        ? config.producerExtractionRebalanceStartTurn
+        : null,
     commandEconomyEnabled: config?.commandEconomyEnabled === true,
     mediaRegulationEnabled: config?.mediaRegulationEnabled === true,
     commandEconomySecondEconomyTolerance:
@@ -132,7 +141,9 @@ export const GET = withAdminRoute(async (_auth) => {
         ? config.commandEconomySecondEconomyTolerance
         : 0.3,
   });
-});
+}
+
+export const GET = withAdminRoute(async () => readMarketSettings());
 
 // PATCH /api/admin/config/market — Set market feature flags
 // Auth: requireAdmin
@@ -142,7 +153,15 @@ export async function PATCH(request: Request) {
     const auth = await requireAdmin();
     if (!auth.ok) return auth.response;
 
-    const parsed = await parseJsonBody(request, patchSchema);
+    return await changeMarketSettings(request, auth.admin.username);
+  } catch (error) {
+    return handleRouteError(error, { request, route: "/api/admin/config/market" });
+  }
+}
+
+export async function changeMarketSettings(request: Request, operator: string) {
+  try {
+    const parsed = await parseJsonBody(request, marketSettingsSchema);
     if (!parsed.success) {
       return errorResponse(parsed.status, parsed.error);
     }
@@ -175,6 +194,7 @@ export async function PATCH(request: Request) {
       demographicsDemandEnabled,
       nppCorpsAttackable,
       extractionOutputScaleEnabled,
+      extractionRebalanceEnabled,
       commandEconomyEnabled,
       commandEconomySecondEconomyTolerance,
       mediaRegulationEnabled,
@@ -206,6 +226,7 @@ export async function PATCH(request: Request) {
       demographicsDemandEnabled?: boolean;
       nppCorpsAttackable?: boolean;
       extractionOutputScaleEnabled?: boolean;
+      extractionRebalanceEnabled?: boolean;
       commandEconomyEnabled?: boolean;
       commandEconomySecondEconomyTolerance?: number;
       mediaRegulationEnabled?: boolean;
@@ -224,6 +245,8 @@ export async function PATCH(request: Request) {
           brandLoyaltyEnabled: 1,
           brandLoyaltySliceEnabled: 1,
           qualityPremiumPricingEnabled: 1,
+          producerExtractionRebalanceStage: 1,
+          producerExtractionRebalanceStartTurn: 1,
         },
       }
     );
@@ -338,6 +361,7 @@ export async function PATCH(request: Request) {
     }
 
     const governorSet: Partial<GameConfig> = {};
+    const governorUnset: Record<string, ""> = {};
     if (typeof governorCap === "number") governorSet.marketGovernorCap = governorCap;
     if (typeof governorRampTurns === "number")
       governorSet.marketGovernorRampTurns = governorRampTurns;
@@ -401,9 +425,23 @@ export async function PATCH(request: Request) {
       governorSet.nppCorpsAttackable = nppCorpsAttackable;
     if (typeof extractionOutputScaleEnabled === "boolean")
       governorSet.extractionOutputScaleEnabled = extractionOutputScaleEnabled;
+    if (typeof extractionRebalanceEnabled === "boolean") {
+      if (extractionRebalanceEnabled) {
+        governorSet.producerExtractionRebalanceStage = 1;
+        if (
+          !((existingConfig?.producerExtractionRebalanceStage ?? 0) >= 1) ||
+          typeof existingConfig?.producerExtractionRebalanceStartTurn !== "number"
+        ) {
+          governorSet.producerExtractionRebalanceStartTurn = currentTurn + 1;
+        }
+      } else {
+        governorSet.producerExtractionRebalanceStage = 0;
+        governorUnset.producerExtractionRebalanceStartTurn = "";
+      }
+    }
     if (typeof commandEconomyEnabled === "boolean") {
       governorSet.commandEconomyEnabled = commandEconomyEnabled;
-      governorSet.commandEconomyEnabledBy = auth.admin.username;
+      governorSet.commandEconomyEnabledBy = operator;
       governorSet.commandEconomyEnabledAt = new Date().toISOString();
     }
     if (typeof commandEconomySecondEconomyTolerance === "number")
@@ -426,15 +464,17 @@ export async function PATCH(request: Request) {
         if (brandLoyaltySliceEnabled !== true) guard.brandLoyaltySliceEnabled = true;
         if (qualityPremiumPricingEnabled !== true) guard.qualityPremiumPricingEnabled = true;
       }
-      return gameConfig.updateOne(
-        guard,
-        {
-          $set: {
-            ...governorSet,
-          },
+      const updateDoc: Record<string, unknown> = {
+        $set: {
+          ...governorSet,
         },
-        { upsert: !effectiveMediaProductSlatesEnabled }
-      );
+      };
+      if (Object.keys(governorUnset).length > 0) {
+        updateDoc.$unset = governorUnset;
+      }
+      return gameConfig.updateOne(guard, updateDoc, {
+        upsert: !effectiveMediaProductSlatesEnabled,
+      });
     };
     const snapshotUpdate = (enabled: boolean) =>
       gameState.updateOne(
@@ -483,8 +523,8 @@ export async function PATCH(request: Request) {
     await createAdminLog({
       category: "system",
       action: "market_system_set",
-      username: auth.admin.username,
-      adminUsername: auth.admin.username,
+      username: operator,
+      adminUsername: operator,
       details: `Market configuration updated at turn ${currentTurn}.`,
     });
 
@@ -493,6 +533,6 @@ export async function PATCH(request: Request) {
       mediaRegulationEnabled: effectiveMediaRegulationEnabled,
     });
   } catch (error) {
-    return handleRouteError(error);
+    return handleRouteError(error, { request, route: "/api/admin/config/market" });
   }
 }

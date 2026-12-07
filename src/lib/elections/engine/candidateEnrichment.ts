@@ -114,15 +114,35 @@ export async function loadCandidateEnrichmentPreload(
         .map((candidate) => [candidate.characterId.toString(), candidate.characterId])
     ).values(),
   ];
+  const positionProjection = {
+    "policies.economic": 1,
+    "policies.social": 1,
+    homeState: 1,
+    favorability: 1,
+    politicalInfluence: 1,
+    bucketApprovals: 1,
+  } as const;
   const [characters, npps, statePartyChairRows, endorsements] = await Promise.all([
     characterIds.length
       ? charactersCollection(db)
-          .find({ _id: { $in: characterIds } })
+          .find(
+            { _id: { $in: characterIds } },
+            {
+              projection: {
+                ...positionProjection,
+                userId: 1,
+                targetedAds: 1,
+                nationalInfluence: 1,
+                partyInfluence: 1,
+                infamy: 1,
+              },
+            }
+          )
           .toArray()
       : Promise.resolve([]),
     nppIds.length
       ? nppsCollection(db)
-          .find({ _id: { $in: nppIds } }, { projection: { "policies.domainPositions": 0 } })
+          .find({ _id: { $in: nppIds } }, { projection: positionProjection })
           .toArray()
       : Promise.resolve([]),
     preloadedStatePartyChairRows
@@ -138,7 +158,8 @@ export async function loadCandidateEnrichmentPreload(
             buildActiveVisibleNppEndorsementFilter({
               electionId: { $in: electionIds },
               candidateId: { $in: candidateTargetIds },
-            })
+            }),
+            { projection: { electionId: 1, candidateId: 1 } }
           )
           .toArray()
       : Promise.resolve([]),

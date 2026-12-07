@@ -10,11 +10,11 @@ import { computePriceRealization } from "@/lib/market/priceRealization";
 import { computeThroughput, inputAvailability } from "@/lib/market/throughput";
 import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 import {
+  CAPITAL_SEED_HEADROOM,
   MARKET_REALIZATION_DEVIATION_CAP,
   advanceCapitalStock,
   capitalUtilizationFactor,
   impliedOutputUnits,
-  seedCapitalStock,
 } from "@/lib/market/capital";
 import { COMMODITY_BASE_PRICES, type CommodityType } from "@/lib/constants/commodities";
 import type { CorporateSector } from "@/lib/db/types";
@@ -37,6 +37,8 @@ export interface MarketTiersInput {
     | "retoolRescaleApplied"
   >;
   market: MarketContext;
+  sectorId?: string;
+  priceRealization?: number;
   priceRatioByCommodity: CorporationLookups["priceRatioByCommodity"];
   stateInputAvailabilityByState: CorporationLookups["stateInputAvailabilityByState"];
   strategySupply: Partial<Record<CommodityType, number>> | undefined;
@@ -49,6 +51,9 @@ export interface MarketTiersInput {
   preFlipNameplateRevenue: number;
   perTurnGrowthRate: number;
   eraUnitScale: CorporationLookups["eraUnitScale"];
+  /** Funded plants valuation uses the settled capacity ledger. */
+  skipLegacyCapital?: boolean;
+  skipLegacyThroughput?: boolean;
 }
 
 export interface MarketTiersResult {
@@ -64,6 +69,39 @@ export interface MarketTiersResult {
   impliedUnits: number;
   newCapitalStock: number;
   capitalFactor: number;
+}
+
+/** Check the same local, priority and state availability used by throughput. */
+export function allInputsAvailable(
+  demand: MarketTiersInput["strategyDemand"],
+  wide: MarketTiersInput["wideCommodityBalances"],
+  local: ReadonlyMap<CommodityType, number> | undefined,
+  priority: ReadonlyMap<CommodityType, number> | undefined,
+  state: MarketTiersInput["stateBalances"]
+): boolean {
+  if (!demand) return true;
+  for (const rawCommodity in demand) {
+    if (!Object.hasOwn(demand, rawCommodity)) continue;
+    const commodity = rawCommodity as CommodityType;
+    if ((demand[commodity] ?? 0) <= 0) continue;
+    let value = local?.get(commodity);
+    const coordinated = priority?.get(commodity);
+    if (coordinated !== undefined)
+      value = typeof value === "number" ? Math.max(value, coordinated) : coordinated;
+    if (state && isStateScopedCommodity(commodity) && !local?.has(commodity)) {
+      const balance = state.get(commodity);
+      if (balance) {
+        const stateValue = inputAvailability(balance);
+        value = typeof value === "number" ? Math.max(value, stateValue) : stateValue;
+      }
+    }
+    const available =
+      typeof value === "number" && Number.isFinite(value)
+        ? value
+        : inputAvailability(wide.get(commodity));
+    if (available < 1) return false;
+  }
+  return true;
 }
 
 export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
@@ -90,18 +128,19 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // lagged one turn via lookups.priceRatioByCommodity, damped + clamped in
   // computePriceRealization. Exactly 1 when the mode is off.
   // Clearing (marketSystemMode >= "clearing", Fix 2): the pre-pass factor
-  // (soldFraction × (1+posture) × price leg) SUBSUMES plain realization —
+  // (soldFraction × (1+posture) × price leg) SUBSUMES plain realization -
   // when clearing is on it replaces the Tier-1 multiplier, ramped in per
   // sector so posture/volume shocks fade in like every other constraint.
-  const clearing = market.clearingEnabled
-    ? market.clearingBySectorId?.get(sector._id.toString())
-    : undefined;
+  const sectorId = input.sectorId ?? sector._id.toString();
+  const clearingBook = market.clearingBySectorId;
+  const clearing =
+    market.clearingEnabled && clearingBook?.size ? clearingBook.get(sectorId) : undefined;
   const clearingStartTurn =
     market.clearingEnabled && clearing && clearing.factor < 1
       ? (sector.clearingStartTurn ?? currentTurn)
       : (sector.clearingStartTurn ?? undefined);
   // Ramp only softens sub-1 factors (capacityHaircutFactor returns 1 for
-  // factor >= 1); premium upside applies immediately — upside needs no
+  // factor >= 1); premium upside applies immediately - upside needs no
   // bankruptcy protection.
   const clearingFactor = clearing
     ? clearing.factor >= 1
@@ -109,64 +148,30 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
       : capacityHaircutFactor(clearing.factor, clearingStartTurn, currentTurn)
     : 1;
   const priceRealization =
-    market.realizationEnabled && !market.clearingEnabled
+    input.priceRealization ??
+    (market.realizationEnabled && !market.clearingEnabled
       ? computePriceRealization(strategySupply ?? {}, priceRatioByCommodity)
-      : 1;
+      : 1);
   // Throughput coupling (marketSystemMode >= "clearing", audit t806 D1):
   // realized output is throttled by the scarcest available input (Leontief),
   // using lagged local delivery availability when freight settlement is active
   // and lagged global balances otherwise. A throttled sector therefore cannot
   // deepen the shortage that throttled it within the same turn. Ramped in per
   // sector over the same 240-turn window as the capacity haircut.
-  const coordinated = market.groupSupplyAvailabilityBySector?.get(sector._id.toString());
-  const priorityAvailability =
-    coordinated ?? market.internalInputAvailabilityBySectorId?.get(sector._id.toString());
-  // Internal/group supply can only RAISE availability: its book residual is
-  // country-wide, so overwriting a state-local delivery figure with it could
-  // throttle a plant whose own state market fully covers its input.
-  const localAvailability = stateInputAvailabilityByState.get(stateId);
-  // The merge only needs a copy when a second source has to be folded in.
-  // Copying the state map per sector was one full map allocation per sector
-  // for the common case of a plain local read.
-  let mergedAvailability: ReadonlyMap<CommodityType, number> | undefined = localAvailability;
-  // The private copy, once one is needed; null means `mergedAvailability` is
-  // still the shared state lookup and must not be written.
-  let ownedAvailability: Map<CommodityType, number> | null = null;
-  if (priorityAvailability) {
-    ownedAvailability = new Map<CommodityType, number>(localAvailability ?? []);
-    for (const [commodity, value] of priorityAvailability) {
-      const local = ownedAvailability.get(commodity);
-      ownedAvailability.set(commodity, typeof local === "number" ? Math.max(local, value) : value);
-    }
-    mergedAvailability = ownedAvailability;
-  }
-  // State-scoped inputs (freight and local services) have no freight class, so
-  // freight settlement writes no state-local availability for them and they
-  // would fall back to the country book. They trade only in their own state,
-  // so read availability from that state's balance when one exists. An
-  // internal-supply value for such an input is a country-wide residual, so it
-  // can only raise the state figure, never replace it.
-  if (stateBalances) {
-    for (const commodity of Object.keys(strategyDemand ?? {}) as CommodityType[]) {
-      if (!isStateScopedCommodity(commodity)) continue;
-      if (localAvailability?.has(commodity)) continue;
-      const stateBalance = stateBalances.get(commodity);
-      if (!stateBalance) continue;
-      const stateAvail = inputAvailability(stateBalance);
-      if (!ownedAvailability) {
-        ownedAvailability = new Map<CommodityType, number>(mergedAvailability ?? []);
-        mergedAvailability = ownedAvailability;
-      }
-      const existing = ownedAvailability.get(commodity);
-      ownedAvailability.set(
-        commodity,
-        typeof existing === "number" ? Math.max(existing, stateAvail) : stateAvail
-      );
-    }
-  }
-  const throughputRaw = market.throughputEnabled
-    ? computeThroughput(strategyDemand ?? {}, wideCommodityBalances, mergedAvailability)
-    : { throughput: 1, bindingInput: null };
+  const throughputRaw =
+    market.throughputEnabled && !input.skipLegacyThroughput
+      ? computeThroughput(
+          strategyDemand ?? {},
+          wideCommodityBalances,
+          resolveInputAvailability(
+            strategyDemand,
+            stateInputAvailabilityByState.get(stateId),
+            market.groupSupplyAvailabilityBySector?.get(sectorId) ??
+              market.internalInputAvailabilityBySectorId?.get(sectorId),
+            stateBalances
+          )
+        )
+      : { throughput: 1, bindingInput: null };
   const throughputStartTurn =
     market.throughputEnabled && throughputRaw.throughput < 1
       ? (sector.throughputStartTurn ?? currentTurn)
@@ -174,12 +179,11 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // capacityHaircutFactor already ramps throughput in from 1 (flip = no-op).
   // The launch-safety governor adds only the downside floor: an input-starved
   // sector's revenue can't be cut more than `cap` below the ledger baseline
-  // (throughput's baseline is 1 — ledger has no input gate). No second ramp.
-  const throughputRamped = capacityHaircutFactor(
-    throughputRaw.throughput,
-    throughputStartTurn,
-    currentTurn
-  );
+  // (throughput's baseline is 1 - ledger has no input gate). No second ramp.
+  const throughputRamped =
+    throughputRaw.throughput >= 1
+      ? 1
+      : capacityHaircutFactor(throughputRaw.throughput, throughputStartTurn, currentTurn);
   const governorCap = market.governorCap ?? MARKET_REALIZATION_DEVIATION_CAP;
   const throughputFactor = market.throughputEnabled
     ? Math.max(throughputRamped, 1 - governorCap)
@@ -187,7 +191,7 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // Capital tier (marketSystemMode >= "capital", Fix 4 v1): capacity is
   // seeded with headroom at first exposure (mode flip = no-op), advances
   // with the growth slider minus depreciation, and gates realized output
-  // like geological capacity gates extraction. No ramp needed — the seed
+  // like geological capacity gates extraction. No ramp needed - the seed
   // headroom IS the grace period; only sustained non-investment bites.
   // Nameplate output units of the sector's (pre-realization) revenue base, on
   // the same DAILY basis as `newRevenue`. Computed unconditionally because the
@@ -197,27 +201,26 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // this whole block is byte-identical outside plants; under plants it computes
   // the pre-flip baseline the governor anchors on, and the authoritative plants
   // capacity is derived from it just below.
-  const nameplateUnits = impliedOutputUnits(
-    preFlipNameplateRevenue,
-    strategySupply ?? {},
-    COMMODITY_BASE_PRICES,
-    eraUnitScale
-  );
+  const nameplateUnits = input.skipLegacyCapital
+    ? 0
+    : impliedOutputUnits(
+        preFlipNameplateRevenue,
+        strategySupply ?? {},
+        COMMODITY_BASE_PRICES,
+        eraUnitScale
+      );
   const impliedUnits = market.capitalEnabled ? nameplateUnits : 0;
-  const newCapitalStock = market.capitalEnabled
-    ? advanceCapitalStock({
-        prevStock:
-          typeof sector.capitalStock === "number"
-            ? sector.capitalStock
-            : seedCapitalStock(
-                preFlipNameplateRevenue,
-                strategySupply ?? {},
-                COMMODITY_BASE_PRICES,
-                eraUnitScale
-              ),
-        currentGrowthRate: perTurnGrowthRate,
-      })
-    : 0;
+  const newCapitalStock = input.skipLegacyCapital
+    ? 0
+    : market.capitalEnabled
+      ? advanceCapitalStock({
+          prevStock:
+            typeof sector.capitalStock === "number"
+              ? sector.capitalStock
+              : nameplateUnits * CAPITAL_SEED_HEADROOM,
+          currentGrowthRate: perTurnGrowthRate,
+        })
+      : 0;
   // Ticket 1424: mid-retool, owned stock sits on the DESTINATION strategy's
   // units while `impliedUnits` is measured on the BLENDED recipe. Comparing
   // them raw read a standard to vehicle_assembly plant as ~2% utilized (2.26
@@ -227,7 +230,10 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // same blended units the plants tier operates (1 off-transition and for any
   // stock not yet converted, so non-retool sectors are byte-identical).
   const capitalStockOnImpliedBasis =
-    market.capitalEnabled && market.plantsEnabled && sector.retoolRescaleApplied === true
+    !input.skipLegacyCapital &&
+    market.capitalEnabled &&
+    market.plantsEnabled &&
+    sector.retoolRescaleApplied === true
       ? newCapitalStock *
         retoolOperatingCapacityRatio({
           sectorType: sector.sectorType,
@@ -238,9 +244,11 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
           currentTurn,
         })
       : newCapitalStock;
-  const capitalFactor = market.capitalEnabled
-    ? capitalUtilizationFactor(capitalStockOnImpliedBasis, impliedUnits)
-    : 1;
+  const capitalFactor = input.skipLegacyCapital
+    ? 1
+    : market.capitalEnabled
+      ? capitalUtilizationFactor(capitalStockOnImpliedBasis, impliedUnits)
+      : 1;
 
   return {
     clearing,
@@ -256,4 +264,45 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
     newCapitalStock,
     capitalFactor,
   };
+}
+
+/** Project availability onto this recipe only when another book contributes. */
+function resolveInputAvailability(
+  demand: MarketTiersInput["strategyDemand"],
+  local: ReadonlyMap<CommodityType, number> | undefined,
+  priority: ReadonlyMap<CommodityType, number> | undefined,
+  state: MarketTiersInput["stateBalances"]
+): ReadonlyMap<CommodityType, number> | undefined {
+  if (!demand || (!priority?.size && !state?.size)) return local;
+  let overrides: Map<CommodityType, number> | undefined;
+  for (const key in demand) {
+    if (!Object.hasOwn(demand, key)) continue;
+    const commodity = key as CommodityType;
+    if ((demand[commodity] ?? 0) <= 0) continue;
+    const coordinated = priority?.get(commodity);
+    const balance =
+      state && isStateScopedCommodity(commodity) && !local?.has(commodity)
+        ? state.get(commodity)
+        : undefined;
+    if (coordinated === undefined && !balance) continue;
+    let value = local?.get(commodity);
+    if (coordinated !== undefined)
+      value = typeof value === "number" ? Math.max(value, coordinated) : coordinated;
+    if (balance) {
+      const stateValue = inputAvailability(balance);
+      value = typeof value === "number" ? Math.max(value, stateValue) : stateValue;
+    }
+    if (value !== undefined) (overrides ??= new Map()).set(commodity, value);
+  }
+  if (!overrides) return local;
+  if (local?.size) {
+    for (const key in demand) {
+      if (!Object.hasOwn(demand, key)) continue;
+      const commodity = key as CommodityType;
+      if (overrides.has(commodity)) continue;
+      const value = local.get(commodity);
+      if (value !== undefined) overrides.set(commodity, value);
+    }
+  }
+  return overrides;
 }

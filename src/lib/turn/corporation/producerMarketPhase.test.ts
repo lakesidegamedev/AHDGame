@@ -8,6 +8,7 @@ import { CAPITAL_DEPRECIATION_PER_TURN } from "@/lib/market/capital";
 import { producerPayableId } from "@/lib/market/producerMarket/payablesRules";
 import { prepareProducerSector } from "./producerSectorPlan";
 import {
+  createProducerWallets,
   producerWalletId,
   LIVE_MARKET_EXECUTION_BUDGET_MS,
   liveMarketExecutionBudgetMs,
@@ -97,6 +98,17 @@ function fixture() {
 }
 
 describe("corporation producer market phase", () => {
+  it("writes only wallets missing from the projected id read", async () => {
+    const { db, memory, input } = fixture();
+    const accounts = memory.collection("producerEconomyAccounts");
+    const writes = vi.spyOn(accounts, "bulkWrite");
+    await createProducerWallets(db, "world", input.walletScopes);
+    expect(writes).toHaveBeenCalledTimes(1);
+    await createProducerWallets(db, "world", input.walletScopes);
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(accounts.docs).toHaveLength(2);
+  });
+
   it.each([false, true])(
     "replays a retained-stock sale and its historical quote memo after a crash, afterWrite=%s",
     async (afterWrite) => {
@@ -164,6 +176,8 @@ describe("corporation producer market phase", () => {
 
   it("funds purchases with paid wages and refreshes actual native cash without creating buyer money", async () => {
     const { memory, corp, input, db } = fixture();
+    memory.collection("corporateSectors").docs[0].mothballed = true;
+    memory.collection("corporateSectors").docs[0].strategyId = "sample";
     const settled = await runCorporationProducerMarket(db, input);
     expect(settled.result.planning).toMatchObject({
       maximumPasses: 64,
@@ -183,6 +197,11 @@ describe("corporation producer market phase", () => {
       1000
     );
     expect(settled.closingSectors[0].producerCapacity?.turn).toBe(1);
+    expect(settled.closingSectors[0]).toMatchObject({
+      sectorType: "financial",
+      mothballed: true,
+      strategyId: "sample",
+    });
     expect(memory.collection("ledgerEntries").docs).toHaveLength(1);
   });
 

@@ -18,9 +18,8 @@ import { resumeTreasuryReserveTransfer } from "@/lib/budget/treasuryReserveTrans
  * 2. Legs land, guarded debits first. A failed guard leaves a `partial`
  *    record with no projection applied, so the world has "money not yet
  *    delivered", never "loan booked with no cash behind it".
- * 3. Projections apply in order. Each is recorded on the journal as it
- *    lands, so a crash between two projections is visible as exactly which
- *    one is missing, and idempotent to re-run.
+ * 3. Projection runs follow journal order. Independent targets can share a
+ *    write, and each keeps its own recovery proof until acknowledgement.
  * 4. The result is returned with the audit event the caller should publish.
  *    Publishing is the caller's job because the caller knows the actor.
  */
@@ -51,6 +50,8 @@ import {
   isUpdateProjection,
   prepareLoanProjectionBatch,
   flushLoanProjectionBatch,
+  prepareProjectionBatches,
+  flushProjectionBatch,
 } from "./projectionSettlement";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { settlementReadEpoch } from "./settlementReadSnapshot";
@@ -525,6 +526,7 @@ async function finishProjections(
   // Replays and recovery always load the original durable quote. The quote is
   // the projection list; the legs and the event on the same record are not read
   // here and are most of its bytes.
+  const readEpoch = settlementReadEpoch();
   const existing =
     ownedRecords === undefined
       ? await journal.findOne({ _id: transition.key }, { projection: { projections: 1 } })
@@ -557,16 +559,39 @@ async function finishProjections(
   if (records.length === 0) return result;
 
   // The first claimant can reserve every projection in one atomic write.
-  // Effects still land in order and each target keeps its independent stamp.
-  // A racing replay that claimed any projection makes this CAS fail, so the
-  // ordinary per-projection path remains authoritative for that case.
+  // Batch target reads precede this CAS. A racing replay that claimed a projection
+  // invalidates the batch and leaves the per-projection path to read fresh proof.
   let ownsAllProjections = false;
+  const ownedSingleReceipt =
+    ownedRecords !== undefined &&
+    records.length === 1 &&
+    !isUpdateProjection(records[0].projection) &&
+    RECEIPT_COLLECTIONS.has(records[0].projection.collection);
+  const batches =
+    ownedRecords && records.length > 1
+      ? await prepareProjectionBatches(db, transition.key, ownedRecords)
+      : undefined;
+  const loanBatch =
+    ownedRecords && records.length > 1
+      ? await prepareLoanProjectionBatch(
+          db,
+          transition.key,
+          records.map((r) => r.projection),
+          { _id: transition.key, status: "partial", projections: ownedRecords }
+        )
+      : undefined;
   if (ownedRecords && records.length > 1) {
     const claimedAt = new Date();
     const claim = await journal.updateOne(
       {
         _id: transition.key,
-        ...Object.fromEntries(records.map((_, i) => [`projections.${i}.claimedAt`, null])),
+        status: { $ne: "rejected" },
+        ...Object.fromEntries(
+          records.flatMap((_, i) => [
+            [`projections.${i}.claimedAt`, null],
+            [`projections.${i}.applied`, false],
+          ])
+        ),
       },
       { $set: Object.fromEntries(records.map((_, i) => [`projections.${i}.claimedAt`, claimedAt])) }
     );
@@ -575,10 +600,8 @@ async function finishProjections(
 
   // When this pass owns every projection, its inserts into append-only
   // receipt collections (fixed ids, read by no settlement logic) are written
-  // together; the loop below records each outcome in its usual place. Inserts
-  // that create business documents, such as loan tranches, and every update
-  // projection keep their strict order, so a failure still leaves nothing
-  // after it.
+  // together. Inserts that create business documents and projection runs execute
+  // in journal order.
   const preInserted = new Map<number, { ok: true } | { ok: false; error: string }>();
   if (ownsAllProjections) {
     const inserts = records.flatMap((record, i) =>
@@ -599,29 +622,23 @@ async function finishProjections(
     }
   }
 
-  const loanBatch = ownsAllProjections
-    ? await prepareLoanProjectionBatch(
-        db,
-        transition.key,
-        records.map((r) => r.projection)
-      )
-    : undefined;
-  const readEpoch = settlementReadEpoch();
   const readSnapshot =
-    readEpoch === undefined || !records.some((r) => isUpdateProjection(r.projection))
+    readEpoch === undefined ||
+    (!ownedRecords && existing?.projections !== records) ||
+    !records.some((row) => isUpdateProjection(row.projection))
       ? undefined
       : {
           epoch: readEpoch,
-          record: await journal.findOne(
-            { _id: transition.key },
-            { projection: { projections: 1 } }
-          ),
+          record: ownedRecords ? { _id: transition.key, projections: ownedRecords } : existing,
         };
   let stuck: string | undefined;
   // Insert projections carry fixed ids, so replaying one after a crash is a
   // duplicate-key no-op. Their "applied" marks therefore ride on the next
   // journal write this pass makes instead of costing one write each.
   const insertMarks: Record<string, unknown> = {};
+  const activeLoanBatch = ownsAllProjections ? loanBatch : undefined;
+  let batchEnd = 0;
+  let batchDelivered = new Set<number>();
   let failed: { index: number; projection: TransitionProjection; error: string } | undefined;
   for (let i = 0; i < records.length; i += 1) {
     const record = records[i];
@@ -633,7 +650,17 @@ async function finishProjections(
     }
     const projection = record.projection;
     if (projection.collection !== "bankLoans")
-      await flushLoanProjectionBatch(db, transition.key, loanBatch);
+      await flushLoanProjectionBatch(db, transition.key, activeLoanBatch);
+    const batch = ownsAllProjections ? batches?.get(i) : undefined;
+    if (batch) {
+      batchEnd = batch.end;
+      batchDelivered = await flushProjectionBatch(db, transition.key, batch);
+    }
+    if (batchDelivered.has(i)) {
+      result.appliedProjections.push(i);
+      result.newlyAppliedProjections.push(i);
+      continue;
+    }
     if (isUpdateProjection(projection) && !record.receiptProtocol && !record.claimedAt) {
       await journal.updateOne(
         {
@@ -652,14 +679,15 @@ async function finishProjections(
 
     // Claim first. On a fresh record the claim is a plain set; on a retry of
     // a claimed insert it is a no-op that still matches.
-    const claim = ownsAllProjections
-      ? { matchedCount: 1 }
-      : await journal.updateOne(
-          record?.claimedAt
-            ? { _id: transition.key }
-            : { _id: transition.key, [`projections.${i}.claimedAt`]: null },
-          { $set: { [`projections.${i}.claimedAt`]: new Date() } }
-        );
+    const claim =
+      ownsAllProjections || ownedSingleReceipt
+        ? { matchedCount: 1 }
+        : await journal.updateOne(
+            record?.claimedAt
+              ? { _id: transition.key }
+              : { _id: transition.key, [`projections.${i}.claimedAt`]: null },
+            { $set: { [`projections.${i}.claimedAt`]: new Date() } }
+          );
     if (claim.matchedCount !== 1) {
       // Somebody else claimed it between our read and our write. They will
       // apply it (or leave it for recovery); this attempt must not.
@@ -667,11 +695,23 @@ async function finishProjections(
     }
 
     const outcome = isUpdateProjection(projection)
-      ? await applyProtectedProjection(db, transition.key, i, projection, loanBatch, readSnapshot)
+      ? await applyProtectedProjection(
+          db,
+          transition.key,
+          i,
+          projection,
+          activeLoanBatch,
+          i >= batchEnd && record.receiptProtocol ? readSnapshot : undefined
+        )
       : (preInserted.get(i) ??
         (await applyProjection(db, projection, projectionStamp(transition.key, i))));
     if (!outcome.ok) {
       failed = { index: i, projection, error: outcome.error };
+      for (const index of batchDelivered) {
+        if (index <= i) continue;
+        result.appliedProjections.push(index);
+        result.newlyAppliedProjections.push(index);
+      }
       break;
     }
     result.appliedProjections.push(i);
@@ -680,9 +720,10 @@ async function finishProjections(
     if (isUpdateProjection(projection)) continue;
     insertMarks[`projections.${i}.appliedAt`] = new Date();
     insertMarks[`projections.${i}.applied`] = true;
+    if (ownedSingleReceipt) insertMarks[`projections.${i}.claimedAt`] = new Date();
   }
 
-  await flushLoanProjectionBatch(db, transition.key, loanBatch);
+  await flushLoanProjectionBatch(db, transition.key, activeLoanBatch);
   if (failed) {
     // Keep update claims intact: a legacy ambiguity must never become a
     // fresh admission on the next recovery attempt. New protocols may retry
@@ -723,7 +764,7 @@ async function finishProjections(
       { _id: transition.key },
       {
         $set: { ...insertMarks, projectionsCompletedAt: new Date(), status: "applied" },
-        $unset: { error: "" },
+        $unset: { error: "", ackRevision: "" },
       }
     );
   } else if (Object.keys(insertMarks).length) {

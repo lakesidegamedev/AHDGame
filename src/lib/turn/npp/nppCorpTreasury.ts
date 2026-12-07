@@ -13,7 +13,7 @@
 import { withBondPoolLedgerSnapshot } from "@/lib/bonds/marketPoolLedger";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Bond, Corporation, CorporateSector, ExchangeRate } from "@/lib/db/types";
+import type { Bond, Corporation, CorporateSector } from "@/lib/db/types";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -166,7 +166,19 @@ async function runNppCorpTreasury(db: Db, turn: number, now: Date): Promise<numb
     .toArray();
   if (nppCorps.length === 0) return 0;
 
-  const corpIds = nppCorps.map((c) => c._id);
+  const eligibleCorps = nppCorps.filter((corp) => {
+    const lastEarnings = corp.earningsHistory?.[corp.earningsHistory.length - 1] ?? 0;
+    return (
+      !isStateOwned(corp) &&
+      corp.caretakerCeo?.mandate !== "passive" &&
+      glutStaggerEligible(corp._id.toString(), turn) &&
+      lastEarnings > 0 &&
+      (corp.liquidCapital ?? 0) > 0 &&
+      Boolean(resolveCorpLiquidCurrencyCode(corp))
+    );
+  });
+  if (eligibleCorps.length === 0) return 0;
+  const corpIds = eligibleCorps.map((c) => c._id);
   const sectors = await corporateSectorsCollection(db)
     .find(
       { corporationId: { $in: corpIds } },
@@ -224,10 +236,7 @@ async function runNppCorpTreasury(db: Db, turn: number, now: Date): Promise<numb
   // corporation order inside each book, while allowing independent currencies
   // to settle concurrently instead of serializing every market behind USD.
   const corpsByCurrency = new Map<CurrencyCode, Corporation[]>();
-  for (const corp of nppCorps) {
-    if (isStateOwned(corp)) continue;
-    if (corp.caretakerCeo?.mandate === "passive") continue;
-    if (!glutStaggerEligible(corp._id.toString(), turn)) continue;
+  for (const corp of eligibleCorps) {
     const currencyCode = resolveCorpLiquidCurrencyCode(corp);
     if (!currencyCode) continue;
     const list = corpsByCurrency.get(currencyCode) ?? [];

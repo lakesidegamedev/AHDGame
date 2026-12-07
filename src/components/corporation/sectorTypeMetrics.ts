@@ -320,8 +320,8 @@ function buildMetric(
       return {
         label: "Deposit capacity",
         value: formatUnits(capacity),
-        sub: "extractable per turn nearby",
-        help: "What the states you hold mines in can yield per turn of the resources your current strategies extract. Counted once per state.",
+        sub: "extractable per day nearby",
+        help: "What the states you hold mines in can yield per financial day (24 turns) of the resources your current strategies extract. Counted once per state.",
       };
     }
     case "freightCapacity": {

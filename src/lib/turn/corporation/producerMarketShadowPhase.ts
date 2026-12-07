@@ -143,7 +143,7 @@ export async function runProducerMarketShadowPhase(
         skipped,
         accounts,
         households,
-        publicOrders: publicBuyerOrders,
+        publicOrders: [...publicBuyerOrders, ...(d.statePublicBuyerOrders ?? [])],
         investmentOrders: investmentBuyerOrders,
         marketingOrders,
         eligibleOffersByOrder,
@@ -238,6 +238,10 @@ export async function runProducerMarketShadowPhase(
       const exited = [...carriedIds]
         .filter((id) => !openingById.has(id))
         .reduce((s, id) => s + (carry?.accounts[id] ?? 0), 0);
+      const statePublicFundingTotal = (d.stateTransportFunding ?? []).reduce(
+        (s, f) => s + f.fundingAnchor,
+        0
+      );
       const conservationSources = {
         householdSeed,
         householdTransfer: householdTransferTotal,
@@ -250,6 +254,7 @@ export async function runProducerMarketShadowPhase(
         ...newIncomeSources,
         newCompanyCash: newCompanyCash.total,
         publicFunding,
+        ...(statePublicFundingTotal > 0 ? { statePublicFunding: statePublicFundingTotal } : {}),
         investmentFunding: investmentFundingTotal,
       };
       const conservationSinks = {
@@ -476,6 +481,8 @@ const SHADOW_DEMAND_FIELDS = [
   "planSector",
   "producers",
   "publicBuyerOrders",
+  "statePublicBuyerOrders",
+  "stateTransportFunding",
   "publicFunding",
   "publicShareByCountry",
   "references",

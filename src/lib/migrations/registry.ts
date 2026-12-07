@@ -1,4 +1,5 @@
 import { migration as cabinetDirectivesIndex } from "./entries/2026-12-01-cabinet-directives-index";
+import { migration as fundedPricePaceDecouple } from "./entries/2026-12-01-funded-price-pace-decouple";
 import { migration as partyFundsVoteIndex } from "./entries/2026-11-30-party-funds-vote-index";
 import { migration as cnWikiPurgeAvailability } from "./entries/2026-11-26-cn-wiki-purge-availability";
 import { migration as supplyAgreementPlanIndex } from "./entries/2026-11-26-supply-agreement-plan-index";
@@ -440,6 +441,7 @@ export const MIGRATIONS: Migration[] = [
   faqPartyLeadership,
   wartimeCrisisDescription,
   crisisFadeDescriptions,
+  fundedPricePaceDecouple,
 ];
 
 // D13 rollback drill - registered but deliberately OUTSIDE the normal chain.

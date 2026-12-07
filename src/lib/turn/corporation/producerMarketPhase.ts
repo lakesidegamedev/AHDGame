@@ -62,9 +62,16 @@ export async function createProducerWallets(
   const unique = new Map(scopes.map((scope) => [producerWalletId(worldEpoch, scope), scope]));
   const entries = [...unique];
   if (entries.length === 0) return;
-  // One unordered bulk write; the driver splits it into server-sized batches.
-  await producerEconomyAccountsCollection(db).bulkWrite(
-    entries.map(([_id, scope]) => ({
+  const collection = producerEconomyAccountsCollection(db);
+  const existing = await collection
+    .find({ _id: { $in: entries.map(([_id]) => _id) } }, { projection: { _id: 1 } })
+    .toArray();
+  const existingIds = new Set(existing.map((wallet) => wallet._id));
+  const missing = entries.filter(([_id]) => !existingIds.has(_id));
+  if (missing.length === 0) return;
+  // Upserts cover another turn host creating a wallet after the projected read.
+  await collection.bulkWrite(
+    missing.map(([_id, scope]) => ({
       updateOne: {
         filter: {
           _id,
@@ -101,6 +108,7 @@ export async function runCorporationProducerMarket(
     rates: ReadonlyMap<CurrencyCode, number>;
     demand?: Pick<
       TurnInput["production"],
+      | "contractPairs"
       | "electricityNetwork"
       | "households"
       | "externalOrders"
@@ -132,6 +140,7 @@ export async function runCorporationProducerMarket(
     >;
     /** Closing transfers frozen and published with the settlement (see applySettlementClose). */
     close?: Parameters<typeof settleProducerTurn>[1]["close"];
+    sectorTailFields?: Parameters<typeof settleProducerTurn>[1]["sectorTailFields"];
   }
 ) {
   const resumed = input.recoveryChecked ? null : await resumeProducerTurn(db, input);
@@ -231,6 +240,7 @@ export async function runCorporationProducerMarket(
     bindings,
     targets,
     close: input.close,
+    sectorTailFields: input.sectorTailFields,
   });
   const publishStarted = performance.now();
   const published = await publishHostState(db, input.corporations, {
@@ -266,25 +276,29 @@ export async function publishHostState(
         { projection: { liquidCapital: 1, pendingOperatingCash: 1, producerPayables: 1 } }
       )
       .toArray(),
-    corporateSectorsCollection(db)
-      .find(
-        { _id: { $in: settled.targets.map((target) => new ObjectId(target.sectorId)) } },
-        {
-          projection: {
-            corporationId: 1,
-            producerSettlement: 1,
-            producerCapacity: 1,
-            producerInventory: 1,
-            capitalStock: 1,
-            capacityBookAnchor: 1,
-            buildQueue: 1,
-            constructionInProgressAnchor: 1,
-            plantCount: 1,
-            plantUnitRemainder: 1,
-          },
-        }
-      )
-      .toArray(),
+    settled.result.publishedSectors ??
+      corporateSectorsCollection(db)
+        .find(
+          { _id: { $in: settled.targets.map((target) => new ObjectId(target.sectorId)) } },
+          {
+            projection: {
+              corporationId: 1,
+              producerSettlement: 1,
+              producerCapacity: 1,
+              producerInventory: 1,
+              capitalStock: 1,
+              capacityBookAnchor: 1,
+              buildQueue: 1,
+              constructionInProgressAnchor: 1,
+              plantCount: 1,
+              plantUnitRemainder: 1,
+              mothballed: 1,
+              sectorType: 1,
+              strategyId: 1,
+            },
+          }
+        )
+        .toArray(),
   ]);
   if (
     closingCorporations.length !== corporationIds.length ||

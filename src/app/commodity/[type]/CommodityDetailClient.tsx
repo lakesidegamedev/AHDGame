@@ -244,7 +244,6 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
         <DemandDriverBanner demandDriver={data.demandDriver} unit={data.unit} />
         <HouseholdChannelPanel channel={data.householdChannel} unit={data.unit} />
         {data.commodity === "freight" && <FreightMarketExplainer />}
-        {data.commodity === "freight" && heavyLoaded && <FreightNetworkPanel data={data} />}
         <div className="grid gap-x-6 lg:grid-cols-3">
           <div className="min-w-0 lg:col-span-2">
             <CommodityChart
@@ -444,6 +443,8 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
         ) : (
           <Skeleton className="mb-6 h-[320px] w-full rounded-xl" />
         )}
+
+        {data.commodity === "freight" && heavyLoaded && <FreightNetworkPanel data={data} />}
 
         {heavyLoaded && showAdvancedSections ? (
           <ProductionFlow suppliers={data.suppliers} consumers={data.consumers} />
