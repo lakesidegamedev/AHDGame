@@ -4,6 +4,7 @@ import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
  * freezeAndApplyDemographicFlowPlan freezes all regions before publishing a receipt;
  * resumeDemographicFlowReceipt completes partial writes without recomputing flows.
  */
+import { runInLanes } from "@/lib/turn/settlementLanes";
 import { countyPopulationIdentity, freezeCountyPopulationPlans } from "@/lib/counties/projections";
 import {
   COUNTY_COUNTRY_IDS,
@@ -179,18 +180,7 @@ function freezeRegionInput(input: DemographicFlowRegionInput): DemographicFlowRe
   if (Object.values(input.stateAfter).some((value) => value < 0)) {
     throw new Error(`Invalid demographic projection for ${input.regionId}`);
   }
-  if (input.countyPopulationsAfter) {
-    const rows = input.countyPopulationsAfter;
-    if (
-      !rows.length ||
-      new Set(rows.map((c) => c.id)).size !== rows.length ||
-      rows.some(
-        (c) => !countyCountryForId(c.id) || !Number.isSafeInteger(c.population) || c.population < 0
-      ) ||
-      rows.reduce((n, c) => n + c.population, 0) !== input.stateAfter.population
-    )
-      throw new Error(`Invalid frozen county population for ${input.regionId}`);
-  }
+  assertCountyPopulations(input);
   return {
     ...(input.countyPopulationsAfter
       ? { countyPopulationsAfter: input.countyPopulationsAfter.map((c) => ({ ...c })) }
@@ -203,6 +193,21 @@ function freezeRegionInput(input: DemographicFlowRegionInput): DemographicFlowRe
       ? { resetCohortReadingAfter: { ...input.resetCohortReadingAfter } }
       : {}),
   };
+}
+
+function assertCountyPopulations(input: DemographicFlowRegionInput): void {
+  if (input.countyPopulationsAfter) {
+    const rows = input.countyPopulationsAfter;
+    if (
+      !rows.length ||
+      new Set(rows.map((c) => c.id)).size !== rows.length ||
+      rows.some(
+        (c) => !countyCountryForId(c.id) || !Number.isSafeInteger(c.population) || c.population < 0
+      ) ||
+      rows.reduce((n, c) => n + c.population, 0) !== input.stateAfter.population
+    )
+      throw new Error(`Invalid frozen county population for ${input.regionId}`);
+  }
 }
 
 function assertStats(stats: DemographicFlowStats): void {
@@ -302,6 +307,28 @@ async function readTargetMap(
     .project<StampedTarget>({ _id: 1, [STAMP_FIELD]: 1 })
     .toArray();
   return new Map(rows.map((row) => [row._id, row]));
+}
+
+function distribute<T>(items: readonly T[], lanes: number): T[][] {
+  const count = Math.min(items.length, lanes);
+  return Array.from({ length: count }, (_, index) =>
+    items.slice(
+      Math.floor((index * items.length) / count),
+      Math.floor(((index + 1) * items.length) / count)
+    )
+  );
+}
+
+async function countMatchedWrites<T>(
+  chunks: T[][],
+  write: (chunk: T[]) => Promise<{ matchedCount: number }>
+): Promise<number> {
+  let matched = 0;
+  await runInLanes(chunks, chunks.length, async (chunk) => {
+    const result = await write(chunk);
+    matched += result.matchedCount;
+  });
+  return matched;
 }
 
 async function settleMaterializationWrites<T extends readonly unknown[]>(writes: T) {
@@ -482,10 +509,24 @@ async function materializeReceipt(
       },
     }));
 
-  const countyResult = countyOps.length
-    ? await countiesCollection(db).bulkWrite(countyOps, { ordered: false })
-    : null;
-  if (countyResult && countyResult.matchedCount !== countyOps.length) {
+  const [countyMatches, demographicMatches, stateResult, metricResult] =
+    await settleMaterializationWrites([
+      countMatchedWrites(
+        distribute(countyOps, Math.min(6, Math.ceil(countyOps.length / 500))),
+        (ops) => countiesCollection(db).bulkWrite(ops, { ordered: false })
+      ),
+      countMatchedWrites(distribute(demographicOps, 4), (ops) =>
+        regionDemographicsCollection<StampedTarget>(db).bulkWrite(ops, { ordered: false })
+      ),
+      stateOps.length
+        ? statesCollection<StampedTarget>(db).bulkWrite(stateOps, { ordered: false })
+        : Promise.resolve({ matchedCount: 0 }),
+      metricOps.length
+        ? macroMetricsCollection<StampedTarget>(db).bulkWrite(metricOps, { ordered: false })
+        : Promise.resolve({ matchedCount: 0 }),
+    ] as const);
+
+  if (countyMatches !== countyOps.length) {
     const confirmed = await countiesCollection(db)
       .find(
         { _id: { $in: countiesToWrite.map((c) => c.id) } },
@@ -506,22 +547,8 @@ async function materializeReceipt(
       throw new Error("County population write not confirmed");
   }
 
-  const [demographicResult, stateResult, metricResult] = await settleMaterializationWrites([
-    demographicOps.length
-      ? regionDemographicsCollection<StampedTarget>(db).bulkWrite(demographicOps, {
-          ordered: false,
-        })
-      : Promise.resolve({ matchedCount: 0 }),
-    stateOps.length
-      ? statesCollection<StampedTarget>(db).bulkWrite(stateOps, { ordered: false })
-      : Promise.resolve({ matchedCount: 0 }),
-    metricOps.length
-      ? macroMetricsCollection<StampedTarget>(db).bulkWrite(metricOps, { ordered: false })
-      : Promise.resolve({ matchedCount: 0 }),
-  ] as const);
-
   if (
-    (demographicResult?.matchedCount ?? 0) !== demographicOps.length ||
+    demographicMatches !== demographicOps.length ||
     (stateResult?.matchedCount ?? 0) !== stateOps.length ||
     (metricResult?.matchedCount ?? 0) !== metricOps.length
   ) {
@@ -701,11 +728,8 @@ export async function freezeAndApplyDemographicFlowPlan(
     )
       ? { regions: frozenRegions, counties: undefined }
       : await freezeCountyPopulationPlans(db, frozenRegions, knownStates);
-  const regions = frozen.counties
-    ? frozen.regions.map((region) =>
-        region.countyPopulationsAfter ? freezeRegionInput(region) : region
-      )
-    : frozen.regions;
+  const { regions } = frozen;
+  if (frozen.counties) regions.forEach(assertCountyPopulations);
   const projectionRegionIds = new Set(regions.map((region) => region.regionId));
   const refugeeReceptions = input.refugeeReceptions?.length
     ? structuredClone(input.refugeeReceptions)
@@ -766,9 +790,10 @@ export async function freezeAndApplyDemographicFlowPlan(
   }));
   await assertCurrentEpoch(db, input.worldEpochId);
   if (projections.length > 0) {
-    await demographicFlowProjectionsCollection<DemographicFlowProjection>(db).insertMany(
-      projections
-    );
+    const collection = demographicFlowProjectionsCollection<DemographicFlowProjection>(db);
+    await runInLanes(distribute(projections, 4), 4, async (chunk) => {
+      await collection.insertMany(chunk, { ordered: false });
+    });
   }
 
   const receipt: DemographicFlowReceipt = {
@@ -803,7 +828,7 @@ export async function freezeAndApplyDemographicFlowPlan(
       receipt,
       input.targetSnapshots,
       projections,
-      undefined,
+      input.worldEpochId,
       frozen.counties
     )
   ).stats;

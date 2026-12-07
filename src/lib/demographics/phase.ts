@@ -40,6 +40,7 @@ import {
   type MortalityBasis,
 } from "@/lib/resetMetrics/rules/demographicMeasurement";
 import { inheritedCalibrationRegion } from "@/lib/resetMetrics/rules/conversionCalibration";
+import { loadMetricLawDelivery } from "@/lib/resetMetrics/loadLawDelivery";
 import { loadResetPolicyPressure } from "@/lib/resetMetrics/loadPolicyPressure";
 import { fertilityPolicyIndex } from "@/lib/resetMetrics/rules/fertilityPolicy";
 import {
@@ -402,6 +403,7 @@ export async function runDemographicFlows(
   const v2HealthByRegion = new Map<string, ResetMetricSnapshot>();
   let v2Opening: Awaited<ReturnType<typeof resetCohortOpeningCalibration>> | undefined;
   let migrationLaws: Awaited<ReturnType<typeof loadMigrationLawPositions>> | undefined;
+  let fertilityPressure = new Map<string, Record<string, number>>();
   if (v2Countries.size > 0) {
     if (typeof gameState?.resetWorldId !== "string" || !gameState.resetWorldId)
       throw new Error("V2 cohorts lack their reset world identity");
@@ -428,11 +430,23 @@ export async function runDemographicFlows(
         }
       )
       .toArray();
-    const [opening, laws, healthBoards] = await Promise.all([
+    const worldId = gameState.resetWorldId;
+    // Deliver this turn's paid laws against the lagged health observations.
+    const lawDelivery = loadMetricLawDelivery(db, {
+      worldId,
+      turn,
+      countryIds: [...v2Countries],
+      regions: real.filter(({ countryId }) => v2Countries.has(countryId as "US" | "UK" | "JP")),
+    });
+    const [opening, laws, healthBoards, pressure] = await Promise.all([
       resetCohortOpeningCalibration(),
       loadMigrationLawPositions(db, gameState.resetWorldId, [...v2Countries]),
       healthBoardsQuery,
+      Promise.all([healthBoardsQuery, lawDelivery]).then(([boards, laws]) =>
+        loadResetPolicyPressure(db, { worldId, boards, turn, laws })
+      ),
     ]);
+    fertilityPressure = pressure;
     v2Opening = opening;
     migrationLaws = laws;
     for (const board of healthBoards) {
@@ -464,16 +478,6 @@ export async function runDemographicFlows(
       }
     }
   }
-  const fertilityPressure =
-    v2Countries.size && typeof gameState?.resetWorldId === "string"
-      ? await loadResetPolicyPressure(db, {
-          worldId: gameState.resetWorldId,
-          boards: [...v2HealthByRegion.values()],
-          // Fiscal settlement precedes demographics. Health observations stay
-          // lagged, but law delivery must use this turn's payment receipts.
-          turn,
-        })
-      : new Map<string, Record<string, number>>();
 
   // ── Stage 1: per-region LOCAL flows (aging/mortality/fertility/international) ──
   // Pass 1a: compute each region's net international migration (policy %, economic

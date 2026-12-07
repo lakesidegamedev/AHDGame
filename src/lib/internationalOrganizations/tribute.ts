@@ -1,18 +1,16 @@
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import type { BankingTransition } from "@/lib/banking/rules/boundary";
-import { fundedOrganizationCashWitnesses } from "./fundedCashWitness";
 import type { AnyBulkWriteOperation } from "mongodb";
 import type { FederalBudget } from "@/lib/db/types";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
-import { createHash } from "node:crypto";
 import {
   organizationCashContext,
-  organizationLocalPerAnchor,
   organizationTreasuryLocalPerAnchor,
   settleOrganizationFundedCashMove,
   withOrganizationCashBatch,
   witnessOrganizationCash,
+  type OrganizationCashContext,
   type OrganizationCashOptions,
   type OrganizationFundedCashMove,
 } from "./cashLedger";
@@ -62,6 +60,11 @@ import {
 import { getOrganizationFundsCollection } from "@/lib/db/collections/organizationFunds";
 import { loadGdpUsdMillionsByEntity } from "./entityGdp";
 import { getOrganizationFund, loadOrganizationContributionReceipts } from "./organizationFund";
+import {
+  fundedContributionWitnessProjection,
+  organizationContributionMove,
+  organizationContributionPhase,
+} from "./contributionHelpers";
 import { tributeMembers, type AccessTable } from "./orgMembership";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 
@@ -74,17 +77,48 @@ export interface TributeResult {
   minted: number;
 }
 
+type TributeOptions = OrganizationCashOptions & {
+  payers?: readonly string[];
+  gdpByEntity?: ReadonlyMap<string, number>;
+};
+
 const EMPTY: TributeResult = { collectedLocal: 0, payers: 0, minted: 0 };
+
+function tributeOwedUsd(gdpUsdMillions: number, rateAnnual: number) {
+  return (gdpUsdMillions * GDP_MILLIONS_TO_USD * rateAnnual) / ORG_DUES_TURNS_PER_YEAR;
+}
+
+export function quoteFundedOrganizationTribute(
+  context: OrganizationCashContext,
+  organizationId: string,
+  payer: CountryId,
+  currencyCountryId: CountryId,
+  gdpUsdMillions: number,
+  rateAnnual: number
+): OrganizationFundedCashMove | undefined {
+  const owedUsd = tributeOwedUsd(gdpUsdMillions, rateAnnual);
+  if (!(Math.round(owedUsd / getGdpAnchorRate(currencyCountryId, context.preset)) > 0)) return;
+  const owedLocal = Math.round(owedUsd / organizationTreasuryLocalPerAnchor(context, payer));
+  if (!(owedLocal > 0)) return;
+  return organizationContributionMove(
+    context,
+    "tribute",
+    organizationId,
+    payer,
+    currencyCountryId,
+    owedLocal
+  );
+}
 
 export async function chargeOrganizationTribute(
   db: Db,
   organizationId: string,
   access?: AccessTable,
-  options?: OrganizationCashOptions
+  options?: TributeOptions
 ): Promise<TributeResult> {
   if (!(organizationId in ORG_TRIBUTE_RATES_ANNUAL)) return { ...EMPTY };
   const turn = options?.turn ?? options?.context?.turn ?? (await getCurrentTurn(db));
-  const phase = `organization-tribute-${createHash("sha256").update(organizationId).digest("hex")}`;
+  const phase = organizationContributionPhase("tribute", organizationId);
   return withTurnValueSettlement(db, phase, turn, (db) =>
     chargeOrganizationTributeWork(db, organizationId, access, options)
   );
@@ -93,7 +127,7 @@ async function chargeOrganizationTributeWork(
   db: Db,
   organizationId: string,
   access?: AccessTable,
-  options?: OrganizationCashOptions
+  options?: TributeOptions
 ): Promise<TributeResult> {
   // Cheapest gate first: only the two armed blocs levy tribute at all, so every
   // other organisation costs one lookup rather than a database read.
@@ -107,13 +141,14 @@ async function chargeOrganizationTributeWork(
   const rateAnnual = orgTributeRateAnnual(organizationId, preset);
   if (rateAnnual <= 0) return { ...EMPTY };
 
-  const payers = await tributeMembers(db, organizationId, access);
+  const payers = options?.payers ?? (await tributeMembers(db, organizationId, access));
   if (payers.length === 0) return { ...EMPTY };
 
   // Reuse the preset already loaded above. Besides avoiding a second
   // `gameState` round trip, this keeps GDP normalization and the tribute scope
   // on one coherent era snapshot for the whole charge.
-  const gdpByEntity = await loadGdpUsdMillionsByEntity(db, payers, preset);
+  const gdpByEntity =
+    options?.gdpByEntity ?? (await loadGdpUsdMillionsByEntity(db, payers, preset));
   if (gdpByEntity.size === 0) return { ...EMPTY };
 
   const context = await organizationCashContext(db, options);
@@ -180,7 +215,7 @@ async function chargeOrganizationTributeWork(
       const gdpUsdMillions = gdpByEntity.get(payer);
       if (gdpUsdMillions === undefined || !(gdpUsdMillions > 0)) continue;
 
-      const owedUsd = (gdpUsdMillions * GDP_MILLIONS_TO_USD * rateAnnual) / ORG_DUES_TURNS_PER_YEAR;
+      const owedUsd = tributeOwedUsd(gdpUsdMillions, rateAnnual);
       if (!(owedUsd > 0)) continue;
 
       let fundCredit = Math.round(owedUsd / fundRate);
@@ -191,41 +226,23 @@ async function chargeOrganizationTributeWork(
       const treasury = treasuries.get(payer);
       if (fundedCash && batch) {
         if (!treasury) continue;
-        const payerRate = organizationTreasuryLocalPerAnchor(batch, payer as CountryId);
-        const owedLocal = Math.round(owedUsd / payerRate);
-        if (owedLocal <= 0) continue;
-        const fundRate = organizationLocalPerAnchor(batch, currencyCountryId);
-        const fundedAmount = (owedLocal / payerRate) * fundRate;
-        if (!priorKeys.has(payer) && (treasury.treasuryCashLocal ?? 0) < owedLocal) continue;
-        const move: OrganizationFundedCashMove = {
-          key: `organization-tribute:${batch.turn}:${organizationId}:${payer}`,
-          kind: "organization_tribute",
-          source: {
-            collection: "federalBudget",
-            filter: { countryId: payer, treasuryCashLocal: { $gte: owedLocal } },
-            path: "treasuryCashLocal",
-            amount: owedLocal,
-            currencyCode:
-              batch.budgetCurrencies.get(payer) ??
-              COUNTRY_CURRENCY_MAP[payer as CountryId] ??
-              "USD",
-            localPerAnchor: payerRate,
-          },
-          destination: {
-            collection: "organizationFunds",
-            filter: { organizationId: organizationId as InternationalOrganizationId },
-            path: "balanceLocal",
-            amount: fundedAmount,
-            currencyCode: COUNTRY_CURRENCY_MAP[currencyCountryId] ?? "USD",
-            localPerAnchor: fundRate,
-          },
-          sourceTreasuryCountry: payer as CountryId,
-          command: "organization.tribute.collect",
-        };
+        const move = quoteFundedOrganizationTribute(
+          batch,
+          organizationId,
+          payer as CountryId,
+          currencyCountryId,
+          gdpUsdMillions,
+          rateAnnual
+        );
+        if (
+          !move ||
+          (!priorKeys.has(payer) && (treasury.treasuryCashLocal ?? 0) < move.source.amount)
+        )
+          continue;
         if (priorKeys.has(payer)) {
           const result = await settleOrganizationFundedCashMove(db, batch, move);
           if (result.status === "applied") {
-            collectedLocal += fundedAmount;
+            collectedLocal += move.destination.amount;
             paid++;
           }
         } else {
@@ -272,7 +289,7 @@ async function chargeOrganizationTributeWork(
 
     if (batch && freshMoves.length > 0) {
       const legs: BankingTransition["legs"] = [];
-      const projections: BankingTransition["projections"] = [];
+      const projections = fundedContributionWitnessProjection(freshMoves, batch);
       let funded = 0;
       for (const move of freshMoves) {
         const { source, destination, budgetId } = move;
@@ -285,7 +302,7 @@ async function chargeOrganizationTributeWork(
           path: source.path,
           note: "Fund tribute from treasury cash",
         });
-        projections.push(...fundedOrganizationCashWitnesses(move, batch), {
+        projections.push({
           collection: "federalBudget",
           filter: { countryId: move.sourceTreasuryCountry },
           update: { $inc: { treasuryBalance: -source.amount } },
