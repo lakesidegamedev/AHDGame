@@ -91,8 +91,8 @@ function encodeRustBinaryFills(
   const states = remap(source.states.length);
   const books = remap(source.books.length);
   const suppliers = remap(source.supSetTable.length);
-  const u32Scratch = new Uint32Array(ROWS_PER_CHUNK * 8);
-  const f64Scratch = new Float64Array(ROWS_PER_CHUNK * 3);
+  const bigEndianU32 = LITTLE_ENDIAN ? null : new Uint32Array(ROWS_PER_CHUNK * 8);
+  const bigEndianF64 = LITTLE_ENDIAN ? null : new Float64Array(ROWS_PER_CHUNK * 3);
   let epoch = 0;
   const listReferences = new WeakMap<readonly unknown[], EncodedSupplierList>();
   const encodeRange = (
@@ -130,6 +130,18 @@ function encodeRustBinaryFills(
     const chunks: Buffer[] = [];
     for (let chunkStart = start; chunkStart < end; chunkStart += ROWS_PER_CHUNK) {
       const sourceLength = Math.min(ROWS_PER_CHUNK, end - chunkStart);
+      // Six leading bytes align both columns while keeping the on-disk header at 42 bytes.
+      const storage = LITTLE_ENDIAN ? Buffer.allocUnsafeSlow(48 + sourceLength * ROW_BYTES) : null;
+      const u32Scratch = storage
+        ? new Uint32Array(storage.buffer, storage.byteOffset + 48, sourceLength * 8)
+        : bigEndianU32!;
+      const f64Scratch = storage
+        ? new Float64Array(
+            storage.buffer,
+            storage.byteOffset + 48 + sourceLength * 32,
+            sourceLength * 3
+          )
+        : bigEndianF64!;
       let length = sourceLength;
       for (let row = 0; row < length; row++) {
         const sourceRow = chunkStart + row;
@@ -201,14 +213,12 @@ function encodeRustBinaryFills(
           break;
         }
       }
-      const chunk = Buffer.allocUnsafe(42 + length * ROW_BYTES);
+      const direct = storage && length === sourceLength;
+      const chunk = direct ? storage.subarray(6) : Buffer.allocUnsafe(42 + length * ROW_BYTES);
       MAGIC.copy(chunk);
       chunk[5] = 1;
       chunk.writeUInt32LE(length, 38);
-      if (LITTLE_ENDIAN && length === sourceLength) {
-        Buffer.from(u32Scratch.buffer, 0, length * 32).copy(chunk, 42);
-        Buffer.from(f64Scratch.buffer, 0, length * 24).copy(chunk, 42 + length * 32);
-      } else {
+      if (!direct) {
         for (let column = 0; column < 8; column++) {
           const values = u32Scratch.subarray(column * sourceLength, column * sourceLength + length);
           const offset = 42 + column * length * 4;

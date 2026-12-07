@@ -26,7 +26,12 @@ import {
   encodeBinaryTable,
   isBinaryTableChunk,
 } from "./receiptBinaryTables";
-import { createPlainReceiptValidator, stageDirectRows } from "./receiptPlainRows";
+import {
+  createPlainReceiptValidator,
+  hasTrustedPlainRows,
+  stageDirectRows,
+} from "./receiptPlainRows";
+import { hashAndCompressReceiptChunksNative, rustProducerMarketBackend } from "./rustBridge";
 
 interface ReceiptChunk {
   _id: string;
@@ -52,6 +57,9 @@ const DOCUMENT_LIMIT = 12 * 1024 * 1024;
 const ROOT_DECODE_LIMIT = 16 * 1024 * 1024;
 const CHUNK_DECODE_LIMIT = 2 * TABLE_CHUNK_BYTES;
 const COMPRESSION_LANES = 12;
+const NATIVE_BATCH_BYTES = 32 * 1024 * 1024;
+const NATIVE_BATCH_CHUNKS = 64;
+const NATIVE_MIN_CHUNK_BYTES = 64 * 1024;
 const STAGE_BATCH_SIZE = 32;
 const STAGE_LANES = 4;
 const ZSTD_CHUNK_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: -3 } };
@@ -884,13 +892,14 @@ export async function encodeReceiptAsync(
   let failure: { index: number; error: unknown } | undefined;
   let json: string;
   let manifestIds: string[] = [];
-  const scheduleChunk = (id: string, bytes: Buffer) => {
+  const scheduleChunk = (id: string, bytes: Buffer, compressed?: Uint8Array) => {
     if (scheduled.has(id)) return;
     const slot = scheduled.size;
     scheduled.add(id);
     const lane = slot % COMPRESSION_LANES;
-    const compression =
-      slot < COMPRESSION_LANES
+    const compression = compressed
+      ? lanes[lane]!.then(() => compressed)
+      : slot < COMPRESSION_LANES
         ? compressAsync(bytes, ZSTD_CHUNK_OPTIONS)
         : lanes[lane]!.then(() => compressAsync(bytes, ZSTD_CHUNK_OPTIONS));
     lanes[lane] = compression
@@ -907,15 +916,48 @@ export async function encodeReceiptAsync(
         if (!failure || slot < failure.index) failure = { index: slot, error };
       });
   };
+  const native = options?.trustedPlain && rustProducerMarketBackend() === "napi";
+  const pending: { bytes: Buffer; ids: string[]; index: number; prehashed?: string }[] = [];
+  let pendingBytes = 0;
+  const compressPending = () => {
+    if (pending.length === 0) return;
+    checkBudget?.();
+    const encoded =
+      pending.length > 1 || pendingBytes >= NATIVE_MIN_CHUNK_BYTES
+        ? hashAndCompressReceiptChunksNative(
+            pending.map(({ bytes }) => bytes),
+            -3
+          )
+        : null;
+    for (let i = 0; i < pending.length; i++) {
+      const { bytes, ids, index, prehashed } = pending[i];
+      const result = encoded?.[i];
+      const id = result?.id ?? prehashed ?? hash(bytes);
+      ids[index] = id;
+      scheduleChunk(id, bytes, result?.data);
+    }
+    pending.length = 0;
+    pendingBytes = 0;
+  };
+  const saveStaged = (bytes: Buffer, ids: string[], prehashed?: string) => {
+    if (!native) {
+      const id = prehashed ?? hash(bytes);
+      ids.push(id);
+      scheduleChunk(id, bytes);
+      return;
+    }
+    if (pendingBytes + bytes.length > NATIVE_BATCH_BYTES || pending.length >= NATIVE_BATCH_CHUNKS)
+      compressPending();
+    const index = ids.length;
+    ids.push("");
+    pending.push({ bytes, ids, index, prehashed });
+    pendingBytes += bytes.length;
+  };
   const preencode = (
     encodeChunks: (onChunk: (bytes: Buffer, id?: string) => void) => Buffer[] | null
   ) => {
     const ids: string[] = [];
-    const encoded = encodeChunks((bytes, prehashed) => {
-      const id = prehashed ?? hash(bytes);
-      ids.push(id);
-      scheduleChunk(id, bytes);
-    });
+    const encoded = encodeChunks((bytes, prehashed) => saveStaged(bytes, ids, prehashed));
     return encoded ? ids : null;
   };
   try {
@@ -938,11 +980,6 @@ export async function encodeReceiptAsync(
     const preencodedTables = new WeakMap<unknown[], ChunkArray>();
     const preencodedObjects = new WeakMap<object, ChunkObject>();
     const canStagePlainRows = createPlainReceiptValidator(ARRAY_CHUNK_BYTES);
-    const saveStaged = (bytes: Buffer) => {
-      const id = hash(bytes);
-      scheduleChunk(id, bytes);
-      return id;
-    };
     const directRows = async (rows: unknown[]) => {
       if (
         rows.length <= 128 ||
@@ -952,10 +989,12 @@ export async function encodeReceiptAsync(
         "toJSON" in rows
       )
         return;
-      for (let start = 0; start < rows.length; start += 512) {
-        checkBudget?.();
-        if (!canStagePlainRows(rows, start, Math.min(start + 512, rows.length))) return;
-        await setImmediate();
+      if (!hasTrustedPlainRows(rows)) {
+        for (let start = 0; start < rows.length; start += 512) {
+          checkBudget?.();
+          if (!canStagePlainRows(rows, start, Math.min(start + 512, rows.length))) return;
+          await setImmediate();
+        }
       }
       const marker = await stageDirectRows(
         rows.length,
@@ -1069,6 +1108,8 @@ export async function encodeReceiptAsync(
         }
       }
     }
+    // Resolve every chunk ID before the manifest or another chunk can refer to it.
+    compressPending();
     const finish = prepareReceipt(value, checkBudget, {
       trustedPlain: options?.trustedPlain,
       ...(preencodedBinary !== undefined ? { preencodedBinary } : {}),
@@ -1079,6 +1120,7 @@ export async function encodeReceiptAsync(
     });
     const resolvedTail = await tail;
     if (options?.trustedPlain) await prepareObject(resolvedTail);
+    compressPending();
     ({ json, ids: manifestIds } = finish(resolvedTail));
   } finally {
     await Promise.all(lanes);

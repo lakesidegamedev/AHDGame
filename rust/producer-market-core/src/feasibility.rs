@@ -1,5 +1,7 @@
 //! Bounded-variable simplex for producer feasibility (port of productionFeasibilityRules.ts).
 
+#[cfg(feature = "parallel")]
+use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -151,7 +153,7 @@ pub fn feasible_production_sparse(
     let mut fractions = vec![0.0; g];
     let mut visited_groups = vec![false; g];
     let mut visited_rows = vec![false; m];
-    let mut non_converged = false;
+    let mut jobs = Vec::new();
     for start in 0..g {
         if visited_groups[start] {
             continue;
@@ -208,6 +210,10 @@ pub fn feasible_production_sparse(
                 continue;
             }
         }
+        jobs.push((comp_groups, comp_rows));
+    }
+    let solve = |(comp_groups, mut comp_rows): (Vec<usize>, Vec<usize>)|
+        -> Result<(Vec<usize>, Vec<f64>, bool), String> {
         let gc = comp_groups.len();
         let mc = comp_rows.len();
         let comp_max_pivots = if max_pivots == 0 {
@@ -239,11 +245,7 @@ pub fn feasible_production_sparse(
             limit,
         );
         if complete || pivots == limit {
-            non_converged |= pivots == limit;
-            for (local_gi, &gi) in comp_groups.iter().enumerate() {
-                fractions[gi] = initial[local_gi];
-            }
-            continue;
+            return Ok((comp_groups, initial, pivots == limit));
         }
 
         let mut rhs_iter = rhs.into_iter();
@@ -292,9 +294,14 @@ pub fn feasible_production_sparse(
             initial,
             support,
         )?;
-        non_converged |= comp_non_converged;
-        for (local_gi, &gi) in comp_groups.iter().enumerate() {
-            fractions[gi] = comp_fractions[local_gi];
+        Ok((comp_groups, comp_fractions, comp_non_converged))
+    };
+    let mut non_converged = false;
+    for result in crate::map_ordered(jobs, solve) {
+        let (groups, component_fractions, limited) = result?;
+        non_converged |= limited;
+        for (gi, fraction) in groups.into_iter().zip(component_fractions) {
+            fractions[gi] = fraction;
         }
     }
     let mut result = vec![0.0; n];
@@ -638,6 +645,27 @@ fn improving(reduced: f64, bound: f64) -> bool {
     reduced * direction > SIMPLEX_TOLERANCE
 }
 
+#[inline]
+fn eliminate_row(
+    row: &mut [f64],
+    entering: usize,
+    pivot_columns: &[(usize, f64)],
+    mut update_support: impl FnMut(usize, bool),
+) {
+    let factor = row[entering];
+    if factor.abs() < 1e-15 {
+        return;
+    }
+    for &(column, value) in pivot_columns {
+        let was_present = row[column] != 0.0;
+        row[column] -= factor * value;
+        let present = row[column] != 0.0;
+        if was_present != present {
+            update_support(column, present);
+        }
+    }
+}
+
 fn solve_tableau_from_bounds(
     n: usize,
     m: usize,
@@ -779,21 +807,52 @@ fn solve_tableau_from_bounds(
                 support.set(lv, column, false);
             }
         }
-        for &i in &pivot_rows {
-            if i == lv {
-                continue;
-            }
-            let row = &mut coefficients[i * width..(i + 1) * width];
-            let factor = row[ent];
-            if factor.abs() < 1e-15 {
-                continue;
-            }
-            for &(column, value) in &pivot_columns {
-                let was_present = row[column] != 0.0;
-                row[column] -= factor * value;
-                let present = row[column] != 0.0;
-                if was_present != present {
+        #[cfg(feature = "parallel")]
+        let parallel_rows = pivot_rows.len() >= 16 && crate::pool().current_num_threads() > 1;
+        #[cfg(not(feature = "parallel"))]
+        let parallel_rows = false;
+
+        if parallel_rows {
+            #[cfg(feature = "parallel")]
+            {
+                let mut rows = Vec::with_capacity(pivot_rows.len() - 1);
+                let mut remaining = coefficients.as_mut_slice();
+                let mut offset = 0;
+                for &i in &pivot_rows {
+                    if i != lv {
+                        let (_, tail) = remaining.split_at_mut((i - offset) * width);
+                        let (row, tail) = tail.split_at_mut(width);
+                        rows.push((i, row));
+                        remaining = tail;
+                        offset = i + 1;
+                    }
+                }
+                let changes: Vec<_> = crate::pool().install(|| {
+                    rows.par_chunks_mut(8)
+                        .map(|chunk| {
+                            let mut updates = Vec::new();
+                            for (i, row) in chunk {
+                                eliminate_row(row, ent, &pivot_columns, |column, present| {
+                                    updates.push((*i, column, present));
+                                });
+                            }
+                            updates
+                        })
+                        .collect()
+                });
+                for (i, column, present) in changes.into_iter().flatten() {
                     support.set(i, column, present);
+                }
+            }
+        } else {
+            for &i in &pivot_rows {
+                if i != lv {
+                    eliminate_row(
+                        &mut coefficients[i * width..(i + 1) * width],
+                        ent,
+                        &pivot_columns,
+                        |column, present| support.set(i, column, present),
+                    );
                 }
             }
         }

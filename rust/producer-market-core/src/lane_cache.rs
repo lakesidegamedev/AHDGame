@@ -1006,7 +1006,7 @@ impl RoundState {
             pool.has_pooled_sales = has_sales != 0;
             pool.dirty = dirty != 0;
             delta.weights.replay(&mut pool.weights);
-            *pool.shares.get_mut() = None;
+            pool.shares.take();
             delta.marks.replay(&mut pool.marks);
             delta.accrued.replay(&mut level.accrued_sold);
             level.country_shares = None;

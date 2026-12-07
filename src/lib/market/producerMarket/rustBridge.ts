@@ -6,6 +6,7 @@ import {
 } from "@/lib/config/rustProducerMarket";
 import { bookKey } from "./bookKey";
 import { registerRustBinaryFills } from "./receiptBinaryFills";
+import { markTrustedPlainRows } from "./receiptPlainRows";
 import { sortFundedCountryBookRows, type FundedCountryBookRow } from "./fundedBookRules";
 import {
   compareId,
@@ -19,7 +20,9 @@ export { rustProducerMarketMode, type RustProducerMarketMode };
 
 export type RustMarketInput = SettleProducerMarketStageContext["input"];
 
-interface ProducerMarketWasmModule {
+type ReceiptChunkEncoding = { id: string; data: Uint8Array };
+
+interface ProducerMarketRustModule {
   feasible_production_json(inputJson: string): string;
   feasible_production_sparse_bin(
     colPtr: Uint32Array,
@@ -31,6 +34,7 @@ interface ProducerMarketWasmModule {
   ): Float64Array;
   settle_producer_market_json(inputJson: string): string;
   settle_producer_market_bin(u32s: Uint32Array, f64s: Float64Array): Uint8Array;
+  hash_and_compress_chunks?(chunks: Uint8Array[], level: number): ReceiptChunkEncoding[];
   PreparedBinMarket?: new (u32s: Uint32Array, f64s: Float64Array) => PreparedBinMarketBinding;
 }
 
@@ -49,7 +53,7 @@ export function runRustFeasibleProductionSparse(input: {
       input.maximumPivots > 0xffff_ffff)
   )
     throw new Error("Invalid production pivot limit");
-  const mod = loadWasmModule();
+  const mod = loadRustModule();
   if (!mod?.feasible_production_sparse_bin) return null;
   const result = mod.feasible_production_sparse_bin(
     input.colPtr,
@@ -84,25 +88,71 @@ export interface PreparedBinMarketBinding {
   trade_flow_summary(orderKinds: Uint32Array, kindCount: number): Float64Array;
   set_trade_flow_kinds(orderKinds: Uint32Array, kindCount: number): void;
   wide_seeded_fills(wideBookIds: Uint32Array): Float64Array;
+  set_contract_pairs(pairs: Uint32Array): void;
+  contract_pair_flows(): Float64Array;
+  read_planning_outputs(): Float64Array;
+  settle_compact_preview?(seededFills: boolean): Float64Array;
+  read_compact_preview?(): Float64Array;
 }
 
-let cachedModule: ProducerMarketWasmModule | null | undefined;
+type RustBackend = "napi" | "wasm" | "none";
+let cachedModule: ProducerMarketRustModule | null | undefined;
+let backend: RustBackend = "none";
 
-function loadWasmModule(): ProducerMarketWasmModule | null {
+function loadRustModule(): ProducerMarketRustModule | null {
   if (cachedModule !== undefined) return cachedModule;
-  try {
-    const pkgPath = path.resolve(
+  const wasmPath = path.resolve(
+    process.cwd(),
+    "rust/producer-market-wasm/pkg/producer_market_wasm.js"
+  );
+  const req = createRequire(
+    typeof __filename === "string" ? __filename : import.meta.url || wasmPath
+  );
+  if (
+    process.env.AHD_RUST_PRODUCER_NATIVE !== "off" &&
+    process.platform === "linux" &&
+    process.arch === "x64"
+  ) {
+    const napiPath = path.resolve(
       process.cwd(),
-      "rust/producer-market-wasm/pkg/producer_market_wasm.js"
+      "rust",
+      "producer-market-napi",
+      "pkg",
+      "producer_market_napi.linux-x64-gnu.node"
     );
-    const req = createRequire(
-      typeof __filename === "string" ? __filename : import.meta.url || pkgPath
-    );
-    cachedModule = req(pkgPath) as ProducerMarketWasmModule;
+    try {
+      cachedModule = req(napiPath) as ProducerMarketRustModule;
+      backend = "napi";
+      return cachedModule;
+    } catch {
+      // The addon is optional in development and singleplayer.
+    }
+  }
+  try {
+    cachedModule = req(wasmPath) as ProducerMarketRustModule;
+    backend = "wasm";
   } catch {
     cachedModule = null;
   }
   return cachedModule;
+}
+
+export function rustProducerMarketBackend(): RustBackend {
+  loadRustModule();
+  return backend;
+}
+
+export function resetRustBridgeCacheForTest(): void {
+  cachedModule = undefined;
+  backend = "none";
+}
+
+export function hashAndCompressReceiptChunksNative(
+  chunks: Uint8Array[],
+  level: number
+): ReceiptChunkEncoding[] | null {
+  const mod = loadRustModule();
+  return backend === "napi" ? (mod?.hash_and_compress_chunks?.(chunks, level) ?? null) : null;
 }
 
 export function runRustFeasibleProduction(input: {
@@ -110,7 +160,7 @@ export function runRustFeasibleProduction(input: {
   constraints: ReadonlyArray<{ available: number; coefficients: readonly number[] }>;
   maximumPivots?: number;
 }): { values: number[]; nonConverged: boolean } | null {
-  const mod = loadWasmModule();
+  const mod = loadRustModule();
   if (!mod) return null;
   const json = mod.feasible_production_json(JSON.stringify(input));
   return JSON.parse(json) as { values: number[]; nonConverged: boolean };
@@ -150,7 +200,7 @@ const FL_HOME_COUNTRY = 1 << 1;
 const FL_SKIP_OUTSIDE_FIRST = 1 << 2;
 const FL_HAS_OWN_TIER = 1 << 3;
 
-// The synchronous WASM binding copies its numeric inputs. No views escape settlement.
+// Neither synchronous binding retains a view of packed inputs.
 const newBinaryScratch = () => ({
   rowScratch: new Uint32Array(0),
   u32Scratch: new Uint32Array(0),
@@ -192,7 +242,7 @@ function lazyRows<T>(backing: T[], materialize: (index: number) => T): T[] {
 export function rustMarketBinaryKernel(input: Pick<RustMarketInput, "electricityNetwork">) {
   // Enforced electricity grid uses the TS grid ledger path.
   if (input.electricityNetwork?.mode === "enforced") return null;
-  const mod = loadWasmModule();
+  const mod = loadRustModule();
   return typeof mod?.settle_producer_market_bin === "function"
     ? mod.settle_producer_market_bin
     : null;
@@ -200,7 +250,7 @@ export function rustMarketBinaryKernel(input: Pick<RustMarketInput, "electricity
 
 export function rustPreparedMarketKernel(input: Pick<RustMarketInput, "electricityNetwork">) {
   if (input.electricityNetwork?.mode === "enforced") return null;
-  return loadWasmModule()?.PreparedBinMarket ?? null;
+  return loadRustModule()?.PreparedBinMarket ?? null;
 }
 
 export function runRustSettleProducerMarket(input: RustMarketInput): ProducerMarketResult | null {
@@ -1003,7 +1053,7 @@ export function unpackRustMarket(
       arr[i] = { offerId: offerIds[fi], orderId: orderIds[oi], units };
     }
     arr.sort((a, b) => compareId(a.offerId, b.offerId) || compareId(a.orderId, b.orderId));
-    internalDeliveries = arr;
+    internalDeliveries = markTrustedPlainRows(arr);
   }
 
   let countryBooks: FundedCountryBookRow[] | undefined;
@@ -1035,7 +1085,7 @@ export function unpackRustMarket(
       if (!Number.isNaN(spilloverRequested)) row.spilloverRequested = spilloverRequested;
       cRows[i] = row;
     }
-    countryBooks = sortFundedCountryBookRows(cRows);
+    countryBooks = markTrustedPlainRows(sortFundedCountryBookRows(cRows));
     if (outNumRBooks > 0) {
       const rRows: NonNullable<ProducerMarketResult["regionalBooks"]> = new Array(outNumRBooks);
       for (let i = 0; i < outNumRBooks; i++) {
@@ -1046,7 +1096,7 @@ export function unpackRustMarket(
         rRows[i] = { stateId: stateList[sIdx], commodity: commList[commIdx], funded, filled };
       }
       rRows.sort((a, b) => compareId(a.stateId, b.stateId) || compareId(a.commodity, b.commodity));
-      regionalBooks = rRows;
+      regionalBooks = markTrustedPlainRows(rRows);
     }
   }
 
@@ -1066,12 +1116,12 @@ export function unpackRustMarket(
   };
 
   return {
-    accounts: sortById(accountsOut, packed.accountsSortedById),
+    accounts: markTrustedPlainRows(sortById(accountsOut, packed.accountsSortedById)),
     tradeReceipt,
-    offers: sortById(offersOut, packed.offersSortedById),
-    orders: sortById(ordersOut, packed.ordersSortedById),
+    offers: markTrustedPlainRows(sortById(offersOut, packed.offersSortedById)),
+    orders: markTrustedPlainRows(sortById(ordersOut, packed.ordersSortedById)),
     ...(internalDeliveries ? { internalDeliveries } : {}),
-    prices: pricesOut,
+    prices: markTrustedPlainRows(pricesOut),
     ...(countryBooks ? { countryBooks } : {}),
     ...(regionalBooks ? { regionalBooks } : {}),
   };
