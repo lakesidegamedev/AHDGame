@@ -243,6 +243,7 @@ export function fundedPlantRunWithoutContracts(input: {
     plannedFactor *
     restartProductionFactor({
       restartRunShare: input.restartRunShare,
+      guaranteedUnits: undefined,
       plannedUnits: nameplateUnits * plannedFactor,
     });
   const throttle = demandThrottleFactor(
