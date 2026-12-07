@@ -1,6 +1,8 @@
 /** Queued payouts retain forward pricing, pro rata cash and their original settlement plan. */
 import { randomUUID } from "node:crypto";
-import type { KeyedQueue } from "@/lib/turn/settlementLanes";
+import { KeyedQueue } from "@/lib/turn/settlementLanes";
+import { bondPoolCurrency } from "@/lib/bonds/marketPool";
+import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { equityPoolCurrency } from "@/lib/equities/marketPool";
 import {
   type Db,
@@ -9,7 +11,7 @@ import {
   type AnyBulkWriteOperation,
   type Collection,
 } from "mongodb";
-import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types";
+import type { IndexFund, IndexFundRedemptionQueueEntry, IndexFundSnapshot } from "@/lib/db/types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { getFundById, listPendingRedemptions } from "./fundQueries";
@@ -36,6 +38,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
+import { indexFundSnapshotsCollection } from "@/lib/db/repositories/indexFundSnapshots";
 import { indexFundRedemptionQueueCollection } from "@/lib/db/repositories/indexFundRedemptionQueue";
 
 /**
@@ -68,6 +71,10 @@ export interface QueuedRedemptionPassContext {
   corpById?: ReadonlyMap<string, CorpQuoteRow>;
   holderLocks?: KeyedQueue;
   equityLiquidityLocks?: KeyedQueue;
+  bondLiquidity?: () => Promise<{
+    currenciesByFund: Map<string, Set<CurrencyCode>>;
+    locks: KeyedQueue;
+  }>;
   equityPools?: Map<CurrencyCode, EquityMarketPool>;
   fxByCurrency?: ReadonlyMap<CurrencyCode, number>;
   turn?: number;
@@ -174,6 +181,37 @@ export async function prepareQueuedRedemptionPass(
     fxRateByCurrency,
     audit,
   };
+}
+
+export function lazyRedemptionBondLiquidity(db: Db, fundIds: readonly ObjectId[]) {
+  let loaded: ReturnType<typeof loadRedemptionBondLiquidity> | undefined;
+  return () => (loaded ??= loadRedemptionBondLiquidity(db, fundIds));
+}
+
+async function loadRedemptionBondLiquidity(db: Db, fundIds: readonly ObjectId[]) {
+  const bonds = await bondsCollection(db)
+    .find(
+      {
+        matured: false,
+        defaulted: { $ne: true },
+        "holders.fundId": { $in: fundIds },
+      },
+      { projection: { currencyCode: 1, countryId: 1, "holders.fundId": 1, "holders.units": 1 } }
+    )
+    .toArray();
+  const currenciesByFund = new Map<string, Set<CurrencyCode>>();
+  const queuedFunds = new Set(fundIds.map(String));
+  for (const bond of bonds) {
+    for (const holder of bond.holders) {
+      if (!holder.fundId || !(holder.units > 0) || !queuedFunds.has(String(holder.fundId)))
+        continue;
+      const id = String(holder.fundId);
+      const currencies = currenciesByFund.get(id) ?? new Set<CurrencyCode>();
+      currencies.add(bondPoolCurrency(bond));
+      currenciesByFund.set(id, currencies);
+    }
+  }
+  return { currenciesByFund, locks: new KeyedQueue() };
 }
 
 export async function processQueuedRedemptions(
@@ -419,13 +457,25 @@ export async function processQueuedRedemptions(
       remainingNeed = Math.max(0, remainingNeed - equitySale.cashRaisedAnchor);
     }
     if (remainingNeed > 0) {
-      await sellFundBondHoldingsForCash(db, fundState, remainingNeed, new Date(), {
-        turn: currentTurn,
-        thresholds: audit.thresholds,
-        operationKey: `redemption:${fund._id}:${currentTurn}`,
-        forexEnabled,
-        fxRates: context.fxByCurrency ? Object.fromEntries(context.fxByCurrency) : undefined,
-      });
+      const sellBonds = () =>
+        sellFundBondHoldingsForCash(db, fundState, remainingNeed, new Date(), {
+          turn: currentTurn,
+          thresholds: audit.thresholds,
+          operationKey: `redemption:${fund._id}:${currentTurn}`,
+          forexEnabled,
+          fxRates: context.fxByCurrency ? Object.fromEntries(context.fxByCurrency) : undefined,
+        });
+      const liquidity = await context.bondLiquidity?.();
+      if (liquidity) {
+        const currencies = liquidity.currenciesByFund.get(String(fund._id));
+        if (currencies?.size)
+          await liquidity.locks.run(
+            [...currencies].map((ccy) => `bondMarketPools:${ccy}`),
+            sellBonds
+          );
+      } else {
+        await sellBonds();
+      }
     }
     holdingsLiquidityExhausted = true;
     bondLiquidityExhausted = true;
@@ -744,4 +794,24 @@ export async function processQueuedRedemptions(
       );
   }
   return paid;
+}
+
+export type CronFundSnapshot = Omit<IndexFundSnapshot, "_id" | "targetConstituents"> &
+  Partial<Pick<IndexFundSnapshot, "targetConstituents">>;
+
+export async function publishFundSnapshots(
+  db: Db,
+  snapshots: readonly CronFundSnapshot[]
+): Promise<void> {
+  if (!snapshots.length) return;
+  await indexFundSnapshotsCollection<IndexFundSnapshot>(db).bulkWrite(
+    snapshots.map((snapshot) => ({
+      updateOne: {
+        filter: { fundId: snapshot.fundId, turn: snapshot.turn },
+        update: { $set: snapshot },
+        upsert: true,
+      },
+    })),
+    { ordered: false }
+  );
 }

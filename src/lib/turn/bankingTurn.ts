@@ -1,9 +1,15 @@
 import { ensureFund, getInsuredCap } from "@/lib/banking/insurance";
 import { BANK_MONEY_MOVE_OPEN_INDEX } from "@/lib/banking/bankMoneyMoveIndexes";
 import type { DepositTaker, BankPassCaches } from "@/lib/banking/processBank";
-import { processOneBank } from "@/lib/banking/processBank";
+import {
+  createBankPublicationBatcher,
+  createInsurancePremiumBatcher,
+  processOneBank,
+} from "@/lib/banking/processBank";
 import {
   BANK_CHARTER_ONLY,
+  createDepositFlowBatcher,
+  loadBatchedDepositFlows,
   BROAD_MONEY_ONLY,
   loadNpcBulkInputs,
 } from "@/lib/banking/npcBulkLoanService";
@@ -25,6 +31,8 @@ import { resumeTreasuryReserveTransfers } from "@/lib/budget/treasuryReserveTran
  */
 
 import { type Db } from "mongodb";
+import { boundSession } from "@/lib/db/sessionDb";
+import { assertTransactionSupportAtBoot } from "@/lib/db/transactionSupport";
 import { withSettlementReadSnapshot } from "@/lib/banking/settlementReadSnapshot";
 import { resumeReservePoolTransfers } from "@/lib/centralBank/reservePoolTransferCommands";
 import { resumeMonetaryOperations } from "@/lib/moneySupply/monetaryOperationJournal";
@@ -408,15 +416,35 @@ async function runBankingTurn(
   passCaches.depositorsByBankKey = locksAndDepositors.depositorsByBankKey;
   passCaches.borrowerKeysByBank = locksAndDepositors.borrowerKeysByBank;
   if (policy.savingsAccounts === "authoritative") passCaches.depositInterestEntries = [];
-  const [insuredCaps, insuranceFunds, referenceContext] = await Promise.all([
-    insuredCapPromise,
-    insuranceFundPromise,
-    referenceContextPromise,
-  ]);
+  const [insuredCaps, insuranceFunds, referenceContext, deliveredDepositFlows, canBatchCash] =
+    await Promise.all([
+      insuredCapPromise,
+      insuranceFundPromise,
+      referenceContextPromise,
+      depositTakers.length && loadBatchedDepositFlows(db, turn),
+      depositTakers.length > 1 &&
+        options.batchPerBankReads !== false &&
+        typeof db.client?.startSession === "function" &&
+        !boundSession(db) &&
+        assertTransactionSupportAtBoot().catch(() => false),
+    ]);
   passCaches.referenceContext = referenceContext;
   passCaches.insuredCapByCurrency = new Map(insuredCaps);
   passCaches.insuranceFundByCurrency = new Map(insuranceFunds);
   const stageLocks = new KeyedQueue();
+  if (deliveredDepositFlows) passCaches.deliveredDepositFlows = deliveredDepositFlows;
+  if (options.batchPerBankReads !== false) {
+    passCaches.publishBank = createBankPublicationBatcher(db);
+    if (canBatchCash) {
+      passCaches.depositFlows = createDepositFlowBatcher(db, turn, stageLocks);
+      passCaches.insurancePremiums = createInsurancePremiumBatcher(
+        db,
+        turn,
+        stageLocks,
+        passCaches.insuranceFundByCurrency
+      );
+    }
+  }
   const runBank = async (
     row: DepositTaker,
     loanStage?: { ready: Promise<unknown>; release: () => void }
