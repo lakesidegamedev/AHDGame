@@ -89,6 +89,7 @@ import {
 } from "./producerPhysicalPreparation";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import type { CorporationLookups } from "./types";
+import { getCachedLookupStates } from "./buildLookups";
 import { createRouteEligibility } from "@/lib/market/producerMarket/routeRules";
 import { inputOrderId } from "@/lib/market/producerMarket/productionInputOrders";
 import { importTariffTable, type ImportTariffTable } from "@/lib/market/producerMarket/tariffRules";
@@ -235,15 +236,6 @@ export async function buildProducerTurnDemand(
       : never
   >();
   const physicalScratch = createProducerPhysicalScratch(env.lookups?.automationPolicyByCountry);
-  const walletIds = new Map<string, string>();
-  const marketBaseCache = new Map<
-    string,
-    {
-      book: string;
-      referenceUnitPrice: number;
-      cleared?: number;
-    }
-  >();
   const disasterCache = new Map<
     string,
     NonNullable<Parameters<typeof prepareProducerPhysicalSector>[0]["disasterCache"]> extends Map<
@@ -280,15 +272,11 @@ export async function buildProducerTurnDemand(
   const tagCountry = (countryId: string | undefined) =>
     (env.fundedBookStage ?? 0) >= 1 && countryId ? { countryId } : {};
   const { lookups } = input;
-  const statesRead = statesCollection<{
-    _id: unknown;
-    countryId?: string;
-    gdp?: number;
-    population?: number;
-    workingAgePopulation?: number;
-  }>(db)
-    .find({}, { projection: { countryId: 1, gdp: 1, population: 1, workingAgePopulation: 1 } })
-    .toArray();
+  const statesRead =
+    getCachedLookupStates(lookups) ??
+    statesCollection(db)
+      .find({}, { projection: { countryId: 1, gdp: 1, population: 1, workingAgePopulation: 1 } })
+      .toArray();
   const pricingPolicies = lookups.corporations.some(
     (c) =>
       c.internalSupplyPolicy?.transferPricing && c.internalSupplyPolicy.transferPricing !== "free"
@@ -403,9 +391,7 @@ export async function buildProducerTurnDemand(
             env.currentYear != null ? techEffectsFor(corp, openedSector) : undefined,
           strategyRatesCache,
           ...physicalScratch,
-          marketBaseCache,
           disasterCache,
-          walletIds,
           wagesEnabledLabour,
           countryBook: true,
         });
@@ -590,12 +576,7 @@ export async function buildProducerTurnDemand(
       stateId: String(s._id),
       currency,
     };
-    const walletKey = `${scope.kind}|${scope.countryId}|${scope.stateId}|${scope.currency}`;
-    let accountId = walletIds.get(walletKey);
-    if (!accountId) {
-      accountId = producerWalletId(worldEpoch, scope);
-      walletIds.set(walletKey, accountId);
-    }
+    const accountId = producerWalletId(worldEpoch, scope);
     if (householdWallets.has(accountId)) continue;
     householdWallets.set(accountId, { accountId, stateId: scope.stateId, countryId });
     walletScopes.push(scope);

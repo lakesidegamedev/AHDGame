@@ -14,6 +14,9 @@ import {
   openingCarryforward,
 } from "@/lib/corporations/rules/lossCarryforward";
 
+import { ceoOwnershipFraction } from "@/lib/corporations/ceoOwnership";
+import { indexFundOwnershipFraction } from "@/lib/corporations/indexOwnership";
+import { sectorConstructionInProgressAnchor } from "@/lib/corporations/sectorProfitBasis";
 import { getLegalStructureForCorp } from "@/lib/corporations/legalStructure";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import { activeParentDividendFloorPct } from "@/lib/corporations/subsidiaries/helpers";
@@ -77,6 +80,7 @@ function prepareProcessCorporationAccount(
   // from its unlocked node set. Inert (neutral 0pp / ×1) when the feature gate
   // is off. See lib/constants/techTree.
   const sectors = context.lookups.sectorsByCorp.get(corpId) ?? [];
+  let constructionInProgressAnchor = 0;
   let corpRevenue = 0;
   let corpGrowthNumer = 0;
   let corpGrowthDenom = 0;
@@ -115,6 +119,11 @@ function prepareProcessCorporationAccount(
   }> = [];
 
   for (const sector of sectors) {
+    if (sector.buildQueue?.length && sector.corporationId.toString() === corpId)
+      constructionInProgressAnchor += sectorConstructionInProgressAnchor(
+        sector,
+        context.currentTurn
+      );
     // Sector economic fields are stored in the sector's HOST-state functional
     // currency (the market it operates in), not the parent corp's home
     // currency — a foreign-owned sector's real (₳) value must track its host,
@@ -718,6 +727,7 @@ function prepareProcessCorporationAccount(
     : Math.max(effectiveDividendRate, minDividendPct, parentDividendFloorPct);
   return {
     kind: "context" as const,
+    constructionInProgressAnchor,
     context: {
       activeManufacturingProject,
       activeMediaProductProject,
@@ -794,7 +804,15 @@ export type ProcessCorporationAccountStageContext = Extract<
 
 export function processCorporationAccount(
   ...args: Parameters<typeof prepareProcessCorporationAccount>
-): void {
+) {
   const prepared = prepareProcessCorporationAccount(...args);
-  return closeCorporationAccount(prepared.context);
+  closeCorporationAccount(prepared.context);
+  const { corp, resolvedHomeCurrency, localFxRate } = prepared.context;
+  return {
+    resolvedHomeCurrency,
+    localFxRate,
+    ceoOwnershipFraction: ceoOwnershipFraction(corp),
+    indexFundOwnershipFraction: indexFundOwnershipFraction(corp),
+    constructionInProgressAnchor: prepared.constructionInProgressAnchor,
+  };
 }

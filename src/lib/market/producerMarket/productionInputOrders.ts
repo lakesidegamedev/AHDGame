@@ -223,14 +223,16 @@ export function buildProducerInputOrders({
     rows.push(reservation);
     reservations.set(key, rows);
   }
+  const inputIdsByRecipe = new Map<string, string[]>();
   const orderIdsForInput = (producerId: string, commodity: string) => {
-    const id = inputOrderId(producerId, commodity);
-    return [
-      id,
-      ...(reservations.get(inputLookupKey(producerId, commodity)) ?? []).map((r) =>
-        inputReservationId(id, r.id)
-      ),
-    ];
+    const key = inputLookupKey(producerId, commodity);
+    let ids = inputIdsByRecipe.get(key);
+    if (!ids) {
+      const id = inputOrderId(producerId, commodity);
+      ids = [id, ...(reservations.get(key) ?? []).map((r) => inputReservationId(id, r.id))];
+      inputIdsByRecipe.set(key, ids);
+    }
+    return ids;
   };
   const internalAccountingAccounts = new Set(
     plans
@@ -245,7 +247,8 @@ export function buildProducerInputOrders({
     const country = countryOfProducer?.(p.id);
     const internalAccounting = internalAccountingAccounts.has(p.accountId);
     return p.inputs.map((recipe) => {
-      const id = inputOrderId(p.id, recipe.commodity);
+      const ids = orderIdsForInput(p.id, recipe.commodity);
+      const id = ids[0];
       const publicEligible = input.eligibleOffersByOrder?.[id];
       const basePublicOrder: PurchaseOrder = {
         id,
@@ -262,8 +265,8 @@ export function buildProducerInputOrders({
         ...(p.stateId ? { stateId: p.stateId } : {}),
       };
       const reserved = (reservations.get(inputLookupKey(p.id, recipe.commodity)) ?? []).map(
-        (reservation) => {
-          const reservedId = inputReservationId(id, reservation.id);
+        (reservation, index) => {
+          const reservedId = ids[index + 1];
           const baseReservedOrder: PurchaseOrder = {
             ...basePublicOrder,
             id: reservedId,
@@ -474,8 +477,9 @@ export function buildProducerInputOrders({
               }),
             }
           : null;
+      const offerId = outputOfferId(p.id, output.commodity);
       if (costPlus)
-        costPlusAsks.set(outputOfferId(p.id, output.commodity), {
+        costPlusAsks.set(offerId, {
           markup: costPlus.markup,
           ...(costPlus.basis === "cost" ? { unitCost: costPlusUnitCost } : {}),
           ...(costPlus.capped ? { capped: true as const } : {}),
@@ -518,7 +522,7 @@ export function buildProducerInputOrders({
           reference: output.referenceUnitPrice,
         },
         offer: {
-          id: outputOfferId(p.id, output.commodity),
+          id: offerId,
           accountId: p.accountId,
           commodity: output.commodity,
           book: output.book,

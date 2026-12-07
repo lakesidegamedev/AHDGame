@@ -12,23 +12,6 @@ import {
   settleFundedProducerTurn,
   writeFundedTurnBatches,
 } from "@/lib/turn/corporation/settleFundedProducerTurn";
-/**
- * The live funded producer turn.
- *
- * Runs only when `resolveProducerPath` selects the funded path, before the
- * legacy per-sector pass. In order:
- * 1. build this turn's funded demand with the same builder the shadow uses;
- * 2. create missing wallets, mint each public buyer's funding (the plant share
- *    of the outlay the treasury already spends), and on the first funded turn
- *    only the owner-approved household opening cash;
- * 3. settle the market (cash, stock, payables and receipts, idempotent per turn);
- * 4. book the close: AI profit (60%) and operating income to households, state
- *    remittances to the treasury, unspent public funding burned.
- *
- * Returns each sector's settled receipt so the legacy pass can take revenue and
- * margin from it, and the producer profit per corporation the settlement paid.
- */
-
 import { FISCAL_SCALE_STAGE, treasuryPublicFunding } from "@/lib/budget/rules/fiscalScale";
 import { loadTreasuryFundingBudgets } from "./fundedTreasuryBudgets";
 import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
@@ -88,6 +71,7 @@ import type { ProducerPhysicalEnv } from "./producerPhysicalPreparation";
 
 import type { CorporationLookups } from "./types";
 import { buildProducerTurnDemand } from "./producerTurnDemand";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import type { SettlementClose } from "@/lib/market/producerMarket/settlement";
 import { tariffCollectorScopes, collectionsAtClose, plantLevies } from "./fundedTariffs";
@@ -142,7 +126,6 @@ import {
   type WideEconomyMarketRow,
 } from "@/lib/market/producerMarket/wideEconomyRules";
 
-/** Owner decision 2026-10-18: households open with about 3 turns of wages. */
 export const HOUSEHOLD_OPENING_APPROVAL = "owner 2026-10-18: household opening cash about 3 turns";
 
 export interface FundedProducerTurnResult {
@@ -533,10 +516,7 @@ async function prepareRunFundedProducerTurn(
         .filter((rows) => rows.length > 0);
     }
   }
-  // Recent real shortage per lane, newest first, for the seller's short-lane
-  // boost; a turn without the record ends the run of turns.
-  // Recent unsold share of new plant output per lane, the same way, for the
-  // buyer's oversupplied-lane boost.
+  // Read contiguous shortage and unsold-output streaks, newest first.
   let wideEconomyShortageHistory: Record<string, number>[] | undefined;
   let wideEconomySurplusHistory: Record<string, number>[] | undefined;
   if (wideEconomyOn) {
@@ -644,7 +624,7 @@ async function prepareRunFundedProducerTurn(
     statePublicScope(s.countryId, s.stateId)
   );
   const investmentScopes = demand.investmentFunding.map((f) => investmentScope(f.countryId));
-  // First turn on: keep the baseline so the buyer never re-fits to later demand.
+  // Keep the baseline fixed so the buyer cannot refit to later demand.
   if (demand.wideEconomyBaselineCreated)
     await producerWideEconomyBaselineCollection<{ _id: string }>(db).updateOne(
       { _id: worldEpoch },
@@ -659,14 +639,12 @@ async function prepareRunFundedProducerTurn(
       },
       { upsert: true }
     );
-  // An older baseline gets its anchor-currency weights once, and keeps them.
   if (demand.wideEconomyBaselineWeights)
     await producerWideEconomyBaselineCollection<{ _id: string }>(db).updateOne(
       { _id: worldEpoch, weight: { $exists: false } },
       { $set: { weight: demand.wideEconomyBaselineWeights } }
     );
   const wideEconomyFunding = backgroundFundingByAccount(demand.wideEconomyOrders);
-  // One wallet per country with a wider-economy buyer or seller line.
   const wideEconomyScopes = [
     ...new Set(
       [...demand.wideEconomyOrders, ...(demand.wideEconomyOffers ?? [])].map(
@@ -674,7 +652,6 @@ async function prepareRunFundedProducerTurn(
       )
     ),
   ].map(wideEconomyScope);
-  // One collection account per importing or levying country; none when both are off.
   const levyByPlant = plantLevies(demand.planSector, lookups, turn);
   const tariffScopes = tariffCollectorScopes(
     demand.importTariffs,
@@ -779,10 +756,7 @@ async function prepareRunFundedProducerTurn(
     })
   );
 
-  // Each background country's import budget (its orders' spend limits) and
-  // the wider economy's budget, minted the same way and returned empty at
-  // close. One batch: two batches of the same kind share one key, and the
-  // second one replaced the first, so background countries lost their budget.
+  // Both background buyer budgets share one funding journal key.
   const backgroundFunding = backgroundFundingByAccount(demand.backgroundOrders);
   const backgroundMoves = backgroundFundingMoves(worldEpoch, turn, [
     ...traders.flatMap((t) => {
@@ -816,11 +790,74 @@ async function prepareRunFundedProducerTurn(
     }),
   ]);
 
-  // Persist pre-move opening household wallet balances before any same-turn
-  // household transfer runs so crash retries see exact opening cash.
-  const investmentBatch = batchProducerMoves(worldEpoch, turn, investmentMoves);
-  const backgroundBatch = batchProducerMoves(worldEpoch, turn, backgroundMoves);
-  const funding = await Promise.allSettled([
+  const walletAmount = ({ walletId, amount }: { walletId: string; amount: number }) => {
+    const scope = scopeById.get(walletId)!;
+    const rate = rateOf(scope?.currency);
+    return {
+      walletId,
+      amountLocal: amount * rate,
+      currencyCode: scope.currency,
+      localPerAnchor: rate,
+    };
+  };
+  const transfers = batchProducerMoves(
+    worldEpoch,
+    turn,
+    householdTransferMoves(worldEpoch, turn, demand.householdTransfers.map(walletAmount))
+  );
+  const newIncomeMoves = newHouseholdIncomeMoves(
+    worldEpoch,
+    turn,
+    (demand.newHouseholdIncome ?? []).map((t) => ({ ...walletAmount(t), source: t.source }))
+  );
+  const [growthIncome, spendingPower] = [
+    NEW_HOUSEHOLD_INCOME_KIND,
+    HOUSEHOLD_SPENDING_POWER_KIND,
+  ].map((kind) =>
+    batchProducerMoves(
+      worldEpoch,
+      turn,
+      newIncomeMoves.filter((m) => m.kind === kind)
+    )
+  );
+  const householdBatches = [transfers, growthIncome, spendingPower];
+  const [transferIds, growthIds, powerIds] = householdBatches.map(
+    (batch) =>
+      new Set(batch[0]?.legs.flatMap((leg) => (leg.kind === "credit" ? [leg.filter?._id] : [])))
+  );
+  const overlap = (a: typeof growthIds, b: typeof growthIds) => [...a].some((id) => b.has(id));
+  // Preserve cash addition order and the journal's pending-leg marker on shared wallets.
+  const parallelIncome = growthIds.size > 0 && powerIds.size > 0 && !overlap(growthIds, powerIds);
+  const parallelTransfers =
+    !floatIncomeOn &&
+    transferIds.size > 0 &&
+    growthIds.size + powerIds.size > 0 &&
+    !overlap(transferIds, growthIds) &&
+    !overlap(transferIds, powerIds);
+  const parallelHouseholds = parallelIncome || parallelTransfers;
+  // The opening snapshot must be durable before any household credit.
+  const [priorHouseholdMove, floatPayout, ...funding] = await Promise.allSettled([
+    parallelHouseholds
+      ? bankMoneyMovesCollection<{ _id: string }>(db).findOne(
+          { _id: { $in: householdBatches.flatMap((batch) => batch.map((move) => move.key)) } },
+          { projection: { _id: 1 } }
+        )
+      : null,
+    floatIncomeOn
+      ? recoverFloatPayoutMoves(
+          db,
+          worldEpoch,
+          turn,
+          floatPoolToHouseholdMoves(
+            worldEpoch,
+            turn,
+            (demand.floatPoolTransfers ?? []).map((t) => ({
+              ...t,
+              localPerAnchor: rateOf(t.currencyCode),
+            }))
+          )
+        )
+      : undefined,
     publicFunding(),
     statePublicMoves.length > 0
       ? apply(statePublicMoves, {
@@ -828,8 +865,8 @@ async function prepareRunFundedProducerTurn(
           statePublicBatchWorldEpoch: worldEpoch,
         })
       : undefined,
-    apply(investmentBatch),
-    apply(backgroundBatch),
+    apply(batchProducerMoves(worldEpoch, turn, investmentMoves)),
+    apply(batchProducerMoves(worldEpoch, turn, backgroundMoves)),
     rampMeasureOn && liveWalletSnapshot && !liveWalletSnapshot.fromPersistedSnapshot
       ? persistRampOpeningWalletCashSnapshot(db, {
           worldEpoch,
@@ -839,70 +876,31 @@ async function prepareRunFundedProducerTurn(
       : undefined,
   ]);
   for (const result of funding) if (result.status === "rejected") throw result.reason;
+  if (priorHouseholdMove.status === "rejected") throw priorHouseholdMove.reason;
 
-  await apply(
-    batchProducerMoves(
-      worldEpoch,
-      turn,
-      householdTransferMoves(
-        worldEpoch,
-        turn,
-        demand.householdTransfers.map((t) => {
-          const scope = scopeById.get(t.walletId);
-          const rate = rateOf(scope?.currency);
-          return {
-            walletId: t.walletId,
-            amountLocal: t.amount * rate,
-            currencyCode: scope!.currency,
-            localPerAnchor: rate,
-          };
-        })
-      )
-    )
-  );
-
-  // Real closed-loop public-float capital income transfers: guarded debits
-  // from equityMarketPools (stock float dividends) and bondMarketPools
-  // (corporate + sovereign bond float coupons) credited directly to state
-  // household wallets. Zero money creation.
-  if (floatIncomeOn) {
-    const planned = floatPoolToHouseholdMoves(
-      worldEpoch,
-      turn,
-      (demand.floatPoolTransfers ?? []).map((t) => ({
-        ...t,
-        localPerAnchor: rateOf(t.currencyCode),
-      }))
-    );
-    const { resumed, fresh } = await recoverFloatPayoutMoves(db, worldEpoch, turn, planned);
-    if (resumed.length) await apply(resumed);
-    if (fresh.length) await apply(fresh, { floatPayoutBatchWorldEpoch: worldEpoch });
+  const waitForWrites = async (writes: (Promise<unknown> | undefined)[]) => {
+    for (const write of await Promise.allSettled(writes))
+      if (write.status === "rejected") throw write.reason;
+  };
+  const creditIncome = async () => {
+    if (parallelIncome && !priorHouseholdMove.value) {
+      await waitForWrites([apply(growthIncome), apply(spendingPower)]);
+    } else {
+      await apply(growthIncome);
+      await apply(spendingPower);
+    }
+  };
+  // A retry correction may touch wallets absent from this attempt's plan.
+  if (parallelTransfers && !priorHouseholdMove.value) {
+    await waitForWrites([apply(transfers), creditIncome()]);
+  } else {
+    await apply(transfers);
+    if (floatPayout.status === "rejected") throw floatPayout.reason;
+    if (floatPayout.value?.resumed.length) await apply(floatPayout.value.resumed);
+    if (floatPayout.value?.fresh.length)
+      await apply(floatPayout.value.fresh, { floatPayoutBatchWorldEpoch: worldEpoch });
+    await creditIncome();
   }
-
-  // Growth income and the spending power top-up run alongside any opt-in consumer stages.
-  const newIncomeMoves = newHouseholdIncomeMoves(
-    worldEpoch,
-    turn,
-    (demand.newHouseholdIncome ?? []).map((t) => {
-      const scope = scopeById.get(t.walletId);
-      const rate = rateOf(scope?.currency);
-      return {
-        source: t.source,
-        walletId: t.walletId,
-        amountLocal: t.amount * rate,
-        currencyCode: scope!.currency,
-        localPerAnchor: rate,
-      };
-    })
-  );
-  for (const kind of [NEW_HOUSEHOLD_INCOME_KIND, HOUSEHOLD_SPENDING_POWER_KIND])
-    await apply(
-      batchProducerMoves(
-        worldEpoch,
-        turn,
-        newIncomeMoves.filter((m) => m.kind === kind)
-      )
-    );
 
   // Conserved M4 spending-power transfers from `centralBanks.externalBroadMoney`
   // into household wallets (delta M2 = 0); reconcile household orders & bank
@@ -920,18 +918,24 @@ async function prepareRunFundedProducerTurn(
     demand.reconcileConservedSpendingPower?.(settledConserved);
   }
 
-  // First live funded turn after spending power shipped: stamp the start of its ramp.
-  // The guard keeps the first stamp; the shadow never writes.
-  if (demand.householdSpendingPowerStartTurnToStamp != null)
-    await gameConfigCollection(db).updateOne(
-      { _id: "default", householdSpendingPowerStartTurn: { $exists: false } },
-      { $set: { householdSpendingPowerStartTurn: demand.householdSpendingPowerStartTurnToStamp } }
-    );
-  if (demand.extractionRebalanceStartTurnToStamp != null)
-    await gameConfigCollection(db).updateOne(
-      { _id: "default", producerExtractionRebalanceStartTurn: { $exists: false } },
-      { $set: { producerExtractionRebalanceStartTurn: demand.extractionRebalanceStartTurnToStamp } }
-    );
+  const {
+    householdSpendingPowerStartTurnToStamp: spendingPowerStart,
+    extractionRebalanceStartTurnToStamp: extractionRebalanceStart,
+  } = demand;
+  await waitForWrites([
+    spendingPowerStart != null
+      ? gameConfigCollection(db).updateOne(
+          { _id: "default", householdSpendingPowerStartTurn: { $exists: false } },
+          { $set: { householdSpendingPowerStartTurn: spendingPowerStart } }
+        )
+      : undefined,
+    extractionRebalanceStart != null
+      ? gameConfigCollection(db).updateOne(
+          { _id: "default", producerExtractionRebalanceStartTurn: { $exists: false } },
+          { $set: { producerExtractionRebalanceStartTurn: extractionRebalanceStart } }
+        )
+      : undefined,
+  ]);
 
   if (input.seedHouseholds) {
     const wageBill = new Map<string, number>();
@@ -944,22 +948,13 @@ async function prepareRunFundedProducerTurn(
       householdOpeningMoves(
         worldEpoch,
         HOUSEHOLD_OPENING_APPROVAL,
-        [...wageBill].map(([walletId, perTurnAnchor]) => {
-          const scope = scopeById.get(walletId);
-          const rate = rateOf(scope?.currency);
-          return {
-            walletId,
-            amountLocal: HOUSEHOLD_OPENING_TURNS * perTurnAnchor * rate,
-            currencyCode: scope!.currency,
-            localPerAnchor: rate,
-          };
-        })
+        [...wageBill].map(([walletId, perTurnAnchor]) =>
+          walletAmount({ walletId, amount: HOUSEHOLD_OPENING_TURNS * perTurnAnchor })
+        )
       )
     );
   }
 
-  // Real guarded household <-> bank deposit moves (`producerEconomyAccounts` <-> `centralBanks.externalBroadMoney`).
-  // Higher rates move savings into banks for fractional-reserve lending; lower rates pull savings out to spend.
   const settleBankDeposits = async () => {
     if (!bankDepositsOn) return;
     demand.nextHouseholdBankDepositByState = await settleHouseholdBankMoves(db, {
@@ -1033,9 +1028,7 @@ async function prepareRunFundedProducerTurn(
   const carryAccountIds = new Set(
     carryShare > 0 ? demand.funding.map((f) => publicWallet(f.countryId)) : []
   );
-  // Closing transfers computed from the settled market and frozen with it: AI profit
-  // and operating income to households, and the transition floor from unspent public
-  // funding. One settlement write instead of thousands of money moves.
+  // Close transfers share the settlement journal with the market that priced them.
   const closeAtSettlement = (market: EconomyResult): SettlementClose => {
     const closingCash = new Map(market.accounts.map((a) => [a.id, a.cash]));
     // Tariffs and levies come off the buyers' cash first (producerTariffStage).
@@ -1280,11 +1273,7 @@ async function prepareRunFundedProducerTurn(
     };
   };
 
-  // State companies hold almost no cash of their own (profit is remitted, the
-  // treasury backs losses), so on their own cash they would plan nothing and
-  // leave their plants, workers and wages idle. The owning treasury advances
-  // their full run before the market plans; what they do not spend goes back
-  // right after settlement (see stateRunAdvanceRules).
+  // Advance operating cash before producers plan, so state firms can run before remitting profits.
   const stateCorpIds = new Set(
     [...demand.ownerKindByCompany].flatMap(([id, kind]) => (kind === "state" ? [id] : []))
   );

@@ -4,6 +4,8 @@ import type { CommodityPrice, CentralBank, ExchangeRate } from "@/lib/db/types";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
 import { getActiveSubsidies } from "@/lib/subsidies/subsidyEffects";
 import { loadActiveFtaPairs } from "@/lib/tariffs/ftaOverrides";
+import { getRegisteredCountryIds } from "@/lib/country/registeredCountries";
+import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
 import type { Corporation, GameState } from "@/lib/db/types";
@@ -426,6 +428,7 @@ export async function loadCorporationLookupInputs({
   embargoTurn,
   gameState,
   reconciliation,
+  gameConfigRead,
 }: {
   db: Db;
   gameState?: GameState | null;
@@ -446,10 +449,21 @@ export async function loadCorporationLookupInputs({
     | undefined;
   embargoTurn: number;
   reconciliation?: Promise<void>;
+  gameConfigRead: Promise<{ producerTariffStage?: number } | null>;
 }) {
   const orgMembershipDocsPromise = organizationMembershipsCollection(db)
     .find({}, { projection: { countryId: 1, organizationId: 1 } })
     .toArray();
+  const eraRead = (
+    gameState !== undefined
+      ? Promise.resolve(resolvePresetIdFromGameState(gameState))
+      : loadWorldPreset(db)
+  ).then((worldPreset) => ({ worldPreset, eraUnitScale: getEraUnitScale(worldPreset) }));
+  const registeredCountriesRead = eraRead.then(async ({ eraUnitScale }) =>
+    eraUnitScale !== 1 || ((await gameConfigRead)?.producerTariffStage ?? 0) >= 1
+      ? getRegisteredCountryIds(db)
+      : []
+  );
   const [
     loadedCorporations,
     loadedSectors,
@@ -468,7 +482,8 @@ export async function loadCorporationLookupInputs({
     latestTradeSnapshot,
     orgMembershipDocs,
     activeEmbargoDocs,
-    worldPreset,
+    { worldPreset, eraUnitScale },
+    registeredCountries,
     activeManufacturingProjects,
     activeMediaProductProjects,
   ] = await Promise.all([
@@ -713,6 +728,7 @@ export async function loadCorporationLookupInputs({
             _id: 1,
             countryId: 1,
             population: 1,
+            workingAgePopulation: 1,
             gdp: 1,
             sectorSpecializations: 1,
             ...(options?.mediaEditorialEnabled === true
@@ -785,9 +801,8 @@ export async function loadCorporationLookupInputs({
         )
         .toArray()
     ),
-    gameState !== undefined
-      ? Promise.resolve(resolvePresetIdFromGameState(gameState))
-      : loadWorldPreset(db),
+    eraRead,
+    registeredCountriesRead,
     options?.productLinesV2Enabled === true
       ? manufacturingProductProjectsV2Collection<ManufacturingProductProject>(db)
           .find(
@@ -833,6 +848,8 @@ export async function loadCorporationLookupInputs({
     activeBonds,
     exchangeRateDocs,
     worldPreset,
+    eraUnitScale,
+    registeredCountries,
     centralBanks,
     federalBudgets,
     allStateMetrics,

@@ -797,8 +797,19 @@ describe("frozen producer turn settlement", () => {
     }
   );
 
-  it("recovers the frozen original quote when interrupted before cash", async () => {
+  it("recovers frozen quotes, close transfers and sector tail fields before cash", async () => {
     const { memory, input, db } = fixture();
+    const transfers = Array.from({ length: 129 }, () => ({
+      reason: "settlement",
+      fromAccountId: "corp",
+      toAccountId: "operating",
+      amountAnchor: 1 / 128,
+    }));
+    input.close = () => ({ transfers });
+    input.sectorTailFields = () => ({
+      ...Object.fromEntries(Array.from({ length: 129 }, (_, i) => [`sector:${i}`, { i }])),
+      [sectorId]: { demandThrottleFactor: 0.625, "producerSettlement.zeroSalesCounted": true },
+    });
     const faulty = withInjectedCrash(memory, {
       collection: "producerEconomyTurns",
       op: "insertOne",
@@ -808,9 +819,21 @@ describe("frozen producer turn settlement", () => {
     await expect(settleProducerTurn(faulty.db, input)).rejects.toThrow("crash");
     expect(memory.collection("corporations").docs[0].liquidCapital).toBe(1000);
     input.production.producers = [];
+    input.close = () => {
+      throw new Error("Frozen close was recomputed");
+    };
+    input.sectorTailFields = () => {
+      throw new Error("Frozen sector fields were recomputed");
+    };
     const result = await settleProducerTurn(db, input);
     expect(result.producers[0].revenue).toBe(30);
-    expect(memory.collection("corporations").docs[0].liquidCapital).toBe(1030);
+    expect(result.close?.transfers).toEqual(transfers);
+    expect(result.sectorTailCoalesced).toBe(true);
+    expect(memory.collection("corporations").docs[0].liquidCapital).toBe(1030 - 129 / 64);
+    expect(memory.collection("corporateSectors").docs[0]).toMatchObject({
+      demandThrottleFactor: 0.625,
+      producerSettlement: { zeroSalesCounted: true },
+    });
   });
 
   it("does not move cash when a frozen receipt chunk is missing", async () => {

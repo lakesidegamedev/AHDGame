@@ -407,6 +407,8 @@ struct BinMarket {
     own_by_lane: Vec<FxHashMap<u32, Vec<u32>>>,
     order_has_own_lane: Vec<bool>,
     pooled_dirty_offers: Vec<u32>,
+    pooled_trades: Vec<PooledTrade>,
+    pooled_delivery_pending: bool,
     // Lane -> accounts offering in this lane (only populated if has_blocked)
     accounts_by_lane: Vec<FxHashSet<u32>>,
     // Cache for has_restrictions(acct, lane)
@@ -479,6 +481,16 @@ struct BinMarket {
     regional_books: IndexMap<(u32, u32), RegionalBookAcc>,
     whole_purchases: IndexMap<(u32, u32), HouseholdPurchase>,
     compact_fallback: bool,
+}
+
+struct PooledTrade {
+    order: u32,
+    lane: usize,
+    level: usize,
+    take: f64,
+    factor: f64,
+    total: f64,
+    delivery: bool,
 }
 
 struct FlowSummary {
@@ -655,13 +667,26 @@ struct LocalCurveScratch {
 
 #[derive(Default)]
 struct SingleScratch {
-    rows: Vec<u32>,
+    rows: Vec<(u32, f64)>,
+    eligible_by_level: FxHashMap<(usize, usize, u32), LevelEligibility>,
+    preference_offers: Vec<u32>,
     pref_groups: Vec<PreferenceGroup>,
     curve_alloc: FairCurveAllocScratch,
     curve_groups: Vec<SingleCurveGroup>,
     tier_index: FxHashMap<u64, usize>,
     tiers: Vec<(f64, Vec<u32>)>,
     named_group: Vec<u32>,
+}
+
+enum PlainPurchase<'a> {
+    Pool,
+    Subset(&'a [u32], f64),
+    RoutedSingle(u32),
+}
+
+enum LevelEligibility {
+    All,
+    Subset(Vec<u32>),
 }
 
 struct SingleCurveGroup {
@@ -856,6 +881,15 @@ impl BinMarket {
 
     #[inline]
     fn record_flow(&mut self, order_idx: u32, offer_idx: u32, units: f64, unit_price: f64) {
+        if self.flow_summary.is_none() {
+            return;
+        }
+        self.flush_pooled_trades();
+        self.record_flow_now(order_idx, offer_idx, units, unit_price);
+    }
+
+    #[inline]
+    fn record_flow_now(&mut self, order_idx: u32, offer_idx: u32, units: f64, unit_price: f64) {
         if self.flow_summary.is_none() {
             return;
         }
@@ -1284,6 +1318,8 @@ impl BinMarket {
         self.regional_books.clear();
         self.whole_purchases.clear();
         self.pooled_dirty_offers.clear();
+        self.pooled_trades.clear();
+        self.pooled_delivery_pending = false;
         self.compact_fallback = false;
         self.flow_summary = if self.track_flows && !self.omit_fills && self.kind_count > 0 {
             Some(FlowSummary {
@@ -1834,6 +1870,7 @@ impl BinMarket {
 
     #[inline]
     fn set_offer_remaining(&mut self, fi: u32, units: f64) {
+        self.flush_pooled_trades();
         let (lane, li, pos) = self.offer_loc[fi as usize];
         let lvl = &mut self.lane_levels[lane as usize][li as usize];
         lvl.pool
@@ -1957,6 +1994,14 @@ impl BinMarket {
 
     #[inline]
     fn record_cross_country(&mut self, seller_country: u32, order_idx: u32, units: f64) {
+        if self.pooled_delivery_pending {
+            self.flush_pooled_trades();
+        }
+        self.record_cross_country_now(seller_country, order_idx, units);
+    }
+
+    #[inline]
+    fn record_cross_country_now(&mut self, seller_country: u32, order_idx: u32, units: f64) {
         if !self.tracked || !(units > 0.0) || seller_country == NONE {
             return;
         }
@@ -2024,9 +2069,9 @@ impl BinMarket {
         idx
     }
 
-    fn seller_country_of(&self, offers: &[u32]) -> u32 {
+    fn seller_country_of(&self, offers: impl IntoIterator<Item = u32>) -> u32 {
         let mut c: Option<u32> = None;
-        for &fi in offers {
+        for fi in offers {
             let oc = self.offer_country[fi as usize];
             if oc == NONE {
                 return NONE;
@@ -2146,7 +2191,7 @@ impl BinMarket {
             return Ok(0.0);
         }
         if !self.omit_fills {
-            let sc = self.seller_country_of(&own);
+            let sc = self.seller_country_of(own.iter().copied());
             self.fills.push(BinFill {
                 order_idx,
                 flags: FL_INTERNAL,
@@ -2204,7 +2249,7 @@ impl BinMarket {
             || (self.compact_fallback && self.record_compact_fallback)
             || (self.order_flags[oi] & OF_WHOLE_UNITS) != 0;
         let sc = if !self.omit_fills {
-            self.seller_country_of(rows)
+            self.seller_country_of(rows.iter().copied())
         } else {
             NONE
         };
@@ -2349,6 +2394,10 @@ impl BinMarket {
             for (price, factor, static_offers) in &book.curve_groups {
                 if *price > max_price {
                     break;
+                }
+                let (lane, li, _) = self.offer_loc[static_offers[0] as usize];
+                if !(self.lane_levels[lane as usize][li as usize].pool.total > 0.0) {
+                    continue;
                 }
                 let gi = group_count;
                 if gi == scratch.groups.len() {
@@ -2525,6 +2574,79 @@ impl BinMarket {
         Ok((wanted, order_budget))
     }
 
+    fn defer_pooled_trade(
+        &mut self,
+        order: u32,
+        lane: usize,
+        level: usize,
+        take: f64,
+        delivery: bool,
+    ) {
+        if self.flow_summary.is_none() && !delivery {
+            return;
+        }
+        if self.pooled_trades.len() >= 512 {
+            self.flush_pooled_trades();
+        }
+        let pool = &self.lane_levels[lane][level].pool;
+        self.pooled_trades.push(PooledTrade {
+            order,
+            lane,
+            level,
+            take,
+            factor: pool.factor,
+            total: pool.total,
+            delivery,
+        });
+        self.pooled_delivery_pending |= delivery;
+    }
+
+    #[inline]
+    fn flush_pooled_trades(&mut self) {
+        if !self.pooled_trades.is_empty() {
+            self.replay_pooled_trades();
+        }
+    }
+
+    fn replay_pooled_trades(&mut self) {
+        let mut trades = std::mem::take(&mut self.pooled_trades);
+        let has_flow = self.flow_summary.is_some();
+        // Keep the original contribution order and share arithmetic for exact ledger totals.
+        for trade in trades.drain(..) {
+            let price = self.lane_levels[trade.lane][trade.level].price;
+            let offer_count = self.lane_levels[trade.lane][trade.level]
+                .pool
+                .offer_idxs
+                .len();
+            let fraction = trade.take / trade.total;
+            for pos in 0..offer_count {
+                let pool = &self.lane_levels[trade.lane][trade.level].pool;
+                let fi = pool.offer_idxs[pos];
+                let available = pool.weights[pos] * trade.factor;
+                if !(available > 0.0) {
+                    continue;
+                }
+                if has_flow {
+                    self.record_flow_now(
+                        trade.order,
+                        fi,
+                        available.min(fraction * available),
+                        price,
+                    );
+                }
+                if trade.delivery {
+                    self.record_cross_country_now(
+                        self.offer_country[fi as usize],
+                        trade.order,
+                        trade.take * (available / trade.total),
+                    );
+                }
+            }
+        }
+        self.pooled_delivery_pending = false;
+        self.pooled_trades = trades;
+    }
+
     fn buy_from_pool_plain(
         &mut self,
         order_idx: u32,
@@ -2532,8 +2654,7 @@ impl BinMarket {
         level_idx: usize,
         price: f64,
         take: f64,
-        suppliers: Option<&[u32]>,
-        supplier_total: Option<f64>,
+        purchase: PlainPurchase<'_>,
     ) -> Result<f64, String> {
         let amount = take * price;
         if !amount.is_finite() {
@@ -2545,9 +2666,13 @@ impl BinMarket {
             let (sc, sup_set_idx) = if self.omit_fills {
                 (NONE, NONE)
             } else {
-                match suppliers {
-                    Some(s) => (self.seller_country_of(s), self.intern_sup_set(s)),
-                    None => (
+                match purchase {
+                    PlainPurchase::Subset(s, _) => (
+                        self.seller_country_of(s.iter().copied()),
+                        self.intern_sup_set(s),
+                    ),
+                    PlainPurchase::RoutedSingle(fi) => (self.offer_country[fi as usize], NONE),
+                    PlainPurchase::Pool => (
                         self.lane_levels[lane][level_idx].seller_country(&self.offer_country),
                         NONE,
                     ),
@@ -2567,29 +2692,36 @@ impl BinMarket {
                 reserved_units: f64::NAN,
             });
             if (self.order_flags[oi] & OF_WHOLE_UNITS) != 0 {
-                let shares = match suppliers {
-                    Some(s) => {
-                        let tot = supplier_total
-                            .unwrap_or_else(|| s.iter().map(|&fi| self.offer_remaining(fi)).sum());
-                        s.iter()
-                            .filter_map(|&fi| {
-                                let u = self.offer_remaining(fi);
-                                if u > 0.0 {
-                                    Some((fi, u / tot))
-                                } else {
-                                    None
-                                }
-                            })
-                            .collect()
-                    }
-                    None => self.lane_levels[lane][level_idx].pool.supply_shares(),
+                let shares = match purchase {
+                    PlainPurchase::Subset(s, tot) => s
+                        .iter()
+                        .filter_map(|&fi| {
+                            let u = self.offer_remaining(fi);
+                            if u > 0.0 {
+                                Some((fi, u / tot))
+                            } else {
+                                None
+                            }
+                        })
+                        .collect(),
+                    PlainPurchase::RoutedSingle(fi) => vec![(fi, 1.0)],
+                    PlainPurchase::Pool => self.lane_levels[lane][level_idx].pool.supply_shares(),
                 };
                 self.record_whole_purchase(order_idx, fill_idx, take, shares);
             }
         }
-        if let Some(s) = suppliers {
-            let pool_total = supplier_total
-                .unwrap_or_else(|| s.iter().map(|&fi| self.offer_remaining(fi)).sum());
+        if let PlainPurchase::RoutedSingle(fi) = purchase {
+            self.record_delivery(fi, order_idx, take)?;
+            self.record_flow(order_idx, fi, take, price);
+            self.trade_count += 1;
+            self.set_offer_remaining(fi, (self.offer_remaining(fi) - take).max(0.0));
+            let f = fi as usize;
+            let seller = self.offer_acct[f];
+            self.cash[seller as usize] = self.credited(seller, amount)?;
+            self.offer_sold[f] += take;
+            self.offer_deliv[f] += take;
+            self.offer_rev[f] += amount;
+        } else if let PlainPurchase::Subset(s, pool_total) = purchase {
             for &fi in s {
                 let available = self.offer_remaining(fi);
                 if available > 0.0 {
@@ -2616,16 +2748,13 @@ impl BinMarket {
         } else {
             let active = self.lane_levels[lane][level_idx].pool.active_count;
             self.trade_count += active as u64;
-            if self.flow_summary.is_some() {
-                let pool_total = self.lane_levels[lane][level_idx].pool.total;
-                for pos in 0..self.lane_levels[lane][level_idx].pool.offer_idxs.len() {
-                    let fi = self.lane_levels[lane][level_idx].pool.offer_idxs[pos];
-                    let available = self.offer_remaining(fi);
-                    let units = available.min((take / pool_total) * available);
-                    self.record_flow(order_idx, fi, units, price);
-                }
-            }
-            if self.tracked {
+            let owns_at_lane = self.order_has_own_lane[oi];
+            let tracked = self.tracked && self.order_country[oi] != NONE;
+            let needs_internal = self.tracked
+                && owns_at_lane
+                && (self.order_flags[oi] & OF_HAS_INTERNAL_SITE) != 0
+                && self.lane_levels[lane][level_idx].has_internal_price;
+            if needs_internal {
                 let pool_total = self.lane_levels[lane][level_idx].pool.total;
                 let offer_count = self.lane_levels[lane][level_idx].pool.offer_idxs.len();
                 for pos in 0..offer_count {
@@ -2636,6 +2765,11 @@ impl BinMarket {
                     }
                 }
             }
+            let delivery = tracked
+                && !needs_internal
+                && self.lane_levels[lane][level_idx].seller_country(&self.offer_country)
+                    != self.order_country[oi];
+            self.defer_pooled_trade(order_idx, lane, level_idx, take, delivery);
             let level = &mut self.lane_levels[lane][level_idx];
             let newly_pooled = !level.pool.has_pooled_sales;
             level.pool.take(take);
@@ -3071,7 +3205,7 @@ impl BinMarket {
                     }
                 }
                 if is_sup && !self.omit_fills {
-                    lv.seller_country = self.seller_country_of(sellers_slice);
+                    lv.seller_country = self.seller_country_of(sellers_slice.iter().copied());
                 }
                 if let Some(st) = &mut stock {
                     st.recompute_total();
@@ -3375,14 +3509,6 @@ impl BinMarket {
                             let available = levels[lvi].scalar_remaining;
                             let units = available.min((take / available) * available);
                             self.record_flow(order_idx, fi, units, price);
-                        } else {
-                            let total = self.lane_levels[lane][li].pool.total;
-                            for pos in 0..self.lane_levels[lane][li].pool.offer_idxs.len() {
-                                let fi = self.lane_levels[lane][li].pool.offer_idxs[pos];
-                                let available = self.lane_levels[lane][li].pool.remaining_at(pos);
-                                let units = available.min((take / total) * available);
-                                self.record_flow(order_idx, fi, units, price);
-                            }
                         }
                     }
 
@@ -3486,6 +3612,7 @@ impl BinMarket {
                                 }
                             }
                         }
+                        self.defer_pooled_trade(order_idx, lane, li, take, false);
                         let level = &mut self.lane_levels[lane][li];
                         let newly_pooled = !level.pool.has_pooled_sales;
                         level.pool.take(take);
@@ -3687,15 +3814,15 @@ impl BinMarket {
                             let live = self.lane_levels[lane][li].pool.active_count;
                             for (factor, offers) in &factors_by_level[li] {
                                 let mut remaining = 0.0;
-                                let mut count = 0;
+                                scratch.preference_offers.clear();
                                 for &fi in offers {
                                     let units = self.offer_remaining(fi);
                                     if units > 0.0 {
-                                        count += 1;
+                                        scratch.preference_offers.push(fi);
                                         remaining += units;
                                     }
                                 }
-                                if count == 0 {
+                                if scratch.preference_offers.is_empty() {
                                     continue;
                                 }
                                 if curve_count == scratch.curve_groups.len() {
@@ -3712,13 +3839,13 @@ impl BinMarket {
                                 group.price = price;
                                 group.level_idx = li;
                                 group.offers.clear();
-                                group.offers.extend(
-                                    offers
-                                        .iter()
-                                        .copied()
-                                        .filter(|&fi| self.offer_remaining(fi) > 0.0),
-                                );
-                                group.whole_pool = count == live;
+                                group.whole_pool = scratch.preference_offers.len() == live;
+                                if !group.whole_pool {
+                                    std::mem::swap(
+                                        &mut group.offers,
+                                        &mut scratch.preference_offers,
+                                    );
+                                }
                                 group.factor = *factor;
                                 group.remaining = remaining;
                                 curve_count += 1;
@@ -3757,8 +3884,7 @@ impl BinMarket {
                                         g.level_idx,
                                         g.price,
                                         take,
-                                        None,
-                                        None,
+                                        PlainPurchase::Pool,
                                     )?
                                 } else {
                                     self.buy_from_pool_plain(
@@ -3767,8 +3893,7 @@ impl BinMarket {
                                         g.level_idx,
                                         g.price,
                                         take,
-                                        Some(g.offers.as_slice()),
-                                        Some(g.remaining),
+                                        PlainPurchase::Subset(g.offers.as_slice(), g.remaining),
                                     )?
                                 };
                                 wanted = (wanted - take).max(0.0);
@@ -3798,8 +3923,14 @@ impl BinMarket {
                 if !(take > 0.0) {
                     continue;
                 }
-                let amount =
-                    self.buy_from_pool_plain(order_idx, lane, li, price, take, None, None)?;
+                let amount = self.buy_from_pool_plain(
+                    order_idx,
+                    lane,
+                    li,
+                    price,
+                    take,
+                    PlainPurchase::Pool,
+                )?;
                 wanted = (wanted - take).max(0.0);
                 if qg != NONE {
                     self.qty_group_rem[qg as usize] =
@@ -3821,45 +3952,91 @@ impl BinMarket {
             if !(wanted > 0.0) {
                 return Ok(());
             }
+            let restricted = self.has_restrictions(order_idx);
+            let owns_in_lane = self.order_has_own_lane[oi];
             let level_count = self.lane_levels[lane].len();
             for li in 0..level_count {
-                let price = self.lane_levels[lane][li].price;
+                let level = &self.lane_levels[lane][li];
+                let price = level.price;
                 if !(wanted > 0.0) || price > max_price {
                     break;
                 }
-                if !(self.lane_levels[lane][li].pool.total > 0.0) {
+                if !(level.pool.total > 0.0) {
                     continue;
+                }
+                let offers = &level.pool.offer_idxs;
+                let eligible_offers = if elig == NONE {
+                    offers
+                } else {
+                    match scratch
+                        .eligible_by_level
+                        .entry((lane, li, elig))
+                        .or_insert_with(|| {
+                            let filtered: Vec<_> = offers
+                                .iter()
+                                .copied()
+                                .filter(|&fi| self.elig_contains(elig, fi))
+                                .collect();
+                            if filtered.len() == offers.len() {
+                                LevelEligibility::All
+                            } else {
+                                LevelEligibility::Subset(filtered)
+                            }
+                        }) {
+                        LevelEligibility::All => offers,
+                        LevelEligibility::Subset(filtered) => filtered,
+                    }
+                };
+                let budget = self.budgets[buyer_acct as usize]
+                    .min(order_budget)
+                    .min(self.group_budget(order_idx));
+                let affordable = if price == 0.0 { wanted } else { budget / price };
+                // Routed sales post seller cash immediately. A singleton can
+                // use the plain purchase path if its legacy share is exact.
+                if !restricted && eligible_offers.len() == 1 && offers.len() == 1 {
+                    let fi = offers[0];
+                    let available = level.pool.remaining_at(0);
+                    let take = wanted.min(available).min(affordable);
+                    if take > 0.0
+                        && self.offer_acct[fi as usize] != buyer_acct
+                        && (take / available) * available == take
+                    {
+                        let amount = self.buy_from_pool_plain(
+                            order_idx,
+                            lane,
+                            li,
+                            price,
+                            take,
+                            PlainPurchase::RoutedSingle(fi),
+                        )?;
+                        wanted = (wanted - take).max(0.0);
+                        if qg != NONE {
+                            self.qty_group_rem[qg as usize] =
+                                (self.qty_group_rem[qg as usize] - take).max(0.0);
+                        }
+                        order_budget = (order_budget - amount).max(0.0);
+                        continue;
+                    }
                 }
                 scratch.rows.clear();
                 let mut total = 0.0;
-                for pos in 0..self.lane_levels[lane][li].pool.offer_idxs.len() {
-                    let fi = self.lane_levels[lane][li].pool.offer_idxs[pos];
-                    if self.offer_acct[fi as usize] == buyer_acct {
+                for &fi in eligible_offers {
+                    if (owns_in_lane && self.offer_acct[fi as usize] == buyer_acct)
+                        || (restricted && !self.may_trade(order_idx, fi))
+                    {
                         continue;
                     }
-                    if !self.may_trade(order_idx, fi) {
-                        continue;
+                    let pos = self.offer_loc[fi as usize].2 as usize;
+                    let avail = level.pool.remaining_at(pos);
+                    if avail > 0.0 {
+                        scratch.rows.push((fi, avail));
+                        total += avail;
                     }
-                    if elig != NONE && !self.elig_contains(elig, fi) {
-                        continue;
-                    }
-                    let avail = self.offer_remaining(fi);
-                    if !(avail > 0.0) {
-                        continue;
-                    }
-                    scratch.rows.push(fi);
-                    total += avail;
                 }
                 if !(total > 0.0) {
                     continue;
                 }
-                let budget = self.budgets[buyer_acct as usize]
-                    .min(order_budget)
-                    .min(self.group_budget(order_idx));
-                let take =
-                    wanted
-                        .min(total)
-                        .min(if price == 0.0 { wanted } else { budget / price });
+                let take = wanted.min(total).min(affordable);
                 if !(take > 0.0) {
                     continue;
                 }
@@ -3871,7 +4048,7 @@ impl BinMarket {
                         seller_country: if self.omit_fills {
                             NONE
                         } else {
-                            self.seller_country_of(&scratch.rows)
+                            self.seller_country_of(scratch.rows.iter().map(|&(fi, _)| fi))
                         },
                         buyer_country: self.order_country[oi],
                         seller_state: NONE,
@@ -3886,51 +4063,74 @@ impl BinMarket {
                     let shares: Vec<(u32, f64)> = scratch
                         .rows
                         .iter()
-                        .filter_map(|&fi| {
-                            let u = self.offer_remaining(fi);
-                            if u > 0.0 {
-                                Some((fi, u / total))
-                            } else {
-                                None
-                            }
-                        })
+                        .map(|&(fi, available)| (fi, available / total))
                         .collect();
                     self.record_whole_purchase(order_idx, fill_idx, take, shares);
                 }
-                for &fi in &scratch.rows {
-                    let available = self.offer_remaining(fi);
-                    let units = available.min((take / total) * available);
+                self.flush_pooled_trades();
+                let fraction = take / total;
+                let buyer = buyer_acct as usize;
+                let spend_group = self.order_spend_group[oi];
+                let floor = self.floors[buyer];
+                let mut buyer_cash = self.cash[buyer];
+                let mut buyer_budget = self.budgets[buyer];
+                let mut spend_left = self.group_budget(order_idx);
+                let mut delivered = self.order_deliv[oi];
+                let mut cost = self.order_cost[oi];
+                let mut qty_left = if qg != NONE {
+                    self.qty_group_rem[qg as usize]
+                } else {
+                    0.0
+                };
+                for &(fi, available) in &scratch.rows {
+                    let units = available.min(fraction * available);
                     if !(units > 0.0) {
                         continue;
                     }
-                    self.record_delivery(fi, order_idx, units)?;
+                    let f = fi as usize;
+                    self.record_cross_country_now(self.offer_country[f], order_idx, units);
                     let amount = units * price;
                     if !amount.is_finite() {
                         return Err("Non-finite trade value".to_string());
                     }
-                    self.record_flow(order_idx, fi, units, price);
+                    self.record_flow_now(order_idx, fi, units, price);
                     self.trade_count += 1;
                     self.record_price(self.order_comm[oi], self.order_book[oi], units, amount);
                     wanted = (wanted - units).max(0.0);
                     if qg != NONE {
-                        self.qty_group_rem[qg as usize] =
-                            (self.qty_group_rem[qg as usize] - units).max(0.0);
+                        qty_left = (qty_left - units).max(0.0);
                     }
-                    self.set_offer_remaining(fi, (available - units).max(0.0));
+                    let pos = self.offer_loc[f].2 as usize;
+                    let level = &mut self.lane_levels[lane][li];
+                    level.pool.set_remaining_pos(
+                        pos,
+                        (available - units).max(0.0),
+                        &mut level.accrued_sold,
+                    );
+                    level.country_shares = None;
                     order_budget = (order_budget - amount).max(0.0);
-                    self.budgets[buyer_acct as usize] =
-                        (self.budgets[buyer_acct as usize] - amount).max(0.0);
-                    self.spend_from_group(order_idx, amount);
-                    self.debit(buyer_acct, amount);
-                    let sa = self.offer_acct[fi as usize];
-                    let nc = self.credited(sa, amount)?;
-                    self.cash[sa as usize] = nc;
-                    self.order_deliv[oi] += units;
-                    self.order_cost[oi] += amount;
-                    let f = fi as usize;
+                    buyer_budget = (buyer_budget - amount).max(0.0);
+                    if amount > 0.0 {
+                        spend_left = (spend_left - amount).max(0.0);
+                    }
+                    buyer_cash = (buyer_cash - amount).max(floor);
+                    let seller = self.offer_acct[f];
+                    self.cash[seller as usize] = self.credited(seller, amount)?;
+                    delivered += units;
+                    cost += amount;
                     self.offer_sold[f] += units;
                     self.offer_deliv[f] += units;
                     self.offer_rev[f] += amount;
+                }
+                self.cash[buyer] = buyer_cash;
+                self.budgets[buyer] = buyer_budget;
+                self.order_deliv[oi] = delivered;
+                self.order_cost[oi] = cost;
+                if qg != NONE {
+                    self.qty_group_rem[qg as usize] = qty_left;
+                }
+                if spend_group != NONE {
+                    self.spend_group_rem[spend_group as usize] = spend_left;
                 }
             }
             return Ok(());
@@ -4034,7 +4234,7 @@ impl BinMarket {
                         seller_country: if self.omit_fills {
                             NONE
                         } else {
-                            self.seller_country_of(&scratch.named_group)
+                            self.seller_country_of(scratch.named_group.iter().copied())
                         },
                         buyer_country: self.order_country[oi],
                         seller_state: NONE,
@@ -4446,7 +4646,7 @@ impl BinMarket {
                         continue;
                     }
                     if !self.omit_fills {
-                        let sc = self.seller_country_of(&scratch.own_tier);
+                        let sc = self.seller_country_of(scratch.own_tier.iter().copied());
                         let mut fl = FL_INTERNAL | FL_HAS_OWN_TIER | ((own_tier & 3) << 4);
                         if skip_outside {
                             fl |= FL_SKIP_OUTSIDE_FIRST;
@@ -4894,6 +5094,7 @@ impl BinMarket {
         }
 
         // Phase 6: Flush pooled offers
+        self.flush_pooled_trades();
         self.pooled_dirty_offers.sort_unstable();
         self.pooled_dirty_offers.dedup();
         for &offer_idx in &self.pooled_dirty_offers {
@@ -5504,6 +5705,8 @@ fn parse_market(u32s: &[u32], f64s: &[f64]) -> Result<BinMarket, String> {
         own_by_lane,
         order_has_own_lane,
         pooled_dirty_offers: Vec::new(),
+        pooled_trades: Vec::new(),
+        pooled_delivery_pending: false,
         accounts_by_lane,
         restriction_cache: FxHashMap::default(),
         order_acct,
@@ -5805,6 +6008,87 @@ mod prepared_tests {
                 expected.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
             );
         }
+    }
+
+    #[test]
+    fn cached_routed_levels_preserve_pool_replay_and_cash() {
+        let flags = HF_TRACK_TRADE_FLOWS | HF_TRACK_COUNTRY_BOOKS;
+        for fair in [false, true] {
+            let mut u32s = vec![
+                flags, 4, 2, 6, 1, 0, 0, 0, 0, 0, 0, 2, NONE, 0, 0, 3, 0, 0, 0, 0, 0, 0,
+            ];
+            u32s.extend([0, 0]);
+            for seller in 0..2 {
+                u32s.extend([seller, 0, 0, 0, seller, NONE, 0, seller]);
+            }
+            for (i, elig) in [NONE, NONE, 0, 1, 1, 1].into_iter().enumerate() {
+                let acct = 2 + i as u32 % 2;
+                let flags = if fair && i < 2 { OF_FAIR_SHARE } else { 0 };
+                u32s.extend([
+                    acct, 0, 0, 0, acct, NONE, NONE, NONE, elig, NONE, NONE, 0, 0, 0, 0, flags,
+                ]);
+            }
+            u32s.extend([0, 1, 2, 3, 4, 5]);
+            u32s.extend([0, 2, 3, 0, 1, 0]);
+            let mut f64s = vec![0.0, 0.0, 20.0, 20.0, 0.0, 0.0, 0.0, 0.0];
+            f64s.extend([4.0, 2.0, 0.0, 0.0, 12.0, 2.0, 0.0, 0.0]);
+            for units in [2.0, 2.0, 4.0, 1.0, 1.0, 1.0] {
+                f64s.extend([units, 2.0, 0.0, 0.0, 1.0]);
+            }
+            f64s.push(0.0);
+            let mut prepared = PreparedBinMarket::new(&u32s, &f64s).unwrap();
+            let kinds = [0, 1, 0, 1, 0, 1];
+            prepared.set_trade_flow_kinds(&kinds, 2).unwrap();
+            prepared.set_contract_pairs(&[2, 0, 0, NONE]).unwrap();
+            let result = prepared.settle_full(flags).unwrap();
+            let market = &prepared.market;
+            assert_eq!(market.order_deliv, [2.0, 2.0, 4.0, 1.0, 1.0, 0.0]);
+            assert_eq!(market.offer_sold, [4.0, 6.0]);
+            assert_eq!(market.cash, [8.0, 12.0, 6.0, 14.0]);
+            assert_eq!(market.country_books[&(2, 0)].imports, 7.0);
+            assert_eq!(market.country_books[&(3, 0)].imports, 3.0);
+            assert_eq!(
+                prepared.contract_pair_flows(),
+                [2.0, 0.0, 0.0, NONE as f64, 2.5]
+            );
+            let bits = |values: Vec<f64>| values.into_iter().map(f64::to_bits).collect::<Vec<_>>();
+            assert_eq!(
+                bits(market.trade_flow_summary(&kinds, 2).unwrap()),
+                bits(market.legacy_trade_flow_summary(&kinds, 2).unwrap()),
+            );
+            assert!(matches!(
+                prepared.scratch.single.eligible_by_level.get(&(0, 0, 0)),
+                Some(LevelEligibility::All)
+            ));
+            assert!(matches!(
+                prepared.scratch.single.eligible_by_level.get(&(0, 0, 1)),
+                Some(LevelEligibility::Subset(offers)) if offers == &[0],
+            ));
+            assert_eq!(prepared.settle_full(flags).unwrap(), result);
+        }
+    }
+
+    #[test]
+    fn routed_single_posts_to_cash_and_matches_fill_replay() {
+        let (mut u32s, mut f64s) = fixture();
+        let flags = HF_TRACK_TRADE_FLOWS | HF_TRACK_COUNTRY_BOOKS;
+        u32s[0] = flags;
+        u32s[11] = 1;
+        u32s[15] = 1;
+        u32s[40] = 0;
+        u32s[47] = 0;
+        u32s.extend([1, 0]);
+        f64s[8] = 1.25;
+        let mut prepared = PreparedBinMarket::new(&u32s, &f64s).unwrap();
+        prepared.set_trade_flow_kinds(&[0], 1).unwrap();
+        prepared.settle_full(flags).unwrap();
+        assert_eq!(prepared.market.cash, [2.5, 17.5]);
+        assert_eq!(prepared.market.offer_sold, [1.25]);
+        assert_eq!(prepared.market.country_books[&(1, 0)].imports, 1.25);
+        assert_eq!(
+            prepared.market.trade_flow_summary(&[0], 1).unwrap(),
+            prepared.market.legacy_trade_flow_summary(&[0], 1).unwrap()
+        );
     }
 
     #[test]
