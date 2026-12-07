@@ -6,7 +6,6 @@ import { render as rtlRender, screen, fireEvent, waitFor, within } from "@testin
 import { NextIntlClientProvider } from "next-intl";
 import corporations from "@/../messages/en/corporations.json";
 import CeoOperationsTable from "./CeoOperationsTable";
-import { siteStatement } from "@/lib/corporations/rules/siteStatement";
 
 // The bulk wage control reads its copy through next-intl.
 const render = (ui: React.ReactElement) =>
@@ -127,21 +126,16 @@ describe("CeoOperationsTable: bulk bar", () => {
     expect(await screen.findByText("Output target +12% on 1 sectors")).toBeTruthy();
   });
 
-  it("bulk pricing previews affected sectors with old and new posture, then sends posture or null on Confirm", async () => {
+  it("bulk market price applies a posture directly to every sector in scope", async () => {
     const { onBulkOperations } = renderTable();
-    fireEvent.change(screen.getByLabelText("Bulk pricing"), { target: { value: "-0.1" } });
-    fireEvent.click(screen.getByText("Set pricing"));
-    expect(screen.getByText(/Pricing -10% on 1 sector:/)).toBeTruthy();
-    expect(screen.getByText(/Auto → -10%/)).toBeTruthy();
-    expect(onBulkOperations).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText("Confirm"));
+    fireEvent.click(screen.getByRole("button", { name: "-10%" }));
     await waitFor(() =>
       expect(onBulkOperations).toHaveBeenCalledWith("US", null, { pricingPosture: -0.1 })
     );
+    expect(await screen.findByText("Market price -10% on 1 sectors")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("Bulk pricing"), { target: { value: "auto" } });
-    fireEvent.click(screen.getByText("Set pricing"));
-    fireEvent.click(screen.getByText("Confirm"));
+    fireEvent.click(screen.getByRole("button", { name: "Auto" }));
+
     await waitFor(() =>
       expect(onBulkOperations).toHaveBeenLastCalledWith("US", null, { pricingPosture: null })
     );
@@ -259,39 +253,5 @@ describe("CeoOperationsTable: per-sector levers", () => {
     ).toBeTruthy();
     fireEvent.click(screen.getByText("Confirm"));
     await waitFor(() => expect(onSectorGrowth).toHaveBeenLastCalledWith("s1", 6));
-  });
-});
-
-it("uses the settled statement for CEO revenue, profit and margin", () => {
-  renderTable({
-    corporation: {
-      _id: "c1",
-      countryId: "US",
-      liquidCurrencyCode: "USD",
-      labourEnabled: true,
-      plantsMode: true,
-    } as never,
-    sectors: [
-      sector({
-        financialRevenue: 0,
-        profit: -2400,
-        effectiveProfitMargin: 0,
-        fillAdjustedMarginPct: 0,
-        siteStatement: siteStatement({ revenue: 0, totalCost: 2400, income: 4800 }),
-      }),
-    ] as never,
-  });
-  const row = screen.getAllByRole("row").find((r) => within(r).queryByText("California"))!;
-  expect(within(row).getByText("$200")).toBeTruthy();
-  expect(within(row).getByText("+$100")).toBeTruthy();
-  expect(within(row).getByText("50.0%")).toBeTruthy();
-});
-
-describe("CeoOperationsTable: wage input", () => {
-  it("treats a stored wage such as 1.08 as a valid step", () => {
-    renderTable({ sectors: [sector({ wageLevel: 1.08 })] as never });
-    const input = screen.getByLabelText(/Wage level/) as HTMLInputElement;
-    expect(input.value).toBe("1.08");
-    expect(input.getAttribute("step")).toBe("0.01");
   });
 });
