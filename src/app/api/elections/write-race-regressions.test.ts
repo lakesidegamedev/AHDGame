@@ -419,6 +419,9 @@ describe("Election write race regressions", () => {
         },
         statePartyElections: {
           findOne: vi.fn().mockResolvedValue(null),
+          find: vi.fn(() => ({
+            toArray: vi.fn().mockResolvedValue([]),
+          })),
         },
         statePartyCandidates,
       }) as never
