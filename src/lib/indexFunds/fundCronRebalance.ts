@@ -414,6 +414,10 @@ export function fundFxRateMap(
   );
 }
 
+function logRebalanceError(message: string, err: unknown): void {
+  console.error(message, err instanceof Error ? err.message : err);
+}
+
 async function cancelTargetBids(
   db: Db,
   fund: IndexFund,
@@ -430,10 +434,7 @@ async function cancelTargetBids(
     });
     return cancelIds;
   } catch (err) {
-    console.error(
-      `[IndexFund] Failed to cancel stale/off-basket bids for ${fund._id}:`,
-      err instanceof Error ? err.message : err
-    );
+    logRebalanceError(`[IndexFund] Failed to cancel stale/off-basket bids for ${fund._id}:`, err);
     return [];
   }
 }
@@ -458,10 +459,7 @@ async function placeTargetBids(
     try {
       if ((await placeFundShareBuyOrder(db, bid)).ok) placed++;
     } catch (err) {
-      console.error(
-        `[IndexFund] Failed to place bid for corp ${bid.corp._id}:`,
-        err instanceof Error ? err.message : err
-      );
+      logRebalanceError(`[IndexFund] Failed to place bid for corp ${bid.corp._id}:`, err);
     }
   }
   return placed;
@@ -536,7 +534,7 @@ export async function settleFundTargetQuoteStages(
     try {
       cancelled = await cancelFacilityQuoteChunk(db, groups, turn, audit);
     } catch (err) {
-      console.error("[IndexFund] Failed to cancel target bid chunk:", err);
+      logRebalanceError("[IndexFund] Failed to cancel target bid chunk:", err);
     }
     for (const {
       stage: { fund, shared },

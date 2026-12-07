@@ -33,7 +33,6 @@ export async function preloadFundGenerationInputs(
   rootDb: Db,
   preloadedStateMap?: Map<string, State>
 ) {
-  if (typeof rootDb?.collection !== "function") return undefined;
   return Promise.all([
     loadCampaignCurrencyRates(rootDb),
     getGameStatePresetOrDefault(rootDb),

@@ -32,13 +32,17 @@ import { getDb } from "@/lib/mongodb";
 describe("commodityPriceTurn", () => {
   let mockDb: Db;
   let mockCollection: ReturnType<typeof vi.fn>;
-  let fallbackCollection: ReturnType<typeof vi.fn>;
-  let mockSectorFind: ReturnType<typeof vi.fn>;
+  let fallbackCollection: ReturnType<typeof vi.fn<(name: string) => Record<string, unknown>>>;
+  let mockSectorFind: ReturnType<
+    typeof vi.fn<(filter?: Record<string, unknown>, options?: unknown) => unknown>
+  >;
   let mockBulkWrite: ReturnType<typeof vi.fn>;
   let mockInsertMany: ReturnType<typeof vi.fn>;
   let mockDeleteMany: ReturnType<typeof vi.fn>;
   let mockTradeUpdateOne: ReturnType<typeof vi.fn>;
-  let mockFind: ReturnType<typeof vi.fn>;
+  let mockFind: ReturnType<
+    typeof vi.fn<(filter?: Record<string, unknown>, options?: unknown) => unknown>
+  >;
 
   beforeEach(() => {
     mockBulkWrite = vi.fn().mockResolvedValue({});

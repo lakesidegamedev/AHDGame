@@ -123,10 +123,11 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
             processExtractionAutoStrategy(context.db, newTurn, gameState)
           ),
           (async () => {
-            const fundInputs = Promise.resolve().then(() =>
-              preloadFundGenerationInputs(context.db, stateMap)
-            );
-            void fundInputs.catch(() => undefined);
+            const fundInputs =
+              typeof context.db?.collection === "function"
+                ? Promise.resolve().then(() => preloadFundGenerationInputs(context.db, stateMap))
+                : undefined;
+            void fundInputs?.catch(() => undefined);
             await runtime.runPhase("actionRefresh", () =>
               processActionRefresh(characters, config, gameNow, newTurn)
             );

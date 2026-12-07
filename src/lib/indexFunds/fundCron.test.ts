@@ -776,7 +776,9 @@ describe("fundCron - rebalanceFundToTarget bid logic", () => {
     const { cancelFacilityQuoteChunk, placeFacilityQuoteChunk, placeFundShareBuyOrder } =
       await import("@/lib/indexFunds/fundShareOrders");
     const db = buildBidMockDb([]) as unknown as DbArg;
-    const corps = [inBasketCorp as Parameters<typeof executeFundTargetFloatTrades>[2][number]];
+    const corps = [
+      inBasketCorp as unknown as Parameters<typeof executeFundTargetFloatTrades>[2][number],
+    ];
     const float = await executeFundTargetFloatTrades(db, baseFund, corps, {}, new Map(), 5);
     expect(float).not.toBeNull();
     const funds = [baseFund, { ...baseFund, _id: new ObjectId() }];
