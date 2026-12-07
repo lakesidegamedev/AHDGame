@@ -33,15 +33,24 @@ function balance(c: CommodityData): { label: string; tone: string; title?: strin
   }
   // Only new output decides a surplus: stock left from earlier turns is an
   // overhang of its own, not plants making more than buyers order.
+  // Total supply (including carried stock) still decides whether the market is
+  // actually short or balanced, so a glut where plants cut output while
+  // clearing old stock is never labelled "Short".
+  const demand = Math.max(c.globalDemand, 1e-9);
   const stock = Math.max(0, Math.min(c.carriedStock ?? 0, c.globalSupply));
-  const ratio = (c.globalSupply - stock) / Math.max(c.globalDemand, 1e-9);
-  if (ratio < 0.95) return { label: "Short", tone: "text-error" };
-  if (ratio > 1.05) return { label: "Surplus", tone: "text-success" };
-  if (c.globalSupply / Math.max(c.globalDemand, 1e-9) > 1.05)
+  const totalRatio = c.globalSupply / demand;
+  const newRatio = (c.globalSupply - stock) / demand;
+  if (totalRatio < 0.95) return { label: "Short", tone: "text-error" };
+  if (newRatio > 1.05) return { label: "Surplus", tone: "text-success" };
+  if (totalRatio > 1.05)
     return {
       label: "Old stock left",
       tone: "text-muted",
-      title: `New output roughly matches orders. ${formatCount(stock)} of the supply is unsold stock from earlier turns.`,
+      title: `${
+        newRatio < 0.95
+          ? "New output is below orders, but unsold stock still exceeds demand."
+          : "New output roughly matches orders."
+      } ${formatCount(stock)} of the supply is unsold stock from earlier turns.`,
     };
   return { label: "Balanced", tone: "text-muted" };
 }
