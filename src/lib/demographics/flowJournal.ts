@@ -509,22 +509,12 @@ async function materializeReceipt(
       },
     }));
 
-  const [countyMatches, demographicMatches, stateResult, metricResult] =
-    await settleMaterializationWrites([
-      countMatchedWrites(
+  const countyMatches = countyOps.length
+    ? await countMatchedWrites(
         distribute(countyOps, Math.min(6, Math.ceil(countyOps.length / 500))),
         (ops) => countiesCollection(db).bulkWrite(ops, { ordered: false })
-      ),
-      countMatchedWrites(distribute(demographicOps, 4), (ops) =>
-        regionDemographicsCollection<StampedTarget>(db).bulkWrite(ops, { ordered: false })
-      ),
-      stateOps.length
-        ? statesCollection<StampedTarget>(db).bulkWrite(stateOps, { ordered: false })
-        : Promise.resolve({ matchedCount: 0 }),
-      metricOps.length
-        ? macroMetricsCollection<StampedTarget>(db).bulkWrite(metricOps, { ordered: false })
-        : Promise.resolve({ matchedCount: 0 }),
-    ] as const);
+      )
+    : 0;
 
   if (countyMatches !== countyOps.length) {
     const confirmed = await countiesCollection(db)
@@ -546,6 +536,20 @@ async function materializeReceipt(
     )
       throw new Error("County population write not confirmed");
   }
+
+  const [demographicMatches, stateResult, metricResult] = await settleMaterializationWrites([
+    demographicOps.length
+      ? countMatchedWrites(distribute(demographicOps, 4), (ops) =>
+          regionDemographicsCollection<StampedTarget>(db).bulkWrite(ops, { ordered: false })
+        )
+      : Promise.resolve(0),
+    stateOps.length
+      ? statesCollection<StampedTarget>(db).bulkWrite(stateOps, { ordered: false })
+      : Promise.resolve({ matchedCount: 0 }),
+    metricOps.length
+      ? macroMetricsCollection<StampedTarget>(db).bulkWrite(metricOps, { ordered: false })
+      : Promise.resolve({ matchedCount: 0 }),
+  ] as const);
 
   if (
     demographicMatches !== demographicOps.length ||
