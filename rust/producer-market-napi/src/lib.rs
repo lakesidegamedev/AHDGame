@@ -1,9 +1,12 @@
-use napi::bindgen_prelude::{AsyncTask, Buffer, Float64Array, Uint32Array, Uint8Array};
+use napi::bindgen_prelude::{AsyncTask, Buffer, Either, Float64Array, Uint32Array, Uint8Array};
 use napi::{Env, Error, JsString, Result, Task};
 use napi_derive::napi;
 use producer_market_core::{self as core, PreparedBinMarketCore};
 use rayon::prelude::*;
 use sha2::{Digest, Sha256};
+
+mod lane_quotes;
+mod receipt_table;
 
 #[napi]
 pub struct PreparedBinMarket(Option<PreparedBinMarketCore>);
@@ -272,6 +275,25 @@ pub fn hash_and_compress_chunks(
         .map_err(Error::from_reason)
 }
 
+fn compress_chunk(
+    bytes: &[u8],
+    level: i32,
+    digest: Option<&[u8]>,
+) -> std::result::Result<EncodedChunk, String> {
+    let computed;
+    let digest = if let Some(digest) = digest {
+        digest
+    } else {
+        computed = Sha256::digest(bytes);
+        &computed[..]
+    };
+    let id = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    Ok(EncodedChunk {
+        id,
+        data: zstd::bulk::compress(bytes, level).map_err(|error| error.to_string())?,
+    })
+}
+
 fn compress_chunks(
     chunks: &[impl AsRef<[u8]> + Sync],
     level: i32,
@@ -326,16 +348,27 @@ pub fn hash_and_compress_chunks_async(
 }
 
 #[napi(object)]
+pub struct PackedFillStrings {
+    pub bytes: Buffer,
+    pub offsets: Uint32Array,
+}
+
+#[napi(js_name = "supports_packed_fill_strings")]
+pub fn supports_packed_fill_strings() -> bool {
+    true
+}
+
+#[napi(object)]
 pub struct BinaryFills {
     pub fills_u32: Uint32Array,
     pub fills_f64: Float64Array,
     pub sup_offsets: Uint32Array,
     pub sup_elems: Uint32Array,
-    pub order_ids: Vec<JsString>,
-    pub country_strings: Vec<JsString>,
-    pub state_strings: Vec<JsString>,
-    pub book_strings: Vec<JsString>,
-    pub offer_ids: Vec<JsString>,
+    pub order_ids: Either<Vec<JsString>, PackedFillStrings>,
+    pub country_strings: Either<Vec<JsString>, PackedFillStrings>,
+    pub state_strings: Either<Vec<JsString>, PackedFillStrings>,
+    pub book_strings: Either<Vec<JsString>, PackedFillStrings>,
+    pub offer_ids: Either<Vec<JsString>, PackedFillStrings>,
 }
 
 #[napi(object)]
@@ -369,15 +402,22 @@ pub fn encode_binary_fills_chunks(
     source: BinaryFills,
     options: FillChunkOptions,
 ) -> Result<AsyncTask<EncodeBinaryFills>> {
-    fn read_strings(strings: Vec<JsString>) -> Result<Vec<Vec<u16>>> {
-        strings
-            .into_iter()
-            .map(|string| {
-                let mut units: Vec<u16> = string.into_utf16()?.into();
-                units.pop();
-                Ok(units)
-            })
-            .collect()
+    fn read_strings(source: Either<Vec<JsString>, PackedFillStrings>) -> Result<receipt::Strings> {
+        match source {
+            Either::A(strings) => strings
+                .into_iter()
+                .map(|string| {
+                    let mut units: Vec<u16> = string.into_utf16()?.into();
+                    units.pop();
+                    Ok(units)
+                })
+                .collect::<Result<Vec<_>>>()
+                .map(receipt::Strings::Utf16),
+            Either::B(packed) => Ok(receipt::Strings::Utf8(
+                packed.bytes.to_vec(),
+                packed.offsets.to_vec(),
+            )),
+        }
     }
     Ok(AsyncTask::new(EncodeBinaryFills {
         fills: receipt::Fills {
@@ -410,18 +450,56 @@ mod receipt {
     const OMITTED: u32 = u32::MAX;
     const NAMES: [&str; 5] = ["orderIds", "countries", "states", "books", "supSetTable"];
 
+    pub(super) enum Strings {
+        Utf16(Vec<Vec<u16>>),
+        Utf8(Vec<u8>, Vec<u32>),
+    }
+
+    impl Strings {
+        fn json(&self) -> Option<Vec<String>> {
+            match self {
+                Self::Utf16(values) => Some(
+                    values
+                        .par_iter()
+                        .map(|units| {
+                            json_string(units.len(), char::decode_utf16(units.iter().copied()))
+                        })
+                        .collect(),
+                ),
+                Self::Utf8(bytes, offsets) => {
+                    if offsets.first() != Some(&0)
+                        || offsets.last().copied().map(|end| end as usize) != Some(bytes.len())
+                    {
+                        return None;
+                    }
+                    offsets
+                        .par_windows(2)
+                        .map(|range| {
+                            let bytes = bytes.get(range[0] as usize..range[1] as usize)?;
+                            let value = std::str::from_utf8(bytes).ok()?;
+                            Some(json_string(value.len(), value.chars().map(Ok)))
+                        })
+                        .collect()
+                }
+            }
+        }
+    }
+
     pub(super) struct Fills {
         pub uints: Vec<u32>,
         pub floats: Vec<f64>,
         pub offsets: Vec<u32>,
         pub elements: Vec<u32>,
-        pub dictionaries: [Vec<Vec<u16>>; 5],
+        pub dictionaries: [Strings; 5],
     }
 
-    fn json_string(units: &[u16]) -> String {
-        let mut json = String::with_capacity(units.len() + 2);
+    fn json_string(
+        length: usize,
+        chars: impl Iterator<Item = std::result::Result<char, std::char::DecodeUtf16Error>>,
+    ) -> String {
+        let mut json = String::with_capacity(length + 2);
         json.push('"');
-        for value in char::decode_utf16(units.iter().copied()) {
+        for value in chars {
             match value {
                 Ok('"') => json.push_str("\\\""),
                 Ok('\\') => json.push_str("\\\\"),
@@ -451,10 +529,9 @@ mod receipt {
         json
     }
 
-    struct Dictionaries {
-        values: [Vec<String>; 5],
-        ids: [Vec<[u32; 2]>; 5],
-        epoch: u32,
+    struct Dictionaries<'a> {
+        values: &'a [Vec<String>; 5],
+        ids: [std::collections::HashMap<u32, u32>; 5],
     }
 
     struct Segment {
@@ -469,13 +546,11 @@ mod receipt {
         DictionaryTooLarge,
     }
 
-    impl Dictionaries {
-        fn new(values: [Vec<String>; 5]) -> Self {
-            let ids = values.each_ref().map(|column| vec![[0, 0]; column.len()]);
+    impl<'a> Dictionaries<'a> {
+        fn new(values: &'a [Vec<String>; 5]) -> Self {
             Self {
                 values,
-                ids,
-                epoch: 0,
+                ids: Default::default(),
             }
         }
 
@@ -488,8 +563,9 @@ mod receipt {
         ) -> std::result::Result<Segment, InvalidSegment> {
             let max_dictionary = options.max_dictionary_bytes as usize;
             let mut estimate = 64;
-            self.epoch += 1;
-            let epoch = self.epoch;
+            for ids in &mut self.ids {
+                ids.clear();
+            }
             let mut values: [Vec<&str>; 5] = Default::default();
             let mut rows = Vec::with_capacity(end - start);
             for row in start..end {
@@ -513,14 +589,13 @@ mod receipt {
                         return Some(OMITTED);
                     }
                     let value = self.values[column].get(source as usize)?;
-                    let [seen, id] = &mut self.ids[column][source as usize];
-                    if *seen != epoch {
+                    let id = self.ids[column].entry(source).or_insert_with(|| {
                         let target = &mut values[column];
-                        *id = target.len() as u32;
-                        *seen = epoch;
+                        let id = target.len() as u32;
                         target.push(value);
                         estimate += value.len() + 1;
-                    }
+                        id
+                    });
                     Some(*id)
                 };
                 let mapped = (|| {
@@ -614,13 +689,11 @@ mod receipt {
                 return Ok(None);
             }
             core::pool().install(|| {
-                let strings = self.dictionaries.each_ref().map(|values| {
-                    values
-                        .par_iter()
-                        .map(|units| json_string(units))
-                        .collect::<Vec<_>>()
-                });
-                let [orders, countries, states, books, offers] = strings;
+                let [Some(orders), Some(countries), Some(states), Some(books), Some(offers)] =
+                    self.dictionaries.each_ref().map(Strings::json)
+                else {
+                    return Ok(None);
+                };
                 let supplier_sets = self
                     .offsets
                     .par_windows(2)
@@ -638,27 +711,49 @@ mod receipt {
                 let Some(supplier_sets) = supplier_sets else {
                     return Ok(None);
                 };
-                let mut dictionaries =
-                    Dictionaries::new([orders, countries, states, books, supplier_sets]);
-                let mut segments = Vec::new();
-                let mut start = 0;
-                while start < count {
-                    let Some(next) = dictionaries.append_range(
-                        self,
-                        start,
-                        start.saturating_add(segment_size).min(count),
-                        options,
-                        &mut segments,
-                    ) else {
-                        return Ok(None);
-                    };
-                    start = next;
-                }
+                let values = [orders, countries, states, books, supplier_sets];
+                let aligned = (0..count.div_ceil(segment_size))
+                    .into_par_iter()
+                    .map_init(
+                        || Dictionaries::new(&values),
+                        |dict, index| {
+                            let start = index * segment_size;
+                            let end = start.saturating_add(segment_size).min(count);
+                            let segment = dict.segment(self, start, end, options).ok()?;
+                            (segment.rows.len() == end - start).then_some(segment)
+                        },
+                    )
+                    .collect::<Option<Vec<_>>>();
+                let segments = if let Some(segments) = aligned {
+                    segments
+                } else {
+                    // A split dictionary moves the next boundary with it.
+                    let mut dict = Dictionaries::new(&values);
+                    let mut segments = Vec::new();
+                    let mut start = 0;
+                    while start < count {
+                        let Some(next) = dict.append_range(
+                            self,
+                            start,
+                            start.saturating_add(segment_size).min(count),
+                            options,
+                            &mut segments,
+                        ) else {
+                            return Ok(None);
+                        };
+                        start = next;
+                    }
+                    segments
+                };
                 let chunks = segments
                     .into_par_iter()
                     .map(|segment| {
                         let digest = Sha256::digest(&segment.header);
-                        let mut chunks = vec![segment.header];
+                        let mut chunks = vec![compress_chunk(
+                            &segment.header,
+                            options.level,
+                            Some(&digest[..]),
+                        )?];
                         let data = segment
                             .rows
                             .par_chunks(chunk_size)
@@ -685,8 +780,8 @@ mod receipt {
                                 bytes
                             })
                             .collect::<Vec<_>>();
-                        chunks.extend(data);
-                        compress_chunks(&chunks, options.level)
+                        chunks.extend(compress_chunks(&data, options.level)?);
+                        Ok::<_, String>(chunks)
                     })
                     .collect::<std::result::Result<Vec<_>, _>>()?;
                 Ok(Some(chunks.into_iter().flatten().collect()))
@@ -718,11 +813,11 @@ mod receipt {
                 offsets: vec![0, 2],
                 elements: vec![1, 0],
                 dictionaries: [
-                    vec![vec![0xd800]],
-                    vec![utf16("US"), utf16("CA")],
-                    vec![],
-                    vec![utf16("x")],
-                    vec![utf16("😀"), utf16("\"\0")],
+                    Strings::Utf16(vec![vec![0xd800]]),
+                    Strings::Utf8(b"USCA".to_vec(), vec![0, 2, 4]),
+                    Strings::Utf8(vec![], vec![0]),
+                    Strings::Utf16(vec![utf16("x")]),
+                    Strings::Utf16(vec![utf16("😀"), utf16("\"\0")]),
                 ],
             };
             let options = FillChunkOptions {

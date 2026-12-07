@@ -3,6 +3,7 @@ import { type Db, type AnyBulkWriteOperation } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { FISCAL_SCALE_STAGE } from "@/lib/budget/rules/fiscalScale";
+import { householdSpendingPowerOn } from "@/lib/market/producerMarket/householdSpendingPowerRules";
 import {
   demandScaleRampActive,
   demandScaleRampMeasureOn,
@@ -56,6 +57,7 @@ type FundedReadStages = Pick<
   ProducerPhysicalEnv,
   | "publicCarryShare"
   | "householdIncomeFloor"
+  | "householdSpendingPowerStage"
   | "demandScaleRampStage"
   | "demandScaleRampPaused"
   | "consumerEconomyStage"
@@ -139,7 +141,7 @@ export function startFundedProducerReads(
           centralBankExternalBroadMoneyByCountry: new Map<string, number>(),
           centralBankCashLocalById: new Map<string, number>(),
         }),
-    rampMeasureOn
+    rampMeasureOn || bankDepositsOn || householdSpendingPowerOn(input.env)
       ? basis.then(({ rates, countryCurrency }) =>
           loadLiveHouseholdWalletCashAnchorByCountry(db, {
             worldEpoch,

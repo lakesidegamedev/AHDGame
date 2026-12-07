@@ -37,7 +37,6 @@ import {
   quoteFundedOrganizationTribute,
 } from "@/lib/internationalOrganizations/tribute";
 import {
-  ORG_TRIBUTE_RATES_ANNUAL,
   DEFAULT_ORG_DUES_RATE_ANNUAL,
   orgTributeRateAnnual,
   GDP_MILLIONS_TO_USD,
@@ -79,6 +78,7 @@ import { AGENCY_FUNDING_DURATION_TURNS } from "@/lib/constants/orgAgencies";
 import { loadUsdGdpByCountry } from "@/lib/internationalOrganizations/queries/worldOrganizations";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
+import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
 import { loadOrgFoundingContext } from "@/lib/internationalOrganizations/founding";
 import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import { directiveDurationTurns } from "@/lib/constants/orgDirectives";
@@ -728,14 +728,14 @@ async function chargeAllOrganizationContributions(
     allPayers.add(m.countryId as CountryId);
   }
 
-  const [gdpByCountry, tributePreset] = await Promise.all([
-    loadUsdGdpByCountry(db, [...allPayers]),
-    [...orgIds].some((orgId) => orgId in ORG_TRIBUTE_RATES_ANNUAL)
-      ? (cashContext?.preset ?? loadWorldPreset(db))
-      : null,
-  ]);
+  const preset = cashContext?.preset ?? (await loadWorldPreset(db));
+  const gdpByCountryPromise = loadUsdGdpByCountry(
+    db,
+    [...allPayers],
+    resolvePresetIdFromGameState({ preset })
+  );
   const cohorts = [...orgIds].map((organizationId): ContributionCohort => {
-    const tributeRate = tributePreset ? orgTributeRateAnnual(organizationId, tributePreset) : 0;
+    const tributeRate = orgTributeRateAnnual(organizationId, preset);
     const voters = votersByOrg.get(organizationId) ?? [];
     const others = nonVotersByOrg.get(organizationId) ?? [];
     return {
@@ -746,12 +746,10 @@ async function chargeAllOrganizationContributions(
     };
   });
   const funded = cashContext?.treasuryCashLedgerEnabled === true;
+  const gdpByCountry = await gdpByCountryPromise;
+  const tributePayers = [...new Set(cohorts.flatMap((cohort) => cohort.tributePayers))];
   const tributeGdp = funded
-    ? await loadGdpUsdMillionsByEntity(
-        db,
-        [...new Set(cohorts.flatMap(({ tributePayers }) => tributePayers))],
-        cashContext.preset
-      )
+    ? await loadGdpUsdMillionsByEntity(db, tributePayers, preset, gdpByCountry)
     : new Map<OrgMemberId, number>();
   const batch = funded
     ? await settleFundedContributionBatch(db, cashContext, cohorts, gdpByCountry, tributeGdp)
@@ -762,11 +760,11 @@ async function chargeAllOrganizationContributions(
   const budgetQueue = new KeyedQueue();
   await runInLanes(
     cohorts,
-    funded ? 1 : 4,
+    4,
     async ({ organizationId, duesPayers, tributePayers, tributeRate }) => {
       const dues = duesPayers.filter((payer) => !settledCountries.has(payer));
       const tribute = tributePayers.filter((payer) => !settledCountries.has(payer));
-      if (!dues.length && !(tributeRate > 0 && (!funded || tribute.length))) return;
+      if (!dues.length && !tribute.length) return;
       const budgetKeys = [...dues, ...tribute].map((payer) => `federalBudget:${payer}`);
       await budgetQueue.run(budgetKeys, async () => {
         if (dues.length) {
@@ -781,7 +779,7 @@ async function chargeAllOrganizationContributions(
           );
           if (paid > 0) duesOrgs.add(organizationId);
         }
-        if (tributeRate > 0 && (!funded || tribute.length)) {
+        if (tributeRate > 0 && tribute.length) {
           const paid = await chargeOrganizationTribute(db, organizationId, access, {
             context: cashContext,
             ...(funded ? { payers: tribute, gdpByEntity: tributeGdp } : {}),

@@ -746,6 +746,11 @@
       "financialBasis": "Financial time basis",
       "perTurn": "Per turn",
       "perGameDay": "Per game day",
+      "periodShort": {
+        "turn": "Per turn",
+        "day": "Daily",
+        "annual": "Annual"
+      },
       "comparisonCurrency": "Display currency",
       "preferredCurrency": "Game currency preference",
       "anchorCurrency": "Anchor (₳)",
@@ -959,7 +964,29 @@
       "ownSitesNote": "Units per day. Your sites received the same units they were sent.",
       "noOwnSiteUnits": "None of your output went to your own sites last turn. Your sites only take your output when they use that good.",
       "ownSiteMemo": "Sent to your own sites (memo)",
-      "ownSiteMemoNote": "Free transfers book no sale, so this is not in revenue or profit. It is what this site sent your other sites, valued at its own asking price, or at what your sites would pay when they were short. This estimate is separate from revenue, profit and net margin."
+      "ownSiteMemoNote": "Free transfers book no sale, so this is not in revenue or profit. It is what this site sent your other sites, valued at its own asking price, or at what your sites would pay when they were short. This estimate is separate from revenue, profit and net margin.",
+      "flows": {
+        "usedInternally": "Used internally",
+        "commoditiesLabel": "Commodities",
+        "fullySelfAbsorbed": "{count} fully self-absorbed",
+        "crossStateHauls": "Cross-state hauls",
+        "crossStateMeta": "{commodities} commodities · {freight}/t freight",
+        "allTransfersLocal": "All internal transfers local",
+        "filterLabel": "Filter commodity flows",
+        "filterInternal": "Internal ({count})",
+        "filterAll": "All ({count})",
+        "filterCrossState": "Cross-state ({count})",
+        "noMatchingFlows": "No commodities match this filter.",
+        "internalShare": "Internal share",
+        "crossStateCol": "Cross-state",
+        "local": "Local",
+        "routeSummary": "{count, plural, one {# route} other {# routes}} · {avgFreight}/u",
+        "routeLineDetail": "{units} units · {rate}/u · total {total}",
+        "haulRouteCol": "Route",
+        "haulUnitsCol": "Units",
+        "haulFreightPerUnitCol": "Freight / unit",
+        "haulTotalFreightCol": "Total freight"
+      }
     },
     "governmentContracts": {
       "featureDisabled": "Government contracts are temporarily disabled. New tenders, bids and awards are paused. Existing signed contracts continue, and you can still cancel tenders or withdraw bids.",
@@ -987,6 +1014,7 @@
         "active": "Active Bidding",
         "closed": "Bidding Closed",
         "awarded": "Awarded",
+        "contractors": "Top Contractors",
         "canceled": "Canceled"
       },
       "types": {

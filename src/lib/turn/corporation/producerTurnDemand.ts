@@ -33,6 +33,10 @@ import {
 import { releaseCarriedLines } from "@/lib/market/rules/publicCarryRelease";
 import { flooredPlantShare } from "@/lib/market/producerMarket/demandFloorRules";
 import {
+  groupAdvisoryBuyerFunding,
+  mergeCountryFundingRows,
+} from "@/lib/market/producerMarket/groupAdvisoryBuyerRules";
+import {
   investmentBuyerFunding,
   type BuildingSector,
 } from "@/lib/market/producerMarket/capitalSpendRules";
@@ -205,6 +209,8 @@ export async function buildProducerTurnDemand(
     freightGapsByCountry?: ReadonlyMap<string, number>;
     /** Last turn's buyer pressure per lane (`commodity|book`: requested / delivered). */
     lastBookPressure?: Readonly<Record<string, number>>;
+    /** Authoritative pre-move household wallet cash by wallet id (anchor, live turns only). */
+    liveHouseholdWalletCashByWallet?: ReadonlyMap<string, number>;
     /** M4 demand-scale ramp prior state, prior books, and live household wallet balances. */
     demandScaleRampContext?: DemandScaleRampTurnContext;
   }
@@ -325,7 +331,7 @@ export async function buildProducerTurnDemand(
   >();
   const wageBillByWallet = new Map<string, number>();
   const activePlantVaByState = new Map<string, number>();
-  const extractionCeilingBySector = new Map<string, number>();
+  const extractionCeilingBySector = new Map<string, { utilization: number; weight: number }>();
   const activeConsumerOutputByState = new Map<string, number>();
   const spendingPowerPlants = new Map<string, SpendingPowerPlant[]>();
   const planCountry = new Map<string, string>();
@@ -387,7 +393,10 @@ export async function buildProducerTurnDemand(
         });
         const plan = prepared.plan;
         if (extractionCeilingFactor !== undefined)
-          extractionCeilingBySector.set(sectorId, extractionCeilingFactor);
+          extractionCeilingBySector.set(sectorId, {
+            utilization: extractionCeilingFactor,
+            weight: activeValueAddedAnchor,
+          });
         const freightGap = input.freightGapsByCountry?.get(sectorCountry);
         if (
           freightGap &&
@@ -584,9 +593,12 @@ export async function buildProducerTurnDemand(
   // A new run opens household wallets with a few turns of wages.
   let householdSeed = 0;
   const householdOpening = new Map<string, number>();
+  const liveWallets = input.liveHouseholdWalletCashByWallet;
   for (const w of householdWallets.values()) {
     const carried = carry?.accounts[w.accountId];
+    const liveCash = carried == null ? liveWallets?.get(w.accountId) : undefined;
     if (carried != null) householdOpening.set(w.accountId, carried);
+    else if (liveCash != null) householdOpening.set(w.accountId, liveCash);
     else {
       const seed = HOUSEHOLD_OPENING_TURNS * (wageBillByWallet.get(w.accountId) ?? 0);
       householdOpening.set(w.accountId, seed);
@@ -897,10 +909,9 @@ export async function buildProducerTurnDemand(
   const budgetCountries = new Set(lookups.federalBudgets.map((b) => String(b.countryId)));
   // Construction work on outstanding build orders, bought from producers. The
   // builds were paid when placed; this gives that cash its destination.
-  const investmentFunding = investmentBuyerFunding(
-    buildingSectors,
-    input.turn,
-    extractionRebalance.capitalGoodsBasket
+  const investmentFunding = mergeCountryFundingRows(
+    investmentBuyerFunding(buildingSectors, input.turn, extractionRebalance.capitalGoodsBasket),
+    groupAdvisoryBuyerFunding(lookups.corporations, input.turn)
   )
     // A construction buyer settles in its country's budget currency.
     .filter((f) => budgetCountries.has(f.countryId))

@@ -462,6 +462,9 @@ async function prepareRunFundedProducerTurn(
     ...(lookups.preset === "2027-default" && openingTurn === turn - 1 && lastOutcome?.books
       ? { freightGapsByCountry: fundedFreightGaps(lastOutcome.books) }
       : {}),
+    ...(!input.seedHouseholds && liveWalletSnapshot?.hasWalletBalances
+      ? { liveHouseholdWalletCashByWallet: liveWalletSnapshot.cashByWallet }
+      : {}),
     ...(rampMeasureOn
       ? {
           demandScaleRampContext: {
@@ -817,11 +820,12 @@ async function prepareRunFundedProducerTurn(
           : undefined,
         apply(batchProducerMoves(worldEpoch, turn, investmentMoves)),
         apply(batchProducerMoves(worldEpoch, turn, backgroundMoves)),
-        rampMeasureOn && liveWalletSnapshot && !liveWalletSnapshot.fromPersistedSnapshot
+        liveWalletSnapshot && !liveWalletSnapshot.fromPersistedSnapshot
           ? persistRampOpeningWalletCashSnapshot(db, {
               worldEpoch,
               turn,
               cashByCountry: liveWalletSnapshot.cashByCountry,
+              cashByWallet: liveWalletSnapshot.cashByWallet,
             })
           : undefined,
       ])

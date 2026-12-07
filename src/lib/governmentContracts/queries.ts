@@ -33,6 +33,8 @@ export function boardFilter(
 ): Filter<GovernmentTender> {
   const common = { countryId, ...(type ? { "terms.type": type } : {}) };
   if (tab === "awarded") return { ...common, status: "awarded" } as Filter<GovernmentTender>;
+  if (tab === "contractors")
+    return { ...common, _id: { $exists: false } } as Filter<GovernmentTender>;
   if (tab === "canceled")
     return {
       ...common,
@@ -262,7 +264,7 @@ export async function listGovernmentTenders(
     currentTurn: turn,
     // The awarded tab's leaderboard and disclosures span the whole country history,
     // not the ten rows on this page.
-    ...(tab === "awarded"
+    ...(tab === "awarded" || tab === "contractors"
       ? { awardedSummary: await awardedBoardSummary(db, countryId, type) }
       : {}),
   };
