@@ -1,3 +1,8 @@
+import type { BankingTransition } from "@/lib/banking/rules/boundary";
+import { createHash } from "node:crypto";
+import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
+import { forgetSettlementTarget } from "@/lib/banking/settlementReadSnapshot";
+import type { KeyedQueue } from "@/lib/turn/settlementLanes";
 import { ObjectId, type Db } from "mongodb";
 
 import type { BankLoan } from "@/lib/db/types/bank";
@@ -9,7 +14,7 @@ import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { fundedNpcFlowDelta } from "@/lib/banking/rules/loans";
 import { npcBulkCashUnit, npcBulkPrincipalAndCash, truncateNpcBulkCash } from "./rules/npcBulkCash";
 
-import { settleTransition } from "@/lib/banking/settlementJournal";
+import { reviveObjectIds, settleTransition } from "@/lib/banking/settlementJournal";
 import { oid, type TransitionLeg, type TransitionProjection } from "@/lib/banking/rules/boundary";
 
 import { emitTx, type TxInput } from "@/lib/financialTxLog/emit";
@@ -506,4 +511,211 @@ async function serviceNpcBulkBook(
   }
 
   return { cashReserves, totalLoans, interestCollected, feesCollected, writtenOff, shortfall };
+}
+
+type BatchItem<Input, Output> = {
+  input: Input;
+  resolve: (value: Output) => void;
+  reject: (error: unknown) => void;
+};
+
+export function createBankStageBatcher<Input, Output>(
+  locks: KeyedQueue,
+  settle: (inputs: Input[]) => Promise<Output[]>
+) {
+  const batches = new Map<string, BatchItem<Input, Output>[]>();
+  return {
+    seal: (key: string) => batches.delete(key),
+    add(key: string, input: Input): Promise<Output> {
+      const { promise, resolve, reject } = Promise.withResolvers<Output>();
+      const existing = batches.get(key);
+      if (existing) existing.push({ input, resolve, reject });
+      else {
+        const batch = [{ input, resolve, reject }];
+        batches.set(key, batch);
+        void locks
+          .run([key], async () => {
+            await new Promise<void>((ready) => setImmediate(ready));
+            if (batches.get(key) === batch) batches.delete(key);
+            const outputs = await settle(batch.map((row) => row.input));
+            batch.forEach((row, i) => row.resolve(outputs[i]!));
+          })
+          .catch((error: unknown) => {
+            for (const row of batch) row.reject(error);
+          });
+      }
+      return promise;
+    },
+  };
+}
+
+type DepositFlowRequest = {
+  bankId: ObjectId;
+  cbDocId: string;
+  currency: CurrencyCode;
+  flowKeys: string[];
+  openingPool: () => number;
+  plan: (pool: number) => { delta: number; transition: BankingTransition } | null;
+  apply: (delta: number) => void;
+  fallback: () => Promise<void>;
+};
+
+export class BankStageBatchGuardMiss extends Error {}
+
+export function createDepositFlowBatcher(db: Db, turn: number, locks: KeyedQueue) {
+  return createBankStageBatcher(locks, async (requests: DepositFlowRequest[]): Promise<void[]> => {
+    if (requests.length > 1 && (await settleDepositFlowBatch(db, turn, requests)))
+      return requests.map(() => undefined);
+    // Continue in the same currency lock so later book servicing cannot pass these banks.
+    for (const request of requests) await request.fallback();
+    return requests.map(() => undefined);
+  });
+}
+
+async function settleDepositFlowBatch(db: Db, turn: number, requests: DepositFlowRequest[]) {
+  const first = requests[0]!;
+  if (requests.some(({ currency }) => currency !== first.currency)) return false;
+  const opening = first.openingPool();
+  let projected = opening;
+  const plans = requests.flatMap((request) => {
+    const plan = request.plan(projected);
+    if (!plan) return [];
+    projected -= plan.delta;
+    return [{ ...plan, request, affordable: projected >= 0 }];
+  });
+  const net = opening - projected;
+  // Preserve the closing cash produced by the sequential quotes.
+  if (plans.length < 2 || !net || plans.some((p) => !p.affordable) || opening - net !== projected)
+    return false;
+  const digest = createHash("sha256")
+    .update(plans.map(({ transition }) => transition.key).join(":"))
+    .digest("hex");
+  const key = turnMoveKey("npc-deposit-wave", `${first.currency}:${digest}`, turn);
+  const transitions = plans.map(({ transition }) => transition);
+  const sharedLeg = {
+    ...transitions[0]!.legs[0]!,
+    amount: Math.abs(net),
+    kind: net > 0 ? ("debit" as const) : ("credit" as const),
+    filter: { _id: first.cbDocId, externalBroadMoney: opening },
+  };
+  try {
+    await withSessionDb(db, async (tx) => {
+      await requireFreshBankStageKeys(
+        tx,
+        requests.flatMap(({ flowKeys }) => flowKeys)
+      );
+      // Each bank's change in deposit liability lands with its matching cash leg.
+      const legs = [
+        sharedLeg,
+        ...plans.map(({ transition, delta }) => ({
+          ...transition.legs[1]!,
+          inc: { "bankCharter.npcDeposits": delta },
+        })),
+      ];
+      await settleBankStageBatch(
+        tx,
+        {
+          key,
+          kind: "npc_deposit_flow_batch",
+          currency: first.currency,
+          turn,
+          batchIndependentDebits: true,
+          legs,
+          projections: [],
+          event: { kind: "account.deposited", command: "bank.household.flow.batch" },
+        },
+        transitions
+      );
+    });
+  } catch (error) {
+    // A guard miss throws from the transaction body, so no wave leg can survive.
+    if (error instanceof BankStageBatchGuardMiss && !boundSession(db)) return false;
+    throw error;
+  }
+  forgetSettlementTarget(db, "cash", "centralBanks", first.cbDocId);
+  for (const { delta, request } of plans) {
+    forgetSettlementTarget(db, "cash", "corporations", request.bankId);
+    forgetSettlementTarget(db, "projection", "corporations", request.bankId);
+    request.apply(delta);
+  }
+  return true;
+}
+
+export async function requireFreshBankStageKeys(db: Db, keys: string[]) {
+  const existing = await bankMoneyMovesCollection<{ _id: string }>(db).findOne(
+    { _id: { $in: keys } },
+    { projection: { _id: 1 } }
+  );
+  if (existing) throw new BankStageBatchGuardMiss();
+}
+
+type BankStageAlias = {
+  _id: string;
+  kind: string;
+  status: "applied";
+  batchKey: string;
+  turn: number;
+  currency: string;
+  event: BankingTransition["event"];
+  legs: (BankingTransition["legs"][number] & { applied: true })[];
+  projections: {
+    collection: string;
+    note: string;
+    projection: BankingTransition["projections"][number];
+    applied: true;
+    appliedAt: Date;
+  }[];
+  createdAt: Date;
+  completedAt: Date;
+  projectionsCompletedAt: Date;
+};
+
+export async function settleBankStageBatch(
+  tx: Db,
+  wave: BankingTransition,
+  members: BankingTransition[]
+) {
+  const receipt = await settleTransition(tx, wave);
+  if (
+    receipt.status !== "applied" ||
+    receipt.appliedLegs.length !== wave.legs.length ||
+    receipt.appliedProjections.length !== wave.projections.length
+  )
+    throw new BankStageBatchGuardMiss();
+  // Per-bank keys keep their original quote and can only appear with the committed wave.
+  const createdAt = new Date();
+  await bankMoneyMovesCollection<BankStageAlias>(tx).insertMany(
+    members.map((member) => ({
+      _id: member.key,
+      kind: member.kind,
+      status: "applied",
+      batchKey: wave.key,
+      turn: member.turn,
+      currency: member.currency,
+      event: member.event,
+      legs: reviveObjectIds(member.legs).map((leg) => ({ ...leg, applied: true })),
+      projections: member.projections.map((projection) => ({
+        collection: projection.collection,
+        note: projection.note,
+        projection,
+        applied: true,
+        appliedAt: createdAt,
+      })),
+      createdAt,
+      completedAt: createdAt,
+      projectionsCompletedAt: createdAt,
+    }))
+  );
+}
+
+export async function loadBatchedDepositFlows(db: Db, turn: number) {
+  const rows = await bankMoneyMovesCollection<BankStageAlias>(db)
+    .find(
+      { turn, kind: "npc_deposit_flow", status: "applied", batchKey: { $exists: true } },
+      {
+        projection: { _id: 1 },
+      }
+    )
+    .toArray();
+  return new Set(rows.map(({ _id }) => _id));
 }

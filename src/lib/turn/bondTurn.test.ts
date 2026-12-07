@@ -57,6 +57,7 @@ import {
 } from "@/lib/banking/bankSovereignClaims";
 import { resumeSettlement } from "@/lib/banking/settlementJournal";
 import { emitTxBulk } from "@/lib/financialTxLog/emit";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { fireBondDefaultPulse } from "@/lib/corporations/sentimentEvents";
 import { createNotifications } from "@/lib/notifications";
 import { processSovereignImfFacilityPayments } from "@/lib/sovereignDefault/imfSovereignFacilityTurn";
@@ -241,6 +242,23 @@ describe("processBondTurn", () => {
       db.collection(name);
     }
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+    const pending: Array<{ _id: string }> = [];
+    bankMoneyMovesCollection(db as unknown as Db);
+    const moves = db.collectionMocks.bankMoneyMoves!;
+    moves.insertMany.mockImplementation(async (rows: typeof pending) => {
+      pending.push(...rows);
+    });
+    moves.find.mockImplementation((filter?: { kind?: string }) =>
+      makeCursor(filter?.kind === "deferred-turn-financial-log" ? [...pending] : [])
+    );
+    moves.deleteMany.mockImplementation(async (filter: { _id?: { $in?: string[] } }) => {
+      const ids = new Set(filter._id?.$in ?? []);
+      const opening = pending.length;
+      for (let i = pending.length - 1; i >= 0; i--) {
+        if (ids.has(pending[i]!._id)) pending.splice(i, 1);
+      }
+      return { deletedCount: opening - pending.length };
+    });
   });
   afterEach(async () => {
     await drainDeferredTurnWork();
@@ -967,6 +985,7 @@ describe("processBondTurn", () => {
       (sum, op) => sum + (op.updateOne?.update.$inc?.cashAnchor ?? 0),
       0
     );
+    await drainDeferredTurnWork();
     const entries = vi
       .mocked(emitTxBulk)
       .mock.calls.flatMap(([, rows]) => rows)
@@ -1017,6 +1036,7 @@ describe("processBondTurn", () => {
     await processBondTurn(10);
 
     expect(vi.mocked(emitTxBulk)).toHaveBeenCalled();
+    await drainDeferredTurnWork();
     const allEntries = vi.mocked(emitTxBulk).mock.calls.flatMap((c) => c[1] as unknown[]);
     const couponEntry = allEntries.find(
       (e: unknown) => (e as { type?: string }).type === "bond_coupon"
@@ -1042,7 +1062,7 @@ describe("processBondTurn", () => {
     expect(couponEntry!.meta?.units).toBe(5);
   });
 
-  it("waits for bond coupon ledger writes before returning", async () => {
+  it("waits for taxable character coupon ledger writes before returning", async () => {
     const charId = new ObjectId();
     const bond = {
       _id: new ObjectId(),
@@ -1884,6 +1904,7 @@ describe("processBondTurn", () => {
 
     await processBondTurn(10);
 
+    await drainDeferredTurnWork();
     const allEntries = vi.mocked(emitTxBulk).mock.calls.flatMap((c) => c[1] as unknown[]);
     const issuerCouponEntry = allEntries.find(
       (e: unknown) =>
@@ -1945,6 +1966,7 @@ describe("processBondTurn", () => {
     expect(result.sovereignMaturityCashPaidByCountry).toEqual({ US: 10_000 });
     expect(result.sovereignDebtFaceRetiredByCountry).toEqual({ US: 8_000 });
 
+    await drainDeferredTurnWork();
     const allEntries = vi.mocked(emitTxBulk).mock.calls.flatMap((c) => c[1] as unknown[]);
     const govEntry = allEntries.find(
       (e: unknown) =>
@@ -2014,6 +2036,7 @@ describe("processBondTurn", () => {
 
     await processBondTurn(10);
 
+    await drainDeferredTurnWork();
     const allEntries = vi.mocked(emitTxBulk).mock.calls.flatMap((c) => c[1] as unknown[]);
     const issuerEntry = allEntries.find(
       (e: unknown) =>
@@ -2092,6 +2115,7 @@ describe("processBondTurn", () => {
 
     await processBondTurn(10);
 
+    await drainDeferredTurnWork();
     const allEntries = vi.mocked(emitTxBulk).mock.calls.flatMap((c) => c[1] as unknown[]);
     const maturityEntry = allEntries.find(
       (e: unknown) =>
@@ -2174,6 +2198,7 @@ describe("processBondTurn", () => {
 
       await processBondTurn(10);
 
+      await drainDeferredTurnWork();
       const allEntries = vi.mocked(emitTxBulk).mock.calls.flatMap((c) => c[1] as unknown[]);
       const couponEntry = allEntries.find(
         (e: unknown) =>
@@ -2260,6 +2285,7 @@ describe("processBondTurn", () => {
 
     await processBondTurn(10);
 
+    await drainDeferredTurnWork();
     const allEntries = vi.mocked(emitTxBulk).mock.calls.flatMap((c) => c[1] as unknown[]);
     const maturityEntry = allEntries.find(
       (e: unknown) =>

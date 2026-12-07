@@ -96,17 +96,22 @@ export async function recordBondCouponFees(
       !row.perTurnBondInterestExpense
     )
       return [];
+    const settled = {
+      bondCouponFxFees: fee * rate,
+      settledBondCouponIncome: couponIncome * rate,
+      settledBondInterestPaid: interestPaid * rate,
+    };
+    if (
+      row.bondCouponFxFees === settled.bondCouponFxFees &&
+      row.settledBondCouponIncome === settled.settledBondCouponIncome &&
+      row.settledBondInterestPaid === settled.settledBondInterestPaid
+    )
+      return [];
     return [
       {
         updateOne: {
           filter: { _id: row._id, turn },
-          update: {
-            $set: {
-              bondCouponFxFees: fee * rate,
-              settledBondCouponIncome: couponIncome * rate,
-              settledBondInterestPaid: interestPaid * rate,
-            },
-          },
+          update: { $set: settled },
         },
       },
     ];
