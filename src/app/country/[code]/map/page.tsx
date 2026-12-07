@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { getGameStateCore } from "@/lib/gameState";
 import { getDb } from "@/lib/mongodb";
 import { resolveCountryIdentity } from "@/lib/country/countryIdentity";
+import { USA_GEO_URL } from "@/lib/maps/usaGeometry";
+import { mapVariantFor } from "@/lib/world/mapVariant";
 import CountryMapClient from "./CountryMapClient";
 
 interface Props {
@@ -31,6 +33,7 @@ export default async function CountryMapPage({ params }: Props) {
   return (
     <CountryMapClient
       countryId={countryId}
+      usaGeometryUrl={mapVariantFor(countryId) === "us" ? USA_GEO_URL : undefined}
       config={{ id: config.id, name: config.name, overviewPath: config.overviewPath }}
     />
   );

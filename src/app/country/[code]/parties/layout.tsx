@@ -3,7 +3,6 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 
 interface Props {
   params: Promise<{ code: string }>;
-  children: React.ReactNode;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

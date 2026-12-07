@@ -11,6 +11,20 @@ import {
 } from "./plan";
 
 describe("collectSeedIndexPlan (#2699)", () => {
+  it("keeps the existing achievement slug guard and allows rival union lookups", async () => {
+    const plan = await collectSeedIndexPlan();
+    expect(
+      plan.find((entry) => entry.collection === "achievements" && entry.key.slug === 1)
+    ).toMatchObject({ options: { name: "slug_1", unique: true } });
+    const unionLookup = plan.find((entry) => entry.options.name === "unions_country_sector_id");
+    expect(unionLookup).toMatchObject({
+      collection: "unions",
+      key: { countryId: 1, sectorType: 1, _id: 1 },
+    });
+    expect(unionLookup?.options.unique).toBeUndefined();
+    expect(unionLookup?.options.partialFilterExpression).toBeUndefined();
+  });
+
   it("includes the turn hot path indexes for new and existing worlds", async () => {
     const plan = await collectSeedIndexPlan();
     const expected = [
