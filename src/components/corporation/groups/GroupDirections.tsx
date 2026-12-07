@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Compass, Pencil } from "lucide-react";
 import { CorporationLogo } from "../CorporationLogo";
+import { DenseSection } from "../dense/DenseKit";
+import { NoticeStrip } from "../ledger/NoticeStrip";
 import type { GroupObjective } from "@/lib/corporations/groups/managementTypes";
 import type { GroupManagementView, useGroupManagement } from "./useGroupManagement";
 const button =
@@ -31,16 +33,16 @@ export function GroupDirections({ data, busy, save }: Props) {
         <h2 className="text-heading font-semibold">{t("directionUI.title")}</h2>
         <p className="mt-1 text-body text-muted">{t("directionUI.subtitle")}</p>
       </div>
-      <aside className="rounded-[var(--corp-rad,6px)] border border-card-border bg-card px-3.5 py-2.5 text-body-sm">
-        <h3 className="font-semibold text-foreground">{t("directionUI.operatorNote")}</h3>
-        <p className="mt-1 text-muted">{t("directionNote")}</p>
-      </aside>
+      <NoticeStrip tone="info" tag="NOTE">
+        <strong className="text-foreground">{t("directionUI.operatorNote")}</strong>{" "}
+        <span className="text-muted">{t("directionNote")}</span>
+      </NoticeStrip>
       {!data.directionsEnabled && (
-        <p className="rounded-[var(--corp-rad,6px)] border border-warning/45 bg-warning/[0.06] px-3.5 py-2.5 text-body-sm text-foreground">
+        <NoticeStrip tone="warning" tag="PENDING">
           {t("directionsPending")}
-        </p>
+        </NoticeStrip>
       )}
-      {!members.length && <p className="text-body text-muted">{t("directionUI.empty")}</p>}
+      {!members.length && <p className="text-body-sm text-muted">{t("directionUI.empty")}</p>}
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {members.map((member) => (
           <DirectionCard
@@ -52,18 +54,19 @@ export function GroupDirections({ data, busy, save }: Props) {
           />
         ))}
       </div>
-      <section className="rounded-xl border border-card-border bg-card p-5">
-        <h3 className="font-semibold">{t("directionUI.how")}</h3>
-        <div className="mt-4 grid gap-5 md:grid-cols-3">
+      <DenseSection title={t("directionUI.how")}>
+        <div className="grid gap-5 pt-2 md:grid-cols-3">
           {["choose", "guard", "response"].map((step, i) => (
             <div key={step}>
-              <span className="text-body-sm text-gold">0{i + 1}</span>
-              <h4 className="mt-1 text-body font-semibold">{t("directionUI." + step)}</h4>
-              <p className="mt-2 text-body text-muted">{t("directionUI." + step + "Help")}</p>
+              <span className="font-mono text-body-sm text-gold">0{i + 1}</span>
+              <h4 className="mt-1 text-body-sm font-semibold text-foreground">
+                {t("directionUI." + step)}
+              </h4>
+              <p className="mt-1 text-body-sm text-muted">{t("directionUI." + step + "Help")}</p>
             </div>
           ))}
         </div>
-      </section>
+      </DenseSection>
     </div>
   );
 }
