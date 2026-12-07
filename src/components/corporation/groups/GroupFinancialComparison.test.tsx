@@ -74,7 +74,8 @@ describe("Group financial comparison", () => {
   });
   it("changes flow basis without scaling cash, debt or margin", () => {
     mount();
-    fireEvent.change(screen.getByLabelText("Financial time basis"), { target: { value: "day" } });
+    const basisGroup = screen.getByRole("radiogroup", { name: "Financial time basis" });
+    fireEvent.click(within(basisGroup).getByRole("radio", { name: "Daily" }));
     expect(summary("Selected revenue")).toBe("A7200");
     expect(summary("Selected current cash")).toBe("A5000");
     expect(summary("Weighted net margin")).toBe("33.3%");
@@ -83,6 +84,10 @@ describe("Group financial comparison", () => {
         screen.getByRole("table", { name: "Selected corporation financial comparison" })
       ).getByText("A500")
     ).toBeTruthy();
+    fireEvent.click(within(basisGroup).getByRole("radio", { name: "Annual" }));
+    expect(summary("Selected revenue")).toBe("A14400");
+    expect(summary("Selected current cash")).toBe("A5000");
+    expect(summary("Weighted net margin")).toBe("33.3%");
   });
   it("sorts the comparison table and switches actual chart metrics and ranges", () => {
     mount();
@@ -91,14 +96,14 @@ describe("Group financial comparison", () => {
     fireEvent.click(header);
     expect(header.closest("th")?.getAttribute("aria-sort")).toBe("ascending");
     expect(within(table).getAllByRole("row")[1].textContent).toContain("Parent");
-    fireEvent.click(screen.getByRole("button", { name: "48 turns" }));
+    fireEvent.click(screen.getByRole("radio", { name: "48 turns" }));
     expect(
       within(
         screen.getByRole("table", { name: "Selected corporation history data", hidden: true })
       ).getAllByRole("row", { hidden: true })
     ).toHaveLength(49);
-    const metrics = screen.getByRole("group", { name: "Chart metric" });
-    fireEvent.click(within(metrics).getByRole("button", { name: "Cash" }));
+    const metrics = screen.getByRole("radiogroup", { name: "Chart metric" });
+    fireEvent.click(within(metrics).getByRole("radio", { name: "Cash" }));
     expect(screen.getByRole("img", { name: "Cash trend by corporation" })).toBeTruthy();
   });
   it("keeps private and missing historical cash unavailable", () => {
@@ -117,7 +122,8 @@ describe("Group financial comparison", () => {
     stale.members.pop();
     mount(data, stale);
     expect(summary("Selected current cash")).toBe("Unavailable");
-    fireEvent.change(screen.getByLabelText("Display currency"), { target: { value: "anchor" } });
+    const currencyGroup = screen.getByRole("radiogroup", { name: "Display currency" });
+    fireEvent.click(within(currencyGroup).getByRole("radio", { name: /Anchor/ }));
     expect(summary("Selected revenue")).toContain("₳");
   });
 });

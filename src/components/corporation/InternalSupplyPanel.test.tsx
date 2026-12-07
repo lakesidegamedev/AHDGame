@@ -167,9 +167,10 @@ it("saves the cross-state opt-in and shows freight separately from discounts", a
   });
   show();
   await screen.findByText("Own cross-state hauls, turn 13");
-  expect(
-    screen.getByText("coal: IL to CA, 20 units; freight ₳5 per unit (anchor currency).")
-  ).toBeTruthy();
+  expect(screen.getByText("coal")).toBeTruthy();
+  expect(screen.getByText("IL -> CA")).toBeTruthy();
+  expect(screen.getByText("₳5")).toBeTruthy();
+  expect(screen.getByText("₳100")).toBeTruthy();
   const toggle = screen.getByLabelText(
     "Ship eligible surplus to out-of-state plants before local market buyers"
   );

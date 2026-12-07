@@ -1,14 +1,35 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { DenseSection } from "./dense/DenseKit";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { DenseSection, Segmented, SmallButton, TableScroll, Td, Th } from "./dense/DenseKit";
+import { DataBar } from "./dense/InlineViz";
+import { FiguresGrid, type FigureCell } from "./ledger/FiguresGrid";
+import { NoticeStrip } from "./ledger/NoticeStrip";
+import { formatPercent } from "@/lib/ui/numbers";
 import {
   DEFAULT_INTERNAL_SUPPLY_POLICY,
   type InternalSupplyPolicy,
 } from "@/lib/market/internalSupply/rules";
 import { apiErrorText } from "@/lib/errors/catalog";
+
+interface OwnHaulRow {
+  commodity: string;
+  originStateId: string;
+  destStateId: string;
+  units: number;
+  freightPerUnitAnchor: number;
+}
+
+interface OwnSiteRow {
+  commodity: string;
+  madeUnits: number;
+  ownSiteUnits: number;
+  soldUnits: number;
+  valueAnchor: number;
+}
 
 interface PolicyView {
   policy: InternalSupplyPolicy;
@@ -25,23 +46,14 @@ interface PolicyView {
   /** Funded worlds: what the company's sites sent each other last turn, per day. */
   ownSites?: {
     turn: number;
-    rows: {
-      commodity: string;
-      madeUnits: number;
-      ownSiteUnits: number;
-      soldUnits: number;
-      valueAnchor: number;
-    }[];
+    rows: OwnSiteRow[];
   } | null;
   ownHaulTurn?: number | null;
-  ownHauls?: {
-    commodity: string;
-    originStateId: string;
-    destStateId: string;
-    units: number;
-    freightPerUnitAnchor: number;
-  }[];
+  ownHauls?: OwnHaulRow[];
 }
+
+const SELECT_CLS =
+  "h-7 min-w-0 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none disabled:opacity-50";
 
 export default function InternalSupplyPanel({ corpId }: { corpId: string }) {
   const t = useTranslations("corporations.internalSupply");
@@ -51,6 +63,7 @@ export default function InternalSupplyPanel({ corpId }: { corpId: string }) {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [reload, setReload] = useState(0);
+
   useEffect(() => {
     const controller = new AbortController();
     fetch(`/api/corporations/${corpId}/internal-supply`, {
@@ -72,6 +85,7 @@ export default function InternalSupplyPanel({ corpId }: { corpId: string }) {
       });
     return () => controller.abort();
   }, [corpId, reload, t]);
+
   async function save() {
     setBusy(true);
     setError("");
@@ -94,6 +108,7 @@ export default function InternalSupplyPanel({ corpId }: { corpId: string }) {
       setBusy(false);
     }
   }
+
   const funded = view?.fundedMarket === true;
   const pricing = draft.transferPricing ?? "free";
   const disabled = busy || !view?.available || view.inherited;
@@ -103,36 +118,57 @@ export default function InternalSupplyPanel({ corpId }: { corpId: string }) {
       ((!funded || pricing === "market") && draft.discount !== view.policy.discount) ||
       (funded && pricing !== (view.policy.transferPricing ?? "free")) ||
       !!draft.ownFirstAcrossStates !== !!view.policy.ownFirstAcrossStates);
+
   return (
-    <DenseSection id="ceo-internal-supply" title={t("title")} meta={t("timing")}>
-      <p className="py-2 text-body text-muted">{t(funded ? "fundedIntro" : "intro")}</p>
+    <DenseSection
+      id="ceo-internal-supply"
+      title={t("title")}
+      meta={t("timing")}
+      actions={
+        view ? (
+          <SmallButton disabled={busy} onClick={() => setReload((n) => n + 1)}>
+            {t("refresh")}
+          </SmallButton>
+        ) : undefined
+      }
+    >
+      <p className="py-2 text-body-sm text-muted">{t(funded ? "fundedIntro" : "intro")}</p>
       {!view && !error && (
-        <p className="text-body text-muted" role="status">
+        <p className="text-body-sm text-muted" role="status">
           {t("loading")}
         </p>
       )}
       {view && (
-        <>
+        <div className="space-y-4">
           {!view.available && (
-            <p className="text-body text-muted">
+            <NoticeStrip tone="info" tag="POLICY">
               {t(view.groupCoordinationActive ? "groupCoordinationActive" : "unavailable")}
-            </p>
+            </NoticeStrip>
           )}
           {view.inherited && (
-            <p className="mb-2 text-body text-muted">
+            <NoticeStrip tone="info" tag="INHERITED">
               {t("inherited")}{" "}
-              <Link className="underline" href={`/corporation/${view.parentId}?tab=ceo`}>
+              <Link
+                className="underline hover:text-foreground"
+                href={`/corporation/${view.parentId}?tab=ceo`}
+              >
                 {t("parent")}
               </Link>
-            </p>
+            </NoticeStrip>
           )}
+
+          {/* Compact ledger policy controls */}
           <div
-            className={`grid gap-3 py-2 sm:items-end ${funded && pricing === "market" ? "sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" : "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"}`}
+            className={`grid gap-3 py-1 sm:items-end ${
+              funded && pricing === "market"
+                ? "sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+                : "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+            }`}
           >
-            <label className="grid gap-1 text-body">
-              {t("priority")}
+            <label className="grid gap-1 text-body-sm text-muted">
+              <span>{t("priority")}</span>
               <select
-                className="min-w-0 border border-card-border bg-background px-2 py-2"
+                className={SELECT_CLS}
                 aria-label={t("priority")}
                 disabled={disabled}
                 value={draft.priority}
@@ -159,10 +195,10 @@ export default function InternalSupplyPanel({ corpId }: { corpId: string }) {
               </select>
             </label>
             {funded && (
-              <label className="grid gap-1 text-body">
-                {t("transferPricing")}
+              <label className="grid gap-1 text-body-sm text-muted">
+                <span>{t("transferPricing")}</span>
                 <select
-                  className="border border-card-border bg-background px-2 py-2"
+                  className={SELECT_CLS}
                   aria-label={t("transferPricing")}
                   disabled={disabled}
                   value={pricing}
@@ -181,10 +217,10 @@ export default function InternalSupplyPanel({ corpId }: { corpId: string }) {
               </label>
             )}
             {(!funded || pricing === "market") && (
-              <label className="grid gap-1 text-body">
-                {t("discount")}
+              <label className="grid gap-1 text-body-sm text-muted">
+                <span>{t("discount")}</span>
                 <select
-                  className="border border-card-border bg-background px-2 py-2"
+                  className={SELECT_CLS}
                   aria-label={t("discount")}
                   disabled={disabled || (!funded && draft.priority === "market")}
                   value={draft.discount}
@@ -203,18 +239,16 @@ export default function InternalSupplyPanel({ corpId }: { corpId: string }) {
                 </select>
               </label>
             )}
-            <button
-              className="border border-card-border px-3 py-2 text-body font-medium disabled:opacity-40"
-              disabled={disabled || !changed}
-              onClick={save}
-            >
+            <SmallButton tone="primary" disabled={disabled || !changed} onClick={save}>
               {busy ? t("saving") : t("save")}
-            </button>
+            </SmallButton>
           </div>
+
           {!funded && (
-            <label className="flex items-center gap-2 py-2 text-body">
+            <label className="flex items-center gap-2 text-body-sm text-foreground">
               <input
                 type="checkbox"
+                className="h-3.5 w-3.5 accent-primary"
                 disabled={disabled || draft.priority === "market"}
                 checked={draft.ownFirstAcrossStates === true}
                 onChange={(e) => {
@@ -225,120 +259,109 @@ export default function InternalSupplyPanel({ corpId }: { corpId: string }) {
               {t("ownFirstAcrossStates")}
             </label>
           )}
-          {funded && (
-            <p className="pb-2 text-body text-muted">
-              {t(pricing === "free" ? "freeTransfer" : "pricedTransfer")}
-            </p>
-          )}
-          {funded ? (
-            <p className="pb-2 text-body text-muted">{t("fundedPriorityNote")}</p>
-          ) : (
-            <p className="pb-2 text-body-sm text-muted">{t("ownFirstFreightWarning")}</p>
-          )}
-          {view.ownHauls && view.ownHauls.length > 0 && (
-            <div className="border-t border-card-border py-2 text-body-sm text-muted">
-              <p>{t("ownHaulTurn", { turn: view.ownHaulTurn ?? 0 })}</p>
-              {view.ownHauls.map((haul, i) => (
-                <p key={i}>
-                  {t("ownHaulCost", {
-                    commodity: haul.commodity.replaceAll("_", " "),
-                    origin: haul.originStateId,
-                    destination: haul.destStateId,
-                    units: haul.units.toLocaleString(undefined, { maximumFractionDigits: 1 }),
-                    cost: haul.freightPerUnitAnchor.toLocaleString(undefined, {
-                      maximumFractionDigits: 4,
-                    }),
-                  })}
-                </p>
-              ))}
-            </div>
-          )}
+
+          <div className="space-y-1 text-body-sm text-muted">
+            {funded && <p>{t(pricing === "free" ? "freeTransfer" : "pricedTransfer")}</p>}
+            <p>{t(funded ? "fundedPriorityNote" : "ownFirstFreightWarning")}</p>
+          </div>
+
           {saved && (
-            <p className="text-body text-muted" role="status">
+            <p className="text-body-sm text-success" role="status">
               {t("saved")}
             </p>
           )}
-          <details className="border-t border-card-border py-2 text-body text-muted">
-            <summary className="cursor-pointer">{t("how")}</summary>
+
+          <details className="border-t border-card-border pt-2 text-body-sm text-muted">
+            <summary className="cursor-pointer font-medium text-foreground hover:underline">
+              {t("how")}
+            </summary>
             <div className="mt-2 space-y-2">
               <p>{t(funded ? "fundedScope" : "scope")}</p>
               {!funded && <p>{t("priceNote")}</p>}
               <p>{t(funded ? "fundedConstraints" : "constraints")}</p>
             </div>
           </details>
-          <div className="border-t border-card-border py-2">
-            <div className="flex items-baseline justify-between gap-2">
-              <p className="text-body font-medium">
-                {view.lastTurn
-                  ? t(funded ? "ownSitesTurn" : "lastTurn", { turn: view.lastTurn })
-                  : t("waiting")}
-              </p>
-              <button
-                className="text-body-sm underline"
-                disabled={busy}
-                onClick={() => setReload((n) => n + 1)}
-              >
-                {t("refresh")}
-              </button>
+
+          {/* Funded commodity flow table + integrated cross-state hauls */}
+          {funded ? (
+            <FundedCommodityFlows
+              lastTurn={view.lastTurn}
+              ownSites={view.ownSites ?? null}
+              ownHauls={view.ownHauls ?? []}
+              ownHaulTurn={view.ownHaulTurn ?? null}
+            />
+          ) : (
+            <div className="space-y-4 border-t border-card-border pt-3">
+              {view.ownHauls && view.ownHauls.length > 0 && (
+                <CrossStateHaulsTable turn={view.ownHaulTurn ?? 0} hauls={view.ownHauls} />
+              )}
+              <div>
+                <p className="mb-2 text-body-sm font-semibold text-foreground">
+                  {view.lastTurn ? t("lastTurn", { turn: view.lastTurn }) : t("waiting")}
+                </p>
+                {view.lastTurn && (
+                  <>
+                    {Object.keys(view.received).length || Object.keys(view.reserved).length ? (
+                      <TableScroll>
+                        <table className="w-full border-collapse text-body-sm">
+                          <caption className="sr-only">{t("deliveries")}</caption>
+                          <thead>
+                            <tr>
+                              <Th>{t("commodity")}</Th>
+                              <Th align="right">{t("received")}</Th>
+                              <Th align="right">{t("reserved")}</Th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {[
+                              ...new Set([
+                                ...Object.keys(view.received),
+                                ...Object.keys(view.reserved),
+                              ]),
+                            ]
+                              .sort()
+                              .map((key) => (
+                                <tr key={key} className="border-b border-card-border/50">
+                                  <Td align="left" numeric={false}>
+                                    <Link
+                                      href={`/commodity/${key}`}
+                                      className="capitalize text-foreground hover:underline"
+                                    >
+                                      {key.replaceAll("_", " ")}
+                                    </Link>
+                                  </Td>
+                                  <Td align="right">{units(view.received[key] ?? 0)}</Td>
+                                  <Td align="right">{units(view.reserved[key] ?? 0)}</Td>
+                                </tr>
+                              ))}
+                          </tbody>
+                        </table>
+                      </TableScroll>
+                    ) : (
+                      <p className="text-body-sm text-muted">{t("noDeliveries")}</p>
+                    )}
+                    <p className="mt-2 text-body-sm text-muted">{t("unitsNote")}</p>
+                    {view.discountCostAnchor !== 0 && (
+                      <p className="mt-1 text-body-sm text-muted">
+                        {t(view.discountCostAnchor < 0 ? "netCredit" : "netCharge", {
+                          amount: Math.abs(view.discountCostAnchor).toLocaleString(undefined, {
+                            maximumFractionDigits: 2,
+                          }),
+                        })}
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
-            {funded && view.ownSites && <OwnSitesTable rows={view.ownSites.rows} />}
-            {!funded && view.lastTurn && (
-              <>
-                {Object.keys(view.received).length || Object.keys(view.reserved).length ? (
-                  <table className="mt-2 w-full text-body">
-                    <caption className="sr-only">{t("deliveries")}</caption>
-                    <thead>
-                      <tr className="border-b border-card-border text-left text-body-sm text-muted">
-                        <th className="py-1 font-normal">{t("commodity")}</th>
-                        <th className="text-right font-normal">{t("received")}</th>
-                        <th className="text-right font-normal">{t("reserved")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[...new Set([...Object.keys(view.received), ...Object.keys(view.reserved)])]
-                        .sort()
-                        .map((key) => (
-                          <tr key={key} className="border-b border-card-border/50">
-                            <th className="py-1 text-left font-normal">
-                              {key.replaceAll("_", " ")}
-                            </th>
-                            <td className="text-right font-mono tabular-nums">
-                              {(view.received[key] ?? 0).toLocaleString(undefined, {
-                                maximumFractionDigits: 1,
-                              })}
-                            </td>
-                            <td className="text-right font-mono tabular-nums">
-                              {(view.reserved[key] ?? 0).toLocaleString(undefined, {
-                                maximumFractionDigits: 1,
-                              })}
-                            </td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                ) : (
-                  <p className="mt-1 text-body-sm text-muted">{t("noDeliveries")}</p>
-                )}
-                <p className="mt-2 text-body-sm text-muted">{t("unitsNote")}</p>
-                {!funded && view.discountCostAnchor !== 0 && (
-                  <p className="mt-1 text-body-sm text-muted">
-                    {t(view.discountCostAnchor < 0 ? "netCredit" : "netCharge", {
-                      amount: Math.abs(view.discountCostAnchor).toLocaleString(undefined, {
-                        maximumFractionDigits: 2,
-                      }),
-                    })}
-                  </p>
-                )}
-              </>
-            )}
-          </div>
-        </>
+          )}
+        </div>
       )}
       {error && (
-        <p role="alert" className="py-2 text-body text-red-400">
+        <p role="alert" className="py-2 text-body-sm text-error">
           {error}{" "}
           {!view && (
-            <button className="underline" onClick={() => setReload((n) => n + 1)}>
+            <button type="button" className="underline" onClick={() => setReload((n) => n + 1)}>
               {t("retry")}
             </button>
           )}
@@ -349,37 +372,292 @@ export default function InternalSupplyPanel({ corpId }: { corpId: string }) {
 }
 
 const units = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 1 });
+const anchorCost = (n: number) =>
+  `₳${n.toLocaleString(undefined, { maximumFractionDigits: n >= 100 ? 0 : 2 })}`;
 
-/** Funded worlds: each good the company made, and where it went last turn. */
-function OwnSitesTable({ rows }: { rows: NonNullable<PolicyView["ownSites"]>["rows"] }) {
+type FlowFilter = "internal" | "all" | "hauls";
+
+/** Funded worlds: scannable commodity flow table with internal share bars and integrated cross-state hauls. */
+function FundedCommodityFlows({
+  lastTurn,
+  ownSites,
+  ownHauls,
+  ownHaulTurn,
+}: {
+  lastTurn: number | null;
+  ownSites: { turn: number; rows: OwnSiteRow[] } | null;
+  ownHauls: OwnHaulRow[];
+  ownHaulTurn: number | null;
+}) {
   const t = useTranslations("corporations.internalSupply");
-  const sent = rows.filter((r) => r.ownSiteUnits > 0);
-  if (sent.length === 0)
-    return <p className="mt-1 text-body-sm text-muted">{t("noOwnSiteUnits")}</p>;
+  const [filter, setFilter] = useState<FlowFilter>("internal");
+  const [expandedCommodity, setExpandedCommodity] = useState<string | null>(null);
+
+  const allRows = ownSites?.rows ?? [];
+  const internalRows = allRows.filter((r) => r.ownSiteUnits > 0);
+  const haulsByCommodity = new Map<string, OwnHaulRow[]>();
+  for (const h of ownHauls) {
+    const list = haulsByCommodity.get(h.commodity) ?? [];
+    list.push(h);
+    haulsByCommodity.set(h.commodity, list);
+  }
+
+  const totalHaulFreight = ownHauls.reduce((s, h) => s + h.units * h.freightPerUnitAnchor, 0);
+  const fullInternalCount = internalRows.filter(
+    (r) => r.madeUnits > 0 && r.ownSiteUnits / r.madeUnits >= 0.995
+  ).length;
+
+  const visibleRows = [...(filter === "all" ? allRows : internalRows)]
+    .filter((r) => (filter === "hauls" ? haulsByCommodity.has(r.commodity) : true))
+    .sort((a, b) => {
+      const shareA = a.madeUnits > 0 ? a.ownSiteUnits / a.madeUnits : 0;
+      const shareB = b.madeUnits > 0 ? b.ownSiteUnits / b.madeUnits : 0;
+      return shareB - shareA || b.ownSiteUnits - a.ownSiteUnits;
+    });
+
+  const kpis: FigureCell[] = [
+    {
+      key: "internal",
+      label: "Used internally",
+      value: `${internalRows.length} / ${allRows.length}`,
+      sub: fullInternalCount > 0 ? `${fullInternalCount} fully self-absorbed` : "Commodities",
+    },
+    {
+      key: "hauls",
+      label: "Cross-state hauls",
+      value: String(ownHauls.length),
+      sub:
+        ownHauls.length > 0
+          ? `${haulsByCommodity.size} commodities · ${anchorCost(totalHaulFreight)}/t freight`
+          : "All internal transfers local",
+    },
+  ];
+
   return (
-    <>
-      <table className="mt-2 w-full text-body">
-        <caption className="sr-only">{t("deliveries")}</caption>
-        <thead>
-          <tr className="border-b border-card-border text-left text-body-sm text-muted">
-            <th className="py-1 font-normal">{t("commodity")}</th>
-            <th className="text-right font-normal">{t("made")}</th>
-            <th className="text-right font-normal">{t("toOwnSites")}</th>
-            <th className="text-right font-normal">{t("soldOutside")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {sent.map((r) => (
-            <tr key={r.commodity} className="border-b border-card-border/50">
-              <th className="py-1 text-left font-normal">{r.commodity.replaceAll("_", " ")}</th>
-              <td className="text-right font-mono tabular-nums">{units(r.madeUnits)}</td>
-              <td className="text-right font-mono tabular-nums">{units(r.ownSiteUnits)}</td>
-              <td className="text-right font-mono tabular-nums">{units(r.soldUnits)}</td>
-            </tr>
+    <div className="space-y-4 border-t border-card-border pt-3">
+      {(allRows.length > 0 || ownHauls.length > 0) && (
+        <FiguresGrid cells={kpis} columns={{ base: 2, md: 2, lg: 2 }} />
+      )}
+
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-body-sm font-semibold text-foreground">
+            {lastTurn ? t("ownSitesTurn", { turn: lastTurn }) : t("waiting")}
+          </p>
+          {allRows.length > 0 && (
+            <Segmented
+              options={[
+                { value: "internal" as const, label: `Internal (${internalRows.length})` },
+                { value: "all" as const, label: `All (${allRows.length})` },
+                ...(ownHauls.length > 0
+                  ? [{ value: "hauls" as const, label: `Cross-state (${haulsByCommodity.size})` }]
+                  : []),
+              ]}
+              value={filter}
+              onChange={setFilter}
+              ariaLabel="Filter commodity flows"
+            />
+          )}
+        </div>
+
+        {ownSites &&
+          (internalRows.length === 0 && filter === "internal" ? (
+            <p className="text-body-sm text-muted">{t("noOwnSiteUnits")}</p>
+          ) : visibleRows.length === 0 ? (
+            <p className="text-body-sm text-muted">No commodities match this filter.</p>
+          ) : (
+            <>
+              <TableScroll>
+                <table className="w-full border-collapse text-body-sm">
+                  <caption className="sr-only">{t("deliveries")}</caption>
+                  <thead>
+                    <tr>
+                      <Th>{t("commodity")}</Th>
+                      <Th align="right">{t("made")}</Th>
+                      <Th align="right">{t("toOwnSites")}</Th>
+                      <Th align="right">Internal share</Th>
+                      <Th align="right">{t("soldOutside")}</Th>
+                      <Th align="right">Cross-state</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleRows.map((r) => {
+                      const denom = Math.max(r.madeUnits, r.ownSiteUnits);
+                      const pct = denom > 0 ? Math.min(100, (r.ownSiteUnits / denom) * 100) : 0;
+                      const hauls = haulsByCommodity.get(r.commodity) ?? [];
+                      const isExpanded = expandedCommodity === r.commodity;
+                      const avgFreight =
+                        hauls.length > 0
+                          ? hauls.reduce((s, h) => s + h.units * h.freightPerUnitAnchor, 0) /
+                            Math.max(
+                              1,
+                              hauls.reduce((s, h) => s + h.units, 0)
+                            )
+                          : 0;
+                      return (
+                        <Fragment key={r.commodity}>
+                          <tr className="border-b border-card-border/60 transition-colors hover:bg-card-elevated/40">
+                            <Td align="left" numeric={false}>
+                              <Link
+                                href={`/commodity/${r.commodity}`}
+                                className="capitalize font-medium text-foreground hover:underline"
+                              >
+                                {r.commodity.replaceAll("_", " ")}
+                              </Link>
+                            </Td>
+                            <Td align="right">{units(r.madeUnits)}</Td>
+                            <Td
+                              align="right"
+                              className={r.ownSiteUnits > 0 ? "text-foreground" : "text-muted"}
+                            >
+                              {units(r.ownSiteUnits)}
+                            </Td>
+                            <Td align="right">
+                              <div className="inline-flex items-center justify-end gap-2">
+                                <DataBar
+                                  value={pct}
+                                  max={100}
+                                  tone={pct >= 99.5 ? "success" : pct >= 20 ? "primary" : "muted"}
+                                  className="w-16"
+                                />
+                                <span
+                                  className={`w-12 text-right font-mono tabular-nums ${
+                                    pct >= 99.5
+                                      ? "text-success"
+                                      : pct > 0
+                                        ? "text-foreground"
+                                        : "text-muted"
+                                  }`}
+                                >
+                                  {formatPercent(pct, 1)}
+                                </span>
+                              </div>
+                            </Td>
+                            <Td
+                              align="right"
+                              className={r.soldUnits > 0 ? "text-foreground" : "text-muted"}
+                            >
+                              {units(r.soldUnits)}
+                            </Td>
+                            <Td align="right" numeric={false}>
+                              {hauls.length > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedCommodity(isExpanded ? null : r.commodity)
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-[3px] border border-card-border px-1.5 py-0.5 font-mono text-[11px] text-foreground hover:bg-card-elevated"
+                                >
+                                  {isExpanded ? (
+                                    <ChevronDown size={11} aria-hidden="true" />
+                                  ) : (
+                                    <ChevronRight size={11} aria-hidden="true" />
+                                  )}
+                                  {hauls.length} {hauls.length === 1 ? "route" : "routes"} ·{" "}
+                                  {anchorCost(avgFreight)}/u
+                                </button>
+                              ) : (
+                                <span className="text-[11px] text-muted">Local</span>
+                              )}
+                            </Td>
+                          </tr>
+                          {isExpanded && hauls.length > 0 && (
+                            <tr className="border-b border-card-border/60 bg-card/50">
+                              <td colSpan={6} className="px-3 py-2">
+                                <div className="grid gap-1 text-body-sm">
+                                  {hauls.map((h, idx) => (
+                                    <div
+                                      key={idx}
+                                      className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-muted"
+                                    >
+                                      <span className="text-foreground">
+                                        {h.originStateId} -&gt; {h.destStateId}
+                                      </span>
+                                      <span>
+                                        {units(h.units)} units ·{" "}
+                                        {anchorCost(h.freightPerUnitAnchor)}/u
+                                        {" · "}
+                                        total {anchorCost(h.units * h.freightPerUnitAnchor)}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </TableScroll>
+              <p className="text-body-sm text-muted">{t("ownSitesNote")}</p>
+            </>
           ))}
-        </tbody>
-      </table>
-      <p className="mt-2 text-body-sm text-muted">{t("ownSitesNote")}</p>
-    </>
+      </div>
+
+      {ownHauls.length > 0 && (
+        <details className="border-t border-card-border pt-2">
+          <summary className="cursor-pointer text-body-sm font-medium text-foreground hover:underline">
+            {t("ownHaulTurn", { turn: ownHaulTurn ?? 0 })} ({ownHauls.length})
+          </summary>
+          <div className="mt-2">
+            <CrossStateHaulsTable turn={ownHaulTurn ?? 0} hauls={ownHauls} hideHeading />
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+/** Dense ledger table for cross-state hauls (replaces unformatted plain-text paragraph dump). */
+function CrossStateHaulsTable({
+  turn,
+  hauls,
+  hideHeading = false,
+}: {
+  turn: number;
+  hauls: OwnHaulRow[];
+  hideHeading?: boolean;
+}) {
+  const t = useTranslations("corporations.internalSupply");
+  return (
+    <div className="space-y-1.5">
+      {!hideHeading && (
+        <p className="text-body-sm font-semibold text-foreground">{t("ownHaulTurn", { turn })}</p>
+      )}
+      <TableScroll>
+        <table className="w-full border-collapse text-body-sm">
+          <thead>
+            <tr>
+              <Th>{t("commodity")}</Th>
+              <Th>Route</Th>
+              <Th align="right">Units</Th>
+              <Th align="right">Freight / unit</Th>
+              <Th align="right">Total freight</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {hauls.map((haul, i) => (
+              <tr key={i} className="border-b border-card-border/50">
+                <Td align="left" numeric={false}>
+                  <span className="capitalize text-foreground">
+                    {haul.commodity.replaceAll("_", " ")}
+                  </span>
+                </Td>
+                <Td align="left" numeric={false} className="font-mono text-muted">
+                  {haul.originStateId} -&gt; {haul.destStateId}
+                </Td>
+                <Td align="right">{units(haul.units)}</Td>
+                <Td align="right">{anchorCost(haul.freightPerUnitAnchor)}</Td>
+                <Td align="right" className="text-muted">
+                  {anchorCost(haul.units * haul.freightPerUnitAnchor)}
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableScroll>
+    </div>
   );
 }

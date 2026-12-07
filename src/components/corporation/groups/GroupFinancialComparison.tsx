@@ -2,10 +2,22 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { Download, ArrowUpDown } from "lucide-react";
+import { Download } from "lucide-react";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { formatFundsCompact } from "@/lib/utils/formatters";
+import { MONEY_PERIOD_HELP } from "@/lib/constants/moneyTimescale";
 import { DenseLineChart } from "../dense/DenseLineChart";
+import {
+  DenseSection,
+  Segmented,
+  SmallButton,
+  TableScroll,
+  Td,
+  Th,
+  signTone,
+} from "../dense/DenseKit";
+import { FiguresGrid, type FigureCell } from "../ledger/FiguresGrid";
+import { NoticeStrip } from "../ledger/NoticeStrip";
 import {
   comparisonFlowFactor,
   comparisonHistory,
@@ -19,11 +31,15 @@ import {
 import type { GroupBalanceSheet } from "@/lib/corporations/groups/groupBalanceSheet";
 import type { GroupManagementView } from "./useGroupManagement";
 import { AnchorUnitNote } from "@/components/currency/AnchorUnit";
-import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
-const button =
-  "inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2.5 text-body-sm font-medium hover:bg-card-elevated disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-info";
+
 const tones = ["text-gold", "text-info", "text-secondary", "text-success"];
 const columns: ComparisonSort[] = ["name", "revenue", "costs", "income", "cash", "debt"];
+const BASIS_OPTIONS: ReadonlyArray<{ value: FinancialBasis; label: string; title?: string }> = [
+  { value: "turn", label: "Per turn", title: MONEY_PERIOD_HELP },
+  { value: "day", label: "Daily", title: MONEY_PERIOD_HELP },
+  { value: "annual", label: "Annual", title: MONEY_PERIOD_HELP },
+];
+
 export function GroupFinancialComparison({
   data,
   sheet,
@@ -70,6 +86,7 @@ export function GroupFinancialComparison({
   const amount = (n: number | null | undefined) => (n == null ? t("unavailable") : format(n));
   const label = (key: ComparisonSort) => t("comparisonColumns." + key);
   const tone = (id: string) => tones[data.members.findIndex((m) => m.id === id) % tones.length];
+
   function download() {
     const csv = comparisonCsv(rows, basis, [
       t("member"),
@@ -88,63 +105,101 @@ export function GroupFinancialComparison({
     a.click();
     URL.revokeObjectURL(url);
   }
+
   const chartName = t("comparisonTrend", { metric: t("chartMetrics." + metric) });
+  const figureCells: FigureCell[] = [
+    {
+      key: "revenue",
+      label: t("selectedRevenue"),
+      value: totals.latest ? format(totals.latest.revenue * factor) : t("unavailable"),
+    },
+    {
+      key: "income",
+      label: t("selectedIncome"),
+      value: (
+        <span className={totals.latest ? signTone(totals.latest.income) : ""}>
+          {totals.latest ? format(totals.latest.income * factor) : t("unavailable")}
+        </span>
+      ),
+    },
+    {
+      key: "margin",
+      label: t("weightedMargin"),
+      value:
+        totals.margin == null
+          ? t("unavailable")
+          : t("percentage", { percent: Number(totals.margin.toFixed(1)) }),
+    },
+    {
+      key: "cash",
+      label: t("selectedCash"),
+      value: amount(totals.cash),
+    },
+  ];
+
+  const selectionSummaryMeta =
+    t("selectionCount", { count: selected.length, total: data.members.length }) +
+    (totals.latest
+      ? " · " + t("observationTurn", { turn: totals.latest.turn })
+      : selected.length
+        ? " · " + t("commonTurnUnavailable")
+        : "");
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-heading font-semibold">{t("financials")}</h2>
-          <p className="mt-1 text-body text-muted">{t("comparisonIntro")}</p>
+      {/* Header & native Corporation Segmented toggles (Per turn | Daily | Annual + Currency + Export) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-card-border pb-3">
+        <div className="min-w-0">
+          <h2 className="text-heading font-semibold text-foreground">{t("financials")}</h2>
+          <p className="mt-0.5 text-body-sm text-muted">{t("comparisonIntro")}</p>
         </div>
-        <button type="button" className={button} disabled={!selected.length} onClick={download}>
-          <Download size={15} aria-hidden="true" />
-          {t("export")}
-        </button>
-      </div>
-      <div className="flex flex-wrap gap-4">
-        <label className="text-body-sm text-muted">
-          {t("financialBasis")}
-          <select
-            className="ml-2 rounded-lg border border-card-border bg-background px-3 py-2 text-body text-foreground"
-            aria-label={t("financialBasis")}
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented
+            options={BASIS_OPTIONS}
             value={basis}
-            onChange={(e) => setBasis(e.target.value as FinancialBasis)}
-          >
-            <option value="turn">{t("perTurn")}</option>
-            <option value="day">{t("perGameDay")}</option>
-          </select>
-        </label>
-        <label className="text-body-sm text-muted">
-          {t("comparisonCurrency")}
-          <select
-            className="ml-2 rounded-lg border border-card-border bg-background px-3 py-2 text-body text-foreground"
-            aria-label={t("comparisonCurrency")}
+            onChange={setBasis}
+            ariaLabel={t("financialBasis")}
+          />
+          <Segmented
+            options={[
+              { value: "preferred" as const, label: t("preferredCurrency") },
+              { value: "anchor" as const, label: t("anchorCurrency") },
+            ]}
             value={currency}
-            onChange={(e) => setCurrency(e.target.value as "preferred" | "anchor")}
-          >
-            <option value="preferred">{t("preferredCurrency")}</option>
-            <option value="anchor">{t("anchorCurrency")}</option>
-          </select>
-        </label>
+            onChange={setCurrency}
+            ariaLabel={t("comparisonCurrency")}
+          />
+          <SmallButton disabled={!selected.length} onClick={download}>
+            <Download size={13} aria-hidden="true" />
+            {t("export")}
+          </SmallButton>
+        </div>
       </div>
+
       {currency === "anchor" && <AnchorUnitNote />}
       {data.members.some((m) => m.history === null) && (
-        <p className="rounded-lg border border-info/25 bg-info/5 p-4 text-body text-muted">
+        <NoticeStrip tone="info" tag="PRIVACY">
           {t("comparisonPrivate")}
-        </p>
+        </NoticeStrip>
       )}
+
+      {/* Compact Member Selector bar */}
       <section
-        className="rounded-xl border border-card-border bg-card p-4 space-y-3"
+        className="flex flex-wrap items-center justify-between gap-2 border-b border-card-border pb-3"
         aria-label={t("compareMembers")}
       >
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {data.members.map((m) => (
             <label
               key={m.id}
-              className={`flex min-w-0 max-w-full items-center gap-2 rounded-lg border px-3 py-2 text-body ${ids.has(m.id) ? "border-gold/50 bg-gold/5" : "border-card-border text-muted"}`}
+              className={`inline-flex h-7 max-w-full cursor-pointer items-center gap-1.5 rounded-[calc(var(--corp-rad,6px)-2px)] border px-2.5 text-body-sm transition-colors ${
+                ids.has(m.id)
+                  ? "border-primary/60 bg-primary/10 text-foreground"
+                  : "border-card-border bg-background text-muted hover:text-foreground"
+              }`}
             >
               <input
-                className="h-4 w-4 accent-primary"
+                className="h-3.5 w-3.5 accent-primary"
                 type="checkbox"
                 checked={ids.has(m.id)}
                 onChange={(e) =>
@@ -153,90 +208,48 @@ export function GroupFinancialComparison({
                   )
                 }
               />
-              <span className="min-w-0 break-words">{m.name}</span>
-              <span className={`shrink-0 ${tone(m.id)}`} aria-hidden="true">
+              <span className="truncate">{m.name}</span>
+              <span className={`shrink-0 text-[10px] ${tone(m.id)}`} aria-hidden="true">
                 ●
               </span>
             </label>
           ))}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            className={button}
-            onClick={() => setSelection(data.members.map((m) => m.id))}
-          >
+        <div className="flex flex-wrap items-center gap-1">
+          <SmallButton onClick={() => setSelection(data.members.map((m) => m.id))}>
             {t("selectAll")}
-          </button>
-          <button
-            type="button"
-            className={button}
+          </SmallButton>
+          <SmallButton
             onClick={() => setSelection(data.members.filter((m) => !m.isRoot).map((m) => m.id))}
           >
             {t("subsidiariesOnly")}
-          </button>
-          <button type="button" className={button} onClick={() => setSelection([])}>
-            {t("clear")}
-          </button>
+          </SmallButton>
+          <SmallButton onClick={() => setSelection([])}>{t("clear")}</SmallButton>
         </div>
       </section>
-      <p className="text-body-sm text-muted">
-        {t("selectionCount", { count: selected.length, total: data.members.length })}
-        {totals.latest
-          ? " · " + t("observationTurn", { turn: totals.latest.turn })
-          : selected.length
-            ? " · " + t("commonTurnUnavailable")
-            : ""}
-      </p>
-      <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          {
-            title: t("selectedRevenue"),
-            value: totals.latest ? format(totals.latest.revenue * factor) : t("unavailable"),
-          },
-          {
-            title: t("selectedIncome"),
-            value: totals.latest ? format(totals.latest.income * factor) : t("unavailable"),
-          },
-          {
-            title: t("weightedMargin"),
-            value:
-              totals.margin == null
-                ? t("unavailable")
-                : t("percentage", { percent: Number(totals.margin.toFixed(1)) }),
-          },
-          { title: t("selectedCash"), value: amount(totals.cash) },
-        ].map((m) => (
-          <div key={m.title} className="min-w-0 border-l-2 border-card-border pl-4">
-            <dt className="text-body-sm text-muted">{m.title}</dt>
-            <dd className="mt-1 break-words font-mono text-heading font-semibold tabular-nums">
-              {m.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      <p className="text-body-sm text-muted">{t("comparisonBasisNote")}</p>
-      <section className="min-w-0 overflow-hidden rounded-xl border border-card-border bg-card">
-        <div className="overflow-x-auto">
-          <table className="w-full text-body">
+
+      {/* KPI Strip via native FiguresGrid */}
+      <div className="space-y-2">
+        <p className="text-body-sm text-muted">{selectionSummaryMeta}</p>
+        <FiguresGrid cells={figureCells} columns={{ base: 2, md: 4, lg: 4 }} />
+      </div>
+
+      {/* Left-aligned company + right-aligned numeric DenseSection table */}
+      <DenseSection title={t("comparisonTable")} meta={t("comparisonBasisNote")}>
+        <TableScroll>
+          <table className="w-full border-collapse text-body-sm">
             <caption className="sr-only">{t("comparisonTable")}</caption>
             <thead>
               <tr>
-                {columns.map((key) => (
-                  <th
-                    key={key}
-                    scope="col"
-                    aria-sort={
-                      sort.key === key
-                        ? sort.direction === 1
-                          ? "ascending"
-                          : "descending"
-                        : "none"
-                    }
-                  >
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-info"
+                {columns.map((key) => {
+                  const isName = key === "name";
+                  const sorted = sort.key === key ? (sort.direction === 1 ? "asc" : "desc") : null;
+                  return (
+                    <Th
+                      key={key}
+                      align={isName ? "left" : "right"}
+                      className={isName ? "min-w-48" : ""}
+                      sorted={sorted}
                       onClick={() =>
                         setSort({
                           key,
@@ -245,35 +258,30 @@ export function GroupFinancialComparison({
                       }
                     >
                       {label(key)}
-                      {sort.key === key ? (
-                        <span aria-hidden="true">{sort.direction === 1 ? "↑" : "↓"}</span>
-                      ) : (
-                        <ArrowUpDown size={12} aria-hidden="true" />
-                      )}
-                    </button>
-                  </th>
-                ))}
-                <th scope="col">{t("turnLabel")}</th>
+                    </Th>
+                  );
+                })}
+                <Th align="right">{t("turnLabel")}</Th>
               </tr>
             </thead>
             <tbody>
               {rows.length ? (
                 rows.map((row) => {
-                  const m = data.members.find((m) => m.id === row.id)!,
+                  const m = data.members.find((c) => c.id === row.id)!,
                     point = row.history?.[0];
                   return (
-                    <tr key={row.id}>
-                      <th
-                        scope="row"
-                        className="min-w-48 !bg-transparent !text-foreground !text-body !font-normal"
-                      >
+                    <tr
+                      key={row.id}
+                      className="border-b border-card-border/60 transition-colors hover:bg-card-elevated/40"
+                    >
+                      <Td align="left" numeric={false} wrap className="min-w-48">
                         <Link
                           href={"/corporation/" + m.pathId}
-                          className="font-medium hover:underline"
+                          className="font-semibold text-foreground hover:underline"
                         >
                           {row.name}
                         </Link>
-                        <small className="mt-1 block text-muted">
+                        <small className="mt-0.5 block text-[11px] text-muted">
                           {!m.isRoot && m.parentControl
                             ? t("parentVotingControl", {
                                 parent:
@@ -284,40 +292,35 @@ export function GroupFinancialComparison({
                             : t(m.isRoot ? "parentLabel" : "subsidiaryLabel")}{" "}
                           · {t(m.operator === "npp" ? "npp" : "player")}
                         </small>
-                      </th>
+                      </Td>
                       {(["revenue", "costs", "income"] as const).map((k) => (
-                        <td
+                        <Td
                           key={k}
-                          className={
-                            k === "income" && point
-                              ? point.income < 0
-                                ? "text-error"
-                                : point.income > 0
-                                  ? "text-success"
-                                  : ""
-                              : ""
-                          }
+                          align="right"
+                          className={k === "income" && point ? signTone(point.income) : ""}
                         >
                           {point
                             ? format(point[k] * factor)
                             : row.history === null
                               ? t("privateFinancial")
                               : t("unavailable")}
-                        </td>
+                        </Td>
                       ))}
-                      <td>{amount(row.currentCash)}</td>
-                      <td>
+                      <Td align="right">{amount(row.currentCash)}</Td>
+                      <Td align="right">
                         {row.debt == null && row.history === null
                           ? t("privateFinancial")
                           : amount(row.debt)}
-                      </td>
-                      <td>{point?.turn ?? t("unavailable")}</td>
+                      </Td>
+                      <Td align="right" className="text-muted">
+                        {point?.turn ?? t("unavailable")}
+                      </Td>
                     </tr>
                   );
                 })
               ) : (
                 <tr>
-                  <td colSpan={7} className="!py-10 !text-center text-muted">
+                  <td colSpan={7} className="py-10 text-center text-body-sm text-muted">
                     {t("noComparisonMembers")}
                   </td>
                 </tr>
@@ -325,116 +328,132 @@ export function GroupFinancialComparison({
             </tbody>
             {selected.length > 0 && (
               <tfoot>
-                <tr className="font-semibold">
-                  <th scope="row">{t("selectedTotal")}</th>
-                  <td>{amount(totals.latest ? totals.latest.revenue * factor : null)}</td>
-                  <td>{amount(totals.latest ? totals.latest.costs * factor : null)}</td>
-                  <td>{amount(totals.latest ? totals.latest.income * factor : null)}</td>
-                  <td>{amount(totals.cash)}</td>
-                  <td>{amount(totals.debt)}</td>
-                  <td>{totals.latest?.turn ?? t("unavailable")}</td>
+                <tr className="border-t border-card-border font-semibold">
+                  <Td align="left" numeric={false} className="font-semibold text-foreground">
+                    {t("selectedTotal")}
+                  </Td>
+                  <Td align="right" className="font-semibold">
+                    {amount(totals.latest ? totals.latest.revenue * factor : null)}
+                  </Td>
+                  <Td align="right" className="font-semibold">
+                    {amount(totals.latest ? totals.latest.costs * factor : null)}
+                  </Td>
+                  <Td
+                    align="right"
+                    className={`font-semibold ${totals.latest ? signTone(totals.latest.income) : ""}`}
+                  >
+                    {amount(totals.latest ? totals.latest.income * factor : null)}
+                  </Td>
+                  <Td align="right" className="font-semibold">
+                    {amount(totals.cash)}
+                  </Td>
+                  <Td align="right" className="font-semibold">
+                    {amount(totals.debt)}
+                  </Td>
+                  <Td align="right" className="font-semibold text-muted">
+                    {totals.latest?.turn ?? t("unavailable")}
+                  </Td>
                 </tr>
               </tfoot>
             )}
           </table>
-        </div>
-        <p className="border-t border-card-border p-4 text-body-sm text-muted">
-          {t("comparisonCombinedNote")}
-        </p>
-      </section>
-      <section className="min-w-0 rounded-xl border border-card-border bg-card p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div
-            className="inline-flex flex-wrap gap-1 rounded-full bg-card-muted p-0.5"
-            role="group"
-            aria-label={t("chartMetric")}
-          >
-            {(["revenue", "income", "cash"] as const).map((k) => (
-              <button
-                type="button"
-                key={k}
-                aria-pressed={metric === k}
-                className={`px-3 py-1 text-body-sm ${pillClass(metric === k)}`}
-                onClick={() => setMetric(k)}
-              >
-                {t("chartMetrics." + k)}
-              </button>
-            ))}
+        </TableScroll>
+        <p className="pt-2 text-body-sm text-muted">{t("comparisonCombinedNote")}</p>
+      </DenseSection>
+
+      {/* Comparison Trend Chart via native DenseSection + Segmented toggles */}
+      <DenseSection
+        title={chartName}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented
+              options={(["revenue", "income", "cash"] as const).map((k) => ({
+                value: k,
+                label: t("chartMetrics." + k),
+              }))}
+              value={metric}
+              onChange={setMetric}
+              ariaLabel={t("chartMetric")}
+            />
+            <Segmented
+              options={([12, 24, 48] as const).map((n) => ({
+                value: n,
+                label: t("turnRange", { count: n }),
+              }))}
+              value={range}
+              onChange={setRange}
+              ariaLabel={t("trendRange")}
+            />
           </div>
-          <div className={PILL_TRACK} role="group" aria-label={t("trendRange")}>
-            {([12, 24, 48] as const).map((n) => (
-              <button
-                type="button"
-                key={n}
-                aria-pressed={range === n}
-                className={`px-2.5 py-1 text-body-sm ${pillClass(range === n)}`}
-                onClick={() => setRange(n)}
-              >
-                {t("turnRange", { count: n })}
-              </button>
-            ))}
-          </div>
-        </div>
-        <h3 className="font-semibold">{chartName}</h3>
-        {history.consecutive.length >= 2 ? (
-          <DenseLineChart
-            turns={history.consecutive.map((p) => p.turn)}
-            series={selected.map((m, i) => ({
-              label: m.name,
-              values: history.consecutive.map((p) => p.values[i]),
-              tone: tone(m.id),
-              dashed: data.members.findIndex((c) => c.id === m.id) >= tones.length,
-            }))}
-            formatTick={format}
-            ariaLabel={chartName}
-            tooltip={(i) => (
-              <div className="space-y-1">
-                <p>{t("observationTurn", { turn: history.consecutive[i].turn })}</p>
-                {selected.map((m, j) => (
-                  <p key={m.id}>
-                    {m.name}: {format(history.consecutive[i].values[j])}
-                  </p>
-                ))}
-              </div>
-            )}
-          />
-        ) : (
-          <p className="flex min-h-40 items-center justify-center text-body text-muted">
-            {selected.length ? t("comparisonHistoryUnavailable") : t("noComparisonMembers")}
-          </p>
-        )}
-        <p className="text-body-sm text-muted">
-          {t("comparisonHistoryNote", { count: history.all.length, range })}
-        </p>
-        <details>
-          <summary className="cursor-pointer text-body-sm text-info">
-            {t("viewComparisonData")}
-          </summary>
-          <div className="mt-3 overflow-x-auto">
-            <table className="text-body-sm">
-              <caption className="sr-only">{t("comparisonHistoryTable")}</caption>
-              <thead>
-                <tr>
-                  <th>{t("turnLabel")}</th>
-                  {selected.map((m) => (
-                    <th key={m.id}>{m.name}</th>
+        }
+      >
+        <div className="space-y-3 pt-2">
+          {history.consecutive.length >= 2 ? (
+            <DenseLineChart
+              turns={history.consecutive.map((p) => p.turn)}
+              series={selected.map((m, i) => ({
+                label: m.name,
+                values: history.consecutive.map((p) => p.values[i]),
+                tone: tone(m.id),
+                dashed: data.members.findIndex((c) => c.id === m.id) >= tones.length,
+              }))}
+              formatTick={format}
+              ariaLabel={chartName}
+              tooltip={(i) => (
+                <div className="space-y-1">
+                  <p>{t("observationTurn", { turn: history.consecutive[i].turn })}</p>
+                  {selected.map((m, j) => (
+                    <p key={m.id}>
+                      {m.name}: {format(history.consecutive[i].values[j])}
+                    </p>
                   ))}
-                </tr>
-              </thead>
-              <tbody>
-                {history.all.map((p) => (
-                  <tr key={p.turn}>
-                    <td>{p.turn}</td>
-                    {p.values.map((v, i) => (
-                      <td key={selected[i].id}>{format(v)}</td>
+                </div>
+              )}
+            />
+          ) : (
+            <p className="flex min-h-40 items-center justify-center text-body-sm text-muted">
+              {selected.length ? t("comparisonHistoryUnavailable") : t("noComparisonMembers")}
+            </p>
+          )}
+          <p className="text-body-sm text-muted">
+            {t("comparisonHistoryNote", { count: history.all.length, range })}
+          </p>
+          <details>
+            <summary className="cursor-pointer text-body-sm text-info">
+              {t("viewComparisonData")}
+            </summary>
+            <div className="mt-2">
+              <TableScroll>
+                <table className="w-full border-collapse text-body-sm">
+                  <caption className="sr-only">{t("comparisonHistoryTable")}</caption>
+                  <thead>
+                    <tr>
+                      <Th>{t("turnLabel")}</Th>
+                      {selected.map((m) => (
+                        <Th key={m.id} align="right">
+                          {m.name}
+                        </Th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {history.all.map((p) => (
+                      <tr key={p.turn}>
+                        <Td>{p.turn}</Td>
+                        {p.values.map((v, i) => (
+                          <Td key={selected[i].id} align="right">
+                            {format(v)}
+                          </Td>
+                        ))}
+                      </tr>
                     ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-      </section>
+                  </tbody>
+                </table>
+              </TableScroll>
+            </div>
+          </details>
+        </div>
+      </DenseSection>
     </div>
   );
 }
