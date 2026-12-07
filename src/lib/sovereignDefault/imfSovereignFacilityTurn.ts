@@ -116,12 +116,14 @@ export async function processSovereignImfFacilityPayments(
             imfSovereignBailoutActive: true,
             imfSovereignFacilityLastPaymentTurn: { $not: { $gte: turn } },
             imfSovereignFacilityPrincipalOutstanding: principal,
-            imfSovereignFacilityAnnualRate: budget.imfSovereignFacilityAnnualRate ?? null,
+            imfSovereignFacilityAnnualRate: budget.imfSovereignFacilityAnnualRate ?? {
+              $exists: false,
+            },
             imfSovereignFacilityAmortizationTurnsRemaining:
-              budget.imfSovereignFacilityAmortizationTurnsRemaining ?? null,
+              budget.imfSovereignFacilityAmortizationTurnsRemaining ?? { $exists: false },
             imfSovereignFacilityIncomeCaptureFraction:
-              budget.imfSovereignFacilityIncomeCaptureFraction ?? null,
-            currencyCode: budget.currencyCode ?? null,
+              budget.imfSovereignFacilityIncomeCaptureFraction ?? { $exists: false },
+            currencyCode: budget.currencyCode ?? { $exists: false },
             countryId: budget.countryId,
             "revenue.total": budget.revenue?.total ?? null,
             [cashField]: budget[cashField] ?? null,

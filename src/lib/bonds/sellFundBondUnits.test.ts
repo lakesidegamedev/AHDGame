@@ -256,6 +256,9 @@ it("shares the running pool depth across funds in one transaction", async () => 
     _id: new ObjectId(),
     currencyCode: "USD" as const,
     marketPrice: 1,
+    totalIssued: 1000,
+    publicFloat: 20,
+    defaulted: false,
     holders: [
       { fundId, units: 10 },
       { fundId: other._id, units: 10 },

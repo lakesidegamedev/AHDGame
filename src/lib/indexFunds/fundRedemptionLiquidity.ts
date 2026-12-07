@@ -544,7 +544,7 @@ async function sellQueuedEquityBatch(
               _id: corp._id,
               ...noPendingSettlement,
               countryId: corp.countryId ?? null,
-              liquidCurrencyCode: corp.liquidCurrencyCode ?? null,
+              liquidCurrencyCode: corp.liquidCurrencyCode ?? { $exists: false },
               shareholders: current.shareholders ?? { $exists: false },
               publicFloat: current.publicFloat ?? { $exists: false },
               ...(saleFlow
@@ -641,7 +641,7 @@ async function sellQueuedEquityBatch(
                 _id: currency,
                 ...noPendingSettlement,
                 cashLocal: opening.cashLocal,
-                cashRemainderLocal: opening.cashRemainderLocal ?? null,
+                cashRemainderLocal: opening.cashRemainderLocal ?? { $exists: false },
               },
               update: {
                 $set: {
@@ -657,7 +657,7 @@ async function sellQueuedEquityBatch(
           };
         }
       );
-      const debited = await equityMarketPoolsCollection(tx).bulkWrite(poolOps);
+      const debited = await equityMarketPoolsCollection<EquityMarketPool>(tx).bulkWrite(poolOps);
       if (debited.matchedCount !== poolOps.length) throw new EquitySaleGuardMiss();
       const credited = await corporationsCollection(tx).bulkWrite(updates);
       if (credited.matchedCount !== updates.length) throw new EquitySaleGuardMiss();

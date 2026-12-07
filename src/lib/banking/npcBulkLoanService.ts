@@ -847,7 +847,7 @@ export async function settleDepositFlowWave(
   if (canBatch && first?.setOpeningPool) {
     if (await settleDepositFlowBatch(db, turn, requests)) return;
     const pool = await centralBanksCollection(db).findOne({ _id: first.cbDocId }, BROAD_MONEY_ONLY);
-    if (pool) first.setOpeningPool(pool.externalBroadMoney);
+    if (pool?.externalBroadMoney !== undefined) first.setOpeningPool(pool.externalBroadMoney);
   }
   for (const request of requests) await request.fallback();
 }
