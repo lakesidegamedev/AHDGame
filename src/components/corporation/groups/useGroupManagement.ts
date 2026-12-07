@@ -69,5 +69,26 @@ export function useGroupManagement(corpId: string) {
       setBusy(false);
     }
   }
-  return { data, loading, error, busy, save, refresh };
+  async function restructure(command: Record<string, unknown>, targetId = corpId) {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/corporations/" + targetId + "/group/restructure", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(command),
+      });
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload.error || "Unable to start restructuring action.");
+      await refresh();
+      return { ok: true as const, payload };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Unable to start restructuring action.";
+      setError(msg);
+      return { ok: false as const, error: msg };
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { data, loading, error, busy, save, restructure, refresh };
 }

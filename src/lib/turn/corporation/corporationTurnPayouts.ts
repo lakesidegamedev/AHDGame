@@ -1015,6 +1015,33 @@ async function settleCorporationTurnPayoutsWork(
       console.error("[corporationTurn] subsidiary cleanup failed:", err);
     }
 
+    // Complete due timed subsidiary mergers and sector transfers, and prune
+    // expired financial_services advisory schedules.
+    try {
+      const { settleDueGroupTransitions } =
+        await import("@/lib/corporations/subsidiaries/commands/groupRestructuringSettle");
+      const settled = await runJournaledStepWithOutput(
+        journal,
+        "groupRestructuring",
+        "refuse",
+        () => settleDueGroupTransitions(db, lookups.corporations, turn, now)
+      );
+      if (settled.mergesCompleted > 0 || settled.transfersCompleted > 0) {
+        corpAuditEntries.push({
+          source: "turn",
+          category: "corp",
+          action: "corp.group_restructuring_settled",
+          phase: "corporationTurn",
+          subject: { type: "corpBatch", name: "subsidiary group restructuring" },
+          outcome: "ok",
+          meta: settled,
+        });
+      }
+    } catch (err) {
+      if (err instanceof CorporationTurnStepRefusedError) throw err;
+      console.error("[corporationTurn] group restructuring settlement failed:", err);
+    }
+
     // Merger review (C3): decide every referral whose deadline has passed on the
     // published bands, then fine any corporation still sitting on an overdue
     // divestiture order. Runs after subsidiary cleanup so the controlled-group
