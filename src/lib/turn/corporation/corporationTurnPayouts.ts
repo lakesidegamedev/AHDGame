@@ -382,227 +382,232 @@ async function settleCorporationTurnPayoutsWork(
     );
 
   mark("corpDividends");
-  const supplyStep = substepMarker();
-  // Phase 3c2: settle bilateral supply-agreement price premiums (contract-for-
-  // difference) after operating income is on liquidCapital. Conserves cash: the
-  // supplier is credited and the buyer debited the same ₳ premium delta.
-  if (supplyAgreementsEnabled && settleableAgreements && settleableAgreements.length > 0) {
-    try {
-      const legacyStep =
-        journal.stage >= 2 && (await readJournal(journal))?.phases?.supplyAgreementSettlement;
-      let freshSettledPremiums: SettledPremium[] | undefined;
-      const supplyOutput: {
-        settledCount: number;
-        settledPremiums?: SettledPremium[];
-        manifest?: SupplyCashPlanManifest;
-      } = await runJournaledStepWithOutput(
-        journal,
-        legacyStep ? "supplyAgreementSettlement" : "supplyAgreementSettlementV2",
-        legacyStep ? "refuse" : "rerun",
-        async () => {
-          const fundedSupplySummary = fundedTradeReceipt
-            ? fundedSupplySettlementSummary(fundedTradeReceipt, settleableAgreements)
-            : undefined;
-          supplyStep.mark("supply.fundedSummary");
-          const settled = await settleSupplyAgreements({
-            db,
-            lookups,
-            agreements: settleableAgreements,
-            contractSettlementByCorp,
-            buyerDemandByCorpCommodity,
-            producedByCorpCommodity: market.plantsEnabled ? producedByCorpCommodity : undefined,
-            achievableByCorpCommodity: market.plantsEnabled ? achievableByCorpCommodity : undefined,
-            plantsEnabled: market.plantsEnabled,
-            // A funded turn prices premiums on what each pair really traded.
-            fundedPairFlows: fundedSupplySummary?.pairFlows,
-            realisedSupplierPrices: fundedSupplySummary?.realisedPrices,
-            priceRatioByCommodity: lookups.priceRatioByCommodity,
-            turn: turn ?? 0,
-            now,
-            thresholds,
-            pendingProjectionsResumed: supplyProjectionsResumed,
-            defer: deferAfterTurn,
-          });
-          supplyStep.mark("supply.settlement");
-          freshSettledPremiums = settled.settledPremiums;
-          return { settledCount: settled.settledCount, manifest: settled.manifest };
-        }
-      );
-      supplyStep.mark("supply.journalOutput");
-      if (!freshSettledPremiums && !supplyOutput.settledPremiums && !supplyOutput.manifest)
-        throw new Error("Supply settlement journal output is incomplete");
-      const settledCount = supplyOutput.settledCount;
-      const settledPremiums =
-        freshSettledPremiums ??
-        supplyOutput.settledPremiums ??
-        (supplyOutput.manifest
-          ? (await loadSupplyPlanParts(db, supplyOutput.manifest)).flatMap(
-              (part) => part.settledPremiums
-            )
-          : []);
-      if (settledCount > 0) {
-        console.log(`[corporationTurn] settled ${settledCount} supply-agreement premium(s)`);
-      }
-
-      // C5: intra-group cross-border pricing. Runs off the same settled premiums
-      // rather than re-deriving them, so what the tax authority sees is exactly
-      // what the contract priced. Best-effort.
-      {
-        try {
-          const due =
-            settledPremiums.length === 0
-              ? await supplyAgreementsCollection(db).findOne(
-                  {
-                    $or: [
-                      { transferPricingPendingAssessment: { $exists: true } },
-                      {
-                        transferPricingExposureAnchor: {
-                          $gte: TRANSFER_PRICING_AUDIT_THRESHOLD_ANCHOR,
-                        },
-                        transferPricingClaim: { $exists: true },
-                      },
-                    ],
-                  },
-                  { projection: { _id: 1 } }
-                )
-              : true;
-          if (due) {
-            const { applyTransferPricingAudit } =
-              await import("@/lib/corporations/groups/applyTransferPricingAudit");
-            const tp = await applyTransferPricingAudit(
+  const cashSettlements = (async () => {
+    const supplyStep = substepMarker();
+    // Phase 3c2: settle bilateral supply-agreement price premiums (contract-for-
+    // difference) after operating income is on liquidCapital. Conserves cash: the
+    // supplier is credited and the buyer debited the same ₳ premium delta.
+    if (supplyAgreementsEnabled && settleableAgreements && settleableAgreements.length > 0) {
+      try {
+        const legacyStep =
+          journal.stage >= 2 && (await readJournal(journal))?.phases?.supplyAgreementSettlement;
+        let freshSettledPremiums: SettledPremium[] | undefined;
+        const supplyOutput: {
+          settledCount: number;
+          settledPremiums?: SettledPremium[];
+          manifest?: SupplyCashPlanManifest;
+        } = await runJournaledStepWithOutput(
+          journal,
+          legacyStep ? "supplyAgreementSettlement" : "supplyAgreementSettlementV2",
+          legacyStep ? "refuse" : "rerun",
+          async () => {
+            const fundedSupplySummary = fundedTradeReceipt
+              ? fundedSupplySettlementSummary(fundedTradeReceipt, settleableAgreements)
+              : undefined;
+            supplyStep.mark("supply.fundedSummary");
+            const settled = await settleSupplyAgreements({
               db,
-              settledPremiums,
-              lookups.domesticCorpTaxRateByCountry,
-              turn ?? 0,
+              lookups,
+              agreements: settleableAgreements,
+              contractSettlementByCorp,
+              buyerDemandByCorpCommodity,
+              producedByCorpCommodity: market.plantsEnabled ? producedByCorpCommodity : undefined,
+              achievableByCorpCommodity: market.plantsEnabled
+                ? achievableByCorpCommodity
+                : undefined,
+              plantsEnabled: market.plantsEnabled,
+              // A funded turn prices premiums on what each pair really traded.
+              fundedPairFlows: fundedSupplySummary?.pairFlows,
+              realisedSupplierPrices: fundedSupplySummary?.realisedPrices,
+              priceRatioByCommodity: lookups.priceRatioByCommodity,
+              turn: turn ?? 0,
               now,
-              {
-                membership: resolveGroupRows(lookups.corporations),
-                corporations: lookups.corpById,
-                ratesByCurrency: lookups.exchangeRatesByCurrency,
-              }
-            );
-            supplyStep.mark("supply.transferPricingAudit");
-            if (tp.auditsAssessed > 0) {
-              logger.info(
-                "corporationTurn",
-                `transfer pricing: ${tp.auditsAssessed} assessment(s), ₳${Math.round(tp.totalAssessedAnchor).toLocaleString()} across ${tp.positionsTracked} tracked position(s)`
-              );
-              corpAuditEntries.push({
-                source: "turn",
-                category: "corp",
-                action: "corp.transfer_pricing_sweep",
-                phase: "corporationTurn",
-                subject: { type: "corpBatch", name: "transfer pricing sweep" },
-                outcome: "ok",
-                meta: {
-                  positionsTracked: tp.positionsTracked,
-                  auditsAssessed: tp.auditsAssessed,
-                  assessedAnchor: Math.round(tp.totalAssessedAnchor),
-                },
-              });
-            }
-            if (tp.errors.length > 0) {
-              logger.warn("corporationTurn", "transfer pricing errors", {
-                errors: tp.errors.slice(0, 5),
-              });
-            }
+              thresholds,
+              pendingProjectionsResumed: supplyProjectionsResumed,
+              defer: deferAfterTurn,
+            });
+            supplyStep.mark("supply.settlement");
+            freshSettledPremiums = settled.settledPremiums;
+            return { settledCount: settled.settledCount, manifest: settled.manifest };
           }
-        } catch (err) {
-          console.error("[corporationTurn] transfer pricing audit failed:", err);
+        );
+        supplyStep.mark("supply.journalOutput");
+        if (!freshSettledPremiums && !supplyOutput.settledPremiums && !supplyOutput.manifest)
+          throw new Error("Supply settlement journal output is incomplete");
+        const settledCount = supplyOutput.settledCount;
+        const settledPremiums =
+          freshSettledPremiums ??
+          supplyOutput.settledPremiums ??
+          (supplyOutput.manifest
+            ? (await loadSupplyPlanParts(db, supplyOutput.manifest)).flatMap(
+                (part) => part.settledPremiums
+              )
+            : []);
+        if (settledCount > 0) {
+          console.log(`[corporationTurn] settled ${settledCount} supply-agreement premium(s)`);
         }
-      }
-    } catch (err) {
-      if (err instanceof CorporationTurnStepRefusedError) throw err;
-      console.error("[corporationTurn] supply-agreement settlement failed:", err);
-    }
-  }
-  mark("supplyAgreementSettlement");
-  // Phase 3d: IMF facility remittances (after operating income is written to liquidCapital).
-  // WHY: Payment cap uses the same per-turn `income` as corp snapshots; cash moves rescued → IMF (USD).
-  if (typeof turn === "number" && corpSnapshots.length > 0) {
-    // Its frozen payment receipts also restore snapshot balances when a completed payment is replayed.
-    await processImfBailoutPayments(db, turn, corpSnapshots, lookups.corporations);
-  }
-  mark("imfBailout");
 
-  // Phase 3e (C4): group loss relief. Runs AFTER tax has been charged and after
-  // IMF remittances, so it reads the same per-corp figures the treasury
-  // actually collected against. Implemented as a rebate rather than a
-  // consolidated recomputation, arithmetically identical for the turn, and
-  // additive instead of unpicking the per-corp tax the whole snapshot is
-  // derived from. Best-effort: a hiccup must not fail the turn.
-  if (typeof turn === "number" && corpSnapshots.length > 0) {
-    try {
-      const { applyGroupLossRelief } = await import("@/lib/corporations/groups/applyGroupRelief");
-      const relief = await runJournaledStepWithOutput(journal, "groupLossRelief", "refuse", () =>
-        applyGroupLossRelief(
-          db,
-          corpSnapshots.map((snap) => ({
-            corpId: snap.corpId,
-            incomePreDividends: snap.incomePreDividends,
-            federalTaxPaid: snap.federalTaxPaid,
-            stateTaxPaid: snap.stateTaxPaid,
-          })),
-          turn,
-          now,
-          {
-            corporations: lookups.corporations,
-            exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
-            thresholds,
+        // C5: intra-group cross-border pricing. Runs off the same settled premiums
+        // rather than re-deriving them, so what the tax authority sees is exactly
+        // what the contract priced. Best-effort.
+        {
+          try {
+            const due =
+              settledPremiums.length === 0
+                ? await supplyAgreementsCollection(db).findOne(
+                    {
+                      $or: [
+                        { transferPricingPendingAssessment: { $exists: true } },
+                        {
+                          transferPricingExposureAnchor: {
+                            $gte: TRANSFER_PRICING_AUDIT_THRESHOLD_ANCHOR,
+                          },
+                          transferPricingClaim: { $exists: true },
+                        },
+                      ],
+                    },
+                    { projection: { _id: 1 } }
+                  )
+                : true;
+            if (due) {
+              const { applyTransferPricingAudit } =
+                await import("@/lib/corporations/groups/applyTransferPricingAudit");
+              const tp = await applyTransferPricingAudit(
+                db,
+                settledPremiums,
+                lookups.domesticCorpTaxRateByCountry,
+                turn ?? 0,
+                now,
+                {
+                  membership: resolveGroupRows(lookups.corporations),
+                  corporations: lookups.corpById,
+                  ratesByCurrency: lookups.exchangeRatesByCurrency,
+                }
+              );
+              supplyStep.mark("supply.transferPricingAudit");
+              if (tp.auditsAssessed > 0) {
+                logger.info(
+                  "corporationTurn",
+                  `transfer pricing: ${tp.auditsAssessed} assessment(s), ₳${Math.round(tp.totalAssessedAnchor).toLocaleString()} across ${tp.positionsTracked} tracked position(s)`
+                );
+                corpAuditEntries.push({
+                  source: "turn",
+                  category: "corp",
+                  action: "corp.transfer_pricing_sweep",
+                  phase: "corporationTurn",
+                  subject: { type: "corpBatch", name: "transfer pricing sweep" },
+                  outcome: "ok",
+                  meta: {
+                    positionsTracked: tp.positionsTracked,
+                    auditsAssessed: tp.auditsAssessed,
+                    assessedAnchor: Math.round(tp.totalAssessedAnchor),
+                  },
+                });
+              }
+              if (tp.errors.length > 0) {
+                logger.warn("corporationTurn", "transfer pricing errors", {
+                  errors: tp.errors.slice(0, 5),
+                });
+              }
+            }
+          } catch (err) {
+            console.error("[corporationTurn] transfer pricing audit failed:", err);
           }
-        )
-      );
-      if (relief.corpsCredited > 0) {
-        console.log(
-          `[corporationTurn] group relief: ${relief.groupsRelieved} group(s), ${relief.corpsCredited} corp(s), ₳${Math.round(relief.totalReliefAnchor).toLocaleString()}`
-        );
-        corpAuditEntries.push({
-          source: "turn",
-          category: "corp",
-          action: "corp.group_loss_relief",
-          phase: "corporationTurn",
-          subject: { type: "corpBatch", name: "group loss relief" },
-          outcome: "ok",
-          meta: {
-            groups: relief.groupsRelieved,
-            corps: relief.corpsCredited,
-            reliefAnchor: Math.round(relief.totalReliefAnchor),
-          },
-        });
+        }
+      } catch (err) {
+        if (err instanceof CorporationTurnStepRefusedError) throw err;
+        console.error("[corporationTurn] supply-agreement settlement failed:", err);
       }
-      if (relief.errors.length > 0) {
-        console.error("[corporationTurn] group relief errors:", relief.errors.slice(0, 5));
-      }
-    } catch (err) {
-      if (err instanceof CorporationTurnStepRefusedError) throw err;
-      console.error("[corporationTurn] group loss relief failed:", err);
     }
-  }
-  mark("groupLossRelief");
+    mark("supplyAgreementSettlement");
+    // Phase 3d: IMF facility remittances (after operating income is written to liquidCapital).
+    // WHY: Payment cap uses the same per-turn `income` as corp snapshots; cash moves rescued → IMF (USD).
+    if (typeof turn === "number" && corpSnapshots.length > 0) {
+      // Its frozen payment receipts also restore snapshot balances when a completed payment is replayed.
+      await processImfBailoutPayments(db, turn, corpSnapshots, lookups.corporations);
+    }
+    mark("imfBailout");
 
-  // Phase 3f (C6): group operating synergies. A group's members converge toward
-  // its best marketing and logistics capability, upward only, so acquiring a
-  // weak subsidiary never drags a strong parent down. Best-effort.
-  if (typeof turn === "number") {
-    try {
-      const { applyGroupSynergies } = await import("@/lib/corporations/groups/applySynergies");
-      const synergies = await runJournaledStepWithOutput(journal, "groupSynergies", "rerun", () =>
-        applyGroupSynergies(db, turn)
-      );
-      if (synergies.corpsLifted > 0) {
-        console.log(
-          `[corporationTurn] group synergies: lifted ${synergies.corpsLifted} corp(s) across ${synergies.groupsProcessed} group(s)`
+    // Phase 3e (C4): group loss relief. Runs AFTER tax has been charged and after
+    // IMF remittances, so it reads the same per-corp figures the treasury
+    // actually collected against. Implemented as a rebate rather than a
+    // consolidated recomputation, arithmetically identical for the turn, and
+    // additive instead of unpicking the per-corp tax the whole snapshot is
+    // derived from. Best-effort: a hiccup must not fail the turn.
+    if (typeof turn === "number" && corpSnapshots.length > 0) {
+      try {
+        const { applyGroupLossRelief } = await import("@/lib/corporations/groups/applyGroupRelief");
+        const relief = await runJournaledStepWithOutput(journal, "groupLossRelief", "refuse", () =>
+          applyGroupLossRelief(
+            db,
+            corpSnapshots.map((snap) => ({
+              corpId: snap.corpId,
+              incomePreDividends: snap.incomePreDividends,
+              federalTaxPaid: snap.federalTaxPaid,
+              stateTaxPaid: snap.stateTaxPaid,
+            })),
+            turn,
+            now,
+            {
+              corporations: lookups.corporations,
+              exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
+              thresholds,
+            }
+          )
         );
+        if (relief.corpsCredited > 0) {
+          console.log(
+            `[corporationTurn] group relief: ${relief.groupsRelieved} group(s), ${relief.corpsCredited} corp(s), ₳${Math.round(relief.totalReliefAnchor).toLocaleString()}`
+          );
+          corpAuditEntries.push({
+            source: "turn",
+            category: "corp",
+            action: "corp.group_loss_relief",
+            phase: "corporationTurn",
+            subject: { type: "corpBatch", name: "group loss relief" },
+            outcome: "ok",
+            meta: {
+              groups: relief.groupsRelieved,
+              corps: relief.corpsCredited,
+              reliefAnchor: Math.round(relief.totalReliefAnchor),
+            },
+          });
+        }
+        if (relief.errors.length > 0) {
+          console.error("[corporationTurn] group relief errors:", relief.errors.slice(0, 5));
+        }
+      } catch (err) {
+        if (err instanceof CorporationTurnStepRefusedError) throw err;
+        console.error("[corporationTurn] group loss relief failed:", err);
       }
-      if (synergies.errors.length > 0) {
-        console.error("[corporationTurn] group synergy errors:", synergies.errors.slice(0, 5));
-      }
-    } catch (err) {
-      if (err instanceof CorporationTurnStepRefusedError) throw err;
-      console.error("[corporationTurn] group synergies failed:", err);
     }
-  }
-  mark("groupSynergies");
+    mark("groupLossRelief");
+  })();
+  const groupSynergiesTask = (async () => {
+    // Phase 3f (C6): group operating synergies. A group's members converge toward
+    // its best marketing and logistics capability, upward only, so acquiring a
+    // weak subsidiary never drags a strong parent down. Best-effort.
+    if (typeof turn === "number") {
+      try {
+        const { applyGroupSynergies } = await import("@/lib/corporations/groups/applySynergies");
+        const synergies = await runJournaledStepWithOutput(journal, "groupSynergies", "rerun", () =>
+          applyGroupSynergies(db, turn)
+        );
+        if (synergies.corpsLifted > 0) {
+          console.log(
+            `[corporationTurn] group synergies: lifted ${synergies.corpsLifted} corp(s) across ${synergies.groupsProcessed} group(s)`
+          );
+        }
+        if (synergies.errors.length > 0) {
+          console.error("[corporationTurn] group synergy errors:", synergies.errors.slice(0, 5));
+        }
+      } catch (err) {
+        if (err instanceof CorporationTurnStepRefusedError) throw err;
+        console.error("[corporationTurn] group synergies failed:", err);
+      }
+    }
+    mark("groupSynergies");
+  })();
 
   // Phase 4 (+4b diagnostic): Update domestic/foreign corporate profits tax
   // bases (75% GDP-derived floor + 25% actual annualised corp income), see
@@ -639,7 +644,13 @@ async function settleCorporationTurnPayoutsWork(
         .then(() => undefined)
     );
   })();
-  await Promise.all([corporateTaxBasesTask, growthInvestmentTask]);
+  const outcomes = await Promise.allSettled([
+    cashSettlements,
+    groupSynergiesTask,
+    corporateTaxBasesTask,
+    growthInvestmentTask,
+  ]);
+  for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
 
   mark("taxBases(fed+state)");
   // Phase 5: Refresh national budget revenue (public-enterprise corps feed back into budgets)

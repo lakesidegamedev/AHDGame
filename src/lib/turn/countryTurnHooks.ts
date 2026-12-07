@@ -252,7 +252,18 @@ export const COUNTRY_TURN_HOOKS: readonly CountryTurnHook[] = [
 ];
 
 export async function runCountryTurnHooks(ctx: CountryTurnHookContext): Promise<void> {
+  if (ctx.game.preset !== "1991-default") return;
+  const byScope = new Map<string, CountryTurnHook[]>();
   for (const hook of COUNTRY_TURN_HOOKS) {
-    await hook.run(ctx);
+    const scope = hook.scope === "YU" ? "federation" : hook.scope;
+    const hooks = byScope.get(scope) ?? [];
+    hooks.push(hook);
+    byScope.set(scope, hooks);
   }
+  const outcomes = await Promise.allSettled(
+    [...byScope.values()].map(async (hooks) => {
+      for (const hook of hooks) await hook.run(ctx);
+    })
+  );
+  for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
 }

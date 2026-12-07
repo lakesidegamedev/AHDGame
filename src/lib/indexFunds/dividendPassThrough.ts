@@ -537,46 +537,45 @@ export interface FundDividendAccrualInput {
   shares: number;
 }
 
+interface FundDividendBatchOptions {
+  turn?: number;
+  forexEnabled?: boolean;
+  exchangeRatesByCurrency?: ReadonlyMap<CurrencyCode, number>;
+  corpById?: ReadonlyMap<string, Corporation>;
+  thresholds?: TxThresholds;
+  referenceContext?: IncomePayoutReferenceContext;
+  loadHolderReferences?: boolean;
+  onNonCharacterTxTask?: (task: Promise<void>) => void;
+  nppById?: ReadonlyMap<string, { _id: ObjectId; countryId: CountryId }>;
+}
+
 /** Batch holder credits while retaining per-accrual rounding and receipt attribution. */
 export async function processIndexFundDividendsBatch(
   db: Db,
   accruals: readonly FundDividendAccrualInput[],
-  options?: {
-    turn?: number;
-    forexEnabled?: boolean;
-    exchangeRatesByCurrency?: ReadonlyMap<CurrencyCode, number>;
-    corpById?: ReadonlyMap<string, Corporation>;
-    thresholds?: TxThresholds;
-    referenceContext?: IncomePayoutReferenceContext;
-    loadHolderReferences?: boolean;
-    onNonCharacterTxTask?: (task: Promise<void>) => void;
-    nppById?: ReadonlyMap<string, { _id: ObjectId; countryId: CountryId }>;
-  }
+  options?: FundDividendBatchOptions
 ): Promise<void> {
   if (accruals.length === 0) return;
   const turn = options?.turn ?? (await getCurrentTurn(db));
   const session = boundSession(db);
-  const work = (transactionDb: Db) =>
-    processIndexFundDividendsBatchWork(transactionDb, accruals, {
-      ...options,
-      turn,
-      loadHolderReferences: options?.loadHolderReferences ?? !session,
-    });
+  const work = await prepareIndexFundDividendsBatch(db, accruals, {
+    ...options,
+    turn,
+    loadHolderReferences: options?.loadHolderReferences ?? !session,
+  });
   return session ? work(db) : withTurnValueSettlement(db, "fund-dividends-batch", turn, work);
 }
-async function processIndexFundDividendsBatchWork(
+
+export async function prepareIndexFundDividendsBatch(
   db: Db,
   accruals: readonly FundDividendAccrualInput[],
-  options: NonNullable<Parameters<typeof processIndexFundDividendsBatch>[2]> & { turn: number }
-): Promise<void> {
+  options: FundDividendBatchOptions & { turn: number }
+): Promise<(db: Db) => Promise<void>> {
   const valid = accruals.filter((a) => Number.isFinite(a.amountAnchor) && a.amountAnchor > 0);
-  if (valid.length === 0) return;
-
-  const forexEnabled = options.forexEnabled ?? (await isForexEnabled());
+  if (valid.length === 0) return async () => {};
+  const forex = options.forexEnabled ?? isForexEnabled();
   const { turn } = options;
-  const now = new Date();
-
-  // Use the settlement snapshot for fund cash and the ordered holder list.
+  // Fund unit supply and the holder list determine the payout allocation.
   const uniqueFundIds = [...new Map(valid.map((a) => [a.fundId.toString(), a.fundId])).values()];
   const loadHolderReferences = options.loadHolderReferences && !options.referenceContext;
   const positionFundIds =
@@ -594,26 +593,28 @@ async function processIndexFundDividendsBatchWork(
       unitSupply: 1,
     },
   };
-  const fundDocs =
+  const [fundDocs, positionDocs, forexEnabled] = await Promise.all([
     uniqueFundIds.length === 1
-      ? await funds.findOne({ _id: uniqueFundIds[0] }, fundOptions).then((f) => (f ? [f] : []))
-      : await funds.find({ _id: { $in: uniqueFundIds } }, fundOptions).toArray();
-  const positionDocs = await indexFundPositionsCollection<IndexFundPosition>(db)
-    .find(
-      { fundId: { $in: positionFundIds } },
-      {
-        projection: {
-          fundId: 1,
-          holderKind: 1,
-          characterId: 1,
-          imperialCharacterId: 1,
-          corporationId: 1,
-          nppId: 1,
-          units: 1,
-        },
-      }
-    )
-    .toArray();
+      ? funds.findOne({ _id: uniqueFundIds[0] }, fundOptions).then((f) => (f ? [f] : []))
+      : funds.find({ _id: { $in: uniqueFundIds } }, fundOptions).toArray(),
+    indexFundPositionsCollection<IndexFundPosition>(db)
+      .find(
+        { fundId: { $in: positionFundIds } },
+        {
+          projection: {
+            fundId: 1,
+            holderKind: 1,
+            characterId: 1,
+            imperialCharacterId: 1,
+            corporationId: 1,
+            nppId: 1,
+            units: 1,
+          },
+        }
+      )
+      .toArray(),
+    forex,
+  ]);
   const fundById = new Map<string, IndexFund>(fundDocs.map((f) => [f._id.toString(), f]));
   // Collect payable positions in cursor order, since the cap consumes the remaining payout.
   const positionsByFund = new Map<string, IndexFundPosition[]>();
@@ -642,18 +643,14 @@ async function processIndexFundDividendsBatchWork(
     if (position.holderKind === "npp" && position.nppId)
       nppIds.set(position.nppId.toString(), position.nppId);
   }
-  const referenceContext =
+  const reference =
     options.referenceContext ??
-    (incomeSellers.length
-      ? await loadIncomePayoutReferenceContext(db, incomeSellers, turn)
-      : undefined);
-  const rates = options.exchangeRatesByCurrency ?? referenceContext?.rates;
-  const preloadedFxRates: Partial<Record<CurrencyCode, number>> = !forexEnabled
-    ? {}
-    : rates
-      ? Object.fromEntries(rates)
-      : await loadFxRatesRecord(db);
-  const [corpDocs, charDocs, impDocs, nppDocs, fundFxRates] = await Promise.all([
+    (incomeSellers.length ? loadIncomePayoutReferenceContext(db, incomeSellers, turn) : undefined);
+  const rateInputs = Promise.resolve(reference).then(async (context) => {
+    const rates = options.exchangeRatesByCurrency ?? context?.rates;
+    return !forexEnabled ? {} : rates ? Object.fromEntries(rates) : loadFxRatesRecord(db);
+  });
+  const [corpDocs, nppDocs, referenceContext, preloadedFxRates, fundFxRates] = await Promise.all([
     corpIds.size && !options.corpById
       ? corporationsCollection(db)
           .find(
@@ -662,6 +659,23 @@ async function processIndexFundDividendsBatchWork(
           )
           .toArray()
       : Promise.resolve([] as Corporation[]),
+    options.nppById
+      ? Promise.resolve(
+          [...nppIds.keys()].flatMap((id) => {
+            const row = options.nppById?.get(id);
+            return row ? [row] : [];
+          })
+        )
+      : nppIds.size
+        ? nppsCollection<{ _id: ObjectId; countryId: CountryId }>(db)
+            .find({ _id: { $in: [...nppIds.values()] } }, { projection: { _id: 1, countryId: 1 } })
+            .toArray()
+        : Promise.resolve([]),
+    reference,
+    rateInputs,
+    rateInputs.then((rates) => loadBatchFundPayoutRates(db, fundDocs, rates, forexEnabled)),
+  ]);
+  const [charDocs, impDocs] = await Promise.all([
     actorsCover([...charIds.values()], referenceContext?.regularActors)
       ? Promise.resolve(referenceContext!.regularActors)
       : charIds.size
@@ -676,20 +690,58 @@ async function processIndexFundDividendsBatchWork(
             .find({ _id: { $in: [...impIds.values()] } }, { projection: { _id: 1, name: 1 } })
             .toArray()
         : Promise.resolve([] as Pick<ImperialCharacter, "_id" | "name">[]),
-    options.nppById
-      ? Promise.resolve(
-          [...nppIds.keys()].flatMap((id) => {
-            const row = options.nppById?.get(id);
-            return row ? [row] : [];
-          })
-        )
-      : nppIds.size
-        ? nppsCollection<{ _id: ObjectId; countryId: CountryId }>(db)
-            .find({ _id: { $in: [...nppIds.values()] } }, { projection: { _id: 1, countryId: 1 } })
-            .toArray()
-        : Promise.resolve([]),
-    loadBatchFundPayoutRates(db, fundDocs, preloadedFxRates, forexEnabled),
   ]);
+  return (db) =>
+    processIndexFundDividendsBatchWork(db, {
+      ...options,
+      forexEnabled,
+      referenceContext,
+      preloadedFxRates,
+      fundById,
+      fundFxRates,
+      valid,
+      positionsByFund,
+      corpIds,
+      corpDocs,
+      nppDocs,
+      charDocs,
+      impDocs,
+    });
+}
+
+async function processIndexFundDividendsBatchWork(
+  db: Db,
+  options: FundDividendBatchOptions & {
+    turn: number;
+    forexEnabled: boolean;
+    preloadedFxRates: Partial<Record<CurrencyCode, number>>;
+    fundById: ReadonlyMap<string, IndexFund>;
+    fundFxRates: Awaited<ReturnType<typeof loadBatchFundPayoutRates>>;
+    valid: readonly FundDividendAccrualInput[];
+    positionsByFund: ReadonlyMap<string, IndexFundPosition[]>;
+    corpIds: ReadonlyMap<string, ObjectId>;
+    corpDocs: Corporation[];
+    nppDocs: { _id: ObjectId; countryId: CountryId }[];
+    charDocs: Pick<Character, "_id" | "name">[];
+    impDocs: Pick<ImperialCharacter, "_id" | "name">[];
+  }
+): Promise<void> {
+  const {
+    turn,
+    forexEnabled,
+    referenceContext,
+    preloadedFxRates,
+    fundById,
+    fundFxRates,
+    valid,
+    positionsByFund,
+    corpIds,
+    corpDocs,
+    nppDocs,
+    charDocs,
+    impDocs,
+  } = options;
+  const now = new Date();
   const nppById = new Map(nppDocs.map((n) => [n._id.toString(), n]));
   const corpById = new Map(
     [
@@ -1128,7 +1180,7 @@ async function processIndexFundDividendsBatchWork(
     const otherHolders = holderTxEntries.filter((entry) => entry.subjectType !== "character");
     const emitOptions = {
       turnLengthMinutes: referenceContext?.config?.turnLengthMinutes ?? 60,
-      ratesByCurrency: rates,
+      ratesByCurrency: preloadedFxRates,
     };
     if (characters.length > 0) await emitTxBulk(ledgerDb, characters, thresholds, emitOptions);
     if (otherHolders.length > 0) {

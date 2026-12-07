@@ -210,8 +210,16 @@ async function processOrganizations(db: Db, currentTurn: number) {
     tiers
   );
   await reconcileAutonomousWarEntryBills(db);
-  const electionsResolved = await resolveExpiredLeadershipElections(db, currentTurn, tiers);
-  const expiries = await expireActiveLegislation(db, currentTurn);
+  const resolutions = [
+    resolveExpiredLeadershipElections(db, currentTurn, tiers),
+    expireActiveLegislation(db, currentTurn),
+  ] as const;
+  const [electionsResolved, expiries] = await Promise.all(resolutions).catch(
+    async (error: unknown) => {
+      await Promise.allSettled(resolutions);
+      throw error;
+    }
+  );
   const { duesCharged, tributeCharged } = await chargeAllOrganizationContributions(db, cashContext);
   return {
     organizationsFounded,
@@ -594,6 +602,7 @@ async function resolveExpiredOrganizationLegislation(
   let resolved = 0;
   const now = new Date();
   let organizationWarPlanningContext: Promise<OrganizationWarPlanningContext> | undefined;
+  const ballotRosters = new Map<string, CountryId[]>();
 
   for (const item of expired) {
     try {
@@ -608,7 +617,17 @@ async function resolveExpiredOrganizationLegislation(
         // own named parties, each ratifying an agreement it is itself signing.
         // Either way the agreement still *binds* every party once ratified, so only
         // the ballot is narrowed here, not the effect below.
-        const members = await ballotVotingMembers(db, item.organizationId, item.type, tiers);
+        const rosterKind = ballotIsPlayerOnly(item.type)
+          ? "player"
+          : backgroundVotesOn(item.type)
+            ? "background"
+            : "legislating";
+        const rosterKey = `${item.organizationId}:${rosterKind}`;
+        let members = ballotRosters.get(rosterKey);
+        if (!members) {
+          members = await ballotVotingMembers(db, item.organizationId, item.type, tiers);
+          ballotRosters.set(rosterKey, members);
+        }
         const voterSet = new Set<string>(members);
         const votingParties = parties.filter((p): p is CountryId => voterSet.has(p));
         // Close-time ballots (active mode): fill a silent autonomy-active voter
@@ -812,17 +831,22 @@ async function resolveExpiredLeadershipElections(
   let resolved = 0;
   const now = new Date();
 
+  const membersByOrganization = new Map<string, CountryId[]>();
   for (const election of expired) {
     try {
       // Electing a chair is a vote like any other, so the roll is the voting one.
       // This also keeps the quorum honest: a silent client state would otherwise
       // count toward turnout it can never supply.
-      const members = await ballotVotingMembers(
-        db,
-        election.organizationId,
-        "leadership_election",
-        tiers
-      );
+      let members = membersByOrganization.get(election.organizationId);
+      if (!members) {
+        members = await ballotVotingMembers(
+          db,
+          election.organizationId,
+          "leadership_election",
+          tiers
+        );
+        membersByOrganization.set(election.organizationId, members);
+      }
       // Close-time ballots (active mode): fill a silent autonomy-active voter
       // before the tally; a candidate does not vote on its own election.
       await fillSilentBallots(

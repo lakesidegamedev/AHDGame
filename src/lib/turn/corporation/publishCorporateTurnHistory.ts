@@ -10,25 +10,31 @@ export async function publishCorporateTurnHistory(
 ): Promise<void> {
   if (!rows.length) return;
   const history = corporationHistoryCollection(db);
-  const ops = rows.map((row) => ({
-    updateOne: {
-      filter: { corporationId: row.corporationId, turn: row.turn },
-      update: {
-        $setOnInsert: {
-          ...row,
-          _id: new ObjectId(
-            createHash("sha256")
-              .update(`corporation-history:${row.corporationId}:${row.turn}`)
-              .digest("hex")
-              .slice(0, 24)
-          ),
-        },
-      },
-      upsert: true,
-    },
-  }));
+  const turns = [...new Set(rows.map((row) => row.turn))];
+  const existing = await history
+    .find(
+      { corporationId: { $in: rows.map((row) => row.corporationId) }, turn: { $in: turns } },
+      { projection: { corporationId: 1, turn: 1 } }
+    )
+    .toArray();
+  const keyOf = (row: Pick<CorporationHistory, "corporationId" | "turn">) =>
+    `${row.corporationId}:${row.turn}`;
+  const published = new Set(existing.map(keyOf));
+  const pending = new Map<string, CorporationHistory>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    if (published.has(key) || pending.has(key)) continue;
+    pending.set(key, {
+      ...row,
+      _id: new ObjectId(
+        createHash("sha256").update(`corporation-history:${key}`).digest("hex").slice(0, 24)
+      ),
+    });
+  }
+  if (!pending.size) return;
+  const docs = [...pending.values()];
   try {
-    await history.bulkWrite(ops, { ordered: false });
+    await history.insertMany(docs, { ordered: false });
   } catch (error) {
     if (!(error instanceof MongoBulkWriteError)) throw error;
     const writeErrors = Array.isArray(error.writeErrors) ? error.writeErrors : [error.writeErrors];
@@ -38,14 +44,16 @@ export async function publishCorporateTurnHistory(
       error.result.getWriteConcernError()
     )
       throw error;
-    const turns = [...new Set(rows.map((row) => row.turn))];
-    const present = await history
+    const winners = await history
       .find(
-        { corporationId: { $in: rows.map((row) => row.corporationId) }, turn: { $in: turns } },
+        {
+          corporationId: { $in: docs.map((row) => row.corporationId) },
+          turn: { $in: turns },
+        },
         { projection: { corporationId: 1, turn: 1 } }
       )
       .toArray();
-    const keys = new Set(present.map((row) => `${row.corporationId}:${row.turn}`));
-    if (rows.some((row) => !keys.has(`${row.corporationId}:${row.turn}`))) throw error;
+    const keys = new Set(winners.map(keyOf));
+    if (docs.some((row) => !keys.has(keyOf(row)))) throw error;
   }
 }
