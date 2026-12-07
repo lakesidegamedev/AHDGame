@@ -13,6 +13,8 @@ import {
   hashAndCompressReceiptChunksNativeAsync,
   encodeBinaryFillsChunksNative,
   marketOfferUnitsSlot,
+  nativeBinaryTableEncoder,
+  nativeLaneQuoter,
   packRustMarket,
   resetRustBridgeCacheForTest,
   runRustFeasibleProduction,
@@ -36,7 +38,15 @@ import {
   decodeBinaryTable,
   decodeBinaryTableDictionary,
   encodeBinaryTable,
+  type BinaryTableSegment,
 } from "./receiptBinaryTables";
+import {
+  compileLaneQuoteBooks,
+  quoteProducerOnLaneBook,
+  quoteProducersOnLaneBooks,
+} from "./laneQuoteBook";
+import { quoteProducer } from "./producerQuotes";
+import { indexQuoteVolumes } from "./productionPlan";
 import { encodeReceiptAsync } from "./receiptStorage";
 
 const nativeSupported = process.platform === "linux" && process.arch === "x64";
@@ -323,6 +333,8 @@ describe("producer market native parity", () => {
     expect(solveFeasibility().sparse?.values).toHaveLength(40);
     expect(hashAndCompressReceiptChunksNative([Uint8Array.of(1)], -3)).toBeNull();
     expect(hashAndCompressReceiptChunksNativeAsync([Uint8Array.of(1)], -3)).toBeNull();
+    expect(nativeBinaryTableEncoder()).toBeUndefined();
+    expect(nativeLaneQuoter()).toBeUndefined();
   });
 
   it.runIf(addonPresent)(
@@ -355,12 +367,124 @@ describe("producer market native parity", () => {
   }
 
   it.runIf(addonPresent)(
+    "matches JS table bytes across shapes and dictionary segments",
+    async () => {
+      selectBackend("napi");
+      const encode = nativeBinaryTableEncoder()!;
+      const shared = ["plant:x", "with\0separator", "🌿"];
+      const group = { maximumUnits: 1.125, id: "group" };
+      const rows = Array.from({ length: 20_001 }, (_, index) => {
+        const row = {
+          id: `order:${index}\ud800`,
+          units: index % 7 === 0 ? null : index / 32,
+          eligibleOfferIds: shared,
+          quantityGroup: group,
+        };
+        return index % 3 === 0 ? { maximumSpend: index, ...row } : row;
+      });
+      for (const [name, table] of [
+        ["orders", rows],
+        [
+          "offers",
+          rows.map(({ id, units }, i) => ({
+            id,
+            units,
+            unitPrice: i / 128,
+            sellOutsideFirst: i % 2 === 0,
+          })),
+        ],
+        [
+          "orderOutcomes",
+          rows.map(({ id, units }) => ({ id, deliveredUnits: units ?? undefined, cost: 0.125 })),
+        ],
+      ] as const) {
+        const segments: BinaryTableSegment[] = [];
+        const expected = encodeBinaryTable(table, undefined, undefined, name);
+        expect(
+          encodeBinaryTable(table, undefined, undefined, name, undefined, (segment) =>
+            segments.push(segment)
+          )
+        ).toEqual([]);
+        expect(segments).toHaveLength(2);
+        const encoded = await encode(segments, -3);
+        expect(encoded.map(({ data }) => zstdDecompressSync(data))).toStrictEqual(expected);
+        expect(encoded.map(({ id }) => id)).toStrictEqual(
+          expected!.map((chunk) => createHash("sha256").update(chunk).digest("hex"))
+        );
+      }
+    }
+  );
+
+  it.runIf(addonPresent)("matches JS lane quotes across profit ties and owner exclusion", () => {
+    selectBackend("napi");
+    const native = nativeLaneQuoter()!;
+    const lane = { commodity: "steel", book: "world" };
+    const level = (ownerId: string, unitPrice: number, units: number) => ({
+      ...lane,
+      ownerId,
+      unitPrice,
+      units,
+    });
+    const request = (bid: number, buyerTieBreak: boolean, competitorsMatch: boolean) => {
+      const demand = indexQuoteVolumes([
+        level("buyer", 10, buyerTieBreak ? 1.25 : 1.125),
+        level("second", bid, 1),
+        level("seller", 100, 25),
+      ]);
+      const supply = indexQuoteVolumes([level("seller", 10, 1.25), level("other", 10, 0.15625)]);
+      const book = compileLaneQuoteBooks(demand, supply).values().next().value;
+      const input = {
+        policy: { kind: "automatic" as const, targetMarkup: 0 },
+        referenceUnitPrice: 10,
+        variableUnitCost: 0,
+        fixedCost: 0,
+        offeredUnits: 1.25,
+        demand: [{ units: 1.25, maximumUnitPrice: 10 }],
+        competitors: [{ unitPrice: 10, units: 0.15625 }],
+        priceOnly: true,
+        buyerTieBreak,
+        competitorsMatch,
+      };
+      return {
+        input,
+        book,
+        sellerAccountId: "seller",
+        ownPrice: 10,
+        ownUnits: 1.25,
+        exact: () => quoteProducer(input),
+      };
+    };
+    const requests = [
+      request(8, false, false),
+      request(8 - 1e-12, false, false),
+      request(8 + 1e-12, false, false),
+      request(9.9 - 8 * Number.EPSILON, true, true),
+      request(9.9 + 8 * Number.EPSILON, true, true),
+    ];
+    expect(quoteProducersOnLaneBooks(requests, native)).toStrictEqual(
+      requests.map(({ input, book, sellerAccountId, ownPrice, ownUnits, exact }) =>
+        quoteProducerOnLaneBook(input, book, sellerAccountId, ownPrice, ownUnits, exact)
+      )
+    );
+  });
+
+  it.runIf(addonPresent)(
     "preserves PRF1 and PRB2 bytes through native receipt compression",
     async () => {
       const input = marketFixture(5_000.625, false);
       selectBackend("wasm");
       const wasm = runMarket(input).result;
-      const source = (result: typeof wasm) => ({ result: { ...result, requests: input.orders } });
+      const source = (result: typeof wasm) => ({
+        result: {
+          ...result,
+          requests: input.orders,
+          orderOutcomes: result.orders.map(({ id, deliveredUnits, cost }) => ({
+            id,
+            deliveredUnits,
+            cost,
+          })),
+        },
+      });
       const wasmReceipt = await encodeReceiptAsync(source(wasm), undefined, { trustedPlain: true });
 
       selectBackend("napi");

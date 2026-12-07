@@ -6,7 +6,7 @@ import { expireGovernmentTenders } from "@/lib/governmentContracts/reservations"
 import { refreshOpenDefenceTenderMaxima } from "@/lib/governmentContracts/commands";
 import { getEraContext } from "@/lib/era/context";
 
-import { processActionRefresh } from "@/lib/turn/actionRefresh";
+import { preloadActionRefresh, processActionRefresh } from "@/lib/turn/actionRefresh";
 import { processCaucusTax } from "@/lib/turn/caucusTax";
 import { preloadFundGenerationInputs, processFundGeneration } from "@/lib/turn/fundGeneration";
 
@@ -94,7 +94,6 @@ export function getResourceAndFinanceStartPhases(
     {
       key: "resourceAndFinanceStart",
       async execute(context, runtime) {
-        await runtime.runPhase("incomeTaxBases", () => refreshIncomeTaxShares(context.db));
         const {
           characters,
           config,
@@ -106,6 +105,19 @@ export function getResourceAndFinanceStartPhases(
           phaseResults,
           warnings,
         } = context;
+        const refreshInputs =
+          typeof context.db?.collection === "function"
+            ? Promise.resolve().then(() => preloadActionRefresh(context.db, characters, newTurn))
+            : undefined;
+        void refreshInputs?.catch(() => undefined);
+        const refreshReadOutcome = refreshInputs?.then((preloaded) => preloaded.reads);
+        void refreshReadOutcome?.catch(() => undefined);
+        try {
+          await runtime.runPhase("incomeTaxBases", () => refreshIncomeTaxShares(context.db));
+        } catch (error) {
+          await Promise.allSettled([refreshReadOutcome]);
+          throw error;
+        }
         // Skipping the corporate turn phase is what makes the admin pause
         // toggle's "corporate phases will be skipped" promise true. Bond
         // servicing (processBondTurn) is NOT skipped: it settles contractual coupons/maturities,
@@ -125,7 +137,7 @@ export function getResourceAndFinanceStartPhases(
             : undefined;
         void fundInputs?.catch(() => undefined);
         const actionRefresh = runtime.runPhase("actionRefresh", () =>
-          processActionRefresh(characters, config, gameNow, newTurn)
+          processActionRefresh(characters, config, gameNow, newTurn, refreshInputs)
         );
         const funds = actionRefresh.then(() =>
           runtime.runPhase("fundGeneration", () =>
@@ -187,7 +199,11 @@ export function getResourceAndFinanceStartPhases(
                   })
                 );
           });
-        const [marketOutcome, fundsOutcome] = await Promise.allSettled([market, funds]);
+        const [marketOutcome, fundsOutcome] = await Promise.allSettled([
+          market,
+          funds,
+          refreshReadOutcome,
+        ]);
         for (const outcome of [marketOutcome, fundsOutcome]) {
           if (outcome.status === "rejected" && outcome.reason instanceof TurnLockLostError)
             throw outcome.reason;

@@ -305,18 +305,19 @@ describe("stateEffectsAndNationalAggregation phase ordering", () => {
         "jpRegionalBudgetProcessing",
       ]) {
         before(`end:${phase}`, "start:intelligenceTurn");
+        before(`end:${phase}`, "start:investorConfidenceDecay");
+        before(`end:${phase}`, "start:stateOwnershipConcentration");
+        before(`end:${phase}`, "start:subsidyBudget");
         before(`end:${phase}`, "start:policyEffects");
       }
       before("start:policyEffects", "end:intelligenceTurn");
-      before("end:intelligenceTurn", "start:investorConfidenceDecay");
-      before("end:investorConfidenceDecay", "start:stateOwnershipConcentration");
-      before("end:stateOwnershipConcentration", "start:subsidyBudget");
       for (const phase of [
         "crisisV2Turn",
         "ministerialOrders",
         "regionalBudgetProcessing",
         "jpRegionalBudgetProcessing",
         "subsidyBudget",
+        "stateOwnershipConcentration",
       ]) {
         before(`end:${phase}`, "start:politicalMetricsDynamics");
       }

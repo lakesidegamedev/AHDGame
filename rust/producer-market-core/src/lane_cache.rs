@@ -558,6 +558,7 @@ impl RegionState {
             let level = &mut market.lane_levels[state.lane][state.level];
             level.pool.clone_from(&state.pool);
             level.accrued_sold.clone_from(&state.accrued);
+            market.active_levels[state.lane].set(state.level, level.pool.total > 0.0);
         }
         market.trade_count += self.trades;
     }

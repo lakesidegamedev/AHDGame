@@ -22,6 +22,8 @@ import {
   type DemographicFlowRegionProjection,
 } from "./flowJournal";
 import { ensureDemographicWorldEpoch } from "./worldEpoch";
+import { COUNTY_COUNTRY_IDS } from "@/lib/counties/rules";
+import { loadCountyPopulationInputs } from "./countyPlans";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import {
@@ -349,6 +351,7 @@ export async function runDemographicFlows(
     conflictReceptions,
     conflictLosses,
     crisisOrders,
+    countySnapshots,
   ] = await Promise.all([
     demosPromise,
     statesCollection(db)
@@ -371,6 +374,10 @@ export async function runDemographicFlows(
     loadPendingRefugeeReceptions(db, worldEpochId, turn),
     loadPendingConflictCivilianLosses(db, worldEpochId, turn),
     loadPendingCrisisPopulationOrders(db, worldEpochId, turn),
+    !scopedCountries ||
+    COUNTY_COUNTRY_IDS.some((id) => (scopedCountries as ReadonlySet<string>).has(id))
+      ? loadCountyPopulationInputs(db)
+      : [],
   ]);
   const receptionOrders = [...conflictReceptions, ...crisisOrders.reception];
   const civilianLossOrders = [...conflictLosses, ...crisisOrders.civilianLoss];
@@ -990,6 +997,7 @@ export async function runDemographicFlows(
     refugeeReceptions: receptions.results,
     civilianLosses: civilianLosses.results,
     targetSnapshots: { demographics: demos, states, metrics: macroMetrics },
+    countySnapshots,
   });
   // 2027 world: pension and health cost pressure from this turn's national
   // age structures, read back by the federal budget.

@@ -1,4 +1,3 @@
-import { logger } from "@/lib/observability/logger";
 import { localTurnLock } from "@/lib/turn/turnInitialization";
 import type { ObjectId } from "mongodb";
 export { toggleFastMode } from "@/lib/turn/turnFastMode";
@@ -698,14 +697,6 @@ async function processTurnImpl(
 
     invalidateGameTimeCache();
     invalidateGameStateCache();
-
-    try {
-      const { reconcileFundsVoteSettlements } =
-        await import("@/lib/parties/reconcileFundsVoteSettlements");
-      await reconcileFundsVoteSettlements(db, context.newTurn);
-    } catch (error) {
-      logger.error("party-funds", "Could not retry approved funding votes after the turn", error);
-    }
 
     const turnLog: Omit<TurnLog, "_id"> = {
       turn: context.newTurn,

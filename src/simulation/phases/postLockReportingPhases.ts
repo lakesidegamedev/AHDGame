@@ -5,6 +5,7 @@
 // bond policy consume rate history and money supply. Living conflicts consume
 // vital signs, which use stock listings. The ledger audit reads closing balances
 // and entries stamped for that turn, then attaches its findings to vital signs.
+import { logger } from "@/lib/observability/logger";
 import { resolveLongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
 import { appendCountryTurnTelemetry } from "@/lib/telemetry/research/countryTurn";
 import { appendSecurityTelemetry } from "@/lib/telemetry/research/securities";
@@ -47,6 +48,13 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
     phases: ["gameHealthSnapshot"],
     async execute(context, runtime) {
       const { db, newTurn, currentYear, warnings, phaseStatuses } = context;
+      try {
+        const { reconcileFundsVoteSettlements } =
+          await import("@/lib/parties/reconcileFundsVoteSettlements");
+        await reconcileFundsVoteSettlements(db, newTurn);
+      } catch (error) {
+        logger.error("party-funds", "Could not retry approved funding votes after the turn", error);
+      }
       const healthResult = await runtime.runPhase("gameHealthSnapshot", () =>
         processGameHealthSnapshot(
           db,
