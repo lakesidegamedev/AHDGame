@@ -1,4 +1,104 @@
-use super::{BinMarket, BinPool, StaticTopology, NONE, OF_HAS_MAX_SPEND, OF_WHOLE_UNITS};
+use super::{
+    BinFill, BinMarket, BinPool, StaticTopology, SupplierShares, NONE, OF_HAS_MAX_SPEND,
+    OF_WHOLE_UNITS,
+};
+
+#[derive(Clone, Copy)]
+pub(super) enum FairResource {
+    Lane,
+    Order,
+    Account,
+    Quantity,
+    Spend,
+}
+
+#[derive(Default)]
+pub(super) struct FairGenerations {
+    resources: [Vec<WatchedResource>; 5],
+    sections: Vec<SectionGeneration>,
+    run: u64,
+    active: bool,
+}
+
+#[derive(Default)]
+struct WatchedResource {
+    sections: Vec<usize>,
+    touched: u64,
+}
+
+#[derive(Default)]
+struct SectionGeneration {
+    patched: u64,
+    touched: u64,
+}
+
+impl FairGenerations {
+    pub(super) fn new(market: &BinMarket, regions: &LaneRegions) -> Self {
+        let mut state = Self {
+            resources: [
+                market.num_lanes,
+                market.num_orders,
+                market.num_accounts,
+                market.qty_group_rem.len(),
+                market.spend_group_rem.len(),
+            ]
+            .map(|size| (0..size).map(|_| WatchedResource::default()).collect()),
+            sections: (0..regions.fair.len())
+                .map(|_| SectionGeneration::default())
+                .collect(),
+            ..Self::default()
+        };
+        for (index, fair) in regions.fair.iter().enumerate() {
+            if let Some(fair) = fair {
+                let section = &fair.section;
+                for (resource, members) in [
+                    (FairResource::Lane, &section.lanes),
+                    (FairResource::Order, &section.orders),
+                    (FairResource::Account, &section.accounts),
+                    (FairResource::Quantity, &section.quantity_groups),
+                    (FairResource::Spend, &section.spend_groups),
+                ] {
+                    for &member in members {
+                        state.resources[resource as usize][member]
+                            .sections
+                            .push(index);
+                    }
+                }
+            }
+        }
+        state
+    }
+
+    pub(super) fn begin(&mut self, active: bool) {
+        self.run = self.run.checked_add(1).unwrap();
+        self.active = active;
+    }
+
+    pub(super) fn patch(&mut self, resource: FairResource, member: usize) {
+        for &section in &self.resources[resource as usize][member].sections {
+            let generation = &mut self.sections[section].patched;
+            *generation = generation.checked_add(1).unwrap();
+        }
+    }
+
+    #[inline]
+    pub(super) fn touch(&mut self, resource: FairResource, member: usize) {
+        if self.active {
+            let watched = &mut self.resources[resource as usize][member];
+            if watched.touched != self.run {
+                watched.touched = self.run;
+                for &section in &watched.sections {
+                    self.sections[section].touched = self.run;
+                }
+            }
+        }
+    }
+
+    fn pristine(&self, section: usize) -> Option<u64> {
+        let state = &self.sections[section];
+        (state.touched != self.run).then_some(state.patched)
+    }
+}
 
 #[derive(Default)]
 struct Region {
@@ -175,9 +275,12 @@ impl LaneRegions {
             .map(|group| {
                 let lane = market.order_lane[group.orders[0] as usize] as usize;
                 let offers = &market.lane_offers_sorted[lane];
-                if group.orders.len() < 4
-                    || offers.is_empty()
-                    || !(group.routed || market.has_demand_curve)
+                let require_whole = !group.routed && !market.has_demand_curve;
+                let has_whole_orders = group
+                    .orders
+                    .iter()
+                    .any(|&order| market.order_flags[order as usize] & OF_WHOLE_UNITS != 0);
+                if group.orders.len() < 4 || offers.is_empty() || require_whole && !has_whole_orders
                 {
                     return None;
                 }
@@ -185,6 +288,7 @@ impl LaneRegions {
                     lanes: vec![lane],
                     orders: group.orders.iter().map(|&order| order as usize).collect(),
                     offers: offers.iter().map(|&offer| offer as usize).collect(),
+                    has_whole_orders,
                     ..Region::default()
                 };
                 let mut buyers = Vec::new();
@@ -198,10 +302,9 @@ impl LaneRegions {
                     if spend != NONE {
                         section.spend_groups.push(spend as usize);
                     }
-                    section.has_whole_orders |= market.order_flags[order] & OF_WHOLE_UNITS != 0;
                 }
                 buyers.sort_unstable();
-                let buyers = buyers
+                let buyers: Vec<_> = buyers
                     .chunk_by(|a, b| a.0 == b.0)
                     .map(|orders| {
                         (
@@ -210,9 +313,14 @@ impl LaneRegions {
                         )
                     })
                     .collect();
+                section.accounts = buyers.iter().map(|(account, _)| *account).collect();
                 sort_unique(&mut section.quantity_groups);
                 sort_unique(&mut section.spend_groups);
-                Some(FairSection { section, buyers })
+                Some(FairSection {
+                    section,
+                    buyers,
+                    require_whole,
+                })
             })
             .collect();
 
@@ -446,6 +554,7 @@ impl RegionState {
 struct FairSection {
     section: Region,
     buyers: Vec<(usize, Vec<usize>)>,
+    require_whole: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -461,14 +570,19 @@ pub(super) struct FairCache {
     opening_budgets: Vec<f64>,
     #[cfg(test)]
     pub(super) hits: usize,
+    #[cfg(test)]
+    pub(super) generation_hits: usize,
 }
 
 #[derive(Default)]
 struct FairEntry {
     key: Vec<u64>,
+    pristine_generation: Option<u64>,
+    whole: bool,
     exact_budgets: Vec<(usize, u64)>,
     state: RoundState,
     pooled_offers: Vec<u32>,
+    purchases: Vec<(BinFill, SupplierShares)>,
     trades: u64,
 }
 
@@ -478,21 +592,30 @@ impl FairCache {
         market: &mut BinMarket,
         topology: &LaneRegions,
         group: usize,
+        whole_enabled: bool,
         clear: impl FnOnce(&mut BinMarket) -> Result<(), String>,
     ) -> Result<(), String> {
         let Some(fair) = &topology.fair[group] else {
             return clear(market);
         };
         let section = &fair.section;
-        if section.has_whole_orders
-            && section
-                .orders
-                .iter()
-                .any(|&order| market.order_flags[order] & OF_WHOLE_UNITS != 0)
-        {
+        let whole = section.has_whole_orders && whole_enabled;
+        if fair.require_whole && !whole {
             return clear(market);
         }
+        // A pristine section reads only patched inputs and the reset state.
+        let generation = market.fair_generations.pristine(group);
         let entry = &mut self.entries[group];
+        if let (Some(prior), Some(generation)) = (&*entry, generation) {
+            if prior.whole == whole && prior.pristine_generation == Some(generation) {
+                #[cfg(test)]
+                {
+                    self.hits += 1;
+                    self.generation_hits += 1;
+                }
+                return prior.replay(market);
+            }
+        }
         self.key.clear();
         for &(account, ref orders) in &fair.buyers {
             let ceiling: f64 = orders
@@ -527,22 +650,19 @@ impl FairCache {
         let mutable_start = self.key.len();
         section.write_state(market, &mut self.key);
         if let Some(prior) = entry {
-            if prior.key == self.key
+            if prior.whole == whole
+                && prior.key == self.key
                 && prior
                     .exact_budgets
                     .iter()
                     .all(|&(i, bits)| bits == market.budgets[i].to_bits())
             {
-                prior.state.replay(market)?;
-                market.trade_count += prior.trades;
-                market
-                    .pooled_dirty_offers
-                    .extend_from_slice(&prior.pooled_offers);
+                prior.pristine_generation = generation;
                 #[cfg(test)]
                 {
                     self.hits += 1;
                 }
-                return Ok(());
+                return prior.replay(market);
             }
         }
 
@@ -568,10 +688,13 @@ impl FairCache {
         market.record_balance_deltas = false;
         if let Err(error) = result {
             market.balance_deltas.clear();
+            market.fair_purchases.clear();
             return Err(error);
         }
 
         let mut next = entry.take().unwrap_or_default();
+        next.pristine_generation = generation;
+        next.whole = whole;
         next.exact_budgets.clear();
         for (&(account, _), &opening) in fair.buyers.iter().zip(&self.opening_budgets) {
             if market.fair_budget_shadow[account].is_nan() {
@@ -583,11 +706,29 @@ impl FairCache {
         std::mem::swap(&mut self.key, &mut next.key);
         std::mem::swap(&mut market.balance_deltas, &mut next.state.balances);
         market.balance_deltas.clear();
+        std::mem::swap(&mut market.fair_purchases, &mut next.purchases);
+        market.fair_purchases.clear();
         next.pooled_offers.clear();
         next.pooled_offers
             .extend_from_slice(&market.pooled_dirty_offers[pooled_start..]);
         next.trades = market.trade_count - before;
         *entry = Some(next);
+        Ok(())
+    }
+}
+
+impl FairEntry {
+    fn replay(&self, market: &mut BinMarket) -> Result<(), String> {
+        self.state.replay(market)?;
+        market.trade_count += self.trades;
+        market
+            .pooled_dirty_offers
+            .extend_from_slice(&self.pooled_offers);
+        for (fill, suppliers) in &self.purchases {
+            let index = market.fills.len();
+            market.fills.push(fill.clone());
+            market.record_whole_purchase(fill.order_idx, index, fill.units, suppliers.clone());
+        }
         Ok(())
     }
 }
@@ -809,6 +950,7 @@ impl RoundState {
             }
         }
         for &(i, delta) in &self.orders {
+            market.fair_generations.touch(FairResource::Order, i);
             let [deliv, cost, int_cost, int_deliv, wanted, budget, carried] =
                 apply_delta(order_bits(market, i), delta);
             [
@@ -822,6 +964,9 @@ impl RoundState {
             market.carried_present[i] = carried != 0;
         }
         for &(i, delta) in &self.offers {
+            market
+                .fair_generations
+                .touch(FairResource::Lane, market.offer_lane[i] as usize);
             [
                 market.offer_sold[i],
                 market.offer_int_deliv[i],
@@ -830,15 +975,22 @@ impl RoundState {
                 market.offer_int_val[i],
             ] = apply_delta(offer_bits(market, i), delta).map(f64::from_bits);
         }
-        for (values, deltas) in [
-            (&mut market.qty_group_rem, &self.quantity_groups),
-            (&mut market.spend_group_rem, &self.spend_groups),
-        ] {
-            for &(i, delta) in deltas {
-                values[i] = f64::from_bits(values[i].to_bits() ^ delta);
-            }
+        for &(i, delta) in &self.quantity_groups {
+            market.set_quantity_remaining(
+                i,
+                f64::from_bits(market.qty_group_rem[i].to_bits() ^ delta),
+            );
+        }
+        for &(i, delta) in &self.spend_groups {
+            market.set_spend_remaining(
+                i,
+                f64::from_bits(market.spend_group_rem[i].to_bits() ^ delta),
+            );
         }
         for delta in &self.pools {
+            market
+                .fair_generations
+                .touch(FairResource::Lane, delta.lane);
             let level = &mut market.lane_levels[delta.lane][delta.level];
             let pool = &mut level.pool;
             let [weight, correction, factor, sold_per_weight, total, active_count, has_sales, dirty] =
@@ -854,6 +1006,7 @@ impl RoundState {
             pool.has_pooled_sales = has_sales != 0;
             pool.dirty = dirty != 0;
             delta.weights.replay(&mut pool.weights);
+            *pool.shares.get_mut() = None;
             delta.marks.replay(&mut pool.marks);
             delta.accrued.replay(&mut level.accrued_sold);
             level.country_shares = None;

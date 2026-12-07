@@ -33,12 +33,12 @@ import type {
 } from "./productionTypes";
 import { producerPlanningStop, type ProducerPlanningDiagnostics } from "./planningRules";
 import { spilloverOrders } from "./spilloverRules";
+import { spilloverOrderOutcomes } from "./productionSpillover";
 import {
   residualWideEconomyBuyers,
   wideEconomyFallbackOffers,
   withWideEconomyFallback,
   wideEconomySales,
-  wideEconomySeededFills,
   withWideEconomyFills,
 } from "./wideEconomyRules";
 import { markCompetitiveHomeCountryFirst } from "./publicHomeFirstRules";
@@ -60,7 +60,7 @@ import {
   inputReservationId,
 } from "./productionInputOrders";
 import { buildProducerOperatingResults } from "./productionResults";
-import { settleWithinProducerCredit } from "./creditClearing";
+import { settlePreparedCompactWithinCredit, settleWithinProducerCredit } from "./creditClearing";
 import {
   closePlanningCreditAndCheckSites,
   cutShortCreditAccounts,
@@ -906,11 +906,7 @@ export function advanceProducerEconomy(
         ready
           ? () => {
               trialRuns++;
-              const balances = ready.settleCreditPass();
-              return ready.creditAccounts.map(({ id, index }) => ({
-                id,
-                cash: balances.accountCash(index),
-              }));
+              return { byIndex: ready.creditAccounts, ...ready.settleCreditPass() };
             }
           : undefined,
         inputCredit,
@@ -920,13 +916,23 @@ export function advanceProducerEconomy(
     };
     const fullClearing = (track: boolean, creditLikelyClean: boolean) =>
       settleWithinCredit(() => trial(track), creditLikelyClean);
-    const previewClearing = (includeSeededFills: boolean, creditLikelyClean: boolean) =>
-      settleWithinCredit(() => {
-        const ready = preparedFor(consumerOrders);
-        if (!ready) return trial(false, consumerOrders, !includeSeededFills);
-        trialRuns++;
-        return ready.settleCompactPreviewPass(includeSeededFills);
-      }, creditLikelyClean);
+    const previewClearing = (includeSeededFills: boolean, creditLikelyClean: boolean) => {
+      const ready = preparedFor(consumerOrders);
+      return ready
+        ? settlePreparedCompactWithinCredit(
+            ready,
+            includeSeededFills,
+            creditLikelyClean,
+            inputCredit,
+            finalCutCredit,
+            (id) => dirtyCreditIds.add(id),
+            () => trialRuns++
+          )
+        : settleWithinCredit(
+            () => trial(false, consumerOrders, !includeSeededFills),
+            creditLikelyClean
+          );
+    };
     const passes = input.maximumPlanningPasses ?? 128;
     if (!Number.isSafeInteger(passes) || passes < 1 || passes > 1024)
       throw new Error("Invalid planning-pass limit");
@@ -1042,11 +1048,14 @@ export function advanceProducerEconomy(
           oscillationBound,
           planning.siteChanges
         );
-        plannedById.set(p.id, planned);
-        dirtyPlanIds.add(p.id);
+        if (!Object.is(planned, previous)) {
+          plannedById.set(p.id, planned);
+          dirtyPlanIds.add(p.id);
+        }
       }
       if (planning.siteChanges.length > 0) changed = true;
-      if (changed && planning.siteChanges.length === 0 && ready && passResult)
+      if (changed && planning.siteChanges.length === 0 && ready && passResult) {
+        clock.lap("planningOtherMs");
         changed = closePlanningCreditAndCheckSites(
           ready,
           inputCredit,
@@ -1056,6 +1065,8 @@ export function advanceProducerEconomy(
           planningSiteCache,
           routedCosts
         );
+        clock.lap("planningCreditClosureMs");
+      }
       planning.passes = pass + 1;
       recordPlanningPass(timings, planning.passes);
       clock.lap("planningOtherMs");
@@ -1225,31 +1236,10 @@ export function advanceProducerEconomy(
             (unsoldUnits.get(info.lane) ?? 0) + (o.offeredUnits - o.deliveredUnits)
           );
         }
-        // What the wider economy's seller filled still counts as stranded here,
-        // so spillover moves that spend to real stock first and the seller only
-        // gets what is left (its fallback clears after the spillover orders).
-        const seeded =
-          "seededFills" in market
-            ? market.seededFills
-            : "tradeReceipt" in market
-              ? wideEconomySeededFills(market.tradeReceipt.fills)
-              : undefined;
-        const first = new Map(
-          market.orders.map((o) => {
-            const s = seeded?.get(o.id);
-            return [
-              o.id,
-              {
-                cost: o.cost - (s?.cost ?? 0),
-                deliveredUnits: o.deliveredUnits - (s?.units ?? 0),
-              },
-            ];
-          })
-        );
         const next = spilloverOrders({
           orders: consumerOrders,
           accounts: householdIds,
-          outcomes: first,
+          outcomes: spilloverOrderOutcomes(market, householdOrderIds),
           unsoldUnits,
           laneKey: laneKeyOf,
           share: input.spilloverShare as number,

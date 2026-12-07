@@ -77,6 +77,7 @@ export interface PreparedBinMarketBinding {
   patch_spillover(units: Float64Array): void;
   settle_planning(): Float64Array;
   settle_credit(): Float64Array;
+  settle_compact_credit?(seededFills: boolean): Float64Array;
   settle_store(recordCompactFallback: boolean): Float64Array;
   settle_full(flags: number): Uint8Array;
   encode_last_output(): Uint8Array;
