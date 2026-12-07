@@ -292,6 +292,8 @@ describe("prepared WASM market", () => {
       seededFills: new Map([["buyer-order", { units: 3, cost: 6 }]]),
     });
     expect(prepared.settleCompactPreviewPass(false)).toStrictEqual(compactRows);
+    prepared.settleStorePass(true);
+    expect(prepared.readLastCompactPreviewPass()).toStrictEqual(preview);
     prepared.settleStorePass();
     expect(prepared.readLastCompactPreviewPass()).toStrictEqual(compactRows);
     prepared.dispose();
@@ -408,7 +410,7 @@ describe("prepared WASM market", () => {
       market.set_flags(compact, true);
       plain = stateless(packed.u32s, packed.f64s);
       expect(bits(market.settle_credit())).toEqual(values(plain, [0, 1]));
-      expect(bits(market.settle_store())).toEqual(values(plain, [0, 1, 8]));
+      expect(bits(market.settle_store(false))).toEqual(values(plain, [0, 1, 8]));
 
       packed.u32s[0] = 0;
       expect(market.settle_full(0)).toEqual(stateless(packed.u32s, packed.f64s));
@@ -585,7 +587,7 @@ describe("prepared WASM market", () => {
     expect(fast.result.planning).toBeDefined();
     expect(planning).toHaveBeenCalledTimes(fast.result.planning!.passes);
     expect(fast.result.planning!.passes).toBeGreaterThan(1);
-    expect(preview.mock.calls).toEqual([[true], [false]]);
+    expect(preview.mock.calls).toEqual([[false]]);
     expect(full).toHaveBeenCalledTimes(1);
     const creditLines = credit.mock.calls.map(([, line]) => line);
     expect(creditLines[0]).toBeGreaterThan(0);
@@ -601,6 +603,8 @@ describe("prepared WASM market", () => {
     for (const [key, value] of Object.entries(fast.timings)) {
       if (key === "planningTrialRuns" || key === "planningPassChangedSites") {
         expect(value).toEqual(baseline.timings[key]);
+      } else if (key === "finalClearingTrialRuns") {
+        expect(value).toBeLessThanOrEqual(baseline.timings[key] as number);
       } else if (key.endsWith("Runs")) {
         expect(value).toBeGreaterThanOrEqual(baseline.timings[key] as number);
       }
@@ -624,7 +628,7 @@ describe("prepared WASM market", () => {
       "settleCompactPreviewPass"
     );
     const fast = advanceProducerEconomy(input);
-    expect(preview.mock.calls).toEqual([[true], [false], [true]]);
+    expect(preview.mock.calls).toEqual([[false], [true]]);
     expect(full).toHaveBeenCalledTimes(1);
     const withoutPreparation = vi
       .spyOn(preparedMarket, "canPrepareRustSettleProducerMarket")
