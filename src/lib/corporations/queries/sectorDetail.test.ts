@@ -53,6 +53,7 @@ describe("getCorporationSectorDetail", () => {
     expect(data.sector).toMatchObject({
       sectorType: "manufacturing",
     });
+    expect(db.collectionMocks.exchangeRates.find).toHaveBeenCalledExactlyOnceWith({});
     expect(db.collectionMocks.sourcingNetworkLoad).toBeUndefined();
   });
 
