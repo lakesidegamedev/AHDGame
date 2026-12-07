@@ -255,27 +255,29 @@ export default function DefenceContractsTab({
           {o.basisText} · {o.component} grade {o.grade}
         </Td>
         <Td align="right">{o.lots.toLocaleString("en-US")}</Td>
-        <Td align="right">{formatAmount(o.pricePerLot)}</Td>
         <Td
           align="right"
           className={o.eligible ? "font-medium text-foreground" : "text-muted"}
           title={
             o.estimatedCostPerLot != null
-              ? `Estimated build cost: ${formatAmount(o.estimatedCostPerLot * o.lots)} (${formatAmount(o.estimatedCostPerLot)}/lot). Bond deposit (15%): ${formatAmount(Math.round(o.estimatedCostPerLot * o.lots * 0.15))}. Expected margin: ${formatAmount(o.value - o.estimatedCostPerLot * o.lots)} (${Math.round(((o.value - o.estimatedCostPerLot * o.lots) / o.value) * 100)}%).`
-              : undefined
+              ? `${formatAmount(o.pricePerLot)} per lot. Estimated build cost: ${formatAmount(o.estimatedCostPerLot * o.lots)} (${formatAmount(o.estimatedCostPerLot)}/lot). Bond deposit (15%): ${formatAmount(Math.round(o.estimatedCostPerLot * o.lots * 0.15))}. Expected margin: ${formatAmount(o.value - o.estimatedCostPerLot * o.lots)} (${Math.round(((o.value - o.estimatedCostPerLot * o.lots) / o.value) * 100)}%).`
+              : `${formatAmount(o.pricePerLot)} per lot.`
           }
         >
           {formatAmount(o.value)}
           {o.estimatedCostPerLot != null && (
             <span className="block text-body-sm text-muted">
-              est. build cost {formatAmount(o.estimatedCostPerLot * o.lots)} · bond{" "}
-              {formatAmount(Math.round(o.estimatedCostPerLot * o.lots * 0.15))} · est. margin{" "}
-              {formatAmount(o.value - o.estimatedCostPerLot * o.lots)}
+              est. margin {formatAmount(o.value - o.estimatedCostPerLot * o.lots)} · bond{" "}
+              {formatAmount(Math.round(o.estimatedCostPerLot * o.lots * 0.15))}
             </span>
           )}
         </Td>
-        <Td align="right" className="text-muted">
-          {o.windowTurns} turns
+        <Td
+          align="right"
+          className="text-muted"
+          title="Turns from signing to the deadline, and turns before the ministry withdraws the posting"
+        >
+          {o.windowTurns} turns · {o.turnsLeft} left
         </Td>
         <Td
           align="right"
@@ -288,13 +290,6 @@ export default function DefenceContractsTab({
         >
           {o.standing}
           {o.minStanding > 0 ? ` / ${o.minStanding}` : ""}
-        </Td>
-        <Td
-          align="right"
-          className="text-muted"
-          title="Turns before the ministry withdraws this posting"
-        >
-          {o.turnsLeft}
         </Td>
         {isCeo && (
           <Td align="right" numeric={false}>
@@ -314,7 +309,7 @@ export default function DefenceContractsTab({
       </tr>
       {!o.eligible && o.ineligibleReason && (
         <tr>
-          <td colSpan={isCeo ? 9 : 8} className="pb-1.5 pl-2 text-body-sm text-muted">
+          <td colSpan={isCeo ? 7 : 6} className="pb-1.5 pl-2 text-body-sm text-muted">
             Cannot sign: {o.ineligibleReason}.
           </td>
         </tr>
@@ -324,7 +319,7 @@ export default function DefenceContractsTab({
 
   const groupRow = (label: string, count: number) => (
     <tr>
-      <td colSpan={isCeo ? 9 : 8} className="pb-1 pt-3 text-body-sm font-medium text-foreground">
+      <td colSpan={isCeo ? 7 : 6} className="pb-1 pt-3 text-body-sm font-medium text-foreground">
         {label}
         <span className="ml-1.5 font-mono tabular-nums text-muted">{count}</span>
       </td>
@@ -333,7 +328,7 @@ export default function DefenceContractsTab({
 
   const figure = (label: string, value: string, title?: string) => (
     <div className="min-w-0" title={title}>
-      <dt className="truncate text-body-sm text-muted">{label}</dt>
+      <dt className="text-body-sm leading-tight text-muted">{label}</dt>
       <dd className="mt-0.5 truncate font-mono text-body font-medium tabular-nums text-foreground">
         {value}
       </dd>
@@ -366,7 +361,7 @@ export default function DefenceContractsTab({
       <DenseSection title="Defence procurement">
         <dl
           aria-label="Procurement summary"
-          className="grid grid-cols-3 gap-x-6 gap-y-3 py-1 lg:grid-cols-6"
+          className="grid grid-cols-2 gap-x-6 gap-y-3 py-1 sm:grid-cols-3 lg:grid-cols-5"
         >
           {isCeo && figure("Offers awaiting you", pending.length.toLocaleString("en-US"))}
           {figure("Lots outstanding", outstanding.toLocaleString("en-US"))}
@@ -408,7 +403,7 @@ export default function DefenceContractsTab({
             outstanding, and what it has paid.
           </p>
           <TableScroll>
-            <table className="w-full border-collapse" aria-label="Contracts by arm">
+            <table className="w-full min-w-[46rem] border-collapse" aria-label="Contracts by arm">
               <thead>
                 <tr>
                   <Th>Arm</Th>
@@ -460,22 +455,19 @@ export default function DefenceContractsTab({
         title="DOD requirements board"
         meta={board.length > 0 ? `${board.length} posted` : undefined}
         actions={
-          allBoard.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {armFilter(boardArm, setBoardArm, "Filter requirements by arm")}
-              <div className={PILL_TRACK} role="group" aria-label="Filter requirements">
-                {BOARD_FILTERS.map((signableOnly) => (
-                  <button
-                    key={String(signableOnly)}
-                    type="button"
-                    aria-pressed={onlySignable === signableOnly}
-                    onClick={() => setOnlySignable(signableOnly)}
-                    className={`px-2 py-0.5 text-body-sm ${pillClass(onlySignable === signableOnly)}`}
-                  >
-                    {signableOnly ? `Can sign ${signable}` : `All ${board.length}`}
-                  </button>
-                ))}
-              </div>
+          board.length > 0 ? (
+            <div className={PILL_TRACK} role="group" aria-label="Filter requirements">
+              {BOARD_FILTERS.map((signableOnly) => (
+                <button
+                  key={String(signableOnly)}
+                  type="button"
+                  aria-pressed={onlySignable === signableOnly}
+                  onClick={() => setOnlySignable(signableOnly)}
+                  className={`px-2 py-0.5 text-body-sm ${pillClass(onlySignable === signableOnly)}`}
+                >
+                  {signableOnly ? `Can sign ${signable}` : `All ${board.length}`}
+                </button>
+              ))}
             </div>
           ) : undefined
         }
@@ -485,6 +477,11 @@ export default function DefenceContractsTab({
           {BOARD_OFFER_LIFETIME_TURNS} turns. Sign one and it becomes an order with a delivery
           deadline; finish late and you pay a share of it and lose standing.
         </p>
+        {allBoard.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 py-1">
+            {armFilter(boardArm, setBoardArm, "Filter requirements by arm")}
+          </div>
+        )}
         {board.length === 0 ? (
           <p className="py-2 text-body-sm text-muted">
             {boardArm
@@ -535,9 +532,11 @@ export default function DefenceContractsTab({
                     <Th>Programme</Th>
                     <Th>Asking for</Th>
                     <Th align="right">Lots</Th>
-                    <Th align="right">Per lot</Th>
                     <Th align="right">Value</Th>
-                    <Th align="right" title="Turns from signing to the delivery deadline">
+                    <Th
+                      align="right"
+                      title="Turns from signing to the deadline, and turns before the ministry withdraws the posting"
+                    >
                       Deadline
                     </Th>
                     <Th
@@ -545,9 +544,6 @@ export default function DefenceContractsTab({
                       title="Your delivery record against the record this programme requires"
                     >
                       Standing
-                    </Th>
-                    <Th align="right" title="Turns before the ministry withdraws this posting">
-                      Turns left
                     </Th>
                     {isCeo && (
                       <Th align="right">
@@ -673,7 +669,6 @@ export default function DefenceContractsTab({
             Order book
           </h2>
           <div className="flex flex-wrap items-center gap-2">
-            {armFilter(bookArm, setBookArm, "Filter orders by arm")}
             {liveOrders.length > 0 && (
               <span className="text-body-sm text-muted">{liveOrders.length} open</span>
             )}
@@ -691,6 +686,11 @@ export default function DefenceContractsTab({
           Every order this corporation has been offered. Each pays per lot on delivery. Nothing is
           paid up front, and a plant re-tooled off its contracted component stops earning.
         </p>
+        {allContracts.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 py-1">
+            {armFilter(bookArm, setBookArm, "Filter orders by arm")}
+          </div>
+        )}
         {allContracts.length === 0 ? (
           <p className="py-2 text-body-sm text-muted">
             {isCeo
