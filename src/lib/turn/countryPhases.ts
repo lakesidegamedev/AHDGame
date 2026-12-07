@@ -584,20 +584,20 @@ export async function runPostElectionGovernmentPhases(
 
     const liveSnaps = new Set(live.map((e) => `${e.countryId}:${e.electionType}:${e.startTurn}`));
 
-    for (const countryId of countryIds) {
+    await runInLanes(countryIds, 8, async (countryId) => {
       const config = getCountryConfig(countryId, preset);
       const lowerChamberKey = config.legislature.lowerChamber.key;
       const snapKey = `snap_${lowerChamberKey}`;
 
       const recentElection = recentByCountry.get(countryId);
-      if (!recentElection) continue;
+      if (!recentElection) return;
       // A next-cycle staged race must not block completion of this slate.
       if (
         recentElection.electionType === snapKey
           ? liveSnaps.has(`${countryId}:${snapKey}:${recentElection.startTurn}`)
           : liveSlates.has(`${countryId}:${recentElection.electionType}:${recentElection.cycle}`)
       )
-        continue;
+        return;
 
       // Dissolution slate-clearing (Goal 4): runs for every country with a
       // lower chamber. VONC cancel is idempotent / safe no-op for countries
@@ -630,9 +630,13 @@ export async function runPostElectionGovernmentPhases(
           });
         }
       }
-    }
+    });
+    completedSnaps.sort(
+      (a, b) =>
+        countryIds.findIndex((id) => id === a.countryId) -
+        countryIds.findIndex((id) => id === b.countryId)
+    );
   }
-
   return { governmentFormed, completedSnaps };
 }
 

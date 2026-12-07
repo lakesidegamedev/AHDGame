@@ -66,7 +66,8 @@ import { processBankingTurnV2 } from "@/simulation/engine/v2/bankingTurn";
 import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
 import type { TurnPhaseAdapter } from "@/simulation/engine/types";
 export function getResourceAndFinanceStartPhases(
-  startPartySetup?: TurnPhaseAdapter["execute"]
+  startPartySetup?: TurnPhaseAdapter["execute"],
+  startPoliticalChain?: TurnPhaseAdapter["execute"]
 ): TurnPhaseAdapter[] {
   return [
     {
@@ -97,7 +98,27 @@ export function getResourceAndFinanceStartPhases(
         // below, so spawning now would stamp lastDisasterTurn and waste the
         // full-strength onset turn on an inert economy. Deferring keeps the
         // cadence honest, it fires on the next unpaused turn instead.
-        const [, , extractionAutoStrategyResult, fundGenResults] = await Promise.all([
+        const fundInputs =
+          typeof context.db?.collection === "function"
+            ? Promise.resolve().then(() => preloadFundGenerationInputs(context.db, stateMap))
+            : undefined;
+        void fundInputs?.catch(() => undefined);
+        const actionRefresh = runtime.runPhase("actionRefresh", () =>
+          processActionRefresh(characters, config, gameNow, newTurn)
+        );
+        const funds = actionRefresh.then(() =>
+          runtime.runPhase("fundGeneration", () =>
+            processFundGeneration(
+              characters,
+              gameNow,
+              stateMap,
+              gameState.forexEnabled,
+              newTurn,
+              fundInputs
+            )
+          )
+        );
+        const prerequisites = [
           corpActionsPaused
             ? Promise.resolve()
             : (async () => {
@@ -125,38 +146,35 @@ export function getResourceAndFinanceStartPhases(
           runtime.runPhase("extractionAutoStrategy", () =>
             processExtractionAutoStrategy(context.db, newTurn, gameState)
           ),
-          (async () => {
-            const fundInputs =
-              typeof context.db?.collection === "function"
-                ? Promise.resolve().then(() => preloadFundGenerationInputs(context.db, stateMap))
-                : undefined;
-            void fundInputs?.catch(() => undefined);
-            await runtime.runPhase("actionRefresh", () =>
-              processActionRefresh(characters, config, gameNow, newTurn)
-            );
-            return runtime.runPhase("fundGeneration", () =>
-              processFundGeneration(
-                characters,
-                gameNow,
-                stateMap,
-                gameState.forexEnabled,
-                newTurn,
-                fundInputs
-              )
-            );
-          })(),
-        ]);
-        (phaseResults as Record<string, unknown>).extractionAutoStrategy =
-          extractionAutoStrategyResult;
-        const corpTurnResults = corpActionsPaused
-          ? null
-          : await runtime.runPhase(
-              "corporationTurn",
-              selectPhaseImplementation(context.engine, "corporationTurn", {
-                v1: () => processCorporationTurn(newTurn),
-                v2: () => processCorporationTurnV2(newTurn),
-              })
-            );
+          actionRefresh,
+        ] as const;
+        const market = Promise.all(prerequisites)
+          .catch(async (error: unknown) => {
+            await Promise.allSettled(prerequisites);
+            throw error;
+          })
+          .then(([, , extractionAutoStrategyResult]) => {
+            (phaseResults as Record<string, unknown>).extractionAutoStrategy =
+              extractionAutoStrategyResult;
+            return corpActionsPaused
+              ? null
+              : runtime.runPhase(
+                  "corporationTurn",
+                  selectPhaseImplementation(context.engine, "corporationTurn", {
+                    v1: () => processCorporationTurn(newTurn),
+                    v2: () => processCorporationTurnV2(newTurn),
+                  })
+                );
+          });
+        const [marketOutcome, fundsOutcome] = await Promise.allSettled([market, funds]);
+        for (const outcome of [marketOutcome, fundsOutcome]) {
+          if (outcome.status === "rejected" && outcome.reason instanceof TurnLockLostError)
+            throw outcome.reason;
+        }
+        if (fundsOutcome.status === "rejected") throw fundsOutcome.reason;
+        if (marketOutcome.status === "rejected") throw marketOutcome.reason;
+        const corpTurnResults = marketOutcome.value;
+        const fundGenResults = fundsOutcome.value;
 
         if (corpActionsPaused) {
           await runtime.markPhaseSkipped(
@@ -496,6 +514,8 @@ export function getResourceAndFinanceStartPhases(
               })
           );
         }
+
+        void startPoliticalChain?.(context, runtime);
 
         // Creditor servicing takes priority over private facility compensation.
         if (bondTurnResult !== null) {
