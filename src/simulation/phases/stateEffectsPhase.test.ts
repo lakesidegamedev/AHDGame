@@ -325,6 +325,22 @@ describe("stateEffectsAndNationalAggregation phase ordering", () => {
     }
   });
 
+  it("starts the year crossing phases together before national metrics", async () => {
+    const { events, runtime, context } = makeHarness();
+    await stateEffectsAndNationalAggregationPhase.execute(context as never, runtime as never);
+    const phases = [
+      "eraCrossing",
+      "metricActivation",
+      "cabinetYearCrossing",
+      "militaryBranchYearCrossing",
+    ];
+    const starts = phases.map((phase) => events.indexOf(`start:${phase}`));
+    const ends = phases.map((phase) => events.indexOf(`end:${phase}`));
+    expect(Math.min(...starts)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...starts)).toBeLessThan(Math.min(...ends));
+    expect(Math.max(...ends)).toBeLessThan(events.indexOf("start:nationalMetrics"));
+  });
+
   it("skips RU regional budgets without running them when RU is background", async () => {
     backgroundCountries.add("RU");
     const { events, runtime, context } = makeHarness(1000);

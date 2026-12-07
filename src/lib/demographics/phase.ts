@@ -16,6 +16,7 @@ import { pandemicMortality } from "@/lib/livingConflict/rules/pandemic";
 import type { Db } from "mongodb";
 import type { State } from "@/lib/db/types/state";
 import {
+  type StampedTarget,
   freezeAndApplyDemographicFlowPlan,
   resumeDemographicFlowReceipt,
   type DemographicFlowRegionProjection,
@@ -348,7 +349,7 @@ export async function runDemographicFlows(
   ] = await Promise.all([
     demosPromise,
     statesCollection(db)
-      .find<Pick<State, "_id" | "countryId" | "population">>(countryFilter, {
+      .find<Pick<State, "_id" | "countryId" | "population"> & StampedTarget>(countryFilter, {
         projection: { countryId: 1, population: 1, populationFlowStamp: 1 },
       })
       .toArray(),

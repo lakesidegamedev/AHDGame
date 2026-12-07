@@ -2,7 +2,7 @@ import type { Db } from "mongodb";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
 import { ObjectId } from "mongodb";
 import type { AnyBulkWriteOperation } from "mongodb";
-import type { Character, CorporateSector, State, Union, User } from "@/lib/db/types";
+import type { Character, CorporateSector } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import type { UnionOrganizer } from "@/lib/db/types/union";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
@@ -141,12 +141,14 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
   // missing slots and preserves every existing (possibly claimed) union.
   // Comparing against the expected total, not just 0, is what heals a partial
   // roster, a single stray doc must never permanently block the backfill.
-  const unionCount = await unionsCollection(db).countDocuments({});
-  const preset = await getGameStatePresetOrDefault(db);
-  // Same country set seedUnions writes: background countries (#5702) have none.
-  const seededCountryIds = (
-    await statesCollection(db).distinct("countryId", { _id: { $not: /^NATIONAL_/ } })
-  ).filter((countryId) => !isBackgroundInPreset(preset, countryId));
+  const [unionCount, preset, countries] = await Promise.all([
+    unionsCollection(db).countDocuments({}),
+    getGameStatePresetOrDefault(db),
+    statesCollection(db).distinct("countryId", { _id: { $not: /^NATIONAL_/ } }),
+  ]);
+  const seededCountryIds = countries.filter(
+    (countryId) => !isBackgroundInPreset(preset, countryId)
+  );
   const expectedUnionCount = seededCountryIds.length * OPERATING_SECTOR_TYPES.length;
   if (unionCount < expectedUnionCount) {
     console.warn(
@@ -161,10 +163,12 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
   // unowned union that nobody organizes must bleed power too, and the vote
   // weights have to decay in step with the pool they came from or the two
   // numbers drift apart. Suspended unions stay frozen, same as dues.
-  const bannedUnionCountryIds = await getBannedUnionCountryIds(db);
-  const enforcementBudgets = await federalBudgetCollection(db)
-    .find({ unionsBanned: true }, { projection: { countryId: 1, unionEnforcementPosture: 1 } })
-    .toArray();
+  const [bannedUnionCountryIds, enforcementBudgets] = await Promise.all([
+    getBannedUnionCountryIds(db),
+    federalBudgetCollection(db)
+      .find({ unionsBanned: true }, { projection: { countryId: 1, unionEnforcementPosture: 1 } })
+      .toArray(),
+  ]);
   const enforcementPostures = new Map(
     enforcementBudgets.map(
       (budget) =>

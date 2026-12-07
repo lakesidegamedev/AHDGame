@@ -33,7 +33,7 @@ import { runNppPhaseWithHourlyFallback } from "@/lib/turn/subhour/nppSubhourTick
 
 import { processActivityLogging } from "@/lib/turn/activityLogging";
 
-import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
+import { runNonFinancialPhaseWave, runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
 import type { TurnPhaseAdapter } from "@/simulation/engine/types";
 export function getBillsCampaignsAndActivityPhases(): TurnPhaseAdapter[] {
   return [
@@ -54,77 +54,47 @@ export function getBillsCampaignsAndActivityPhases(): TurnPhaseAdapter[] {
           currentTurn: newTurn,
           preset: gameState.preset,
         };
-        const billPhaseResults = await Promise.all([
-          runtime.runPhase("billLifecycle", () =>
-            processBillLifecycle(realNow, billLifecycleContext)
-          ),
-          runtime.runPhase("countryBillLifecycle", () =>
-            runCountryBillEntries(billEntries, realNow, billLifecycleContext, countryBillResults)
-          ),
-          runtime.runPhase("stateBillTimers", () =>
-            processStateBillTimers(realNow, undefined, billLifecycleContext)
-          ),
-          runtime.runPhase("cabinetNominations", () => processCabinetNominationLifecycle(realNow)),
-          // SCOTUS: parallel with cabinetNominations; must precede socialAxisDrift
-          // so a diverged case's synthesized statePolicies are visible same turn.
-          runtime.runPhase("scotusTurn", () =>
-            processScotusTurn(gameState.currentTurn, realNow, db)
-          ),
-          // UK JR surprise flavor, same parallel group as SCOTUS; UK-only
-          // mild uk_* enactments tagged uk_judicial_review_surprise.
-          runtime.runPhase("ukJrSurpriseTurn", () =>
-            processUkJrSurpriseTurn(gameState.currentTurn, db)
-          ),
-          // FOMC seat confirmations, a like-shaped Senate-confirmation lifecycle,
-          // appended last so the index math above is unchanged.
-          runtime.runPhase("fomcNominations", () => processFomcNominationLifecycle(realNow)),
-          // UK party-leadership challenges: expire stale gatherings and resolve
-          // closed ballots. UK-gated no-op elsewhere; appended last so the index
-          // math above is unchanged.
-          runtime.runPhase("ukLeadershipChallenges", () =>
-            processUkLeadershipChallengeTurn(db, gameState.currentTurn, realNow)
-          ),
-          // UK party conferences: annual schedule/open/ratify/complete per party.
-          // UK-gated no-op elsewhere; appended last so the index math above is
-          // unchanged.
-          runtime.runPhase("ukPartyConferences", () =>
-            processUkPartyConferenceTurn(db, gameState.currentTurn, realNow)
-          ),
-        ]);
-        const stateBillResultIndex = 2;
-        const cabinetNominationResultIndex = stateBillResultIndex + 1;
-        const scotusTurnResultIndex = cabinetNominationResultIndex + 1;
-        const ukJrSurpriseResultIndex = scotusTurnResultIndex + 1;
-        const billLifecycleResult = billPhaseResults[0] as Awaited<
-          ReturnType<typeof processBillLifecycle>
-        > | null;
-        const stateBillTimersResult = billPhaseResults[stateBillResultIndex] as Awaited<
-          ReturnType<typeof processStateBillTimers>
-        > | null;
-        const cabinetNominationResult = billPhaseResults[cabinetNominationResultIndex] as Awaited<
-          ReturnType<typeof processCabinetNominationLifecycle>
-        > | null;
-        const scotusTurnResult = billPhaseResults[scotusTurnResultIndex] as Awaited<
-          ReturnType<typeof processScotusTurn>
-        > | null;
-        const ukJrSurpriseResult = billPhaseResults[ukJrSurpriseResultIndex] as Awaited<
-          ReturnType<typeof processUkJrSurpriseTurn>
-        > | null;
-        const fomcNominationResult = billPhaseResults[ukJrSurpriseResultIndex + 1] as Awaited<
-          ReturnType<typeof processFomcNominationLifecycle>
-        > | null;
+        const [
+          billLifecycleResult,
+          ,
+          stateBillTimersResult,
+          cabinetNominationResult,
+          scotusTurnResult,
+          ukJrSurpriseResult,
+          fomcNominationResult,
+          ukLeadershipResult,
+          ukConferenceResult,
+        ] = await runParallelPhases(
+          runtime,
+          ["billLifecycle", () => processBillLifecycle(realNow, billLifecycleContext)],
+          [
+            "countryBillLifecycle",
+            () =>
+              runCountryBillEntries(billEntries, realNow, billLifecycleContext, countryBillResults),
+          ],
+          [
+            "stateBillTimers",
+            () => processStateBillTimers(realNow, undefined, billLifecycleContext),
+          ],
+          ["cabinetNominations", () => processCabinetNominationLifecycle(realNow)],
+          ["scotusTurn", () => processScotusTurn(gameState.currentTurn, realNow, db)],
+          ["ukJrSurpriseTurn", () => processUkJrSurpriseTurn(gameState.currentTurn, db)],
+          ["fomcNominations", () => processFomcNominationLifecycle(realNow)],
+          [
+            "ukLeadershipChallenges",
+            () => processUkLeadershipChallengeTurn(db, gameState.currentTurn, realNow),
+          ],
+          [
+            "ukPartyConferences",
+            () => processUkPartyConferenceTurn(db, gameState.currentTurn, realNow),
+          ]
+        );
         phaseResults.fomcNominations = fomcNominationResult ?? null;
-        const ukLeadershipResult = billPhaseResults[ukJrSurpriseResultIndex + 2] as Awaited<
-          ReturnType<typeof processUkLeadershipChallengeTurn>
-        > | null;
         phaseResults.ukLeadershipChallenges = ukLeadershipResult ?? {
           expired: 0,
           resolved: 0,
           removed: 0,
         };
-        const ukConferenceResult = billPhaseResults[ukJrSurpriseResultIndex + 3] as Awaited<
-          ReturnType<typeof processUkPartyConferenceTurn>
-        > | null;
         phaseResults.ukPartyConferences = ukConferenceResult ?? {
           scheduled: 0,
           opened: 0,
@@ -165,78 +135,85 @@ export function getBillsCampaignsAndActivityPhases(): TurnPhaseAdapter[] {
           phaseResultsRecord.resetLawEnactmentReconciliation = resetLawReconciliation;
         }
 
-        // Social drift reads enacted policy; office seeding reads sitting executives.
-        const [socialAxisDriftResult, officeStateSeedResult] = await runParallelPhases(
-          runtime,
-          ["socialAxisDrift", () => processSocialAxisDrift(db, gameState.currentTurn)],
-          ["officeStateSeed", () => seedOfficeStates(db, newTurn)]
-        );
-        if (socialAxisDriftResult) phaseResults.socialAxisDrift = socialAxisDriftResult;
-        if (officeStateSeedResult) phaseResults.officeStateSeed = officeStateSeedResult;
+        const lanes = await Promise.allSettled([
+          (async () => {
+            // Social drift reads enacted policy; office seeding reads sitting executives.
+            const [socialAxisDriftResult, officeStateSeedResult] = await runNonFinancialPhaseWave(
+              runtime,
+              ["socialAxisDrift", () => processSocialAxisDrift(db, gameState.currentTurn)],
+              ["officeStateSeed", () => seedOfficeStates(db, newTurn)]
+            );
+            if (socialAxisDriftResult) phaseResults.socialAxisDrift = socialAxisDriftResult;
+            if (officeStateSeedResult) phaseResults.officeStateSeed = officeStateSeedResult;
 
-        // Regenerate AP only after missing office rows exist. Executive orders
-        // can change the policies that social drift has finished reading.
-        const [
-          governorAPRegenResult,
-          governorOrdersResult,
-          governorAddressExpiryResult,
-          governorEndorsementsResult,
-          executiveEndorsementsResult,
-          playerEndorsementSweepResult,
-        ] = await runParallelPhases(
-          runtime,
-          ["governorAPRegen", () => processGovernorAPRegen(db, newTurn)],
-          ["governorExecutiveOrders", () => processGovernorExecutiveOrders(db, newTurn)],
-          ["governorAddressExpiry", () => processGovernorAddressExpiry(db, newTurn)],
-          ["governorEndorsements", () => processGovernorEndorsements(db)],
-          ["executiveEndorsements", () => processExecutiveEndorsements(db)],
-          [
-            "playerEndorsementPartySweep",
-            async () => {
-              const { sweepPartyMismatchedPlayerEndorsements } =
-                await import("@/lib/elections/playerEndorsements");
-              return sweepPartyMismatchedPlayerEndorsements(db, newTurn, realNow);
-            },
-          ]
-        );
-        if (typeof governorAPRegenResult === "number") {
-          phaseResults.governorAPRegen = { actionsGranted: governorAPRegenResult };
-        }
-        if (governorOrdersResult) {
-          phaseResults.governorExecutiveOrders = governorOrdersResult;
-        }
-        if (governorAddressExpiryResult) {
-          phaseResults.governorAddressExpiry = governorAddressExpiryResult;
-        }
-        if (governorEndorsementsResult) {
-          phaseResults.governorEndorsements = governorEndorsementsResult;
-        }
-        if (executiveEndorsementsResult) {
-          phaseResults.executiveEndorsements = executiveEndorsementsResult;
-        }
-        if (playerEndorsementSweepResult) {
-          phaseResults.playerEndorsementPartySweep = {
-            withdrawn: playerEndorsementSweepResult,
-          };
-        }
+            // Regenerate AP only after missing office rows exist. Executive orders
+            // can change the policies that social drift has finished reading.
+            const [
+              governorAPRegenResult,
+              governorOrdersResult,
+              governorAddressExpiryResult,
+              governorEndorsementsResult,
+              executiveEndorsementsResult,
+              playerEndorsementSweepResult,
+            ] = await runParallelPhases(
+              runtime,
+              ["governorAPRegen", () => processGovernorAPRegen(db, newTurn)],
+              ["governorExecutiveOrders", () => processGovernorExecutiveOrders(db, newTurn)],
+              ["governorAddressExpiry", () => processGovernorAddressExpiry(db, newTurn)],
+              ["governorEndorsements", () => processGovernorEndorsements(db)],
+              ["executiveEndorsements", () => processExecutiveEndorsements(db)],
+              [
+                "playerEndorsementPartySweep",
+                async () => {
+                  const { sweepPartyMismatchedPlayerEndorsements } =
+                    await import("@/lib/elections/playerEndorsements");
+                  return sweepPartyMismatchedPlayerEndorsements(db, newTurn, realNow);
+                },
+              ]
+            );
+            if (typeof governorAPRegenResult === "number") {
+              phaseResults.governorAPRegen = { actionsGranted: governorAPRegenResult };
+            }
+            if (governorOrdersResult) {
+              phaseResults.governorExecutiveOrders = governorOrdersResult;
+            }
+            if (governorAddressExpiryResult) {
+              phaseResults.governorAddressExpiry = governorAddressExpiryResult;
+            }
+            if (governorEndorsementsResult) {
+              phaseResults.governorEndorsements = governorEndorsementsResult;
+            }
+            if (executiveEndorsementsResult) {
+              phaseResults.executiveEndorsements = executiveEndorsementsResult;
+            }
+            if (playerEndorsementSweepResult) {
+              phaseResults.playerEndorsementPartySweep = {
+                withdrawn: playerEndorsementSweepResult,
+              };
+            }
+          })(),
+          (async () => {
+            const campaignResults = await runtime.runPhase("campaignTurn", () =>
+              processCampaignTurn(newTurn)
+            );
+            if (campaignResults) {
+              phaseResults.campaignTurn = {
+                campaignsProcessed: campaignResults.campaignsProcessed,
+                totalFundsGenerated: campaignResults.totalFundsGenerated,
+                totalActionsGenerated: campaignResults.totalActionsGenerated,
+              };
+            }
 
-        const campaignResults = await runtime.runPhase("campaignTurn", () =>
-          processCampaignTurn(newTurn)
-        );
-        if (campaignResults) {
-          phaseResults.campaignTurn = {
-            campaignsProcessed: campaignResults.campaignsProcessed,
-            totalFundsGenerated: campaignResults.totalFundsGenerated,
-            totalActionsGenerated: campaignResults.totalActionsGenerated,
-          };
-        }
-
-        // Field-office upkeep after campaign income lands. Also sweeps offices
-        // whose campaign or race has ended, whichever resolution path ended it.
-        await runtime.runPhase("campaignFieldOffices", async () => {
-          const { processFieldOfficeUpkeep } = await import("@/lib/campaigns/fieldOffices/upkeep");
-          return processFieldOfficeUpkeep(db, newTurn);
-        });
+            // Field-office upkeep after campaign income lands. Also sweeps offices
+            // whose campaign or race has ended, whichever resolution path ended it.
+            await runtime.runPhase("campaignFieldOffices", async () => {
+              const { processFieldOfficeUpkeep } =
+                await import("@/lib/campaigns/fieldOffices/upkeep");
+              return processFieldOfficeUpkeep(db, newTurn);
+            });
+          })(),
+        ]);
+        for (const lane of lanes) if (lane.status === "rejected") throw lane.reason;
 
         // In-game year for era-gated events (same formula as fiscalYearBoundary).
         const eventsCurrentYear =

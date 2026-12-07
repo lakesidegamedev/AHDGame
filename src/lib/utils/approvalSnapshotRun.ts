@@ -24,6 +24,7 @@ import {
   snapshotApprovalHistory,
   type ApprovalSnapshotWorldReads,
 } from "@/lib/utils/governmentApproval";
+import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { governorAddressesCollection } from "@/lib/db/repositories/governorAddresses";
@@ -123,7 +124,7 @@ export async function snapshotApprovalsForTurn(
     statesCollection<{ _id: string; countryId: string; population?: number }>(db)
       .find({}, { projection: { _id: 1, countryId: 1, population: 1 } })
       .toArray(),
-    findMergedRegionMetricsMany(db, {}),
+    findMergedRegionMetricsMany(db, { _id: { $nin: [...NATIONAL_SCOPE_IDS] } }),
     loadElectorateGroups(db, {}),
     governorAddressesCollection<GovernorAddress>(db)
       .find(

@@ -259,16 +259,22 @@ export async function processQueuedRedemptions(
     if (!batch.length) return;
     const members = batch;
     batch = [];
-    paid += await settleQueuedPayoutBatch(db, {
+    const paidCount = await settleQueuedPayoutBatch(db, {
       fund: fundState,
       members,
       turn: currentTurn,
       audit,
     });
-    if (refreshCash) {
+    paid += paidCount;
+    if (!refreshCash) return;
+    if (recoveryAlreadyRun && paidCount === members.length) {
+      // The settlement debits the sum once. Match its floating-point operation.
+      const debit = members.reduce((sum, member) => sum + member.paidAmount, 0);
+      fundState = { ...fundState, cashAnchor: fundState.cashAnchor - debit };
+    } else {
       fundState = (await getFundById(db, fund._id)) ?? fundState;
-      availableCash = fundState.cashAnchor;
     }
+    availableCash = fundState.cashAnchor;
   };
 
   const tryBatchFenceChunk = async (
@@ -683,6 +689,7 @@ export async function processQueuedRedemptions(
       continue;
     }
     availableCash -= paidAmount;
+    fundState = { ...fundState, cashAnchor: availableCash };
     if (entry.unitsBurnedAtRequest !== true)
       fundState = { ...fundState, unitSupply: fundState.unitSupply - quote.redeemableUnits };
 

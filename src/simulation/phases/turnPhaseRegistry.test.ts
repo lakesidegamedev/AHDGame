@@ -730,21 +730,23 @@ describe("independent phase overlaps", () => {
 
   it("runs caucusTax with treasuryTurn, and both before nppFundGeneration", async () => {
     const { runtime, idx } = recordingRuntime();
-    await adapter("resourceAndFinanceStart").execute(
-      {
-        characters: [],
-        config: { baseActionsPerTurn: 4 },
-        engine: resolveTurnEngine({}).engine,
-        gameNow: new Date(),
-        stateMap: new Map(),
-        gameState: { corporationActionsPaused: false, forexEnabled: false },
-        newTurn: 5,
-        db: {} as never,
-        phaseResults: {} as Record<string, unknown>,
-        warnings: [],
-      } as never,
-      runtime
-    );
+    const registry = getTurnPhaseRegistry();
+    const resource = registry.find((phase) => phase.key === "resourceAndFinanceStart")!;
+    const party = registry.find((phase) => phase.key === "demographicsAndPartySetup")!;
+    const context = {
+      characters: [],
+      config: { baseActionsPerTurn: 4 },
+      engine: resolveTurnEngine({}).engine,
+      gameNow: new Date(),
+      stateMap: new Map(),
+      gameState: { corporationActionsPaused: false, forexEnabled: false },
+      newTurn: 5,
+      db: {} as never,
+      phaseResults: {} as Record<string, unknown>,
+      warnings: [],
+    } as never;
+    await resource.execute(context, runtime);
+    await party.execute(context, runtime);
 
     expect(idx("start:treasuryTurn")).toBeLessThan(idx("end:caucusTax"));
     expect(idx("start:caucusTax")).toBeLessThan(idx("end:treasuryTurn"));
@@ -763,6 +765,8 @@ describe("independent phase overlaps", () => {
     expect(idx("end:caucusTax")).toBeLessThan(idx("start:nppFundGeneration"));
     expect(idx("start:treasuryTurn")).toBeLessThan(idx("start:nppFundGeneration"));
     expect(idx("start:nppFundGeneration")).toBeLessThan(idx("end:bankingTurn"));
+    expect(idx("end:nppFundGeneration")).toBeLessThan(idx("start:turnoutDecay"));
+    expect(idx("start:turnoutDecay")).toBeLessThan(idx("end:bondTurn"));
   });
 
   it("overlaps the financial tail with party setup and executes setup once", async () => {
@@ -779,7 +783,8 @@ describe("independent phase overlaps", () => {
       db: {} as never,
       phaseResults: {} as Record<string, unknown>,
     } as never;
-    await tail.execute(context, runtime);
+    await Promise.all([tail.execute(context, runtime), party.execute(context, runtime)]);
+    expect(runPhase.mock.calls.filter(([name]) => name === "turnoutDecay")).toHaveLength(1);
     expect(idx("start:turnoutDecay")).toBeLessThan(idx("end:recomputeSharePrices"));
     expect(idx("start:recomputeSharePrices")).toBeLessThan(idx("end:turnoutDecay"));
     const count = runPhase.mock.calls.length;
