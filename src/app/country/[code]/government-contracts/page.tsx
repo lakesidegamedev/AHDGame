@@ -15,7 +15,8 @@ export default async function GovernmentContractsPage({
   const country = COUNTRY_CONFIGS[countryId];
   if (!country) notFound();
   const tab =
-    typeof query.tab === "string" && ["active", "closed", "awarded", "canceled"].includes(query.tab)
+    typeof query.tab === "string" &&
+    ["active", "closed", "awarded", "contractors", "canceled"].includes(query.tab)
       ? (query.tab as TenderTab)
       : "active";
   const type =
