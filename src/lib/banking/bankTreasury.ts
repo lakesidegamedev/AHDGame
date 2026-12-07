@@ -758,36 +758,47 @@ export async function sweepBankTreasury(
   preloaded?: TreasuryReadSnapshot
 ): Promise<{ trades: number; completed: number; pending: number }> {
   if (!policy.bankTreasury) return { trades: 0, completed: 0, pending: 0 };
-  const bank =
-    preloaded?.bank ??
-    (await corporationsCollection<BankState>(db).findOne(
-      { _id: bankId, "bankCharter.status": "active" },
-      { projection: { bankCharter: 1 } }
-    ));
+  let preloadedOverview: BankTreasuryOverview | null | undefined;
+  let bank = preloaded?.bank;
+  if (bank?.bankCharter) {
+    const opening = bank.bankCharter;
+    if (
+      opening.status !== "active" ||
+      !opening.sovereignTreasuryAutoSweep ||
+      opening.lastTreasurySweepTurn === turn ||
+      !((opening.cashReserves ?? 0) > 0)
+    )
+      return { trades: 0, completed: 0, pending: 0 };
+    const cashFloor = await bankCashFloor(
+      db,
+      opening,
+      savingsReadsAuthoritative(policy, opening.currency),
+      bankId
+    );
+    if ((opening.cashReserves ?? 0) <= cashFloor.floorLocal)
+      return { trades: 0, completed: 0, pending: 0 };
+    preloadedOverview = await getBankTreasuryOverview(db, bankId, policy, turn, {
+      bonds: preloaded?.bonds,
+      pools: preloaded?.pools,
+      bank,
+      cashFloor,
+    });
+  } else {
+    preloadedOverview = await getBankTreasuryOverview(db, bankId, policy, turn, preloaded);
+    bank =
+      (await corporationsCollection<BankState>(db).findOne(
+        { _id: bankId, "bankCharter.status": "active" },
+        { projection: { bankCharter: 1 } }
+      )) ?? undefined;
+  }
+  const overview = preloadedOverview;
   const openingCharter = bank?.bankCharter;
   if (
+    !overview?.autoSweep ||
+    overview.spendableCash <= 0 ||
     !openingCharter ||
-    openingCharter.status !== "active" ||
-    !openingCharter.sovereignTreasuryAutoSweep ||
-    openingCharter.lastTreasurySweepTurn === turn ||
-    !((openingCharter.cashReserves ?? 0) > 0)
+    openingCharter.lastTreasurySweepTurn === turn
   )
-    return { trades: 0, completed: 0, pending: 0 };
-  const cashFloor = await bankCashFloor(
-    db,
-    openingCharter,
-    savingsReadsAuthoritative(policy, openingCharter.currency),
-    bankId
-  );
-  if ((openingCharter.cashReserves ?? 0) <= cashFloor.floorLocal)
-    return { trades: 0, completed: 0, pending: 0 };
-  const overview = await getBankTreasuryOverview(db, bankId, policy, turn, {
-    bonds: preloaded?.bonds,
-    pools: preloaded?.pools,
-    bank,
-    cashFloor,
-  });
-  if (!overview?.autoSweep || overview.spendableCash <= 0)
     return { trades: 0, completed: 0, pending: 0 };
   // Net assets as the solvency pass reads them, on the mark this turn just
   // refreshed. The plan may spend at most this on the ask-to-bid loss.

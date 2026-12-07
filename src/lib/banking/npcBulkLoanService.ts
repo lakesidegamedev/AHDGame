@@ -878,7 +878,6 @@ async function settleDepositFlowBatch(db: Db, turn: number, requests: DepositFlo
       filter: {
         ...transition.legs[1]!.filter,
         _id: request.bankId,
-        "bankCharter.currency": first.currency,
         ...(delta < 0 ? { "bankCharter.cashReserves": { $gte: -delta } } : {}),
         ...representedCashDelta("bankCharter.cashReserves", delta),
         pendingMoneyMoveReceipt: { $exists: false },
@@ -915,6 +914,17 @@ async function settleDepositFlowBatch(db: Db, turn: number, requests: DepositFlo
       if (pool.matchedCount !== 1) throw new BankStageBatchGuardMiss();
       const banks = await corporationsCollection(tx).bulkWrite(vaults);
       if (banks.matchedCount !== vaults.length) throw new BankStageBatchGuardMiss();
+      await bankMoneyMovesCollection<Record<string, unknown>>(tx).insertOne({
+        _id: key,
+        kind: "npc_deposit_flow_batch",
+        status: "applied",
+        turn,
+        currency: first.currency,
+        event: { kind: "account.deposited", command: "bank.household.flow.batch" },
+        createdAt: now,
+        completedAt: now,
+        projectionsCompletedAt: now,
+      });
       await insertBankStageAliases(tx, key, transitions);
     });
   } catch (error) {
