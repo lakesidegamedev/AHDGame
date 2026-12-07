@@ -7,8 +7,9 @@ import { ObjectId } from "mongodb";
 import Link from "next/link";
 import { getDb } from "@/lib/mongodb";
 import { parseNppId } from "@/lib/utils/profileUrls";
+import { formatMoney } from "@/lib/ui/numbers";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
-import type { NPP, State, PoliticalParty } from "@/lib/db/types";
+import type { NPP, PoliticalParty } from "@/lib/db/types";
 import { deriveCeoArchetype } from "@/lib/npp/ceoArchetype";
 import { getPartyColor, getPartyHex, ensureReadableOnDark } from "@/lib/utils/politics";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
@@ -93,12 +94,6 @@ function StatMeter({
       />
     </div>
   );
-}
-
-function formatMoney(n: number, symbol = "$"): string {
-  if (n >= 1_000_000) return `${symbol}${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${symbol}${(n / 1_000).toFixed(0)}K`;
-  return `${symbol}${n.toLocaleString()}`;
 }
 
 async function getNPPData(id: string) {
@@ -201,9 +196,7 @@ export default async function NppProfilePage({ params }: PageProps) {
   const favorability = npp.favorability ?? 50;
   const influence = npp.politicalInfluence ?? 0;
 
-  // npp.funds is stored in the NPP's home currency (post-cf-inconsistency-fix
-  // Phase 8 for NPPs). Resolve the symbol via the canonical country→currency map
-  // so JP NPPs read as ¥, UK/SCO/WAL as £, etc. (no duplicate currency table).
+  // Campaign funds are denominated in the NPP's home currency.
   const funds = npp.funds ?? 0;
   const nppCurrencySymbol = getCurrencyPrefix(npp.countryId ?? "US");
   const donorBaseLevel = npp.donorBaseLevel ?? 0;
@@ -215,7 +208,7 @@ export default async function NppProfilePage({ params }: PageProps) {
 
   const bio = npp.retiredAt
     ? `${npp.name} is a retired Non-Player Politician (NPP) who previously ${officeLabel === "Private Citizen" ? "served in various capacities" : `held the office of ${officeLabel}`}. NPPs are AI-controlled figures that populate the political landscape.`
-    : `${npp.name} is a Non-Player Politician (NPP)—an AI-controlled figure that populates the game world. ${officeLabel === "Private Citizen" ? "Currently not holding office" : `Currently serving as ${officeLabel}`}. NPPs run in elections, hold office, and vote on legislation autonomously.`;
+    : `${npp.name} is a Non-Player Politician (NPP), an AI-controlled figure that populates the game world. ${officeLabel === "Private Citizen" ? "Currently not holding office" : `Currently serving as ${officeLabel}`}. NPPs run in elections, hold office, and vote on legislation autonomously.`;
 
   return (
     <div className="min-h-screen bg-background">
@@ -312,7 +305,7 @@ export default async function NppProfilePage({ params }: PageProps) {
         {/* Cross-pressure forecast (Phase 4 prediction snapshot) */}
         <NppForecastCard nppId={npp._id} />
 
-        {/* Capital actions — only for authenticated players, deterministic spend (Phase 7) */}
+        {/* Capital actions for authenticated players */}
         {viewerHasCharacter && !npp.retiredAt && (
           <NppCapitalPanel nppId={npp._id.toString()} nppName={npp.name} />
         )}
@@ -410,7 +403,7 @@ export default async function NppProfilePage({ params }: PageProps) {
                 Campaign funds
               </p>
               <p className="text-heading font-bold tabular-nums text-emerald-400">
-                {formatMoney(funds, nppCurrencySymbol ?? "$")}
+                {formatMoney(funds, { compact: true, symbol: nppCurrencySymbol })}
               </p>
             </div>
 

@@ -51,7 +51,7 @@ export function purchaseConversionDelivered(
 ): number {
   if (fixedSettlement) return Math.floor(spend * crossRate);
   const fee = Math.round(spend * MARKET_MAKER_SPREAD * clampForexSpreadStrength(spreadStrength));
-  return Math.round((spend - fee) * crossRate);
+  return Math.floor((spend - fee) * crossRate);
 }
 
 /**

@@ -8,8 +8,7 @@ const {
   chancellorFindOneMock,
   governmentFindOneMock,
   upsertBudgetDraftMock,
-  tableBudgetWithBillMock,
-  buildAnnualBudgetProvisionsMock,
+  compileAndTableBudgetMock,
   getEnactedLevelsMock,
 } = vi.hoisted(() => ({
   getDbMock: vi.fn(),
@@ -18,8 +17,7 @@ const {
   chancellorFindOneMock: vi.fn(),
   governmentFindOneMock: vi.fn(),
   upsertBudgetDraftMock: vi.fn(),
-  tableBudgetWithBillMock: vi.fn(),
-  buildAnnualBudgetProvisionsMock: vi.fn(),
+  compileAndTableBudgetMock: vi.fn(),
   getEnactedLevelsMock: vi.fn(),
 }));
 
@@ -41,7 +39,7 @@ vi.mock("@/lib/db/collections/governmentFormation", () => ({
 vi.mock("@/lib/db/collections/ukBudgets", () => ({
   getBudgetForFiscalYear: vi.fn(),
   upsertBudgetDraft: upsertBudgetDraftMock,
-  tableBudgetWithBill: tableBudgetWithBillMock,
+  compileAndTableBudget: compileAndTableBudgetMock,
 }));
 vi.mock("@/lib/politicalLegislation/enactedLevels", () => ({
   getEnactedLevels: getEnactedLevelsMock,
@@ -50,7 +48,6 @@ vi.mock("@/lib/countries/uk/budget/annualBudget", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/countries/uk/budget/annualBudget")>();
   return {
     ...original,
-    buildAnnualBudgetProvisions: buildAnnualBudgetProvisionsMock,
     previewAnnualBudget: vi.fn(),
   };
 });
@@ -88,18 +85,7 @@ describe("POST /api/country/[code]/budget", () => {
     });
     upsertBudgetDraftMock.mockResolvedValue({ ok: true });
     getEnactedLevelsMock.mockResolvedValue(new Map());
-    buildAnnualBudgetProvisionsMock.mockResolvedValue({
-      ok: true,
-      provisions: [
-        {
-          legislationTypeId: "uk.tax.incomeTax",
-          policyOptionId: "rate:46",
-          proposedRate: 46,
-          effectDirection: 1,
-        },
-      ],
-    });
-    tableBudgetWithBillMock.mockResolvedValue({ ok: true, billId: new ObjectId() });
+    compileAndTableBudgetMock.mockResolvedValue({ ok: true, billId: new ObjectId() });
   });
 
   it("lets the Prime Minister table the omnibus bill while the Chancellorship is vacant", async () => {
@@ -118,18 +104,14 @@ describe("POST /api/country/[code]/budget", () => {
     await expect(response.json()).resolves.toEqual(
       expect.objectContaining({ ok: true, tabled: true, billId: expect.any(String) })
     );
-    expect(tableBudgetWithBillMock).toHaveBeenCalledWith(
+    expect(upsertBudgetDraftMock).not.toHaveBeenCalled();
+    expect(compileAndTableBudgetMock).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
         chancellorCharacterId: primeMinisterId,
         chancellorName: "Prime Minister",
-        currentTurn: 100,
-        provisions: [
-          expect.objectContaining({
-            legislationTypeId: "uk.tax.incomeTax",
-            proposedRate: 46,
-          }),
-        ],
+        taxRates: { "uk.tax.incomeTax": 46 },
+        programLevels: {},
       })
     );
   });

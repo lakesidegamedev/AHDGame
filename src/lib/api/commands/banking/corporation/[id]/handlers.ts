@@ -1,3 +1,4 @@
+import { isCeoActor } from "@/lib/corporations/ceoActor";
 import { allowedPropOpeningAssets } from "@/lib/banking/rules/propAssets";
 import { unbookedSovereignAssetIncome } from "@/lib/banking/rules/sovereignClaims";
 import { unbookedNamedLoanOriginationFees } from "@/lib/banking/rules/namedOriginationFees";
@@ -347,13 +348,53 @@ async function handleGET(_request: Request, { params }: RouteParams) {
         : null;
     const depositCeiling = sheet ? sheet.depositCeiling : null;
 
+    const canSeeLoanBook = isCeo || isAdmin || isChair;
+    const viewerCharacterId = auth.user.character?._id;
+    const corporateBorrowerIds = new Set(
+      loans
+        .filter((loan) => loan.borrowerType === "corporation" && loan.borrowerId)
+        .map((loan) => loan.borrowerId!.toString())
+    );
+    for (const loan of interbankLoans) {
+      corporateBorrowerIds.add(loan.borrowerCorporationId.toString());
+    }
+    const borrowerCorporations =
+      !canSeeLoanBook && corporateBorrowerIds.size > 0 && ObjectId.isValid(auth.user.userId)
+        ? await corporationsCollection(db)
+            .find({
+              _id: { $in: [...corporateBorrowerIds].map((id) => new ObjectId(id)) },
+              userId: new ObjectId(auth.user.userId),
+            })
+            .project({ userId: 1, ceoId: 1, ceoType: 1, ceoVacant: 1, caretakerCeo: 1 })
+            .toArray()
+        : [];
+    const viewerCorporationIds = new Set(
+      borrowerCorporations
+        .filter((borrower) => isCeoActor(borrower, auth.user))
+        .map((borrower) => borrower._id.toString())
+    );
+    const visibleLoans = canSeeLoanBook
+      ? loans
+      : loans.filter(
+          (loan) =>
+            loan.borrowerId &&
+            ((loan.borrowerType === "character" && loan.borrowerId.equals(viewerCharacterId)) ||
+              (loan.borrowerType === "corporation" &&
+                viewerCorporationIds.has(loan.borrowerId.toString())))
+        );
+    const visibleInterbankLoans = canSeeLoanBook
+      ? interbankLoans
+      : interbankLoans.filter((loan) =>
+          viewerCorporationIds.has(loan.borrowerCorporationId.toString())
+        );
+
     // The UI prints borrower and blacklist names, not raw ObjectId hex.
     // Resolve names once here so both surfaces render people and companies.
     const blacklistVisible = isCeo || isAdmin || isChair;
     const rawBlacklist = charter?.blacklist;
     const characterIdsToName = new Set<string>();
     const corporationIdsToName = new Set<string>();
-    for (const loan of loans) {
+    for (const loan of visibleLoans) {
       if (!loan.borrowerId) continue;
       if (loan.borrowerType === "character") characterIdsToName.add(loan.borrowerId.toString());
       if (loan.borrowerType === "corporation") corporationIdsToName.add(loan.borrowerId.toString());
@@ -362,7 +403,7 @@ async function handleGET(_request: Request, { params }: RouteParams) {
       for (const id of rawBlacklist.characterIds ?? []) characterIdsToName.add(id);
       for (const id of rawBlacklist.corporationIds ?? []) corporationIdsToName.add(id);
     }
-    for (const loan of interbankLoans) {
+    for (const loan of visibleInterbankLoans) {
       corporationIdsToName.add(loan.lenderCorporationId.toString());
       corporationIdsToName.add(loan.borrowerCorporationId.toString());
     }
@@ -656,7 +697,7 @@ async function handleGET(_request: Request, { params }: RouteParams) {
       // cannot drift from the rule.
       caps: sheet ? explainBankCaps(sheet) : null,
       rates,
-      loans: loans.map((loan) => ({
+      loans: visibleLoans.map((loan) => ({
         id: loan._id.toString(),
         borrowerType: loan.borrowerType,
         borrower: describeParty(loan.borrowerType, loan.borrowerId?.toString() ?? null),
@@ -681,7 +722,7 @@ async function handleGET(_request: Request, { params }: RouteParams) {
       risk,
       primeRate: outlook?.primeRate ?? null,
       outlook,
-      interbankLoans: interbankLoans.map((loan) => ({
+      interbankLoans: visibleInterbankLoans.map((loan) => ({
         id: loan._id.toString(),
         lenderCorporationId: loan.lenderCorporationId.toString(),
         borrowerCorporationId: loan.borrowerCorporationId.toString(),
