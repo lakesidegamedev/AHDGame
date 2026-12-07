@@ -15,8 +15,6 @@ import { producerEconomyAccountsCollection } from "@/lib/db/repositories/produce
 import { producerHouseholdSourceCollection } from "@/lib/db/repositories/producerHouseholdSource";
 import { logger } from "@/lib/observability/logger";
 import { measureCorporateLaborPool, type EmploymentState } from "@/lib/labour/rules/employment";
-import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
-import { consumerEconomyShare } from "@/lib/market/producerMarket/consumerEconomyRules";
 import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
 import type { HouseholdSpec } from "@/lib/market/producerMarket/householdDemandRules";
 import {
@@ -31,7 +29,11 @@ import {
   type SpendingPowerStateInput,
 } from "@/lib/market/producerMarket/householdSpendingPowerRules";
 import type { NewHouseholdIncomeRow } from "@/lib/market/producerMarket/newHouseholdIncomeRules";
-import { RETAINED_PROFIT_SHARE } from "@/lib/market/producerMarket/profitDistributionRules";
+import {
+  distributeProfits,
+  type ProfitDistributionInput,
+  type ProfitOwnerKind,
+} from "@/lib/market/producerMarket/profitDistributionRules";
 import {
   EXPANDED_HOUSEHOLD_TRANSFER_CATEGORIES,
   householdTransferAnnual,
@@ -232,17 +234,22 @@ export function evaluateDemandScaleRampForTurn(input: {
   activePlantVaByState: ReadonlyMap<string, number>;
   extractionCeilingBySector?: ReadonlyMap<string, number>;
   householdWallets: ReadonlyMap<string, { accountId: string; stateId: string; countryId: string }>;
+  /** Pre-transfer opening wallet cash per wallet (anchor). */
   householdOpening: ReadonlyMap<string, number>;
   wageBillByWallet: ReadonlyMap<string, number>;
-  /** Per-wallet non-wage corporate operating income swept to households at close (anchor). */
-  operatingCostByWallet?: ReadonlyMap<string, number>;
-  /** First sector wallet per corporation (matching `planFundedClose` AI dividend routing). */
+  /** Corporate owner classification (`planFundedClose`). */
+  ownerKindByCompany?: ReadonlyMap<string, ProfitOwnerKind>;
+  /** Opening corporate cash per account (anchor). */
+  cashByCorp?: ReadonlyMap<string, number>;
+  /** First sector wallet per corporation (`planFundedClose`). */
   firstWalletByCorp?: ReadonlyMap<string, { wallet: string }>;
-  /** Consumer-economy overlay providing state welfare and public-float capital income (anchor). */
+  /** State welfare and public-float capital income overlay (anchor). */
   consumerOverlay?: Pick<
     ConsumerDemandOverlay,
     "stateWelfareTransfers" | "floatPoolAnchorByWallet"
   > | null;
+  /** Expanded federal household transfer switch (`householdTransferFunding`). */
+  stateBudgetsOn?: boolean;
   priorStateByCountry?: Readonly<Record<string, DemandScaleRampCountryState>>;
   priorBooks?: readonly FundedCountryBookRow[];
   liveHouseholdWalletCashAnchorByCountry?: ReadonlyMap<string, number>;
@@ -284,52 +291,62 @@ export function evaluateDemandScaleRampForTurn(input: {
     string,
     Array<{ profit?: number | null; extractionUtilization?: number | null }>
   >();
-  const aiDividendByCountry = new Map<string, number>();
+  const operatingIncomeByCountry = new Map<string, number>();
+  const profitRows: ProfitDistributionInput[] = [];
   for (const corp of lookups.corporations) {
     const corpId = corp._id.toString();
-    const isAiCorp = !isStateOwned(corp) && corp.ceoType === "npp";
+    const ownerKind = input.ownerKindByCompany?.get(corpId);
     let corpNetProfit = 0;
-    let firstActiveSectorCountry: string | undefined;
     for (const sector of lookups.sectorsByCorp.get(corpId) ?? []) {
       const countryId = String(sector.countryId ?? corp.countryId ?? "");
       if (!countryId) continue;
       const list = sectorsByCountry.get(countryId) ?? [];
-      const profit =
-        typeof sector.producerSettlement?.profit === "number"
-          ? sector.producerSettlement.profit
-          : null;
+      const settlement = sector.producerSettlement;
+      const profit = typeof settlement?.profit === "number" ? settlement.profit : null;
       list.push({
         profit,
         extractionUtilization: input.extractionCeilingBySector?.get(sector._id.toString()),
       });
       sectorsByCountry.set(countryId, list);
-      if (
-        isAiCorp &&
+      const settledPriorTurn =
         sector.mothballed !== true &&
-        profit !== null &&
-        Number.isFinite(profit) &&
-        (sector.producerSettlement?.turn == null ||
-          sector.producerSettlement.turn === input.turn - 1)
+        settlement != null &&
+        (settlement.turn == null || settlement.turn === input.turn - 1);
+      if (!settledPriorTurn) continue;
+      const otherOperatingPaid = settlement.otherOperatingPaid;
+      if (
+        typeof otherOperatingPaid === "number" &&
+        Number.isFinite(otherOperatingPaid) &&
+        otherOperatingPaid > 0
       ) {
-        corpNetProfit += profit;
-        if (!firstActiveSectorCountry) firstActiveSectorCountry = countryId;
-      }
-    }
-    if (isAiCorp && corpNetProfit > 0) {
-      const recipientWalletId = input.firstWalletByCorp?.get(corpId)?.wallet;
-      const recipientCountry =
-        (recipientWalletId
-          ? input.householdWallets.get(recipientWalletId)?.countryId
-          : undefined) ??
-        firstActiveSectorCountry ??
-        String(corp.countryId ?? "");
-      if (recipientCountry) {
-        aiDividendByCountry.set(
-          recipientCountry,
-          (aiDividendByCountry.get(recipientCountry) ?? 0) +
-            corpNetProfit * (1 - RETAINED_PROFIT_SHARE)
+        operatingIncomeByCountry.set(
+          countryId,
+          (operatingIncomeByCountry.get(countryId) ?? 0) + otherOperatingPaid
         );
       }
+      if (ownerKind === "ai" && profit !== null && Number.isFinite(profit)) {
+        corpNetProfit += profit;
+      }
+    }
+    if (ownerKind === "ai" && corpNetProfit > 0) {
+      profitRows.push({
+        accountId: corpId,
+        kind: ownerKind,
+        profit: corpNetProfit,
+        cash: input.cashByCorp?.get(corpId) ?? 0,
+        recipientAccountId: input.firstWalletByCorp?.get(corpId)?.wallet ?? null,
+      });
+    }
+  }
+  const aiDividendByCountry = new Map<string, number>();
+  for (const transfer of distributeProfits(profitRows)) {
+    if (transfer.reason !== "ai_dividend") continue;
+    const recipientCountry = input.householdWallets.get(transfer.toAccountId)?.countryId;
+    if (recipientCountry) {
+      aiDividendByCountry.set(
+        recipientCountry,
+        (aiDividendByCountry.get(recipientCountry) ?? 0) + transfer.amount
+      );
     }
   }
 
@@ -342,14 +359,13 @@ export function evaluateDemandScaleRampForTurn(input: {
         Math.max(0, input.householdOpening.get(w.accountId) ?? 0)
     );
     const wages = Math.max(0, input.wageBillByWallet.get(w.accountId) ?? 0);
-    const operatingIncome = Math.max(0, input.operatingCostByWallet?.get(w.accountId) ?? 0);
     const floatIncome = Math.max(
       0,
       input.consumerOverlay?.floatPoolAnchorByWallet.get(w.accountId) ?? 0
     );
     walletIncomeByCountry.set(
       w.countryId,
-      (walletIncomeByCountry.get(w.countryId) ?? 0) + wages + operatingIncome + floatIncome
+      (walletIncomeByCountry.get(w.countryId) ?? 0) + wages + floatIncome
     );
   }
   const stateWelfareByCountry = new Map<string, number>();
@@ -361,16 +377,8 @@ export function evaluateDemandScaleRampForTurn(input: {
       );
     }
   }
-  const consumerShare =
-    (input.env.consumerEconomyStage ?? 0) >= 1
-      ? consumerEconomyShare(
-          input.env.consumerEconomyStage,
-          input.env.consumerEconomyStartTurn,
-          input.turn
-        )
-      : 0;
   const federalTransferExtra =
-    consumerShare > 0 || (input.env.stateBudgetsStage ?? 0) >= 1
+    (input.stateBudgetsOn ?? (input.env.stateBudgetsStage ?? 0) >= 1)
       ? EXPANDED_HOUSEHOLD_TRANSFER_CATEGORIES
       : undefined;
   const federalTransferAnnualAnchorByCountry = new Map<string, number>();
@@ -423,6 +431,7 @@ export function evaluateDemandScaleRampForTurn(input: {
       operatingScale;
     const observedHouseholdTurnIncome =
       (walletIncomeByCountry.get(countryId) ?? 0) +
+      (operatingIncomeByCountry.get(countryId) ?? 0) +
       (aiDividendByCountry.get(countryId) ?? 0) +
       (stateWelfareByCountry.get(countryId) ?? 0) +
       federalTransferPerTurn;
