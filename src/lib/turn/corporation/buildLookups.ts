@@ -1193,7 +1193,6 @@ export async function buildCorporationLookups(
     mediaProductProjectsBySectorId,
     mediaProductDevelopmentByCorpId,
     corpById,
-    formalizedGroupMembership: resolveGroupRows(loadedCorporations),
     editorialAudienceLeanByState:
       options?.mediaEditorialEnabled === true
         ? new Map(
@@ -1314,9 +1313,6 @@ export async function buildCorporationLookups(
         }
       : {}),
     exchangeRatesByCurrency,
-    observedExchangeRatesByCurrency: new Map(
-      exchangeRateDocs.map(({ currencyCode, rate }) => [currencyCode, rate])
-    ),
     stateCountryMap,
     stateResourceCapacityByState: new Map(
       stateResourceCapacityDocs.map((doc) => [doc.stateId, doc.resources])
@@ -1339,6 +1335,18 @@ export async function buildCorporationLookups(
     // 2027 world: enacted automation laws, one read for all countries.
     ...(automationPolicyByCountry ? { automationPolicyByCountry } : {}),
   };
+  Object.defineProperties(lookups, {
+    formalizedGroupMembership: {
+      value: resolveGroupRows(loadedCorporations),
+      enumerable: false,
+      configurable: true,
+    },
+    observedExchangeRatesByCurrency: {
+      value: new Map(exchangeRateDocs.map(({ currencyCode, rate }) => [currencyCode, rate])),
+      enumerable: false,
+      configurable: true,
+    },
+  });
   cachedStatesByLookups.set(lookups, states);
   return lookups;
 }

@@ -774,7 +774,7 @@ export async function settleShareMarketTurn(args: {
   rng: () => number;
   mark: (phase: string) => void;
   afterOrders?: () => void;
-  publishMarketCap?: Parameters<typeof snapshotMarketCap>[9];
+  publishMarketCap?: Parameters<typeof snapshotMarketCap>[10];
 }): Promise<void> {
   const {
     db,

@@ -223,11 +223,14 @@ export function producerMoveApplier(db: Db, turn: number) {
     if (options.ledgerBatch) options.ledgerBatch.push(...entries);
     else await insertProducerMoveLedger(db, entries);
   };
+  type ApplyProducerMoves = typeof apply;
   return Object.assign(apply, {
-    async withLedgerBatch<T>(work: (apply: typeof apply) => Promise<T>): Promise<T> {
+    async withLedgerBatch<T>(work: (run: ApplyProducerMoves) => Promise<T>): Promise<T> {
       const ledgerBatch: LedgerEntry[] = [];
       try {
-        return await work((moves, options) => apply(moves, { ...options, ledgerBatch }));
+        const run: ApplyProducerMoves = (moves, options) =>
+          apply(moves, { ...options, ledgerBatch });
+        return await work(run);
       } finally {
         await insertProducerMoveLedger(db, ledgerBatch);
       }

@@ -1141,7 +1141,11 @@ function projectTreasurySectors(
   sectorsByCorp: CorporationLookups["sectorsByCorp"],
   operations: SectorUpdateOp[],
   divested: readonly ObjectId[]
-) {
+): (
+  corpId: string
+) =>
+  | readonly Pick<CorporateSector, "stateId" | "countryId" | "revenue" | "realizedRevenue">[]
+  | undefined {
   const removed = new Set(divested.map(sectorIdHex));
   const changes = new Map<string, Partial<CorporateSector>>();
   for (const { updateOne } of operations) {
@@ -1161,19 +1165,23 @@ function projectTreasurySectors(
     });
   }
   return (corpId: string) =>
-    sectorsByCorp.get(corpId)?.flatMap((sector) => {
-      const id = sectorIdHex(sector._id);
-      if (removed.has(id)) return [];
-      const set = changes.get(id);
-      return set
-        ? [
-            {
-              stateId: sector.stateId,
-              countryId: set.countryId ?? sector.countryId,
-              revenue: set.revenue ?? sector.revenue,
-              realizedRevenue: set.realizedRevenue ?? sector.realizedRevenue,
-            },
-          ]
-        : [sector];
-    });
+    sectorsByCorp
+      .get(corpId)
+      ?.flatMap<Pick<CorporateSector, "stateId" | "countryId" | "revenue" | "realizedRevenue">>(
+        (sector) => {
+          const id = sectorIdHex(sector._id);
+          if (removed.has(id)) return [];
+          const set = changes.get(id);
+          return set
+            ? [
+                {
+                  stateId: sector.stateId,
+                  countryId: set.countryId ?? sector.countryId,
+                  revenue: set.revenue ?? sector.revenue,
+                  realizedRevenue: set.realizedRevenue ?? sector.realizedRevenue,
+                },
+              ]
+            : [sector];
+        }
+      );
 }

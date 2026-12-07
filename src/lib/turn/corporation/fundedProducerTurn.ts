@@ -106,6 +106,8 @@ import { settleHouseholdBankMoves } from "./settleHouseholdBankMoves";
 import { startHouseholdBankQuote } from "./fundedProducerBankQuote";
 import {
   WIDE_ECONOMY_BASELINE_TURNS,
+  WIDE_ECONOMY_SHORT_TURNS,
+  WIDE_ECONOMY_SURPLUS_TURNS,
   type WideEconomyBaseline,
   type WideEconomyMarketRow,
 } from "@/lib/market/producerMarket/wideEconomyRules";
@@ -253,6 +255,11 @@ async function prepareRunFundedProducerTurn(
     input.earlyReads ??
     startFundedProducerReads(db, { ...input, preset: lookups.preset }, Promise.resolve(readBasis));
   const openingRead = earlyReads.opening;
+  const wideHistoryIdsOf = (openingTurn: number) =>
+    Array.from(
+      { length: Math.max(WIDE_ECONOMY_SHORT_TURNS, WIDE_ECONOMY_SURPLUS_TURNS) },
+      (_, i) => `${worldEpoch}:${openingTurn - i}`
+    );
   const prepared =
     earlyReads.prepareReads ??
     prepareFundedProducerReads(
