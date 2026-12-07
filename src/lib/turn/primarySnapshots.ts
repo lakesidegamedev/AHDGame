@@ -88,28 +88,15 @@ const PRIMARY_ORG_PROJECTION = {
   primarySurge: 1,
 } as const;
 
-/**
- * Record a primary standings snapshot for every election currently in primary phase.
- * Called each turn so the hourly trend graph stays populated.
- *
- * `slice: "early"` is the half-hour results tick: it banks half of the coming
- * turn's primary ballots for races whose turn-bounded ballot window is open,
- * and the turn banks the rest. Presidential primaries, score-only races and
- * the presidential polling projection stay on the turn.
- */
-export async function recordPrimarySnapshots(
+async function loadOpenPrimaryElections(
+  db: Db,
   now: Date,
   currentTurn: number,
-  scope?: ElectionSweepScope,
-  options?: { slice?: "early"; db?: Db }
-): Promise<number> {
-  const rootDb = options?.db ?? (await getDb());
-  const db = rootDb;
-  const early = options?.slice === "early";
-
+  scope?: ElectionSweepScope
+) {
   // Elections still in their primary phase, using turn first and Date as a fallback.
   const elections = await getElectionsCollection(db);
-  const openElections = await elections
+  return elections
     .find(
       {
         ...scopeFilter(scope),
@@ -134,21 +121,10 @@ export async function recordPrimarySnapshots(
       }
     )
     .toArray();
-  // The early slice only banks ballots for turn-bounded regional primaries.
-  const activeElections = early
-    ? openElections.filter(
-        (election) =>
-          !usesLegacyPresidentialCampaign(election) &&
-          typeof election.startTurn === "number" &&
-          typeof election.primaryEndTurn === "number"
-      )
-    : openElections;
+}
 
-  if (activeElections.length === 0) return 0;
-
-  const electionIds = activeElections.map((e) => e._id);
-  const hasPresident = activeElections.some((e) => usesLegacyPresidentialCampaign(e));
-
+function primaryStaticScope(activeElections: readonly Election[]) {
+  const hasPresident = activeElections.some(usesLegacyPresidentialCampaign);
   // Region IDs for state-level alignment lookups (skip presidential).
   const snapshotRegionLookups = activeElections
     .filter((e) => !usesLegacyPresidentialCampaign(e))
@@ -163,21 +139,12 @@ export async function recordPrimarySnapshots(
 
   const snapshotRegionIds = [...new Set(snapshotRegionLookups.map((r) => r.regionId))] as string[];
 
-  const presElections = activeElections.filter(usesLegacyPresidentialCampaign);
-  const candidatesRead = electionCandidatesCollection(db)
-    .find({ electionId: { $in: electionIds }, status: "active" })
-    .toArray();
-  const [
-    parties,
-    statePartyOrgs,
-    allCandidates,
-    stateDocs,
-    regionDemographicsDocs,
-    regionTurnoutDocs,
-    regionDefaultsDocs,
-    snapshotGameState,
-    presInputs,
-  ] = await Promise.all([
+  return { hasPresident, uniqueSnapshotRegionKeys, snapshotRegionIds };
+}
+
+function loadPrimaryStaticTables(db: Db, scope: ReturnType<typeof primaryStaticScope>) {
+  const { hasPresident, uniqueSnapshotRegionKeys, snapshotRegionIds } = scope;
+  return Promise.all([
     politicalPartiesCollection<PoliticalPartyType>(db)
       .find(
         {},
@@ -204,21 +171,22 @@ export async function recordPrimarySnapshots(
             .find({ stateId: { $in: snapshotRegionIds } }, { projection: PRIMARY_ORG_PROJECTION })
             .toArray()
         : Promise.resolve([] as StatePartyOrg[]),
-    candidatesRead,
     uniqueSnapshotRegionKeys.size > 0
-      ? (await getStatesCollection(db))
-          .find(
-            {
-              $or: [...uniqueSnapshotRegionKeys].map((key) => {
-                const [countryId, regionId] = key.split(":");
-                return countryId === regionId
-                  ? { countryId: countryId as CountryId }
-                  : { _id: regionId, countryId: countryId as CountryId };
-              }),
-            },
-            { projection: { countryId: 1, population: 1, votingEligiblePopulation: 1 } }
-          )
-          .toArray()
+      ? getStatesCollection(db).then((states) =>
+          states
+            .find(
+              {
+                $or: [...uniqueSnapshotRegionKeys].map((key) => {
+                  const [countryId, regionId] = key.split(":");
+                  return countryId === regionId
+                    ? { countryId: countryId as CountryId }
+                    : { _id: regionId, countryId: countryId as CountryId };
+                }),
+              },
+              { projection: { countryId: 1, population: 1, votingEligiblePopulation: 1 } }
+            )
+            .toArray()
+        )
       : Promise.resolve([] as State[]),
     // Ballot-accrual inputs: the same demographic turnout machinery the
     // general's vote engine runs, so a primary's pool and a general's pool
@@ -239,6 +207,86 @@ export async function recordPrimarySnapshots(
           .find({ _id: { $in: snapshotRegionIds } })
           .toArray()
       : Promise.resolve([] as StateDemographics[]),
+  ] as const);
+}
+
+export async function preloadPrimarySnapshotTables(db: Db, now: Date, turn: number) {
+  const elections = await loadOpenPrimaryElections(db, now, turn);
+  if (!elections.length) return null;
+  const scope = primaryStaticScope(elections);
+  return { scope, tables: await loadPrimaryStaticTables(db, scope) };
+}
+
+/**
+ * Record a primary standings snapshot for every election currently in primary phase.
+ * Called each turn so the hourly trend graph stays populated.
+ *
+ * `slice: "early"` is the half-hour results tick: it banks half of the coming
+ * turn's primary ballots for races whose turn-bounded ballot window is open,
+ * and the turn banks the rest. Presidential primaries, score-only races and
+ * the presidential polling projection stay on the turn.
+ */
+export async function recordPrimarySnapshots(
+  now: Date,
+  currentTurn: number,
+  scope?: ElectionSweepScope,
+  options?: {
+    slice?: "early";
+    db?: Db;
+    staticTables?: ReturnType<typeof preloadPrimarySnapshotTables>;
+  }
+): Promise<number> {
+  const rootDb = options?.db ?? (await getDb());
+  const db = rootDb;
+  const early = options?.slice === "early";
+
+  const openElections = await loadOpenPrimaryElections(db, now, currentTurn, scope);
+  // The early slice only banks ballots for turn-bounded regional primaries.
+  const activeElections = early
+    ? openElections.filter(
+        (election) =>
+          !usesLegacyPresidentialCampaign(election) &&
+          typeof election.startTurn === "number" &&
+          typeof election.primaryEndTurn === "number"
+      )
+    : openElections;
+
+  if (activeElections.length === 0) return 0;
+
+  const electionIds = activeElections.map((e) => e._id);
+
+  const staticScope = primaryStaticScope(activeElections);
+  const { hasPresident } = staticScope;
+
+  const presElections = activeElections.filter(usesLegacyPresidentialCampaign);
+  const candidatesRead = electionCandidatesCollection(db)
+    .find({ electionId: { $in: electionIds }, status: "active" })
+    .toArray();
+  const preloaded = await options?.staticTables;
+  const staticTables =
+    preloaded &&
+    hasPresident === preloaded.scope.hasPresident &&
+    staticScope.uniqueSnapshotRegionKeys.size === preloaded.scope.uniqueSnapshotRegionKeys.size &&
+    [...staticScope.uniqueSnapshotRegionKeys].every((key) =>
+      preloaded.scope.uniqueSnapshotRegionKeys.has(key)
+    )
+      ? preloaded.tables
+      : loadPrimaryStaticTables(db, staticScope);
+  const [
+    [
+      parties,
+      statePartyOrgs,
+      stateDocs,
+      regionDemographicsDocs,
+      regionTurnoutDocs,
+      regionDefaultsDocs,
+    ],
+    allCandidates,
+    snapshotGameState,
+    presInputs,
+  ] = await Promise.all([
+    staticTables,
+    candidatesRead,
     gameStateCollection<{
       _id: string;
       preset?: string;
@@ -448,9 +496,8 @@ export async function recordPrimarySnapshots(
         ? projectPresidential(existingPrimaryTallies)
         : presProjections;
     // An election without a tally has not entered the first voting wave.
-    if (polling?.size) {
-      await electionVoteTalliesCollection(txDb).bulkWrite(
-        [...polling].map(([electionId, { byParty }]) => ({
+    const ballotTallyOps: AnyBulkWriteOperation<ElectionVoteTally>[] = polling?.size
+      ? [...polling].map(([electionId, { byParty }]) => ({
           updateOne: {
             filter: {
               electionId: new ObjectId(electionId),
@@ -466,15 +513,12 @@ export async function recordPrimarySnapshots(
               $set: { updatedAt: now },
             },
           },
-        })),
-        { ordered: false }
-      );
-    }
+        }))
+      : [];
     const primaryVotesByElection = new Map<string, Record<string, number>>();
     for (const t of existingPrimaryTallies) {
       if (t.primaryVotes) primaryVotesByElection.set(t.electionId.toString(), t.primaryVotes);
     }
-    const ballotTallyOps: AnyBulkWriteOperation<ElectionVoteTally>[] = [];
     // Per-turn idempotency: a turn whose later phase stalled (a stuck
     // corporationTurn lock, cleared and re-run) runs this phase again under the
     // SAME turn number. Live turn 460 ran three times and every open general

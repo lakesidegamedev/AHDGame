@@ -201,20 +201,193 @@ const EMPTY_BALANCES: CorporationLookups["globalCommodityBalances"] = new Map();
 const EMPTY_RATES: Partial<Record<CommodityType, number>> = {};
 const FUNDED_COMMODITY_MODIFIERS = { inputMod: 0, surplusMod: 0 };
 
+function sectorSizeMargins(input: MarginStackInput, stateOwned: boolean) {
+  const {
+    corp,
+    corpId,
+    sector,
+    sectorId,
+    lookups,
+    corpSectorCount,
+    sectorMarketSharePct,
+    nationalDominanceSharePct,
+    techEffects,
+    plantsEnabled,
+    plantsRampLambda,
+  } = input;
+  const operatingSectorType = sector.sectorType;
+  const revenueEffects = lookups.revenueEffects;
+  // Logistical sprawl: -0.5% per 2 sectors over 15 for a single-type corp
+  // (-1.0% per pair if dual-type). Logistics spending raises the threshold
+  // (15 at LS 0, 30 at LS 200) and halves the rate at LS 200. SOEs are exempt
+  // - they accumulate sectors by nationalization. Logistics sectors are exempt
+  // on their own margin but still count toward corpSectorCount.
+  // With gameConfig.soeSizeCostScale on, an SOE pays sprawl on its country's
+  // total state sector count instead.
+  const rawSprawlMod = isSprawlExemptSectorType(operatingSectorType)
+    ? 0
+    : stateOwned
+      ? (lookups.soeSizeCostByCorpId?.get(corpId)?.sprawlPp ?? 0)
+      : getSprawlModifier(corpSectorCount, corp.logisticsStrength ?? 0, !!corp.secondaryType);
+  // Management overhead grows with total plant count (the whole control group's
+  // once groupSizeCostsStage is on); SOEs are exempt like sprawl.
+  const rawManagementOverheadMod = -(
+    input.turnCache?.managementOverheadFor(corp) ?? managementOverheadPpForCorp(corp, lookups)
+  );
+  // Dominance margin penalty: 0 at <=50% share, scales to -15pp at 100%.
+  // Models regulatory pressure, customer backlash, and political risk that
+  // accumulate as a sector tightens its grip on its (state, sectorType).
+  // SOEs are exempt (a nationalized industry is a state monopoly by design).
+  // Under plants, dominance is charged once at build time as a multiplier on
+  // capacity price (`computeBuildCost`); this permanent margin penalty is
+  // faded out over `plantsRampLambda` so it does not triple-charge the same
+  // condition alongside the revenue tax. Non-plants worlds are unchanged.
+  // Running dominance cost (gameConfig.dominanceRunningCostScale): on plants
+  // worlds a group keeps paying a share of the penalty while it holds the
+  // market, measured on the control group's combined share.
+  const running = lookups.dominanceRunningCost;
+  const dominanceShares = running
+    ? {
+        local: Math.max(sectorMarketSharePct, running.localShareBySectorId.get(sectorId) ?? 0),
+        national: Math.max(
+          nationalDominanceSharePct,
+          running.nationalShareBySectorId.get(sectorId) ?? 0
+        ),
+      }
+    : { local: sectorMarketSharePct, national: nationalDominanceSharePct };
+  const rawDominanceMarginPenalty = stateOwned
+    ? 0
+    : appliedDominanceMarginPenalty({
+        localSharePct: dominanceShares.local,
+        nationalSharePct: dominanceShares.national,
+        shield: techEffects.dominanceShield,
+        plantsEnabled,
+        plantsRampLambda,
+        runningScale: running?.scale ?? 0,
+      });
+  // Size costs together never take more than SIZE_COST_CAP_PP margin points.
+  const cappedSize = capSizeCosts({
+    sprawl: rawSprawlMod,
+    overhead: rawManagementOverheadMod,
+    dominance: rawDominanceMarginPenalty,
+  });
+  const sprawlMod = cappedSize.sprawl;
+  const managementOverheadMod = cappedSize.overhead;
+  const dominanceMarginPenalty = cappedSize.dominance;
+  const sharesInput = {
+    localSharePct: dominanceShares.local,
+    nationalSharePct: dominanceShares.national,
+    shield: techEffects.dominanceShield,
+    stateOwned,
+  };
+  // Monopoly charge: a revenue cut that follows the control group's shares.
+  const monopolyChargePp =
+    revenueEffects?.monopolyCharge === true ? -monopolyChargePct(sharesInput) : 0;
+  // Dominance cost: extra operating cost in a state the group dominates.
+  const dominanceCostPctValue =
+    revenueEffects?.dominanceCost === true ? dominanceCostPct(sharesInput) : 0;
+  const fundedSizeLegs = capSizeCosts({
+    sprawl: rawSprawlMod,
+    overhead: rawManagementOverheadMod,
+    // With the dominance cost on it replaces the running size cost.
+    dominance:
+      stateOwned || revenueEffects?.dominanceCost === true
+        ? 0
+        : appliedDominanceMarginPenalty({
+            localSharePct: dominanceShares.local,
+            nationalSharePct: dominanceShares.national,
+            shield: techEffects.dominanceShield,
+            plantsEnabled,
+            plantsRampLambda: 1,
+            runningScale: running?.scale ?? 0,
+          }),
+  });
+  return {
+    sprawlMod,
+    managementOverheadMod,
+    dominanceMarginPenalty,
+    monopolyChargePp,
+    dominanceCostPctValue,
+    fundedSizeLegs,
+  };
+}
+
+function stateMetricMarginFor(
+  input: MarginStackInput,
+  transitionProgress: number,
+  totalsOnly = false
+) {
+  const { sector, lookups, sectorCountryId } = input;
+  const operatingSectorType = sector.sectorType;
+  const stateMetricInput = {
+    sectorType: operatingSectorType,
+    strategyId: sector.strategyId ?? "standard",
+    transitionFromStrategyId: sector.transitionFromStrategyId,
+    transitionProgress,
+    stateMetrics: lookups.stateMetricsByState?.get(sector.stateId) ?? null,
+    countryId: sectorCountryId,
+    // Live year for the era existence gate; null while the flag is off.
+    year: lookups.eraYear ?? null,
+    // SP4 §4a: political margin overlay for playable regions.
+    politicalBaseModifiers: lookups.politicalBaseModifiersByState?.get(sector.stateId) ?? null,
+  };
+  return input.turnCache
+    ? input.turnCache.stateMetricMarginFor(sector.stateId, operatingSectorType, stateMetricInput)
+    : computeStateMetricMarginTotals(stateMetricInput, totalsOnly);
+}
+
+export function fundedInlineMargins(input: MarginStackInput) {
+  const { sector, lookups, sectorCountryId, plantsRampLambda } = input;
+  const { sprawlMod, monopolyChargePp, fundedSizeLegs, dominanceCostPctValue } = sectorSizeMargins(
+    input,
+    isStateOwned(input.corp)
+  );
+  const revenueEffectLegs: RevenueEffectLegs =
+    monopolyChargePp !== 0 ? { regulatoryBurden: monopolyChargePp } : {};
+  const transitionProgress =
+    input.strategyIsTransitioning && sector.transitionStartTurn != null
+      ? Math.min(
+          1,
+          Math.max(0, ((input.turn ?? 0) - sector.transitionStartTurn) / STRATEGY_TRANSITION_TURNS)
+        )
+      : 0;
+  return {
+    sprawlMod,
+    fundedSizeLegs,
+    revenueEffectLegs,
+    dominanceCostPct: dominanceCostPctValue,
+    disasterOutputFactor: disasterProductionFactor(
+      (input.disasterPenalty?.productionPenalty ?? 0) * plantsRampLambda
+    ),
+    inflationMod: lookups.macroInflationByCountry.get(sectorCountryId) ?? 0,
+    debtToGdpMod: lookups.macroDebtToGdpByCountry.get(sectorCountryId) ?? 0,
+    deficitMod: lookups.macroDeficitByCountry.get(sectorCountryId) ?? 0,
+    stateMetricMargin: stateMetricMarginFor(input, transitionProgress, true),
+    effectiveDemand: input.strategyDemand ?? EMPTY_RATES,
+    exportPremiumMod: 0,
+    commodityMod: 0,
+    surplusMod: 0,
+    sectorTypeMatchMod: 0,
+    totalMarginMod: 0,
+    disasterMarginMod: 0,
+    nationalizedMarginPenalty: 0,
+    effectiveMargin: 0,
+    dominanceMarginPenalty: 0,
+    subsidyMod: 0,
+  };
+}
+
 export function accumulateMarginModifiers(input: MarginStackInput): MarginStackResult {
   const {
     corp,
     sector,
     lookups,
-    sectorId,
     corpId,
     tariffMarket,
     strategySupply,
     strategyDemand,
     strategyIsTransitioning,
     techEffects,
-    sectorMarketSharePct,
-    nationalDominanceSharePct,
     sectorCountryId,
     corpCountry,
     turn,
@@ -227,7 +400,6 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     newPolicyLevel,
     embargoTradeExposureActive,
     soeConcentrationMultiplier,
-    corpSectorCount,
     strikeMarginModifier,
     wideCommodityBalances,
     politicalBoard,
@@ -375,23 +547,6 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     stateOwned || !needsRevenueMargin
       ? 0
       : getSectorTypeMatchModifier(operatingSectorType, corp.type, corp.secondaryType);
-  // Logistical sprawl: -0.5% per 2 sectors over 15 for a single-type corp
-  // (-1.0% per pair if dual-type). Logistics spending raises the threshold
-  // (15 at LS 0, 30 at LS 200) and halves the rate at LS 200. SOEs are exempt
-  // - they accumulate sectors by nationalization. Logistics sectors are exempt
-  // on their own margin but still count toward corpSectorCount.
-  // With gameConfig.soeSizeCostScale on, an SOE pays sprawl on its country's
-  // total state sector count instead.
-  const rawSprawlMod = isSprawlExemptSectorType(operatingSectorType)
-    ? 0
-    : isStateOwned(corp)
-      ? (lookups.soeSizeCostByCorpId?.get(corp._id.toString())?.sprawlPp ?? 0)
-      : getSprawlModifier(corpSectorCount, corp.logisticsStrength ?? 0, !!corp.secondaryType);
-  // Management overhead grows with total plant count (the whole control group's
-  // once groupSizeCostsStage is on); SOEs are exempt like sprawl.
-  const rawManagementOverheadMod = -(
-    input.turnCache?.managementOverheadFor(corp) ?? managementOverheadPpForCorp(corp, lookups)
-  );
   // National-level macroeconomic modifiers (inflation, debt-to-GDP, deficit)
   const inflationMod = lookups.macroInflationByCountry.get(sectorCountryId) ?? 0;
   const debtToGdpMod = lookups.macroDebtToGdpByCountry.get(sectorCountryId) ?? 0;
@@ -416,95 +571,21 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
       ? transitionProgress * STRATEGY_TRANSITION_MARGIN_PENALTY
       : STRATEGY_TRANSITION_MARGIN_PENALTY
     : 0;
-  const stateMetricInput = {
-    sectorType: operatingSectorType,
-    strategyId: sector.strategyId ?? "standard",
-    transitionFromStrategyId: sector.transitionFromStrategyId,
-    transitionProgress,
-    stateMetrics: lookups.stateMetricsByState?.get(sector.stateId) ?? null,
-    countryId: sectorCountryId,
-    // Live year for the era existence gate; null while the flag is off.
-    year: lookups.eraYear ?? null,
-    // SP4 §4a: political margin overlay for playable regions.
-    politicalBaseModifiers: lookups.politicalBaseModifiersByState?.get(sector.stateId) ?? null,
-  };
-  const stateMetricMargin = input.turnCache
-    ? input.turnCache.stateMetricMarginFor(sector.stateId, operatingSectorType, stateMetricInput)
-    : computeStateMetricMarginTotals(stateMetricInput);
+  const stateMetricMargin = stateMetricMarginFor(input, transitionProgress);
   // Type switch penalty: -10% for 24 turns after switching primary/secondary type
   const typeSwitchPenaltyActive =
     corp.typeSwitchTurn != null &&
     turn != null &&
     turn - corp.typeSwitchTurn < TYPE_SWITCH_PENALTY_TURNS;
   const typeSwitchMod = typeSwitchPenaltyActive ? TYPE_SWITCH_MARGIN_PENALTY : 0;
-  // Dominance margin penalty: 0 at <=50% share, scales to -15pp at 100%.
-  // Models regulatory pressure, customer backlash, and political risk that
-  // accumulate as a sector tightens its grip on its (state, sectorType).
-  // SOEs are exempt (a nationalized industry is a state monopoly by design).
-  // Under plants, dominance is charged once at build time as a multiplier on
-  // capacity price (`computeBuildCost`); this permanent margin penalty is
-  // faded out over `plantsRampLambda` so it does not triple-charge the same
-  // condition alongside the revenue tax. Non-plants worlds are unchanged.
-  // Running dominance cost (gameConfig.dominanceRunningCostScale): on plants
-  // worlds a group keeps paying a share of the penalty while it holds the
-  // market, measured on the control group's combined share.
-  const running = lookups.dominanceRunningCost;
-  const dominanceShares = running
-    ? {
-        local: Math.max(sectorMarketSharePct, running.localShareBySectorId.get(sectorId) ?? 0),
-        national: Math.max(
-          nationalDominanceSharePct,
-          running.nationalShareBySectorId.get(sectorId) ?? 0
-        ),
-      }
-    : { local: sectorMarketSharePct, national: nationalDominanceSharePct };
-  const rawDominanceMarginPenalty = stateOwned
-    ? 0
-    : appliedDominanceMarginPenalty({
-        localSharePct: dominanceShares.local,
-        nationalSharePct: dominanceShares.national,
-        shield: techEffects.dominanceShield,
-        plantsEnabled,
-        plantsRampLambda,
-        runningScale: running?.scale ?? 0,
-      });
-  // Size costs together never take more than SIZE_COST_CAP_PP margin points.
-  const cappedSize = capSizeCosts({
-    sprawl: rawSprawlMod,
-    overhead: rawManagementOverheadMod,
-    dominance: rawDominanceMarginPenalty,
-  });
-  const sprawlMod = cappedSize.sprawl;
-  const managementOverheadMod = cappedSize.overhead;
-  const dominanceMarginPenalty = cappedSize.dominance;
-  const sharesInput = {
-    localSharePct: dominanceShares.local,
-    nationalSharePct: dominanceShares.national,
-    shield: techEffects.dominanceShield,
-    stateOwned,
-  };
-  // Monopoly charge: a revenue cut that follows the control group's shares.
-  const monopolyChargePp =
-    revenueEffects?.monopolyCharge === true ? -monopolyChargePct(sharesInput) : 0;
-  // Dominance cost: extra operating cost in a state the group dominates.
-  const dominanceCostPctValue =
-    revenueEffects?.dominanceCost === true ? dominanceCostPct(sharesInput) : 0;
-  const fundedSizeLegs = capSizeCosts({
-    sprawl: rawSprawlMod,
-    overhead: rawManagementOverheadMod,
-    // With the dominance cost on it replaces the running size cost.
-    dominance:
-      stateOwned || revenueEffects?.dominanceCost === true
-        ? 0
-        : appliedDominanceMarginPenalty({
-            localSharePct: dominanceShares.local,
-            nationalSharePct: dominanceShares.national,
-            shield: techEffects.dominanceShield,
-            plantsEnabled,
-            plantsRampLambda: 1,
-            runningScale: running?.scale ?? 0,
-          }),
-  });
+  const {
+    sprawlMod,
+    managementOverheadMod,
+    dominanceMarginPenalty,
+    monopolyChargePp,
+    dominanceCostPctValue,
+    fundedSizeLegs,
+  } = sectorSizeMargins(input, stateOwned);
   // Sustained-negative-production margin penalty: counter-driven, see
   // `getSustainedNegativeProductionPenalty`. Punishes long-term parking at
   // negative production levels without preventing tactical short-term use.

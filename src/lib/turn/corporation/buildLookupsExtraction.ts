@@ -118,17 +118,75 @@ const ACTIVE_CRISIS_PROJECTION = {
   "v2Output.productionCuts": 1,
 } as const;
 
+async function loadRegionalApprovalModifiers(
+  db: Db,
+  gameState: import("@/lib/db/types").GameState | null,
+  allStateMetrics: readonly { _id: unknown; countryId?: string }[],
+  resetBoards: readonly ResetMetricSnapshot[],
+  cabinetEffects: Awaited<ReturnType<typeof loadCabinetGameplayEffects>>
+) {
+  const resetCountries = RESET_V2_COUNTRIES.filter(
+    (country) => resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
+  );
+  const metricStateIdsByCountry = new Map<string, string[]>();
+  if (resetCountries.length > 0) {
+    for (const { _id, countryId } of allStateMetrics) {
+      const stateId = String(_id);
+      if (!countryId || NATIONAL_SCOPE_IDS.has(stateId)) continue;
+      const stateIds = metricStateIdsByCountry.get(countryId);
+      if (stateIds) stateIds.push(stateId);
+      else metricStateIdsByCountry.set(countryId, [stateId]);
+    }
+  }
+  return new Map(
+    await Promise.all(
+      resetCountries.map(
+        async (country) =>
+          [
+            country,
+            await loadResetApprovalModifiers(
+              db,
+              country,
+              metricStateIdsByCountry.get(country) ?? [],
+              gameState,
+              undefined,
+              resetBoards,
+              cabinetEffects,
+              { modifiersOnly: true }
+            ),
+          ] as const
+      )
+    )
+  );
+}
+
 export function startExtractionIndependentReads(
   db: Db,
   gameState: import("@/lib/db/types").GameState | null,
   productionTurn: number | undefined,
   scarTurn: number,
-  extractionOutputScaleEnabled?: boolean
+  extractionOutputScaleEnabled: boolean | undefined,
+  allStateMetrics: Promise<readonly { _id: unknown; countryId?: string }[]>
 ) {
   const resetCountries = RESET_V2_COUNTRIES.filter(
     (country) => resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
   );
   const climateProfile = climateProfileForStartingYear(gameState?.startingYear);
+  const resetBoards =
+    resetCountries.length > 0
+      ? resetMetricSnapshotsCollection<ResetMetricSnapshot>(db)
+          .find(
+            { worldId: gameState!.resetWorldId, countryId: { $in: resetCountries } },
+            { projection: RESET_APPROVAL_BOARD_PROJECTION }
+          )
+          .toArray()
+      : Promise.resolve([] as ResetMetricSnapshot[]);
+  const cabinetEffects = loadCabinetGameplayEffects(db, gameState, productionTurn);
+  const resetConditions = Promise.all([allStateMetrics, resetBoards, cabinetEffects]).then(
+    ([metrics, boards, cabinet]) =>
+      loadRegionalApprovalModifiers(db, gameState, metrics, boards, cabinet)
+  );
+  void resetConditions.catch(() => {});
   return {
     outputScaleEnabled:
       extractionOutputScaleEnabled === undefined
@@ -154,19 +212,12 @@ export function startExtractionIndependentReads(
           loadTransitionPolicies(db),
         ])
       : Promise.resolve(null),
-    cabinetEffects: loadCabinetGameplayEffects(db, gameState, productionTurn),
+    cabinetEffects,
     politicalRows: politicalMetricsCollection(db)
       .find({}, { projection: { countryId: 1, values: 1 } })
       .toArray(),
-    resetBoards:
-      resetCountries.length > 0
-        ? resetMetricSnapshotsCollection<ResetMetricSnapshot>(db)
-            .find(
-              { worldId: gameState!.resetWorldId, countryId: { $in: resetCountries } },
-              { projection: RESET_APPROVAL_BOARD_PROJECTION }
-            )
-            .toArray()
-        : Promise.resolve([] as ResetMetricSnapshot[]),
+    resetBoards,
+    resetConditions,
   };
 }
 
@@ -687,37 +738,8 @@ export async function buildExtractionAndPortfolioLookups({
       )
     );
   }
-  const metricStateIdsByCountry = new Map<string, string[]>();
-  if (resetCountries.length > 0) {
-    for (const metrics of allStateMetrics) {
-      const { countryId } = metrics;
-      const stateId = String(metrics._id);
-      if (!countryId || NATIONAL_SCOPE_IDS.has(stateId)) continue;
-      const stateIds = metricStateIdsByCountry.get(countryId);
-      if (stateIds) stateIds.push(stateId);
-      else metricStateIdsByCountry.set(countryId, [stateId]);
-    }
-  }
-  const resetConditions = new Map(
-    await Promise.all(
-      resetCountries.map(
-        async (country) =>
-          [
-            country,
-            await loadResetApprovalModifiers(
-              db,
-              country,
-              metricStateIdsByCountry.get(country) ?? [],
-              gameState,
-              undefined,
-              resetBoards,
-              cabinetEffects,
-              { modifiersOnly: true }
-            ),
-          ] as const
-      )
-    )
-  );
+  const resetConditions = await (preloadedReads?.resetConditions ??
+    loadRegionalApprovalModifiers(db, gameState, allStateMetrics, resetBoards, cabinetEffects));
   const regionalConditionMarginByState = new Map<string, number>();
   for (const metrics of allStateMetrics) {
     const stateId = String(metrics._id);
