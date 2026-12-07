@@ -1,14 +1,20 @@
 import { ensureFund, getInsuredCap } from "@/lib/banking/insurance";
 import { BANK_MONEY_MOVE_OPEN_INDEX } from "@/lib/banking/bankMoneyMoveIndexes";
-import type { DepositTaker, BankPassCaches } from "@/lib/banking/processBank";
+import type {
+  BankPassResult,
+  BankPassStage,
+  BankPassCaches,
+  DepositTaker,
+} from "@/lib/banking/processBank";
 import {
-  createBankPublicationBatcher,
-  createInsurancePremiumBatcher,
+  publishBankWave,
+  settleInsurancePremiumWave,
   processOneBank,
 } from "@/lib/banking/processBank";
 import {
   BANK_CHARTER_ONLY,
-  createDepositFlowBatcher,
+  settleDepositFlowWave,
+  settleNpcBulkBookWave,
   loadBatchedDepositFlows,
   BROAD_MONEY_ONLY,
   loadNpcBulkInputs,
@@ -433,31 +439,7 @@ async function runBankingTurn(
   passCaches.insuranceFundByCurrency = new Map(insuranceFunds);
   const stageLocks = new KeyedQueue();
   if (deliveredDepositFlows) passCaches.deliveredDepositFlows = deliveredDepositFlows;
-  if (options.batchPerBankReads !== false) {
-    passCaches.publishBank = createBankPublicationBatcher(db);
-    if (canBatchCash) {
-      passCaches.depositFlows = createDepositFlowBatcher(db, turn, stageLocks);
-      passCaches.insurancePremiums = createInsurancePremiumBatcher(
-        db,
-        turn,
-        stageLocks,
-        passCaches.insuranceFundByCurrency
-      );
-    }
-  }
-  const runBank = async (
-    row: DepositTaker,
-    loanStage?: { ready: Promise<unknown>; release: () => void }
-  ) => {
-    const bankResult = await processOneBank(
-      db,
-      turn,
-      row,
-      passCaches,
-      policy,
-      stageLocks,
-      loanStage
-    );
+  const addResult = (bankResult: BankPassResult) => {
     summary.banksProcessed += 1;
     summary.depositInterestPaid += bankResult.depositInterestPaid;
     summary.depositInterestShortfall += bankResult.depositInterestShortfall;
@@ -473,24 +455,99 @@ async function runBankingTurn(
   const orderedBanks = interleaveByKey(depositTakers, (row) => row.charter.currency).map((row) => {
     const id = String(row.corp._id);
     const borrowerKeys = locksAndDepositors.borrowerKeysByBank.get(id) ?? [];
-    if (!borrowerKeys.length) return { row, id };
-
-    // Competing lenders keep their pass order even if one reaches loan servicing first.
     const ready = Promise.all(borrowerKeys.map((key) => borrowerTails.get(key)));
     const { promise, resolve: release } = Promise.withResolvers<void>();
     for (const key of borrowerKeys) borrowerTails.set(key, promise);
-    return { row, id, loanStage: { ready, release } };
+    return {
+      row,
+      id,
+      release,
+      stages: processOneBank(db, turn, row, passCaches, policy, stageLocks, { ready, release }),
+    };
   });
   const [depositTakerOutcome] = await Promise.allSettled([
-    runInLanes(orderedBanks, BANKING_LANES, async ({ row, id, loanStage }) => {
-      try {
-        await bankLocks.run(locksAndDepositors.bankKeysByBank.get(id) ?? [], () =>
-          runBank(row, loanStage)
-        );
-      } finally {
-        loanStage?.release();
+    (async () => {
+      type StagedBank = (typeof orderedBanks)[number] & { current?: BankPassStage };
+      const banks: StagedBank[] = orderedBanks;
+      const advance = async (bank: StagedBank) => {
+        const next = await bank.stages.next();
+        bank.current = next.done ? undefined : next.value;
+        if (next.done) {
+          bank.release();
+          addResult(next.value);
+        }
+      };
+      await runInLanes(banks, BANKING_LANES, advance);
+      const currencies = new Map<string, StagedBank[]>();
+      for (const bank of banks) {
+        if (!bank.current) continue;
+        const currency = bank.row.charter.currency;
+        const group = currencies.get(currency);
+        if (group) group.push(bank);
+        else currencies.set(currency, [bank]);
       }
-    }),
+      const waves = [...currencies.values()];
+      await runInLanes(waves, BANKING_LANES, async (group) => {
+        const requests = group.flatMap(({ current }) =>
+          current?.stage === "depositFlow" && current.request ? [current.request] : []
+        );
+        await stageLocks.run(
+          requests.map(({ cbDocId }) => `centralBanks:${cbDocId}`),
+          () => settleDepositFlowWave(db, turn, requests, !!canBatchCash)
+        );
+      });
+      await runInLanes(waves, BANKING_LANES, async (group) => {
+        for (const bank of group) await advance(bank);
+      });
+      await runInLanes(waves, BANKING_LANES, async (group) => {
+        const stages = group.flatMap(({ current }) =>
+          current?.stage === "premium" ? [current] : []
+        );
+        const results = await settleInsurancePremiumWave(
+          db,
+          turn,
+          stages.map(({ request }) => request),
+          passCaches.insuranceFundByCurrency!,
+          !!canBatchCash
+        );
+        stages.forEach(({ apply }, i) => apply(results[i]!));
+      });
+      const active = banks.filter(({ current }) => current?.stage === "premium");
+      await runInLanes(active, BANKING_LANES, async (bank) => {
+        try {
+          await bankLocks.run(locksAndDepositors.bankKeysByBank.get(bank.id) ?? [], () =>
+            advance(bank)
+          );
+        } finally {
+          bank.release();
+        }
+      });
+      await runInLanes(waves, BANKING_LANES, async (group) => {
+        const stages = group.flatMap(({ current }) =>
+          current?.stage === "householdBook" ? [current] : []
+        );
+        const requests = stages.map(({ request }) => request);
+        const results = await stageLocks.run(
+          requests.map(({ state }) => `centralBanks:${state.cbDocId}`),
+          () => settleNpcBulkBookWave(db, turn, requests, !!canBatchCash)
+        );
+        stages.forEach(({ apply }, i) => apply(results[i]!));
+      });
+      await runInLanes(active, BANKING_LANES, advance);
+      const publications = active.flatMap(({ current }) =>
+        current?.stage === "publication" ? [current] : []
+      );
+      if (options.batchPerBankReads !== false && publications.length)
+        await publishBankWave(db, turn, publications);
+      else
+        await runInLanes(publications, BANKING_LANES, async ({ write, apply }) => {
+          apply(
+            (await corporationsCollection(db).updateOne(write.filter, write.update))
+              .matchedCount === 1
+          );
+        });
+      await runInLanes(active, BANKING_LANES, advance);
+    })(),
   ]);
   const interestEntries = [
     ...(passCaches.depositInterestEntries ?? []),

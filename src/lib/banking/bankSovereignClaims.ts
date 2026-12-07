@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { BankSovereignClaim, FederalBudget } from "@/lib/db/types/budget";
 import type { Bond } from "@/lib/db/types/bond";
 import type { Corporation } from "@/lib/db/types/corporation";
@@ -14,6 +14,14 @@ import {
   type SettlementResult,
 } from "@/lib/banking/settlementJournal";
 import { settleAtomicDocumentTransition } from "@/lib/banking/atomicDocumentSettlement";
+import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
+import { insertBankStageAliases, BankStageBatchGuardMiss } from "@/lib/banking/npcBulkLoanService";
+import { forgetSettlementTarget } from "@/lib/banking/settlementReadSnapshot";
+import { isDuplicateKeyError } from "@/lib/api/errors";
+import {
+  cashDeltaIsRepresented,
+  representedCashDelta,
+} from "@/lib/banking/rules/representedCashDelta";
 import { oid, type BankingTransition } from "@/lib/banking/rules/boundary";
 import { bankSovereignMaturityCostBasis } from "@/lib/banking/rules/sovereignClaims";
 import { bankSovereignMaturityClaimId } from "@/lib/banking/rules/bankTreasury";
@@ -26,8 +34,12 @@ import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 
 type ClaimReceiptRow = { _id: string; kind?: string; turn?: number; status?: string };
 
-/** Receipt suffixes a paid claim can own: vault payout, insurance payout, orphan insurance. */
-const CLAIM_RECEIPT_SUFFIXES = [":bank:", ":insurance:", ":orphan-insurance:"] as const;
+const CLAIM_RECEIPT_SUFFIXES = [
+  ":bank:",
+  ":insurance:",
+  ":orphan-insurance:",
+  ":funding:",
+] as const;
 
 function escapeRegex(value: string): string {
   return value.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
@@ -44,7 +56,7 @@ function idPrefixFilter(prefixes: readonly string[]) {
 }
 
 function claimIdFromReceipt(receiptId: string): string {
-  return receiptId.replace(/:(bank|insurance|orphan-insurance):.*$/, "");
+  return receiptId.replace(/:(bank|insurance|orphan-insurance|funding):.*$/, "");
 }
 
 /**
@@ -60,12 +72,30 @@ async function loadClaimReceipts(
   const byClaim = new Map<string, ClaimReceiptRow[]>();
   const unique = [...new Set(claimIds)];
   if (unique.length === 0) return byClaim;
-  const rows = await bankMoneyMovesCollection<ClaimReceiptRow>(db)
-    .find(
-      idPrefixFilter(unique.flatMap((id) => CLAIM_RECEIPT_SUFFIXES.map((suffix) => id + suffix))),
-      { projection: { _id: 1, kind: 1, turn: 1, status: 1 } }
-    )
-    .toArray();
+  const journal = bankMoneyMovesCollection<ClaimReceiptRow>(db);
+  const singleton = unique.length === 1;
+  const suffixes = singleton
+    ? CLAIM_RECEIPT_SUFFIXES.filter((suffix) => suffix !== ":funding:")
+    : CLAIM_RECEIPT_SUFFIXES;
+  const [receipts, singletonFunding] = await Promise.all([
+    journal
+      .find(idPrefixFilter(unique.flatMap((id) => suffixes.map((suffix) => id + suffix))), {
+        projection: { _id: 1, kind: 1, turn: 1, status: 1 },
+      })
+      .toArray(),
+    singleton
+      ? journal
+          .find(
+            { _id: { $regex: `^${escapeRegex(unique[0]!)}:funding:` }, status: "partial" },
+            { projection: { _id: 1 } }
+          )
+          .toArray()
+      : [],
+  ]);
+  const rows = [
+    ...receipts,
+    ...singletonFunding.map((receipt) => ({ ...receipt, status: "partial" })),
+  ];
   for (const row of rows) {
     const claimId = claimIdFromReceipt(String(row._id));
     const existing = byClaim.get(claimId);
@@ -671,25 +701,28 @@ function bankPayoutTransition(claim: BankSovereignClaim, attemptTurn: number): B
   };
 }
 
+function escrowSlot(claim: BankSovereignClaim) {
+  return {
+    bankId: claim.bankId,
+    charteredTurn: claim.charteredTurn,
+    currencyCode: claim.currencyCode,
+    amountLocal: 0,
+    claimKind: claim.kind,
+  };
+}
+
+function escrowSlotWrite(claim: BankSovereignClaim) {
+  const path = `bankSovereignEscrows.${claim.id}`;
+  return {
+    filter: { _id: new ObjectId(claim.bankId), [path]: { $exists: false } },
+    update: { $set: { [path]: escrowSlot(claim) } },
+  };
+}
+
 /** Write the zero escrow slot a claim's funding credit lands in, once. */
 export async function ensureClaimEscrowSlot(db: Db, claim: BankSovereignClaim): Promise<void> {
-  await corporationsCollection<CorporationCharterState>(db).updateOne(
-    {
-      _id: new ObjectId(claim.bankId),
-      [`bankSovereignEscrows.${claim.id}`]: { $exists: false },
-    },
-    {
-      $set: {
-        [`bankSovereignEscrows.${claim.id}`]: {
-          bankId: claim.bankId,
-          charteredTurn: claim.charteredTurn,
-          currencyCode: claim.currencyCode,
-          amountLocal: 0,
-          claimKind: claim.kind,
-        },
-      },
-    }
-  );
+  const { filter, update } = escrowSlotWrite(claim);
+  await corporationsCollection<CorporationCharterState>(db).updateOne(filter, update);
 }
 
 /**
@@ -720,25 +753,9 @@ async function fundClaimEscrow(
   claim: BankSovereignClaim,
   budgetId: string,
   attemptTurn: number,
-  escrowExists: boolean
+  pending: readonly ClaimReceiptRow[]
 ): Promise<{ charter: CorporationCharterState["bankCharter"] } | null> {
   const corps = corporationsCollection<CorporationCharterState>(db);
-  // The caller already read this claim's escrow slot off the bank book, so the
-  // placeholder only needs writing when the slot is missing.
-  if (!escrowExists) await ensureClaimEscrowSlot(db, claim);
-  // One probe for every open attempt. Each is resumed to a terminal state, and
-  // any that stays partial refuses the claim below, so a second read of the
-  // same predicate ("is a funding attempt still open?") only cost a round trip.
-  const pending = await bankMoneyMovesCollection<{ _id: string }>(db)
-    .find(
-      {
-        _id: { $regex: `^${claim.id}:funding:` },
-        status: "partial",
-      },
-      // Only the key is read: resumeSettlement loads the record it needs.
-      { projection: { _id: 1 } }
-    )
-    .toArray();
   for (const row of pending) {
     const resumed = await resumeSettlement(db, row._id);
     if (resumed.status !== "applied" && (resumed.status !== "replayed" || resumed.error)) {
@@ -770,12 +787,18 @@ async function fundClaimEscrow(
   return escrowAmount >= claim.amountLocal ? { charter: corporation?.bankCharter } : null;
 }
 
+type WithInsuranceLock = (
+  currency: CurrencyCode,
+  settle: () => Promise<SettlementResult>
+) => Promise<SettlementResult>;
+
 async function payFromEscrow(
   db: Db,
   claim: BankSovereignClaim,
   budgetId: string,
   attemptTurn: number,
-  charter: CorporationCharterState["bankCharter"]
+  charter: CorporationCharterState["bankCharter"],
+  withInsuranceLock: WithInsuranceLock
 ): Promise<SettlementResult | null> {
   const exactEpoch =
     charter?.currency === claim.currencyCode && charter.charteredTurn === claim.charteredTurn;
@@ -832,23 +855,30 @@ async function payFromEscrow(
 
   // The active epoch guard refused atomically, so its escrow leg did not move.
   // A stale epoch transfers the same funded balance to insurance instead.
-  await ensureFund(db, claim.currencyCode);
-  const transition = insuranceTransition(claim, budgetId, attemptTurn);
-  let insured = await settleTransition(db, transition);
-  if (insured.status === "partial" || (insured.status === "replayed" && insured.error))
-    insured = await resumeSettlement(db, transition.key);
-  return insured;
+  return withInsuranceLock(claim.currencyCode, async () => {
+    await ensureFund(db, claim.currencyCode);
+    const transition = insuranceTransition(claim, budgetId, attemptTurn);
+    let insured = await settleTransition(db, transition);
+    if (insured.status === "partial" || (insured.status === "replayed" && insured.error))
+      insured = await resumeSettlement(db, transition.key);
+    return insured;
+  });
 }
 
 async function recoverCompletedClaim(
   db: Db,
   claim: BankSovereignClaim,
   budgetId: string,
-  receipts: readonly ClaimReceiptRow[]
+  receipts: readonly ClaimReceiptRow[],
+  withInsuranceLock: WithInsuranceLock
 ): Promise<boolean> {
   for (const record of receipts) {
     if (record.status !== "partial" && record.status !== "applied") continue;
-    const settled = await resumeSettlement(db, record._id);
+    const resume = () => resumeSettlement(db, record._id);
+    const settled =
+      record._id.includes(":insurance:") || record._id.includes(":orphan-insurance:")
+        ? await withInsuranceLock(claim.currencyCode, resume)
+        : await resume();
     if (settled.status !== "applied" && (settled.status !== "replayed" || settled.error)) continue;
     if (record._id.includes(":bank:") && claim.ledgerShadow && !claim.treasuryCashLedgerEnabled) {
       await ensureLedgerWitness(db, claim, record._id, record.turn ?? claim.turn, "bank");
@@ -868,6 +898,167 @@ async function recoverCompletedClaim(
   return false;
 }
 
+async function settleFreshClaimWave(
+  db: Db,
+  budgetId: string,
+  claims: BankSovereignClaim[],
+  receiptsByClaim: ReadonlyMap<string, ClaimReceiptRow[]>,
+  bankById: ReadonlyMap<string, CorporationCharterState>,
+  attemptTurn: number
+): Promise<Set<string>> {
+  if (boundSession(db) || typeof db.client?.startSession !== "function") return new Set();
+  const candidates: BankSovereignClaim[] = [];
+  for (const claim of claims) {
+    const bank = bankById.get(claim.bankId);
+    const charter = bank?.bankCharter;
+    if (
+      !claim.treasuryCashLedgerEnabled ||
+      (claim.kind === "maturity" &&
+        (!claim.bondId ||
+          !ObjectId.isValid(claim.bondId) ||
+          !Number.isSafeInteger(claim.dueTurn))) ||
+      !Number.isFinite(claim.amountLocal) ||
+      claim.amountLocal <= 0 ||
+      (claim.ledgerShadow && !(Number.isFinite(claim.anchorRate) && claim.anchorRate! > 0)) ||
+      receiptsByClaim.get(claim.id)?.length ||
+      (bank?.bankSovereignEscrows?.[claim.id]?.amountLocal ?? 0) !== 0 ||
+      !charter ||
+      charter.status !== "active" ||
+      charter.charteredTurn !== claim.charteredTurn ||
+      charter.currency !== claim.currencyCode
+    )
+      break;
+    candidates.push(claim);
+  }
+  if (candidates.length < 2) return new Set();
+  try {
+    const settled = await withSessionDb(db, async (tx) => {
+      const current = await federalBudgetCollection(tx).findOne(
+        { _id: budgetId },
+        { projection: { treasuryCashLocal: 1, bankSovereignClaims: 1 } }
+      );
+      const openingCash = current?.treasuryCashLocal ?? 0;
+      const selected: BankSovereignClaim[] = [];
+      let closingCash = openingCash;
+      for (const claim of candidates) {
+        if (
+          closingCash < claim.amountLocal ||
+          !cashDeltaIsRepresented(closingCash, -claim.amountLocal)
+        )
+          break;
+        selected.push(claim);
+        closingCash -= claim.amountLocal;
+      }
+      if (selected.length < 2) return [];
+      const debit = openingCash - closingCash;
+      const total = selected.reduce((sum, claim) => sum + claim.amountLocal, 0);
+      if (!Number.isFinite(total) || openingCash - total !== closingCash || debit <= 0)
+        throw new BankStageBatchGuardMiss();
+      const prior = await loadClaimReceipts(
+        tx,
+        selected.map(({ id }) => id)
+      );
+      if (prior.size) throw new BankStageBatchGuardMiss();
+      const ids = selected.map(({ id }) => id);
+      const source = await federalBudgetCollection(tx).updateOne(
+        {
+          _id: budgetId,
+          treasuryCashLocal: openingCash,
+          bankSovereignClaims: claimsMatch(current, selected),
+          pendingMoneyMoveReceipt: { $exists: false },
+        },
+        {
+          $inc: { treasuryCashLocal: -total, treasuryBalance: -total, moneyMoveRevision: 1 },
+          $set: { updatedAt: new Date() },
+          $pull: { bankSovereignClaims: { id: { $in: ids } } },
+        }
+      );
+      if (source.matchedCount !== 1) throw new BankStageBatchGuardMiss();
+      const members: BankingTransition[] = [];
+      const credits: AnyBulkWriteOperation<Corporation>[] = [];
+      const ledger: LedgerEntry[] = [];
+      const maturities: AnyBulkWriteOperation<Bond>[] = [];
+      for (const claim of selected) {
+        const funding = fundingTransition(claim, budgetId, attemptTurn);
+        const payout = bankPayoutTransition(claim, attemptTurn);
+        members.push(funding, payout);
+        const path = `bankSovereignEscrows.${claim.id}`;
+        const old = bankById.get(claim.bankId)?.bankSovereignEscrows?.[claim.id];
+        const inc = { ...(payout.projections[0]!.update!.$inc as Record<string, number>) };
+        delete inc[escrowPath(claim)];
+        credits.push({
+          updateOne: {
+            filter: {
+              _id: new ObjectId(claim.bankId),
+              "bankCharter.status": "active",
+              "bankCharter.currency": claim.currencyCode,
+              "bankCharter.charteredTurn": claim.charteredTurn,
+              [path]: old ?? { $exists: false },
+              pendingMoneyMoveReceipt: { $exists: false },
+              pendingAtomicSettlementReceipt: { $exists: false },
+              pendingSettlementProjection: { $exists: false },
+              ...representedCashDelta("bankCharter.cashReserves", claim.amountLocal),
+            },
+            update: { $inc: inc, ...(!old ? { $set: { [path]: escrowSlot(claim) } } : {}) },
+          },
+        });
+        if (claim.kind === "maturity")
+          maturities.push({
+            updateOne: {
+              filter: {
+                _id: new ObjectId(claim.bondId!),
+                issuerType: "sovereign",
+                maturityTurn: claim.dueTurn,
+                "sovereignMaturityClaim.id": `sovereign-maturity:${claim.bondId}:${claim.dueTurn}`,
+                "sovereignMaturityClaim.paidBankClaimIds": { $ne: claim.id },
+              },
+              update: { $push: { "sovereignMaturityClaim.paidBankClaimIds": claim.id } },
+            },
+          });
+        for (const projection of funding.projections)
+          if (projection.collection === "ledgerEntries" && projection.insert)
+            ledger.push(projection.insert as unknown as LedgerEntry);
+      }
+      const paid = await corporationsCollection(tx).bulkWrite(credits);
+      if (paid.matchedCount !== credits.length) throw new BankStageBatchGuardMiss();
+      if (maturities.length) {
+        const updated = await bondsCollection(tx).bulkWrite(maturities);
+        if (updated.matchedCount !== maturities.length) throw new BankStageBatchGuardMiss();
+      }
+      if (ledger.length) await ledgerEntriesCollection(tx).insertMany(ledger);
+      await insertBankStageAliases(
+        tx,
+        `bank-sovereign-claim-wave:${budgetId}:${attemptTurn}`,
+        members
+      );
+      return selected;
+    });
+    if (settled.length) {
+      forgetSettlementTarget(db, "cash", "federalBudget", budgetId);
+      forgetSettlementTarget(db, "projection", "federalBudget", budgetId);
+      for (const claim of settled) {
+        forgetSettlementTarget(db, "cash", "corporations", claim.bankId);
+        forgetSettlementTarget(db, "projection", "corporations", claim.bankId);
+      }
+    }
+    return new Set(settled.map(({ id }) => id));
+  } catch (error) {
+    if (error instanceof BankStageBatchGuardMiss || isDuplicateKeyError(error)) return new Set();
+    throw error;
+  }
+}
+
+function claimsMatch(
+  budget: Pick<FederalBudget, "bankSovereignClaims"> | null,
+  selected: readonly BankSovereignClaim[]
+) {
+  const original = budget?.bankSovereignClaims;
+  const byId = new Map(original?.map((claim) => [claim.id, claim]));
+  if (selected.some((claim) => JSON.stringify(byId.get(claim.id)) !== JSON.stringify(claim)))
+    throw new BankStageBatchGuardMiss();
+  return original;
+}
+
 /** Fund due claims once, then release from epoch-scoped escrow or to insurance. */
 export async function settleBankSovereignClaims(
   db: Db,
@@ -875,7 +1066,8 @@ export async function settleBankSovereignClaims(
     treasuryCashLocal?: number;
     treasuryBalance?: number;
   },
-  attemptTurn: number
+  attemptTurn: number,
+  withInsuranceLock: WithInsuranceLock = (_currency, settle) => settle()
 ): Promise<{ paidClaimIds: string[] }> {
   const claims = [...(budget.bankSovereignClaims ?? [])].sort(
     (a, b) => a.turn - b.turn || a.id.localeCompare(b.id)
@@ -914,6 +1106,31 @@ export async function settleBankSovereignClaims(
     ? budget.treasuryBalance
     : undefined;
 
+  const batched = await settleFreshClaimWave(
+    db,
+    budgetId,
+    claims,
+    receiptsByClaim,
+    bankById,
+    attemptTurn
+  );
+  const missingSlots = validClaims.flatMap((claim) => {
+    const bank = bankById.get(claim.bankId);
+    const available = claim.treasuryCashLedgerEnabled ? availableCash : availableBalance;
+    if (
+      batched.has(claim.id) ||
+      !bank ||
+      bank.bankSovereignEscrows?.[claim.id] ||
+      (available !== undefined &&
+        available < claim.amountLocal &&
+        !receiptsByClaim.get(claim.id)?.some(({ status }) => status === "partial"))
+    )
+      return [];
+    return [{ updateOne: escrowSlotWrite(claim) }];
+  });
+  if (missingSlots.length)
+    await corporationsCollection(db).bulkWrite(missingSlots, { ordered: false });
+
   // Bank -> bonds whose lots this pass redeemed for cash.
   const maturedBankIds = new Map<string, Set<string>>();
   const noteMatured = (claim: BankSovereignClaim) => {
@@ -925,26 +1142,34 @@ export async function settleBankSovereignClaims(
   for (const claim of claims) {
     if (!ObjectId.isValid(claim.bankId)) continue;
     const receipts = receiptsByClaim.get(claim.id) ?? [];
+    if (batched.has(claim.id)) {
+      paidClaimIds.push(claim.id);
+      noteMatured(claim);
+      continue;
+    }
     const bank = bankById.get(claim.bankId);
     const escrow = bank?.bankSovereignEscrows?.[claim.id];
     const escrowedLocal = escrow?.amountLocal ?? 0;
-    if (await recoverCompletedClaim(db, claim, budgetId, receipts)) {
+    const payouts = receipts.filter(({ _id }) => !_id.startsWith(`${claim.id}:funding:`));
+    const pending = receipts.filter(
+      ({ _id, status }) => status === "partial" && _id.startsWith(`${claim.id}:funding:`)
+    );
+    if (await recoverCompletedClaim(db, claim, budgetId, payouts, withInsuranceLock)) {
       if (claim.treasuryCashLedgerEnabled) await recordMaturityBankPayment(db, claim);
       paidClaimIds.push(claim.id);
       noteMatured(claim);
       continue;
     }
-    if (receipts.some((record) => record.status === "partial")) continue;
+    if (payouts.some((record) => record.status === "partial")) continue;
     if (escrowedLocal < claim.amountLocal) {
       const available = claim.treasuryCashLedgerEnabled === true ? availableCash : availableBalance;
-      if (available !== undefined && available < claim.amountLocal) continue;
+      if (!pending.length && available !== undefined && available < claim.amountLocal) continue;
     }
     if (!bank) {
-      await ensureFund(db, claim.currencyCode);
-      const orphaned = await settleTransition(
-        db,
-        orphanInsuranceTransition(claim, budgetId, attemptTurn)
-      );
+      const orphaned = await withInsuranceLock(claim.currencyCode, async () => {
+        await ensureFund(db, claim.currencyCode);
+        return settleTransition(db, orphanInsuranceTransition(claim, budgetId, attemptTurn));
+      });
       if (orphaned.status === "applied" || (orphaned.status === "replayed" && !orphaned.error)) {
         if (claim.treasuryCashLedgerEnabled) await recordMaturityBankPayment(db, claim);
         paidClaimIds.push(claim.id);
@@ -953,9 +1178,16 @@ export async function settleBankSovereignClaims(
     }
     // The funding leg returns the charter this claim now pays into, read in the
     // same round trip that confirms the escrow landed.
-    const funded = await fundClaimEscrow(db, claim, budgetId, attemptTurn, escrow !== undefined);
+    const funded = await fundClaimEscrow(db, claim, budgetId, attemptTurn, pending);
     if (!funded) continue;
-    const settled = await payFromEscrow(db, claim, budgetId, attemptTurn, funded.charter);
+    const settled = await payFromEscrow(
+      db,
+      claim,
+      budgetId,
+      attemptTurn,
+      funded.charter,
+      withInsuranceLock
+    );
     if (settled?.status === "applied" || (settled?.status === "replayed" && !settled.error)) {
       if (claim.treasuryCashLedgerEnabled) await recordMaturityBankPayment(db, claim);
       paidClaimIds.push(claim.id);

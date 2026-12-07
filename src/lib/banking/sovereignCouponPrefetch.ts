@@ -182,23 +182,19 @@ export async function loadSovereignCouponSettlementPrefetch(
   }
 
   // A landed batch can still own open claims if their close-out was interrupted.
-  const keys = new Set<string>();
-  for (const budget of input.budgets) {
-    const budgetId = String(budget._id);
-    keys.add(couponBatchKey(budgetId, input.turn));
-    if (!budgetsWithOpenClaims.has(budgetId) && !budget.sovereignCouponClaims?.length) continue;
-    const first = firstOpenDueTurnByBudget.get(budgetId) ?? input.turn;
-    for (let turn = first; turn < input.turn; turn++) keys.add(couponBatchKey(budgetId, turn));
-  }
-  const batchRows = keys.size
+  const minFirst = [...firstOpenDueTurnByBudget.values()].reduce(
+    (first, dueTurn) => Math.min(first, dueTurn),
+    input.turn
+  );
+  const batchRows = budgetIds.length
     ? await bankMoneyMovesCollection<CouponBatchRecord>(db)
         .find(
           {
             $or: [
-              { _id: { $in: [...keys] } },
               {
                 kind: "sovereign_coupon_funded_batch_payout",
                 $or: [
+                  { turn: { $gte: minFirst, $lte: input.turn } },
                   { status: "partial" },
                   {
                     status: "applied",
@@ -206,6 +202,11 @@ export async function loadSovereignCouponSettlementPrefetch(
                     projectionsCompletedAt: { $exists: false },
                   },
                 ],
+              },
+              // Legacy receipts can lack a kind or a top-level turn.
+              {
+                _id: { $regex: "^sovereign-coupon-batch:" },
+                $or: [{ kind: { $exists: false } }, { turn: { $exists: false } }],
               },
             ],
           },
@@ -218,6 +219,12 @@ export async function loadSovereignCouponSettlementPrefetch(
   for (const row of batchRows) {
     const budgetId = row._id.slice("sovereign-coupon-batch:".length, row._id.lastIndexOf(":"));
     if (!budgetSet.has(budgetId)) continue;
+    const batchTurn = Number(row._id.slice(row._id.lastIndexOf(":") + 1));
+    const unfinished =
+      row.status === "partial" ||
+      (row.status === "applied" && !!row.projections?.length && !row.projectionsCompletedAt);
+    const first = firstOpenDueTurnByBudget.get(budgetId) ?? input.turn;
+    if (!unfinished && (batchTurn < first || batchTurn > input.turn)) continue;
     const list = batchesByBudget.get(budgetId) ?? [];
     list.push(row);
     batchesByBudget.set(budgetId, list);
