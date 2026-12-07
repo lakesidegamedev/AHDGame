@@ -1,3 +1,5 @@
+import { isDuplicateKeyError } from "@/lib/api/errors";
+import { STATE_BILL_PARTY_NPP_INDEX } from "@/lib/legislature/stateBillPartyNppIndex";
 import { insertOpenStateBill } from "@/lib/legislature/commands/insertOpenBill";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
@@ -203,7 +205,20 @@ export async function processGovernorLegislationQueue(
       createdAt: now,
       updatedAt: now,
     };
-    await insertOpenStateBill(db, bill);
+    try {
+      await insertOpenStateBill(db, bill);
+    } catch (error) {
+      if (
+        !isDuplicateKeyError(error) ||
+        !(error instanceof Error) ||
+        !error.message.includes(` index: ${STATE_BILL_PARTY_NPP_INDEX.options.name} dup key:`)
+      ) {
+        throw error;
+      }
+      await cancelQueue(db, q._id, "npp_already_has_active_bill");
+      cancelled++;
+      continue;
+    }
     for (const key of lawFamilyKeys) activeResetFamilies.add(key);
 
     await governorLegislationQueueCollection(db).updateOne(
