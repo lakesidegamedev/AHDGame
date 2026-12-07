@@ -914,7 +914,7 @@ async function settleDepositFlowBatch(db: Db, turn: number, requests: DepositFlo
       if (pool.matchedCount !== 1) throw new BankStageBatchGuardMiss();
       const banks = await corporationsCollection(tx).bulkWrite(vaults);
       if (banks.matchedCount !== vaults.length) throw new BankStageBatchGuardMiss();
-      await bankMoneyMovesCollection<Record<string, unknown>>(tx).insertOne({
+      await bankMoneyMovesCollection<{ _id: string } & Record<string, unknown>>(tx).insertOne({
         _id: key,
         kind: "npc_deposit_flow_batch",
         status: "applied",
