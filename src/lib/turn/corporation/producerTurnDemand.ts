@@ -318,6 +318,7 @@ export async function buildProducerTurnDemand(
     { accountId: string; stateId: string; countryId: string }
   >();
   const wageBillByWallet = new Map<string, number>();
+  const operatingCostByWallet = new Map<string, number>();
   const activePlantVaByState = new Map<string, number>();
   const extractionCeilingBySector = new Map<string, number>();
   const activeConsumerOutputByState = new Map<string, number>();
@@ -496,6 +497,13 @@ export async function buildProducerTurnDemand(
           plan.labourRecipientAccountId,
           (wageBillByWallet.get(plan.labourRecipientAccountId) ?? 0) + plan.labourCost
         );
+        if (Number.isFinite(plan.otherOperatingCost) && plan.otherOperatingCost > 0) {
+          operatingCostByWallet.set(
+            plan.labourRecipientAccountId,
+            (operatingCostByWallet.get(plan.labourRecipientAccountId) ?? 0) +
+              plan.otherOperatingCost
+          );
+        }
         activePlantVaByState.set(
           sector.stateId,
           (activePlantVaByState.get(sector.stateId) ?? 0) + activeValueAddedAnchor
@@ -662,6 +670,9 @@ export async function buildProducerTurnDemand(
     householdWallets,
     householdOpening,
     wageBillByWallet,
+    operatingCostByWallet,
+    firstWalletByCorp,
+    consumerOverlay,
     ...input.demandScaleRampContext,
   });
   const effectivePublicPlantShareByCountry = new Map<string, number>();

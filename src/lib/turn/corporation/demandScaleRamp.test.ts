@@ -18,6 +18,7 @@ import {
   DEMAND_SCALE_RAMP_STAGE,
   type DemandScaleRampCountryState,
 } from "@/lib/market/producerMarket/rules/demandScaleRamp";
+import { RETAINED_PROFIT_SHARE } from "@/lib/market/producerMarket/profitDistributionRules";
 import { makeCorporation } from "@/lib/test-utils/factories";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import {
@@ -45,6 +46,7 @@ interface FixtureOptions {
   fiscalScaleStage: number;
   externalBroadMoney?: number;
   openingHouseholdWalletCash?: number;
+  priorSectorProfit?: number;
   priorRampState?: DemandScaleRampCountryState;
   priorShadowRampState?: DemandScaleRampCountryState;
   priceRatio?: number;
@@ -104,7 +106,7 @@ async function runRampFixtureTurn(options: FixtureOptions) {
       turn: options.turn - 1,
       revenue: 2_000_000,
       inputsConsumed: 500_000,
-      profit: 900_000,
+      profit: options.priorSectorProfit ?? 900_000,
     },
   };
 
@@ -1165,4 +1167,269 @@ it("keeps full lead multiplier on legacy high flat prices and honors opt-in glid
   expect(tuned?.brakeHeat).toBe(0);
   expect(tuned?.leadMultiplier).toBeCloseTo(1.35, 4);
   expect(tuned?.demandScale).toBeCloseTo(0.005 * 1.1, 6);
+});
+
+it("counts non-wage household inflows (operating income, AI dividends, transfers, and float income) in householdTurnIncomeAnchor", () => {
+  const turn = 478;
+  const aiCorpId = new ObjectId();
+  const multinationalAiCorpId = new ObjectId();
+  const playerCorpId = new ObjectId();
+  const stateCorpId = new ObjectId();
+
+  const aiCorp = makeCorporation({
+    _id: aiCorpId,
+    name: "Heartland AI",
+    countryId: "US",
+    ceoType: "npp",
+  });
+  // Multinational AI corp headquartered in DE whose first operating wallet is in US.
+  const multinationalAiCorp = makeCorporation({
+    _id: multinationalAiCorpId,
+    name: "Transatlantic AI",
+    countryId: "DE",
+    ceoType: "npp",
+  });
+  const playerCorp = makeCorporation({
+    _id: playerCorpId,
+    name: "Player Holdings",
+    countryId: "US",
+    ceoType: "character",
+  });
+  const stateCorp = makeCorporation({
+    _id: stateCorpId,
+    name: "Federal Power",
+    countryId: "US",
+    ceoType: "npp",
+    countryOwnerId: "US",
+    ownershipState: "stateOwned",
+  });
+
+  const sectorsByCorp = new Map([
+    [
+      aiCorpId.toString(),
+      [
+        // Active prior-turn profitable sector (+250) and loss-making sector (-50) => net +200.
+        {
+          _id: new ObjectId(),
+          corporationId: aiCorpId,
+          countryId: "US",
+          stateId: "US_TX",
+          mothballed: false,
+          producerSettlement: { turn: turn - 1, profit: 250 },
+        },
+        {
+          _id: new ObjectId(),
+          corporationId: aiCorpId,
+          countryId: "US",
+          stateId: "US_TX",
+          mothballed: false,
+          producerSettlement: { turn: turn - 1, profit: -50 },
+        },
+        // Stale turn and mothballed sectors must be ignored.
+        {
+          _id: new ObjectId(),
+          corporationId: aiCorpId,
+          countryId: "US",
+          stateId: "US_TX",
+          mothballed: false,
+          producerSettlement: { turn: turn - 5, profit: 10_000 },
+        },
+        {
+          _id: new ObjectId(),
+          corporationId: aiCorpId,
+          countryId: "US",
+          stateId: "US_TX",
+          mothballed: true,
+          producerSettlement: { turn: turn - 1, profit: 10_000 },
+        },
+      ],
+    ],
+    [
+      multinationalAiCorpId.toString(),
+      [
+        {
+          _id: new ObjectId(),
+          corporationId: multinationalAiCorpId,
+          countryId: "US",
+          stateId: "US_TX",
+          mothballed: false,
+          producerSettlement: { turn: turn - 1, profit: 100 },
+        },
+      ],
+    ],
+    [
+      playerCorpId.toString(),
+      [
+        {
+          _id: new ObjectId(),
+          corporationId: playerCorpId,
+          countryId: "US",
+          stateId: "US_TX",
+          mothballed: false,
+          producerSettlement: { turn: turn - 1, profit: 5_000 },
+        },
+      ],
+    ],
+    [
+      stateCorpId.toString(),
+      [
+        {
+          _id: new ObjectId(),
+          corporationId: stateCorpId,
+          countryId: "US",
+          stateId: "US_TX",
+          mothballed: false,
+          producerSettlement: { turn: turn - 1, profit: 5_000 },
+        },
+      ],
+    ],
+  ]);
+
+  const usWallet = "wallet:US_TX";
+  const deWallet = "wallet:DE_BY";
+  const householdWallets = new Map([
+    [usWallet, { accountId: usWallet, stateId: "US_TX", countryId: "US" }],
+    [deWallet, { accountId: deWallet, stateId: "DE_BY", countryId: "DE" }],
+  ]);
+
+  // US GDP = $4.8M/yr ($100k/turn); priorScale = 0.001 => expectedPceInflow = 0.001 * 0.58 * 100k = 58.
+  // Wages alone (100) vs wallet cash (600) would report 6.0 turns and stall on wallet_overhang.
+  // Full inflows: wages(100) + operatingCost(120) + aiDiv((200+100)*0.6 = 180)
+  // + federalTransfers((480_000 + 240_000) / 48 * 0.001 = 15) + stateWelfare(35) + floatIncome(50) = 500.
+  // Live turns = 600 / 500 = 1.2 (well below 2.7), so US climbs cleanly.
+  const lookups = {
+    preset: "2027-default",
+    corporations: [aiCorp, multinationalAiCorp, playerCorp, stateCorp],
+    sectorsByCorp,
+    federalBudgets: [
+      {
+        countryId: "US",
+        currencyCode: "USD",
+        spending: { byCategory: { socialSecurity: 480_000, ubi: 240_000 } },
+      },
+      {
+        countryId: "DE",
+        currencyCode: "EUR",
+        spending: { byCategory: { socialSecurity: 0 } },
+      },
+    ],
+    exchangeRatesByCurrency: new Map([
+      ["USD", 1],
+      ["EUR", 1],
+    ]),
+    priceRatioByCommodity: new Map([["food", 1]]),
+    stateMetricsByState: new Map([
+      ["US_TX", { labourEmployment: initializeEmployment(10_000, 5, 100, turn - 1) }],
+      ["DE_BY", { labourEmployment: initializeEmployment(10_000, 5, 100, turn - 1) }],
+    ]),
+  } as unknown as CorporationLookups;
+
+  const states = [
+    { _id: "US_TX", countryId: "US", gdp: 4.8, population: 1_000_000 },
+    { _id: "DE_BY", countryId: "DE", gdp: 4.8, population: 1_000_000 },
+  ];
+  const priorState: DemandScaleRampCountryState = {
+    demandScale: 0.001,
+    plateauIndex: 0,
+    greenStreakAtPlateau: 0,
+    turn: turn - 1,
+    medianPriceEma: 1,
+    p90PriceEma: 1,
+    maxPriceEma: 1,
+    shortageShareEma: 0,
+  };
+  const env = {
+    demandScaleRampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    demandScaleRampMax: 0.01,
+    demandScaleRampGlideShare: 1,
+    demandScaleRampMaxRise: 0.1,
+    stateBudgetsStage: 1,
+  } as unknown as ProducerPhysicalEnv;
+
+  const plan = evaluateDemandScaleRampForTurn({
+    turn,
+    env,
+    lookups,
+    states,
+    activePlantVaByState: new Map([
+      ["US_TX", 60],
+      ["DE_BY", 0],
+    ]),
+    householdWallets,
+    householdOpening: new Map([
+      [usWallet, 600],
+      [deWallet, 100],
+    ]),
+    wageBillByWallet: new Map([[usWallet, 100]]),
+    operatingCostByWallet: new Map([[usWallet, 120]]),
+    firstWalletByCorp: new Map([
+      [aiCorpId.toString(), { wallet: usWallet }],
+      [multinationalAiCorpId.toString(), { wallet: usWallet }],
+    ]),
+    consumerOverlay: {
+      stateWelfareTransfers: [
+        { walletId: usWallet, stateId: "US_TX", countryId: "US", amount: 35 },
+      ],
+      floatPoolAnchorByWallet: new Map([[usWallet, 50]]),
+    },
+    priorStateByCountry: { US: priorState, DE: priorState },
+    liveHouseholdWalletCashAnchorByCountry: new Map([
+      ["US", 600],
+      ["DE", 100],
+    ]),
+  });
+
+  const expectedUsIncome = 100 + 120 + (200 + 100) * (1 - RETAINED_PROFIT_SHARE) + 15 + 35 + 50;
+  expect(plan?.telemetryByCountry.US?.householdWalletTurns).toBeCloseTo(600 / expectedUsIncome, 6);
+  expect(plan?.telemetryByCountry.US?.brakeHeat).toBe(0);
+  expect(plan?.telemetryByCountry.US?.tripwireReason).toBeNull();
+  expect(plan?.telemetryByCountry.US?.demandScale).toBeCloseTo(0.001 * 1.1, 6);
+
+  // Multinational AI corp dividend routed to US wallet, NOT DE corp.countryId (DE falls back to expectedPceInflow = 58).
+  expect(plan?.telemetryByCountry.DE?.householdWalletTurns).toBeCloseTo(100 / 58, 6);
+});
+
+it("wires non-wage corporate operating income and AI dividends through runFundedProducerTurn so high-output countries avoid false wallet_overhang", async () => {
+  // In runRampFixtureTurn, activeCapShare produces expectedPceInflow ≈ 120.6M/turn.
+  // Seeding 400M wallet cash against zero prior AI profit produces ~3.32 turns (> 3.1, tripping wallet_overhang),
+  // whereas a 260M prior-turn AI profit (+156M AI dividend at 60% payout, combined with wages, operating income,
+  // and federal transfers) exceeds expectedPceInflow, drops householdWalletTurns below 2.7, and lets demandScale climb.
+  const withoutAiDividend = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    openingHouseholdWalletCash: 400_000_000,
+    priorSectorProfit: 0,
+    maxRise: 0.1,
+    glideShare: 1,
+    priorRampState: {
+      demandScale: 0.0005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  const withAiDividend = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    openingHouseholdWalletCash: 400_000_000,
+    priorSectorProfit: 260_000_000,
+    maxRise: 0.1,
+    glideShare: 1,
+    priorRampState: {
+      demandScale: 0.0005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  const lowIncomeTel = withoutAiDividend.outcomeDoc?.demandScaleRamp?.US;
+  const fullIncomeTel = withAiDividend.outcomeDoc?.demandScaleRamp?.US;
+  expect(lowIncomeTel?.householdWalletTurns).toBeGreaterThan(3.1);
+  expect(lowIncomeTel?.tripwireReason).toBe("wallet_overhang");
+  expect(fullIncomeTel?.householdWalletTurns).toBeLessThan(lowIncomeTel?.householdWalletTurns ?? 0);
+  expect(fullIncomeTel?.householdWalletTurns).toBeLessThan(2.7);
+  expect(fullIncomeTel?.tripwireReason).toBeNull();
+  expect(fullIncomeTel?.demandScale).toBeGreaterThan(0.0005);
 });

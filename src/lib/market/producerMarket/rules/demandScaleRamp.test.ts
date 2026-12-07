@@ -1095,3 +1095,137 @@ it("guarantees cooling on severeOverheat and holds on caution tripwires even whe
     12
   );
 });
+
+it("smoothly widens wallet_overhang during active disinflation with healthy fill rates while preserving the strict 2.7/3.1 brake on flat, rising, or supply-short markets", () => {
+  const cfg = normalizeDemandScaleRampConfig({
+    demandScaleRampStage: 2,
+    demandScaleRampMaxRise: 0.1,
+    demandScaleRampMaxLead: 0.35,
+    demandScaleRampGlideShare: 1,
+    demandScaleRampPlateaus: [0.01, 0.05],
+    demandScaleRampHoldTurns: 12,
+  });
+  const prev: DemandScaleRampCountryState = {
+    demandScale: 0.0098,
+    plateauIndex: 0,
+    greenStreakAtPlateau: 4,
+    turn: 477,
+    medianPriceEma: 2.3,
+    p90PriceEma: 6.5,
+    maxPriceEma: 6.6,
+    shortageShareEma: 0.28,
+  };
+
+  // Flat prices (medianPriceDrift = 0): strict 2.7/3.1 brake stays unchanged.
+  const flatAt31 = stepDemandScaleRamp(
+    prev,
+    {
+      ...CALM_TELEMETRY,
+      activeCapacityGdpShare: 0.009,
+      medianPriceRatio: 2.3,
+      p90PriceRatio: 6.5,
+      maxPriceRatio: 6.6,
+      marketFillRate: 0.92,
+      householdWalletTurns: 3.1,
+    },
+    cfg,
+    478
+  );
+  expect(flatAt31.brakeHeat).toBeCloseTo(0.5, 6);
+  expect(flatAt31.tripwireReason).toBe("wallet_overhang");
+  expect(flatAt31.demandScale).toBeCloseTo(prev.demandScale, 12);
+
+  // Rising prices (medianPriceDrift = +1%): strict 2.7/3.1 brake stays unchanged.
+  const risingAt31 = stepDemandScaleRamp(
+    prev,
+    {
+      ...CALM_TELEMETRY,
+      activeCapacityGdpShare: 0.009,
+      medianPriceRatio: 2.323,
+      p90PriceRatio: 6.5,
+      maxPriceRatio: 6.6,
+      marketFillRate: 0.92,
+      householdWalletTurns: 3.1,
+    },
+    cfg,
+    478
+  );
+  expect(risingAt31.brakeHeat).toBeCloseTo(0.5, 6);
+  expect(risingAt31.tripwireReason).toBe("wallet_overhang");
+
+  // Active disinflation (-3% median drift) + healthy fill (92%): normal 3.3-turn working cash clears
+  // cleanly (walletKnee = 3.5), allowing the ramp to climb and advancing the plateau green streak.
+  const disinflationAt33 = stepDemandScaleRamp(
+    prev,
+    {
+      ...CALM_TELEMETRY,
+      activeCapacityGdpShare: 0.009,
+      medianPriceRatio: 2.231, // -3% vs 2.3 EMA
+      p90PriceRatio: 6.55,
+      maxPriceRatio: 6.62,
+      marketFillRate: 0.92,
+      householdWalletTurns: 3.3,
+    },
+    cfg,
+    478
+  );
+  expect(disinflationAt33.brakeHeat).toBe(0);
+  expect(disinflationAt33.tripwireReason).toBeNull();
+  expect(disinflationAt33.demandScale).toBeGreaterThan(prev.demandScale);
+  expect(disinflationAt33.nextState.greenStreakAtPlateau).toBe(5);
+
+  // Active disinflation + healthy fill STILL trips wallet_overhang at genuine cash hoarding (>= 4.0 turns).
+  const disinflationAt40 = stepDemandScaleRamp(
+    prev,
+    {
+      ...CALM_TELEMETRY,
+      activeCapacityGdpShare: 0.009,
+      medianPriceRatio: 2.231,
+      p90PriceRatio: 6.55,
+      maxPriceRatio: 6.62,
+      marketFillRate: 0.92,
+      householdWalletTurns: 4.0,
+    },
+    cfg,
+    478
+  );
+  expect(disinflationAt40.brakeHeat).toBeCloseTo(0.5, 6);
+  expect(disinflationAt40.tripwireReason).toBe("wallet_overhang");
+  expect(disinflationAt40.nextState.greenStreakAtPlateau).toBe(0);
+
+  // Active disinflation BUT supply-short market (fillRate = 0.78 <= 0.80): no wallet slack granted.
+  const disinflationShortSupply = stepDemandScaleRamp(
+    prev,
+    {
+      ...CALM_TELEMETRY,
+      activeCapacityGdpShare: 0.009,
+      medianPriceRatio: 2.231,
+      p90PriceRatio: 6.55,
+      maxPriceRatio: 6.62,
+      marketFillRate: 0.78,
+      householdWalletTurns: 3.3,
+    },
+    cfg,
+    478
+  );
+  expect(disinflationShortSupply.brakeHeat).toBeGreaterThanOrEqual(0.5);
+  expect(disinflationShortSupply.tripwireReason).toBe("wallet_overhang");
+
+  // Smooth intermediate interpolation (-1% drift => 0.5, fillRate = 0.85 => 0.5 => slack = 0.25 => knee = 2.9, span = 0.85).
+  const midDisinflation = stepDemandScaleRamp(
+    prev,
+    {
+      ...CALM_TELEMETRY,
+      activeCapacityGdpShare: 0.009,
+      medianPriceRatio: 2.277, // -1% vs 2.3 EMA
+      p90PriceRatio: 6.5,
+      maxPriceRatio: 6.6,
+      marketFillRate: 0.85,
+      householdWalletTurns: 3.325, // (3.325 - 2.9) / 0.85 = 0.5
+    },
+    cfg,
+    478
+  );
+  expect(midDisinflation.brakeHeat).toBeCloseTo(0.5, 6);
+  expect(midDisinflation.tripwireReason).toBe("wallet_overhang");
+});

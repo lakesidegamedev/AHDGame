@@ -315,7 +315,15 @@ export function stepDemandScaleRamp(
   const supplyWallHeat = Math.max(laborWallHeat, extWallHeat);
   // Never cut demand for low sector solvency during deflation/oversupply (worsens the glut).
   const solvencyHeat = medianPriceDrift > 0 ? clamp01((0.7 - profitableShare) / 0.25) : 0;
-  const walletHeat = clamp01((walletTurns - 2.7) / 0.8);
+  // During active broad disinflation with healthy market clearing (fillRate > 0.80),
+  // smoothly widen the wallet-overhang knee from 2.7/3.1 toward 3.5/4.0 turns so normal
+  // working balances near HOUSEHOLD_SPENDING_POWER_CASH_CAP_TURNS (3 turns) do not lock a
+  // deflating surplus economy. Flat or rising prices keep the strict 2.7/3.1 brake intact.
+  const disinflationWalletSlack =
+    clamp01(-medianPriceDrift / 0.02) * clamp01((fillRate - 0.8) / 0.1);
+  const walletKnee = 2.7 + 0.8 * disinflationWalletSlack;
+  const walletSpan = 0.8 + 0.2 * disinflationWalletSlack;
+  const walletHeat = clamp01((walletTurns - walletKnee) / walletSpan);
 
   const brakeHeat = Math.max(
     avgPriceHeat,
@@ -448,7 +456,7 @@ export function stepDemandScaleRamp(
       (maxPrice <= 2.8 || maxPriceDrift <= 0.15) &&
       fillRate >= 0.85 &&
       profitableShare >= 0.75 &&
-      walletTurns <= 2.7 &&
+      walletTurns <= walletKnee &&
       laborCoverageComplete &&
       laborTightness <= 0.92 &&
       extractionFactor >= 0.82;
