@@ -2,11 +2,9 @@ import type { AnyBulkWriteOperation } from "mongodb";
 import type { FederalBudget } from "@/lib/db/types";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
-import { createHash } from "node:crypto";
 import {
   organizationCashContext,
   organizationLocalPerAnchor,
-  organizationTreasuryLocalPerAnchor,
   settleOrganizationFundedCashMove,
   withOrganizationCashBatch,
   witnessOrganizationCash,
@@ -29,7 +27,17 @@ import { loadOrganizationDef } from "@/lib/internationalOrganizations/service";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { settleTransition } from "@/lib/banking/settlementJournal";
-import { fundedOrganizationCashWitnesses } from "./fundedCashWitness";
+import {
+  fundedContributionWitnessProjection,
+  organizationContributionMove,
+  organizationContributionPhase,
+} from "./contributionHelpers";
+export {
+  fundedContributionInserts,
+  fundedContributionWitnessProjection,
+  organizationContributionMove,
+  organizationContributionPhase,
+} from "./contributionHelpers";
 
 /** Per-turn USD dues a member owes given its USD GDP + the org's annual rate. */
 export function memberDueUsd(gdpUsd: number, duesRateAnnual: number): number {
@@ -124,6 +132,16 @@ export async function setOrganizationDuesRate(
   );
 }
 
+export function duesInTreasuryCurrency(
+  member: { countryId: CountryId; gdpUsd: number },
+  duesRateAnnual: number,
+  preset: string
+): number {
+  return Math.round(
+    memberDueUsd(member.gdpUsd, duesRateAnnual) / getGdpAnchorRate(member.countryId, preset)
+  );
+}
+
 /**
  * Charge per-turn dues from each member's treasury into the org fund. Each
  * member is debited its due in its OWN local currency; the fund is credited the
@@ -138,7 +156,7 @@ export async function chargeOrganizationDues(
 ): Promise<number> {
   if (memberGdpUsd.length === 0) return 0;
   const turn = options?.turn ?? options?.context?.turn ?? (await getCurrentTurn(db));
-  const phase = `organization-dues-${createHash("sha256").update(organizationId).digest("hex")}`;
+  const phase = organizationContributionPhase("dues", organizationId);
   return withTurnValueSettlement(db, phase, turn, (db) =>
     chargeOrganizationDuesWork(db, organizationId, memberGdpUsd, options)
   );
@@ -162,10 +180,7 @@ async function chargeOrganizationDuesWork(
     if (
       fundedCash &&
       batch &&
-      memberGdpUsd.some((member) => {
-        const due = memberDueUsd(member.gdpUsd, duesRateAnnual);
-        return due > 0 && Math.round(due / getGdpAnchorRate(member.countryId, preset)) > 0;
-      })
+      memberGdpUsd.some((member) => duesInTreasuryCurrency(member, duesRateAnnual, preset) > 0)
     ) {
       const fundCollection = await getOrganizationFundsCollection(db);
       await fundCollection.updateOne(
@@ -205,8 +220,7 @@ async function chargeOrganizationDuesWork(
     if (fundedCash && batch) {
       const fundRate = organizationLocalPerAnchor(batch, currencyCountryId);
       const members = memberGdpUsd.flatMap((member) => {
-        const dueUsd = memberDueUsd(member.gdpUsd, duesRateAnnual);
-        const dueLocal = Math.round(dueUsd / getGdpAnchorRate(member.countryId, preset));
+        const dueLocal = duesInTreasuryCurrency(member, duesRateAnnual, preset);
         const row = budgetByCountry.get(member.countryId);
         if (
           !(dueLocal > 0) ||
@@ -215,13 +229,18 @@ async function chargeOrganizationDuesWork(
           (row.treasuryCashLocal ?? 0) < dueLocal
         )
           return [];
-        const treasuryRate = organizationTreasuryLocalPerAnchor(batch, member.countryId);
-        return [
-          { member, row, dueLocal, treasuryRate, fundAmount: (dueLocal / treasuryRate) * fundRate },
-        ];
+        const move = organizationContributionMove(
+          batch,
+          "dues",
+          organizationId,
+          member.countryId,
+          currencyCountryId,
+          dueLocal
+        );
+        return [{ member, row, move }];
       });
       if (members.length > 0) {
-        const fundAmount = members.reduce((sum, member) => sum + member.fundAmount, 0);
+        const fundAmount = members.reduce((sum, { move }) => sum + move.destination.amount, 0);
         const result = await settleTransition(db, {
           key: `organization-dues:${batch.turn}:${organizationId}:batch`,
           kind: "organization_dues",
@@ -229,19 +248,16 @@ async function chargeOrganizationDuesWork(
           currency: COUNTRY_CURRENCY_MAP[currencyCountryId] ?? "USD",
           batchIndependentDebits: true,
           legs: [
-            ...members.map(({ member, row, dueLocal, treasuryRate }) => ({
+            ...members.map(({ row, move: { source } }) => ({
               kind: "debit" as const,
-              amount: dueLocal,
+              amount: source.amount,
               valuation: {
-                currencyCode:
-                  batch.budgetCurrencies.get(member.countryId) ??
-                  COUNTRY_CURRENCY_MAP[member.countryId] ??
-                  "USD",
-                localPerAnchor: treasuryRate,
+                currencyCode: source.currencyCode,
+                localPerAnchor: source.localPerAnchor,
               },
-              collection: "federalBudget",
-              filter: { _id: row._id, treasuryCashLocal: { $gte: dueLocal } },
-              path: "treasuryCashLocal",
+              collection: source.collection,
+              filter: { ...source.filter, _id: row._id },
+              path: source.path,
               note: "Fund organization dues from treasury cash",
             })),
             {
@@ -257,42 +273,18 @@ async function chargeOrganizationDuesWork(
               note: "Collect member dues",
             },
           ],
-          projections: members.flatMap(({ member, dueLocal, treasuryRate, fundAmount }) => [
-            ...fundedOrganizationCashWitnesses(
-              {
-                key: `organization-dues:${batch.turn}:${organizationId}:${member.countryId}`,
-                kind: "organization_dues",
-                source: {
-                  collection: "federalBudget",
-                  filter: { countryId: member.countryId },
-                  path: "treasuryCashLocal",
-                  amount: dueLocal,
-                  currencyCode:
-                    batch.budgetCurrencies.get(member.countryId) ??
-                    COUNTRY_CURRENCY_MAP[member.countryId] ??
-                    "USD",
-                  localPerAnchor: treasuryRate,
-                },
-                destination: {
-                  collection: "organizationFunds",
-                  filter: { organizationId },
-                  path: "balanceLocal",
-                  amount: fundAmount,
-                  currencyCode: COUNTRY_CURRENCY_MAP[currencyCountryId] ?? "USD",
-                  localPerAnchor: fundRate,
-                },
-                sourceTreasuryCountry: member.countryId,
-                command: "organization.dues.collect",
-              },
+          projections: [
+            ...fundedContributionWitnessProjection(
+              members.map(({ move }) => move),
               batch
             ),
-            {
+            ...members.map(({ member, move }) => ({
               collection: "federalBudget",
               filter: { countryId: member.countryId },
-              update: { $inc: { treasuryBalance: -dueLocal } },
+              update: { $inc: { treasuryBalance: -move.source.amount } },
               note: "Update signed fiscal position after dues",
-            },
-          ]),
+            })),
+          ],
           event: {
             kind: "monetary.executed",
             command: "organization.dues.collect",
@@ -323,35 +315,16 @@ async function chargeOrganizationDuesWork(
         const row = budgetByCountry.get(m.countryId);
         if (!priorKeys.has(m.countryId) && (!row || (row.treasuryCashLocal ?? 0) < dueLocal))
           continue;
-        const treasuryRate = organizationTreasuryLocalPerAnchor(batch, m.countryId);
-        const fundRate = organizationLocalPerAnchor(batch, currencyCountryId);
-        const fundAmount = (dueLocal / treasuryRate) * fundRate;
-        const result = await settleOrganizationFundedCashMove(db, batch, {
-          key: `organization-dues:${batch.turn}:${organizationId}:${m.countryId}`,
-          kind: "organization_dues",
-          source: {
-            collection: "federalBudget",
-            filter: { countryId: m.countryId, treasuryCashLocal: { $gte: dueLocal } },
-            path: "treasuryCashLocal",
-            amount: dueLocal,
-            currencyCode:
-              batch.budgetCurrencies.get(m.countryId) ?? COUNTRY_CURRENCY_MAP[m.countryId] ?? "USD",
-            localPerAnchor: treasuryRate,
-          },
-          destination: {
-            collection: "organizationFunds",
-            filter: { organizationId },
-            path: "balanceLocal",
-            amount: fundAmount,
-            currencyCode: COUNTRY_CURRENCY_MAP[currencyCountryId] ?? "USD",
-            localPerAnchor: fundRate,
-          },
-          sourceTreasuryCountry: m.countryId,
-          command: "organization.dues.collect",
-        });
-        if (result.status === "applied") {
-          totalFund += fundAmount;
-        }
+        const move = organizationContributionMove(
+          batch,
+          "dues",
+          organizationId,
+          m.countryId,
+          currencyCountryId,
+          dueLocal
+        );
+        const result = await settleOrganizationFundedCashMove(db, batch, move);
+        if (result.status === "applied") totalFund += move.destination.amount;
       } else {
         if (!legacyCountries.has(m.countryId)) continue;
         legacyDebitOps.push({

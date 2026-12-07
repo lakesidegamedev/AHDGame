@@ -31,10 +31,15 @@ import type { Corporation, TxThresholds } from "@/lib/db/types";
 import { boundSession } from "@/lib/db/sessionDb";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
+import { resolveCountryCurrencyCode, writeGovBudgetLocal } from "@/lib/currency/govBudgetFields";
 import { eraRateForCurrency } from "@/lib/currency/rules/currencyRates";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { runInLanes } from "@/lib/turn/settlementLanes";
+import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { isDuplicateKeyError } from "@/lib/api/errors";
+
+class GroupReliefBatchConflict extends Error {}
 
 /** The per-corp figures the turn already computed, narrowed to what relief needs. */
 export interface CorpTaxSnapshotRow {
@@ -204,34 +209,142 @@ export async function applyGroupLossRelief(
       const localAmount = corpAmountFor(credit);
       if (localAmount <= 0) return;
 
-      // Debit first, in the treasury's own currency: a refused funded debit
-      // throws before the corporation is credited, so nothing is minted.
-      await debitTreasuryCompensation(
-        db,
-        countryId,
-        reliefAnchor,
-        fxByCurrency,
-        now,
-        {
-          flow: "group_loss_relief",
-          key: `group-relief:${currentTurn}:${corp._id.toString()}`,
-          ledger,
-        },
-        currencyForCountry(countryId)
-      );
-      await creditCorpLiquidCapital(db, corp._id, localAmount);
-      credit.entry = creditEntry(credit, localAmount);
+      const pay = async (db: Db) => {
+        await debitTreasuryCompensation(
+          db,
+          countryId,
+          reliefAnchor,
+          fxByCurrency,
+          now,
+          {
+            flow: "group_loss_relief",
+            key: `group-relief:${currentTurn}:${corp._id.toString()}`,
+            ledger,
+          },
+          currencyForCountry(countryId)
+        );
+        if ((await creditCorpLiquidCapital(db, corp._id, localAmount)) === null)
+          throw new GroupReliefBatchConflict("Group relief recipient disappeared");
+      };
+      let paid = localAmount;
+      if (db.client && !boundSession(db)) {
+        paid = await withTurnValueSettlement(
+          db,
+          `group-relief-${corp._id}`,
+          currentTurn,
+          async (db) => {
+            await pay(db);
+            return localAmount;
+          }
+        );
+      } else {
+        await pay(db);
+      }
+      credit.entry = creditEntry(credit, paid);
     } catch (err) {
       credit.error = `group relief ${corp.name}: ${err instanceof Error ? err.message : String(err)}`;
     }
   };
+  const settleCountry = async (country: ReliefCredit[]) => {
+    const { countryId } = country[0];
+    const budget = budgetByCountry.get(countryId);
+    if (budget && db.client) {
+      const currency = currencyForCountry(countryId);
+      const rate = fxByCurrency.get(currency) ?? 1;
+      const localCredits = country
+        .map((credit) => ({ credit, amount: corpAmountFor(credit) }))
+        .filter(({ amount }) => Number.isFinite(amount) && amount > 0);
+      // The sum of individually rounded debits is the amount owed by Treasury.
+      const totalLocal = localCredits.reduce(
+        (sum, { credit }) =>
+          sum + Math.round(writeGovBudgetLocal(credit.reliefAnchor, currency, rate)),
+        0
+      );
+      const totalAnchor = totalLocal / writeGovBudgetLocal(1, currency, rate);
+      const funded = ledger.context?.treasuryCashLedgerEnabled === true;
+      const key = `group-relief:${currentTurn}:country:${countryId.toLowerCase()}`;
+      try {
+        const paid = await withTurnValueSettlement(
+          db,
+          `group-relief-country-${countryId.toLowerCase()}`,
+          currentTurn,
+          async (db) => {
+            if (
+              !(totalLocal > 0) ||
+              Math.round(writeGovBudgetLocal(totalAnchor, currency, rate)) !== totalLocal
+            )
+              return null;
+            const current = await federalBudgetCollection(db).findOne(
+              { _id: budget._id },
+              { projection: { treasuryBalance: 1, treasuryCashLocal: 1 } }
+            );
+            if (
+              !current ||
+              (funded ? (current.treasuryCashLocal ?? 0) : current.treasuryBalance) < totalLocal
+            )
+              return null;
+
+            if (funded) {
+              const legKeys = localCredits.map(
+                ({ credit }) =>
+                  `treasury-nationalization:group-relief:${currentTurn}:${credit.corp._id}`
+              );
+              const prior = await bankMoneyMovesCollection<{ _id: string }>(db).findOne(
+                { _id: { $in: legKeys } },
+                { projection: { _id: 1 } }
+              );
+              if (prior) return null;
+            }
+            await debitTreasuryCompensation(
+              db,
+              countryId,
+              totalAnchor,
+              fxByCurrency,
+              now,
+              {
+                flow: "group_loss_relief",
+                key,
+                ledger,
+              },
+              currency
+            );
+            const written = await corporationsCollection(db).bulkWrite(
+              localCredits.map(({ credit, amount }) => ({
+                updateOne: {
+                  filter: { _id: credit.corp._id, countryId },
+                  update: { $inc: { liquidCapital: amount }, $set: { updatedAt: now } },
+                },
+              })),
+              { ordered: false }
+            );
+            if (written.matchedCount !== localCredits.length)
+              throw new GroupReliefBatchConflict("Group relief recipients changed");
+            return localCredits.map(
+              ({ credit, amount }) => [credit.corp._id.toString(), amount] as const
+            );
+          }
+        );
+        if (paid) {
+          const paidById = new Map(paid);
+          for (const credit of country) {
+            const amount = paidById.get(credit.corp._id.toString());
+            if (amount !== undefined) credit.entry = creditEntry(credit, amount);
+          }
+          return;
+        }
+      } catch (error) {
+        // Only a known aborted transaction can safely use individual debits.
+        if (!(error instanceof GroupReliefBatchConflict) && !isDuplicateKeyError(error))
+          throw error;
+      }
+    }
+    for (const credit of country) await settleCredit(credit);
+  };
   if (boundSession(db)) {
+    // The enclosing transaction owns rollback, so avoid a nested batch fallback.
     for (const credit of credits) await settleCredit(credit);
   } else {
-    // Keep funded debits on one treasury in allocation order.
-    await runInLanes([...byCountry.values()], 8, async (country) => {
-      for (const credit of country) await settleCredit(credit);
-    });
+    await runInLanes([...byCountry.values()], 8, settleCountry);
   }
   const groups = new Set<number>();
   const entries: TxInput[] = [];
