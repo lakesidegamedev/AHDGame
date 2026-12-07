@@ -11,7 +11,7 @@ export interface DefenceContractorView {
 }
 
 /** Contractors shown. Long enough to name the industry, short enough to read. */
-export const DEFENCE_CONTRACTOR_LIMIT = 6;
+export const DEFENCE_CONTRACTOR_LIMIT = 10;
 
 /**
  * Who the ministry's money actually goes to.

@@ -1,4 +1,4 @@
-import { loadLedgerTurnover } from "./ledgerTurnoverCache";
+import { loadLedgerTurnoverAndCount } from "./ledgerTurnoverCache";
 import type { Db } from "mongodb";
 import type {
   Bond,
@@ -11,7 +11,7 @@ import type { LedgerReconciliation } from "@/lib/ledger/types";
 import type { BalanceSnapshot } from "@/lib/ledger/types";
 import type { CommoditySourcingDoc } from "@/lib/logistics/sourcingLedger";
 import { computeSectorCommodityUnits } from "@/lib/corporations/corpCommodityFlows";
-import { resolveFormalizedGroups } from "@/lib/corporations/groups/groupMembership";
+import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import type { SovereignDemandGapFund } from "@/lib/bonds/sovereignIssueDiagnostics";
@@ -36,7 +36,6 @@ import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
-import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
@@ -244,11 +243,9 @@ export async function snapshotEconomicVitalSigns(
     money,
     reconciliation,
     balanceSnapshot,
-    ledgerTurnover,
-    ledgerEntryCount,
-    groupMembership,
+    ledgerWindow,
     exchangeRates,
-    ringFencedCorps,
+    corporations,
     states,
     entryFunnel,
     eraUnitScale,
@@ -432,20 +429,19 @@ export async function snapshotEconomicVitalSigns(
       { turn },
       { projection: { balances: 1 } }
     ),
-    loadLedgerTurnover(db, windowStart, turn),
-    ledgerEntriesCollection(db).countDocuments({ turn: { $gte: windowStart, $lte: turn } }),
-    resolveFormalizedGroups(db),
+    loadLedgerTurnoverAndCount(db, windowStart, turn),
     exchangeRatesCollection(db)
       .find({}, { projection: { currencyCode: 1, rate: 1, capitalControls: 1 } })
       .toArray(),
-    // Ring-fenced money lives on corporations, outside the ledger: active bank
-    // charter reserves plus share-escrow balances. Narrow projection on
-    // purpose: only the classification and balance fields below are read.
     corporationsCollection(db)
       .find(
-        { $or: [{ bankCharter: { $exists: true } }, { shareEscrowBalance: { $exists: true } }] },
+        {},
         {
           projection: {
+            shareholders: 1,
+            totalShares: 1,
+            superShareMultiplier: 1,
+            subsidiaryFormalizedAtTurn: 1,
             "bankCharter.status": 1,
             "bankCharter.currency": 1,
             "bankCharter.cashReserves": 1,
@@ -513,15 +509,20 @@ export async function snapshotEconomicVitalSigns(
   ]);
   const fxByCurrency = new Map(exchangeRates.map((row) => [row.currencyCode, row.rate]));
   if (!fxByCurrency.has("USD")) fxByCurrency.set("USD", 1);
-  const ringFenced: RingFencedCashRow[] = ringFencedCorps.map((corp) => ({
-    charterActive: corp.bankCharter?.status === "active",
-    charterCurrency: corp.bankCharter?.currency ?? "USD",
-    cashReserves: corp.bankCharter?.cashReserves,
-    // Absent on pre-forex corps: home currency, same fallback the
-    // corporation type documents for liquidCapital.
-    liquidCurrency: corp.liquidCurrencyCode ?? "USD",
-    escrowBalance: corp.shareEscrowBalance,
-  }));
+  const groupMembership = resolveGroupRows(corporations);
+  const ringFenced: RingFencedCashRow[] = corporations
+    .filter(
+      (corp) => corp.bankCharter?.status === "active" || typeof corp.shareEscrowBalance === "number"
+    )
+    .map((corp) => ({
+      charterActive: corp.bankCharter?.status === "active",
+      charterCurrency: corp.bankCharter?.currency ?? "USD",
+      cashReserves: corp.bankCharter?.cashReserves,
+      // Absent on pre-forex corps: home currency, same fallback the
+      // corporation type documents for liquidCapital.
+      liquidCurrency: corp.liquidCurrencyCode ?? "USD",
+      escrowBalance: corp.shareEscrowBalance,
+    }));
   const commodityParticipants: CommodityParticipant[] = [];
   for (const sector of sectors) {
     const corporationId = sector.corporationId.toString();
@@ -568,6 +569,7 @@ export async function snapshotEconomicVitalSigns(
     demandLiquidity?.indexFundBondLiquidityEnabled === true
   );
   const health = nationalInflationByCountry(demandRatings);
+  const { ledgerTurnover, ledgerEntryCount } = ledgerWindow;
   const snapshot = computeEconomicVitalSigns({
     turn,
     now: new Date(),

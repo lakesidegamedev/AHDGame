@@ -1,6 +1,14 @@
 /** Feasible run segments and the input orders producers place before clearing. */
 import type { ProducerEconomyInput } from "./productionTypes";
 import { type PurchaseOrder, type ProducerOffer, quoteProducer } from "./rules";
+import {
+  compileLaneQuoteBooks,
+  quoteProducerOnLaneBook,
+  quoteProducersOnLaneBooks,
+  laneDemandExcept,
+  type CompiledQuoteBook,
+} from "./laneQuoteBook";
+import { nativeLaneQuoter } from "./rustBridge";
 import { minorInputs } from "./makeDoRules";
 import { feasibleProductionSparse } from "./productionFeasibilityRules";
 import { laneKeyOf } from "./laneKey";
@@ -15,10 +23,51 @@ import {
   finite,
   type ProductionPlan,
   type CostPlusAskBasis,
-  indexQuoteVolumes,
+  type QuoteVolumes,
   recentSoldOf,
   quoteVolumesExcept,
 } from "./productionPlan";
+
+const inputLookupKey = (producerId: string, commodity: string) =>
+  `${producerId.length}:${producerId}${commodity}`;
+const escapedIdPart = /[^\x20-\x21\x23-\x5b\x5d-\x7f]/;
+const quoteIdPart = (id: string) => (escapedIdPart.test(id) ? JSON.stringify(id) : `"${id}"`);
+export const inputOrderId = (producerId: string, commodity: string) =>
+  `[${quoteIdPart(producerId)},"input",${quoteIdPart(commodity)}]`;
+export const inputReservationId = (orderId: string, reservationId: string) =>
+  `[${JSON.stringify(orderId)},"reservation",${JSON.stringify(reservationId)}]`;
+const outputOfferId = (producerId: string, commodity: string) =>
+  `[${quoteIdPart(producerId)},"output",${quoteIdPart(commodity)}]`;
+const segmentIdPrefix = (id: string) =>
+  /^[a-zA-Z0-9_-]+$/.test(id) ? `["${id}",` : `[${JSON.stringify(id)},`;
+
+function createSellerQuoteBooks() {
+  let demandAfter = new Float64Array(0);
+  const views = new WeakMap<CompiledQuoteBook, CompiledQuoteBook>();
+  const noOwners: CompiledQuoteBook["demandOwners"] = new Map();
+  return (book: CompiledQuoteBook | undefined, accountId: string) => {
+    const ownDemand = book?.demandOwners.get(accountId);
+    if (!book || !ownDemand?.size) return book;
+    const count = book.demandPrices.length;
+    if (demandAfter.length <= count) demandAfter = new Float64Array(count + 1);
+    let view = views.get(book);
+    if (!view) {
+      view = { ...book, demandOwners: noOwners };
+      views.set(book, view);
+    }
+    let highest = 0;
+    demandAfter[count] = 0;
+    for (let i = count - 1; i >= 0; i--) {
+      const price = book.demandPrices[i];
+      const units = Math.max(0, book.demandVolumes[i] - (ownDemand.get(price) ?? 0));
+      demandAfter[i] = demandAfter[i + 1] + units;
+      if (units > 0 && price > highest) highest = price;
+    }
+    view.demandAfter = demandAfter;
+    view.maxPositiveDemandPrice = highest;
+    return view;
+  };
+}
 
 /** Finds a physically feasible run mix and builds the input orders for it. */
 export function buildProducerInputOrders({
@@ -40,11 +89,34 @@ export function buildProducerInputOrders({
   inputCredit: Record<string, number>;
   offers: ProducerOffer[];
 }) {
-  const segments = plans.flatMap((p) => {
+  const indexedPlans = plans.map((plan) => {
+    const inputStockByCommodity = new Map<string, number>();
+    for (const stock of plan.inputStock)
+      inputStockByCommodity.set(
+        stock.commodity,
+        (inputStockByCommodity.get(stock.commodity) ?? 0) + stock.units
+      );
+    const outputStockByLane = new Map<string, number>();
+    for (const stock of plan.outputStock) {
+      const lane = laneKeyOf(stock.commodity, stock.book);
+      outputStockByLane.set(lane, (outputStockByLane.get(lane) ?? 0) + stock.units);
+    }
+    return { plan, inputStockByCommodity, outputStockByLane };
+  });
+  const segments = indexedPlans.flatMap(({ plan: p, inputStockByCommodity: owned }) => {
     const maximum = plannedById.get(p.id)!;
-    const owned = new Map<string, number>();
-    for (const stock of p.inputStock)
-      owned.set(stock.commodity, (owned.get(stock.commodity) ?? 0) + stock.units);
+    const idPrefix = segmentIdPrefix(p.id);
+    if (p.inputStock.length === 0)
+      return [
+        {
+          id: `${idPrefix}0]`,
+          plan: p,
+          owned,
+          from: 0,
+          to: maximum,
+          units: maximum,
+        },
+      ];
     const boundaries = new Set([0, 1]);
     for (const r of p.inputs) {
       const required = maximum * r.unitsPerOutput;
@@ -53,7 +125,7 @@ export function buildProducerInputOrders({
     }
     const points = [...boundaries].sort((a, b) => a - b);
     return points.slice(1).map((to, j) => ({
-      id: JSON.stringify([p.id, j]),
+      id: `${idPrefix}${j}]`,
       plan: p,
       owned,
       from: points[j] * maximum,
@@ -62,8 +134,7 @@ export function buildProducerInputOrders({
     }));
   });
   const resources = new Map<string, { available: number; entries: Map<number, number> }>();
-  const resource = (commodity: string, book: string) => {
-    const key = `${commodity}\0${book}`;
+  const resource = (key: string) => {
     let row = resources.get(key);
     if (!row) {
       row = { available: 0, entries: new Map() };
@@ -100,8 +171,7 @@ export function buildProducerInputOrders({
     wideCountries.set(key, set);
   }
   const realOnly = new Map<string, { available: number; entries: Map<number, number> }>();
-  const realOnlyRow = (commodity: string, book: string) => {
-    const key = `${commodity}\0${book}`;
+  const realOnlyRow = (key: string) => {
     if (!wideCountries.has(key)) return undefined;
     let row = realOnly.get(key);
     if (!row) {
@@ -115,39 +185,36 @@ export function buildProducerInputOrders({
     const country = countryOfProducer?.(segment.plan.id);
     for (const [k, recipe] of segment.plan.inputs.entries()) {
       if (minor[k]) continue;
+      const key = `${recipe.commodity}\0${recipe.book}`;
       const owned = segment.owned.get(recipe.commodity) ?? 0;
       const need =
         Math.max(0, segment.to * recipe.unitsPerOutput - owned) -
         Math.max(0, segment.from * recipe.unitsPerOutput - owned);
-      addCoeff(resource(recipe.commodity, recipe.book), j, need);
-      const own = wideCountries.get(`${recipe.commodity}\0${recipe.book}`);
-      const row =
-        country && own?.has(country) ? undefined : realOnlyRow(recipe.commodity, recipe.book);
+      addCoeff(resource(key), j, need);
+      const own = wideCountries.get(key);
+      const row = country && own?.has(country) ? undefined : realOnlyRow(key);
       if (row) addCoeff(row, j, need);
     }
     for (const output of segment.plan.outputs) {
+      const key = `${output.commodity}\0${output.book}`;
       const made = segment.units * output.unitsPerOutput;
-      addCoeff(resource(output.commodity, output.book), j, -made);
-      const row = realOnlyRow(output.commodity, output.book);
+      addCoeff(resource(key), j, -made);
+      const row = realOnlyRow(key);
       if (row) addCoeff(row, j, -made);
     }
   }
   const addAvailable = (commodity: string, book: string, units: number) => {
-    resource(commodity, book).available += units;
-    const row = realOnlyRow(commodity, book);
+    const key = `${commodity}\0${book}`;
+    resource(key).available += units;
+    const row = realOnlyRow(key);
     if (row) row.available += units;
   };
-  for (const p of plans) {
-    const stockByLane = new Map<string, number>();
-    for (const stock of p.outputStock) {
-      const lane = laneKeyOf(stock.commodity, stock.book);
-      stockByLane.set(lane, (stockByLane.get(lane) ?? 0) + stock.units);
-    }
-    for (const output of p.outputs)
+  for (const { plan, outputStockByLane } of indexedPlans) {
+    for (const output of plan.outputs)
       addAvailable(
         output.commodity,
         output.book,
-        stockByLane.get(laneKeyOf(output.commodity, output.book)) ?? 0
+        outputStockByLane.get(laneKeyOf(output.commodity, output.book)) ?? 0
       );
   }
   for (const offer of input.externalOffers ?? [])
@@ -156,9 +223,10 @@ export function buildProducerInputOrders({
       offer.book,
       Math.min(offer.units, offer.deliverableUnits ?? offer.units)
     );
-  for (const offer of input.residualOffers ?? [])
-    if (wideCountries.get(`${offer.commodity}\0${offer.book}`)?.has(offer.countryId!))
-      resource(offer.commodity, offer.book).available += offer.units;
+  for (const offer of input.residualOffers ?? []) {
+    const key = `${offer.commodity}\0${offer.book}`;
+    if (wideCountries.get(key)?.has(offer.countryId!)) resource(key).available += offer.units;
+  }
   const feasible = feasibleProductionSparse({
     activities: segments.map((s) => ({
       id: s.id,
@@ -187,17 +255,21 @@ export function buildProducerInputOrders({
     const plan = plansById.get(reservation.producerId);
     if (!plan?.inputs.some((recipe) => recipe.commodity === reservation.commodity))
       throw new Error("Input reservation has no matching recipe");
-    const key = JSON.stringify([reservation.producerId, "input", reservation.commodity]);
+    const key = inputLookupKey(reservation.producerId, reservation.commodity);
     const rows = reservations.get(key) ?? [];
     rows.push(reservation);
     reservations.set(key, rows);
   }
+  const inputIdsByRecipe = new Map<string, string[]>();
   const orderIdsForInput = (producerId: string, commodity: string) => {
-    const id = JSON.stringify([producerId, "input", commodity]);
-    return [
-      id,
-      ...(reservations.get(id) ?? []).map((r) => JSON.stringify([id, "reservation", r.id])),
-    ];
+    const key = inputLookupKey(producerId, commodity);
+    let ids = inputIdsByRecipe.get(key);
+    if (!ids) {
+      const id = inputOrderId(producerId, commodity);
+      ids = [id, ...(reservations.get(key) ?? []).map((r) => inputReservationId(id, r.id))];
+      inputIdsByRecipe.set(key, ids);
+    }
+    return ids;
   };
   const internalAccountingAccounts = new Set(
     plans
@@ -208,11 +280,12 @@ export function buildProducerInputOrders({
   // turn; pre-build monomorphic base order objects once so every trial's
   // inputOrders() call avoids conditional spreads and repeated map lookups.
   let totalInputOrderCount = 0;
-  const inputOrderTemplates = plans.flatMap((p) =>
-    p.inputs.map((recipe) => {
-      const id = JSON.stringify([p.id, "input", recipe.commodity]);
-      const country = countryOfProducer?.(p.id);
-      const internalAccounting = internalAccountingAccounts.has(p.accountId);
+  const inputOrderTemplates = indexedPlans.flatMap(({ plan: p, inputStockByCommodity }) => {
+    const country = countryOfProducer?.(p.id);
+    const internalAccounting = internalAccountingAccounts.has(p.accountId);
+    return p.inputs.map((recipe) => {
+      const ids = orderIdsForInput(p.id, recipe.commodity);
+      const id = ids[0];
       const publicEligible = input.eligibleOffersByOrder?.[id];
       const basePublicOrder: PurchaseOrder = {
         id,
@@ -228,34 +301,32 @@ export function buildProducerInputOrders({
         ...(country ? { countryId: country } : {}),
         ...(p.stateId ? { stateId: p.stateId } : {}),
       };
-      const reserved = (reservations.get(id) ?? []).map((reservation) => {
-        const reservedId = JSON.stringify([id, "reservation", reservation.id]);
-        const baseReservedOrder: PurchaseOrder = {
-          ...basePublicOrder,
-          id: reservedId,
-          units: 0,
-          maximumUnitPrice: reservation.unitPrice,
-          contractUnitPrice: reservation.unitPrice,
-          supplierOfferId: reservation.supplierOfferId,
-          eligibleOfferIds: input.eligibleOffersByOrder?.[reservedId] ?? publicEligible,
-        };
-        return { reservation, baseReservedOrder };
-      });
+      const reserved = (reservations.get(inputLookupKey(p.id, recipe.commodity)) ?? []).map(
+        (reservation, index) => {
+          const reservedId = ids[index + 1];
+          const baseReservedOrder: PurchaseOrder = {
+            ...basePublicOrder,
+            id: reservedId,
+            units: 0,
+            maximumUnitPrice: reservation.unitPrice,
+            contractUnitPrice: reservation.unitPrice,
+            supplierOfferId: reservation.supplierOfferId,
+            eligibleOfferIds: input.eligibleOffersByOrder?.[reservedId] ?? publicEligible,
+          };
+          return { reservation, baseReservedOrder };
+        }
+      );
       totalInputOrderCount += 1 + reserved.length;
-      let stock = 0;
-      for (let si = 0; si < p.inputStock.length; si++) {
-        if (p.inputStock[si].commodity === recipe.commodity) stock += p.inputStock[si].units;
-      }
       return {
         planId: p.id,
         unitsPerOutput: recipe.unitsPerOutput,
         id,
-        stock,
+        stock: inputStockByCommodity.get(recipe.commodity) ?? 0,
         basePublicOrder,
         reserved,
       };
-    })
-  );
+    });
+  });
   const inputOrders = (): PurchaseOrder[] => {
     const out = new Array<PurchaseOrder>(totalInputOrderCount);
     let pos = 0;
@@ -284,6 +355,7 @@ export function buildProducerInputOrders({
     offer: ProducerOffer;
     internalPricing?: ProductionPlan["internalTransferPricing"];
     quote: Parameters<typeof quoteProducer>[0];
+    openingQuote?: ReturnType<typeof quoteProducer>;
     marketVariableUnitCost: number;
     markdown: { factor: number; reference: number };
     bracket?: { last: AskBracketReading | null };
@@ -319,29 +391,44 @@ export function buildProducerInputOrders({
     );
   // Aggregate identical limits once. Retaining one demand object per buyer
   // per seller makes an otherwise modest world use quadratic memory.
-  const demandBooks = indexQuoteVolumes(
-    orders
-      .filter((order) => !order.supplierOfferId)
-      .map((order) => ({
-        commodity: order.commodity,
-        book: order.book,
-        ownerId: order.accountId,
-        unitPrice: order.maximumUnitPrice,
-        units:
-          Math.min(
-            order.units,
-            order.maximumUnitPrice > 0
-              ? (order.maximumSpend ?? Number.MAX_VALUE) / order.maximumUnitPrice
-              : order.units
-          ) *
-          Math.min(
-            1,
-            ((cash.get(order.accountId) ?? 0) + (inputCredit[order.accountId] ?? 0)) /
-              Math.max(Number.MIN_VALUE, requestedSpend.get(order.accountId) ?? 0)
-          ),
-      }))
-  );
-  for (const p of plans) {
+  const sellingAccounts = new Map<string, Set<string>>();
+  for (const plan of plans)
+    for (const output of plan.outputs) {
+      const lane = laneKeyOf(output.commodity, output.book);
+      const accounts = sellingAccounts.get(lane) ?? new Set<string>();
+      accounts.add(plan.accountId);
+      sellingAccounts.set(lane, accounts);
+    }
+  const demandBooks: QuoteVolumes = new Map();
+  for (const order of orders) {
+    if (order.supplierOfferId) continue;
+    const lane = laneKeyOf(order.commodity, order.book);
+    let book = demandBooks.get(lane);
+    if (!book) {
+      book = { levels: new Map(), owners: new Map(), sortedPrices: [] };
+      demandBooks.set(lane, book);
+    }
+    const price = order.maximumUnitPrice;
+    const units =
+      Math.min(
+        order.units,
+        price > 0 ? (order.maximumSpend ?? Number.MAX_VALUE) / price : order.units
+      ) *
+      Math.min(
+        1,
+        ((cash.get(order.accountId) ?? 0) + (inputCredit[order.accountId] ?? 0)) /
+          Math.max(Number.MIN_VALUE, requestedSpend.get(order.accountId) ?? 0)
+      );
+    book.levels.set(price, (book.levels.get(price) ?? 0) + units);
+    if (sellingAccounts.get(lane)?.has(order.accountId)) {
+      const owned = book.owners.get(order.accountId) ?? new Map<number, number>();
+      owned.set(price, (owned.get(price) ?? 0) + units);
+      book.owners.set(order.accountId, owned);
+    }
+  }
+  for (const book of demandBooks.values())
+    book.sortedPrices = [...book.levels.keys()].sort((a, b) => a - b);
+  for (const { plan: p, outputStockByLane } of indexedPlans) {
     const fixed = p.labourCost + p.otherOperatingCost;
     const variablePerOutput = p.inputs.reduce(
       (n, r) => n + r.unitsPerOutput * r.maximumUnitPrice,
@@ -357,14 +444,12 @@ export function buildProducerInputOrders({
     }, 0);
     const outputValue = p.outputs.reduce((n, r) => n + r.unitsPerOutput * r.referenceUnitPrice, 0);
     for (const output of p.outputs) {
-      const stock = p.outputStock
-        .filter((s) => s.commodity === output.commodity && s.book === output.book)
-        .reduce((n, s) => n + s.units, 0);
+      const lane = laneKeyOf(output.commodity, output.book);
+      const stock = outputStockByLane.get(lane) ?? 0;
       const units = stock + plannedById.get(p.id)! * output.unitsPerOutput;
       const weight =
         outputValue > 0 ? (output.unitsPerOutput * output.referenceUnitPrice) / outputValue : 0;
       const recentSold = recentSoldOf(p, output.commodity, output.book);
-      const lane = laneKeyOf(output.commodity, output.book);
       const lastClearingUnitPrice = input.clearingPriceByLane?.[lane];
       const priorOffer = p.recentOfferedByOutput?.[lane];
       const soldOut =
@@ -429,8 +514,9 @@ export function buildProducerInputOrders({
               }),
             }
           : null;
+      const offerId = outputOfferId(p.id, output.commodity);
       if (costPlus)
-        costPlusAsks.set(JSON.stringify([p.id, "output", output.commodity]), {
+        costPlusAsks.set(offerId, {
           markup: costPlus.markup,
           ...(costPlus.basis === "cost" ? { unitCost: costPlusUnitCost } : {}),
           ...(costPlus.capped ? { capped: true as const } : {}),
@@ -447,22 +533,19 @@ export function buildProducerInputOrders({
             : (output.retainedUnitCost ?? 0),
         fixedCost: fixed * weight,
         offeredUnits: units,
-        demand:
-          output.policy.kind === "automatic" && !costPlus
-            ? quoteVolumesExcept(demandBooks, output.commodity, output.book, p.accountId).map(
-                (level) => ({ units: level.units, maximumUnitPrice: level.unitPrice })
-              )
-            : [],
+        demand: [] as { units: number; maximumUnitPrice: number }[],
         competitors: [],
         demandSorted: true,
         competitorsSorted: true,
         ...(input.askBuyerTieBreak ? { buyerTieBreak: true } : {}),
         ...(input.askCompetitorsMatch ? { competitorsMatch: true } : {}),
       };
-      const openingUnitPrice =
+      const openingQuote =
         output.policy.kind === "automatic"
-          ? finite(askBase ?? output.referenceUnitPrice, "manual price")
-          : quoteProducer({ ...quoteInput, priceOnly: true }).unitPrice;
+          ? undefined
+          : quoteProducer({ ...quoteInput, priceOnly: true });
+      const openingUnitPrice =
+        openingQuote?.unitPrice ?? finite(askBase ?? output.referenceUnitPrice, "manual price");
       const cover = recentSold != null ? stockCover(stock, recentSold) : 0;
       pendingQuotes.push({
         ...(p.internalTransferPricing ? { internalPricing: p.internalTransferPricing } : {}),
@@ -476,7 +559,7 @@ export function buildProducerInputOrders({
           reference: output.referenceUnitPrice,
         },
         offer: {
-          id: JSON.stringify([p.id, "output", output.commodity]),
+          id: offerId,
           accountId: p.accountId,
           commodity: output.commodity,
           book: output.book,
@@ -487,6 +570,7 @@ export function buildProducerInputOrders({
           ...(p.sellOutsideFirst ? { sellOutsideFirst: true as const } : {}),
         },
         quote: quoteInput,
+        openingQuote,
         marketVariableUnitCost:
           output.unitsPerOutput > 0
             ? (marketVariablePerOutput * weight) / output.unitsPerOutput
@@ -494,24 +578,80 @@ export function buildProducerInputOrders({
       });
     }
   }
-  const openingOffers = [...offers, ...pendingQuotes.map((q) => q.offer)];
-  const supplyBooks = indexQuoteVolumes(
-    openingOffers.map((offer) => ({ ...offer, ownerId: offer.id }))
-  );
+  const supplyBooks = new Map<string, { levels: Map<number, number>; sortedPrices: number[] }>();
+  const addSupply = (offer: ProducerOffer) => {
+    const lane = laneKeyOf(offer.commodity, offer.book);
+    let book = supplyBooks.get(lane);
+    if (!book) {
+      book = { levels: new Map(), sortedPrices: [] };
+      supplyBooks.set(lane, book);
+    }
+    book.levels.set(offer.unitPrice, (book.levels.get(offer.unitPrice) ?? 0) + offer.units);
+  };
+  for (const offer of offers) addSupply(offer);
+  for (const pending of pendingQuotes) addSupply(pending.offer);
+  for (const book of supplyBooks.values())
+    book.sortedPrices = [...book.levels.keys()].sort((a, b) => a - b);
+  const compiledQuoteBooks = compileLaneQuoteBooks(demandBooks, supplyBooks);
+  const exactQuote = (pending: (typeof pendingQuotes)[number], lane: string) => {
+    const supply = supplyBooks.get(lane)!;
+    return () =>
+      quoteProducer({
+        ...pending.quote,
+        priceOnly: true,
+        demand: quoteVolumesExcept(
+          demandBooks,
+          pending.offer.commodity,
+          pending.offer.book,
+          pending.offer.accountId
+        ).map((level) => ({ units: level.units, maximumUnitPrice: level.unitPrice })),
+        competitors: supply.sortedPrices.map((unitPrice) => ({
+          unitPrice,
+          units: Math.max(
+            0,
+            supply.levels.get(unitPrice)! -
+              (unitPrice === pending.offer.unitPrice ? pending.offer.units : 0)
+          ),
+        })),
+      });
+  };
+  const nativeQuote = pendingQuotes.length > 1 ? nativeLaneQuoter() : undefined;
+  const nativeQuotes = nativeQuote
+    ? quoteProducersOnLaneBooks(
+        pendingQuotes
+          .filter(({ quote }) => quote.policy.kind === "automatic")
+          .map((pending) => {
+            const lane = laneKeyOf(pending.offer.commodity, pending.offer.book);
+            return {
+              input: { ...pending.quote, priceOnly: true },
+              book: compiledQuoteBooks.get(lane),
+              sellerAccountId: pending.offer.accountId,
+              ownPrice: pending.offer.unitPrice,
+              ownUnits: pending.offer.units,
+              exact: exactQuote(pending, lane),
+            };
+          }),
+        nativeQuote
+      )
+    : undefined;
+  let nativeIndex = 0;
+  const sellerQuoteBook = createSellerQuoteBooks();
   for (const pending of pendingQuotes) {
-    const quote = quoteProducer({
-      ...pending.quote,
-      priceOnly: true,
-      competitors:
-        pending.quote.policy.kind === "automatic"
-          ? quoteVolumesExcept(
-              supplyBooks,
-              pending.offer.commodity,
-              pending.offer.book,
-              pending.offer.id
-            )
-          : [],
-    });
+    const lane = laneKeyOf(pending.offer.commodity, pending.offer.book);
+    const automatic = pending.quote.policy.kind === "automatic";
+    const compiled = automatic ? compiledQuoteBooks.get(lane) : undefined;
+    const book = nativeQuotes ? compiled : sellerQuoteBook(compiled, pending.offer.accountId);
+    const quote = automatic
+      ? (nativeQuotes?.[nativeIndex++] ??
+        quoteProducerOnLaneBook(
+          { ...pending.quote, priceOnly: true },
+          book,
+          pending.offer.accountId,
+          pending.offer.unitPrice,
+          pending.offer.units,
+          exactQuote(pending, lane)
+        ))
+      : pending.openingQuote!;
     const candidatePrice = markedDownAsk(
       quote.unitPrice,
       pending.markdown.reference,
@@ -531,23 +671,22 @@ export function buildProducerInputOrders({
     // Under resilient profitability, automatic sellers pass through acute input
     // cost spikes to a modest margin floor (bounded by buyer bids and headroom)
     // so shortages compress margins rather than forcing prolonged below-cost sales.
-    const highestBuyerBid = pending.quote.demand.reduce<number>(
-      (max, d) => (d.units > 0 && d.maximumUnitPrice > max ? d.maximumUnitPrice : max),
-      0
-    );
-    const postedPrice =
-      input.resilientProfitability && pending.quote.policy.kind === "automatic"
-        ? costPassthroughAskFloor({
-            candidateAsk: rawPostedPrice,
-            variableUnitCost: pending.marketVariableUnitCost,
-            fixedCost: pending.quote.fixedCost,
-            offeredUnits: pending.quote.offeredUnits,
-            referenceUnitPrice: pending.quote.referenceUnitPrice,
-            ...(highestBuyerBid > 0 ? { highestBuyerBid } : {}),
-            soldNothingLastTurn: pending.quote.soldNothingLastTurn,
-            maxMultiplier: input.shortageAsk?.maxMultiplier,
-          })
-        : rawPostedPrice;
+    let postedPrice = rawPostedPrice;
+    if (input.resilientProfitability && pending.quote.policy.kind === "automatic") {
+      const highestBuyerBid = book
+        ? laneDemandExcept(book, pending.offer.accountId).maxPositiveDemandPrice
+        : 0;
+      postedPrice = costPassthroughAskFloor({
+        candidateAsk: rawPostedPrice,
+        variableUnitCost: pending.marketVariableUnitCost,
+        fixedCost: pending.quote.fixedCost,
+        offeredUnits: pending.quote.offeredUnits,
+        referenceUnitPrice: pending.quote.referenceUnitPrice,
+        ...(highestBuyerBid > 0 ? { highestBuyerBid } : {}),
+        soldNothingLastTurn: pending.quote.soldNothingLastTurn,
+        maxMultiplier: input.shortageAsk?.maxMultiplier,
+      });
+    }
     const internalPrice = internalTransferUnitPrice({
       mode: pending.internalPricing?.mode,
       discount: pending.internalPricing?.discount,
@@ -563,6 +702,12 @@ export function buildProducerInputOrders({
   return {
     inputOrders,
     orderIdsForInput,
+    inputOrderRows: inputOrderTemplates.map((t) => ({
+      planId: t.planId,
+      commodity: t.basePublicOrder.commodity,
+      stock: t.stock,
+      orderIds: [t.id, ...t.reserved.map((r) => r.baseReservedOrder.id)],
+    })),
     internalAccountingAccounts,
     minorByPlan,
     proposedById,

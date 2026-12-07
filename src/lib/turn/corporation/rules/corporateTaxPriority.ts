@@ -151,6 +151,14 @@ export function corporatePayoutCash(input: {
   income: number;
   alreadySettled: number;
   reservedTax?: number;
+  reservedDebtService?: number;
 }) {
-  return Math.max(0, input.cash + input.income - input.alreadySettled - (input.reservedTax ?? 0));
+  return Math.max(
+    0,
+    input.cash +
+      input.income -
+      input.alreadySettled -
+      (input.reservedTax ?? 0) -
+      (input.reservedDebtService ?? 0)
+  );
 }

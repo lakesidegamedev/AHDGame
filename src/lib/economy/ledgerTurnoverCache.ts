@@ -23,21 +23,121 @@ export const LEDGER_TURNOVER_LIVE_TURNS = 2;
 type LedgerTurnoverByTurnDoc = {
   _id: number;
   accounts: { account: string; turnover: number }[];
+  entryCount?: number;
   computedAt: Date;
 };
 
-function primaryLegTurnoverPipeline(match: Record<string, unknown>, byTurn: boolean) {
-  return [
-    { $match: match },
-    { $unwind: "$legs" },
-    { $match: { "legs.role": "primary" } },
-    {
-      $group: {
-        _id: byTurn ? { turn: "$turn", account: "$legs.account" } : "$legs.account",
-        turnover: { $sum: { $abs: "$legs.anchorAmount" } },
+export async function loadLedgerTurnoverAndCount(
+  db: Db,
+  windowStart: number,
+  turn: number
+): Promise<{
+  ledgerTurnover: LedgerTurnoverRow[];
+  ledgerEntryCount: number;
+}> {
+  const liveFrom = Math.max(windowStart, turn - LEDGER_TURNOVER_LIVE_TURNS + 1);
+  const completedTurns: number[] = [];
+  for (let t = windowStart; t < liveFrom; t++) completedTurns.push(t);
+
+  const ledger = ledgerEntriesCollection(db);
+  const liveMatch = { turn: { $gte: liveFrom, $lte: turn } };
+  const [live, liveCount, completed] = await Promise.all([
+    ledger
+      .aggregate<{ _id: string; turnover: number }>([
+        { $match: liveMatch },
+        { $unwind: "$legs" },
+        { $match: { "legs.role": "primary" } },
+        { $group: { _id: "$legs.account", turnover: { $sum: { $abs: "$legs.anchorAmount" } } } },
+      ])
+      .toArray(),
+    ledger.countDocuments(liveMatch),
+    loadCompletedTurns(db, completedTurns, windowStart),
+  ]);
+
+  const totals = new Map<string, number>();
+  const add = (account: string, turnover: number) =>
+    totals.set(account, (totals.get(account) ?? 0) + turnover);
+  for (const doc of completed) {
+    for (const row of doc.accounts) add(row.account, row.turnover);
+  }
+  for (const row of live) add(row._id, row.turnover);
+  return {
+    ledgerTurnover: [...totals].map(([account, turnover]) => ({ account, turnover })),
+    ledgerEntryCount: completed.reduce((count, row) => count + (row.entryCount ?? 0), liveCount),
+  };
+}
+
+async function loadCompletedTurns(
+  db: Db,
+  turns: number[],
+  windowStart: number
+): Promise<LedgerTurnoverByTurnDoc[]> {
+  if (turns.length === 0) return [];
+  const cache = ledgerTurnoverByTurnCollection<LedgerTurnoverByTurnDoc>(db);
+  const cached = await cache.find({ _id: { $in: turns } }).toArray();
+  const byTurn = new Map(cached.map((doc) => [doc._id, doc]));
+  const missing = turns.filter((t) => typeof byTurn.get(t)?.entryCount !== "number");
+  if (missing.length === 0) return cached;
+
+  const primary = { $eq: ["$legs.role", "primary"] };
+  const firstLeg = { $eq: [{ $ifNull: ["$legIndex", 0] }, 0] };
+  const rows = await ledgerEntriesCollection(db)
+    .aggregate<{
+      _id: { turn: number; account: string; primary: boolean };
+      turnover: number;
+      entryCount: number;
+    }>([
+      { $match: { turn: { $in: missing } } },
+      {
+        $unwind: { path: "$legs", includeArrayIndex: "legIndex", preserveNullAndEmptyArrays: true },
       },
-    },
-  ];
+      // Count each entry once, even when it has no primary leg.
+      { $match: { $or: [{ "legs.role": "primary" }, { legIndex: 0 }, { legIndex: null }] } },
+      {
+        $group: {
+          _id: { turn: "$turn", account: { $cond: [primary, "$legs.account", null] }, primary },
+          turnover: { $sum: { $cond: [primary, { $abs: "$legs.anchorAmount" }, 0] } },
+          entryCount: { $sum: { $cond: [firstLeg, 1, 0] } },
+        },
+      },
+    ])
+    .toArray();
+
+  const computedAt = new Date();
+  const completed = new Map(
+    missing.map((t) => {
+      const prior = byTurn.get(t);
+      const doc = {
+        _id: t,
+        accounts: prior?.accounts ?? [],
+        entryCount: 0,
+        computedAt: prior?.computedAt ?? computedAt,
+      };
+      return [t, doc] as const;
+    })
+  );
+  for (const row of rows) {
+    const doc = completed.get(row._id.turn);
+    if (!doc) continue;
+    doc.entryCount += row.entryCount;
+    if (row._id.primary && !byTurn.has(doc._id)) {
+      doc.accounts.push({ account: row._id.account, turnover: row.turnover });
+    }
+  }
+
+  for (const [t, doc] of completed) byTurn.set(t, doc);
+  try {
+    await cache.bulkWrite(
+      [...completed.values()].map((doc) => ({
+        replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true },
+      })),
+      { ordered: false }
+    );
+    await cache.deleteMany({ _id: { $lt: windowStart } });
+  } catch (error) {
+    console.warn("[economicVitalSigns] ledger turnover cache write failed:", error);
+  }
+  return [...byTurn.values()];
 }
 
 export async function loadLedgerTurnover(
@@ -45,64 +145,5 @@ export async function loadLedgerTurnover(
   windowStart: number,
   turn: number
 ): Promise<LedgerTurnoverRow[]> {
-  const liveFrom = Math.max(windowStart, turn - LEDGER_TURNOVER_LIVE_TURNS + 1);
-  const cachedTurns: number[] = [];
-  for (let t = windowStart; t < liveFrom; t++) cachedTurns.push(t);
-
-  const cache = ledgerTurnoverByTurnCollection<LedgerTurnoverByTurnDoc>(db);
-  const ledger = ledgerEntriesCollection(db);
-  const [live, cached] = await Promise.all([
-    ledger
-      .aggregate<{
-        _id: string;
-        turnover: number;
-      }>(primaryLegTurnoverPipeline({ turn: { $gte: liveFrom, $lte: turn } }, false))
-      .toArray(),
-    cachedTurns.length > 0
-      ? cache.find({ _id: { $in: cachedTurns } }).toArray()
-      : Promise.resolve([] as LedgerTurnoverByTurnDoc[]),
-  ]);
-
-  // Fill completed turns the cache does not hold yet (first run, or a gap) in
-  // one grouped pass, and keep them for the following turns.
-  const held = new Set(cached.map((doc) => doc._id));
-  const missing = cachedTurns.filter((t) => !held.has(t));
-  const filled: LedgerTurnoverByTurnDoc[] = [];
-  if (missing.length > 0) {
-    const rows = await ledger
-      .aggregate<{
-        _id: { turn: number; account: string };
-        turnover: number;
-      }>(primaryLegTurnoverPipeline({ turn: { $in: missing } }, true))
-      .toArray();
-    const byTurn = new Map<number, LedgerTurnoverByTurnDoc["accounts"]>(
-      missing.map((t) => [t, []])
-    );
-    for (const row of rows) {
-      byTurn.get(row._id.turn)?.push({ account: row._id.account, turnover: row.turnover });
-    }
-    const computedAt = new Date();
-    for (const [t, accounts] of byTurn) filled.push({ _id: t, accounts, computedAt });
-    try {
-      await cache.bulkWrite(
-        filled.map((doc) => ({
-          replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true },
-        })),
-        { ordered: false }
-      );
-      await cache.deleteMany({ _id: { $lt: windowStart } });
-    } catch (err) {
-      // The totals below are still exact; the next turn refills what failed.
-      console.warn("[economicVitalSigns] ledger turnover cache write failed:", err);
-    }
-  }
-
-  const totals = new Map<string, number>();
-  const add = (account: string, turnover: number) =>
-    totals.set(account, (totals.get(account) ?? 0) + turnover);
-  for (const doc of [...cached, ...filled]) {
-    for (const row of doc.accounts) add(row.account, row.turnover);
-  }
-  for (const row of live) add(row._id, row.turnover);
-  return [...totals].map(([account, turnover]) => ({ account, turnover }));
+  return (await loadLedgerTurnoverAndCount(db, windowStart, turn)).ledgerTurnover;
 }

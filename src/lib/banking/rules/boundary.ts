@@ -89,12 +89,16 @@ export interface BorrowerSnapshot {
   id: string;
   /** Per-turn income in the loan currency. */
   incomePerTurn: number;
-  /** Per-turn instalments already committed on other named loans. */
+  /** Per-turn debt service already committed (existing/pending named loans + corp bonds + IMF). */
   committedPaymentPerTurn: number;
   /** True when the bank's blacklist covers this borrower. */
   blocked: boolean;
   /** For a corporation: whether its treasury is in the loan currency. */
   currencyMatches: boolean;
+  /** Optional corporate credit rating (AAA..CCC/D) for risk-tiered rate spread. */
+  creditRating?: string;
+  /** Optional balance-sheet leverage cap (Cap 4) in the loan currency; omitted for characters. */
+  equityCap?: number;
 }
 
 export type BankCommand =

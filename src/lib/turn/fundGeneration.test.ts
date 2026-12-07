@@ -7,7 +7,7 @@ vi.mock("./withTurnValueSettlement", () => ({
   ) => work(db),
 }));
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { processFundGeneration } from "./fundGeneration";
+import { preloadFundGenerationInputs, processFundGeneration } from "./fundGeneration";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import type { Character, State, PoliticalParty, StatePartyOrg } from "@/lib/db/types";
@@ -149,7 +149,8 @@ describe("fundGeneration", () => {
               update: { $inc: { funds: 1000 } },
             }),
           }),
-        ])
+        ]),
+        { ordered: false }
       );
     });
 
@@ -201,18 +202,28 @@ describe("fundGeneration", () => {
       expect(rows).toHaveLength(0);
     });
 
-    it("uses preloaded state map when provided", async () => {
+    it("uses preloaded inputs and rates when provided", async () => {
       const character = createCharacter();
       const state = createState("US-CA", 100000);
       const preloadedStateMap = new Map([["US-CA", state]]);
 
       vi.mocked(projectCharacterGeneration).mockReturnValue(500);
 
-      const result = await processFundGeneration([character], new Date(), preloadedStateMap);
+      const preloaded = preloadFundGenerationInputs(db as unknown as Db, preloadedStateMap);
+      const result = await processFundGeneration(
+        [character],
+        new Date(),
+        preloadedStateMap,
+        undefined,
+        137,
+        preloaded
+      );
 
       expect(result.totalGenerated).toBe(500);
-      // Should not query states collection when preloaded
       expect(db.collection).not.toHaveBeenCalledWith("states");
+      expect(vi.mocked(emitTxBulk).mock.calls.at(-1)?.[3]?.ratesByCurrency).toEqual(
+        new Map([["USD", 1]])
+      );
     });
 
     it("handles multiple characters with different parties", async () => {
@@ -300,7 +311,8 @@ describe("fundGeneration", () => {
               }),
             }),
           }),
-        ])
+        ]),
+        { ordered: false }
       );
     });
 
@@ -386,7 +398,8 @@ describe("fundGeneration", () => {
               }),
             }),
           }),
-        ])
+        ]),
+        { ordered: false }
       );
     });
 
@@ -417,7 +430,7 @@ describe("fundGeneration", () => {
 
     it("credits office income at the frozen INITIAL_RATES local scale (US ×1.0)", async () => {
       // #0553 guard: the US initial rate is 1.0, so the local credit equals the
-      // anchor generation — no live-forex multiplication, no compounding drift.
+      // anchor generation - no live-forex multiplication, no compounding drift.
       // (Campaign funds are decoupled from live forex; conversion uses the frozen
       // INITIAL_RATES scale via campaignAnchorToLocal, which is US ×1.0.)
       const character = createCharacter({ party: "independent", countryId: "US" });

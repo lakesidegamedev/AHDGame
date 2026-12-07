@@ -50,27 +50,42 @@ export function getDemographicsAndPartySetupPhases(): TurnPhaseAdapter[] {
             undefined,
             undefined,
             newTurn,
-            db
+            db,
+            {
+              expectedWorldId: context.gameState?.worldEpochId,
+              resetWorldId: context.gameState?.resetWorldId,
+              preset: context.gameState?.preset,
+            }
           )
         );
         await runtime.runPhase("partyOrgTurn", () => processPartyOrgTurn(newTurn, realNow));
 
         // Registration and priority regions use separate state-party fields.
         // Boost decay writes election boosts, while support decay reads only active race IDs.
+        const cadence = context.config?.simSandbox || context.gameState?.fastMode ? 1 : 4;
+        const runRegDrift = () =>
+          newTurn % cadence === 3 % cadence
+            ? runtime.runPhase("regDriftDecay", () =>
+                processRegDriftDecay(newTurn, realNow, undefined, cadence)
+              )
+            : runtime
+                .markPhaseSkipped("regDriftDecay", "conditional", "Skipped by scaled cadence.")
+                .then(() => null);
+        // Pressure and priority decay retain their hourly rates until their
+        // rules accept an elapsed-turn multiplier.
         const [
           regDriftDecayResult,
           pressureDecayResult,
           priorityRegionDecayResult,
           ,
           supportDecayResult,
-        ] = await runParallelPhases(
-          runtime,
-          ["regDriftDecay", () => processRegDriftDecay(newTurn, realNow)],
-          ["pressureDecay", () => processPressureDecay(newTurn, realNow)],
-          ["priorityRegionDecay", () => processPriorityRegionDecay()],
-          ["campaignBoostDecay", () => processCampaignBoostDecay(newTurn, realNow)],
-          ["supportDecay", () => processSupportDecay(newTurn, realNow)]
-        );
+        ] = await Promise.all([
+          runRegDrift(),
+          runtime.runPhase("pressureDecay", () => processPressureDecay(newTurn, realNow)),
+          runtime.runPhase("priorityRegionDecay", () => processPriorityRegionDecay()),
+          runtime.runPhase("campaignBoostDecay", () => processCampaignBoostDecay(newTurn, realNow)),
+          runtime.runPhase("supportDecay", () => processSupportDecay(newTurn, realNow)),
+        ]);
         if (regDriftDecayResult) {
           phaseResults.regDriftDecay = regDriftDecayResult;
         }
@@ -85,11 +100,14 @@ export function getDemographicsAndPartySetupPhases(): TurnPhaseAdapter[] {
         }
 
         // Accrue support after decay. Tier updates only read and write party data.
-        const [supportAccrualResult, partyTierResult] = await runParallelPhases(
-          runtime,
-          ["supportAccrual", () => processSupportAccrualTick(newTurn, realNow)],
-          ["partyTierTurn", () => processPartyTierTurn(newTurn, realNow)]
-        );
+        const [supportAccrualResult, partyTierResult] = await Promise.all([
+          runtime.runPhase("supportAccrual", () => processSupportAccrualTick(newTurn, realNow)),
+          newTurn % cadence === 2 % cadence
+            ? runtime.runPhase("partyTierTurn", () => processPartyTierTurn(newTurn, realNow))
+            : runtime
+                .markPhaseSkipped("partyTierTurn", "conditional", "Skipped by scaled cadence.")
+                .then(() => null),
+        ]);
         if (supportAccrualResult) {
           phaseResults.supportAccrual = supportAccrualResult;
         }

@@ -8,7 +8,6 @@ import { useRouter } from "next/navigation";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import type { MapOverviewResponse } from "@/lib/map/overviewTypes";
 import { regionUrl } from "@/lib/urls";
-import { USA_GEO_URL } from "@/lib/maps/usaGeometry";
 import { mapVariantFor } from "@/lib/world/mapVariant";
 import type { CountryMapViewConfig } from "./mapViewConfig";
 
@@ -16,6 +15,7 @@ interface CountryMapClientProps {
   countryId: CountryId;
   /** Server-resolved display fields, so the client does not ship the registry. */
   config: CountryMapViewConfig;
+  usaGeometryUrl?: string;
 }
 
 // A country uses exactly one renderer; load the chosen one instead of shipping
@@ -38,11 +38,11 @@ const EconOnlyMapPlaceholder = dynamic(loadEconOnlyMap, { ssr: false, loading: M
  * Starts the renderer chunk (and the US geometry) while the overview request is
  * still in flight, so the map does not wait for data and then for its own code.
  */
-function warmMapRenderer(countryId: CountryId) {
+function warmMapRenderer(countryId: CountryId, usaGeometryUrl?: string) {
   const variant = mapVariantFor(countryId);
   if (variant === "us") {
     void loadUSMap();
-    preload(USA_GEO_URL, { as: "fetch", crossOrigin: "anonymous" });
+    if (usaGeometryUrl) preload(usaGeometryUrl, { as: "fetch", crossOrigin: "anonymous" });
   } else if (variant === "parliamentary") {
     void loadUnifiedMap();
   } else {
@@ -50,11 +50,11 @@ function warmMapRenderer(countryId: CountryId) {
   }
 }
 
-export default function CountryMapClient({ countryId, config }: CountryMapClientProps) {
-  return <CountryMapContent key={countryId} countryId={countryId} config={config} />;
+export default function CountryMapClient(props: CountryMapClientProps) {
+  return <CountryMapContent key={props.countryId} {...props} />;
 }
 
-function CountryMapContent({ countryId, config }: CountryMapClientProps) {
+function CountryMapContent({ countryId, config, usaGeometryUrl }: CountryMapClientProps) {
   const router = useRouter();
   const t = useTranslations("elections.atlas");
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
@@ -62,7 +62,7 @@ function CountryMapContent({ countryId, config }: CountryMapClientProps) {
   const [mapData, setMapData] = useState<MapOverviewResponse | null>(null);
 
   useEffect(() => {
-    warmMapRenderer(countryId);
+    warmMapRenderer(countryId, usaGeometryUrl);
     const controller = new AbortController();
     fetch(`/api/map/overview?countryId=${countryId}`, { signal: controller.signal })
       .then(async (res) => {
@@ -79,7 +79,7 @@ function CountryMapContent({ countryId, config }: CountryMapClientProps) {
         if (!controller.signal.aborted) setLoadState("error");
       });
     return () => controller.abort();
-  }, [countryId, attempt]);
+  }, [countryId, usaGeometryUrl, attempt]);
 
   const onRegionClick = (id: string) => router.push(regionUrl(countryId, id));
 

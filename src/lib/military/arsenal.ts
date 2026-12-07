@@ -21,21 +21,29 @@ export const EQUIPMENT_TRACK_MAX = 3;
 const MAX_TIER = 3;
 
 /**
+ * Cost units of equipment one lot delivers.
+ *
+ * 3.2 makes an Infantry Division (cost 1,600) need 500 lots. Together with
+ * `MATERIEL_SHARE_OF_UNIT_COST` this sets the lot's physical size and its price: a unit's
+ * total materiel bill is always that share of its purchase price, however many lots the
+ * bill is split into. Production is intentionally hard: 500 lots for a division means a
+ * small plant (30-100 lots/turn) spends several turns on one unit.
+ */
+export const LOT_COST_UNITS = 3.2;
+
+/**
+ * Current lots per lot at the pre-granularity calibration (`cost / 387`).
+ *
+ * Board sizes were authored when a unit needed about 4 lots. Multiplying them by this factor
+ * keeps their real size, so a board order still buys the same amount of plant work.
+ */
+export const LEGACY_LOT_SCALE = ARCHETYPE_COST_GDP_DIVISOR / 1_000 / LOT_COST_UNITS;
+
+/**
  * How many lots of materiel this archetype needs to be fully equipped.
  * Scaled off `archetype.cost` (the figure procurement prices against) so
  * heavier units need proportionally more without a second cost table.
- *
- * `LOT_COST_UNITS` and `LOT_COST_SHARE` are ONE dial in two numbers derived
- * from `MATERIEL_SHARE_OF_UNIT_COST`. Never tune them against each other.
- *
- * - The `1_000` they share is pure GRANULARITY and scale-invariant: doubling it
- *   halves lot price and doubles lots needed, leaving money per unit and
- *   time-to-equip unchanged. It cannot move pacing.
- * - `MATERIEL_SHARE_OF_UNIT_COST` is the ONLY lever that moves PACING; a
- *   unit's materiel bill is that share of its price, so time-to-equip scales
- *   with it.
  */
-const LOT_COST_UNITS = ARCHETYPE_COST_GDP_DIVISOR / 1_000; // 387 cost units per lot
 
 export function lotsRequired(archetype: { cost: number }): number {
   return Math.max(1, Math.round(archetype.cost / LOT_COST_UNITS));
@@ -43,25 +51,36 @@ export function lotsRequired(archetype: { cost: number }): number {
 
 /**
  * The share of a unit's purchase price that its full load of materiel costs.
- * THE one dial: `LOT_COST_UNITS` and `LOT_COST_SHARE` both derive from it.
  *
- * This is the ONLY lever that moves arsenal pacing: a unit's materiel bill is
- * this share of its price, the procurement budget per turn is fixed, so
- * time-to-equip is proportional to it. The shared lot-granularity divisor is
- * scale-invariant and cannot move it.
+ * This is the dial for arsenal pacing: a unit's materiel bill is this share of its price,
+ * the procurement budget per turn is fixed, so time-to-equip is proportional to it. Contract
+ * prices add `LOT_PRICE_UPLIFT`, so the paid bill is this share times the uplift.
  */
-export const MATERIEL_SHARE_OF_UNIT_COST = 0.2;
+export const MATERIEL_SHARE_OF_UNIT_COST = 0.14;
+
+/**
+ * Contract prices carry the supplier's working capital on top of the materiel calibration.
+ *
+ * A supplier buys the inputs and posts a bond before the first delivery, so a lot has to pay
+ * for the money it ties up. The uplift splits five points to build cost and ten points to
+ * gross margin: build cost rises about 5%, and the target margin moves from 15% to 25%.
+ */
+export const LOT_PRICE_UPLIFT = 1.2;
 
 /**
  * Price of one lot as a fraction of the country's anchored GDP, before its cost scale.
  *
- * Falls out of the two constants above and is deliberately ARCHETYPE-INDEPENDENT. Given
- * `lots = cost / LOT_COST_UNITS` and a target materiel cost of
- * `MATERIEL_SHARE × anchor × (cost / ARCHETYPE_COST_GDP_DIVISOR) × scale`, the `cost` term
- * cancels: a lot is a lot, and a tank's worth of materiel costs the same whether it goes into
- * a tank or a frigate. Only how MANY lots a platform needs varies.
+ * Deliberately ARCHETYPE-INDEPENDENT: a lot is a lot, and a tank's worth of materiel costs
+ * the same whether it goes into a tank or a frigate. Only how MANY lots a platform needs
+ * varies (see `lotsRequired`).
+ *
+ * Derived from `LOT_COST_UNITS` as well as the share, so the two cannot drift: a lot is
+ * calibrated so that `cost / LOT_COST_UNITS` lots carry `MATERIEL_SHARE_OF_UNIT_COST` of the
+ * platform they equip. Contracts price through `lotPrice`, which adds `LOT_PRICE_UPLIFT` on
+ * top, so the state's paid bill is that share times the uplift.
  */
-export const LOT_COST_SHARE = MATERIEL_SHARE_OF_UNIT_COST / 1_000;
+export const LOT_COST_SHARE =
+  (MATERIEL_SHARE_OF_UNIT_COST * LOT_COST_UNITS) / ARCHETYPE_COST_GDP_DIVISOR;
 
 /**
  * What a country pays per lot, in the same units as its defence appropriation.
@@ -74,7 +93,7 @@ export const LOT_COST_SHARE = MATERIEL_SHARE_OF_UNIT_COST / 1_000;
 export function lotPrice(countryId: string, anchoredGdp: number | null): number | null {
   if (anchoredGdp == null || !(anchoredGdp > 0)) return null;
   const scale = MILITARY_COUNTRY_SCALE[countryId as CountryId] ?? 1;
-  return Math.max(1, Math.round(anchoredGdp * LOT_COST_SHARE * scale));
+  return Math.max(1, Math.round(anchoredGdp * LOT_COST_SHARE * scale * LOT_PRICE_UPLIFT));
 }
 
 /**

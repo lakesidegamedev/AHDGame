@@ -1,8 +1,21 @@
+import { ensureFund, getInsuredCap } from "@/lib/banking/insurance";
 import { BANK_MONEY_MOVE_OPEN_INDEX } from "@/lib/banking/bankMoneyMoveIndexes";
-import type { DepositTaker, BankPassCaches } from "@/lib/banking/processBank";
-import { processOneBank } from "@/lib/banking/processBank";
+import type {
+  BankPassResult,
+  BankPassStage,
+  BankPassCaches,
+  DepositTaker,
+} from "@/lib/banking/processBank";
+import {
+  publishBankWave,
+  settleInsurancePremiumWave,
+  processOneBank,
+} from "@/lib/banking/processBank";
 import {
   BANK_CHARTER_ONLY,
+  settleDepositFlowWave,
+  settleNpcBulkBookWave,
+  loadBatchedDepositFlows,
   BROAD_MONEY_ONLY,
   loadNpcBulkInputs,
 } from "@/lib/banking/npcBulkLoanService";
@@ -24,6 +37,8 @@ import { resumeTreasuryReserveTransfers } from "@/lib/budget/treasuryReserveTran
  */
 
 import { type Db } from "mongodb";
+import { boundSession } from "@/lib/db/sessionDb";
+import { assertTransactionSupportAtBoot } from "@/lib/db/transactionSupport";
 import { withSettlementReadSnapshot } from "@/lib/banking/settlementReadSnapshot";
 import { resumeReservePoolTransfers } from "@/lib/centralBank/reservePoolTransferCommands";
 import { resumeMonetaryOperations } from "@/lib/moneySupply/monetaryOperationJournal";
@@ -54,6 +69,8 @@ import {
   loadInsurancePremiumReceiptsForTurn,
 } from "@/lib/banking/insurancePremium";
 import { unbookedSovereignAssetIncome } from "@/lib/banking/rules/sovereignClaims";
+import { unbookedNamedLoanOriginationFees } from "@/lib/banking/rules/namedOriginationFees";
+import { maybeAutoUpstreamBankProfit } from "@/lib/banking/bankCash";
 import { npcBulkInstalment } from "@/lib/banking/rules/loans";
 
 import { settleTransition } from "@/lib/banking/settlementJournal";
@@ -62,7 +79,8 @@ import { effectiveBankRatesFromPrime } from "@/lib/banking/rates";
 
 import { savingsApyPercent } from "@/lib/currency/rules/savingsInterest";
 import { loadCentralBankPricingAdjustment } from "@/lib/monetaryPolicy/centralBankPricing";
-import { loadTxThresholds } from "@/lib/financialTxLog/emit";
+import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
+import { loadIncomePayoutReferenceContext } from "@/lib/budget/incomePayoutContext";
 import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
 
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
@@ -86,6 +104,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import type { Document } from "mongodb";
 
 // Re-exported for the turn's tests and dashboards; defined in the rules zone.
@@ -145,16 +164,14 @@ async function runBankingTurn(
 ): Promise<BankingTurnSummary> {
   // Persisted per-stage timings and round trips for this phase (#2689).
   const steps = substepMarker();
-  await Promise.all([
+  const [policy] = await Promise.all([
+    loadBankingPolicy(db),
     resumeReservePoolTransfers(db),
     resumeMonetaryOperations(db, MONETARY_OPERATION_COOLDOWN_TURNS),
     resumeLiquidityAdvances(db, MONETARY_OPERATION_COOLDOWN_TURNS),
     resumeTreasuryReserveTransfers(db),
   ]);
   steps.mark("resume");
-  // One config read per turn. Every stage below decides from this snapshot,
-  // so a flag flipped mid-turn cannot split the pass between two policies.
-  const policy = await loadBankingPolicy(db);
   if (!policy.privateBanking) {
     const recovered = await recoverBankingSettlements(db, turn, policy);
     return {
@@ -167,12 +184,13 @@ async function runBankingTurn(
       },
     };
   }
-  const centralBankPricing = await loadCentralBankPricingAdjustment(db, turn);
-
   // Finish last turn's unfinished business before any new flow: a settlement
   // that crashed between two legs, an estate claimed and never settled. Doing
   // it first means nothing below builds on money still in flight.
-  const recovered = await recoverBankingSettlements(db, turn, policy);
+  const [centralBankPricing, recovered] = await Promise.all([
+    loadCentralBankPricingAdjustment(db, turn),
+    recoverBankingSettlements(db, turn, policy),
+  ]);
   steps.mark("recovery");
   const recovery = {
     resumedSettlements: recovered.resumedSettlements.length,
@@ -245,7 +263,7 @@ async function runBankingTurn(
     return savingsApyPercent(prime, inflation, centralBankPricing.depositBonusPercentPoints);
   };
 
-  const premiumReceiptByKey = await loadInsurancePremiumReceiptsForTurn(
+  const premiumReceiptPromise = loadInsurancePremiumReceiptsForTurn(
     db,
     depositTakers.map((row) => ({
       bankId: row.corp._id,
@@ -262,6 +280,16 @@ async function runBankingTurn(
     list.push(row);
     byCurrency.set(c, list);
   }
+  const insuredCapPromise = Promise.all(
+    [...byCurrency.keys()].map(
+      async (currency) => [currency, await getInsuredCap(db, currency)] as const
+    )
+  );
+  const insuranceFundPromise = Promise.all(
+    [...byCurrency.keys()].map(
+      async (currency) => [currency, await ensureFund(db, currency)] as const
+    )
+  );
   const npcShareByBankId = new Map<string, number>();
   for (const [currency, peers] of byCurrency) {
     const shares = computeNpcDepositShare(
@@ -287,26 +315,43 @@ async function runBankingTurn(
   const summary: BankingTurnSummary = { ...ZERO_BANKING_TURN_SUMMARY, recovery };
   steps.mark("load");
 
-  // Banks settle in bounded lanes. Each holds every document its pass writes:
-  // itself, its currency's household pool (which the pass also reads through
-  // the shared in-memory central bank, so same-currency banks keep their
-  // order), the currency's insurance fund, and each depositor and borrower.
-  // A depositor saving in two currencies at two banks orders those banks.
-  // The per-bank reads that do not depend on the bank's pass. All are
-  // turn-level snapshots, so hoisting them cannot reorder a money movement.
-  const passCaches: BankPassCaches = { npcShareByBankId, cbById, premiumReceiptByKey };
-  let lockKeysByBank: Map<string, string[]>;
+  const passCaches: BankPassCaches = {
+    npcShareByBankId,
+    cbById,
+    premiumReceiptByKey: new Map(),
+    npcLoanInterestEntries: [],
+    namedLoanEntries: [],
+  };
+  let referenceContextPromise: ReturnType<typeof loadIncomePayoutReferenceContext> | undefined;
+  const locksPromise = loadBankPassLocksAndDepositors(
+    db,
+    turn,
+    depositTakers,
+    policy.savingsAccounts === "authoritative"
+      ? (depositors) => {
+          if (!depositors.length) return;
+          referenceContextPromise = loadIncomePayoutReferenceContext(
+            db,
+            depositors.map(({ _id }) => ({ characterId: _id, ownerCollection: "characters" })),
+            turn
+          );
+          void referenceContextPromise.catch(() => undefined);
+        }
+      : undefined
+  );
+  let locksAndDepositors: Awaited<typeof locksPromise>;
   if (options.batchPerBankReads !== false && depositTakers.length > 0) {
     const [
-      locksAndDepositors,
+      cohortLocks,
       sectors,
       txThresholds,
       eraUnitScale,
       legacyReceipts,
       turnLengthMinutes,
       npcBulkInputs,
+      premiumReceipts,
     ] = await Promise.all([
-      loadBankPassLocksAndDepositors(db, turn, depositTakers),
+      locksPromise,
       corporateSectorsCollection(db)
         .find(
           {
@@ -342,7 +387,10 @@ async function runBankingTurn(
           charteredTurn: charter.charteredTurn,
         }))
       ),
+      premiumReceiptPromise,
     ]);
+    locksAndDepositors = cohortLocks;
+    passCaches.premiumReceiptByKey = premiumReceipts;
     passCaches.npcBulkInputsByBank = npcBulkInputs;
     passCaches.turnLengthMinutes = turnLengthMinutes;
     passCaches.initializedInsuranceFunds = new Set();
@@ -352,9 +400,8 @@ async function runBankingTurn(
       passCaches.loadLegacyInterestAudit = () =>
         (audit ??= loadLegacyInterestAudit(db, [...byCurrency.keys()], txThresholds));
     }
-    lockKeysByBank = locksAndDepositors.lockKeysByBank;
-    passCaches.depositorsByBankKey = locksAndDepositors.depositorsByBankKey;
     passCaches.namedLoansByBank = locksAndDepositors.namedLoansByBank;
+    passCaches.loanBorrowers = locksAndDepositors.loanBorrowers;
     const byBank = new Map<string, CorporateSector[]>();
     for (const row of depositTakers) byBank.set(row.corp._id.toString(), []);
     for (const sector of sectors) {
@@ -368,10 +415,31 @@ async function runBankingTurn(
     passCaches.txThresholds = txThresholds;
     passCaches.eraUnitScale = eraUnitScale;
   } else {
-    ({ lockKeysByBank } = await loadBankPassLocksAndDepositors(db, turn, depositTakers));
+    const [cohortLocks, premiumReceipts] = await Promise.all([locksPromise, premiumReceiptPromise]);
+    locksAndDepositors = cohortLocks;
+    passCaches.premiumReceiptByKey = premiumReceipts;
   }
-  const runBank = async (row: DepositTaker) => {
-    const bankResult = await processOneBank(db, turn, row, passCaches, policy);
+  passCaches.depositorsByBankKey = locksAndDepositors.depositorsByBankKey;
+  passCaches.borrowerKeysByBank = locksAndDepositors.borrowerKeysByBank;
+  if (policy.savingsAccounts === "authoritative") passCaches.depositInterestEntries = [];
+  const [insuredCaps, insuranceFunds, referenceContext, deliveredDepositFlows, canBatchCash] =
+    await Promise.all([
+      insuredCapPromise,
+      insuranceFundPromise,
+      referenceContextPromise,
+      depositTakers.length && loadBatchedDepositFlows(db, turn),
+      depositTakers.length > 1 &&
+        options.batchPerBankReads !== false &&
+        typeof db.client?.startSession === "function" &&
+        !boundSession(db) &&
+        assertTransactionSupportAtBoot().catch(() => false),
+    ]);
+  passCaches.referenceContext = referenceContext;
+  passCaches.insuredCapByCurrency = new Map(insuredCaps);
+  passCaches.insuranceFundByCurrency = new Map(insuranceFunds);
+  const stageLocks = new KeyedQueue();
+  if (deliveredDepositFlows) passCaches.deliveredDepositFlows = deliveredDepositFlows;
+  const addResult = (bankResult: BankPassResult) => {
     summary.banksProcessed += 1;
     summary.depositInterestPaid += bankResult.depositInterestPaid;
     summary.depositInterestShortfall += bankResult.depositInterestShortfall;
@@ -383,126 +451,259 @@ async function runBankingTurn(
     summary.premiumShortfall += bankResult.premiumShortfall;
   };
   const bankLocks = new KeyedQueue();
-  const running = new Set<Promise<void>>();
-  let failed = false;
-  const outcomes = await Promise.allSettled(
-    interleaveByKey(depositTakers, (row) => row.charter.currency).map((row) =>
-      bankLocks.run(lockKeysByBank.get(String(row.corp._id)) ?? [], async () => {
-        while (!failed && running.size >= BANKING_LANES) await Promise.race(running);
-        if (failed) return;
-
-        // Only a bank whose account locks are ready occupies a settlement lane.
-        const work = runBank(row);
-        const done = work.catch(() => {
-          failed = true;
-        });
-        running.add(done);
-        try {
-          await work;
-        } finally {
-          running.delete(done);
-        }
-      })
-    )
-  );
-  for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
-
-  steps.mark("depositTakers");
-
-  // Charters with a loan book but no deposit base: the named loans still have
-  // to advance every turn, exactly as they do for a deposit taker.
-  await runInLanes(loanBookOnly, BANKING_LANES, async (row) => {
-    const loanResult = await processLoanBookOnlyBank(db, turn, row);
-    if (!loanResult) return;
-    summary.banksProcessed += 1;
-    summary.loanInterestCollected += loanResult.interestCollected;
-    summary.loanPrincipalRepaid += loanResult.principalRepaid;
-    summary.defaultsWrittenOff += loanResult.writtenOff;
+  const borrowerTails = new Map<string, Promise<void>>();
+  const orderedBanks = interleaveByKey(depositTakers, (row) => row.charter.currency).map((row) => {
+    const id = String(row.corp._id);
+    const borrowerKeys = locksAndDepositors.borrowerKeysByBank.get(id) ?? [];
+    const ready = Promise.all(borrowerKeys.map((key) => borrowerTails.get(key)));
+    const { promise, resolve: release } = Promise.withResolvers<void>();
+    for (const key of borrowerKeys) borrowerTails.set(key, promise);
+    return {
+      row,
+      id,
+      release,
+      stages: processOneBank(db, turn, row, passCaches, policy, stageLocks, { ready, release }),
+    };
   });
-
-  steps.mark("loanBookOnly");
-
-  // Loans owed to wound-up banks. No live bank's pass covers them; without this pass, borrowers stopped paying and the value never reached the people who lost out.
-  const deadBankStarted = Date.now();
-  const deadBankResult = await processDeadBankLoans(
-    db,
-    turn,
-    async (loan, bank, target, trackInsuranceRecovery, txEntries, prefetch) => {
-      if (loan.borrowerType === "npcBulk") {
-        const recovered = await serviceDeadNpcBulkLoan(
+  const [depositTakerOutcome] = await Promise.allSettled([
+    (async () => {
+      type StagedBank = (typeof orderedBanks)[number] & { current?: BankPassStage };
+      const banks: StagedBank[] = orderedBanks;
+      const advance = async (bank: StagedBank) => {
+        const next = await bank.stages.next();
+        bank.current = next.done ? undefined : next.value;
+        if (next.done) {
+          bank.release();
+          addResult(next.value);
+        }
+      };
+      await runInLanes(banks, BANKING_LANES, advance);
+      const currencies = new Map<string, StagedBank[]>();
+      for (const bank of banks) {
+        if (!bank.current) continue;
+        const currency = bank.row.charter.currency;
+        const group = currencies.get(currency);
+        if (group) group.push(bank);
+        else currencies.set(currency, [bank]);
+      }
+      const waves = [...currencies.values()];
+      await runInLanes(waves, BANKING_LANES, async (group) => {
+        const requests = group.flatMap(({ current }) =>
+          current?.stage === "depositFlow" && current.request ? [current.request] : []
+        );
+        await stageLocks.run(
+          requests.map(({ cbDocId }) => `centralBanks:${cbDocId}`),
+          () => settleDepositFlowWave(db, turn, requests, !!canBatchCash)
+        );
+      });
+      const activeDepositTakers = banks.filter(({ current }) => current);
+      await runInLanes(activeDepositTakers, BANKING_LANES, advance);
+      await runInLanes(waves, BANKING_LANES, async (group) => {
+        const stages = group.flatMap(({ current }) =>
+          current?.stage === "premium" ? [current] : []
+        );
+        const results = await settleInsurancePremiumWave(
           db,
           turn,
-          loan,
-          bank.currency,
-          target,
-          trackInsuranceRecovery,
-          prefetch?.householdPool
+          stages.map(({ request }) => request),
+          passCaches.insuranceFundByCurrency!,
+          !!canBatchCash
         );
-        return {
-          collected: recovered.collected,
-          interestCollected: recovered.interest,
-          principalRepaid: recovered.principal,
-          writtenOff: recovered.writtenOff,
-          ...(recovered.replayed ? { replayed: true } : {}),
-        };
-      }
-      const serviced = await servicePlayerLoan(
+        stages.forEach(({ apply }, i) => apply(results[i]!));
+      });
+      const active = banks.filter(({ current }) => current?.stage === "premium");
+      await runInLanes(active, BANKING_LANES, async (bank) => {
+        try {
+          await bankLocks.run(locksAndDepositors.bankKeysByBank.get(bank.id) ?? [], () =>
+            advance(bank)
+          );
+        } finally {
+          bank.release();
+        }
+      });
+      await runInLanes(waves, BANKING_LANES, async (group) => {
+        const stages = group.flatMap(({ current }) =>
+          current?.stage === "householdBook" ? [current] : []
+        );
+        const requests = stages.map(({ request }) => request);
+        const results = await stageLocks.run(
+          requests.map(({ state }) => `centralBanks:${state.cbDocId}`),
+          () => settleNpcBulkBookWave(db, turn, requests, !!canBatchCash)
+        );
+        stages.forEach(({ apply }, i) => apply(results[i]!));
+      });
+      await runInLanes(active, BANKING_LANES, advance);
+      const publications = active.flatMap(({ current }) =>
+        current?.stage === "publication" ? [current] : []
+      );
+      if (options.batchPerBankReads !== false && publications.length)
+        await publishBankWave(db, turn, publications);
+      else
+        await runInLanes(publications, BANKING_LANES, async ({ write, apply }) => {
+          apply(
+            (await corporationsCollection(db).updateOne(write.filter, write.update))
+              .matchedCount === 1
+          );
+        });
+      await runInLanes(active, BANKING_LANES, advance);
+    })(),
+  ]);
+  const interestEntries = [
+    ...(passCaches.depositInterestEntries ?? []),
+    ...(passCaches.npcLoanInterestEntries ?? []),
+    ...(passCaches.namedLoanEntries ?? []),
+  ];
+  const publishInterest = (async () => {
+    if (interestEntries.length > 0)
+      await emitTxBulk(
+        db,
+        interestEntries,
+        passCaches.txThresholds ?? (await loadTxThresholds(db)),
+        {
+          turnLengthMinutes: passCaches.turnLengthMinutes,
+        }
+      );
+  })();
+  void publishInterest.catch(() => undefined);
+  try {
+    if (depositTakerOutcome.status === "rejected") throw depositTakerOutcome.reason;
+
+    steps.mark("depositTakers");
+
+    // Lock borrowers across the live loan-book pass and the dead-bank batch.
+    // The dead-bank batch can debit a borrower without invoking its per-loan callback.
+    const borrowerRows =
+      loanBookOnly.length > 0
+        ? await bankLoansCollection<BankLoan>(db)
+            .find(
+              {
+                status: { $in: ["current", "arrears"] },
+                lastProcessedTurn: { $ne: turn },
+                borrowerType: { $in: ["character", "corporation"] },
+              },
+              { projection: { bankCorporationId: 1, borrowerId: 1, borrowerType: 1 } }
+            )
+            .toArray()
+        : [];
+    const loanBookIds = new Set(loanBookOnly.map((row) => String(row.corp._id)));
+    const activeBankIds = new Set(corps.map((corp) => String(corp._id)));
+    const borrowerKeysByBank = new Map<string, string[]>();
+    const deadBorrowerKeys: string[] = [];
+    for (const loan of borrowerRows) {
+      if (!loan.borrowerId) continue;
+      const key = `${loan.borrowerType === "character" ? "characters" : "corporations"}:${loan.borrowerId}`;
+      const bankId = String(loan.bankCorporationId);
+      if (loanBookIds.has(bankId)) {
+        const keys = borrowerKeysByBank.get(bankId) ?? [];
+        keys.push(key);
+        borrowerKeysByBank.set(bankId, keys);
+      } else if (!activeBankIds.has(bankId)) deadBorrowerKeys.push(key);
+    }
+    const borrowerLocks = new KeyedQueue();
+    const loanBookWork = runInLanes(loanBookOnly, BANKING_LANES, (row) =>
+      borrowerLocks.run(borrowerKeysByBank.get(String(row.corp._id)) ?? [], async () => {
+        const loanResult = await processLoanBookOnlyBank(db, turn, row);
+        if (!loanResult) return;
+        summary.banksProcessed += 1;
+        summary.loanInterestCollected += loanResult.interestCollected;
+        summary.loanPrincipalRepaid += loanResult.principalRepaid;
+        summary.defaultsWrittenOff += loanResult.writtenOff;
+      })
+    );
+
+    const deadBankStarted = Date.now();
+    const deadBankWork = borrowerLocks.run(deadBorrowerKeys, () =>
+      processDeadBankLoans(
         db,
         turn,
-        bank.corporationId,
-        loan,
-        bank.currency,
-        bank.name,
-        target,
-        trackInsuranceRecovery,
-        txEntries,
-        prefetch?.borrower
-      );
-      return {
-        collected: serviced.bankCredit,
-        interestCollected: serviced.interestCollected,
-        principalRepaid: serviced.principalRepaid,
-        writtenOff: serviced.writtenOff,
-        paidLocal: serviced.paidLocal,
-        replayed: serviced.replayed,
-        partial: serviced.partial,
-      };
+        async (loan, bank, target, trackInsuranceRecovery, txEntries, prefetch) => {
+          if (loan.borrowerType === "npcBulk") {
+            const recovered = await serviceDeadNpcBulkLoan(
+              db,
+              turn,
+              loan,
+              bank.currency,
+              target,
+              trackInsuranceRecovery,
+              prefetch?.householdPool
+            );
+            return {
+              collected: recovered.collected,
+              interestCollected: recovered.interest,
+              principalRepaid: recovered.principal,
+              writtenOff: recovered.writtenOff,
+              ...(recovered.replayed ? { replayed: true } : {}),
+            };
+          }
+          const serviced = await servicePlayerLoan(
+            db,
+            turn,
+            bank.corporationId,
+            loan,
+            bank.currency,
+            bank.name,
+            target,
+            trackInsuranceRecovery,
+            txEntries,
+            prefetch?.borrower
+          );
+          return {
+            collected: serviced.bankCredit,
+            interestCollected: serviced.interestCollected,
+            principalRepaid: serviced.principalRepaid,
+            writtenOff: serviced.writtenOff,
+            paidLocal: serviced.paidLocal,
+            replayed: serviced.replayed,
+            partial: serviced.partial,
+          };
+        }
+      )
+    );
+    const [loanBookOutcome, deadBankOutcome] = await Promise.allSettled([
+      loanBookWork,
+      deadBankWork,
+    ]);
+    if (loanBookOutcome.status === "rejected") throw loanBookOutcome.reason;
+    if (deadBankOutcome.status === "rejected") throw deadBankOutcome.reason;
+    const deadBankResult = deadBankOutcome.value;
+    steps.mark("loanBookOnly");
+    summary.deadBankLoansServiced = deadBankResult.loansServiced;
+    summary.loanInterestCollected += deadBankResult.interestCollected;
+    summary.loanPrincipalRepaid += deadBankResult.principalRepaid;
+    summary.defaultsWrittenOff += deadBankResult.defaultsWrittenOff;
+    summary.deadBankRecoveredToEstate = deadBankResult.recoveredToEstate;
+    summary.deadBankRecoveredToInsurer = deadBankResult.recoveredToInsurer;
+    recordBankingStage(db, turn, "deadBankLoans", Date.now() - deadBankStarted);
+    steps.mark("deadBankLoans");
+
+    await timedBankingStage(db, turn, "interbank", () =>
+      serviceInterbankAndCbMargin(db, turn, summary, policy.propTrading, cbById)
+    );
+    steps.mark("interbank");
+
+    if (policy.bankTreasury) {
+      await timedBankingStage(db, turn, "bankTreasury", async () => {
+        await processBankTreasuryTurn(db, turn, policy);
+      });
     }
-  );
-  summary.deadBankLoansServiced = deadBankResult.loansServiced;
-  summary.loanInterestCollected += deadBankResult.interestCollected;
-  summary.loanPrincipalRepaid += deadBankResult.principalRepaid;
-  summary.defaultsWrittenOff += deadBankResult.defaultsWrittenOff;
-  summary.deadBankRecoveredToEstate = deadBankResult.recoveredToEstate;
-  summary.deadBankRecoveredToInsurer = deadBankResult.recoveredToInsurer;
-  recordBankingStage(db, turn, "deadBankLoans", Date.now() - deadBankStarted);
-  steps.mark("deadBankLoans");
 
-  await timedBankingStage(db, turn, "interbank", () =>
-    serviceInterbankAndCbMargin(db, turn, summary, policy.propTrading, cbById)
-  );
-  steps.mark("interbank");
-
-  if (policy.bankTreasury) {
-    await timedBankingStage(db, turn, "bankTreasury", async () => {
-      await processBankTreasuryTurn(db, turn, policy);
+    // What this pass leaves behind for the repair queue. Reported on the turn
+    // summary so a half-applied move shows up in phase results the same turn,
+    // not when somebody thinks to open the admin page.
+    steps.mark("bankTreasury");
+    summary.unfinishedSettlements = await bankMoneyMovesCollection<Document>(db).countDocuments({
+      status: "partial",
     });
+    steps.mark("unfinishedCount");
+
+    return summary;
+  } finally {
+    await publishInterest;
   }
-
-  // What this pass leaves behind for the repair queue. Reported on the turn
-  // summary so a half-applied move shows up in phase results the same turn,
-  // not when somebody thinks to open the admin page.
-  steps.mark("bankTreasury");
-  summary.unfinishedSettlements = await bankMoneyMovesCollection<Document>(db).countDocuments({
-    status: "partial",
-  });
-  steps.mark("unfinishedCount");
-
-  return summary;
 }
 
 /** Concurrent bank passes; a shared document still orders them. */
-const BANKING_LANES = 8;
+const BANKING_LANES = 24;
 
 type LoanBookOnlyBank = { corp: Corporation; charter: BankCharter };
 
@@ -532,7 +733,10 @@ async function processLoanBookOnlyBank(
 
   const corporations = corporationsCollection(db);
   let publicationCharter = charter;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  let publishedIncome = 0;
+  let published = false;
+  // bounded-cas-retry(maxAttempts=3): Retry only when the single bank charter publication compare-and-set loses a concurrent fee/income write.
+  for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt > 0) {
       const latest = await corporations.findOne(
         { _id: corp._id },
@@ -550,10 +754,18 @@ async function processLoanBookOnlyBank(
     }
 
     const unbooked = unbookedSovereignAssetIncome(publicationCharter);
+    const namedOriginationFeesForTurn = unbookedNamedLoanOriginationFees(publicationCharter);
     const underwritingFeesForTurn =
       publicationCharter.lastBankingUnderwritingFeesTurn === turn
         ? (publicationCharter.lastBankingUnderwritingFees ?? 0)
         : 0;
+    const bankingIncome =
+      serviced.interestCollected -
+      serviced.writtenOff +
+      namedOriginationFeesForTurn +
+      unbooked.couponIncome +
+      unbooked.realizedGain +
+      underwritingFeesForTurn;
     const publication = await corporations.updateOne(
       bankingTurnPublicationFilter({
         bankId: corp._id,
@@ -569,6 +781,10 @@ async function processLoanBookOnlyBank(
           publicationCharter.sovereignCouponIncomeBookedLifetime,
         observedTreasuryGainPaidLifetime: publicationCharter.treasuryRealizedGainPaidLifetime,
         observedTreasuryGainBookedLifetime: publicationCharter.treasuryRealizedGainBookedLifetime,
+        observedNamedLoanOriginationFeesPaidLifetime:
+          publicationCharter.namedLoanOriginationFeesPaidLifetime,
+        observedNamedLoanOriginationFeesBookedLifetime:
+          publicationCharter.namedLoanOriginationFeesBookedLifetime,
         observedUnderwritingFeesTurn: publicationCharter.lastBankingUnderwritingFeesTurn,
         observedUnderwritingFees: publicationCharter.lastBankingUnderwritingFees,
       }),
@@ -578,12 +794,7 @@ async function processLoanBookOnlyBank(
           // end-of-pass snapshot must not overwrite a concurrent origination,
           // repayment or collateral recovery.
           "bankCharter.lastBankingTurn": turn,
-          "bankCharter.lastBankingIncome":
-            serviced.interestCollected -
-            serviced.writtenOff +
-            unbooked.couponIncome +
-            unbooked.realizedGain +
-            underwritingFeesForTurn,
+          "bankCharter.lastBankingIncome": bankingIncome,
           "bankCharter.lastBankingIncomeTurn": turn,
           // No deposit base, so no deposit interest and no premium; the loan
           // split still applies for the console breakdown.
@@ -595,7 +806,10 @@ async function processLoanBookOnlyBank(
             publicationCharter.sovereignCouponIncomePaidLifetime ?? 0,
           "bankCharter.treasuryRealizedGainBookedLifetime":
             publicationCharter.treasuryRealizedGainPaidLifetime ?? 0,
-          "bankCharter.lastBankingLoanOriginationFees": 0,
+          "bankCharter.lastBankingLoanOriginationFees": namedOriginationFeesForTurn,
+          "bankCharter.lastBankingNamedLoanOriginationFees": namedOriginationFeesForTurn,
+          "bankCharter.namedLoanOriginationFeesBookedLifetime":
+            publicationCharter.namedLoanOriginationFeesPaidLifetime ?? 0,
           "bankCharter.lastBankingUnderwritingFees": underwritingFeesForTurn,
           "bankCharter.lastBankingUnderwritingFeesTurn": turn,
           "bankCharter.lastBankingInterbankInterestPaid": 0,
@@ -607,9 +821,25 @@ async function processLoanBookOnlyBank(
         },
       }
     );
-    if (publication.matchedCount > 0) return serviced;
+    if (publication.matchedCount > 0) {
+      published = true;
+      publishedIncome = bankingIncome;
+      break;
+    }
   }
-  throw new Error(`Bank ${corp._id.toHexString()} income publication changed too often`);
+  if (!published) {
+    throw new Error(`Bank ${corp._id.toHexString()} income publication changed too often`);
+  }
+  if ((publicationCharter.autoUpstreamPercent ?? 0) > 0) {
+    await maybeAutoUpstreamBankProfit(
+      db,
+      corp._id,
+      turn,
+      publishedIncome,
+      publicationCharter.autoUpstreamPercent
+    );
+  }
+  return serviced;
 }
 
 /**

@@ -7,7 +7,14 @@
  *
  * Pure: market baseline, states, prices and book mapping in, orders out.
  */
-import type { ProducerOffer, PurchaseOrder } from "./producerQuotes";
+import {
+  rustBinaryFillViews,
+  type ProducerOffer,
+  type ProducerTradeReceipt,
+  type PurchaseOrder,
+} from "./producerQuotes";
+import { fundedBuyerKind } from "./fundedBuyerDemandRules";
+import type { RegionalGovernmentPurchases } from "./regionalGovernmentPurchases";
 import type { ProducerMarketResult } from "./rules";
 import type { WideEconomySale } from "./productionTypes";
 import { sortFundedCountryBookRows } from "./fundedBookRules";
@@ -158,7 +165,7 @@ function wideEconomyLines(input: WideEconomyLineInput): WideEconomyLine[] {
   if (!(totalGdp0 > 0)) return [];
   const byKey = new Map<string, WideEconomyLine>();
   const add = (line: WideEconomyLine) => {
-    const key = JSON.stringify([line.countryId, line.commodity, line.book]);
+    const key = `${line.countryId}\0${line.commodity}\0${line.book}`;
     const same = byKey.get(key);
     if (!same) return void byKey.set(key, { ...line });
     same.units += line.units;
@@ -290,34 +297,67 @@ export function withWideEconomyFallback(
   laneKey: (commodity: string, book: string) => string,
   exportTo: ReadonlySet<string> = new Set()
 ): PurchaseOrder[] {
-  if (offers.length === 0) return [...orders];
+  return orders.map(wideEconomyFallbackOrder(offers, laneKey, exportTo));
+}
+
+export function wideEconomyFallbackOrder(
+  offers: readonly ProducerOffer[],
+  laneKey: (commodity: string, book: string) => string,
+  exportTo: ReadonlySet<string> = new Set()
+): (order: PurchaseOrder) => PurchaseOrder {
+  if (offers.length === 0) return (order) => order;
   const prefix = wideEconomyFillBook("");
-  const byLane = new Map<string, ProducerOffer[]>();
+  const byLane = new Map<string, Map<string | undefined, ProducerOffer[]>>();
   const worldByLane = new Map<string, ProducerOffer[]>();
   const sellers = new Set<string>();
   for (const offer of offers) {
     sellers.add(offer.accountId);
     const book = offer.book.slice(prefix.length);
     const lane = laneKey(offer.commodity, book);
-    const key = JSON.stringify([lane, offer.countryId]);
-    byLane.set(key, [...(byLane.get(key) ?? []), offer]);
-    if (book === "world") worldByLane.set(lane, [...(worldByLane.get(lane) ?? []), offer]);
+    let countries = byLane.get(lane);
+    if (!countries) {
+      countries = new Map();
+      byLane.set(lane, countries);
+    }
+    let countryOffers = countries.get(offer.countryId);
+    if (!countryOffers) {
+      countryOffers = [];
+      countries.set(offer.countryId, countryOffers);
+    }
+    countryOffers.push(offer);
+    if (book === "world") {
+      let worldOffers = worldByLane.get(lane);
+      if (!worldOffers) {
+        worldOffers = [];
+        worldByLane.set(lane, worldOffers);
+      }
+      worldOffers.push(offer);
+    }
   }
-  return orders.map((o) => {
+  const fallbackCache = new Map<string, Map<string, Map<number, readonly string[]>>>();
+  return (o) => {
     if (!o.countryId || o.afterMarket || sellers.has(o.accountId)) return o;
     if (o.supplierOfferId || o.contractUnitPrice != null) return o;
     const lane = laneKey(o.commodity, o.book);
-    if (exportTo.has(o.accountId)) {
-      const ids = (worldByLane.get(lane) ?? [])
-        .filter((offer) => offer.countryId !== o.countryId && o.maximumUnitPrice >= offer.unitPrice)
-        .map((offer) => offer.id);
-      return ids.length > 0 ? { ...o, fallbackOfferIds: ids } : o;
+    const isExport = exportTo.has(o.accountId);
+    const candidates = isExport ? worldByLane.get(lane) : byLane.get(lane)?.get(o.countryId);
+    if (!candidates) return o;
+    const key = (isExport ? "1" : "0") + lane;
+    let byCountry = fallbackCache.get(key);
+    if (!byCountry) fallbackCache.set(key, (byCountry = new Map()));
+    let byLimit = byCountry.get(o.countryId);
+    if (!byLimit) byCountry.set(o.countryId, (byLimit = new Map()));
+    // Numeric keys share signed zero and retain every distinct price threshold.
+    let ids = byLimit.get(o.maximumUnitPrice);
+    if (!ids) {
+      const eligible: string[] = [];
+      for (const offer of candidates)
+        if ((!isExport || offer.countryId !== o.countryId) && o.maximumUnitPrice >= offer.unitPrice)
+          eligible.push(offer.id);
+      byLimit.set(o.maximumUnitPrice, (ids = eligible));
     }
-    const ids = (byLane.get(JSON.stringify([lane, o.countryId])) ?? [])
-      .filter((offer) => o.maximumUnitPrice >= offer.unitPrice)
-      .map((offer) => offer.id);
     return ids.length > 0 ? { ...o, fallbackOfferIds: ids } : o;
-  });
+  };
 }
 
 /** A lane is short when its real unmet share is above this... */
@@ -329,6 +369,158 @@ export const WIDE_ECONOMY_TARGET_SHORTAGE = 0.1;
 /** ...but never beyond this share of demand. */
 export const WIDE_ECONOMY_MAX_SHARE = 0.4;
 
+// Prepared markets can omit inactive order slots from their receipt.
+export const rustBinaryReceiptOrderIndices = new WeakMap<readonly unknown[], Uint32Array>();
+
+function backgroundOrderAccounts(
+  orders: ProducerTradeReceipt["orders"],
+  backgroundAccounts: ReadonlySet<string>
+): Map<string, string> {
+  const accounts = new Map<string, string>();
+  if (backgroundAccounts.size)
+    for (const order of orders)
+      if (backgroundAccounts.has(order.accountId)) accounts.set(order.id, order.accountId);
+  return accounts;
+}
+
+function recordBackgroundSpend(
+  spent: Map<string, number>,
+  account: string,
+  units: number,
+  unitPrice: number
+) {
+  const amount = units * unitPrice;
+  if (amount > 0) spent.set(account, (spent.get(account) ?? 0) + amount);
+}
+
+export function backgroundSpendForReceipt(
+  receipt: ProducerTradeReceipt,
+  backgroundAccounts: ReadonlySet<string>
+): Map<string, number> {
+  const binary = summarizeBinaryReceiptFills(receipt, backgroundAccounts, false, false);
+  if (binary) return binary.spent;
+  const byOrder = backgroundOrderAccounts(receipt.orders, backgroundAccounts);
+  const spent = new Map<string, number>();
+  for (const fill of receipt.fills) {
+    const account = byOrder.get(fill.orderId);
+    if (account) recordBackgroundSpend(spent, account, fill.units, fill.unitPrice);
+  }
+  return spent;
+}
+
+function healthcareFillSummary(receipt: ProducerTradeReceipt) {
+  const orders = receipt.orders;
+  const isHealthcare = new Uint8Array(orders.length);
+  const latest = new Map<string, number>();
+  const earlier: [number, number][] = [];
+  const kinds = new Map<string, ReturnType<typeof fundedBuyerKind>>();
+  for (let i = 0; i < orders.length; i++) {
+    const order = orders[i];
+    const previous = latest.get(order.id);
+    if (previous !== undefined) earlier.push([previous, i]);
+    latest.set(order.id, i);
+    if (typeof order.commodity !== "string" || typeof order.accountId !== "string") {
+      isHealthcare[i] = 2;
+    } else if (order.commodity === "healthcare_services") {
+      let kind = kinds.get(order.accountId);
+      if (kind === undefined) {
+        kind = fundedBuyerKind(order.accountId);
+        kinds.set(order.accountId, kind);
+      }
+      if (kind === "publicBuyer") isHealthcare[i] = 1;
+    }
+  }
+  for (let i = earlier.length - 1; i >= 0; i--) {
+    const [prior, next] = earlier[i];
+    isHealthcare[prior] = isHealthcare[next];
+  }
+  const total: RegionalGovernmentPurchases = { byState: {}, unlocated: 0 };
+  let offers: Map<string, ProducerTradeReceipt["offers"][number]> | undefined;
+  const record = (index: number, units: number, spill: string | undefined, hasSpill: boolean) => {
+    const order = orders[index];
+    const book = hasSpill ? spill : order.book;
+    if (!Number.isFinite(units) || units < 0 || typeof book !== "string" || !book) return false;
+    const match = /^(?:wide:)?state:([A-Za-z0-9_-]+)$/.exec(book);
+    if (book.startsWith("wide:")) {
+      offers ??= new Map(receipt.offers.map((offer) => [offer.id, offer]));
+      if (
+        !match ||
+        !hasSpill ||
+        !order.fallbackOfferIds?.some((id) => {
+          const offer = offers?.get(id);
+          return offer?.book === book && offer.commodity === order.commodity;
+        })
+      )
+        return false;
+    }
+    if (match) total.byState[match[1]] = (total.byState[match[1]] ?? 0) + units;
+    else total.unlocated += units;
+    return true;
+  };
+  return { isHealthcare, total, record };
+}
+
+/** Collect the funded tail's three binary fill summaries in receipt order. */
+export function summarizeBinaryReceiptFills(
+  receipt: ProducerTradeReceipt,
+  backgroundAccounts: ReadonlySet<string>,
+  wide: boolean,
+  government = true
+) {
+  if (!receipt) return null;
+  const binary = rustBinaryFillViews.get(receipt.fills);
+  if (!binary) return null;
+  const { books, fillsU32, fillsF64 } = binary;
+  const orders = receipt.orders;
+  const orderIndices = rustBinaryReceiptOrderIndices.get(receipt.fills);
+  const count = fillsF64.length / 3;
+  const spent = new Map<string, number>();
+  const seeded = new Map<string, number>();
+  const byOrder = backgroundOrderAccounts(orders, backgroundAccounts);
+  const accounts = [...backgroundAccounts];
+  const accountIndex = new Map(accounts.map((account, index) => [account, index + 1]));
+  const traders = byOrder.size
+    ? Int32Array.from(orders, (order) => accountIndex.get(byOrder.get(order.id) ?? "") ?? 0)
+    : undefined;
+  const prefix = wideEconomyFillBook("");
+  const isWide = wide
+    ? Uint8Array.from(books, (book) => Number(book.startsWith(prefix)))
+    : undefined;
+  let healthcare: ReturnType<typeof healthcareFillSummary> | undefined;
+  try {
+    if (government && Array.isArray(orders) && Array.isArray(receipt.offers))
+      healthcare = healthcareFillSummary(receipt);
+  } catch {
+    // Incomplete receipts do not prevent the other market summaries.
+  }
+  for (let i = 0; i < count; i++) {
+    const u = i * 8;
+    const f = i * 3;
+    const slot = fillsU32[u];
+    const orderIndex = orderIndices ? orderIndices[slot] : slot;
+    const spill = fillsU32[u + 5];
+    const units = fillsF64[f + 1];
+    const trader = traders?.[orderIndex];
+    if (trader) recordBackgroundSpend(spent, accounts[trader - 1], units, fillsF64[f]);
+    if (isWide?.[spill]) {
+      const order = orders[orderIndex];
+      if (order) seeded.set(order.id, (seeded.get(order.id) ?? 0) + finitePositive(units));
+    }
+    if (!healthcare) continue;
+    const kind = healthcare.isHealthcare[orderIndex];
+    if (kind === undefined || kind === 2) healthcare = undefined;
+    else if (kind === 1 && (fillsU32[u + 1] & 1) === 0) {
+      try {
+        if (!healthcare.record(orderIndex, units, books[spill], spill !== 0xffffffff))
+          healthcare = undefined;
+      } catch {
+        healthcare = undefined;
+      }
+    }
+  }
+  return { spent, seeded, government: healthcare?.total ?? null };
+}
+
 /**
  * Each lane's real unmet share for one settled turn: what real buyers ordered
  * and did not get from real sellers, over what they ordered. What the wider
@@ -336,37 +528,62 @@ export const WIDE_ECONOMY_MAX_SHARE = 0.4;
  * reads as short until real supply grows. The wider economy's own buyer is
  * not a real buyer.
  */
-export function wideEconomyLaneShortage(input: {
-  outcomes: readonly {
-    accountId: string;
-    commodity: string;
-    book: string;
-    requestedUnits: number;
-    deliveredUnits: number;
-    spilloverRequestedUnits?: number;
-    spilloverOrderId?: string;
-  }[];
-  orders: readonly Pick<PurchaseOrder, "id" | "commodity" | "book">[];
-  fills: readonly { orderId: string; units: number; spillBook?: string }[];
-  isWideAccount: (accountId: string) => boolean;
-  laneKey: (commodity: string, book: string) => string;
-}): Record<string, number> {
+export function wideEconomyLaneShortage(
+  input: {
+    outcomes: readonly {
+      accountId: string;
+      commodity: string;
+      book: string;
+      requestedUnits: number;
+      deliveredUnits: number;
+      spilloverRequestedUnits?: number;
+      spilloverOrderId?: string;
+    }[];
+    orders: readonly Pick<PurchaseOrder, "id" | "commodity" | "book">[];
+    fills: readonly { orderId: string; units: number; spillBook?: string }[];
+    isWideAccount: (accountId: string) => boolean;
+    laneKey: (commodity: string, book: string) => string;
+  },
+  seededFills?: ReadonlyMap<string, number>
+): Record<string, number> {
   const prefix = wideEconomyFillBook("");
-  const orderById = new Map(input.orders.map((o) => [o.id, o]));
-  const spilloverIds = new Set(input.outcomes.flatMap((o) => o.spilloverOrderId ?? []));
+  const spilloverIds = new Set<string>();
+  for (const outcome of input.outcomes)
+    if (outcome.spilloverOrderId) spilloverIds.add(outcome.spilloverOrderId);
   const seededByOrder = new Map<string, number>();
+  const seededByRealOrder = new Map<string, number>();
   const seededByLane = new Map<string, number>();
-  for (const f of input.fills) {
-    if (!f.spillBook?.startsWith(prefix)) continue;
-    const units = finitePositive(f.units);
-    if (spilloverIds.has(f.orderId)) {
-      seededByOrder.set(f.orderId, (seededByOrder.get(f.orderId) ?? 0) + units);
-      continue;
+  const recordSeeded = (orderId: string, units: number) => {
+    const totals = spilloverIds.has(orderId) ? seededByOrder : seededByRealOrder;
+    totals.set(orderId, (totals.get(orderId) ?? 0) + finitePositive(units));
+  };
+  const binary = rustBinaryFillViews.get(input.fills);
+  if (seededFills) {
+    for (const [id, units] of seededFills)
+      (spilloverIds.has(id) ? seededByOrder : seededByRealOrder).set(id, units);
+  } else if (binary) {
+    const { books, fillsU32, fillsF64 } = binary;
+    const orderIndices = rustBinaryReceiptOrderIndices.get(input.fills);
+    const isWideBook = Uint8Array.from(books, (book) => Number(book.startsWith(prefix)));
+    const count = fillsF64.length / 3;
+    for (let i = 0; i < count; i++) {
+      const u = i * 8;
+      if (!isWideBook[fillsU32[u + 5]]) continue;
+      const index = fillsU32[u];
+      const order = input.orders[orderIndices ? orderIndices[index] : index];
+      if (order) recordSeeded(order.id, fillsF64[i * 3 + 1]);
     }
-    const o = orderById.get(f.orderId);
-    if (!o) continue;
-    const lane = input.laneKey(o.commodity, o.book);
+  } else {
+    for (const f of input.fills)
+      if (f.spillBook?.startsWith(prefix)) recordSeeded(f.orderId, f.units);
+  }
+  for (let i = input.orders.length - 1; i >= 0; i--) {
+    const order = input.orders[i];
+    const units = seededByRealOrder.get(order.id);
+    if (units === undefined) continue;
+    const lane = input.laneKey(order.commodity, order.book);
     seededByLane.set(lane, (seededByLane.get(lane) ?? 0) + units);
+    seededByRealOrder.delete(order.id);
   }
   const asked = new Map<string, number>();
   const got = new Map<string, number>();
@@ -438,13 +655,13 @@ export const WIDE_ECONOMY_MAX_BUYER_SHARE = 0.25;
  * is never oversupplied: its unsold output was priced out, not unwanted.
  */
 export function wideEconomyLaneSurplus(input: {
-  products: readonly {
+  products: Iterable<{
     commodity: string;
     book: string;
     producedUnits?: number;
     soldUnits?: number;
     internalDeliveredUnits?: number;
-  }[];
+  }>;
   outcomes: readonly {
     accountId: string;
     commodity: string;
@@ -596,19 +813,19 @@ export function residualWideEconomyBuyers(input: {
  */
 export function withWideEconomyFills(
   market: ProducerMarketResult,
-  sellerOffers: readonly ProducerOffer[]
+  sellerOffers: readonly ProducerOffer[],
+  offerResults: ReadonlyMap<string, SettledOffer> = new Map(market.offers.map((o) => [o.id, o]))
 ): ProducerMarketResult {
   if (sellerOffers.length === 0) return market;
   const prefix = wideEconomyFillBook("");
   const prices = market.prices.filter((p) => !p.book.startsWith(prefix));
   if (!market.countryBooks) return { ...market, prices };
-  const settled = new Map(market.offers.map((o) => [o.id, o]));
   const rows = new Map(
-    market.countryBooks.map((r) => [JSON.stringify([r.countryId, r.commodity]), { ...r }])
+    market.countryBooks.map((r) => [`${r.countryId}\0${r.commodity}`, { ...r }])
   );
   for (const offer of sellerOffers) {
-    const r = settled.get(offer.id);
-    const row = rows.get(JSON.stringify([offer.countryId, offer.commodity]));
+    const r = offerResults.get(offer.id);
+    const row = rows.get(`${offer.countryId}\0${offer.commodity}`);
     if (!r || !row) continue;
     row.supply = Math.max(0, row.supply - Math.max(0, r.offeredUnits - r.deliveredUnits));
   }
@@ -621,12 +838,12 @@ export function withWideEconomyFills(
  */
 export function wideEconomySales(
   market: Pick<ProducerMarketResult, "offers">,
-  sellerOffers: readonly ProducerOffer[]
+  sellerOffers: readonly ProducerOffer[],
+  offerResults: ReadonlyMap<string, SettledOffer> = new Map(market.offers.map((o) => [o.id, o]))
 ): WideEconomySale[] {
-  const settled = new Map(market.offers.map((o) => [o.id, o]));
   const out: WideEconomySale[] = [];
   for (const offer of sellerOffers) {
-    const units = settled.get(offer.id)?.deliveredUnits ?? 0;
+    const units = offerResults.get(offer.id)?.deliveredUnits ?? 0;
     if (!(units > 0) || !offer.countryId) continue;
     out.push({
       accountId: offer.accountId,

@@ -213,7 +213,7 @@ function makeSector(overrides: Partial<CorporateSector> = {}): CorporateSector {
 function duesDb(
   union: Union,
   sectors: CorporateSector[],
-  updateOne = vi.fn().mockResolvedValue({}),
+  updateOne = vi.fn().mockResolvedValue({ modifiedCount: 1 }),
   isProcessing = false
 ) {
   return {
@@ -235,6 +235,18 @@ function duesDb(
 }
 
 describe("setUnionDues", () => {
+  it("rejects an update after ownership changes", async () => {
+    const character = makeCharacter();
+    const union = makeUnion(character._id);
+    const { db, updateOne } = duesDb(union, [makeSector()]);
+    updateOne.mockResolvedValue({ modifiedCount: 0 });
+    await expect(setUnionDues(db, character, union._id.toString(), 10)).resolves.toMatchObject({
+      ok: false,
+      status: 409,
+    });
+    expect(updateOne.mock.calls[0][0]).toEqual({ _id: union._id, ownerId: character._id });
+  });
+
   it("clamps a rate above the wage-based ceiling down to maxDuesForWage", async () => {
     const character = makeCharacter();
     const union = makeUnion(character._id);

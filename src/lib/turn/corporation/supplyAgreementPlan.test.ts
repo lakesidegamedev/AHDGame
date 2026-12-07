@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { ObjectId } from "mongodb";
+import { Binary, BSON, ObjectId } from "mongodb";
+import { gzipSync } from "node:zlib";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import {
   prepareSupplyCashPlan,
   pendingSupplyCashPlans,
   replaySupplyPlan,
+  loadSupplyPlanParts,
 } from "./supplyAgreementPlan";
 import type {
   SupplyAgreementDelivery,
@@ -90,6 +92,9 @@ describe("frozen supply cash and bounded receipt tails", () => {
     const manifest = await run();
     expect(freshPartCount).toBe(2);
     expect(manifest.chunkKeys).toHaveLength(2);
+    expect(
+      (await loadSupplyPlanParts(fault.db, manifest)).flatMap((part) => part.deliveries)
+    ).toHaveLength(3001);
     expect(memory.collection("corporations").docs.map((row) => row.liquidCapital)).toEqual([
       900, 100,
     ]);
@@ -157,13 +162,19 @@ describe("frozen supply cash and bounded receipt tails", () => {
       contractUnitPrice: 4,
       previousContractUnitPrice: 4,
     };
+    const paid = { ...repriced, agreementId: new ObjectId().toString(), buyerCashDeltaLocal: -1 };
+    const penalized = {
+      ...repriced,
+      agreementId: new ObjectId().toString(),
+      penaltyAnchor: 1,
+    };
     const manifest = await prepareSupplyCashPlan(db, 5, new Date(0), async () => ({
       deltaByCorp: new Map(),
       txEntries: [],
       settledCount: 0,
       totalPremiumAnchor: 0,
       settledPremiums: [],
-      deliveries: [repeated, initial, repriced],
+      deliveries: [repeated, initial, repriced, paid, penalized],
       damages: [],
       cashClosings: [],
     }));
@@ -171,6 +182,66 @@ describe("frozen supply cash and bounded receipt tails", () => {
     const chunk = memory
       .collection("bankMoneyMoves")
       .docs.find((row) => row.phase === "supply-agreement-plan-chunk");
-    expect(chunk?.result).toMatchObject({ deliveries: [initial, repriced] });
+    expect(chunk?.compressedResult).toBeDefined();
+    expect((await loadSupplyPlanParts(db, manifest))[0]).toMatchObject({
+      deliveries: [initial, paid, penalized],
+    });
+  });
+  it("keeps fresh parts when optional damage fields are absent", async () => {
+    const { db } = fixture();
+    const settlement = plan();
+    settlement.deliveries = [];
+    settlement.damages = [
+      {
+        supplierCorpId: "seller",
+        buyerCorpId: "buyer",
+        commodity: "food",
+        contractedUnits: 1,
+        producedUnits: 0,
+        shortfallUnits: 1,
+        penaltyAnchor: 0,
+        unpaidAnchor: 0,
+      },
+    ];
+    let freshParts: ReturnType<typeof plan>["damages"] | undefined;
+    const manifest = await prepareSupplyCashPlan(
+      db,
+      5,
+      new Date(0),
+      async () => settlement,
+      (parts) => {
+        freshParts = parts.flatMap((part) => part.damages);
+      }
+    );
+    expect(freshParts).toStrictEqual(
+      (await loadSupplyPlanParts(db, manifest)).flatMap((part) => part.damages)
+    );
+  });
+  it.each([false, true])("loads legacy plan parts with gzip=%s", async (gzip) => {
+    const { db, memory } = fixture();
+    const result = { deliveries: [], damages: [], settledPremiums: [], txEntries: [] };
+    memory.seed("bankMoneyMoves", [
+      {
+        _id: "legacy-part",
+        kind: "turn-value-settlement",
+        phase: "supply-agreement-plan-chunk",
+        status: "applied",
+        worldId: "legacy",
+        turn: 5,
+        ...(gzip
+          ? { compressedResult: new Binary(gzipSync(BSON.serialize({ result }))) }
+          : { result }),
+      },
+    ]);
+    expect(
+      await loadSupplyPlanParts(db, {
+        worldId: "legacy",
+        turn: 5,
+        chunkKeys: ["legacy-part"],
+        settledCount: 0,
+        totalPremiumAnchor: 0,
+        cashClosings: [],
+      })
+    ).toEqual([result]);
   });
 });

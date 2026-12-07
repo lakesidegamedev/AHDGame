@@ -17,7 +17,7 @@
 
 import { calibratedPoolTarget, poolLiquidityAllocation } from "@/lib/moneySupply/rules/poolTarget";
 import type { Db } from "mongodb";
-import type { BondMarketPool } from "@/lib/db/types";
+import type { Bond, BondMarketPool } from "@/lib/db/types";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
 import { BOND_POOL_M2_SHARE, debitBondPoolGated } from "@/lib/bonds/marketPool";
@@ -80,42 +80,6 @@ export async function sovereignFaceMaturingSoon(
     )
     .toArray();
   return rows.reduce((sum, row) => sum + Math.max(0, row.totalIssued ?? 0), 0);
-}
-
-/** The same live-face sum for every currency in one pass, keyed by currency. */
-export async function sovereignFaceMaturingSoonByCurrency(
-  db: Db,
-  turn: number
-): Promise<Map<string, number>> {
-  const rows = await bondsCollection<{ currencyCode?: string; totalIssued?: number }>(db)
-    .aggregate<{ _id: string | null; face: number }>([
-      {
-        $match: {
-          issuerType: "sovereign",
-          matured: false,
-          defaulted: false,
-          maturityTurn: { $gte: turn, $lt: turn + SOVEREIGN_ISSUANCE_INTERVAL_TURNS },
-        },
-      },
-      {
-        $group: {
-          _id: "$currencyCode",
-          face: {
-            $sum: {
-              $cond: [
-                { $gt: [{ $ifNull: ["$totalIssued", 0] }, 0] },
-                { $ifNull: ["$totalIssued", 0] },
-                0,
-              ],
-            },
-          },
-        },
-      },
-    ])
-    .toArray();
-  const faces = new Map<string, number>();
-  for (const row of rows) if (row._id) faces.set(row._id, row.face);
-  return faces;
 }
 
 /**
@@ -197,27 +161,49 @@ export async function processBondMarketPoolTurn(
     appetitesRefreshed: 0,
   };
   if (pools.length === 0) return result;
-  const context =
-    ledgerContext === undefined ? await loadBondPoolLedgerContext(db, turn) : ledgerContext;
 
-  // Every read the pass needs, for every pool, up front: none of them touch the
-  // bond pools the loop below writes. The per-currency money-supply probe, the
-  // maturing-face sum and the sovereign snapshots are each one batched read for
-  // the whole pass instead of a query per pool, and assemble to the same values
-  // the single-pool loaders give.
   const countriesByPool = pools.map((pool) => countriesForCurrency(pool._id));
-  const [latestByCurrency, rolloverByCurrency, snapshotByCountry] = await Promise.all([
+  const activeBondsPromise = bondsCollection<Bond>(db)
+    .find(
+      { issuerType: "sovereign", matured: false, defaulted: false },
+      {
+        projection: {
+          countryId: 1,
+          currencyCode: 1,
+          maturityTurn: 1,
+          totalIssued: 1,
+          "holders.corporationId": 1,
+          "holders.units": 1,
+        },
+      }
+    )
+    .toArray();
+  const [context, latestByCurrency, activeBonds, snapshotByCountry] = await Promise.all([
+    ledgerContext === undefined ? loadBondPoolLedgerContext(db, turn) : ledgerContext,
     latestMoneySupplyByCurrency(
       db,
       pools.map((pool) => pool._id),
       turn
     ),
-    sovereignFaceMaturingSoonByCurrency(db, turn),
-    loadCountrySovereignSnapshots(db, countriesByPool.flat(), turn),
+    activeBondsPromise,
+    loadCountrySovereignSnapshots(db, countriesByPool.flat(), turn, undefined, activeBondsPromise),
   ]);
+  const rolloverByCurrency = new Map<string, number>();
+  const rolloverEnd = turn + SOVEREIGN_ISSUANCE_INTERVAL_TURNS;
+  for (const { currencyCode, maturityTurn, totalIssued } of activeBonds) {
+    if (
+      !currencyCode ||
+      typeof maturityTurn !== "number" ||
+      !(maturityTurn >= turn && maturityTurn < rolloverEnd)
+    )
+      continue;
+    const face = typeof totalIssued === "number" && totalIssued > 0 ? totalIssued : 0;
+    rolloverByCurrency.set(currencyCode, (rolloverByCurrency.get(currencyCode) ?? 0) + face);
+  }
 
   return withBondPoolLedgerBatch(db, context, async (batch) => {
     const metadataOps: import("mongodb").AnyBulkWriteOperation<BondMarketPool>[] = [];
+    const sweeps: Array<Promise<{ currency: CurrencyCode; ok: boolean; amount: number }>> = [];
     for (const [index, pool] of pools.entries()) {
       const currency = pool._id;
       const latest = latestByCurrency.get(currency);
@@ -241,10 +227,11 @@ export async function processBondMarketPoolTurn(
 
       const moves = planPoolCashMoves({ cashLocal: pool.cashLocal, targetCashLocal });
       if (moves.sweep > 0) {
-        const debit = await debitBondPoolGated(db, currency, moves.sweep, "sweepOut", now, {
-          ledgerContext: batch,
-        });
-        if (debit.ok) result.sweptLocalByCurrency[currency] = moves.sweep;
+        sweeps.push(
+          debitBondPoolGated(db, currency, moves.sweep, "sweepOut", now, {
+            ledgerContext: batch,
+          }).then((debit) => ({ currency, ok: debit.ok, amount: moves.sweep }))
+        );
       }
 
       const appetiteByCountry: Partial<Record<CountryId, number>> = {};
@@ -279,6 +266,12 @@ export async function processBondMarketPoolTurn(
         },
       });
       result.poolsProcessed++;
+    }
+    const settledSweeps = await Promise.allSettled(sweeps);
+    for (const outcome of settledSweeps) {
+      if (outcome.status === "rejected") throw outcome.reason;
+      if (outcome.value.ok)
+        result.sweptLocalByCurrency[outcome.value.currency] = outcome.value.amount;
     }
     if (metadataOps.length) {
       await bondMarketPoolsCollection<BondMarketPool>(db).bulkWrite(metadataOps, {

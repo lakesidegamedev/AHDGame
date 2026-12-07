@@ -8,6 +8,9 @@ import {
 } from "@/lib/legislature/chamberOfficeType";
 
 import type { GovernmentAccountability } from "@/lib/db/types/governmentAccountability";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
+import type { GameState } from "@/lib/db/types/gameState";
 import {
   responsibilityShares,
   accountabilityDrain,
@@ -24,11 +27,38 @@ import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentA
 import { countryStateCollection } from "@/lib/db/repositories/countryState";
 import { stateApprovalHistoryCollection } from "@/lib/db/repositories/stateApprovalHistory";
 import { governmentAccountabilityCollection } from "@/lib/db/repositories/governmentAccountability";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 
 /** The party holding a country's national executive, with that government's approval. */
 export interface NationalExecutiveParty {
   party: string;
   approval: number;
+}
+
+export interface AccountabilityGovernmentRows {
+  officials: ElectedOfficial[];
+  formations: GovernmentFormation[];
+}
+
+interface AccountabilityPreloads {
+  game?: Pick<GameState, "currentTurn" | "preset"> | null;
+  characterParty?: ReadonlyMap<string, string | undefined>;
+  nppParty?: ReadonlyMap<string, string | undefined>;
+}
+
+type ActorParty = { _id: ObjectId; party?: string };
+
+async function loadActorParties(
+  ids: ObjectId[],
+  load: (ids: ObjectId[]) => Promise<ActorParty[]>,
+  preloaded?: ReadonlyMap<string, string | undefined>
+): Promise<ReadonlyMap<string, string | undefined>> {
+  const missing = preloaded ? ids.filter((id) => !preloaded.has(String(id))) : ids;
+  if (preloaded && missing.length === 0) return preloaded;
+  const rows = await load(missing);
+  const parties = new Map(preloaded);
+  for (const row of rows) parties.set(String(row._id), row.party);
+  return parties;
 }
 
 /**
@@ -39,46 +69,52 @@ export interface NationalExecutiveParty {
  */
 export async function observeGovernmentAccountability(
   db: Db,
-  executives?: Map<CountryId, NationalExecutiveParty>
+  executives?: Map<CountryId, NationalExecutiveParty>,
+  sharedRows?: AccountabilityGovernmentRows,
+  preloaded?: AccountabilityPreloads
 ): Promise<Map<string, number>> {
   const [game, officials, formations, approvals, regionalApprovals, previous, states, runtimes] =
     await Promise.all([
-      gameStateCollection<{ _id: string; currentTurn?: number; preset?: string }>(db).findOne(
-        { _id: "current" },
-        { projection: { currentTurn: 1, preset: 1 } }
-      ),
-      electedOfficialsCollection(db)
-        .find(
-          {},
-          {
-            projection: {
-              countryId: 1,
-              officeType: 1,
-              state: 1,
-              party: 1,
-              characterId: 1,
-              nppId: 1,
-              seatsHeld: 1,
-            },
-          }
-        )
-        .toArray(),
-      governmentFormationsCollection(db)
-        .find(
-          { status: "formed" },
-          {
-            projection: {
-              countryId: 1,
-              pmCharacterId: 1,
-              pmNppId: 1,
-              governingPartyId: 1,
-              formationType: 1,
-              coalitionPartyIds: 1,
-              coalitionId: 1,
-            },
-          }
-        )
-        .toArray(),
+      preloaded?.game !== undefined
+        ? preloaded.game
+        : gameStateCollection(db).findOne(
+            { _id: "current" },
+            { projection: { currentTurn: 1, preset: 1 } }
+          ),
+      sharedRows?.officials ??
+        electedOfficialsCollection(db)
+          .find(
+            {},
+            {
+              projection: {
+                countryId: 1,
+                officeType: 1,
+                state: 1,
+                party: 1,
+                characterId: 1,
+                nppId: 1,
+                seatsHeld: 1,
+              },
+            }
+          )
+          .toArray(),
+      sharedRows?.formations.filter((formation) => formation.status === "formed") ??
+        governmentFormationsCollection(db)
+          .find(
+            { status: "formed" },
+            {
+              projection: {
+                countryId: 1,
+                pmCharacterId: 1,
+                pmNppId: 1,
+                governingPartyId: 1,
+                formationType: 1,
+                coalitionPartyIds: 1,
+                coalitionId: 1,
+              },
+            }
+          )
+          .toArray(),
       governmentApprovalsCollection<{ _id: CountryId; approvalRating: number }>(db)
         .find({}, { projection: { approvalRating: 1 } })
         .toArray(),
@@ -104,14 +140,23 @@ export async function observeGovernmentAccountability(
     ...formations.flatMap((g) => (g.pmNppId ? [g.pmNppId] : [])),
     ...officials.flatMap((o) => (o.officeType === "president" && o.nppId ? [o.nppId] : [])),
   ];
-  type Actor = { _id: ObjectId; party?: string };
-  const [characters, npps, coalitions] = await Promise.all([
-    charactersCollection<Actor>(db)
-      .find({ _id: { $in: charIds } }, { projection: { party: 1 } })
-      .toArray(),
-    nppsCollection<Actor>(db)
-      .find({ _id: { $in: nppIds } }, { projection: { party: 1 } })
-      .toArray(),
+  const [characterParty, nppParty, coalitions] = await Promise.all([
+    loadActorParties(
+      charIds,
+      (ids) =>
+        charactersCollection<ActorParty>(db)
+          .find({ _id: { $in: ids } }, { projection: { party: 1 } })
+          .toArray(),
+      preloaded?.characterParty
+    ),
+    loadActorParties(
+      nppIds,
+      (ids) =>
+        nppsCollection<ActorParty>(db)
+          .find({ _id: { $in: ids } }, { projection: { party: 1 } })
+          .toArray(),
+      preloaded?.nppParty
+    ),
     coalitionsCollection<{
       sequentialId: number;
       countryId: CountryId;
@@ -127,8 +172,6 @@ export async function observeGovernmentAccountability(
       )
       .toArray(),
   ]);
-  const characterParty = new Map(characters.map((c) => [String(c._id), c.party]));
-  const nppParty = new Map(npps.map((c) => [String(c._id), c.party]));
   const approvalByCountry = new Map(approvals.map((a) => [a._id, a.approvalRating]));
   const prior = new Map(previous.map((p) => [p._id, p]));
   const types = new Map(runtimes.map((r) => [r._id, r.governmentType]));
@@ -328,22 +371,36 @@ export async function observeGovernmentAccountability(
       !old || Object.entries(doc).some(([key, value]) => old[key as keyof typeof old] !== value)
     );
   });
-  if (changedObservations.length)
-    await governmentAccountabilityCollection(db).bulkWrite(
-      changedObservations.map((doc) => ({
-        updateOne: { filter: { _id: doc._id }, update: { $set: doc }, upsert: true },
-      })),
-      { ordered: false }
-    );
-  if (attributionRepairs.length)
-    await governmentFormationsCollection(db).bulkWrite(
-      attributionRepairs.map(({ countryId, fields }) => ({
-        updateOne: {
-          filter: { _id: countryId, status: "formed" },
-          update: { $set: fields },
-        },
-      }))
-    );
+  if (changedObservations.length) {
+    const writeObservations = () =>
+      governmentAccountabilityCollection(db).bulkWrite(
+        changedObservations.map((doc) => ({
+          updateOne: { filter: { _id: doc._id }, update: { $set: doc }, upsert: true },
+        })),
+        { ordered: false }
+      );
+    if (sharedRows)
+      deferAfterTurn("actionRefresh:governmentAccountability", async () => {
+        await writeObservations();
+      });
+    else await writeObservations();
+  }
+  if (attributionRepairs.length) {
+    const writeRepairs = () =>
+      governmentFormationsCollection(db).bulkWrite(
+        attributionRepairs.map(({ countryId, fields }) => ({
+          updateOne: {
+            filter: { _id: countryId, status: "formed" },
+            update: { $set: fields },
+          },
+        }))
+      );
+    if (sharedRows)
+      deferAfterTurn("actionRefresh:attributionRepairs", async () => {
+        await writeRepairs();
+      });
+    else await writeRepairs();
+  }
   return drains;
 }
 

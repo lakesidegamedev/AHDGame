@@ -71,13 +71,13 @@ describe("loadCorporationDefenceContracts", () => {
 
   it("reports what each contract has earned so far", async () => {
     const v = await loadCorporationDefenceContracts(
-      stubDb({ contracts: [contract()], sectors: [sector()], corp: {} }),
+      stubDb({ contracts: [contract({ amountPaid: 40_000 })], sectors: [sector()], corp: {} }),
       CORP_ID,
       1953,
       0
     );
-    expect(v.contracts[0].earned).toBe(40 * 1_000);
-    expect(v.totalEarned).toBe(40 * 1_000);
+    expect(v.contracts[0].earned).toBe(40_000);
+    expect(v.totalEarned).toBe(40_000);
   });
 
   it("projects what the plant will deliver next turn", async () => {
@@ -200,7 +200,7 @@ describe("loadCorporationDefenceContracts", () => {
   it("still counts what a closed contract earned before it closed", async () => {
     const v = await loadCorporationDefenceContracts(
       stubDb({
-        contracts: [contract({ status: "complete", lotsDelivered: 100 })],
+        contracts: [contract({ status: "complete", lotsDelivered: 100, amountPaid: 100_000 })],
         sectors: [sector()],
         corp: {},
       }),
@@ -208,7 +208,7 @@ describe("loadCorporationDefenceContracts", () => {
       1953,
       0
     );
-    expect(v.totalEarned).toBe(100 * 1_000);
+    expect(v.totalEarned).toBe(100_000);
   });
 
   it("does not show a stale carry reason on a completed contract", async () => {

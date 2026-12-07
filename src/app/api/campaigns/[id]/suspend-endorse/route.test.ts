@@ -2,8 +2,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { CAMPAIGN_ACTIVITY_HISTORY_CAP } from "@/lib/campaigns/constants/activityHistory";
 
+vi.mock("@/lib/audit/recordAudit", () => ({ recordAudit: vi.fn() }));
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireHumanSessionWithCharacter: vi.fn() }));
 vi.mock("@/lib/time/gameTime", () => ({
@@ -111,7 +113,7 @@ async function setUpSuspendableCampaign() {
 describe("POST /api/campaigns/[id]/suspend-endorse", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    db = createMockDb();
+    db = Object.assign(createMockDb(), { client: createTransactionalMemoryDb().db.client });
   });
 
   it("suspends the nominee campaign and records the endorsement target", async () => {
@@ -127,25 +129,37 @@ describe("POST /api/campaigns/[id]/suspend-endorse", () => {
     expect(data.success).toBe(true);
     expect(data.endorsedCandidateName).toBe("Endorsed Nominee");
     expect(db.collectionMocks.electionCandidates!.updateOne).toHaveBeenCalledWith(
-      { _id: ownCandidateId },
+      { _id: ownCandidateId, status: "active", campaignSuspended: { $ne: true } },
       expect.objectContaining({
         $set: expect.objectContaining({
           campaignSuspended: true,
           endorsedElectionCandidateId: endorsedCandidateId,
           rallyTourActive: false,
         }),
-      })
+      }),
+      expect.objectContaining({ session: expect.anything() })
     );
-    // Ticket #948: the suspend-endorse also registers a counted player endorsement
-    // so it feeds the endorsee's tally + per-turn campaign-action grant.
     expect(db.collectionMocks.playerEndorsements!.insertOne).toHaveBeenCalledWith(
       expect.objectContaining({
         characterId: mockCharacterId,
         electionId: mockElectionId,
         candidateId: endorsedCandidateId,
         isActive: true,
-      })
+      }),
+      expect.objectContaining({ session: expect.anything() })
     );
+  });
+
+  it("does not apply strength or Support after losing the suspension claim", async () => {
+    await setUpSuspendableCampaign();
+    db.collectionMocks.electionCandidates!.updateOne.mockResolvedValue({ modifiedCount: 0 });
+    const { POST } = await import("./route");
+    const res = await POST(makeRequest(endorsedCandidateId.toString()), {
+      params: Promise.resolve({ id: mockCampaignId.toString() }),
+    });
+    expect(res.status).toBe(409);
+    expect(db.collectionMocks.campaigns!.updateOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks.playerEndorsements!.insertOne).not.toHaveBeenCalled();
   });
 
   it("caps the activity entry it pushes at the shared history cap", async () => {
@@ -159,10 +173,115 @@ describe("POST /api/campaigns/[id]/suspend-endorse", () => {
     const update = db.collectionMocks.campaigns!.updateOne.mock.calls[0][1] as {
       $push: { activityHistory: { $each: unknown[]; $slice: number } };
     };
-    // This writer pushed uncapped, so a player toggling suspend-endorse grew
-    // the array without bound. It now slices to the same cap as the upgrade,
-    // reset and insolvency-downgrade writers.
     expect(update.$push.activityHistory.$slice).toBe(-CAMPAIGN_ACTIVITY_HISTORY_CAP);
     expect(update.$push.activityHistory.$each).toHaveLength(1);
+  });
+});
+
+const mongoUri = process.env.FEDERATION_TEST_MONGO_URI;
+describe.skipIf(!mongoUri)("suspension and withdrawal on isolated Mongo", () => {
+  it("transfers strength once and withdrawal reverses only the capped Support gain", async () => {
+    const { MongoClient } = await import("mongodb");
+    const { getDb } = await import("@/lib/mongodb");
+    const { requireHumanSessionWithCharacter } = await import("@/lib/api/requireAuth");
+    const { POST } = await import("./route");
+    const { DELETE, POST: postOrdinaryEndorsement } =
+      await import("@/lib/api/commands/elections/[id]/endorse/handlers");
+    const address = new URL(mongoUri!);
+    if (!["127.0.0.1", "localhost"].includes(address.hostname)) {
+      throw new Error("Isolated loopback Mongo required");
+    }
+    const client = await new MongoClient(mongoUri!).connect();
+    const db = client.db(`ahd_test_suspend_endorse_${new ObjectId()}`);
+    const targetCharacterId = new ObjectId();
+    const targetCampaignId = new ObjectId();
+    const priorEndorseeId = new ObjectId();
+    try {
+      vi.mocked(getDb).mockResolvedValue(db);
+      vi.mocked(requireHumanSessionWithCharacter).mockResolvedValue({
+        ok: true,
+        user: makeMockUser(),
+      } as never);
+      await db.collection("campaigns").insertMany([
+        {
+          _id: mockCampaignId,
+          electionId: mockElectionId,
+          candidateId: mockCharacterId,
+          campaignStrength: 80,
+        },
+        {
+          _id: targetCampaignId,
+          electionId: mockElectionId,
+          candidateId: targetCharacterId,
+          campaignStrength: 10,
+        },
+      ]);
+      await db.collection("elections").insertOne({
+        _id: mockElectionId,
+        electionType: "president",
+        status: "active",
+        countryId: "US",
+        primaryEndTurn: 100,
+        endTurn: 300,
+      });
+      const candidates = db.collection("electionCandidates");
+      await candidates.insertMany([
+        {
+          _id: ownCandidateId,
+          electionId: mockElectionId,
+          characterId: mockCharacterId,
+          characterName: "Nominee",
+          status: "active",
+        },
+        {
+          _id: endorsedCandidateId,
+          electionId: mockElectionId,
+          characterId: targetCharacterId,
+          characterName: "Endorsee",
+          status: "active",
+          support: 99,
+        },
+        {
+          _id: priorEndorseeId,
+          electionId: mockElectionId,
+          characterId: new ObjectId(),
+          characterName: "Prior endorsee",
+          status: "active",
+          support: 98,
+        },
+      ]);
+      const ordinary = await postOrdinaryEndorsement(makeRequest(String(priorEndorseeId)), {
+        params: Promise.resolve({ id: String(mockElectionId) }),
+      });
+      expect(ordinary.status).toBe(200);
+      expect(await candidates.findOne({ _id: priorEndorseeId })).toMatchObject({ support: 100 });
+      const endorse = () =>
+        POST(makeRequest(String(endorsedCandidateId)), {
+          params: Promise.resolve({ id: String(mockCampaignId) }),
+        });
+      const responses = await Promise.all([endorse(), endorse()]);
+      expect(responses.filter((response) => response.ok)).toHaveLength(1);
+      expect(await db.collection("campaigns").findOne({ _id: mockCampaignId })).toMatchObject({
+        campaignStrength: 60,
+      });
+      expect(await db.collection("campaigns").findOne({ _id: targetCampaignId })).toMatchObject({
+        campaignStrength: 30,
+      });
+      expect(await candidates.findOne({ _id: priorEndorseeId })).toMatchObject({ support: 98 });
+      expect(await candidates.findOne({ _id: endorsedCandidateId })).toMatchObject({
+        support: 100,
+      });
+      expect(await db.collection("playerEndorsements").findOne({ isActive: true })).toMatchObject({
+        supportDeltas: [{ candidateId: endorsedCandidateId, delta: 1 }],
+      });
+      const withdrawn = await DELETE(new Request("http://localhost", { method: "DELETE" }), {
+        params: Promise.resolve({ id: String(mockElectionId) }),
+      });
+      expect(withdrawn.status).toBe(200);
+      expect(await candidates.findOne({ _id: endorsedCandidateId })).toMatchObject({ support: 99 });
+    } finally {
+      await db.dropDatabase();
+      await client.close();
+    }
   });
 });

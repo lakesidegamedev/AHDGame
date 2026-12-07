@@ -46,6 +46,10 @@ export interface PoliticalCabinetContributionSnapshot {
 
 export const COLLECTION = "politicalCabinetContribution";
 
+export function getPoliticalCabinetContributionCollection(db: Db) {
+  return db.collection<PoliticalCabinetContributionDoc>(COLLECTION);
+}
+
 /** Latest per-country cabinet contribution snapshot; empty maps when none stored. */
 export async function getPoliticalCabinetContribution(
   db: Db,

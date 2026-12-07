@@ -65,6 +65,7 @@ export const FRESH_PLANTS_CONFIG_UNSET: Readonly<Record<string, "">> = Object.fr
   producerConsumerEconomyStartTurn: "",
   producerExtractionRebalanceStage: "",
   producerExtractionRebalanceStartTurn: "",
+  producerExtractionCapacityRebasedTurn: "",
   producerJointValueCostStage: "",
   producerStateBudgetsStage: "",
   producerHouseholdBankDepositsStage: "",

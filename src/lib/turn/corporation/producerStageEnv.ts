@@ -1,6 +1,7 @@
 import { electricityMode, type ElectricityNetworkMode } from "@/lib/electricityNetwork/rules/types";
 import { clampStoreMarkup } from "@/lib/stores/rules/storeRules";
 import { wholePlantsOn } from "@/lib/corporations/wholePlants/rules";
+import { extractionCapacityRebased } from "@/lib/extraction/rules/extractionCapacityRebase";
 import { PUBLIC_CARRY_DEFAULT_SHARE } from "@/lib/market/producerMarket/publicCarryRules";
 import { PROCUREMENT_SPILL_DEFAULT_SHARE } from "@/lib/market/producerMarket/procurementSpillRules";
 import { SUBSTITUTION_SHARE as SPILLOVER_DEFAULT_SHARE } from "@/lib/market/producerMarket/spilloverRules";
@@ -56,6 +57,7 @@ export function producerStageEnv(
         producerConsumerEconomyStartTurn?: number;
         producerExtractionRebalanceStage?: number;
         producerExtractionRebalanceStartTurn?: number;
+        producerExtractionCapacityRebasedTurn?: number;
         producerJointValueCostStage?: number;
         producerStateBudgetsStage?: number;
         producerHouseholdBankDepositsStage?: number;
@@ -179,6 +181,7 @@ export function producerStageEnv(
     consumerEconomyStartTurn: config?.producerConsumerEconomyStartTurn,
     extractionRebalanceStage: config?.producerExtractionRebalanceStage ?? 0,
     extractionRebalanceStartTurn: config?.producerExtractionRebalanceStartTurn,
+    extractionCapacityRebased: extractionCapacityRebased(config),
     jointValueCostStage: config?.producerJointValueCostStage ?? 0,
     stateBudgetsStage: config?.producerStateBudgetsStage ?? 0,
     householdBankDepositsStage: config?.producerHouseholdBankDepositsStage ?? 0,

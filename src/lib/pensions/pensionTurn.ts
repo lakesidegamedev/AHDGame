@@ -458,5 +458,5 @@ async function runPensionPostContributionPasses(
   result.investing = rerunSafe
     ? await runStampedPensionSchemeInvestments(db, currentTurn)
     : await runPensionSchemeInvestments(db, currentTurn);
-  await refreshSchemeInvestedValues(db);
+  if (result.investing.schemesInvesting > 0) await refreshSchemeInvestedValues(db);
 }

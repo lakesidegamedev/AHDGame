@@ -248,3 +248,16 @@ it("keeps common-market trade during treaty rejection and removes it on membersh
     )
   ).toBe(40);
 });
+
+it("uses prefetched memberships without another membership read", async () => {
+  const db = createMockDb();
+  db.collection("organizationLegislation").find.mockReturnValue({ toArray: async () => [] });
+  const pairs = await loadActiveFtaPairs(db as unknown as Db, [
+    { countryId: "DE", organizationId: "EU" },
+    { countryId: "UK", organizationId: "EU" },
+    { countryId: "US", organizationId: "OTHER" },
+  ]);
+  expect(isFtaActive(pairs, "DE", "UK")).toBe(true);
+  expect(isFtaActive(pairs, "DE", "US")).toBe(false);
+  expect(db.collectionMocks.organizationMemberships).toBeUndefined();
+});

@@ -1,3 +1,10 @@
+import { withSessionDb } from "@/lib/db/sessionDb";
+import {
+  fenceCentralBankAuthority,
+  nextPolicyTimestamp,
+  policySnapshotFields,
+  staleMonetaryPolicy,
+} from "@/lib/monetaryPolicy/commands/updatePrimeRate";
 // POST /api/country/[code]/central-bank/forex-spread
 // Central-bank chair sets the spread-fee strength (0.5 to 1.5 times) for their currency.
 // Once per FOREX_SPREAD_STRENGTH_COOLDOWN_TURNS. Auth: chair or admin.
@@ -21,7 +28,7 @@ import {
 } from "@/lib/constants/currencies";
 import { getMonetaryPolicyScope } from "@/lib/centralBank/helpers";
 import { getGameState } from "@/lib/gameState";
-import type { Character, ExchangeRate, GameState } from "@/lib/db/types";
+import type { Character, GameState } from "@/lib/db/types";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 
@@ -104,16 +111,27 @@ export async function POST(request: Request, context: RouteContext) {
       );
     }
 
-    await exchangeRatesCollection(db).updateOne(
-      { _id: rateDocId },
-      {
-        $set: {
-          forexSpreadStrength: strength,
-          forexSpreadStrengthLastChangedTurn: currentTurn,
-          updatedAt: new Date(),
+    await withSessionDb(db, async (transactionDb) => {
+      if (!isAdmin) await fenceCentralBankAuthority(transactionDb, bank);
+      const result = await exchangeRatesCollection(transactionDb).updateOne(
+        {
+          _id: rateDocId,
+          ...policySnapshotFields(rateDoc, [
+            "forexSpreadStrength",
+            "forexSpreadStrengthLastChangedTurn",
+            "updatedAt",
+          ]),
         },
-      }
-    );
+        {
+          $set: {
+            forexSpreadStrength: strength,
+            forexSpreadStrengthLastChangedTurn: currentTurn,
+            updatedAt: nextPolicyTimestamp(rateDoc.updatedAt),
+          },
+        }
+      );
+      if (result.matchedCount !== 1) throw staleMonetaryPolicy();
+    });
 
     return NextResponse.json({
       success: true,

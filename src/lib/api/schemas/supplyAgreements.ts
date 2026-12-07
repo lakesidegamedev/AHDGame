@@ -51,7 +51,7 @@ export const supplyAgreementProposalSchema = z
 
 /** PATCH /api/corporations/[id]/supply-agreements/[agreementId]. */
 export const supplyAgreementUpdateSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("accept") }),
+  z.object({ action: z.literal("accept"), reviewedRevision: z.number().int().positive() }),
   z.object({ action: z.literal("cancel") }),
   z.object({
     action: z.literal("counter"),

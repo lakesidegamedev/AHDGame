@@ -30,7 +30,10 @@ vi.mock("@/lib/db/collections/defenceBoardOffers", () => ({
   defenceBoardOffersCollection: ctx.collection,
 }));
 
-import { BOARD_MAX_OPEN_PER_COUNTRY } from "@/lib/military/procurementBoard/rules";
+import {
+  BOARD_MAX_LOTS_PER_OFFER,
+  BOARD_MAX_OPEN_PER_COUNTRY,
+} from "@/lib/military/procurementBoard/rules";
 import { POST } from "./route";
 
 const params = { params: Promise.resolve({ code: "us", positionId: "secretary_of_defense" }) };
@@ -86,7 +89,9 @@ describe("POST defence-board", () => {
   it("rejects an arm or a size the board does not take", async () => {
     expect((await post({ component: "laser", lots: 3 })).status).toBe(400);
     expect((await post({ component: "ground", lots: 0 })).status).toBe(400);
-    expect((await post({ component: "ground", lots: 99 })).status).toBe(400);
+    expect((await post({ component: "ground", lots: BOARD_MAX_LOTS_PER_OFFER + 1 })).status).toBe(
+      400
+    );
     expect(ctx.insert).not.toHaveBeenCalled();
   });
 

@@ -54,6 +54,7 @@ import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools";
+import { runInLanes } from "@/lib/turn/settlementLanes";
 
 /** Share of the pool's cash one corporate issue may take at issuance. */
 const CORPORATE_PRIMARY_COMMIT_SHARE = 0.2;
@@ -336,201 +337,224 @@ export async function placeUnsoldBondUnits(
   ]);
   const bankById = new Map(banks.map((bank) => [bank._id.toHexString(), bank]));
   const issuerById = new Map(issuers.map((issuer) => [issuer._id.toHexString(), issuer]));
-  const budgetByCurrency = new Map<CurrencyCode, { shared: number; sovereign: number }>();
+  const bondsByCurrency = new Map<CurrencyCode, typeof placing>();
+  for (const bond of placing) {
+    const currency = bondPoolCurrency(bond);
+    const group = bondsByCurrency.get(currency) ?? [];
+    group.push(bond);
+    bondsByCurrency.set(currency, group);
+  }
+  const currencies = [...bondsByCurrency.keys()];
+  const pools = await bondMarketPoolsCollection<BondMarketPool>(db)
+    .find(
+      { _id: { $in: currencies } },
+      {
+        projection: {
+          cashLocal: 1,
+          targetCashLocal: 1,
+          m2Local: 1,
+          appetiteByCountry: 1,
+          liquidityTargetLocal: 1,
+        },
+      }
+    )
+    .toArray();
+  const poolsById = new Map(pools.map((pool) => [pool._id, pool]));
   // The pool docs read for the budgets double as the quote snapshot for the
   // pass; each placement's debit is mirrored onto them so later quotes see it.
   const poolByCurrency = new Map<CurrencyCode, BondPoolQuoteSnapshot>();
   const touchedSovereignBudgets = new Set<string>();
-  for (const bond of placing) {
-    const currency = bondPoolCurrency(bond);
-    let budget = budgetByCurrency.get(currency);
-    if (!budget) {
-      const pool = await readPoolForPrimary(db, currency);
-      if (pool) poolByCurrency.set(currency, pool);
-      const cash = pool?.cashLocal ?? 0;
-      const target = pool?.targetCashLocal ?? 0;
-      // Keep underfunded sovereign offers from consuming the company's placement window.
-      budget = {
-        shared: unsoldPlacementBudget(cash, target),
-        sovereign: unsoldPlacementBudget(cash, target, true),
-      };
-      budgetByCurrency.set(currency, budget);
-    }
-    const sovereign = bond.issuerType === "sovereign";
-    const spendable = sovereign ? Math.min(budget.shared, budget.sovereign) : budget.shared;
-    if (spendable <= 0) continue;
+  for (const pool of pools) poolByCurrency.set(pool._id, pool);
+  await runInLanes(currencies, 8, async (currency) => {
+    const pool = poolsById.get(currency);
+    const cash = pool?.cashLocal ?? 0;
+    const target = pool?.targetCashLocal ?? 0;
+    // Keep underfunded sovereign offers from consuming the company's placement window.
+    const budget = {
+      shared: unsoldPlacementBudget(cash, target),
+      sovereign: unsoldPlacementBudget(cash, target, true),
+    };
+    for (const bond of bondsByCurrency.get(currency) ?? []) {
+      const sovereign = bond.issuerType === "sovereign";
+      const spendable = sovereign ? Math.min(budget.shared, budget.sovereign) : budget.shared;
+      if (spendable <= 0) continue;
 
-    const quote = await loadBondQuote(db, bond, { pools: poolByCurrency });
-    const price = quote.askPerUnit;
-    if (!(price > 0)) continue;
-    const cap = unsoldPlacementCap(
-      bond.requestedUnits ?? bond.unsoldUnits ?? 0,
-      bond.unsoldUnits ?? 0
-    );
-    // Under the fiscal scale split the pool pays a Treasury book price times
-    // the country's scale, the same rate it is repaid at maturity.
-    const cashPerFace = sovereign ? poolCashPerFace(accounting, bond.countryId) : 1;
-    const units = Math.min(cap, Math.floor(spendable / (price * cashPerFace)));
-    if (units <= 0) continue;
+      const quote = await loadBondQuote(db, bond, { pools: poolByCurrency });
+      const price = quote.askPerUnit;
+      if (!(price > 0)) continue;
+      const cap = unsoldPlacementCap(
+        bond.requestedUnits ?? bond.unsoldUnits ?? 0,
+        bond.unsoldUnits ?? 0
+      );
+      // Under the fiscal scale split the pool pays a Treasury book price times
+      // the country's scale, the same rate it is repaid at maturity.
+      const cashPerFace = sovereign ? poolCashPerFace(accounting, bond.countryId) : 1;
+      const units = Math.min(cap, Math.floor(spendable / (price * cashPerFace)));
+      if (units <= 0) continue;
 
-    if (sovereign && bond.countryId) {
-      const key = sovereignPlacementKey(bond._id, turn);
-      if (recordedPlacementKeys.has(key) && (await primarySettlementExists(db, key))) continue;
-      const paid = Math.round(units * price * cashPerFace * 100) / 100;
-      if (!(paid > 0)) continue;
-      await commitSovereignPrimary(
-        db,
-        {
-          key,
-          countryId: bond.countryId,
-          turn,
-          currency,
-          budgetId: getNationalBudgetId(bond.countryId),
-          poolCash: paid,
-          monetaryCash: 0,
-          face: units * BOND_UNIT_FACE_VALUE,
-          annualCoupon: (units * BOND_UNIT_FACE_VALUE * (bond.couponRate ?? 0)) / 100,
-          now,
-        },
-        [
+      if (sovereign && bond.countryId) {
+        const key = sovereignPlacementKey(bond._id, turn);
+        if (recordedPlacementKeys.has(key) && (await primarySettlementExists(db, key))) continue;
+        const paid = Math.round(units * price * cashPerFace * 100) / 100;
+        if (!(paid > 0)) continue;
+        await commitSovereignPrimary(
+          db,
           {
+            key,
+            countryId: bond.countryId,
+            turn,
+            currency,
+            budgetId: getNationalBudgetId(bond.countryId),
+            poolCash: paid,
+            monetaryCash: 0,
+            face: units * BOND_UNIT_FACE_VALUE,
+            annualCoupon: (units * BOND_UNIT_FACE_VALUE * (bond.couponRate ?? 0)) / 100,
+            now,
+          },
+          [
+            {
+              collection: "bonds",
+              filter: { _id: bond._id, unsoldUnits: { $gte: units } },
+              update: {
+                $inc: {
+                  unsoldUnits: -units,
+                  publicFloat: units,
+                  totalIssued: units * BOND_UNIT_FACE_VALUE,
+                },
+                $set: { updatedAt: now },
+              },
+              note: "Funded units move from unplaced offer to pool inventory",
+            },
+          ],
+          accounting
+        );
+        touchedSovereignBudgets.add(getNationalBudgetId(bond.countryId));
+        advanceBondPoolSnapshot(poolByCurrency, currency, -paid);
+        budget.shared -= paid;
+        budget.sovereign -= paid;
+        result.bondsTouched++;
+        result.unitsPlaced += units;
+        const row = result.sovereignFaceByCountry.get(bond.countryId) ?? {
+          face: 0,
+          cashPaid: 0,
+          annualCoupon: 0,
+        };
+        const face = units * BOND_UNIT_FACE_VALUE;
+        row.face += face;
+        row.cashPaid += paid;
+        row.annualCoupon += ((bond.couponRate ?? 0) / 100) * face;
+        result.sovereignFaceByCountry.set(bond.countryId, row);
+        continue;
+      }
+
+      const paid = Math.round(units * price * 100) / 100;
+      const underwriting = sovereign ? undefined : bond.primaryUnderwriting;
+      if (underwriting?.instrumentId?.equals(bond._id)) {
+        const bank = bankById.get(underwriting.bankCorporationId.toHexString());
+        const issuer = issuerById.get(bond.corporationId.toHexString());
+        if (!bank || !issuer) continue;
+        const face = units * BOND_UNIT_FACE_VALUE;
+        const settlement = await settlePrimaryUnderwritingFill(db, {
+          bank,
+          issuer,
+          issuerCurrencyCode: currency,
+          offer: underwriting,
+          instrumentId: bond._id,
+          grossPlacedLocal: paid,
+          turn,
+          now,
+          poolCollection: BOND_MARKET_POOLS_COLLECTION,
+          instrumentProjection: {
             collection: "bonds",
             filter: { _id: bond._id, unsoldUnits: { $gte: units } },
             update: {
-              $inc: {
-                unsoldUnits: -units,
-                publicFloat: units,
-                totalIssued: units * BOND_UNIT_FACE_VALUE,
-              },
+              $inc: { unsoldUnits: -units, publicFloat: units, totalIssued: face },
               $set: { updatedAt: now },
             },
-            note: "Funded units move from unplaced offer to pool inventory",
+            note: "Publish bond units only after the primary fill is funded",
           },
-        ],
-        accounting
-      );
-      touchedSovereignBudgets.add(getNationalBudgetId(bond.countryId));
-      advanceBondPoolSnapshot(poolByCurrency, currency, -paid);
-      budget.shared -= paid;
-      budget.sovereign -= paid;
-      result.bondsTouched++;
-      result.unitsPlaced += units;
-      const row = result.sovereignFaceByCountry.get(bond.countryId) ?? {
-        face: 0,
-        cashPaid: 0,
-        annualCoupon: 0,
-      };
-      const face = units * BOND_UNIT_FACE_VALUE;
-      row.face += face;
-      row.cashPaid += paid;
-      row.annualCoupon += ((bond.couponRate ?? 0) / 100) * face;
-      result.sovereignFaceByCountry.set(bond.countryId, row);
-      continue;
-    }
-
-    const paid = Math.round(units * price * 100) / 100;
-    const underwriting = sovereign ? undefined : bond.primaryUnderwriting;
-    if (underwriting?.instrumentId?.equals(bond._id)) {
-      const bank = bankById.get(underwriting.bankCorporationId.toHexString());
+        });
+        if (settlement.status !== "applied" && settlement.status !== "replayed") continue;
+        advanceBondPoolSnapshot(poolByCurrency, currency, -paid);
+        budget.shared -= paid;
+        result.bondsTouched++;
+        result.unitsPlaced += units;
+        continue;
+      }
       const issuer = issuerById.get(bond.corporationId.toHexString());
-      if (!bank || !issuer) continue;
-      const face = units * BOND_UNIT_FACE_VALUE;
-      const settlement = await settlePrimaryUnderwritingFill(db, {
-        bank,
-        issuer,
-        issuerCurrencyCode: currency,
-        offer: underwriting,
-        instrumentId: bond._id,
-        grossPlacedLocal: paid,
-        turn,
-        now,
-        poolCollection: BOND_MARKET_POOLS_COLLECTION,
-        instrumentProjection: {
-          collection: "bonds",
-          filter: { _id: bond._id, unsoldUnits: { $gte: units } },
-          update: {
-            $inc: { unsoldUnits: -units, publicFloat: units, totalIssued: face },
-            $set: { updatedAt: now },
-          },
-          note: "Publish bond units only after the primary fill is funded",
-        },
-      });
-      if (settlement.status !== "applied" && settlement.status !== "replayed") continue;
-      advanceBondPoolSnapshot(poolByCurrency, currency, -paid);
-      budget.shared -= paid;
-      result.bondsTouched++;
-      result.unitsPlaced += units;
-      continue;
-    }
-    const issuer = issuerById.get(bond.corporationId.toHexString());
-    if (!issuer) continue;
-    const sourceRate = fxRateForCorpFromMap({ liquidCurrencyCode: currency }, placementFx);
-    const recipientCurrency = resolveCorpLiquidCurrencyCode(issuer);
-    const recipientRate = fxRateForCorpFromMap(issuer, placementFx);
-    const settlement = await withAtomicResult(db, (db) =>
-      withTurnValueSettlement(
-        db,
-        "corporate-bond-placement",
-        turn,
-        async (db) => {
-          const debited = await debitPoolForPrimary(db, currency, units, price, now);
-          if (debited <= 0) return { ok: false, paidLocal: 0, unitsPlaced: 0 };
-          const claim = await bondsCollection(db).updateOne(
-            {
-              _id: bond._id,
-              unsoldUnits: bond.unsoldUnits,
-              sovereignMaturityClaim: { $exists: false },
-              matured: false,
-              defaulted: false,
-            },
-            {
-              $inc: {
-                unsoldUnits: -units,
-                publicFloat: units,
-                totalIssued: units * BOND_UNIT_FACE_VALUE,
+      if (!issuer) continue;
+      const sourceRate = fxRateForCorpFromMap({ liquidCurrencyCode: currency }, placementFx);
+      const recipientCurrency = resolveCorpLiquidCurrencyCode(issuer);
+      const recipientRate = fxRateForCorpFromMap(issuer, placementFx);
+      const settlement = await withAtomicResult(db, (db) =>
+        withTurnValueSettlement(
+          db,
+          "corporate-bond-placement",
+          turn,
+          async (db) => {
+            const debited = await debitPoolForPrimary(db, currency, units, price, now);
+            if (debited <= 0) return { ok: false, paidLocal: 0, unitsPlaced: 0 };
+            const claim = await bondsCollection(db).updateOne(
+              {
+                _id: bond._id,
+                unsoldUnits: bond.unsoldUnits,
+                sovereignMaturityClaim: { $exists: false },
+                matured: false,
+                defaulted: false,
               },
-              $set: { updatedAt: now },
-            }
-          );
-          if (claim.modifiedCount !== 1) return { ok: false, paidLocal: 0, unitsPlaced: 0 };
-          const local = anchorToCorpCapital(debited / sourceRate, recipientCurrency, recipientRate);
-          const credit = await corporationsCollection(db).updateOne(
-            {
-              _id: issuer._id,
-              liquidCurrencyCode: issuer.liquidCurrencyCode,
-              countryId: issuer.countryId,
-            },
-            { $inc: { liquidCapital: local }, $set: { updatedAt: now } }
-          );
-          if (credit.matchedCount !== 1)
-            throw new Error("Primary bond issuer changed during placement");
-          await emitTx(db, {
-            type: "bond_issuance",
-            turn,
-            createdAt: now,
-            subjectType: "corporation",
-            subjectId: issuer._id,
-            subjectName: issuer.name,
-            amount: local,
-            currencyCode: recipientCurrency ?? "USD",
-            meta: {
-              bondId: bond._id.toHexString(),
-              units,
-              counterparty: "bond_market_pool",
-              deferredPlacement: true,
-            },
-          });
-          return { ok: true, paidLocal: debited, unitsPlaced: units };
-        },
-        { sourceKey: `${bond._id.toHexString()}:${turn}` }
-      )
-    );
-    if (!settlement.ok) continue;
-    advanceBondPoolSnapshot(poolByCurrency, currency, -settlement.paidLocal);
-    budget.shared -= settlement.paidLocal;
-    result.bondsTouched++;
-    result.unitsPlaced += settlement.unitsPlaced;
-  }
+              {
+                $inc: {
+                  unsoldUnits: -units,
+                  publicFloat: units,
+                  totalIssued: units * BOND_UNIT_FACE_VALUE,
+                },
+                $set: { updatedAt: now },
+              }
+            );
+            if (claim.modifiedCount !== 1) return { ok: false, paidLocal: 0, unitsPlaced: 0 };
+            const local = anchorToCorpCapital(
+              debited / sourceRate,
+              recipientCurrency,
+              recipientRate
+            );
+            const credit = await corporationsCollection(db).updateOne(
+              {
+                _id: issuer._id,
+                liquidCurrencyCode: issuer.liquidCurrencyCode,
+                countryId: issuer.countryId,
+              },
+              { $inc: { liquidCapital: local }, $set: { updatedAt: now } }
+            );
+            if (credit.matchedCount !== 1)
+              throw new Error("Primary bond issuer changed during placement");
+            await emitTx(db, {
+              type: "bond_issuance",
+              turn,
+              createdAt: now,
+              subjectType: "corporation",
+              subjectId: issuer._id,
+              subjectName: issuer.name,
+              amount: local,
+              currencyCode: recipientCurrency ?? "USD",
+              meta: {
+                bondId: bond._id.toHexString(),
+                units,
+                counterparty: "bond_market_pool",
+                deferredPlacement: true,
+              },
+            });
+            return { ok: true, paidLocal: debited, unitsPlaced: units };
+          },
+          { sourceKey: `${bond._id.toHexString()}:${turn}` }
+        )
+      );
+      if (!settlement.ok) continue;
+      advanceBondPoolSnapshot(poolByCurrency, currency, -settlement.paidLocal);
+      budget.shared -= settlement.paidLocal;
+      result.bondsTouched++;
+      result.unitsPlaced += settlement.unitsPlaced;
+    }
+  });
   await Promise.all(
     [...touchedSovereignBudgets].map((budgetId) => refreshSovereignDebtTerms(db, budgetId))
   );

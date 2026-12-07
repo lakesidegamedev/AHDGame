@@ -1,11 +1,14 @@
+import { isFiscalYearEnd } from "@/lib/budget/fiscalYear";
+import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import { TurnLockLostError } from "@/lib/turn/turnLockHolder";
 import { refreshIncomeTaxShares } from "@/lib/budget/incomeTaxShares";
 import { expireGovernmentTenders } from "@/lib/governmentContracts/reservations";
 import { refreshOpenDefenceTenderMaxima } from "@/lib/governmentContracts/commands";
 import { getEraContext } from "@/lib/era/context";
 
-import { processActionRefresh } from "@/lib/turn/actionRefresh";
+import { preloadActionRefresh, processActionRefresh } from "@/lib/turn/actionRefresh";
 import { processCaucusTax } from "@/lib/turn/caucusTax";
-import { processFundGeneration } from "@/lib/turn/fundGeneration";
+import { preloadFundGenerationInputs, processFundGeneration } from "@/lib/turn/fundGeneration";
 
 import { shouldPauseFoundingCrisisOpenings } from "@/lib/crises/rules/foundingCrisisPause";
 import { processAutoDisasterTurn } from "@/lib/turn/autoDisasterTurn";
@@ -62,14 +65,35 @@ import { selectPhaseImplementation } from "@/simulation/engine/turnEngine";
 import { processCorporationTurnV2 } from "@/simulation/engine/v2/corporationTurn";
 import { processBankingTurnV2 } from "@/simulation/engine/v2/bankingTurn";
 
-import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
-import type { TurnPhaseAdapter } from "@/simulation/engine/types";
-export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
+import type {
+  TurnExecutionContext,
+  TurnPhaseAdapter,
+  TurnPhaseRuntime,
+} from "@/simulation/engine/types";
+async function waitForResourceWork<const T extends readonly unknown[]>(work: T) {
+  try {
+    return await Promise.all(work);
+  } catch (error) {
+    const results = await Promise.allSettled(work);
+    const lockLoss = results.find(
+      (result) => result.status === "rejected" && result.reason instanceof TurnLockLostError
+    );
+    throw lockLoss?.status === "rejected" ? lockLoss.reason : error;
+  }
+}
+
+export function getResourceAndFinanceStartPhases(
+  startPartySetup?: TurnPhaseAdapter["execute"],
+  startPoliticalChain?: (
+    context: TurnExecutionContext,
+    runtime: TurnPhaseRuntime,
+    budgetSettled: boolean
+  ) => Promise<void>
+): TurnPhaseAdapter[] {
   return [
     {
       key: "resourceAndFinanceStart",
       async execute(context, runtime) {
-        await runtime.runPhase("incomeTaxBases", () => refreshIncomeTaxShares(context.db));
         const {
           characters,
           config,
@@ -81,6 +105,19 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
           phaseResults,
           warnings,
         } = context;
+        const refreshInputs =
+          typeof context.db?.collection === "function"
+            ? Promise.resolve().then(() => preloadActionRefresh(context.db, characters, newTurn))
+            : undefined;
+        void refreshInputs?.catch(() => undefined);
+        const refreshReadOutcome = refreshInputs?.then((preloaded) => preloaded.reads);
+        void refreshReadOutcome?.catch(() => undefined);
+        try {
+          await runtime.runPhase("incomeTaxBases", () => refreshIncomeTaxShares(context.db));
+        } catch (error) {
+          await Promise.allSettled([refreshReadOutcome]);
+          throw error;
+        }
         // Skipping the corporate turn phase is what makes the admin pause
         // toggle's "corporate phases will be skipped" promise true. Bond
         // servicing (processBondTurn) is NOT skipped: it settles contractual coupons/maturities,
@@ -94,7 +131,27 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
         // below, so spawning now would stamp lastDisasterTurn and waste the
         // full-strength onset turn on an inert economy. Deferring keeps the
         // cadence honest, it fires on the next unpaused turn instead.
-        const [, , extractionAutoStrategyResult, fundGenResults] = await Promise.all([
+        const fundInputs =
+          typeof context.db?.collection === "function"
+            ? Promise.resolve().then(() => preloadFundGenerationInputs(context.db, stateMap))
+            : undefined;
+        void fundInputs?.catch(() => undefined);
+        const actionRefresh = runtime.runPhase("actionRefresh", () =>
+          processActionRefresh(characters, config, gameNow, newTurn, refreshInputs)
+        );
+        const funds = actionRefresh.then(() =>
+          runtime.runPhase("fundGeneration", () =>
+            processFundGeneration(
+              characters,
+              gameNow,
+              stateMap,
+              gameState.forexEnabled,
+              newTurn,
+              fundInputs
+            )
+          )
+        );
+        const prerequisites = [
           corpActionsPaused
             ? Promise.resolve()
             : (async () => {
@@ -107,11 +164,11 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
                   autoDisastersEnabled: gameState.autoDisastersEnabled,
                   startingYear: gameState.startingYear,
                 };
-                await runtime.runPhase("autoDisasterTurn", () =>
+                await runNppPhaseWithHourlyFallback(context, runtime, "autoDisasterTurn", () =>
                   processAutoDisasterTurn(context.db, newTurn, disasterConfig)
                 );
                 if (!pauseOpenings) {
-                  await runtime.runPhase("autoCrisisTurn", () =>
+                  await runNppPhaseWithHourlyFallback(context, runtime, "autoCrisisTurn", () =>
                     processAutoCrisisTurn(context.db, newTurn, gameState)
                   );
                 }
@@ -122,26 +179,39 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
           runtime.runPhase("extractionAutoStrategy", () =>
             processExtractionAutoStrategy(context.db, newTurn, gameState)
           ),
-          (async () => {
-            await runtime.runPhase("actionRefresh", () =>
-              processActionRefresh(characters, config, gameNow, newTurn)
-            );
-            return runtime.runPhase("fundGeneration", () =>
-              processFundGeneration(characters, gameNow, stateMap, gameState.forexEnabled, newTurn)
-            );
-          })(),
+          actionRefresh,
+        ] as const;
+        const market = Promise.all(prerequisites)
+          .catch(async (error: unknown) => {
+            await Promise.allSettled(prerequisites);
+            throw error;
+          })
+          .then(([, , extractionAutoStrategyResult]) => {
+            (phaseResults as Record<string, unknown>).extractionAutoStrategy =
+              extractionAutoStrategyResult;
+            return corpActionsPaused
+              ? null
+              : runtime.runPhase(
+                  "corporationTurn",
+                  selectPhaseImplementation(context.engine, "corporationTurn", {
+                    v1: () => processCorporationTurn(newTurn),
+                    v2: () => processCorporationTurnV2(newTurn),
+                  })
+                );
+          });
+        const [marketOutcome, fundsOutcome] = await Promise.allSettled([
+          market,
+          funds,
+          refreshReadOutcome,
         ]);
-        (phaseResults as Record<string, unknown>).extractionAutoStrategy =
-          extractionAutoStrategyResult;
-        const corpTurnResults = corpActionsPaused
-          ? null
-          : await runtime.runPhase(
-              "corporationTurn",
-              selectPhaseImplementation(context.engine, "corporationTurn", {
-                v1: () => processCorporationTurn(newTurn),
-                v2: () => processCorporationTurnV2(newTurn),
-              })
-            );
+        for (const outcome of [marketOutcome, fundsOutcome]) {
+          if (outcome.status === "rejected" && outcome.reason instanceof TurnLockLostError)
+            throw outcome.reason;
+        }
+        if (fundsOutcome.status === "rejected") throw fundsOutcome.reason;
+        if (marketOutcome.status === "rejected") throw marketOutcome.reason;
+        const corpTurnResults = marketOutcome.value;
+        const fundGenResults = fundsOutcome.value;
 
         if (corpActionsPaused) {
           await runtime.markPhaseSkipped(
@@ -167,42 +237,85 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
         // same turn (via unionizationDriftTarget), sequencing after keeps the
         // read using last turn's persisted value, consistent with the rest of
         // the labour system's one-turn lag.
-        await runtime.runPhase("unionsTurn", () => processUnionsTurn(context.db, newTurn));
-        const partyInfluence = () =>
-          processPartyInfluenceTurn(characters, config, gameNow, newTurn);
-        if (nppPhaseCompletedSubhour(context, "nppUnionBehavior")) {
-          await runtime.markPhaseSkipped(
-            "nppUnionBehavior",
-            "conditional",
-            "handled in sub-hour tick"
-          );
-          await runtime.runPhase("partyInfluenceTurn", partyInfluence, { checkpoint: true });
-        } else {
-          await runParallelPhases(
-            runtime,
-            ["nppUnionBehavior", () => processNppUnionBehavior(context.db, newTurn)],
-            ["partyInfluenceTurn", partyInfluence]
-          );
-        }
-
-        // Decolonization. Runs on the in-game year boundary only.
-        await runtime.runPhase("decolonization", () =>
-          processDecolonizationTurn(context.db, newTurn, currentYear)
+        const unionWork = runtime.runPhase("unionsTurn", () =>
+          processUnionsTurn(context.db, newTurn)
         );
+        const influenceWork = runtime.runPhase(
+          "partyInfluenceTurn",
+          () => processPartyInfluenceTurn(characters, config, gameNow, newTurn),
+          { checkpoint: true }
+        );
+        const unionAndNpp = unionWork.then(async () => {
+          if (nppPhaseCompletedSubhour(context, "nppUnionBehavior")) {
+            await runtime.markPhaseSkipped(
+              "nppUnionBehavior",
+              "conditional",
+              "handled in sub-hour tick"
+            );
+          } else {
+            await runtime.runPhase(
+              "nppUnionBehavior",
+              () => processNppUnionBehavior(context.db, newTurn),
+              { checkpoint: true }
+            );
+          }
+        });
+        const yearBoundary =
+          isFiscalYearEnd(context.calendarTurn) || newTurn % TURNS_PER_YEAR === 0;
+        const decolonization = () =>
+          runtime.runPhase("decolonization", () =>
+            processDecolonizationTurn(context.db, newTurn, currentYear)
+          );
+        const unionAndInfluence = waitForResourceWork([unionWork, influenceWork]);
+        const unionAndDecolonization = waitForResourceWork([unionAndNpp, influenceWork]).then(
+          decolonization
+        );
+        const startFinance = () =>
+          waitForResourceWork([
+            runtime.runPhase("treasuryTurn", () => processTreasuryTurn(newTurn)),
+            runtime.runPhase("departmentProgramSettlement", () =>
+              processDepartmentProgramSettlement(context.db, newTurn, context.gameState)
+            ),
+            runtime.runPhase("savingsInterestTurn", () =>
+              processSavingsInterestTurn(context.db, newTurn, context.rerunSafe)
+            ),
+            runtime.runPhase("npcBankPolicyTurn", () =>
+              processNpcBankPolicyTurn(context.db, newTurn)
+            ),
+          ] as const);
 
-        // caucusTax and treasuryTurn touch disjoint state and run together.
-        // caucusTax debits member characters/NPP funds, credits caucus treasuries
-        // and inserts treasuryTransactions; treasuryTurn reads/writes only
-        // federalBudget cash and its ledgerEntries receipts. treasuryTurn still
-        // starts after the corporation turn (SOE remittance/draws have settled
-        // into the treasury before the budget's primary slice is applied).
-        // caucusTax must NOT overlap nppFundGeneration below: both $inc npps.funds.
-        const [caucusTaxResult, treasuryResult] = await Promise.all([
-          runtime.runPhase("caucusTax", () =>
-            processCaucusTax(gameState.forexEnabled === true, newTurn)
-          ),
-          runtime.runPhase("treasuryTurn", () => processTreasuryTurn(newTurn)),
-        ]);
+        // Caucus tax shares NPP funds with the funding pass. Treasury cash can
+        // settle alongside both once corporation remittances have landed.
+        const caucusTaxPromise = (yearBoundary ? unionAndDecolonization : unionAndInfluence).then(
+          () =>
+            runtime.runPhase("caucusTax", () =>
+              processCaucusTax(gameState.forexEnabled === true, newTurn)
+            )
+        );
+        const finance = yearBoundary ? unionAndDecolonization.then(startFinance) : startFinance();
+        const nppFundPromise = caucusTaxPromise.then(() =>
+          runtime.runPhase("nppFundGeneration", () =>
+            processNppFundGeneration(context.db, newTurn, stateMap)
+          )
+        );
+        // Caucus tax and NPP funding finish before party work can spend those funds.
+        const partySetupStart = nppFundPromise.then((result) => {
+          void startPartySetup?.(context, runtime);
+          if (!yearBoundary) void startPoliticalChain?.(context, runtime, false);
+          return result;
+        });
+        void partySetupStart.catch(() => undefined);
+        const [
+          caucusTaxResult,
+          [treasuryResult, departmentProgramResult, savingsInterestResult, npcBankPolicyResult],
+        ] = await waitForResourceWork([
+          caucusTaxPromise,
+          finance,
+          unionAndDecolonization,
+        ] as const).catch(async (error: unknown) => {
+          await Promise.allSettled([partySetupStart]);
+          throw error;
+        });
         if (caucusTaxResult) {
           phaseResults.caucusTax = {
             caucusesProcessed: caucusTaxResult.caucusesProcessed,
@@ -249,28 +362,10 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
           };
         }
 
-        const [departmentProgramResult, nppFundResult, savingsInterestResult, npcBankPolicyResult] =
-          await Promise.all([
-            runtime.runPhase("departmentProgramSettlement", () =>
-              processDepartmentProgramSettlement(context.db, newTurn, context.gameState)
-            ),
-            runtime.runPhase("nppFundGeneration", () =>
-              processNppFundGeneration(context.db, newTurn, stateMap)
-            ),
-            runtime.runPhase("savingsInterestTurn", () =>
-              processSavingsInterestTurn(context.db, newTurn, context.rerunSafe)
-            ),
-            // NPC bank rate policy - BEFORE bankingTurn so mid-corridor offsets
-            // apply to this turn's deposit/loan pricing. Seeds run at bootstrap only.
-            runtime.runPhase("npcBankPolicyTurn", () =>
-              processNpcBankPolicyTurn(context.db, newTurn)
-            ),
-          ]);
+        // Banking waits for the savings and policy siblings above. NPP funding
+        // follows caucusTax and can run alongside banking.
         if (departmentProgramResult) {
           phaseResults.departmentProgramSettlement = departmentProgramResult;
-        }
-        if (nppFundResult) {
-          phaseResults.nppFundGeneration = nppFundResult;
         }
         if (savingsInterestResult) {
           phaseResults.savingsInterestTurn = {
@@ -287,45 +382,58 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
 
         // Private-bank deposits/loans - AFTER savingsInterestTurn so CB-held
         // accounts mint first and bank-held accounts are paid from bank cash here.
-        const [bankingResult, prospectResult, macroSphereResult] = await Promise.all([
-          runtime.runPhase(
-            "bankingTurn",
-            selectPhaseImplementation(context.engine, "bankingTurn", {
-              v1: () => processBankingTurn(context.db, newTurn),
-              v2: () => processBankingTurnV2(context.db, newTurn),
-            })
-          ),
-          (async () => {
-            if (await isProspectingEnabled(config)) {
-              const prospectEraYear = (await getEraContext(context.db)).year;
-              return runtime.runPhase("prospectingResolution", () =>
-                resolveProspects(context.db, newTurn, context.realNow, undefined, prospectEraYear, {
-                  extractionRebalanceShare: resolveLiveExtractionRebalanceShare(config, newTurn),
-                })
-              );
-            }
-            await runtime.markPhaseSkipped(
-              "prospectingResolution",
-              "featureDisabled",
-              "Skipped because resource prospecting is disabled."
-            );
-            return null;
-          })(),
-          (async () => {
-            const macroCountryResult = await runtime.runPhase("macroCountryTurn", () =>
-              processMacroCountryTurn(context.db, newTurn)
-            );
-            const sphereSponsorResult = await runtime.runPhase("sphereSponsorTurn", async () => {
-              const access = await getAllCountryAccess(context.db);
-              const controllerBySponsor = new Map<string, SphereSponsorController>();
-              for (const [countryId, row] of Object.entries(access)) {
-                controllerBySponsor.set(countryId, row.enabledForPlayers ? "player" : "npp");
+        const [bankingResult, prospectResult, macroSphereResult, nppFundResult] =
+          await waitForResourceWork([
+            runtime.runPhase(
+              "bankingTurn",
+              selectPhaseImplementation(context.engine, "bankingTurn", {
+                v1: () => processBankingTurn(context.db, newTurn),
+                v2: () => processBankingTurnV2(context.db, newTurn),
+              })
+            ),
+            (async () => {
+              if (await isProspectingEnabled(config)) {
+                const prospectEraYear = (await getEraContext(context.db)).year;
+                return runtime.runPhase("prospectingResolution", () =>
+                  resolveProspects(
+                    context.db,
+                    newTurn,
+                    context.realNow,
+                    undefined,
+                    prospectEraYear,
+                    {
+                      extractionRebalanceShare: resolveLiveExtractionRebalanceShare(
+                        config,
+                        newTurn
+                      ),
+                    }
+                  )
+                );
               }
-              return processSphereSponsorTurn(context.db, newTurn, controllerBySponsor);
-            });
-            return { macroCountryResult, sphereSponsorResult };
-          })(),
-        ]);
+              await runtime.markPhaseSkipped(
+                "prospectingResolution",
+                "featureDisabled",
+                "Skipped because resource prospecting is disabled."
+              );
+              return null;
+            })(),
+            (async () => {
+              const macroCountryResult = await runtime.runPhase("macroCountryTurn", () =>
+                processMacroCountryTurn(context.db, newTurn)
+              );
+              const sphereSponsorResult = await runtime.runPhase("sphereSponsorTurn", async () => {
+                const access = await getAllCountryAccess(context.db);
+                const controllerBySponsor = new Map<string, SphereSponsorController>();
+                for (const [countryId, row] of Object.entries(access)) {
+                  controllerBySponsor.set(countryId, row.enabledForPlayers ? "player" : "npp");
+                }
+                return processSphereSponsorTurn(context.db, newTurn, controllerBySponsor);
+              });
+              return { macroCountryResult, sphereSponsorResult };
+            })(),
+            partySetupStart,
+          ] as const);
+        if (nppFundResult) phaseResults.nppFundGeneration = nppFundResult;
         if (bankingResult) {
           phaseResults.bankingTurn = {
             banksProcessed: bankingResult.banksProcessed,
@@ -338,200 +446,256 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
           };
         }
 
-        const [savingsShadowResult, pensionResult] = await Promise.all([
-          runtime.runPhase("savingsShadowTurn", () =>
-            processSavingsShadowTurn(context.db, newTurn)
-          ),
-          runtime.runPhase("pensionTurn", () =>
-            runPensionTurn(context.db, newTurn, context.rerunSafe)
-          ),
-        ]);
-        if (savingsShadowResult) {
-          phaseResults.savingsShadowTurn = {
-            mode: savingsShadowResult.mode,
-            accountsRefreshed: savingsShadowResult.accountsRefreshed,
-            currenciesCompared: savingsShadowResult.comparison.currencies.length,
-            discrepancies: savingsShadowResult.comparison.totalDiscrepancies,
-          };
-        }
-        if (pensionResult) {
-          phaseResults.pensionTurn = {
-            schemesCharged: pensionResult.schemesCharged,
-            contributionsAnchor: Math.round(pensionResult.contributionsAnchor * 100) / 100,
-            topUpsAnchor: Math.round(pensionResult.topUpsAnchor * 100) / 100,
-            accrualsAnchor: Math.round(pensionResult.accrualsAnchor * 100) / 100,
-            shortfalls: pensionResult.shortfalls,
-            benefitsPaidAnchor: Math.round(pensionResult.benefits.benefitsPaidAnchor * 100) / 100,
-            benefitsUnpaidAnchor:
-              Math.round(pensionResult.benefits.benefitsUnpaidAnchor * 100) / 100,
-            schemesCutting: pensionResult.benefits.schemesCutting,
-            investedAnchor: Math.round(pensionResult.investing.investedAnchor * 100) / 100,
-            schemesInvesting: pensionResult.investing.schemesInvesting,
-          };
-        }
-        if (prospectResult) {
-          (phaseResults as Record<string, unknown>).prospectingResolution = prospectResult;
-        }
-        if (macroSphereResult.macroCountryResult) {
-          (phaseResults as Record<string, unknown>).macroCountryTurn = {
-            countriesUpdated: macroSphereResult.macroCountryResult.countriesUpdated,
-            updatedEntityIds: macroSphereResult.macroCountryResult.updatedEntityIds,
-          };
-        }
-        if (macroSphereResult.sphereSponsorResult) {
-          (phaseResults as Record<string, unknown>).sphereSponsorTurn = {
-            entitiesConsidered: macroSphereResult.sphereSponsorResult.entitiesConsidered,
-            decisions: macroSphereResult.sphereSponsorResult.decisions.length,
-            skippedSponsors: macroSphereResult.sphereSponsorResult.skippedSponsors,
-          };
-        }
-
-        const captureV2SovereignCash =
-          resetSystemVersionsFrom(context.gameState, RESET_V2_READY).cabinet === "v2";
-        const [bondTurnResult, commodityResult] = await Promise.all([
-          runtime.runPhase("bondTurn", () =>
-            processBondTurn(newTurn, {
-              treasuryCashLedgerEnabled: context.config?.treasuryCashLedgerEnabled,
-              captureSovereignCashProceeds: captureV2SovereignCash,
-              fiscalScaleStage: context.config?.fiscalScaleStage,
-              sovereignRolloverConsolidationEnabled:
-                context.config?.sovereignRolloverConsolidationEnabled,
-            })
-          ),
-          runtime.runPhase("commodityPrices", () => processCommodityPriceTurn(newTurn)),
-        ]);
-        if (captureV2SovereignCash && runtime.isPhaseEligible?.("bondTurn") === false) {
-          // A phase predicate (sim profile, timed economy pause) kept bondTurn
-          // from running, so there are no sovereign flows to settle this turn.
-          await runtime.markPhaseSkipped(
-            "resetTreasuryCash",
-            "conditional",
-            "skipped: bondTurn is outside the phase eligibility predicate"
-          );
-        } else if (captureV2SovereignCash) {
-          // On a crash resume this is the result bondTurn stored with its
-          // completed status, never a rerun and never an assumed zero (#3429).
-          const bondFlows = runtime.requirePhaseResult(
-            "bondTurn",
-            bondTurnResult,
-            "resetTreasuryCash"
-          );
-          if (!hasCompleteSovereignFlows(bondFlows)) {
-            throw new TurnPhaseResultIncompleteError(
-              "bondTurn",
-              "resetTreasuryCash",
-              "sovereign flow maps missing"
-            );
-          }
-          (phaseResults as Record<string, unknown>).resetTreasuryCash = await runtime.runPhase(
-            "resetTreasuryCash",
-            () =>
-              settleResetTreasuryCashTurn({
-                db: context.db,
-                gameState: context.gameState,
-                turn: newTurn,
-                bondFlows,
-              })
-          );
-        }
-
-        // Creditor servicing takes priority over private facility compensation.
-        if (bondTurnResult !== null) {
-          const compensated = await runtime.runPhase("federationFacilityCompensation", () =>
-            processFederationFacilityPaymentTurn(context.db, newTurn, context.realNow)
-          );
-          if (compensated !== null)
-            (phaseResults as Record<string, unknown>).federationFacilityCompensation = {
-              applicationsServiced: compensated,
-            };
-        } else {
-          await runtime.markPhaseSkipped(
-            "federationFacilityCompensation",
-            "upstreamAbort",
-            "Skipped because bondTurn did not produce a result."
-          );
-        }
-
-        // Collect the staged procurement windfall after bond coupons land, before
-        // share-price recomputation so balance sheet and price snapshot agree.
-        const windfallRecovery = await runtime.runPhase("defenceWindfallRecovery", () =>
-          processDefenceWindfallRecoveryTurn(context.db, newTurn, context.realNow)
-        );
-        if (windfallRecovery)
-          (phaseResults as Record<string, unknown>).defenceWindfallRecovery = windfallRecovery;
-
-        // Extraction-contract settlement, runs AFTER commodityPrices because
-        // the per-turn royalty is priced off this turn's market. No-op unless
-        // contractIssuanceEnabled. Charges corps, credits issuers, lapses expired
-        // offers/terms, and defaults on repeated non-payment.
-        if (await isContractIssuanceEnabled(config)) {
-          const settlementResult = await runtime.runPhase("contractSettlement", () =>
-            settleExtractionContracts(
-              context.db,
-              newTurn,
-              context.realNow,
-              context.config?.treasuryCashLedgerEnabled === true
+        const scheduled: Promise<unknown>[] = [];
+        const track = <T>(task: Promise<T>): Promise<T> => {
+          scheduled.push(task);
+          void task.catch(() => undefined);
+          return task;
+        };
+        try {
+          const savingsTask = track(
+            runtime.runPhase("savingsShadowTurn", () =>
+              processSavingsShadowTurn(context.db, newTurn)
             )
           );
-          if (settlementResult) {
-            (phaseResults as Record<string, unknown>).contractSettlement = settlementResult;
-          }
-        } else {
-          await runtime.markPhaseSkipped(
-            "contractSettlement",
-            "featureDisabled",
-            "Skipped because extraction-contract issuance is disabled."
+          const pensionResult = await runtime.runPhase("pensionTurn", () =>
+            runPensionTurn(context.db, newTurn, context.rerunSafe)
           );
-        }
+          if (pensionResult) {
+            phaseResults.pensionTurn = {
+              schemesCharged: pensionResult.schemesCharged,
+              contributionsAnchor: Math.round(pensionResult.contributionsAnchor * 100) / 100,
+              topUpsAnchor: Math.round(pensionResult.topUpsAnchor * 100) / 100,
+              accrualsAnchor: Math.round(pensionResult.accrualsAnchor * 100) / 100,
+              shortfalls: pensionResult.shortfalls,
+              benefitsPaidAnchor: Math.round(pensionResult.benefits.benefitsPaidAnchor * 100) / 100,
+              benefitsUnpaidAnchor:
+                Math.round(pensionResult.benefits.benefitsUnpaidAnchor * 100) / 100,
+              schemesCutting: pensionResult.benefits.schemesCutting,
+              investedAnchor: Math.round(pensionResult.investing.investedAnchor * 100) / 100,
+              schemesInvesting: pensionResult.investing.schemesInvesting,
+            };
+          }
+          if (prospectResult) {
+            (phaseResults as Record<string, unknown>).prospectingResolution = prospectResult;
+          }
+          if (macroSphereResult.macroCountryResult) {
+            (phaseResults as Record<string, unknown>).macroCountryTurn = {
+              countriesUpdated: macroSphereResult.macroCountryResult.countriesUpdated,
+              updatedEntityIds: macroSphereResult.macroCountryResult.updatedEntityIds,
+            };
+          }
+          if (macroSphereResult.sphereSponsorResult) {
+            (phaseResults as Record<string, unknown>).sphereSponsorTurn = {
+              entitiesConsidered: macroSphereResult.sphereSponsorResult.entitiesConsidered,
+              decisions: macroSphereResult.sphereSponsorResult.decisions.length,
+              skippedSponsors: macroSphereResult.sphereSponsorResult.skippedSponsors,
+            };
+          }
 
-        await runtime.runPhase("governmentContractExpiry", () =>
-          expireGovernmentTenders(context.db, newTurn)
-        );
+          const captureV2SovereignCash =
+            resetSystemVersionsFrom(context.gameState, RESET_V2_READY).cabinet === "v2";
+          const bondTask = track(
+            runtime.runPhase(
+              "bondTurn",
+              () =>
+                processBondTurn(newTurn, {
+                  treasuryCashLedgerEnabled: context.config?.treasuryCashLedgerEnabled,
+                  captureSovereignCashProceeds: captureV2SovereignCash,
+                  fiscalScaleStage: context.config?.fiscalScaleStage,
+                  sovereignRolloverConsolidationEnabled:
+                    context.config?.sovereignRolloverConsolidationEnabled,
+                }),
+              { checkpoint: true }
+            )
+          );
+          const commodityTask = track(
+            runtime.runPhase("commodityPrices", () => processCommodityPriceTurn(newTurn), {
+              checkpoint: true,
+            })
+          );
+          // LOC can withdraw savings, so the savings comparison must finish first.
+          const lineOfCreditTask = track(
+            Promise.all([bondTask, savingsTask]).then(() =>
+              runtime.runPhase(
+                "lineOfCreditTurn",
+                async () => {
+                  // Currency income comes only from this turn's corporationTurn result.
+                  // When that phase ran but left no result (it failed, or a crash resume
+                  // skipped it), the income is unknown, not zero: stop before auto-pay
+                  // can size anything from an empty map. A paused corporation turn truly
+                  // earned nothing.
+                  if (gameState.forexEnabled === true && !corpActionsPaused && !corpTurnResults) {
+                    throw new Error(
+                      "lineOfCreditTurn needs this turn's corporationTurn currency income, which is unavailable"
+                    );
+                  }
+                  return processLineOfCreditTurn(
+                    context.db,
+                    newTurn,
+                    corpTurnResults?.currencyIncomeInternalByCharacterId ?? new Map(),
+                    corpTurnResults?.currencyIncomeFaceByCharacterId ?? new Map(),
+                    gameState.forexEnabled === true
+                  );
+                },
+                { checkpoint: true }
+              )
+            )
+          );
+          const bondTurnResult = await bondTask;
+          if (captureV2SovereignCash && runtime.isPhaseEligible?.("bondTurn") === false) {
+            // A phase predicate (sim profile, timed economy pause) kept bondTurn
+            // from running, so there are no sovereign flows to settle this turn.
+            await runtime.markPhaseSkipped(
+              "resetTreasuryCash",
+              "conditional",
+              "skipped: bondTurn is outside the phase eligibility predicate"
+            );
+          } else if (captureV2SovereignCash) {
+            // On a crash resume this is the result bondTurn stored with its
+            // completed status, never a rerun and never an assumed zero (#3429).
+            const bondFlows = runtime.requirePhaseResult(
+              "bondTurn",
+              bondTurnResult,
+              "resetTreasuryCash"
+            );
+            if (!hasCompleteSovereignFlows(bondFlows)) {
+              throw new TurnPhaseResultIncompleteError(
+                "bondTurn",
+                "resetTreasuryCash",
+                "sovereign flow maps missing"
+              );
+            }
+            (phaseResults as Record<string, unknown>).resetTreasuryCash = await runtime.runPhase(
+              "resetTreasuryCash",
+              () =>
+                settleResetTreasuryCashTurn({
+                  db: context.db,
+                  gameState: context.gameState,
+                  turn: newTurn,
+                  bondFlows,
+                })
+            );
+          }
 
-        // Tender reservations change appropriations; LOC settles private balances.
-        const [, lineOfCreditResult] = await runParallelPhases(
-          runtime,
-          [
-            "governmentContractMaximaRefresh",
-            () => refreshOpenDefenceTenderMaxima(context.db, context.realNow),
-          ],
-          [
-            "lineOfCreditTurn",
-            async () => {
-              // Currency income comes only from this turn's corporationTurn result.
-              // When that phase ran but left no result (it failed, or a crash resume
-              // skipped it), the income is unknown, not zero: stop before auto-pay
-              // can size anything from an empty map. A paused corporation turn truly
-              // earned nothing.
-              if (gameState.forexEnabled === true && !corpActionsPaused && !corpTurnResults) {
-                throw new Error(
-                  "lineOfCreditTurn needs this turn's corporationTurn currency income, which is unavailable"
-                );
-              }
-              return processLineOfCreditTurn(
+          void startPoliticalChain?.(context, runtime, true);
+
+          // Creditor servicing takes priority over private facility compensation.
+          if (bondTurnResult !== null) {
+            const compensated = await runtime.runPhase("federationFacilityCompensation", () =>
+              processFederationFacilityPaymentTurn(context.db, newTurn, context.realNow)
+            );
+            if (compensated !== null)
+              (phaseResults as Record<string, unknown>).federationFacilityCompensation = {
+                applicationsServiced: compensated,
+              };
+          } else {
+            await runtime.markPhaseSkipped(
+              "federationFacilityCompensation",
+              "upstreamAbort",
+              "Skipped because bondTurn did not produce a result."
+            );
+          }
+
+          // Collect the staged procurement windfall after bond coupons land, before
+          // share-price recomputation so balance sheet and price snapshot agree.
+          const windfallRecovery = await runtime.runPhase("defenceWindfallRecovery", () =>
+            processDefenceWindfallRecoveryTurn(context.db, newTurn, context.realNow)
+          );
+          if (windfallRecovery)
+            (phaseResults as Record<string, unknown>).defenceWindfallRecovery = windfallRecovery;
+
+          const commodityResult = await commodityTask;
+
+          // Extraction-contract settlement, runs AFTER commodityPrices because
+          // the per-turn royalty is priced off this turn's market. No-op unless
+          // contractIssuanceEnabled. Charges corps, credits issuers, lapses expired
+          // offers/terms, and defaults on repeated non-payment.
+          if (await isContractIssuanceEnabled(config)) {
+            const settlementResult = await runtime.runPhase("contractSettlement", () =>
+              settleExtractionContracts(
                 context.db,
                 newTurn,
-                corpTurnResults?.currencyIncomeInternalByCharacterId ?? new Map(),
-                corpTurnResults?.currencyIncomeFaceByCharacterId ?? new Map(),
-                gameState.forexEnabled === true
-              );
-            },
-          ]
-        );
-        if (lineOfCreditResult) {
-          phaseResults.lineOfCreditTurn = {
-            charactersProcessed: lineOfCreditResult.charactersProcessed,
-            paymentsInternal: Math.round(lineOfCreditResult.paymentsInternal * 1e6) / 1e6,
-          };
-        }
+                context.realNow,
+                context.config?.treasuryCashLedgerEnabled === true
+              )
+            );
+            if (settlementResult) {
+              (phaseResults as Record<string, unknown>).contractSettlement = settlementResult;
+            }
+          } else {
+            await runtime.markPhaseSkipped(
+              "contractSettlement",
+              "featureDisabled",
+              "Skipped because extraction-contract issuance is disabled."
+            );
+          }
 
+          await runtime.runPhase("governmentContractExpiry", () =>
+            expireGovernmentTenders(context.db, newTurn)
+          );
+
+          await runtime.runPhase("governmentContractMaximaRefresh", () =>
+            refreshOpenDefenceTenderMaxima(context.db, context.realNow)
+          );
+          const lineOfCreditResult = await lineOfCreditTask;
+          if (lineOfCreditResult) {
+            phaseResults.lineOfCreditTurn = {
+              charactersProcessed: lineOfCreditResult.charactersProcessed,
+              paymentsInternal: Math.round(lineOfCreditResult.paymentsInternal * 1e6) / 1e6,
+            };
+          }
+
+          // financialSuspectScan runs after the turn commits (#2694, postTurnScans.ts).
+
+          if (bondTurnResult) {
+            phaseResults.bondTurn = {
+              bondsProcessed: bondTurnResult.bondsProcessed,
+              couponsPaid: bondTurnResult.couponsPaid,
+              bondsMatured: bondTurnResult.bondsMatured,
+              bondsDefaulted: bondTurnResult.bondsDefaulted,
+              totalCouponsPaid: bondTurnResult.totalCouponsPaid,
+              bondHistorySnapshots: bondTurnResult.bondHistorySnapshots,
+            };
+          }
+
+          if (commodityResult) {
+            phaseResults.commodityPrices = {
+              commoditiesUpdated: commodityResult.commoditiesUpdated,
+              statesWithActivity: commodityResult.statesWithActivity,
+            };
+          }
+          const savingsShadowResult = await savingsTask;
+          if (savingsShadowResult) {
+            phaseResults.savingsShadowTurn = {
+              mode: savingsShadowResult.mode,
+              accountsRefreshed: savingsShadowResult.accountsRefreshed,
+              currenciesCompared: savingsShadowResult.comparison.currencies.length,
+              discrepancies: savingsShadowResult.comparison.totalDiscrepancies,
+            };
+          }
+        } finally {
+          await Promise.allSettled(scheduled);
+        }
+      },
+    },
+  ];
+}
+
+/** Financial tail starts after all character balance settlement in the resource adapter. */
+export function getFinancialTailPhases(): TurnPhaseAdapter[] {
+  return [
+    {
+      key: "financialTail",
+      async execute(context, runtime) {
+        const { db, newTurn, phaseResults } = context;
         await runtime.runPhase("recomputeSharePrices", () => recomputeTurnSharePrices(newTurn));
 
         // Private-bank solvency/flight/contagion - AFTER recomputeSharePrices so
         // prop-book marking (phase 7) can land against fresh prices with this
         // phase already ordered correctly.
         const solvencyResult = await runtime.runPhase("bankSolvencyTurn", () =>
-          processBankSolvencyTurn(context.db, newTurn)
+          processBankSolvencyTurn(db, newTurn)
         );
         if (solvencyResult) {
           phaseResults.bankSolvencyTurn = {
@@ -548,7 +712,7 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
         // solvency asks whether the bank can meet withdrawals today,
         // supervision asks whether it holds enough capital for what it lent.
         const supervisionResult = await runtime.runPhase("bankSupervision", () =>
-          processBankSupervision(context.db, newTurn)
+          processBankSupervision(db, newTurn)
         );
         if (supervisionResult) {
           phaseResults.bankSupervision = {
@@ -556,26 +720,6 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
             stressed: supervisionResult.stressed,
             undercapitalized: supervisionResult.undercapitalized,
             chartersRevoked: supervisionResult.chartersRevoked,
-          };
-        }
-
-        // financialSuspectScan runs after the turn commits (#2694, postTurnScans.ts).
-
-        if (bondTurnResult) {
-          phaseResults.bondTurn = {
-            bondsProcessed: bondTurnResult.bondsProcessed,
-            couponsPaid: bondTurnResult.couponsPaid,
-            bondsMatured: bondTurnResult.bondsMatured,
-            bondsDefaulted: bondTurnResult.bondsDefaulted,
-            totalCouponsPaid: bondTurnResult.totalCouponsPaid,
-            bondHistorySnapshots: bondTurnResult.bondHistorySnapshots,
-          };
-        }
-
-        if (commodityResult) {
-          phaseResults.commodityPrices = {
-            commoditiesUpdated: commodityResult.commoditiesUpdated,
-            statesWithActivity: commodityResult.statesWithActivity,
           };
         }
       },

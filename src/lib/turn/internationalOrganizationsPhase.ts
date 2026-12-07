@@ -1,10 +1,13 @@
 import { logger } from "@/lib/observability/logger";
 import { withPendingOrganizationResolution } from "@/lib/internationalOrganizations/resolvePendingResolution";
-import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
+import { afterCommit, unboundDb, withSessionDb } from "@/lib/db/sessionDb";
 import type { OrganizationLegislation } from "@/lib/db/types/internationalOrganization";
+import type { FederalBudget, OrganizationFund } from "@/lib/db/types";
+import type { CountryHistoryEvent } from "@/lib/db/types/countryHistoryEvent";
 import { captureServerGameEvent } from "@/lib/analytics/serverPosthog";
 import {
   loadOrganizationCashContext,
+  organizationFundCountry,
   type OrganizationCashContext,
 } from "@/lib/internationalOrganizations/cashLedger";
 import {
@@ -12,24 +15,29 @@ import {
   reconcileEuropeanTreatyLive,
 } from "@/lib/internationalOrganizations/europeanIntegration/service";
 import { withEuropeanInstitution } from "@/lib/internationalOrganizations/europeanIntegration/definition";
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import {
   getOrganizationLeadershipCollection,
   getOrganizationLeadershipElectionsCollection,
   getOrganizationLegislationCollection,
   getOrganizationMembershipsCollection,
   getOrganizationProposalsCollection,
+  getCountryHistoryCollection,
 } from "@/lib/db/collections";
 import {
   getMembers,
   loadOrganizationDef,
+  loadOrganizationDefsById,
   recordOrgHistoryEvent,
 } from "@/lib/internationalOrganizations/service";
 import { votingMembers } from "@/lib/internationalOrganizations/orgMembership";
 import { fillSilentBallots } from "@/lib/internationalOrganizations/closeTimeBallots";
-import { chargeOrganizationTribute } from "@/lib/internationalOrganizations/tribute";
 import {
-  ORG_TRIBUTE_RATES_ANNUAL,
+  chargeOrganizationTribute,
+  quoteFundedOrganizationTribute,
+} from "@/lib/internationalOrganizations/tribute";
+import {
+  DEFAULT_ORG_DUES_RATE_ANNUAL,
   orgTributeRateAnnual,
   GDP_MILLIONS_TO_USD,
   INTERNATIONAL_ORGANIZATIONS,
@@ -48,12 +56,29 @@ import {
   resolutionPasses,
   type OrgBallotKind,
 } from "@/lib/internationalOrganizations/resolutionRules";
-import { liftOrganizationSanctions } from "@/lib/internationalOrganizations/sanctions";
-import { chargeOrganizationDues } from "@/lib/internationalOrganizations/organizationFund";
+import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
+import {
+  chargeOrganizationDues,
+  duesInTreasuryCurrency,
+} from "@/lib/internationalOrganizations/organizationFund";
+import {
+  fundedContributionInserts,
+  organizationContributionMove,
+  organizationContributionPhase,
+} from "@/lib/internationalOrganizations/contributionHelpers";
+import { loadGdpUsdMillionsByEntity } from "@/lib/internationalOrganizations/entityGdp";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { organizationFundsCollection } from "@/lib/db/repositories/organizationFunds";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
+import { isDuplicateKeyError } from "@/lib/api/errors";
+import { cashDeltaIsRepresented } from "@/lib/banking/rules/representedCashDelta";
 import { AGENCY_FUNDING_DURATION_TURNS } from "@/lib/constants/orgAgencies";
 import { loadUsdGdpByCountry } from "@/lib/internationalOrganizations/queries/worldOrganizations";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
+import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
 import { loadOrgFoundingContext } from "@/lib/internationalOrganizations/founding";
 import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import { directiveDurationTurns } from "@/lib/constants/orgDirectives";
@@ -83,6 +108,7 @@ import {
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { organizationMembershipsCollection } from "@/lib/db/repositories/organizationMemberships";
 import { withSettlementReadSnapshot } from "@/lib/banking/settlementReadSnapshot";
+import { KeyedQueue, runInLanes } from "./settlementLanes";
 import type { Document } from "mongodb";
 
 /*
@@ -176,14 +202,19 @@ export async function processInternationalOrganizationsTurn(
 }
 
 async function processOrganizations(db: Db, currentTurn: number) {
-  await reconcileEuropeanTreatyLive(db, currentTurn);
   // Auto-found orgs whose founding year has arrived BEFORE any vote/proposal
   // handling, so a newly founded org exists for this turn's steps.
-  const [organizationsFounded, cashContext, tiers] = await Promise.all([
-    foundDueOrganizations(db, currentTurn),
+  const openingWork = [
+    reconcileEuropeanTreatyLive(db, currentTurn).then(() => foundDueOrganizations(db, currentTurn)),
     loadOrganizationCashContext(db, currentTurn),
     loadCountryTiers(db),
-  ]);
+  ] as const;
+  const [organizationsFounded, cashContext, tiers] = await Promise.all(openingWork).catch(
+    async (error: unknown) => {
+      await Promise.allSettled(openingWork);
+      throw error;
+    }
+  );
   // SP4: cast cooperative votes for autonomy-active member countries BEFORE
   // resolution, so disabled/econ-only members participate in unanimity/majority
   // instead of silently vetoing every membership proposal and FTA. No-op when
@@ -202,24 +233,23 @@ async function processOrganizations(db: Db, currentTurn: number) {
     tiers
   );
   await reconcileAutonomousWarEntryBills(db);
-  const electionsResolved = await resolveExpiredLeadershipElections(db, currentTurn, tiers);
-  const [sanctionsExpired, directivesExpired, jointStatementsExpired, agencyFundingExpired] =
-    await Promise.all([
-      expireActiveSanctions(db, currentTurn),
-      expireActiveDirectives(db, currentTurn),
-      expireActiveJointStatements(db, currentTurn),
-      expireActiveAgencyFunding(db, currentTurn),
-    ]);
+  const resolutions = [
+    resolveExpiredLeadershipElections(db, currentTurn, tiers),
+    expireActiveLegislation(db, currentTurn),
+  ] as const;
+  const [electionsResolved, expiries] = await Promise.all(resolutions).catch(
+    async (error: unknown) => {
+      await Promise.allSettled(resolutions);
+      throw error;
+    }
+  );
   const { duesCharged, tributeCharged } = await chargeAllOrganizationContributions(db, cashContext);
   return {
     organizationsFounded,
     proposalsResolved,
     legislationResolved,
     electionsResolved,
-    sanctionsExpired,
-    directivesExpired,
-    jointStatementsExpired,
-    agencyFundingExpired,
+    ...expiries,
     duesCharged,
     tributeCharged,
     autonomousVotesCast,
@@ -231,7 +261,7 @@ async function processOrganizations(db: Db, currentTurn: number) {
  * Auto-found built-in orgs whose foundedYear has been reached in a game that
  * started BEFORE that year (orgs with foundedYear <= preset start were seeded
  * at reset). The vacant leadership row is the "already founded" marker, so
- * this is idempotent. Orgs found EMPTY — membership is never automatic; the
+ * this is idempotent. Orgs found EMPTY - membership is never automatic; the
  * first applicants use the empty-org accession waiver (orgVoteExempt).
  * Broadcasts a founding news event to every player-enabled country.
  */
@@ -272,6 +302,7 @@ export async function foundDueOrganizations(db: Db, currentTurn: number): Promis
   const countries = await countryGameStatesCollection<{ _id: CountryId }>(db)
     .find({ enabledForPlayers: true }, { projection: { _id: 1 } })
     .toArray();
+  const foundingHistory: AnyBulkWriteOperation<CountryHistoryEvent>[] = [];
 
   for (const def of missing) {
     const id = def.id;
@@ -288,16 +319,374 @@ export async function foundDueOrganizations(db: Db, currentTurn: number): Promis
     });
 
     for (const c of countries) {
-      await recordOrgHistoryEvent(
-        db,
-        c._id,
-        currentTurn,
-        `${def.name} has been founded. Countries may now apply for membership.`,
-        { organizationId: id, foundedYear: def.foundedYear }
-      );
+      foundingHistory.push({
+        insertOne: {
+          document: {
+            _id: new ObjectId(),
+            countryId: c._id,
+            turn: currentTurn,
+            timestamp: new Date(),
+            eventType: "international_relations",
+            title: `${def.name} has been founded. Countries may now apply for membership.`,
+            details: { organizationId: id, foundedYear: def.foundedYear },
+          },
+        },
+      });
     }
   }
+  if (foundingHistory.length > 0) {
+    const historyCol = await getCountryHistoryCollection(db);
+    await historyCol.bulkWrite(foundingHistory);
+  }
   return missing.length;
+}
+
+type ContributionCohort = {
+  organizationId: string;
+  duesPayers: CountryId[];
+  tributePayers: OrgMemberId[];
+  tributeRate: number;
+};
+
+type ContributionTarget = {
+  pendingMoneyMoveReceipt?: unknown;
+  pendingSettlementProjection?: unknown;
+};
+
+interface ContributionBatchResult {
+  settledCountries: CountryId[];
+  duesOrgs: string[];
+  tributeOrgs: string[];
+}
+
+class ContributionBatchConflict extends Error {}
+
+async function settleFundedContributionBatch(
+  db: Db,
+  context: OrganizationCashContext,
+  cohorts: readonly ContributionCohort[],
+  gdpByCountry: ReadonlyMap<CountryId, number>,
+  tributeGdp: ReadonlyMap<OrgMemberId, number>
+): Promise<ContributionBatchResult> {
+  const empty: ContributionBatchResult = { settledCountries: [], duesOrgs: [], tributeOrgs: [] };
+  const now = new Date();
+  const orgIds = cohorts.map(({ organizationId }) => organizationId);
+  const payerIds = [
+    ...new Set(
+      cohorts.flatMap(({ duesPayers, tributePayers }) => [...duesPayers, ...tributePayers])
+    ),
+  ] as CountryId[];
+  const attempt = () =>
+    withSessionDb(db, async (db) => {
+      const state = await gameStateCollection(db).findOne(
+        { _id: "current" },
+        { projection: { resetWorldId: 1, worldEpochId: 1 } }
+      );
+      const worldId = String(state?.resetWorldId ?? state?.worldEpochId ?? "legacy");
+      const proofKey = `turn-value:${worldId}:organization-contributions:${context.turn}`;
+      const receipts = bankMoneyMovesCollection<{
+        _id: string;
+        status?: string;
+        result?: ContributionBatchResult;
+      }>(db);
+      const receiptKeys = (kind: "dues" | "tribute", org: string) => [
+        `organization-${kind}:${context.turn}:${org}:batch`,
+        `turn-value:${worldId}:${organizationContributionPhase(kind, org)}:${context.turn}`,
+      ];
+      const memberKey = (kind: "dues" | "tribute", org: string, payer: string) =>
+        `organization-${kind}:${context.turn}:${org}:${payer}`;
+      const keys = cohorts.flatMap(({ organizationId, duesPayers, tributePayers }) => [
+        ...receiptKeys("dues", organizationId),
+        ...receiptKeys("tribute", organizationId),
+        ...duesPayers.map((payer) => memberKey("dues", organizationId, payer)),
+        ...tributePayers.map((payer) => memberKey("tribute", organizationId, payer)),
+      ]);
+      const prior = new Map(
+        (
+          await receipts
+            .find({ _id: { $in: [proofKey, ...keys] } }, { projection: { status: 1, result: 1 } })
+            .toArray()
+        ).map((row) => [row._id, row])
+      );
+      const proof = prior.get(proofKey);
+      if (proof) {
+        if (proof.status !== "applied" || !proof.result)
+          throw new Error("Organization contribution proof requires reconciliation");
+        return proof.result;
+      }
+
+      const budgets = await federalBudgetCollection<FederalBudget & ContributionTarget>(db)
+        .find(
+          { countryId: { $in: payerIds } },
+          {
+            projection: {
+              countryId: 1,
+              treasuryCashLocal: 1,
+              pendingMoneyMoveReceipt: 1,
+              pendingSettlementProjection: 1,
+            },
+          }
+        )
+        .toArray();
+      const funds = await organizationFundsCollection<OrganizationFund & ContributionTarget>(db)
+        .find(
+          { organizationId: { $in: orgIds } },
+          {
+            projection: {
+              organizationId: 1,
+              balanceLocal: 1,
+              duesRateAnnual: 1,
+              currencyCountryId: 1,
+              pendingMoneyMoveReceipt: 1,
+              pendingSettlementProjection: 1,
+            },
+          }
+        )
+        .toArray();
+      const budgetByCountry = new Map(budgets.map((row) => [row.countryId, row]));
+      const fundByOrg = new Map(funds.map((fund) => [fund.organizationId, fund]));
+      const missingCurrency = orgIds.filter((org) => !fundByOrg.get(org)?.currencyCountryId);
+      const definitions = await loadOrganizationDefsById(db, missingCurrency);
+      const founders = new Map(
+        [...definitions].flatMap(([org, definition]) => {
+          const founder = definition.foundingMembers[0] as CountryId | undefined;
+          return founder ? [[org, founder] as const] : [];
+        })
+      );
+      const fundTerms = new Map(
+        orgIds.map((org) => {
+          const fund = fundByOrg.get(org);
+          return [
+            org,
+            {
+              duesRateAnnual: fund?.duesRateAnnual ?? DEFAULT_ORG_DUES_RATE_ANNUAL,
+              currencyCountryId: organizationFundCountry(org, fund?.currencyCountryId, founders),
+            },
+          ];
+        })
+      );
+      const excluded = new Set<string>();
+      for (const { organizationId, duesPayers, tributePayers } of cohorts) {
+        // An aggregate receipt can own any member of its cohort.
+        if (
+          [...receiptKeys("dues", organizationId), ...receiptKeys("tribute", organizationId)].some(
+            (key) => prior.has(key)
+          ) ||
+          fundByOrg.get(organizationId)?.pendingMoneyMoveReceipt ||
+          fundByOrg.get(organizationId)?.pendingSettlementProjection
+        ) {
+          for (const payer of [...duesPayers, ...tributePayers]) excluded.add(payer);
+        }
+        for (const payer of duesPayers)
+          if (prior.has(memberKey("dues", organizationId, payer))) excluded.add(payer);
+        for (const payer of tributePayers)
+          if (prior.has(memberKey("tribute", organizationId, payer))) excluded.add(payer);
+      }
+      const quoted = cohorts.flatMap(
+        ({ organizationId, duesPayers, tributePayers, tributeRate }) => {
+          const { duesRateAnnual, currencyCountryId } = fundTerms.get(organizationId)!;
+          return [
+            ...duesPayers.flatMap((countryId) => {
+              if (excluded.has(countryId) || !budgetByCountry.has(countryId)) return [];
+              const due = duesInTreasuryCurrency(
+                { countryId, gdpUsd: (gdpByCountry.get(countryId) ?? 0) * GDP_MILLIONS_TO_USD },
+                duesRateAnnual,
+                context.preset
+              );
+              return due > 0
+                ? [
+                    {
+                      organizationId,
+                      countryId,
+                      kind: "dues" as const,
+                      move: organizationContributionMove(
+                        context,
+                        "dues",
+                        organizationId,
+                        countryId,
+                        currencyCountryId,
+                        due
+                      ),
+                    },
+                  ]
+                : [];
+            }),
+            ...tributePayers.flatMap((payer) => {
+              const countryId = payer as CountryId;
+              if (excluded.has(countryId) || !budgetByCountry.has(countryId)) return [];
+              const move = quoteFundedOrganizationTribute(
+                context,
+                organizationId,
+                countryId,
+                currencyCountryId,
+                tributeGdp.get(payer) ?? 0,
+                tributeRate
+              );
+              return move ? [{ organizationId, countryId, kind: "tribute" as const, move }] : [];
+            }),
+          ];
+        }
+      );
+      const debitByCountry = new Map<CountryId, number>();
+      for (const { countryId, move } of quoted) {
+        debitByCountry.set(countryId, (debitByCountry.get(countryId) ?? 0) + move.source.amount);
+      }
+      const affordable = new Set(
+        [...debitByCountry].flatMap(([countryId, amount]) => {
+          const row = budgetByCountry.get(countryId)!;
+          const cash = row.treasuryCashLocal ?? 0;
+          return cash >= amount &&
+            cashDeltaIsRepresented(cash, -amount) &&
+            !row.pendingMoneyMoveReceipt &&
+            !row.pendingSettlementProjection
+            ? [countryId]
+            : [];
+        })
+      );
+      const settled = quoted.filter(({ countryId }) => affordable.has(countryId));
+      const settledCountries = payerIds.filter(
+        (countryId) =>
+          affordable.has(countryId) || (!excluded.has(countryId) && !debitByCountry.has(countryId))
+      );
+      if (!settled.length) return { ...empty, settledCountries };
+      const creditByOrg = new Map<string, number>();
+      const duesByOrg = new Map<string, number>();
+      const tributeOrgs = new Set<string>();
+      for (const { organizationId, kind, move } of settled) {
+        const amount = move.destination.amount;
+        if (!(amount > 0) || !Number.isFinite(amount))
+          throw new ContributionBatchConflict(
+            "Organization cash credit is outside the supported range"
+          );
+        if (kind === "dues")
+          duesByOrg.set(organizationId, (duesByOrg.get(organizationId) ?? 0) + amount);
+        else tributeOrgs.add(organizationId);
+        creditByOrg.set(organizationId, (creditByOrg.get(organizationId) ?? 0) + amount);
+      }
+      const duesOrgs = [...duesByOrg].flatMap(([organizationId, total]) =>
+        Math.round(total * 100) > 0 ? [organizationId] : []
+      );
+      for (const [organizationId, amount] of creditByOrg) {
+        if (!cashDeltaIsRepresented(fundByOrg.get(organizationId)?.balanceLocal ?? 0, amount))
+          throw new ContributionBatchConflict(
+            "Organization cash credit is outside the supported range"
+          );
+      }
+      const pendingGuards = {
+        pendingMoneyMoveReceipt: { $exists: false },
+        pendingSettlementProjection: { $exists: false },
+      } as const;
+      const debits = await federalBudgetCollection(db).bulkWrite(
+        [...affordable].map((countryId) => {
+          const amount = debitByCountry.get(countryId)!;
+          return {
+            updateOne: {
+              filter: {
+                _id: budgetByCountry.get(countryId)!._id,
+                treasuryCashLocal: { $gte: amount },
+                ...pendingGuards,
+              },
+              update: {
+                $inc: {
+                  treasuryCashLocal: -amount,
+                  treasuryBalance: -amount,
+                  moneyMoveRevision: 1,
+                },
+                $set: { updatedAt: now },
+              },
+            },
+          };
+        }),
+        { ordered: false }
+      );
+      if (debits.matchedCount !== affordable.size)
+        throw new ContributionBatchConflict("Organization treasuries changed");
+      const credits = await organizationFundsCollection(db).bulkWrite(
+        [...creditByOrg].map(([organizationId, amount]) => {
+          const fund = fundByOrg.get(organizationId);
+          return {
+            updateOne: {
+              filter: {
+                organizationId,
+                ...(fund ? { _id: fund._id, ...pendingGuards } : {}),
+              },
+              update: {
+                $inc: { balanceLocal: amount, moneyMoveRevision: 1 },
+                $set: { updatedAt: now },
+                $setOnInsert: fundTerms.get(organizationId)!,
+              },
+              upsert: !fund,
+            },
+          };
+        }),
+        { ordered: false }
+      );
+      if (credits.matchedCount + credits.upsertedCount !== creditByOrg.size)
+        throw new ContributionBatchConflict("Organization funds changed");
+
+      const moves = settled.map(({ move }) => move);
+      const inserts = fundedContributionInserts(moves, context);
+      if (inserts.length) await ledgerEntriesCollection<Document>(db).insertMany(inserts);
+      const result = { settledCountries, duesOrgs, tributeOrgs: [...tributeOrgs] };
+      const aliases = moves.map((move) => ({
+        _id: move.key,
+        kind: move.kind,
+        transitionKind: move.kind,
+        turn: context.turn,
+        status: "applied",
+        currency: move.source.currencyCode,
+        createdAt: now,
+        completedAt: now,
+        projectionsCompletedAt: now,
+        legs: (
+          [
+            ["debit", move.source],
+            ["credit", move.destination],
+          ] as const
+        ).map(([kind, leg]) => ({
+          kind,
+          collection: leg.collection,
+          filter: leg.filter,
+          path: leg.path,
+          amount: leg.amount,
+          valuation: { currencyCode: leg.currencyCode, localPerAnchor: leg.localPerAnchor },
+          note: "Settled atomically with the organization contribution batch",
+          applied: true,
+        })),
+        projections: [],
+        event: { kind: "monetary.executed", command: move.command, amount: move.source.amount },
+      }));
+      await bankMoneyMovesCollection<Document & { _id: string }>(db).insertMany([
+        ...aliases,
+        {
+          _id: proofKey,
+          kind: "turn-value-settlement",
+          phase: "organization-contributions",
+          status: "applied",
+          turn: context.turn,
+          worldId,
+          result,
+          currency: "MULTI",
+          legs: [],
+          projections: [],
+          createdAt: now,
+        },
+      ]);
+      return result;
+    });
+  try {
+    return await attempt();
+  } catch (error) {
+    if (error instanceof ContributionBatchConflict) return empty;
+    if (!isDuplicateKeyError(error)) throw error;
+    // Reload once so a concurrent commit can supply its proof or exclude its claims.
+    try {
+      return await attempt();
+    } catch (retryError) {
+      if (retryError instanceof ContributionBatchConflict) return empty;
+      throw retryError;
+    }
+  }
 }
 
 /**
@@ -323,142 +712,126 @@ async function chargeAllOrganizationContributions(
   if (memberships.length === 0) return { duesCharged: 0, tributeCharged: 0 };
   const orgIds = new Set<string>();
   const votersByOrg = new Map<string, CountryId[]>();
-  const nonVotersByOrg = new Map<string, CountryId[]>();
+  const nonVotersByOrg = new Map<string, OrgMemberId[]>();
   const allPayers = new Set<CountryId>();
   for (const m of memberships) {
     orgIds.add(m.organizationId);
-    const bucket =
-      access[m.countryId as CountryId]?.enabledForPlayers === true ? votersByOrg : nonVotersByOrg;
-    const list = bucket.get(m.organizationId) ?? [];
-    list.push(m.countryId as CountryId);
-    bucket.set(m.organizationId, list);
+    if (access[m.countryId as CountryId]?.enabledForPlayers === true) {
+      const list = votersByOrg.get(m.organizationId) ?? [];
+      list.push(m.countryId as CountryId);
+      votersByOrg.set(m.organizationId, list);
+    } else {
+      const list = nonVotersByOrg.get(m.organizationId) ?? [];
+      list.push(m.countryId);
+      nonVotersByOrg.set(m.organizationId, list);
+    }
     allPayers.add(m.countryId as CountryId);
   }
 
-  const gdpByCountry = await loadUsdGdpByCountry(db, [...allPayers]);
-  // Cheapest gate first, exactly as `chargeOrganizationTribute` does it: only
-  // organisations named in the tribute table can levy it at all, so a world
-  // with none never pays for the preset round-trip.
-  let presetPromise: Promise<string> | null = null;
-  const leviesTributeFor = async (orgId: string): Promise<boolean> => {
-    if (!(orgId in ORG_TRIBUTE_RATES_ANNUAL)) return false;
-    presetPromise ??= loadWorldPreset(db);
-    return orgTributeRateAnnual(orgId, await presetPromise) > 0;
-  };
-
-  let duesCharged = 0;
-  let tributeCharged = 0;
-  for (const orgId of orgIds) {
-    // ─── Every member contributes exactly once ─────────────────────────────
-    //
-    // `orgMembership` partitions the roll into voters (dues) and everyone else
-    // (tribute). Tribute only exists for the two armed blocs, so in every other
-    // organisation non-voting members were assessed nothing and sat on the roll
-    // free. Where the organisation levies tribute the partition stands; where
-    // it does not, non-voting members are assessed ordinary dues like anyone
-    // else (they are still members with an economy, and no other instrument
-    // catches them).
-    const duesPayers = (await leviesTributeFor(orgId))
-      ? (votersByOrg.get(orgId) ?? [])
-      : [...(votersByOrg.get(orgId) ?? []), ...(nonVotersByOrg.get(orgId) ?? [])];
-    // gdpByCountry is USD *millions*; treasuries/fund hold absolute USD, so scale up.
-    // A member absent from the map has no economic data, which is not a GDP of
-    // zero — `memberDueUsd` skips it rather than billing nothing silently.
-    const memberGdpUsd = duesPayers.map((c) => ({
-      countryId: c,
-      gdpUsd: (gdpByCountry.get(c) ?? 0) * GDP_MILLIONS_TO_USD,
-    }));
-    const dues =
-      memberGdpUsd.length > 0
-        ? await chargeOrganizationDues(db, orgId, memberGdpUsd, { context: cashContext })
-        : 0;
-    if (dues > 0) duesCharged++;
-    const tribute = await chargeOrganizationTribute(db, orgId, access, { context: cashContext });
-    if (tribute.collectedLocal > 0) tributeCharged++;
-  }
-  return { duesCharged, tributeCharged };
-}
-
-/**
- * Auto-lift sanctions resolutions whose term has elapsed: delete their
- * org-origin embargoes and mark the resolution terminated.
- */
-async function expireActiveSanctions(db: Db, currentTurn: number): Promise<number> {
-  const col = await getOrganizationLegislationCollection(db);
-  const expired = await col
-    .find({ type: "sanctions", status: "active", sanctionsExpiresOnTurn: { $lte: currentTurn } })
-    .toArray();
-  if (expired.length === 0) return 0;
-  const now = new Date();
-  for (const r of expired) {
-    await liftOrganizationSanctions(db, r._id);
-    await col.updateOne({ _id: r._id }, { $set: { status: "terminated", terminatedAt: now } });
-    await captureDiplomaticExpiry(db, currentTurn, r);
-  }
-  return expired.length;
-}
-
-/**
- * Auto-terminate directives whose term has elapsed. No effect cleanup is needed:
- * the metric turn driver reads only `status:"active"` directives, so flipping the
- * status to "terminated" stops the nudge and the metric engine smooths the
- * affected metric back to its un-nudged target over subsequent turns.
- */
-async function expireActiveDirectives(db: Db, currentTurn: number): Promise<number> {
-  const col = await getOrganizationLegislationCollection(db);
-  const expired = await col
-    .find({ type: "directive", status: "active", directiveExpiresOnTurn: { $lte: currentTurn } })
-    .toArray();
-  if (expired.length === 0) return 0;
-  await col.updateMany(
-    { _id: { $in: expired.map((r) => r._id) } },
-    { $set: { status: "terminated", terminatedAt: new Date() } }
+  const preset = cashContext?.preset ?? (await loadWorldPreset(db));
+  const gdpByCountryPromise = loadUsdGdpByCountry(
+    db,
+    [...allPayers],
+    resolvePresetIdFromGameState({ preset })
   );
-  for (const item of expired) await captureDiplomaticExpiry(db, currentTurn, item);
-  return expired.length;
+  const cohorts = [...orgIds].map((organizationId): ContributionCohort => {
+    const tributeRate = orgTributeRateAnnual(organizationId, preset);
+    const voters = votersByOrg.get(organizationId) ?? [];
+    const others = nonVotersByOrg.get(organizationId) ?? [];
+    return {
+      organizationId,
+      duesPayers: tributeRate > 0 ? voters : [...voters, ...(others as CountryId[])],
+      tributePayers: tributeRate > 0 ? others : [],
+      tributeRate,
+    };
+  });
+  const funded = cashContext?.treasuryCashLedgerEnabled === true;
+  const gdpByCountry = await gdpByCountryPromise;
+  const tributePayers = [...new Set(cohorts.flatMap((cohort) => cohort.tributePayers))];
+  const tributeGdp = funded
+    ? await loadGdpUsdMillionsByEntity(db, tributePayers, preset, gdpByCountry)
+    : new Map<OrgMemberId, number>();
+  const batch = funded
+    ? await settleFundedContributionBatch(db, cashContext, cohorts, gdpByCountry, tributeGdp)
+    : { settledCountries: [], duesOrgs: [], tributeOrgs: [] };
+  const settledCountries = new Set<string>(batch.settledCountries);
+  const duesOrgs = new Set(batch.duesOrgs);
+  const tributeOrgs = new Set(batch.tributeOrgs);
+  const budgetQueue = new KeyedQueue();
+  await runInLanes(
+    cohorts,
+    4,
+    async ({ organizationId, duesPayers, tributePayers, tributeRate }) => {
+      const dues = duesPayers.filter((payer) => !settledCountries.has(payer));
+      const tribute = tributePayers.filter((payer) => !settledCountries.has(payer));
+      if (!dues.length && !tribute.length) return;
+      const budgetKeys = [...dues, ...tribute].map((payer) => `federalBudget:${payer}`);
+      await budgetQueue.run(budgetKeys, async () => {
+        if (dues.length) {
+          const paid = await chargeOrganizationDues(
+            db,
+            organizationId,
+            dues.map((countryId) => ({
+              countryId,
+              gdpUsd: (gdpByCountry.get(countryId) ?? 0) * GDP_MILLIONS_TO_USD,
+            })),
+            { context: cashContext }
+          );
+          if (paid > 0) duesOrgs.add(organizationId);
+        }
+        if (tributeRate > 0 && tribute.length) {
+          const paid = await chargeOrganizationTribute(db, organizationId, access, {
+            context: cashContext,
+            ...(funded ? { payers: tribute, gdpByEntity: tributeGdp } : {}),
+          });
+          if (paid.collectedLocal > 0) tributeOrgs.add(organizationId);
+        }
+      });
+    }
+  );
+  return { duesCharged: duesOrgs.size, tributeCharged: tributeOrgs.size };
 }
 
-/**
- * Auto-terminate joint statements whose approval-effect term has elapsed. The
- * approval snapshot already filters by `jointStatementExpiresOnTurn`, so this is
- * a status-only cleanup (keeps the "in force" UI list accurate); no approval
- * write is needed — the effect simply stops being read.
- */
-async function expireActiveJointStatements(db: Db, currentTurn: number): Promise<number> {
+async function expireActiveLegislation(db: Db, currentTurn: number) {
   const col = await getOrganizationLegislationCollection(db);
+  const due = { $lte: currentTurn };
   const expired = await col
     .find({
-      type: "joint_statement",
       status: "active",
-      jointStatementExpiresOnTurn: { $lte: currentTurn },
+      $or: [
+        { type: "sanctions", sanctionsExpiresOnTurn: due },
+        { type: "directive", directiveExpiresOnTurn: due },
+        { type: "joint_statement", jointStatementExpiresOnTurn: due },
+        { type: "fund_agency", agencyExpiresOnTurn: due },
+      ],
     })
     .toArray();
-  if (expired.length === 0) return 0;
-  await col.updateMany(
-    { _id: { $in: expired.map((r) => r._id) } },
-    { $set: { status: "terminated", terminatedAt: new Date() } }
-  );
-  for (const item of expired) await captureDiplomaticExpiry(db, currentTurn, item);
-  return expired.length;
-}
-
-/**
- * Auto-terminate funded agency programmes whose term has elapsed. Status-only
- * cleanup (the metric driver filters by `agencyExpiresOnTurn`); the member-wide
- * effect simply stops being read and the engine smooths the metrics back.
- */
-async function expireActiveAgencyFunding(db: Db, currentTurn: number): Promise<number> {
-  const col = await getOrganizationLegislationCollection(db);
-  const expired = await col
-    .find({ type: "fund_agency", status: "active", agencyExpiresOnTurn: { $lte: currentTurn } })
-    .toArray();
-  if (expired.length === 0) return 0;
-  await col.updateMany(
-    { _id: { $in: expired.map((r) => r._id) } },
-    { $set: { status: "terminated", terminatedAt: new Date() } }
-  );
-  for (const item of expired) await captureDiplomaticExpiry(db, currentTurn, item);
-  return expired.length;
+  const sanctions = expired.filter((resolution) => resolution.type === "sanctions");
+  if (sanctions.length) {
+    await tradeEmbargoesCollection(db).deleteMany({
+      origin: "organization",
+      sourceResolutionId: { $in: sanctions.map((resolution) => resolution._id) },
+    });
+  }
+  if (expired.length) {
+    const terminatedAt = new Date();
+    await col.bulkWrite([
+      {
+        updateMany: {
+          filter: { _id: { $in: expired.map((resolution) => resolution._id) }, status: "active" },
+          update: { $set: { status: "terminated", terminatedAt } },
+        },
+      },
+    ]);
+    for (const resolution of expired) await captureDiplomaticExpiry(db, currentTurn, resolution);
+  }
+  return {
+    sanctionsExpired: sanctions.length,
+    directivesExpired: expired.filter((resolution) => resolution.type === "directive").length,
+    jointStatementsExpired: expired.filter((resolution) => resolution.type === "joint_statement")
+      .length,
+    agencyFundingExpired: expired.filter((resolution) => resolution.type === "fund_agency").length,
+  };
 }
 
 async function resolveExpiredMembershipProposals(db: Db, currentTurn: number): Promise<number> {
@@ -489,7 +862,7 @@ async function resolveExpiredMembershipProposals(db: Db, currentTurn: number): P
       // unanimous "yes" it was never entitled to cast, which is what keeps
       // unanimity workable once an alliance takes on clients. An NPP-governed
       // member is silent for the same practical reason and is excluded on the same
-      // grounds — see `ballotVotingMembers`.
+      // grounds - see `ballotVotingMembers`.
       const voters = (
         await ballotVotingMembers(db, proposal.organizationId, "membership_proposal")
       ).filter((m: string) => m !== proposingCountryId);
@@ -509,7 +882,7 @@ async function resolveExpiredMembershipProposals(db: Db, currentTurn: number): P
 
       // Unanimous current members must vote "yes". Abstain or no-vote counts as
       // non-approval. Empty voter set (e.g., applying to a 0-member org) cannot
-      // succeed under unanimity — `ballotPasses` blocks a zero-size ballot rather
+      // succeed under unanimity - `ballotPasses` blocks a zero-size ballot rather
       // than silently admitting, so only the founding waiver reads through.
       let approved = false;
       if (voters.length === 0) {
@@ -591,14 +964,23 @@ async function resolveExpiredMembershipProposals(db: Db, currentTurn: number): P
   const pendingJoins = await col
     .find({ status: "pending", domesticBillId: { $exists: true } })
     .toArray();
-  for (const p of pendingJoins) {
-    if (!p.domesticBillId) continue;
-    try {
-      await resolveJoinApplication(db, p._id, currentTurn);
-    } catch (error) {
-      console.error(`[internationalOrganizationsPhase] join application ${p._id} failed:`, error);
-    }
-  }
+  const joinQueue = new KeyedQueue();
+  await runInLanes(pendingJoins, 4, async (proposal) => {
+    if (!proposal.domesticBillId) return;
+    await joinQueue.run(
+      [`organization:${proposal.organizationId}`, `bill:${proposal.domesticBillId}`],
+      async () => {
+        try {
+          await resolveJoinApplication(db, proposal._id, currentTurn);
+        } catch (error) {
+          console.error(
+            `[internationalOrganizationsPhase] join application ${proposal._id} failed:`,
+            error
+          );
+        }
+      }
+    );
+  });
 
   return resolved;
 }
@@ -621,6 +1003,7 @@ async function resolveExpiredOrganizationLegislation(
   let resolved = 0;
   const now = new Date();
   let organizationWarPlanningContext: Promise<OrganizationWarPlanningContext> | undefined;
+  const ballotRosters = new Map<string, CountryId[]>();
 
   for (const item of expired) {
     try {
@@ -630,17 +1013,27 @@ async function resolveExpiredOrganizationLegislation(
         // The roll is kind-aware. A declaration or join-conflict resolution is
         // player-enabled members only: it asks a member to consent to a war it is
         // not otherwise in, and silence under unanimity would veto it. Everything else here seats the
-        // modelled NPP bloc too — majority resolutions, where a silence costs a yes
+        // modelled NPP bloc too - majority resolutions, where a silence costs a yes
         // rather than vetoing, and FTAs, which are unanimous but voted only by their
         // own named parties, each ratifying an agreement it is itself signing.
         // Either way the agreement still *binds* every party once ratified, so only
         // the ballot is narrowed here, not the effect below.
-        const members = await ballotVotingMembers(db, item.organizationId, item.type, tiers);
+        const rosterKind = ballotIsPlayerOnly(item.type)
+          ? "player"
+          : backgroundVotesOn(item.type)
+            ? "background"
+            : "legislating";
+        const rosterKey = `${item.organizationId}:${rosterKind}`;
+        let members = ballotRosters.get(rosterKey);
+        if (!members) {
+          members = await ballotVotingMembers(db, item.organizationId, item.type, tiers);
+          ballotRosters.set(rosterKey, members);
+        }
         const voterSet = new Set<string>(members);
         const votingParties = parties.filter((p): p is CountryId => voterSet.has(p));
         // Close-time ballots (active mode): fill a silent autonomy-active voter
         // before the tally. An FTA is voted by its parties, any other resolution by
-        // the whole voting roll — the same split resolutionPasses applies.
+        // the whole voting roll - the same split resolutionPasses applies.
         await fillSilentBallots(
           db,
           [item],
@@ -690,7 +1083,7 @@ async function resolveExpiredOrganizationLegislation(
           // Resolution effects land on countries the game models; a macro-tier
           // member has no economy or metrics for a sanction or an aid package to
           // touch.
-          // Effects land on every member the game models, voting or not — a client
+          // Effects land on every member the game models, voting or not - a client
           // state is still bound by its bloc's sanctions.
           const effectMembers = (await getMembers(db, item.organizationId)).filter(
             (m): m is CountryId => m in COUNTRY_CONFIGS
@@ -698,7 +1091,7 @@ async function resolveExpiredOrganizationLegislation(
           // THREE different rolls, and they are three because they answer three
           // different questions. `effectMembers` is bound by the result (sanctions
           // and aid reach a client state too). `members`, computed above, is who
-          // VOTED. `legislating` is who can be asked to pass a bill about it — the
+          // VOTED. `legislating` is who can be asked to pass a bill about it - the
           // one join_conflict needs, and the reason it is not `members`: an NPP
           // government is off the unanimity ballot because it cannot be relied on to
           // vote before the deadline, which is no reason to spare it the war it is
@@ -839,17 +1232,22 @@ async function resolveExpiredLeadershipElections(
   let resolved = 0;
   const now = new Date();
 
+  const membersByOrganization = new Map<string, CountryId[]>();
   for (const election of expired) {
     try {
       // Electing a chair is a vote like any other, so the roll is the voting one.
       // This also keeps the quorum honest: a silent client state would otherwise
       // count toward turnout it can never supply.
-      const members = await ballotVotingMembers(
-        db,
-        election.organizationId,
-        "leadership_election",
-        tiers
-      );
+      let members = membersByOrganization.get(election.organizationId);
+      if (!members) {
+        members = await ballotVotingMembers(
+          db,
+          election.organizationId,
+          "leadership_election",
+          tiers
+        );
+        membersByOrganization.set(election.organizationId, members);
+      }
       // Close-time ballots (active mode): fill a silent autonomy-active voter
       // before the tally; a candidate does not vote on its own election.
       await fillSilentBallots(
@@ -870,7 +1268,7 @@ async function resolveExpiredLeadershipElections(
         if (v.vote === "yes") yes++;
       }
       // A majority of the voting roll seats the chair. Falling short leaves the
-      // seat unchanged — the org continues operating with the prior holder (or
+      // seat unchanged - the org continues operating with the prior holder (or
       // vacant) until a future election decides.
       const elected = ballotPasses("leadership_election", members.length, yes);
 

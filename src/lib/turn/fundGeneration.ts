@@ -2,7 +2,7 @@ import { withTurnValueSettlement } from "./withTurnValueSettlement";
 import { getCurrentTurn } from "./currentTurn";
 import { loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
 import * as Sentry from "@sentry/nextjs";
-import type { ObjectId } from "mongodb";
+import type { Db, ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type { Character, State, PoliticalParty as PoliticalPartyType } from "@/lib/db/types";
 import { projectCharacterGeneration, calculateTaxAmount } from "@/lib/utils/fundGeneration";
@@ -29,6 +29,51 @@ import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParti
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
+export async function preloadFundGenerationInputs(
+  rootDb: Db,
+  preloadedStateMap?: Map<string, State>
+) {
+  return Promise.all([
+    loadCampaignCurrencyRates(rootDb),
+    getGameStatePresetOrDefault(rootDb),
+    (async () =>
+      gameConfigCollection(rootDb).findOne(
+        { _id: "default" },
+        { projection: { campaignEraPriceLevelEnabled: 1, campaignLiveGdpBasisEnabled: 1 } }
+      ))(),
+    (async () =>
+      politicalPartiesCollection<PoliticalPartyType>(rootDb)
+        .find({}, { projection: { sequentialId: 1, countryId: 1, name: 1, nationalTaxRate: 1 } })
+        .toArray())(),
+    (async () =>
+      statePartyOrgCollection(rootDb)
+        .find(
+          {},
+          {
+            projection: { _id: 1, stateId: 1, partyId: 1, countryId: 1, stateTaxRate: 1 },
+          }
+        )
+        .toArray())(),
+    loadTxThresholds(rootDb),
+    preloadedStateMap ??
+      (async () =>
+        new Map(
+          (
+            await (
+              await getStatesCollection(rootDb)
+            )
+              .find({}, { projection: { _id: 1, countryId: 1, population: 1, gdp: 1 } })
+              .toArray()
+          ).map((state) => [state._id, state])
+        ))(),
+    loadTurnLengthMinutes(rootDb),
+    loadAnchorRateMap(
+      rootDb,
+      Object.values(COUNTRY_CURRENCY_MAP).map((currencyCode) => ({ currencyCode }))
+    ),
+  ]);
+}
+
 /**
  * Process fund generation for all characters each turn.
  * Calculates base + donor base + office bonuses, applies national and state
@@ -43,7 +88,8 @@ export async function processFundGeneration(
   now: Date,
   preloadedStateMap?: Map<string, State>,
   forexEnabled?: boolean,
-  turn?: number
+  turn?: number,
+  preloadedInputs?: ReturnType<typeof preloadFundGenerationInputs>
 ): Promise<{
   totalGenerated: number;
   totalStateTaxes: number;
@@ -68,42 +114,7 @@ export async function processFundGeneration(
         stateMap,
         turnLengthMinutes,
         anchorRates,
-      ] = await Promise.all([
-        loadCampaignCurrencyRates(rootDb),
-        getGameStatePresetOrDefault(rootDb),
-        gameConfigCollection(rootDb).findOne(
-          { _id: "default" },
-          { projection: { campaignEraPriceLevelEnabled: 1, campaignLiveGdpBasisEnabled: 1 } }
-        ),
-        politicalPartiesCollection<PoliticalPartyType>(rootDb)
-          .find({}, { projection: { sequentialId: 1, countryId: 1, name: 1, nationalTaxRate: 1 } })
-          .toArray(),
-        statePartyOrgCollection(rootDb)
-          .find(
-            {},
-            {
-              projection: { _id: 1, stateId: 1, partyId: 1, countryId: 1, stateTaxRate: 1 },
-            }
-          )
-          .toArray(),
-        loadTxThresholds(rootDb),
-        preloadedStateMap ??
-          (async () =>
-            new Map(
-              (
-                await (
-                  await getStatesCollection(rootDb)
-                )
-                  .find({}, { projection: { _id: 1, countryId: 1, population: 1, gdp: 1 } })
-                  .toArray()
-              ).map((state) => [state._id, state])
-            ))(),
-        loadTurnLengthMinutes(rootDb),
-        loadAnchorRateMap(
-          rootDb,
-          Object.values(COUNTRY_CURRENCY_MAP).map((currencyCode) => ({ currencyCode }))
-        ),
-      ]);
+      ] = await (preloadedInputs ?? preloadFundGenerationInputs(rootDb, preloadedStateMap));
       return withTurnValueSettlement(
         rootDb,
         "player-fund-generation",
@@ -274,7 +285,7 @@ export async function processFundGeneration(
           }
 
           if (characterOps.length > 0) {
-            await (await getCharactersCollection(db)).bulkWrite(characterOps);
+            await (await getCharactersCollection(db)).bulkWrite(characterOps, { ordered: false });
           }
 
           if (nationalTreasuryUpdates.size > 0) {
@@ -284,7 +295,9 @@ export async function processFundGeneration(
                 update: { $inc: { treasury: amount }, $set: { updatedAt: now } },
               },
             }));
-            await politicalPartiesCollection<PoliticalPartyType>(db).bulkWrite(partyOps);
+            await politicalPartiesCollection<PoliticalPartyType>(db).bulkWrite(partyOps, {
+              ordered: false,
+            });
 
             // Emit per-party treasury audit rows. Fund-generation aggregates a
             // turn's worth of national-tax dues; one credit row per party.
@@ -330,7 +343,7 @@ export async function processFundGeneration(
                 },
               })
             );
-            await statePartyOrgCollection(db).bulkWrite(statePartyOps);
+            await statePartyOrgCollection(db).bulkWrite(statePartyOps, { ordered: false });
 
             for (const [statePartyKey, amount] of stateTreasuryUpdates.entries()) {
               const sp = statePartyMap.get(statePartyKey);
@@ -379,7 +392,10 @@ export async function processFundGeneration(
             }
           }
           if (txEntries.length > 0)
-            await emitTxBulk(db, txEntries, txThresholds, { turnLengthMinutes });
+            await emitTxBulk(db, txEntries, txThresholds, {
+              turnLengthMinutes,
+              ratesByCurrency: anchorRates,
+            });
 
           return { totalGenerated, totalStateTaxes, totalNationalTaxes };
         }

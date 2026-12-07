@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { applyMoneyMove } from "@/lib/banking/moneyMove";
 import { floatPoolToHouseholdMoves } from "@/lib/market/producerMarket/liveFundingRules";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import { producerMoveApplier } from "./fundedProducerTurn";
+import { producerMoveApplier } from "./producerMoveApplier";
 import { recoverFloatPayoutMoves } from "./fundingRetryReconcile";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
@@ -29,7 +29,9 @@ it.each([true, false])(
     // Cash was paid just before the worker stopped, leaving no shadow ledger entry.
     expect((await applyMoneyMove(db, quote(12)[0]!)).status).toBe("applied");
     const planned = replan ? quote(20) : [];
-    await producerMoveApplier(db, 340)(await recoverFloatPayoutMoves(db, "world", 340, planned));
+    const { resumed, fresh } = await recoverFloatPayoutMoves(db, "world", 340, planned);
+    expect(fresh).toEqual([]);
+    await producerMoveApplier(db, 340)(resumed);
 
     expect(memory.collection("bondMarketPools").docs[0].cashLocal).toBe(88);
     expect(memory.collection("producerEconomyAccounts").docs[0].cash).toBe(12);

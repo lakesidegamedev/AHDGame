@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { ECONOMIC_MODEL_IDS } from "@/lib/constants/economicModels";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
@@ -61,6 +62,22 @@ describe("processEconomicModelTurn", () => {
       federalSalesTaxByCountry: new Map(),
       stateSalesTaxByState: new Map(),
     } as unknown as Awaited<ReturnType<typeof sectorRevenueTaxProvider>>);
+  });
+
+  it("advances score drift by the elapsed cadence", async () => {
+    const scores = Object.fromEntries(ECONOMIC_MODEL_IDS.map((id) => [id, 0]));
+    setup("macroMetrics", [
+      { _id: "federal", economicModel: { current: "techInnovation", scores } },
+    ]);
+    const { processEconomicModelTurn } = await import("./economicModelTurn");
+    const scoreAfter = async (cadence: number) => {
+      await processEconomicModelTurn(4, 2019, cadence);
+      const ops = db.collectionMocks.macroMetrics!.bulkWrite.mock.calls.at(-1)![0] as Array<{
+        updateOne: { update: { $set: { economicModel: { scores: Record<string, number> } } } };
+      }>;
+      return ops[0]!.updateOne.update.$set.economicModel.scores.militaryIndustrial;
+    };
+    expect(await scoreAfter(4)).toBeGreaterThan(await scoreAfter(1));
   });
 
   it("cold-starts the US national doc to its 1991 seed model (militaryIndustrial) with positive intensity", async () => {

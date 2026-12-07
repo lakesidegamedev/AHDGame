@@ -1,6 +1,7 @@
 import type { UnitDomain } from "@/lib/db/types/militaryUnit";
 import { EMPTY_ARSENAL_STOCK } from "@/lib/db/types/nationalArsenal";
 import { GRADE_PRICE_SCALE, normalizeGrade } from "@/lib/military/defenceLotEconomics";
+import { LEGACY_LOT_SCALE } from "@/lib/military/arsenal";
 import { programmesFor, type BoardProgramme } from "./programmes";
 
 /**
@@ -37,8 +38,33 @@ export const BOARD_OFFER_LIFETIME_TURNS = 12;
  * demand more than the country can actually buy.
  */
 export const BOARD_RESERVE_SHARE_OF_DEFENCE_LINE = 0.1;
-/** Lots a single posted order may ask for. Small orders keep the list long and shared. */
-export const BOARD_MAX_LOTS_PER_OFFER = 6;
+/**
+ * Lots a single posted order may ask for. Bounded orders keep the list long and shared.
+ *
+ * Authored as 6 when a unit needed about 4 lots. Scaled with the lot unit so an order still
+ * buys the same amount of plant work now that a unit needs about 500 lots.
+ */
+export const BOARD_MAX_LOTS_PER_OFFER = Math.round(6 * LEGACY_LOT_SCALE);
+
+/**
+ * One posting in this many is sized for a small plant rather than a full tranche.
+ *
+ * A board of full-size orders is only work for a large plant. Cycling a share of the
+ * postings through the cheapest platform in the arm, at a fraction of its nominal buy,
+ * keeps small contracts on the list: work a supplier with one short line can fund and
+ * finish before the deadline.
+ */
+export const BOARD_SMALL_ORDER_EVERY = 2;
+
+/**
+ * Ceiling on a small posting, in lots.
+ *
+ * A full lot is already a large sum, so the small band is measured in a few lots, not a
+ * fraction of a tranche. Three lots keeps a posting in the hundreds of thousands to low
+ * millions at the lot prices the board actually pays, which is work one short line can
+ * fund and finish.
+ */
+export const BOARD_SMALL_ORDER_MAX_LOTS = 3;
 
 /**
  * Board orders one corporation may hold at once.
@@ -72,8 +98,13 @@ export const BOARD_URGENT_SHORTFALL_SHARE = 0.5;
  * deadline a plant can plan a run around, and it made late fees fire on good suppliers.
  */
 export const BOARD_DEADLINE_SLACK_TURNS = 24;
-/** Lots per turn the ministry plans a supplier's line at when it sets a deadline. */
-export const BOARD_PLANNED_LOTS_PER_TURN = 2;
+/**
+ * Lots per turn the ministry plans a supplier's line at when it sets a deadline.
+ *
+ * Authored as 2 at the old lot size; scaled so a deadline still allows the same number of
+ * turns to build an order, rather than turning every order late overnight.
+ */
+export const BOARD_PLANNED_LOTS_PER_TURN = Math.round(2 * LEGACY_LOT_SCALE);
 /** Late delivery costs this share of the order's value for each turn past the deadline. */
 export const BOARD_LATE_FEE_PER_TURN = 0.02;
 /** A late fee can never exceed this share of the order's value. */
@@ -104,8 +135,11 @@ export const BOARD_MARKET_CAP_WEIGHT = 0.25;
  * A cheap lot buys many lots, and the board posts a bounded number a turn. Without this
  * the target could demand more work than the list can ever hold, leaving the army short
  * forever through arithmetic rather than neglect.
+ *
+ * Authored as 120 at the old lot size, which was a money ceiling; scaling it with the lot
+ * unit keeps that money ceiling rather than silently capping the reserve below one unit.
  */
-export const BOARD_MAX_TARGET_LOTS = 120;
+export const BOARD_MAX_TARGET_LOTS = Math.round(120 * LEGACY_LOT_SCALE);
 
 /**
  * Share of the anchored TENDER price a posted requirement pays.
@@ -118,6 +152,16 @@ export const BOARD_MAX_TARGET_LOTS = 120;
  * `boardBasePrice`, not the tender anchor, or the board sizes against a price it never pays.
  */
 export const BOARD_PRICE_SHARE = 1 / 3;
+
+/**
+ * Floor on the money-scaled base price, as a share of the anchored board price.
+ *
+ * The money data is not always complete: a world with wallet cash but no money-supply
+ * snapshot prices a lot off one wallet, which would make materiel nearly free. The floor
+ * keeps a posting a real purchase in that case, while still letting a poor world post cheap
+ * lots down to this share of the anchor.
+ */
+export const BOARD_MIN_LIQUIDITY_PRICE_SHARE = 0.25;
 
 /** The money a posting can be sized against, in one country's own currency. */
 export interface BoardLiquidity {
@@ -144,14 +188,17 @@ export function boardLiquidityPrice(liquidity: BoardLiquidity | null | undefined
  * The base price a posting quotes per lot, before a programme's grade is applied.
  *
  * The anchored share is the ceiling and the country's own money is the other bound, so a
- * poor world posts cheap lots and a rich one posts dearer ones. Absent money data leaves
- * the anchored share as the only honest quote.
+ * poor world posts cheap lots and a rich one posts dearer ones. The money bound has a floor
+ * of its own: partial money data must not price materiel at whatever one wallet happens to
+ * hold. Absent money data leaves the anchored share as the only honest quote.
  */
 export function boardBasePrice(tenderPrice: number, liquidity?: BoardLiquidity | null): number {
   if (!(tenderPrice > 0) || !Number.isFinite(tenderPrice)) return 0;
   const anchored = Math.max(1, Math.round(tenderPrice * BOARD_PRICE_SHARE));
   const affordable = boardLiquidityPrice(liquidity);
-  return affordable > 0 ? Math.min(anchored, affordable) : anchored;
+  if (!(affordable > 0)) return anchored;
+  const floor = Math.max(1, Math.round(anchored * BOARD_MIN_LIQUIDITY_PRICE_SHARE));
+  return Math.min(anchored, Math.max(floor, affordable));
 }
 
 /** What one lot of a programme is posted at: the board base price, scaled by grade. */
@@ -289,7 +336,7 @@ export function boardRequirements(input: {
 export function offerWindowTurns(lots: number, urgency: BoardUrgency = "standard"): number {
   const build = Math.ceil(Math.max(1, lots) / BOARD_PLANNED_LOTS_PER_TURN);
   const slack = urgency === "urgent" ? BOARD_URGENT_SLACK_TURNS : BOARD_DEADLINE_SLACK_TURNS;
-  return Math.max(4, build + slack);
+  return Math.max(10, build + slack);
 }
 
 /** Turn a contract falls due. */
@@ -370,7 +417,9 @@ export function standingFrom(input: { onTime: number; late: number }): number {
  * The ceiling on outstanding lots is the country's own quarterly procurement quota, so a
  * board can never post more work than the appropriation could ever pay for. Offers are
  * sized from the shortfall and capped small, which is what keeps the list long: a country
- * buys thirty small orders instead of one that eats the whole window.
+ * buys thirty small orders instead of one that eats the whole window. Every third posting
+ * is sized for a small plant: the cheapest platform in the arm, a fraction of its nominal
+ * buy, so work exists below the full-tranche contracts.
  */
 export function generateBoardOffers(input: {
   countryId: string;
@@ -418,7 +467,17 @@ export function generateBoardOffers(input: {
     if (pool.length === 0) continue;
 
     const seed = hash(`${input.countryId}:${input.turn}:${req.domain}:${i}`);
-    const programme: BoardProgramme = pool[seed % pool.length];
+    // Every other posting is a small order. It takes the cheapest platforms in the arm
+    // first, newest and best grade among them, so a small plant is offered a modern
+    // patrol boat or truck company rather than a carrier refit or a museum piece, and the
+    // posting is sized down to match.
+    const small = i % BOARD_SMALL_ORDER_EVERY === BOARD_SMALL_ORDER_EVERY - 1;
+    const candidates = small
+      ? [...pool]
+          .sort((a, b) => a.lots - b.lots || b.grade - a.grade || b.fromYear - a.fromYear)
+          .slice(0, Math.min(3, pool.length))
+      : pool;
+    const programme: BoardProgramme = candidates[seed % candidates.length];
     // An arm badly under its reserve is worth rushing; a routine shortfall is not.
     const urgency: BoardUrgency =
       req.basis === "deficit" &&
@@ -428,11 +487,15 @@ export function generateBoardOffers(input: {
 
     // A deficit order sizes itself from the shortfall; a modernisation order is a full
     // re-equipment tranche, because the store is already full of the old kit.
-    const wanted =
-      req.basis === "deficit"
+    const wanted = small
+      ? 1 + (seed % BOARD_SMALL_ORDER_MAX_LOTS)
+      : req.basis === "deficit"
         ? Math.max(1, Math.ceil(req.deficitLots / 3))
         : Math.max(1, Math.ceil(programme.lots / 4));
-    const lots = Math.max(1, Math.min(wanted, BOARD_MAX_LOTS_PER_OFFER, programme.lots, lotsLeft));
+    const ceiling = small
+      ? Math.min(BOARD_MAX_LOTS_PER_OFFER, BOARD_SMALL_ORDER_MAX_LOTS)
+      : BOARD_MAX_LOTS_PER_OFFER;
+    const lots = Math.max(1, Math.min(wanted, ceiling, programme.lots, lotsLeft));
     lotsLeft -= lots;
 
     drafts.push({

@@ -16,11 +16,14 @@ import { pandemicMortality } from "@/lib/livingConflict/rules/pandemic";
 import type { Db } from "mongodb";
 import type { State } from "@/lib/db/types/state";
 import {
+  type StampedTarget,
   freezeAndApplyDemographicFlowPlan,
   resumeDemographicFlowReceipt,
   type DemographicFlowRegionProjection,
 } from "./flowJournal";
 import { ensureDemographicWorldEpoch } from "./worldEpoch";
+import { COUNTY_COUNTRY_IDS } from "@/lib/counties/rules";
+import { loadCountyPopulationInputs } from "./countyPlans";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import {
@@ -39,6 +42,7 @@ import {
   type MortalityBasis,
 } from "@/lib/resetMetrics/rules/demographicMeasurement";
 import { inheritedCalibrationRegion } from "@/lib/resetMetrics/rules/conversionCalibration";
+import { loadMetricLawDelivery } from "@/lib/resetMetrics/loadLawDelivery";
 import { loadResetPolicyPressure } from "@/lib/resetMetrics/loadPolicyPressure";
 import { fertilityPolicyIndex } from "@/lib/resetMetrics/rules/fertilityPolicy";
 import {
@@ -91,7 +95,6 @@ import {
   type ConscriptionPolicy,
 } from "./conscription";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import type { Document } from "mongodb";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { organizationMembershipsCollection } from "@/lib/db/repositories/organizationMemberships";
@@ -156,6 +159,7 @@ interface RegionWork {
   vector: AgeSexVector; // intermediate (post-local) → final (post-internal)
   flows: CohortFlowTallies;
   m: MetricsDoc | undefined;
+  turnsPerStep: number;
   militaryServicePop: number; // active conscription withdrawal (§4.5)
   servingMaleByAge: readonly number[];
   servingFemaleByAge: readonly number[];
@@ -241,25 +245,17 @@ export async function runDemographicFlows(
   turn: number,
   suppliedWorldEpochId?: string,
   v2Ready: ResetV2Readiness = RESET_V2_READY,
-  cadence = 1
+  cadence = 1,
+  scope: "all" | "v2" = "all"
 ): Promise<{ regionsProcessed: number; circuitBreakerTrips: number }> {
   const worldEpochId = suppliedWorldEpochId ?? (await ensureDemographicWorldEpoch(db));
-  const prior = await resumeDemographicFlowReceipt(db, worldEpochId, turn);
-  if (prior) return prior;
-  // A missing receipt is safe to replan only when this marker proves the
-  // interrupted phase used freeze-before-write rather than the legacy path.
-  const attempt = await gameStateCollection(db).updateOne(
-    { _id: "current", worldEpochId },
-    { $set: { demographicFlowAttempt: { worldEpochId, turn } } }
-  );
-  if (attempt.matchedCount !== 1)
-    throw new Error("Population world identity changed before planning");
   // SP5: population/economic inputs live on macroMetrics; the healthcare
-  // inputs (lifeExpectancy/preventableMortality) stay political — present for
+  // inputs (lifeExpectancy/preventableMortality) stay political - present for
   // non-playables on stateMetrics, absent for playables, which now resolve them
   // from the political board instead of falling to the neutral constants
   // (Bridge A, below). Both halves are projected identically and merged.
   const METRICS_PROJECTION = {
+    populationFlowStamp: 1,
     "population.birthRate.value": 1,
     "resetCohortReading.fertilityPolicyIndex": 1,
     "population.migrationRate.value": 1,
@@ -274,6 +270,76 @@ export async function runDemographicFlows(
     "economic.labourWageIndex.value": 1,
     "economic.labourTightness.value": 1,
   } as Record<string, 1>;
+  const gameStatePromise = gameStateCollection(db).findOne<
+    {
+      worldEpochId?: string;
+      votingAgeEligible?: number;
+      votingAgeEligibleByCountry?: Partial<Record<string, number>>;
+      workingAgeEligible?: number;
+      retirementAgeEligible?: number;
+      currentYear?: number;
+      currentTurn?: number;
+      startingYear?: number;
+      conscription?: Record<string, Partial<ConscriptionPolicy>>;
+      preset?: string;
+    } & ResetVersionState
+  >(
+    { _id: "current" },
+    {
+      projection: {
+        worldEpochId: 1,
+        votingAgeEligible: 1,
+        votingAgeEligibleByCountry: 1,
+        workingAgeEligible: 1,
+        retirementAgeEligible: 1,
+        currentYear: 1,
+        currentTurn: 1,
+        startingYear: 1,
+        conscription: 1,
+        preset: 1,
+        resetWorldId: 1,
+        resetVersionSeeds: 1,
+        metricsSystemVersion: 1,
+      },
+    }
+  );
+  const prior = await resumeDemographicFlowReceipt(db, worldEpochId, turn, gameStatePromise);
+  if (prior) return prior;
+  // A missing receipt is safe to replan only when this marker proves the
+  // interrupted phase used freeze-before-write rather than the legacy path.
+  const attempt = await gameStateCollection(db).updateOne(
+    { _id: "current", worldEpochId },
+    { $set: { demographicFlowAttempt: { worldEpochId, turn } } }
+  );
+  if (attempt.matchedCount !== 1)
+    throw new Error("Population world identity changed before planning");
+  const scopedGameState = scope === "v2" ? await gameStatePromise : null;
+  const scopedCountries =
+    scope === "v2"
+      ? new Set(
+          RESET_V2_COUNTRIES.filter(
+            (countryId) =>
+              resetSystemVersionsForCountry(scopedGameState, v2Ready, countryId).metrics === "v2"
+          )
+        )
+      : null;
+  const countryFilter = scopedCountries ? { countryId: { $in: [...scopedCountries] } } : {};
+  const demosPromise = regionDemographicsCollection(db)
+    .find(countryFilter, { projection: { countryId: 1, ages: 1, populationFlowStamp: 1 } })
+    .toArray();
+  const macroMetricsPromise = scopedCountries
+    ? demosPromise.then((rows) =>
+        macroMetricsCollection<MetricsDoc>(db)
+          .find({
+            $or: [countryFilter, { _id: { $in: rows.map((row) => row._id) } }],
+          })
+          .project<MetricsDoc>(METRICS_PROJECTION)
+          .toArray()
+      )
+    : macroMetricsCollection<MetricsDoc>(db)
+        .find({})
+        .project<MetricsDoc>(METRICS_PROJECTION)
+        .toArray();
   const [
     demos,
     states,
@@ -285,52 +351,22 @@ export async function runDemographicFlows(
     conflictReceptions,
     conflictLosses,
     crisisOrders,
+    countySnapshots,
   ] = await Promise.all([
-    regionDemographicsCollection(db)
-      .find({}, { projection: { countryId: 1, ages: 1, "populationFlowStamp.turn": 1 } })
-      .toArray(),
+    demosPromise,
     statesCollection(db)
-      .find<Pick<State, "_id" | "countryId" | "population">>(
-        {},
-        { projection: { countryId: 1, population: 1 } }
-      )
+      .find<Pick<State, "_id" | "countryId" | "population"> & StampedTarget>(countryFilter, {
+        projection: { countryId: 1, population: 1, populationFlowStamp: 1 },
+      })
       .toArray(),
-    macroMetricsCollection<Document>(db).find({}).project<MetricsDoc>(METRICS_PROJECTION).toArray(),
-    gameStateCollection(db).findOne<
-      {
-        votingAgeEligible?: number;
-        votingAgeEligibleByCountry?: Partial<Record<string, number>>;
-        workingAgeEligible?: number;
-        retirementAgeEligible?: number;
-        currentYear?: number;
-        currentTurn?: number;
-        startingYear?: number;
-        conscription?: Record<string, Partial<ConscriptionPolicy>>;
-        preset?: string;
-      } & ResetVersionState
-    >(
-      { _id: "current" },
-      {
-        projection: {
-          votingAgeEligible: 1,
-          votingAgeEligibleByCountry: 1,
-          workingAgeEligible: 1,
-          retirementAgeEligible: 1,
-          currentYear: 1,
-          currentTurn: 1,
-          startingYear: 1,
-          conscription: 1,
-          preset: 1,
-          resetWorldId: 1,
-          resetVersionSeeds: 1,
-          metricsSystemVersion: 1,
-        },
-      }
-    ),
+    macroMetricsPromise,
+    gameStatePromise,
     // Bridge A supplies the healthcare.* mortality inputs. The macro read
     // above carries no political values, so without this every region would
     // share one mortality curve.
-    loadPoliticalMacroInputs(db, turn),
+    scope === "v2"
+      ? Promise.resolve({ score: () => null, legacyUnit: () => null })
+      : loadPoliticalMacroInputs(db, turn),
     organizationMembershipsCollection(db)
       .find({ organizationId: "EU" }, { projection: { countryId: 1, status: 1 } })
       .toArray(),
@@ -338,13 +374,11 @@ export async function runDemographicFlows(
     loadPendingRefugeeReceptions(db, worldEpochId, turn),
     loadPendingConflictCivilianLosses(db, worldEpochId, turn),
     loadPendingCrisisPopulationOrders(db, worldEpochId, turn),
+    !scopedCountries ||
+    COUNTY_COUNTRY_IDS.some((id) => (scopedCountries as ReadonlySet<string>).has(id))
+      ? loadCountyPopulationInputs(db)
+      : [],
   ]);
-  const lastFlowTurn = (
-    demos[0] as ((typeof demos)[number] & { populationFlowStamp?: { turn?: number } }) | undefined
-  )?.populationFlowStamp?.turn;
-  const elapsedTurns =
-    lastFlowTurn === undefined ? 1 : Math.max(1, Math.min(cadence, turn - lastFlowTurn));
-  const turnsPerStep = TURNS_PER_YEAR / elapsedTurns;
   const receptionOrders = [...conflictReceptions, ...crisisOrders.reception];
   const civilianLossOrders = [...conflictLosses, ...crisisOrders.civilianLoss];
 
@@ -358,18 +392,25 @@ export async function runDemographicFlows(
   const workLo = resolveWorkingAgeEligible(gameState ?? undefined);
   const workHi = resolveRetirementAgeEligible(gameState ?? undefined);
   const stateById = new Map(states.map((s) => [s._id, s]));
-  const v2Countries = new Set(
-    RESET_V2_COUNTRIES.filter(
-      (countryId) => resetSystemVersionsForCountry(gameState, v2Ready, countryId).metrics === "v2"
-    )
-  );
+  const v2Countries =
+    scopedCountries ??
+    new Set(
+      RESET_V2_COUNTRIES.filter(
+        (countryId) => resetSystemVersionsForCountry(gameState, v2Ready, countryId).metrics === "v2"
+      )
+    );
   const metricsById = new Map<string, MetricsDoc>(macroMetrics.map((m) => [m._id, m]));
-  const real = demos.filter((d) => !NATIONAL_SCOPE_IDS.has(d._id));
+  const real = demos.filter(
+    (d) =>
+      !NATIONAL_SCOPE_IDS.has(d._id) &&
+      (scope === "all" || v2Countries.has(d.countryId as "US" | "UK" | "JP"))
+  );
   if (real.length === 0) return { regionsProcessed: 0, circuitBreakerTrips: 0 };
 
   const v2HealthByRegion = new Map<string, ResetMetricSnapshot>();
   let v2Opening: Awaited<ReturnType<typeof resetCohortOpeningCalibration>> | undefined;
   let migrationLaws: Awaited<ReturnType<typeof loadMigrationLawPositions>> | undefined;
+  let fertilityPressure = new Map<string, Record<string, number>>();
   if (v2Countries.size > 0) {
     if (typeof gameState?.resetWorldId !== "string" || !gameState.resetWorldId)
       throw new Error("V2 cohorts lack their reset world identity");
@@ -396,11 +437,23 @@ export async function runDemographicFlows(
         }
       )
       .toArray();
-    const [opening, laws, healthBoards] = await Promise.all([
+    const worldId = gameState.resetWorldId;
+    // Deliver this turn's paid laws against the lagged health observations.
+    const lawDelivery = loadMetricLawDelivery(db, {
+      worldId,
+      turn,
+      countryIds: [...v2Countries],
+      regions: real.filter(({ countryId }) => v2Countries.has(countryId as "US" | "UK" | "JP")),
+    });
+    const [opening, laws, healthBoards, pressure] = await Promise.all([
       resetCohortOpeningCalibration(),
       loadMigrationLawPositions(db, gameState.resetWorldId, [...v2Countries]),
       healthBoardsQuery,
+      Promise.all([healthBoardsQuery, lawDelivery]).then(([boards, laws]) =>
+        loadResetPolicyPressure(db, { worldId, boards, turn, laws })
+      ),
     ]);
+    fertilityPressure = pressure;
     v2Opening = opening;
     migrationLaws = laws;
     for (const board of healthBoards) {
@@ -432,16 +485,6 @@ export async function runDemographicFlows(
       }
     }
   }
-  const fertilityPressure =
-    v2Countries.size && typeof gameState?.resetWorldId === "string"
-      ? await loadResetPolicyPressure(db, {
-          worldId: gameState.resetWorldId,
-          boards: [...v2HealthByRegion.values()],
-          // Fiscal settlement precedes demographics. Health observations stay
-          // lagged, but law delivery must use this turn's payment receipts.
-          turn,
-        })
-      : new Map<string, Record<string, number>>();
 
   // ── Stage 1: per-region LOCAL flows (aging/mortality/fertility/international) ──
   // Pass 1a: compute each region's net international migration (policy %, economic
@@ -453,24 +496,32 @@ export async function runDemographicFlows(
     m: ReturnType<typeof metricsById.get>;
     countryId: string;
     cappedNet: number;
+    turnsPerStep: number;
     conscription: ReturnType<typeof estimateConscriptionEffects>;
     conscriptionPolicy: ConscriptionPolicy;
   }
   const preps: RegionPrep[] = [];
   let blocPop = 0;
+  let blocTurnExposure = 0;
   for (const demo of real) {
+    const lastFlowTurn = (demo as typeof demo & { populationFlowStamp?: { turn?: number } })
+      .populationFlowStamp?.turn;
+    const elapsedTurns =
+      lastFlowTurn === undefined ? 1 : Math.max(1, Math.min(cadence, turn - lastFlowTurn));
+    const turnsPerStep = TURNS_PER_YEAR / elapsedTurns;
     const before = demo.ages as AgeSexVector;
     const state = stateById.get(demo._id);
     const m = metricsById.get(demo._id);
     const popNow = state?.population ?? totalPopulation(before);
     blocPop += popNow;
+    blocTurnExposure += popNow * elapsedTurns;
 
     // Per-region international net from its migrationRate metric (annual % → per-turn migrants),
     // then scaled by ECONOMIC PULL: a stronger regional economy attracts
     // more foreign migrants (and a weaker one sheds more). Sign-aware + policy-gated; a neutral
     // economy / missing metrics → ×1.0 (parity). Capped per-region at ±MAX%/yr
     // AFTER the pull so a high-growth boom can't push net past the ceiling.
-    // Bridge A — same shape as birthRate: the seeded rate is authored per
+    // Bridge A - same shape as birthRate: the seeded rate is authored per
     // region. For legacy countries society.integration shifts it ±1.5 annual
     // percentage points at the board extremes, unchanged at 50. Playables read
     // the enacted migration laws below instead.
@@ -543,7 +594,7 @@ export async function runDemographicFlows(
     );
 
     // Conscription (§4.5): resolve the country's policy and withdraw the serving
-    // slice — serving women leave the childbearing pool (fertility ↓); the total
+    // slice - serving women leave the childbearing pool (fertility ↓); the total
     // is exposed as militaryServicePopulation for the P1c labor subtraction.
     const policy = resolveConscriptionPolicy(
       demo.countryId,
@@ -557,6 +608,7 @@ export async function runDemographicFlows(
       m,
       countryId: demo.countryId,
       cappedNet,
+      turnsPerStep,
       conscription,
       conscriptionPolicy: policy,
     });
@@ -579,6 +631,7 @@ export async function runDemographicFlows(
     );
   }
   const memberCountries = [...memberPopulation.keys()].sort();
+  const stepByCountry = new Map(preps.map((prep) => [prep.countryId, prep.turnsPerStep]));
   const migrationPlan = planBilateralMigration(
     preps.map((prep) => ({
       regionId: prep.demo._id,
@@ -597,14 +650,18 @@ export async function runDemographicFlows(
               memberPopulation.get(destinationCountryId)!
             ) *
               MAX_NET_MIGRATION_PCT_PER_YEAR) /
-            (100 * turnsPerStep),
+            (100 *
+              Math.max(
+                stepByCountry.get(originCountryId) ?? TURNS_PER_YEAR,
+                stepByCountry.get(destinationCountryId) ?? TURNS_PER_YEAR
+              )),
         }))
     )
   );
   const migrationScale = worldMigrationScale(
     Object.values(migrationPlan.unmatchedByRegion),
-    blocPop,
-    turnsPerStep
+    blocTurnExposure || blocPop,
+    TURNS_PER_YEAR
   );
 
   // Country demography paths (2027 world): the national TFR follows the
@@ -629,9 +686,10 @@ export async function runDemographicFlows(
   // Pass 1c: advance each cohort with the bounded net.
   const works: RegionWork[] = [];
   for (const p of preps) {
+    const turnsPerStep = p.turnsPerStep;
     const unmatched = migrationPlan.unmatchedByRegion[p.demo._id] ?? p.cappedNet;
     const netInternationalMigrants = unmatched >= 0 ? unmatched * migrationScale : unmatched;
-    // Bridge A — mortality is SUBSTITUTED: healthcare.* is absent for playable
+    // Bridge A - mortality is SUBSTITUTED: healthcare.* is absent for playable
     // regions, so without this every playable country shares one curve.
     const politicalLife = politicalInputs.legacyUnit(p.demo._id, "healthcare.lifeExpectancy");
     const politicalPrev = politicalInputs.legacyUnit(p.demo._id, "healthcare.preventableMortality");
@@ -682,7 +740,7 @@ export async function runDemographicFlows(
               .observations["19"]!.value!,
           }
         : {
-            // Real-unit neutral defaults (years / per-100k) — the 0-100/centered-50
+            // Real-unit neutral defaults (years / per-100k) - the 0-100/centered-50
             // defaults mis-fed healthcareMortalityModifier (P2b Task 0a).
             lifeExpectancy:
               politicalLife ?? val(p.m?.healthcare?.lifeExpectancy, LIFE_EXPECTANCY_MID),
@@ -741,6 +799,7 @@ export async function runDemographicFlows(
       vector,
       flows,
       m: p.m,
+      turnsPerStep,
       militaryServicePop: p.conscription.activeServingPop,
       servingMaleByAge: serving.male,
       servingFemaleByAge: serving.female,
@@ -803,7 +862,7 @@ export async function runDemographicFlows(
           vector: work.vector,
           remainingMigrationCapacity: Math.max(
             0,
-            capNetMigrants(Number.MAX_VALUE, totalPopulation(work.before), turnsPerStep) -
+            capNetMigrants(Number.MAX_VALUE, totalPopulation(work.before), work.turnsPerStep) -
               Math.abs(work.flows.netMigration)
           ),
           servingMaleByAge: work.servingMaleByAge,
@@ -848,7 +907,7 @@ export async function runDemographicFlows(
       ])
     );
     const pop = new Map(countryWorks.map((w) => [w.id, totalPopulation(w.vector)]));
-    const targets = computeInternalNetTargets(attract, pop, turnsPerStep);
+    const targets = computeInternalNetTargets(attract, pop, countryWorks[0].turnsPerStep);
     const vectorsMap = new Map(countryWorks.map((w) => [w.id, w.vector]));
     const preInternalPopulation = new Map(
       countryWorks.map((w) => [w.id, totalPopulation(w.vector)])
@@ -882,6 +941,7 @@ export async function runDemographicFlows(
     fertility,
     mortality,
     fertilityPolicyIndex: policyIndex,
+    turnsPerStep,
   } of works) {
     const newPop = Math.max(1, totalPopulation(vector));
     const eligible = Math.round(votingAgePopulation(vector, votingAgeFor(countryId)));
@@ -936,6 +996,8 @@ export async function runDemographicFlows(
     stats: { regionsProcessed: real.length, circuitBreakerTrips },
     refugeeReceptions: receptions.results,
     civilianLosses: civilianLosses.results,
+    targetSnapshots: { demographics: demos, states, metrics: macroMetrics },
+    countySnapshots,
   });
   // 2027 world: pension and health cost pressure from this turn's national
   // age structures, read back by the federal budget.

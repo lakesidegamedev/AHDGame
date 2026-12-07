@@ -1,4 +1,5 @@
 import type { Db } from "mongodb";
+import type { PreloadedMetricInput } from "./providers";
 import type { State } from "@/lib/db/types/state";
 import type { FederalBudget, StateBudget } from "@/lib/db/types/budget";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
@@ -21,7 +22,7 @@ export type SpendingCategory = (typeof SPENDING_CHANNEL_CATEGORIES)[number];
 
 /**
  * byCategory keys folded into each channel. Laws book social-tier costs under
- * three sibling keys (`social`/`welfare`/`socialSecurity`) — the channel sums
+ * three sibling keys (`social`/`welfare`/`socialSecurity`) - the channel sums
  * them so a welfare act's spend reaches the poverty/childPoverty nodes (P3a).
  */
 const CHANNEL_SOURCE_KEYS: Record<SpendingCategory, readonly string[]> = {
@@ -56,18 +57,9 @@ export interface SpendingRollup {
 }
 
 /**
- * Cross-country normalization anchor. Every channel HALF_SAT
- * (PS_SPEND_HALF_SAT=900, SOCIAL_SPEND_HALF_SAT=2700, …) was calibrated in
- * ticket #826 against LIVE US per-capita dollars, when the US sim GDP/capita
- * was ≈$24k. Budgets are stored in each country's own currency at its own sim
- * scale (UK ≈£9.4k GDP/capita, JP in ¥ — orders of magnitude apart), so raw
- * local per-capita spend lands on arbitrary points of the same saturation
- * curve: UK ~11% response across its whole playable range, JP pinned at ~100%.
- * Normalizing by GDP/capita converts spend into fiscal EFFORT (share of average
- * income), then × this reference re-expresses it in the calibrated units -
- * US responses are unchanged by construction, and every other country lands on
- * the same effort curve. The per-capita bill-cost ramp (costs scale with
- * GDP/capita) makes each policy option's response stable across eras too.
+ * Spending channels are calibrated in US-reference dollars. Scaling local
+ * per-capita spend by this anchor over local GDP per capita keeps the response
+ * tied to fiscal effort across currencies and eras.
  */
 export const US_REFERENCE_GDP_PER_CAPITA = 24_000;
 
@@ -84,32 +76,49 @@ const PUBLIC_CAPITAL_SOURCE_KEYS = [
 const publicCapitalSpend = (byCat: Record<string, number>): number =>
   PUBLIC_CAPITAL_SOURCE_KEYS.reduce((sum, key) => sum + num(byCat[key]), 0);
 
+type FederalSpendingRow = Pick<FederalBudget, "_id" | "countryId" | "gdp"> & {
+  spending?: Pick<FederalBudget["spending"], "byCategory">;
+};
+type StateSpendingRow = Pick<StateBudget, "_id"> & {
+  spending?: Pick<StateBudget["spending"], "byCategory">;
+};
+
 /**
  * Per-capita budget spending by category, per region (spec P2 §3, R1 provider).
  * Federal category pools are spread nationally per-capita; state category spend
  * is region-local: `perCapita(region,cat) = federalCat[country]/countryPop +
  * stateCat(region)/region.pop`. One batched read each of states + federal/state
- * budgets — nodes never read budgets themselves (keeps "add a metric = add an
+ * budgets - nodes never read budgets themselves (keeps "add a metric = add an
  * entry" + the R4 perf budget). National-scope synthetic regions are skipped.
  */
-export async function spendingProvider(db: Db): Promise<SpendingRollup> {
+export async function spendingProvider(
+  db: Db,
+  preloaded?: {
+    states?: PreloadedMetricInput<readonly Pick<State, "_id" | "countryId" | "population">[]>;
+    federalBudgets?: PreloadedMetricInput<readonly FederalSpendingRow[]>;
+    stateBudgets?: PreloadedMetricInput<readonly StateSpendingRow[]>;
+  }
+): Promise<SpendingRollup> {
   const [states, federalBudgets, stateBudgets] = await Promise.all([
-    statesCollection(db)
-      .find({})
-      .project<Pick<State, "_id" | "countryId" | "population">>({ countryId: 1, population: 1 })
-      .toArray(),
-    federalBudgetCollection(db)
-      .find({})
-      .project<Pick<FederalBudget, "_id" | "countryId" | "spending" | "gdp">>({
-        countryId: 1,
-        spending: 1,
-        gdp: 1,
-      })
-      .toArray(),
-    stateBudgetsCollection(db)
-      .find({})
-      .project<Pick<StateBudget, "_id" | "spending">>({ spending: 1 })
-      .toArray(),
+    preloaded?.states ??
+      statesCollection(db)
+        .find({})
+        .project<Pick<State, "_id" | "countryId" | "population">>({ countryId: 1, population: 1 })
+        .toArray(),
+    preloaded?.federalBudgets ??
+      federalBudgetCollection(db)
+        .find({})
+        .project<FederalSpendingRow>({
+          countryId: 1,
+          "spending.byCategory": 1,
+          gdp: 1,
+        })
+        .toArray(),
+    preloaded?.stateBudgets ??
+      stateBudgetsCollection(db)
+        .find({})
+        .project<StateSpendingRow>({ "spending.byCategory": 1 })
+        .toArray(),
   ]);
 
   const real = states.filter((s) => !NATIONAL_SCOPE_IDS.has(s._id));

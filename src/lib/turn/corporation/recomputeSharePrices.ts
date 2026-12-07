@@ -3,7 +3,7 @@
  * bond marketPrices, settled matured bonds, and credited/debited corp
  * liquidCapital for coupon flows. Overwrites the placeholder share price
  * written by processCorporationTurn so the persisted price reflects
- * post-bond-turn state — eliminates the one-turn lag for bond cash flows.
+ * post-bond-turn state and eliminates the one-turn lag for bond cash flows.
  *
  * Called from the turn phase registry as a sequential phase between bondTurn
  * and the later end-of-turn wealth/portfolio snapshots. Splitting the bond
@@ -13,13 +13,7 @@
 import { formalizedSubsidiaryCountByParentId } from "@/lib/corporations/subsidiaries/helpers";
 import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type {
-  Bond,
-  CentralBank,
-  CorporateSector,
-  Corporation,
-  CorporationHistory,
-} from "@/lib/db/types";
+import type { Bond, CentralBank, CorporateSector, CorporationHistory } from "@/lib/db/types";
 import {
   getSectorRiskPremium,
   STOCK_SPLIT_PRICE_SMOOTHING_TURNS,
@@ -33,8 +27,9 @@ import {
 } from "./sharePriceFormula";
 import { indexFundOwnershipFraction } from "@/lib/corporations/indexOwnership";
 import {
+  corporateLoanDebtAnchorByCorpId,
   HONEST_LOANS_STAGE,
-  loadCorporateLoanDebtAnchorByCorpId,
+  loadCorporateLoanDebtRows,
   valuationCashAnchor,
 } from "@/lib/corporations/honestBalanceSheets";
 import { normalizedEarningsFromHistory } from "./earningsRollingAverage";
@@ -56,7 +51,12 @@ import { ceoOwnershipFraction } from "@/lib/corporations/ceoOwnership";
 import { bankEquity } from "@/lib/banking/balanceSheet";
 import { bankNpvFromPerTurnIncome } from "@/lib/banking/valuation";
 import { bankIncomeIncludingUnbookedSovereignAssets } from "@/lib/banking/rules/sovereignClaims";
-import { applyPriceMultipliers } from "@/lib/corporations/applyPriceMultipliers";
+import {
+  applyPriceMultipliers,
+  loadPriceMultiplierContext,
+  type PriceMultiplierOperation,
+} from "@/lib/corporations/applyPriceMultipliers";
+import { runInLanes } from "@/lib/turn/settlementLanes";
 import { buildPrimeRateByCountry } from "@/lib/centralBank/helpers";
 import {
   buildBondAndImfPortfolioAnchorByCorpId,
@@ -72,6 +72,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { chunkPlan } from "./resume/rules";
 
 export interface RecomputeSharePricesResult {
   corpsRepriced: number;
@@ -93,8 +94,7 @@ export interface RecomputeSharePricesOptions {
 }
 
 // Last-resort cost-of-capital input when a corp's countryId has no
-// CountryConfig entry. Not a designed economic parameter — just prevents a
-// bad countryId from crashing repricing for every corporation.
+// CountryConfig entry so one unknown country cannot abort the phase.
 const FALLBACK_PRIME_RATE_PERCENT = 5;
 
 // How many prior corporationHistory turns feed the plants trailing-growth
@@ -102,14 +102,15 @@ const FALLBACK_PRIME_RATE_PERCENT = 5;
 // (FUNDAMENTAL_ROLLING_AVG_TURNS): the premium reacts to the same recent
 // past the earnings component prices. One query, no per-corp reads.
 const TRAILING_GROWTH_WINDOW_TURNS = 3;
+const SHARE_PRICE_WRITE_BATCH_SIZE = 500;
+const SHARE_PRICE_WRITE_LANES = 4;
 
 /**
  * Bulk re-price every corporation using fresh post-bondTurn state.
  *
  * Skips a corporation when its same-turn `corporationHistory` snapshot is missing
  * (e.g., the corp turn errored for that corp, or the snapshot writer hasn't run).
- * In that case the placeholder price written by processCorporationTurn stays in
- * place — better to ship slightly-stale data than crash an entire turn.
+ * In that case the fundamental price stays at its corporation-turn value.
  */
 type ProjectedSharePriceSector = Pick<
   CorporateSector,
@@ -126,8 +127,16 @@ async function loadSharePriceRecomputeLookups(
   database: Db,
   gameState: Promise<Awaited<ReturnType<typeof getGameStateCore>>>
 ) {
-  const [rawCorporations, allSectors, activeBonds, centralBanks, exchangeRateDocs, cfg] =
-    await Promise.all([
+  const configRead = gameConfigCollection(database).findOne(
+    { _id: "default" },
+    { projection: { fundedValuationStage: 1, honestBalanceSheetsStage: 1 } }
+  );
+  const honestBalanceSheetsStageRead = configRead.then((config) => {
+    const stage = config?.honestBalanceSheetsStage;
+    return typeof stage === "number" ? stage : 0;
+  });
+  const [valuationRows, cfg, honestBalanceSheetsStage, corporateLoanRows] = await Promise.all([
+    Promise.all([
       corporationsCollection(database)
         .find(
           {},
@@ -135,8 +144,10 @@ async function loadSharePriceRecomputeLookups(
             projection: {
               countryId: 1,
               countryOwnerId: 1,
+              headquartersState: 1,
               federationPendingHeadquartersId: 1,
               type: 1,
+              secondaryType: 1,
               liquidCurrencyCode: 1,
               liquidCapital: 1,
               sharePrice: 1,
@@ -150,6 +161,10 @@ async function loadSharePriceRecomputeLookups(
               subsidiaryFormalizedAtTurn: 1,
               superShareMultiplier: 1,
               publicFloat: 1,
+              priceMultiplierRevision: 1,
+              orderFlowMultiplier: 1,
+              orderFlowWindowBuyValue: 1,
+              orderFlowWindowSellValue: 1,
               pendingShareIssuance: 1,
               pendingIpoShares: 1,
               earningsHistory: 1,
@@ -209,11 +224,15 @@ async function loadSharePriceRecomputeLookups(
       exchangeRatesCollection(database)
         .find({}, { projection: { currencyCode: 1, rate: 1 } })
         .toArray(),
-      gameConfigCollection(database).findOne(
-        { _id: "default" },
-        { projection: { fundedValuationStage: 1, honestBalanceSheetsStage: 1 } }
-      ),
-    ]);
+    ]),
+    configRead,
+    honestBalanceSheetsStageRead,
+    honestBalanceSheetsStageRead.then((stage) =>
+      stage >= HONEST_LOANS_STAGE ? loadCorporateLoanDebtRows(database) : []
+    ),
+  ]);
+
+  const [rawCorporations, allSectors, activeBonds, centralBanks, exchangeRateDocs] = valuationRows;
 
   const { firms: corporations, facilities: sectors } = excludePendingFederationFirms(
     rawCorporations,
@@ -293,16 +312,15 @@ async function loadSharePriceRecomputeLookups(
     }))
   );
 
-  const honestBalanceSheetsStage =
-    typeof cfg?.honestBalanceSheetsStage === "number" ? cfg.honestBalanceSheetsStage : 0;
   const fundedValuationStage =
     typeof cfg?.fundedValuationStage === "number" ? cfg.fundedValuationStage : 0;
-  const corporateLoanDebtByCorpId =
-    honestBalanceSheetsStage >= HONEST_LOANS_STAGE
-      ? await loadCorporateLoanDebtAnchorByCorpId(database, exchangeRatesByCurrency)
-      : new Map<string, number>();
+  const corporateLoanDebtByCorpId = corporateLoanDebtAnchorByCorpId(
+    corporateLoanRows,
+    exchangeRatesByCurrency
+  );
 
   return {
+    rawCorporations,
     corporations,
     sectors,
     sectorsByCorp,
@@ -330,6 +348,9 @@ export async function recomputeSharePricesAfterBondTurn(
   const gameStateRead = getGameStateCore(database);
   const lookupsRead = loadSharePriceRecomputeLookups(database, gameStateRead);
   const marketModeRead = getMarketSystemModeForDb(database);
+  const multiplierContextRead = options?.applyMultipliers
+    ? loadPriceMultiplierContext(database)
+    : Promise.resolve(undefined);
 
   const historiesRead = corporationHistoryCollection(database)
     .find({ turn: { $gte: turn - TRAILING_GROWTH_WINDOW_TURNS, $lte: turn } })
@@ -358,27 +379,31 @@ export async function recomputeSharePricesAfterBondTurn(
       cashSnapshotAt: 1,
     })
     .toArray();
-  const [gameState, marketMode, lookups, historyRows] = await Promise.all([
+  const [gameState, marketMode, lookups, historyRows, multiplierContext] = await Promise.all([
     gameStateRead,
     marketModeRead,
     lookupsRead,
     historiesRead,
+    multiplierContextRead,
   ]);
-  const histRows = historyRows.filter((row) => row.turn === turn);
-  const prevHistRows = historyRows.filter((row) => row.turn < turn);
   options?.onLoadedSectors?.(lookups.sectors);
-  if (lookups.corporations.length === 0) return { corpsRepriced: 0, corpsSkipped: 0 };
+  if (lookups.rawCorporations.length === 0) return { corpsRepriced: 0, corpsSkipped: 0 };
 
   const currentYear = gameState?.currentYear;
   const plantsEnabled = marketAtLeast(marketMode, "plants");
   const realGrowth = lookups.fundedValuationStage >= 1;
-  const histByCorpId = new Map(histRows.map((h) => [h.corporationId.toString(), h]));
+  const histByCorpId = new Map<string, (typeof historyRows)[number]>();
   const priorsByCorpId = new Map<
     string,
     { turn: number; sharePrice: number; sectorNPV?: number; realOutputAnchor?: number }[]
   >();
-  for (const h of prevHistRows) {
+  for (const h of historyRows) {
     const key = h.corporationId.toString();
+    if (h.turn === turn) {
+      histByCorpId.set(key, h);
+      continue;
+    }
+    if (h.turn >= turn) continue;
     const list = priorsByCorpId.get(key);
     if (list) list.push(h);
     else priorsByCorpId.set(key, [h]);
@@ -395,8 +420,10 @@ export async function recomputeSharePricesAfterBondTurn(
   // documents reflect the post-corp-turn state.
   const baseEarningsMap = new Map<string, number>();
   const totalSharesById = new Map<string, number>();
+  const corpById = new Map<string, (typeof lookups.corporations)[number]>();
   for (const corp of lookups.corporations) {
     const id = corp._id.toString();
+    corpById.set(id, corp);
     const charter = corp.bankCharter?.status === "active" ? corp.bankCharter : null;
     const bankIncomeAnchor = charter
       ? bankIncomeIncludingUnbookedSovereignAssets(charter) /
@@ -421,14 +448,12 @@ export async function recomputeSharePricesAfterBondTurn(
     const id = corp._id.toString();
     const hist = histByCorpId.get(id);
     if (!hist) {
-      // Snapshot not present — leave the placeholder price untouched.
+      // Snapshot not present. Leave the placeholder price untouched.
       skipped++;
       continue;
     }
 
-    // Re-read corp.liquidCapital fresh — bondTurn has applied coupons since the
-    // corp turn snapshot was taken. corp.liquidCapital is in local currency
-    // post-migration; normalize to ₳ for the formula.
+    // Normalize live cash to anchor units. It includes the bond coupon moves.
     const homeCurrency = resolveCorpLiquidCurrencyCode(corp);
     const fxRate = fxRateForCorpFromMap(corp, lookups.exchangeRatesByCurrency);
     const liquidCapitalAnchor = corpCapitalToAnchor(corp.liquidCapital, homeCurrency, fxRate);
@@ -477,18 +502,14 @@ export async function recomputeSharePricesAfterBondTurn(
         ? growthNumer / growthDenom
         : 0;
 
-    // Capitalized build spend in flight (P3a). Already ₳ on disk — see the
-    // capex contract in sectorProfitBasis.ts — so no FX normalization.
+    // Capitalized build spend is stored in anchor units.
     const constructionInProgressAnchor = sumConstructionInProgressAnchor(sectors);
 
-    // Fallback for an unrecognized countryId (e.g. stale pre-rename data):
-    // getCountryConfig returns undefined rather than a CountryConfig, and
-    // this runs inside the per-corp repricing loop — throwing here would
-    // abort repricing for every corporation, not just this one.
+    // An unrecognized country falls back to the default rate so other firms can still reprice.
     let countryPrimeRate = getCountryConfig(corp.countryId)?.centralBank.defaultPrimeRate;
     if (countryPrimeRate === undefined) {
       console.warn(
-        `[recomputeSharePrices] unrecognized countryId "${corp.countryId}" on corp ${id} — falling back to ${FALLBACK_PRIME_RATE_PERCENT}% prime rate`
+        `[recomputeSharePrices] unrecognized countryId "${corp.countryId}" on corp ${id}. falling back to ${FALLBACK_PRIME_RATE_PERCENT}% prime rate`
       );
       countryPrimeRate = FALLBACK_PRIME_RATE_PERCENT;
     }
@@ -575,21 +596,14 @@ export async function recomputeSharePricesAfterBondTurn(
     });
   }
 
-  if (inputs.length === 0) {
-    return { corpsRepriced: 0, corpsSkipped: skipped };
-  }
-
   const newPrices = computeSharePrices(inputs, turn);
 
-  // Persist new prices to BOTH corporations.sharePrice AND the same-turn
-  // corporationHistory entry — otherwise the chart would show the placeholder
-  // and the live price would diverge. Formula output is ₳; convert to the
-  // owning corp's home currency for persistence (Task 18A).
-  const corpOps: AnyBulkWriteOperation<Corporation>[] = [];
+  // Store the local-currency fundamental in the live row and the same-turn
+  // history. Only the live share price includes the multipliers.
+  const corpOps = new Map<string, PriceMultiplierOperation>();
   const fundamentalPrices = new Map<string, number>();
   const histOps: AnyBulkWriteOperation<CorporationHistory>[] = [];
   const now = new Date();
-  const corpById = new Map(lookups.corporations.map((c) => [c._id.toString(), c]));
   for (const input of inputs) {
     const oid = new ObjectId(input.corpId);
     const anchorPrice = newPrices.get(input.corpId);
@@ -599,7 +613,7 @@ export async function recomputeSharePricesAfterBondTurn(
     const rate = corp ? fxRateForCorpFromMap(corp, lookups.exchangeRatesByCurrency) : 1;
     const localPrice = writeCorpEconomicLocal(anchorPrice, code, rate);
     fundamentalPrices.set(input.corpId, localPrice);
-    corpOps.push({
+    corpOps.set(input.corpId, {
       updateOne: {
         // An IPO, share issue or vote effect may write fundamentalSharePrice
         // between this pass's read and its write, between turns and during a
@@ -631,32 +645,55 @@ export async function recomputeSharePricesAfterBondTurn(
     });
   }
 
-  if (corpOps.length > 0) {
-    if (options?.applyMultipliers) {
-      await applyPriceMultipliers(database, {
-        preloadedSectors: lookups.sectors,
-        operations: corpOps,
-        fundamentalPrices,
-      });
+  const standaloneOps: PriceMultiplierOperation[] = [];
+  if (options?.applyMultipliers) {
+    const multiplierOps: PriceMultiplierOperation[] = [];
+    await applyPriceMultipliers(database, {
+      preloadedCorps: lookups.rawCorporations.filter(
+        (corp) => corp.fundamentalSharePrice !== undefined
+      ),
+      preloadedContext: multiplierContext,
+      preloadedSectors: lookups.sectors,
+      operations: multiplierOps,
+      fundamentalPrices,
+    });
+    for (const op of multiplierOps) {
+      const id = String(op.updateOne.filter._id);
+      if (corpOps.has(id)) corpOps.set(id, op);
+      else standaloneOps.push(op);
     }
-    const [corpResult] = await Promise.all([
-      corporationsCollection(database).bulkWrite(corpOps, {
-        ordered: options?.applyMultipliers === true,
-      }),
-      histOps.length > 0
-        ? corporationHistoryCollection(database).bulkWrite(histOps, { ordered: false })
-        : null,
-    ]);
-    return {
-      corpsRepriced: Math.min(corpResult.matchedCount, fundamentalPrices.size),
-      corpsSkipped:
-        skipped +
-        fundamentalPrices.size -
-        Math.min(corpResult.matchedCount, fundamentalPrices.size),
-    };
   }
 
-  return { corpsRepriced: 0, corpsSkipped: skipped };
+  // Keep matched counts for fundamental reprices independent of multiplier-only writes.
+  const corpBatches = [
+    ...chunkPlan([...corpOps.values()], SHARE_PRICE_WRITE_BATCH_SIZE).map((ops) => ({
+      ops,
+      reprices: true,
+    })),
+    ...chunkPlan(standaloneOps, SHARE_PRICE_WRITE_BATCH_SIZE).map((ops) => ({
+      ops,
+      reprices: false,
+    })),
+  ];
+  let corpsRepriced = 0;
+  const corps = corpBatches.length > 0 ? corporationsCollection(database) : undefined;
+  const history = histOps.length > 0 ? corporationHistoryCollection(database) : undefined;
+  await Promise.all([
+    corps &&
+      runInLanes(corpBatches, SHARE_PRICE_WRITE_LANES, async ({ ops, reprices }) => {
+        const result = await corps.bulkWrite(ops, { ordered: false });
+        if (reprices) corpsRepriced += result.matchedCount;
+      }),
+    history &&
+      runInLanes(
+        chunkPlan(histOps, SHARE_PRICE_WRITE_BATCH_SIZE),
+        SHARE_PRICE_WRITE_LANES,
+        async (ops) => {
+          await history.bulkWrite(ops, { ordered: false });
+        }
+      ),
+  ]);
+  return { corpsRepriced, corpsSkipped: skipped + corpOps.size - corpsRepriced };
 }
 
 export async function recomputeTurnSharePrices(

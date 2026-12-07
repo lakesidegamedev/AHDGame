@@ -1,16 +1,23 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { ObjectId } from "mongodb";
+import { createMockDb } from "@/lib/test-utils/mockDb";
+import type { Db } from "mongodb";
 import {
   pickNppCorpBond,
   nppTreasurySurplus,
   NPP_TREASURY_INVEST_FRACTION,
   type NppTreasuryBond,
+  processNppCorpTreasury,
 } from "./nppCorpTreasury";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 
 const MEYER_CASH = 1_400_000;
 const MEYER_REVENUE = 25_000;
 const CORP_ID = new ObjectId().toString();
+
+vi.mock("@/lib/bonds/marketPoolLedger", () => ({
+  withBondPoolLedgerSnapshot: async (_db: Db, _turn: number, run: () => Promise<unknown>) => run(),
+}));
 
 function bond(over: Partial<NppTreasuryBond> = {}): NppTreasuryBond {
   return {
@@ -42,6 +49,25 @@ describe("nppTreasurySurplus", () => {
   it("treats Meyer-scale cash against daily revenue as idle", () => {
     expect(nppTreasurySurplus(MEYER_CASH, MEYER_REVENUE)).toBe(MEYER_CASH - MEYER_REVENUE);
   });
+});
+
+it("does not load sectors for a corporation without positive earnings", async () => {
+  const db = createMockDb();
+  db.collection("corporations");
+  db.collection("corporateSectors");
+  db.collectionMocks.corporations!.find = vi.fn().mockReturnValue({
+    toArray: vi.fn().mockResolvedValue([
+      {
+        _id: new ObjectId(),
+        ceoType: "npp",
+        countryId: "US",
+        earningsHistory: [-10],
+        liquidCapital: 1000,
+      },
+    ]),
+  });
+  expect(await processNppCorpTreasury(db as unknown as Db, 4, new Date())).toBe(0);
+  expect(db.collectionMocks.corporateSectors!.find).not.toHaveBeenCalled();
 });
 
 describe("pickNppCorpBond (ticket 1060)", () => {

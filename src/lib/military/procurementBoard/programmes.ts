@@ -1,11 +1,12 @@
 import type { UnitDomain } from "@/lib/db/types/militaryUnit";
+import { LEGACY_LOT_SCALE } from "@/lib/military/arsenal";
 
 /**
  * One platform programme the defence ministry can order against.
  *
- * `lots` is the NOMINAL size of a full buy. The board posts SHORTER orders than that,
- * sized from the arsenal's actual shortfall, so a programme is a durable identity across
- * many small contracts rather than one enormous obligation.
+ * `lots` is the NOMINAL size of a full buy, in the lot unit `programmesFor` returns. The board
+ * posts SHORTER orders than that, sized from the actual shortfall, so a programme is a
+ * durable identity across many contracts rather than one enormous obligation.
  *
  * `fromYear` gates a programme behind the world clock, so a 1953 world is offered Sabres
  * and Pattons and a 2027 world is offered its own generation. Grade is the quality of
@@ -680,6 +681,219 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     lots: 12,
     note: "Landing craft flotilla",
   },
+
+  // ── Small equipment ───────────────────────────────────────────────────────
+  // The cheap end of the catalogue. These are deliberately short nominal buys so the
+  // board can post work a small plant can fund and finish, rather than only tranches
+  // sized for a national champion. Adding a platform is safe; changing a grade or a
+  // fromYear is a balance change.
+  {
+    id: "m35-truck",
+    name: "M35 Cargo Truck",
+    domain: "ground",
+    grade: 0,
+    fromYear: 1953,
+    lots: 2,
+    note: "Logistics truck company",
+  },
+  {
+    id: "m1-garand",
+    name: "M1 Garand",
+    domain: "ground",
+    grade: 0,
+    fromYear: 1953,
+    lots: 1,
+    note: "Infantry small arms",
+  },
+  {
+    id: "prc-10-radio",
+    name: "AN/PRC-10 Radio",
+    domain: "ground",
+    grade: 0,
+    fromYear: 1953,
+    lots: 1,
+    note: "Field radio sets",
+  },
+  {
+    id: "t33-trainer",
+    name: "T-33 Shooting Star",
+    domain: "air",
+    grade: 0,
+    fromYear: 1953,
+    lots: 2,
+    note: "Jet trainer squadron",
+  },
+  {
+    id: "l19-birddog",
+    name: "L-19 Bird Dog",
+    domain: "air",
+    grade: 0,
+    fromYear: 1953,
+    lots: 1,
+    note: "Observation aircraft",
+  },
+  {
+    id: "harbour-tug",
+    name: "Harbour Tug",
+    domain: "naval",
+    grade: 0,
+    fromYear: 1953,
+    lots: 1,
+    note: "Port support vessels",
+  },
+  {
+    id: "pbr-mk1",
+    name: "PBR Mk I",
+    domain: "naval",
+    grade: 0,
+    fromYear: 1955,
+    lots: 1,
+    note: "River patrol boats",
+  },
+  {
+    id: "aerobee",
+    name: "Aerobee Sounding Rocket",
+    domain: "space",
+    grade: 0,
+    fromYear: 1953,
+    lots: 1,
+    note: "Sounding rockets",
+  },
+  {
+    id: "larc-v",
+    name: "LARC-V",
+    domain: "marine",
+    grade: 0,
+    fromYear: 1956,
+    lots: 1,
+    note: "Amphibious lighters",
+  },
+  {
+    id: "m151-mutt",
+    name: "M151 MUTT",
+    domain: "ground",
+    grade: 1,
+    fromYear: 1960,
+    lots: 1,
+    note: "Light utility vehicles",
+  },
+  {
+    id: "m60-mg",
+    name: "M60 Machine Gun",
+    domain: "ground",
+    grade: 1,
+    fromYear: 1960,
+    lots: 1,
+    note: "Machine gun teams",
+  },
+  {
+    id: "firebee",
+    name: "AQM-34 Firebee",
+    domain: "air",
+    grade: 1,
+    fromYear: 1960,
+    lots: 1,
+    note: "Reconnaissance drones",
+  },
+  {
+    id: "scout-slv",
+    name: "Scout Launch Vehicle",
+    domain: "space",
+    grade: 1,
+    fromYear: 1961,
+    lots: 1,
+    note: "Small launch vehicles",
+  },
+  {
+    id: "m72-law",
+    name: "M72 LAW",
+    domain: "rocket",
+    grade: 1,
+    fromYear: 1963,
+    lots: 1,
+    note: "Anti-tank rockets",
+  },
+  {
+    id: "swift-boat",
+    name: "Mk I Swift Boat",
+    domain: "naval",
+    grade: 1,
+    fromYear: 1966,
+    lots: 1,
+    note: "Coastal patrol boats",
+  },
+  {
+    id: "tow-missile",
+    name: "BGM-71 TOW",
+    domain: "rocket",
+    grade: 1,
+    fromYear: 1970,
+    lots: 1,
+    note: "Anti-tank missile teams",
+  },
+  {
+    id: "stinger",
+    name: "FIM-92 Stinger",
+    domain: "rocket",
+    grade: 1,
+    fromYear: 1981,
+    lots: 1,
+    note: "Man-portable air defence",
+  },
+  {
+    id: "lcac",
+    name: "LCAC",
+    domain: "marine",
+    grade: 2,
+    fromYear: 1986,
+    lots: 1,
+    note: "Air-cushioned landing craft",
+  },
+  {
+    id: "javelin",
+    name: "FGM-148 Javelin",
+    domain: "rocket",
+    grade: 2,
+    fromYear: 1996,
+    lots: 1,
+    note: "Anti-tank guided missiles",
+  },
+  {
+    id: "cubesat",
+    name: "CubeSat",
+    domain: "space",
+    grade: 2,
+    fromYear: 2000,
+    lots: 1,
+    note: "Small satellites",
+  },
+  {
+    id: "rq11-raven",
+    name: "RQ-11 Raven",
+    domain: "air",
+    grade: 2,
+    fromYear: 2005,
+    lots: 1,
+    note: "Hand-launched drones",
+  },
+  {
+    id: "mrap",
+    name: "MRAP",
+    domain: "ground",
+    grade: 2,
+    fromYear: 2007,
+    lots: 2,
+    note: "Protected patrol vehicles",
+  },
+  {
+    id: "mkvi-patrol",
+    name: "Mk VI Patrol Boat",
+    domain: "naval",
+    grade: 2,
+    fromYear: 2015,
+    lots: 1,
+    note: "Coastal patrol craft",
+  },
 ];
 
 /** Programmes a world at `year` may be offered, filtered by era ceiling. */
@@ -690,5 +904,8 @@ export function programmesFor(
 ): BoardProgramme[] {
   return BOARD_PROGRAMMES.filter(
     (p) => p.domain === domain && p.fromYear <= year && p.grade <= eraMaxGrade
-  );
+  ).map((p) => ({
+    ...p,
+    lots: Math.max(1, Math.round(p.lots * LEGACY_LOT_SCALE)),
+  }));
 }

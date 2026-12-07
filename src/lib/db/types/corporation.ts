@@ -1115,6 +1115,72 @@ export interface Corporation {
   parentDividendFloorSetByCorpId?: ObjectId;
   /** Cooldown anchor for spin-offs initiated BY this corp (Phase 2). */
   lastSpinOffTurn?: number;
+  /** Cooldown anchor for group subsidiary mergers completed on this corp. */
+  lastGroupMergeTurn?: number;
+  /** Cooldown anchor for timed group sector transfers on this corp (separate from spin-offs). */
+  lastGroupTransferTurn?: number;
+  /** Active restructuring margin-drag windows on this corporation (read in O(1) by marginStack). */
+  groupRestructuringPenalty?: {
+    mergeUntilTurn?: number;
+    transferUntilTurn?: number;
+  };
+  /** Timed subsidiary mergers and bidirectional sector transfers initiated by this parent corp. */
+  pendingGroupTransitions?: Array<
+    | {
+        id: string;
+        kind: "merge";
+        fromCorpId: string;
+        toCorpId: string;
+        fromName: string;
+        toName: string;
+        dealMode: "wholly_owned" | "stock" | "cash";
+        twoBanks: boolean;
+        startedTurn: number;
+        endsTurn: number;
+        totalTurns: number;
+        marginPenaltyPts: number;
+        upfrontFeeAnchor: number;
+        buyoutPaidAnchor: number;
+        advisoryPerTurnAnchor: number;
+        failedAttempts?: number;
+        design?: {
+          name: string;
+          isPrivate: boolean;
+          tickerSymbol?: string | null;
+          brandColor?: string;
+          primaryType: OperatingSectorType;
+          secondaryType: OperatingSectorType | null;
+          ceoSource: "to" | "from";
+          dividendFloorPct: number;
+          directiveSource: "to" | "from";
+        };
+      }
+    | {
+        id: string;
+        kind: "transfer";
+        fromCorpId: string;
+        toCorpId: string;
+        fromName: string;
+        toName: string;
+        sectorIds: string[];
+        startedTurn: number;
+        endsTurn: number;
+        totalTurns: number;
+        marginPenaltyPts: number;
+        upfrontFeeAnchor: number;
+        advisoryPerTurnAnchor: number;
+        failedAttempts?: number;
+      }
+  >;
+  /** Conserved financial-services advisory purchase schedules funded by upfront restructuring fees. */
+  groupAdvisorySchedules?: Array<{
+    id: string;
+    countryId: string;
+    startTurn: number;
+    endTurn: number;
+    perTurnAnchor: number;
+    source: "merge" | "transfer" | "focus" | "spinoff";
+  }>;
   /** Pending parent proposal to move specified sites into this subsidiary. */
   subsidiarySectorTransfer?: {
     id: ObjectId;

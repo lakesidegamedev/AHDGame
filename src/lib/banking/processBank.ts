@@ -1,11 +1,28 @@
-import { serviceNpcBulkBook, type NpcBulkInput } from "@/lib/banking/npcBulkLoanService";
+import { representedCashDelta } from "@/lib/banking/rules/representedCashDelta";
+import { KeyedQueue } from "@/lib/turn/settlementLanes";
+import {
+  type DepositFlowRequest,
+  type NpcBulkBookRequest,
+  type NpcBulkResult,
+  requireFreshBankStageKeys,
+  insertBankStageAliases,
+  BankStageBatchGuardMiss,
+  type NpcBulkInput,
+} from "@/lib/banking/npcBulkLoanService";
 
 import { creditIncomeAfterTax } from "@/lib/budget/incomePayout";
+import type { IncomePayoutReferenceContext } from "@/lib/budget/incomePayoutContext";
 
-import type { ObjectId, Db } from "mongodb";
+import type { ObjectId, Db, UpdateOneModel } from "mongodb";
+import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
+import { isDuplicateKeyError } from "@/lib/api/errors";
+import { depositInsuranceFundsCollection } from "@/lib/db/repositories/depositInsuranceFunds";
+import { createHash } from "node:crypto";
+import { forgetSettlementTarget } from "@/lib/banking/settlementReadSnapshot";
+import type { BankingTransition } from "@/lib/banking/rules/boundary";
 
 import type { Corporation, CorporateSector } from "@/lib/db/types";
-import type { BankCharter, BankLoan } from "@/lib/db/types/bank";
+import type { BankCharter, BankLoan, DepositInsuranceFund } from "@/lib/db/types/bank";
 import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
@@ -25,8 +42,16 @@ import {
   insurancePremiumReceiptKey,
   settleInsurancePremiumForTurn,
   type FrozenInsurancePremiumReceipt,
+  type SettleInsurancePremiumInput,
+  type SettleInsurancePremiumResult,
 } from "@/lib/banking/insurancePremium";
+import {
+  computeEvidenceBasedPremiumAnnualRate,
+  computeInsurancePremium,
+} from "@/lib/banking/rules/insurance";
 import { unbookedSovereignAssetIncome } from "@/lib/banking/rules/sovereignClaims";
+import { unbookedNamedLoanOriginationFees } from "@/lib/banking/rules/namedOriginationFees";
+import { maybeAutoUpstreamBankProfit } from "@/lib/banking/bankCash";
 import { npcFlowDelta, perTurnInterest } from "@/lib/banking/rules/loans";
 import { npcBulkCashUnit, truncateNpcBulkCash } from "@/lib/banking/rules/npcBulkCash";
 import {
@@ -40,7 +65,7 @@ import { playerDepositRatePercent } from "@/lib/banking/rates";
 import { depositCeilingFromSectors, getBankDepositCeiling } from "@/lib/banking/capacityAllocation";
 import { roundSavingsAmount } from "@/lib/currency/rules/savingsInterest";
 
-import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
+import { emitTxBulk, loadTxThresholds, type TxInput } from "@/lib/financialTxLog/emit";
 import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import { isDepositTakingCharter } from "@/lib/banking/charterKinds";
@@ -62,11 +87,20 @@ export type DepositTaker = {
 };
 
 export type BankPassCaches = {
+  referenceContext?: IncomePayoutReferenceContext;
+  deliveredDepositFlows?: ReadonlySet<string>;
+  depositInterestEntries?: TxInput[];
+  npcLoanInterestEntries?: TxInput[];
+  namedLoanEntries?: TxInput[];
+  borrowerKeysByBank?: ReadonlyMap<string, readonly string[]>;
   namedLoansByBank?: ReadonlyMap<string, readonly BankLoan[]>;
+  loanBorrowers?: import("@/lib/turn/bankingPassLocks").PreloadedLoanBorrowers;
   eraUnitScale?: number;
   npcShareByBankId: Map<string, number>;
   premiumReceiptByKey: Map<string, FrozenInsurancePremiumReceipt>;
   initializedInsuranceFunds?: Set<CurrencyCode>;
+  insuredCapByCurrency?: ReadonlyMap<CurrencyCode, number>;
+  insuranceFundByCurrency?: Map<CurrencyCode, DepositInsuranceFund>;
   cbById: Map<
     string,
     Pick<
@@ -110,13 +144,25 @@ export type BankPassResult = {
   bankingIncome: number;
 };
 
-export async function processOneBank(
+export type BankPassStage =
+  | { stage: "depositFlow"; request?: DepositFlowRequest }
+  | {
+      stage: "premium";
+      request: PremiumRequest;
+      apply: (result: SettleInsurancePremiumResult) => void;
+    }
+  | { stage: "householdBook"; request: NpcBulkBookRequest; apply: (result: NpcBulkResult) => void }
+  | { stage: "publication"; write: UpdateOneModel<Corporation>; apply: (matched: boolean) => void };
+
+export async function* processOneBank(
   db: Db,
   turn: number,
   row: DepositTaker,
   caches: BankPassCaches,
-  policy: BankingPolicySnapshot
-): Promise<BankPassResult> {
+  policy: BankingPolicySnapshot,
+  stageLocks: KeyedQueue = new KeyedQueue(),
+  loanStage?: { ready: Promise<unknown>; release: () => void }
+): AsyncGenerator<BankPassStage, BankPassResult, void> {
   const { corp, charter, rates } = row;
   const currency = charter.currency as CurrencyCode;
   const bankIdHex = corp._id.toString();
@@ -135,10 +181,13 @@ export async function processOneBank(
   };
 
   // Re-check idempotency against live doc (concurrent / retry safety).
-  const live = await corporationsCollection(db).findOne(
-    { _id: corp._id },
-    { projection: { liquidCapital: 1, bankCharter: 1, countryId: 1 } }
-  );
+  const live =
+    caches.namedLoansByBank !== undefined
+      ? corp
+      : await corporationsCollection(db).findOne(
+          { _id: corp._id },
+          { projection: { liquidCapital: 1, bankCharter: 1, countryId: 1 } }
+        );
   if (!live?.bankCharter || live.bankCharter.lastBankingTurn === turn) {
     return result;
   }
@@ -213,33 +262,22 @@ export async function processOneBank(
   };
   const cbDocId = getBankId(getCountryIdForCurrency(currency));
   const cb = caches.cbById.get(cbDocId);
-  const externalBroadMoney =
+  const openingPool = () =>
     typeof cb?.externalBroadMoney === "number" && Number.isFinite(cb.externalBroadMoney)
       ? Math.max(0, cb.externalBroadMoney)
       : 0;
   const share = caches.npcShareByBankId.get(bankIdHex) ?? 0;
-  const uncappedTargetNpc = share * externalBroadMoney;
-  const targetNpc = Math.min(uncappedTargetNpc, npcRoom);
-  // An outflow is capped at the cash in the vault: households cannot take out
-  // what is not there. What they could not take stays on the book as deposits
-  // the bank cannot pay, which is what the solvency pass fails a bank for.
-  // Asking the guarded debit for more only refuses the whole flow.
-  const delta = truncateNpcBulkCash(
-    Math.max(npcFlowDelta(npcDeposits, targetNpc), -Math.floor(cashReserves * 100) / 100),
-    npcBulkCashUnit(cashReserves, externalBroadMoney)
-  );
-  if (delta !== 0) {
-    // A deposit moves money: debit the central bank's household pool and credit
-    // the bank's cash. Without the credit, cash is destroyed while the charter
-    // counts it, so reserve tests demand cash the bank never received.
-    //
-    // Both legs go through the shared money-movement primitive: the idempotency
-    // key is claimed before either leg lands, and a pair that does not net to
-    // zero is refused.
+  const planDepositFlow = (externalBroadMoney: number) => {
+    const targetNpc = Math.min(share * externalBroadMoney, npcRoom);
+    // Leave withdrawals the vault cannot cover on the depositor book.
+    const delta = truncateNpcBulkCash(
+      Math.max(npcFlowDelta(npcDeposits, targetNpc), -Math.floor(cashReserves * 100) / 100),
+      npcBulkCashUnit(cashReserves, externalBroadMoney)
+    );
+    if (!delta) return null;
     const inflow = delta > 0;
-    const flowKey = turnMoveKey(inflow ? "npc-deposit-in" : "npc-deposit-out", bankIdHex, turn);
-    const flow = await settleTransition(db, {
-      key: flowKey,
+    const transition: BankingTransition = {
+      key: turnMoveKey(inflow ? "npc-deposit-in" : "npc-deposit-out", bankIdHex, turn),
       kind: "npc_deposit_flow",
       turn,
       currency,
@@ -261,9 +299,6 @@ export async function processOneBank(
           note: inflow ? "deposit arrives as vault cash" : "withdrawal leaves the vault",
         },
       ],
-      // The deposit aggregate is a projection of the cash that moved: written
-      // as an increment carrying the settlement's stamp, so a retried turn can
-      // neither skip it nor apply it twice.
       projections: [
         {
           collection: "corporations",
@@ -278,19 +313,51 @@ export async function processOneBank(
         amount: delta,
         meta: { targetNpc, share },
       },
-    });
-    // Only what landed IN THIS PASS adjusts the figures the rest of the pass
-    // decides on. A leg or projection that landed on an earlier attempt is
-    // already in the document this pass read.
-    if (flow.status === "applied" && flow.appliedLegs.length === 2) {
+    };
+    return { delta, transition };
+  };
+  const flowKeys = [
+    turnMoveKey("npc-deposit-in", bankIdHex, turn),
+    turnMoveKey("npc-deposit-out", bankIdHex, turn),
+  ];
+  const applyDepositFlow = (delta: number, cashApplied: boolean, depositsApplied: boolean) => {
+    if (cashApplied) {
       cashReserves = Math.max(0, cashReserves + delta);
-      if (cb) cb.externalBroadMoney = Math.max(0, externalBroadMoney - delta);
+      if (cb) cb.externalBroadMoney = Math.max(0, openingPool() - delta);
       result.npcDepositDelta += delta;
     }
-    if (flow.newlyAppliedProjections.includes(0)) {
-      npcDeposits = Math.max(0, npcDeposits + delta);
-    }
-  }
+    if (depositsApplied) npcDeposits = Math.max(0, npcDeposits + delta);
+  };
+  const settleDepositFlow = async () => {
+    const plan = planDepositFlow(openingPool());
+    if (!plan) return;
+    const flow = await settleTransition(db, plan.transition);
+    applyDepositFlow(
+      plan.delta,
+      flow.status === "applied" && flow.appliedLegs.length === 2,
+      flow.newlyAppliedProjections.includes(0)
+    );
+  };
+  yield {
+    stage: "depositFlow",
+    request: flowKeys.some((key) => caches.deliveredDepositFlows?.has(key))
+      ? undefined
+      : {
+          bankId: corp._id,
+          cbDocId,
+          currency,
+          flowKeys,
+          openingPool,
+          plan: planDepositFlow,
+          apply: (delta) => applyDepositFlow(delta, true, true),
+          setOpeningPool: cb
+            ? (pool) => {
+                cb.externalBroadMoney = pool;
+              }
+            : undefined,
+          fallback: settleDepositFlow,
+        },
+  };
 
   stageDone("funding");
 
@@ -348,109 +415,124 @@ export async function processOneBank(
   let legacyNewCredits = new Map<string, number>();
   let npcInterestPaid = roundSavingsAmount(npcInterestDue * interestScale, currency);
 
-  if (playerInterestPaid > 0 && credits.length > 0 && policy.savingsAccounts === "authoritative") {
-    // Under the account model the interest does not leave the vault: the
-    // depositor's claim grows, the bank's liability grows by the same amount,
-    // and the cash stays where it is as that claim's backing. Paying it out of
-    // the vault as well would charge the bank twice (once in cash, once in
-    // liability) and leave the account's backing short by exactly the
-    // interest. So this is a settlement with no legs and a projection per
-    // account, each stamped, so a crash part-way finishes on the next attempt
-    // and a replay credits nothing twice.
-    const settledIncome = await creditIncomeAfterTax(
-      db,
-      "bank-interest:" + bankIdHex,
-      turn,
-      new Date(),
-      credits.map(({ pc, paid }) => ({
-        characterId: pc.characterId,
-        ownerCollection: "characters" as const,
-        currency,
-        gross: paid,
-        income: paid,
-        destination: "currencyBalances.savings." + currency,
-        interest: { authoritative: true, bankId: corp._id },
-      }))
-    );
-    const withheld = settledIncome.reduce((sum, credit) => sum + credit.gross - credit.net, 0);
-    for (const credit of settledIncome)
-      netInterestByCharacter.set(credit.characterId.toHexString(), credit.net);
-    playerInterestWithheld = withheld;
-    cashReserves = Math.max(0, cashReserves - withheld);
-    playerInterestSettled = playerInterestPaid;
-    {
-      const thresholds = caches.txThresholds ?? (await loadTxThresholds(db));
-      await emitTxBulk(
-        db,
-        credits.map(({ pc, paid }) => ({
-          type: "bank_deposit_interest" as const,
-          turn,
-          createdAt: new Date(),
-          subjectType: "character" as const,
-          subjectId: pc.characterId,
-          subjectName: depositorNameById.get(pc.characterId.toString()) ?? "Depositor",
-          amount: paid,
-          currencyCode: currency,
-          counterpartyType: "corporation" as const,
-          counterpartyId: corp._id,
-          counterpartyName: corp.name,
-          meta: {
-            ratePercent: playerRatePercent,
-            retainedAsBacking: true,
-            incomeTaxAtSource: true,
-          },
-        })),
-        thresholds,
-        { turnLengthMinutes: caches.turnLengthMinutes }
-      );
-    }
-  } else if (policy.savingsAccounts !== "authoritative") {
-    const settled = await settleLegacyDepositInterest(
-      db,
-      {
-        key: interestMoveKey,
-        bankId: corp._id,
-        bankName: corp.name,
-        currency,
-        charteredTurn: charter.charteredTurn,
-        turn,
-        npcInterestPaid,
-        ratePercent: playerRatePercent,
-        shortfall: interestShortfall,
-        credits: credits.map(({ pc, paid }) => ({
-          characterId: pc.characterId,
-          amount: paid,
-          name: depositorNameById.get(pc.characterId.toString()) ?? "Depositor",
-        })),
-      },
-      {
-        receipt: caches.legacyInterestReceipts
-          ? (caches.legacyInterestReceipts.get(interestMoveKey) ?? null)
-          : undefined,
-        loadAudit: caches.loadLegacyInterestAudit,
-      }
-    );
-    playerInterestSettled = settled.paid;
-    playerInterestWithheld = settled.withheld ?? 0;
-    legacyInterestDebit = settled.newlyDebited;
-    legacyNewCredits = settled.newlyCredited;
-    npcInterestPaid = settled.npcInterestPaid;
-    result.depositInterestShortfall += settled.shortfall - interestShortfall;
-    if (legacyInterestDebit > 0 || legacyNewCredits.size > 0)
-      emitBankingAuditEvent(
+  await stageLocks.run(
+    policy.savingsAccounts === "authoritative" && playerInterestPaid <= 0
+      ? []
+      : depositors.map((depositor) => `characters:${depositor._id}`),
+    async () => {
+      if (
+        playerInterestPaid > 0 &&
+        credits.length > 0 &&
+        policy.savingsAccounts === "authoritative"
+      ) {
+        // Net interest increases deposit liabilities. Only withholding draws vault cash.
+        const referenceContext = caches.referenceContext;
+        const treasuryKeys = [`incomeTaxTreasury:${live.countryId ?? currency}`];
+        for (const { pc } of credits) {
+          const key = `characters:${pc.characterId.toHexString()}`;
+          const countryId = referenceContext?.contexts?.get(key)?.countryId;
+          if (countryId) treasuryKeys.push(`incomeTaxTreasury:${countryId}`);
+          for (const debt of referenceContext?.debtsByActor?.get(key) ?? [])
+            treasuryKeys.push(`incomeTaxTreasury:${debt.countryId}`);
+        }
+        const settledIncome = await stageLocks.run(treasuryKeys, () =>
+          creditIncomeAfterTax(
+            db,
+            "bank-interest:" + bankIdHex,
+            turn,
+            new Date(),
+            credits.map(({ pc, paid }) => ({
+              characterId: pc.characterId,
+              ownerCollection: "characters" as const,
+              currency,
+              gross: paid,
+              income: paid,
+              destination: "currencyBalances.savings." + currency,
+              interest: { authoritative: true, bankId: corp._id },
+            })),
+            { referenceContext }
+          )
+        );
+        const withheld = settledIncome.reduce((sum, credit) => sum + credit.gross - credit.net, 0);
+        for (const credit of settledIncome)
+          netInterestByCharacter.set(credit.characterId.toHexString(), credit.net);
+        playerInterestWithheld = withheld;
+        cashReserves = Math.max(0, cashReserves - withheld);
+        playerInterestSettled = playerInterestPaid;
         {
-          kind: "account.interest_paid",
-          command: "bank.turn.depositInterest",
-          turn,
-          outcome: "ok",
-          bankId: bankIdHex,
-          currency,
-          amount: settled.paid,
-          settlementId: interestMoveKey,
-        },
-        db
-      );
-  }
+          const entries: TxInput[] = credits.map(({ pc, paid }) => ({
+            type: "bank_deposit_interest" as const,
+            turn,
+            createdAt: new Date(),
+            subjectType: "character" as const,
+            subjectId: pc.characterId,
+            subjectName: depositorNameById.get(pc.characterId.toString()) ?? "Depositor",
+            amount: paid,
+            currencyCode: currency,
+            counterpartyType: "corporation" as const,
+            counterpartyId: corp._id,
+            counterpartyName: corp.name,
+            meta: {
+              ratePercent: playerRatePercent,
+              retainedAsBacking: true,
+              incomeTaxAtSource: true,
+            },
+          }));
+          if (caches.depositInterestEntries) caches.depositInterestEntries.push(...entries);
+          else
+            await emitTxBulk(db, entries, caches.txThresholds ?? (await loadTxThresholds(db)), {
+              turnLengthMinutes: caches.turnLengthMinutes,
+            });
+        }
+      } else if (policy.savingsAccounts !== "authoritative") {
+        const settled = await settleLegacyDepositInterest(
+          db,
+          {
+            key: interestMoveKey,
+            bankId: corp._id,
+            bankName: corp.name,
+            currency,
+            charteredTurn: charter.charteredTurn,
+            turn,
+            npcInterestPaid,
+            ratePercent: playerRatePercent,
+            shortfall: interestShortfall,
+            credits: credits.map(({ pc, paid }) => ({
+              characterId: pc.characterId,
+              amount: paid,
+              name: depositorNameById.get(pc.characterId.toString()) ?? "Depositor",
+            })),
+          },
+          {
+            receipt: caches.legacyInterestReceipts
+              ? (caches.legacyInterestReceipts.get(interestMoveKey) ?? null)
+              : undefined,
+            loadAudit: caches.loadLegacyInterestAudit,
+          }
+        );
+        playerInterestSettled = settled.paid;
+        playerInterestWithheld = settled.withheld ?? 0;
+        legacyInterestDebit = settled.newlyDebited;
+        legacyNewCredits = settled.newlyCredited;
+        npcInterestPaid = settled.npcInterestPaid;
+        result.depositInterestShortfall += settled.shortfall - interestShortfall;
+        if (legacyInterestDebit > 0 || legacyNewCredits.size > 0)
+          emitBankingAuditEvent(
+            {
+              kind: "account.interest_paid",
+              command: "bank.turn.depositInterest",
+              turn,
+              outcome: "ok",
+              bankId: bankIdHex,
+              currency,
+              amount: settled.paid,
+              settlementId: interestMoveKey,
+            },
+            db
+          );
+      }
+    }
+  );
 
   const totalInterestPaid = playerInterestSettled + npcInterestPaid;
   if (totalInterestPaid > 0) {
@@ -505,43 +587,60 @@ export async function processOneBank(
     playerInterestSettled: playerInterestSettled - playerInterestWithheld,
     cashReserves,
     reserveRatioRequired,
+    insuredCap: caches.insuredCapByCurrency?.get(currency),
   });
-  const premium = await settleInsurancePremiumForTurn(
-    db,
-    {
-      bankId: corp._id,
-      countryId: live.countryId,
-      charteredTurn: live.bankCharter.charteredTurn,
-      currency,
-      turn,
-      insuredDeposits: premiumBasis.insuredDeposits,
-      cashReserves,
-      reserveRatioActual: premiumBasis.reserveRatioActual,
-      reserveRatioRequired: premiumBasis.reserveRatioRequired,
-    },
+  const premiumReceipt =
     caches.premiumReceiptByKey.get(
-      insurancePremiumReceiptKey(corp._id, live.bankCharter.charteredTurn ?? 0, turn)
-    ) ?? null,
-    caches.initializedInsuranceFunds
-  );
-  result.premiumShortfall += premium.shortfall;
-  cashReserves = premium.cashReservesAfter ?? Math.max(0, cashReserves - premium.cashDebited);
-  if (premium.applied) {
-    result.insurancePremiumPaid += premium.premiumPaid;
-  }
+      insurancePremiumReceiptKey(corp._id, charter.charteredTurn ?? 0, turn)
+    ) ?? null;
+  const premiumInput: SettleInsurancePremiumInput = {
+    bankId: corp._id,
+    countryId: live.countryId,
+    charteredTurn: charter.charteredTurn,
+    currency,
+    turn,
+    insuredDeposits: premiumBasis.insuredDeposits,
+    cashReserves,
+    reserveRatioActual: premiumBasis.reserveRatioActual,
+    reserveRatioRequired: premiumBasis.reserveRatioRequired,
+  };
+  const settlePremium = () =>
+    settleInsurancePremiumForTurn(
+      db,
+      premiumInput,
+      premiumReceipt,
+      caches.initializedInsuranceFunds,
+      caches.insuranceFundByCurrency
+    );
+  yield {
+    stage: "premium",
+    request: { input: premiumInput, receipt: premiumReceipt, fallback: settlePremium },
+    apply: (premium) => {
+      result.premiumShortfall += premium.shortfall;
+      cashReserves = premium.cashReservesAfter ?? Math.max(0, cashReserves - premium.cashDebited);
+      if (premium.applied) result.insurancePremiumPaid += premium.premiumPaid;
+    },
+  };
 
   stageDone("insurancePremium");
 
   // (d) Named loan servicing. Shared with the loan-book-only pass below.
-  const namedBook = await serviceNamedLoanBook(
-    db,
-    turn,
-    corp,
-    currency,
-    charter.charteredTurn,
-    caches.txThresholds,
-    caches.namedLoansByBank?.get(bankIdHex)
-  );
+  if (loanStage) await loanStage.ready;
+  const namedBook = await stageLocks
+    .run(caches.borrowerKeysByBank?.get(bankIdHex) ?? [], () =>
+      serviceNamedLoanBook(
+        db,
+        turn,
+        corp,
+        currency,
+        charter.charteredTurn,
+        caches.txThresholds,
+        caches.namedLoansByBank?.get(bankIdHex) ?? (caches.namedLoansByBank ? [] : undefined),
+        caches.loanBorrowers,
+        caches.namedLoanEntries
+      )
+    )
+    .finally(() => loanStage?.release());
   result.loanInterestCollected += namedBook.interestCollected;
   result.loanPrincipalRepaid += namedBook.principalRepaid;
   result.defaultsWrittenOff += namedBook.writtenOff;
@@ -556,34 +655,36 @@ export async function processOneBank(
   // Only cash-backed deposits can fund a loan; you cannot lend a pointer.
   const loanFundingCapacity =
     (npcDeposits + premiumBasis.playerCashDeposits) * (1 - premiumBasis.reserveRatioRequired);
-  const bulkResult = await serviceNpcBulkBook(
-    db,
-    turn,
-    corp._id,
-    charter.charteredTurn,
-    currency,
-    rates.lendingRatePercent,
-    {
-      loanFundingCapacity,
-      primeRatePercent: cb?.primeRate ?? 0,
-      cashReserves,
-      totalLoans,
-      cbDocId,
-      cb,
-      bankName: corp.name,
-      requiredReserves:
-        (npcDeposits + premiumBasis.playerCashDeposits) * premiumBasis.reserveRatioRequired,
-      lendingProfile: live.bankCharter.lendingProfile,
+  yield {
+    stage: "householdBook",
+    request: {
+      bankId: corp._id,
+      charteredTurn: charter.charteredTurn,
+      currency,
+      lendingRatePercent: rates.lendingRatePercent,
+      state: {
+        loanFundingCapacity,
+        primeRatePercent: cb?.primeRate ?? 0,
+        cashReserves,
+        totalLoans,
+        cbDocId,
+        cb,
+        bankName: corp.name,
+        requiredReserves:
+          (npcDeposits + premiumBasis.playerCashDeposits) * premiumBasis.reserveRatioRequired,
+        lendingProfile: charter.lendingProfile,
+      },
+      preloaded: caches.npcBulkInputsByBank?.get(bankIdHex),
+      thresholds: caches.txThresholds,
+      interestEntries: caches.npcLoanInterestEntries,
     },
-    caches.npcBulkInputsByBank?.get(bankIdHex),
-    caches.txThresholds
-  );
-  cashReserves = bulkResult.cashReserves;
-  totalLoans = bulkResult.totalLoans;
-  result.loanInterestCollected += bulkResult.interestCollected;
-  result.loanOriginationFeesCollected += bulkResult.feesCollected;
-  result.defaultsWrittenOff += bulkResult.writtenOff;
-  result.npcBulkShortfall += bulkResult.shortfall;
+    apply: (bulkResult) => {
+      result.loanInterestCollected += bulkResult.interestCollected;
+      result.loanOriginationFeesCollected += bulkResult.feesCollected;
+      result.defaultsWrittenOff += bulkResult.writtenOff;
+      result.npcBulkShortfall += bulkResult.shortfall;
+    },
+  };
 
   stageDone("householdBook");
 
@@ -600,81 +701,103 @@ export async function processOneBank(
   let bankingIncome = baseBankingIncome;
   let sovereignCouponIncomeForTurn = 0;
   let treasuryRealizedGainForTurn = 0;
+  let namedOriginationFeesForTurn = 0;
   let underwritingFeesForTurn = 0;
   let published = false;
   let superseded = false;
   const corporations = corporationsCollection(db);
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  // bounded-cas-retry(maxAttempts=3): Retry only when the single bank charter publication compare-and-set loses a concurrent fee/income write.
+  for (let attempt = 0; attempt < 3; attempt++) {
     const unbooked = unbookedSovereignAssetIncome(publicationCharter);
     sovereignCouponIncomeForTurn = unbooked.couponIncome;
     treasuryRealizedGainForTurn = unbooked.realizedGain;
+    namedOriginationFeesForTurn = unbookedNamedLoanOriginationFees(publicationCharter);
     underwritingFeesForTurn =
       publicationCharter.lastBankingUnderwritingFeesTurn === turn
         ? (publicationCharter.lastBankingUnderwritingFees ?? 0)
         : 0;
+    const totalOriginationFeesForTurn =
+      result.loanOriginationFeesCollected + namedOriginationFeesForTurn;
     bankingIncome =
       baseBankingIncome +
+      namedOriginationFeesForTurn +
       sovereignCouponIncomeForTurn +
       treasuryRealizedGainForTurn +
       underwritingFeesForTurn;
 
-    const resultWrite = await corporations.updateOne(
-      bankingTurnPublicationFilter({
-        bankId: corp._id,
-        countryId: live.countryId,
-        charteredTurn: live.bankCharter.charteredTurn,
-        currency,
-        turn,
-        observedIncomeTurn: publicationCharter.lastBankingIncomeTurn,
-        observedSovereignCouponIncome: publicationCharter.lastBankingSovereignCouponIncome,
-        observedTreasuryRealizedGain: publicationCharter.lastBankingTreasuryRealizedGain,
-        observedSovereignCouponPaidLifetime: publicationCharter.sovereignCouponIncomePaidLifetime,
-        observedSovereignCouponBookedLifetime:
-          publicationCharter.sovereignCouponIncomeBookedLifetime,
-        observedTreasuryGainPaidLifetime: publicationCharter.treasuryRealizedGainPaidLifetime,
-        observedTreasuryGainBookedLifetime: publicationCharter.treasuryRealizedGainBookedLifetime,
-        observedUnderwritingFeesTurn: publicationCharter.lastBankingUnderwritingFeesTurn,
-        observedUnderwritingFees: publicationCharter.lastBankingUnderwritingFees,
-      }),
-      {
-        $set: {
-          // Cash is deliberately absent. Every movement in this pass now applies
-          // its own guarded `$inc` through the money primitive, so writing the
-          // in-memory figure here would silently overwrite anything that moved
-          // concurrently and would resurrect money a failed leg never sent. What
-          // is left are the derived aggregates, which are recomputed from the
-          // ledgers each turn and are not balances anyone can claim.
-          "bankCharter.npcDeposits": npcDeposits,
-          "bankCharter.totalDeposits": totalDeposits,
-          "bankCharter.depositCeiling": depositCeiling,
-          "bankCharter.lastBankingTurn": turn,
-          "bankCharter.lastBankingIncome": bankingIncome,
-          "bankCharter.lastBankingIncomeTurn": turn,
-          // The per-turn split behind the net above, so the console can show
-          // interest paid vs earned from the ledger instead of estimating.
-          // Interbank / facility legs land after this stamp and $inc both the
-          // net and their own lines below, starting from zero here.
-          "bankCharter.lastBankingDepositInterest": result.depositInterestPaid,
-          "bankCharter.lastBankingLoanInterest": result.loanInterestCollected,
-          "bankCharter.lastBankingSovereignCouponIncome": sovereignCouponIncomeForTurn,
-          "bankCharter.lastBankingTreasuryRealizedGain": treasuryRealizedGainForTurn,
-          "bankCharter.sovereignCouponIncomeBookedLifetime":
-            publicationCharter.sovereignCouponIncomePaidLifetime ?? 0,
-          "bankCharter.treasuryRealizedGainBookedLifetime":
-            publicationCharter.treasuryRealizedGainPaidLifetime ?? 0,
-          "bankCharter.lastBankingLoanOriginationFees": result.loanOriginationFeesCollected,
-          "bankCharter.lastBankingUnderwritingFees": underwritingFeesForTurn,
-          "bankCharter.lastBankingUnderwritingFeesTurn": turn,
-          "bankCharter.lastBankingInterbankInterestPaid": 0,
-          "bankCharter.lastBankingInterbankInterestReceived": 0,
-          "bankCharter.lastBankingFacilityInterest": 0,
-          "bankCharter.lastBankingInsurancePremium": result.insurancePremiumPaid,
-          "bankCharter.lastBankingWriteoffs": result.defaultsWrittenOff,
-          updatedAt: new Date(),
+    const filter = bankingTurnPublicationFilter({
+      bankId: corp._id,
+      countryId: live.countryId,
+      charteredTurn: live.bankCharter.charteredTurn,
+      currency,
+      turn,
+      observedIncomeTurn: publicationCharter.lastBankingIncomeTurn,
+      observedSovereignCouponIncome: publicationCharter.lastBankingSovereignCouponIncome,
+      observedTreasuryRealizedGain: publicationCharter.lastBankingTreasuryRealizedGain,
+      observedSovereignCouponPaidLifetime: publicationCharter.sovereignCouponIncomePaidLifetime,
+      observedSovereignCouponBookedLifetime: publicationCharter.sovereignCouponIncomeBookedLifetime,
+      observedTreasuryGainPaidLifetime: publicationCharter.treasuryRealizedGainPaidLifetime,
+      observedTreasuryGainBookedLifetime: publicationCharter.treasuryRealizedGainBookedLifetime,
+      observedNamedLoanOriginationFeesPaidLifetime:
+        publicationCharter.namedLoanOriginationFeesPaidLifetime,
+      observedNamedLoanOriginationFeesBookedLifetime:
+        publicationCharter.namedLoanOriginationFeesBookedLifetime,
+      observedUnderwritingFeesTurn: publicationCharter.lastBankingUnderwritingFeesTurn,
+      observedUnderwritingFees: publicationCharter.lastBankingUnderwritingFees,
+    });
+    const update = {
+      $set: {
+        // Cash is deliberately absent. Every movement in this pass now applies
+        // its own guarded `$inc` through the money primitive, so writing the
+        // in-memory figure here would silently overwrite anything that moved
+        // concurrently and would resurrect money a failed leg never sent. What
+        // is left are the derived aggregates, which are recomputed from the
+        // ledgers each turn and are not balances anyone can claim.
+        "bankCharter.npcDeposits": npcDeposits,
+        "bankCharter.totalDeposits": totalDeposits,
+        "bankCharter.depositCeiling": depositCeiling,
+        "bankCharter.lastBankingTurn": turn,
+        "bankCharter.lastBankingIncome": bankingIncome,
+        "bankCharter.lastBankingIncomeTurn": turn,
+        // The per-turn split behind the net above, so the console can show
+        // interest paid vs earned from the ledger instead of estimating.
+        // Interbank / facility legs land after this stamp and $inc both the
+        // net and their own lines below, starting from zero here.
+        "bankCharter.lastBankingDepositInterest": result.depositInterestPaid,
+        "bankCharter.lastBankingLoanInterest": result.loanInterestCollected,
+        "bankCharter.lastBankingSovereignCouponIncome": sovereignCouponIncomeForTurn,
+        "bankCharter.lastBankingTreasuryRealizedGain": treasuryRealizedGainForTurn,
+        "bankCharter.sovereignCouponIncomeBookedLifetime":
+          publicationCharter.sovereignCouponIncomePaidLifetime ?? 0,
+        "bankCharter.treasuryRealizedGainBookedLifetime":
+          publicationCharter.treasuryRealizedGainPaidLifetime ?? 0,
+        "bankCharter.lastBankingLoanOriginationFees": totalOriginationFeesForTurn,
+        "bankCharter.lastBankingNamedLoanOriginationFees": namedOriginationFeesForTurn,
+        "bankCharter.namedLoanOriginationFeesBookedLifetime":
+          publicationCharter.namedLoanOriginationFeesPaidLifetime ?? 0,
+        "bankCharter.lastBankingUnderwritingFees": underwritingFeesForTurn,
+        "bankCharter.lastBankingUnderwritingFeesTurn": turn,
+        "bankCharter.lastBankingInterbankInterestPaid": 0,
+        "bankCharter.lastBankingInterbankInterestReceived": 0,
+        "bankCharter.lastBankingFacilityInterest": 0,
+        "bankCharter.lastBankingInsurancePremium": result.insurancePremiumPaid,
+        "bankCharter.lastBankingWriteoffs": result.defaultsWrittenOff,
+        updatedAt: new Date(),
+      },
+    };
+    let matched = false;
+    if (attempt === 0) {
+      yield {
+        stage: "publication",
+        write: { filter, update },
+        apply: (value) => {
+          matched = value;
         },
-      }
-    );
-    if (resultWrite.matchedCount === 1) {
+      };
+    } else {
+      matched = (await corporations.updateOne(filter, update)).matchedCount === 1;
+    }
+    if (matched) {
       published = true;
       break;
     }
@@ -705,7 +828,287 @@ export async function processOneBank(
     );
   }
 
+  result.loanOriginationFeesCollected += namedOriginationFeesForTurn;
   result.bankingIncome = bankingIncome;
 
+  if (published && !superseded && (publicationCharter.autoUpstreamPercent ?? 0) > 0) {
+    await maybeAutoUpstreamBankProfit(
+      db,
+      corp._id,
+      turn,
+      bankingIncome,
+      publicationCharter.autoUpstreamPercent
+    );
+  }
+
   return result;
+}
+
+export async function publishBankWave(
+  db: Db,
+  turn: number,
+  publications: Array<Extract<BankPassStage, { stage: "publication" }>>
+) {
+  if (!publications.length) return;
+  const corporations = corporationsCollection(db);
+  if (publications.length === 1) {
+    const [{ write, apply }] = publications;
+    apply((await corporations.updateOne(write.filter, write.update)).matchedCount === 1);
+    return;
+  }
+  const { matchedCount } = await corporations.bulkWrite(
+    publications.map(({ write }) => ({ updateOne: write })),
+    { ordered: false }
+  );
+  if (matchedCount === publications.length) {
+    for (const publication of publications) publication.apply(true);
+    return;
+  }
+  const published = await corporations
+    .find(
+      {
+        _id: { $in: publications.map(({ write }) => write.filter._id as ObjectId) },
+        "bankCharter.lastBankingTurn": turn,
+      },
+      { projection: { _id: 1 } }
+    )
+    .toArray();
+  const publishedIds = new Set(published.map(({ _id }) => String(_id)));
+  for (const publication of publications)
+    publication.apply(publishedIds.has(String(publication.write.filter._id)));
+}
+
+type PremiumRequest = {
+  input: SettleInsurancePremiumInput;
+  receipt: FrozenInsurancePremiumReceipt | null;
+  fallback: () => Promise<SettleInsurancePremiumResult>;
+};
+
+export async function settleInsurancePremiumWave(
+  db: Db,
+  turn: number,
+  requests: PremiumRequest[],
+  funds: Map<CurrencyCode, DepositInsuranceFund>,
+  canBatch: boolean
+): Promise<SettleInsurancePremiumResult[]> {
+  const first = requests[0];
+  if (!first) return [];
+  const fund = funds.get(first.input.currency);
+  const insured = requests.filter(({ input }) => input.insuredDeposits > 0);
+  if (canBatch && fund && insured.length && requests.every(({ receipt }) => !receipt)) {
+    const settled = await settlePremiumBatch(db, turn, fund, insured);
+    if (settled) {
+      let i = 0;
+      return Promise.all(
+        requests.map(({ input, fallback }) =>
+          input.insuredDeposits > 0 ? settled[i++]! : fallback()
+        )
+      );
+    }
+    const refreshed = await depositInsuranceFundsCollection(db).findOne({
+      _id: first.input.currency,
+    });
+    if (refreshed) funds.set(first.input.currency, refreshed);
+    else funds.delete(first.input.currency);
+  }
+  const results: SettleInsurancePremiumResult[] = [];
+  for (const request of requests) results.push(await request.fallback());
+  return results;
+}
+
+async function settlePremiumBatch(
+  db: Db,
+  turn: number,
+  fund: DepositInsuranceFund,
+  requests: PremiumRequest[]
+): Promise<SettleInsurancePremiumResult[] | undefined> {
+  const currency = fund._id;
+  const openingExposure = fund.insuredDepositExposureTurnsLifetime ?? 0;
+  const openingPaid = fund.premiumsCollectedLifetime ?? 0;
+  const closing = { balance: fund.balance, exposure: openingExposure, paid: openingPaid };
+  const pricingEvidenceStartTurn = Math.min(fund.pricingEvidenceStartTurn ?? turn, turn);
+  const plans = requests.map(({ input }, index) => {
+    const premiumBaseRate = computeEvidenceBasedPremiumAnnualRate({
+      currentTurn: turn,
+      firstMeasuredTurn:
+        index === 0 ? (fund.pricingEvidenceStartTurn ?? turn) : pricingEvidenceStartTurn,
+      insuredDepositTurns: closing.exposure,
+      paidClaims: fund.measuredPaidClaimsSincePricingStart ?? 0,
+      grossPayouts: fund.measuredGrossClaimsSincePricingStart ?? 0,
+      recoveries: fund.measuredRecoveriesSincePricingStart ?? 0,
+      fundBalance: closing.balance,
+    });
+    const premiumDue = computeInsurancePremium(
+      input.insuredDeposits,
+      input.reserveRatioActual,
+      input.reserveRatioRequired,
+      premiumBaseRate
+    );
+    const premiumPaid = Math.min(
+      premiumDue,
+      Number.isFinite(input.cashReserves) ? Math.max(0, input.cashReserves) : 0
+    );
+    const quote = {
+      insuredDeposits: input.insuredDeposits,
+      premiumPaid,
+      premiumDue,
+      shortfall: premiumDue - premiumPaid,
+    };
+    closing.balance += premiumPaid;
+    closing.paid += premiumPaid;
+    closing.exposure += input.insuredDeposits;
+    const transition: BankingTransition = {
+      key: insurancePremiumReceiptKey(input.bankId, input.charteredTurn, turn),
+      kind: "insurance_premium",
+      turn,
+      currency,
+      legs:
+        premiumPaid > 0
+          ? [
+              {
+                kind: "debit",
+                amount: premiumPaid,
+                collection: "corporations",
+                filter: {
+                  _id: input.bankId,
+                  countryId: input.countryId === undefined ? { $exists: false } : input.countryId,
+                  "bankCharter.status": "active",
+                  "bankCharter.charteredTurn": input.charteredTurn,
+                  "bankCharter.currency": currency,
+                },
+                path: "bankCharter.cashReserves",
+                note: "insurance premium leaves the original bank charter",
+              },
+              {
+                kind: "credit",
+                amount: premiumPaid,
+                collection: "depositInsuranceFunds",
+                filter: { _id: currency },
+                path: "balance",
+                note: "premium into the currency's insurance fund",
+              },
+            ]
+          : [],
+      projections: [],
+      event: {
+        kind: "account.withdrawn",
+        command: "bank.insurance.premium",
+        amount: premiumPaid,
+        meta: {
+          ...quote,
+          reserveRatioActual: input.reserveRatioActual,
+          reserveRatioRequired: input.reserveRatioRequired,
+          premiumBaseRate,
+          bankId: input.bankId.toString(),
+          charteredTurn: input.charteredTurn,
+          currency,
+          countryIdWasPresent: input.countryId !== undefined,
+          ...(input.countryId !== undefined ? { countryId: input.countryId } : {}),
+        },
+      },
+    };
+    return { transition, result: { ...quote, cashDebited: premiumPaid, applied: true } };
+  });
+  const credit = closing.balance - fund.balance;
+  const exposure = closing.exposure - openingExposure;
+  const paid = closing.paid - openingPaid;
+  if (
+    fund.balance + credit !== closing.balance ||
+    openingExposure + exposure !== closing.exposure ||
+    openingPaid + paid !== closing.paid
+  )
+    return;
+  const members = plans.map(({ transition }) => transition);
+  const digest = createHash("sha256")
+    .update(members.map(({ key }) => key).join(":"))
+    .digest("hex");
+  const key = turnMoveKey("insurance-premium-wave", `${currency}:${digest}`, turn);
+  const fundFilter = {
+    _id: currency,
+    balance: fund.balance,
+    insuredDepositExposureTurnsLifetime: fund.insuredDepositExposureTurnsLifetime ?? {
+      $exists: false,
+    },
+    premiumsCollectedLifetime: fund.premiumsCollectedLifetime ?? { $exists: false },
+    pricingEvidenceStartTurn: fund.pricingEvidenceStartTurn ?? { $exists: false },
+    measuredPaidClaimsSincePricingStart: fund.measuredPaidClaimsSincePricingStart ?? {
+      $exists: false,
+    },
+    measuredGrossClaimsSincePricingStart: fund.measuredGrossClaimsSincePricingStart ?? {
+      $exists: false,
+    },
+    measuredRecoveriesSincePricingStart: fund.measuredRecoveriesSincePricingStart ?? {
+      $exists: false,
+    },
+  };
+  try {
+    await withSessionDb(db, async (tx) => {
+      await requireFreshBankStageKeys(
+        tx,
+        members.map(({ key }) => key)
+      );
+      const now = new Date();
+      const vaults = plans.flatMap(({ transition, result }) => {
+        const amount = result.premiumPaid;
+        if (!(amount > 0)) return [];
+        return [
+          {
+            updateOne: {
+              filter: {
+                ...transition.legs[0]!.filter,
+                "bankCharter.cashReserves": { $gte: amount },
+                ...representedCashDelta("bankCharter.cashReserves", -amount),
+                pendingMoneyMoveReceipt: { $exists: false },
+                pendingSettlementProjection: { $exists: false },
+              },
+              update: {
+                $inc: { "bankCharter.cashReserves": -amount, moneyMoveRevision: 1 },
+                $set: { updatedAt: now },
+              },
+            },
+          },
+        ];
+      });
+      if (vaults.length) {
+        if (!(credit > 0)) throw new BankStageBatchGuardMiss();
+        const banks = await corporationsCollection(tx).bulkWrite(vaults);
+        if (banks.matchedCount !== vaults.length) throw new BankStageBatchGuardMiss();
+      }
+      const updated = await depositInsuranceFundsCollection(tx).updateOne(
+        {
+          ...fundFilter,
+          ...representedCashDelta("balance", credit),
+          pendingMoneyMoveReceipt: { $exists: false },
+          pendingSettlementProjection: { $exists: false },
+        },
+        {
+          $inc: {
+            insuredDepositExposureTurnsLifetime: exposure,
+            ...(credit > 0
+              ? { balance: credit, premiumsCollectedLifetime: paid, moneyMoveRevision: 1 }
+              : {}),
+          },
+          $set: { pricingEvidenceStartTurn, updatedAt: now },
+        }
+      );
+      if (updated.matchedCount !== 1) throw new BankStageBatchGuardMiss();
+      await insertBankStageAliases(tx, key, members);
+    });
+  } catch (error) {
+    if (
+      (error instanceof BankStageBatchGuardMiss || isDuplicateKeyError(error)) &&
+      !boundSession(db)
+    )
+      return;
+    throw error;
+  }
+  fund.balance = closing.balance;
+  fund.insuredDepositExposureTurnsLifetime = closing.exposure;
+  if (paid > 0) fund.premiumsCollectedLifetime = closing.paid;
+  fund.pricingEvidenceStartTurn = pricingEvidenceStartTurn;
+  forgetSettlementTarget(db, "cash", "depositInsuranceFunds", currency);
+  forgetSettlementTarget(db, "projection", "depositInsuranceFunds", currency);
+  for (const { input } of requests)
+    forgetSettlementTarget(db, "cash", "corporations", input.bankId);
+  return plans.map(({ result }) => result);
 }

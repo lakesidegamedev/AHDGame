@@ -10,12 +10,12 @@ import { offtakeUnits, type CaptiveProduct } from "./captiveDeliveryRules";
 
 /** Goods the oversupply cut applies to. */
 export const OVERSUPPLY_CUT_COMMODITIES: ReadonlySet<string> = new Set(["financial_services"]);
-/** Supply target as a multiple of last turn's sales. */
-export const OVERSUPPLY_TARGET_RATIO = 1.05;
-/** Sell-through at or above which last turn counts as sold out: demand may be higher, no cut. */
-export const OVERSUPPLY_SOLD_OUT = 0.99;
-/** Deepest cut in one turn, so a bad estimate can never wipe out a market. */
-export const OVERSUPPLY_MIN_SCALE = 0.5;
+/** Supply target as a multiple of last turn's sales (10% buffer prevents cobweb shortages). */
+export const OVERSUPPLY_TARGET_RATIO = 1.1;
+/** Sell-through at or above which last turn counts as healthy: no global cut under 10% unsold. */
+export const OVERSUPPLY_SOLD_OUT = 0.9;
+/** Deepest cut in one turn (max 15% trim) so a surplus never whipsaws into a shortage. */
+export const OVERSUPPLY_MIN_SCALE = 0.85;
 
 export interface OversupplyInput {
   /** Last turn's units offered of the good, world-wide (own-site deliveries included). */

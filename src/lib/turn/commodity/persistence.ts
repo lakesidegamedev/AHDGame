@@ -22,10 +22,12 @@ import { commodityFlowsCollection } from "@/lib/db/repositories/commodityFlows";
 import type { Document } from "mongodb";
 import { commodityPriceHistoryCollection } from "@/lib/db/repositories/commodityPriceHistory";
 import { tradeFlowSnapshotsCollection } from "@/lib/db/repositories/tradeFlowSnapshots";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 
 export interface TurnPersistenceInputs {
   marketSystemMode: Parameters<typeof marketAtLeast>[0];
   worldEpoch?: string | null;
+  prevFlowsRead: Promise<PromiseSettledResult<readonly Document[]>>;
   global: GlobalLedger;
   byCountry: CountryLedger;
   corporationIds: readonly ObjectId[];
@@ -44,6 +46,7 @@ export interface TurnPersistenceInputs {
   tradeClearing: ReturnType<typeof clearAllCommodities>;
   reachableBooks: ReturnType<typeof buildReachableBooks>;
   countries: CountryId[];
+  persistSourcing?: () => Promise<void>;
   /** Lane rules for the price-gap routing shadow (#4379); absent skips it. */
   tradeLanes?: {
     affinityFor: (commodity: CommodityType, exporter: CountryId, importer: CountryId) => number;
@@ -123,9 +126,10 @@ export async function persistTurnOutputs(
     tradeClearing,
     reachableBooks,
     countries,
+    worldEpoch,
   } = inputs;
 
-  // Store price history snapshots for charting — uses the actual applied price
+  // Store price history snapshots using the actual applied price
   // (including drift, pegs, and nudges) so charts match what players see.
   const historyDocs = buildPriceHistoryDocs({
     global,
@@ -141,7 +145,6 @@ export async function persistTurnOutputs(
   });
   // Upsert by {commodity, turn} so cron retries overwrite rather than append.
   // Run price history, commodity flow ledger, and trade snapshot persistence concurrently.
-  const pruneCutoff = turn - 240;
   const priceHistoryTask = (async () => {
     if (historyDocs.length > 0) {
       await commodityPriceHistoryCollection<Document>(db).bulkWrite(
@@ -155,21 +158,15 @@ export async function persistTurnOutputs(
         { ordered: false }
       );
     }
-    if (pruneCutoff > 0 && turn % 24 === 0) {
-      await commodityPriceHistoryCollection<Document>(db).deleteMany({
-        turn: { $lt: pruneCutoff },
-      });
-    }
   })();
 
   const flowLedgerTask = marketAtLeast(marketSystemMode, "ledger")
     ? (async () => {
         // Prior turn's stock rows seed this turn's inventory accumulation.
-        const prevFlows = await commodityFlowsCollection<Document>(db)
-          .find({ turn: turn - 1 }, { projection: { commodity: 1, stockUnits: 1 } })
-          .toArray();
+        const prevFlows = await inputs.prevFlowsRead;
+        if (prevFlows.status === "rejected") throw prevFlows.reason;
         const prevStockByCommodity = new Map<CommodityType, number>(
-          prevFlows
+          prevFlows.value
             .filter((f) => typeof f.stockUnits === "number")
             .map((f) => [f.commodity as CommodityType, f.stockUnits as number])
         );
@@ -203,12 +200,6 @@ export async function persistTurnOutputs(
             { ordered: false }
           );
         }
-        const flowPruneCutoff = turn - COMMODITY_FLOW_RETENTION_TURNS;
-        if (flowPruneCutoff > 0 && turn % 24 === 0) {
-          await commodityFlowsCollection<Document>(db).deleteMany({
-            turn: { $lt: flowPruneCutoff },
-          });
-        }
       })()
     : Promise.resolve();
 
@@ -230,59 +221,77 @@ export async function persistTurnOutputs(
   }
   const tradeSnapshotTask = tradeFlowSnapshotsCollection<Document>(db).updateOne(
     { turn },
-    {
-      $set: {
-        ...tradeSnapshot,
-        books: serializeReachableBooks(reachableBooks),
-        ...(turn % 4 === 0 && inputs.tradeLanes
-          ? {
-              arbitrageShadow: computeArbitrageShadow({
-                countries,
-                clearing: tradeClearing,
-                priceOf: (commodity, country) =>
-                  appliedNationalPrices.get(commodity)?.[country] ??
-                  appliedGlobalPrices.get(commodity),
-                laneOpen: (commodity, e, i) => inputs.tradeLanes!.affinityFor(commodity, e, i) > 0,
-                importCostMultiplier: inputs.tradeLanes.importCostMultiplierFor,
-              }),
-            }
-          : {}),
-      },
-    },
+    { $set: { ...tradeSnapshot, books: serializeReachableBooks(reachableBooks) } },
     { upsert: true }
   );
 
-  // The ledger is the sole authority for corporation commodity output. It has
-  // now applied real plant production, extraction realization/capacity, output
-  // mixes, embargoes, policy, and diversions. Only producers have output to persist.
-  const corpOutputTask =
-    corporationIds.length > 0
-      ? (async () => {
-          // On a funded turn the settled market says what each company offered, per
-          // turn, the same units the market screens show (perTurnUnits).
-          const settled = await settledCompanyOutput(db, turn, inputs.worldEpoch);
-          const output = settled ?? supplyByCorporation;
-          const producingIds = corporationIds.filter((id) =>
-            [...(output.get(id.toString())?.values() ?? [])].some((units) => units > 0)
-          );
-          if (producingIds.length === 0) return;
-          await corporationHistoryCollection(db).bulkWrite(
-            settled
-              ? buildCorporationCommodityOutputOps(
-                  producingIds,
-                  settled,
-                  turn,
-                  "market-receipts-per-turn-v1"
-                )
-              : buildCorporationCommodityOutputOps(producingIds, supplyByCorporation, turn),
-            {
-              ordered: false,
-            }
-          );
-        })()
-      : Promise.resolve();
+  await Promise.all([
+    priceHistoryTask,
+    flowLedgerTask,
+    tradeSnapshotTask,
+    inputs.persistSourcing?.(),
+  ]);
 
-  await Promise.all([priceHistoryTask, flowLedgerTask, tradeSnapshotTask, corpOutputTask]);
+  const lanes = inputs.tradeLanes;
+  if (turn % 4 === 0 && lanes) {
+    // Inflation and crisis spillover need current-turn market data. The
+    // arbitrage shadow is a diagnostic on the already-published snapshot.
+    const arbitrageShadow = computeArbitrageShadow({
+      countries,
+      clearing: tradeClearing,
+      priceOf: (commodity, country) =>
+        appliedNationalPrices.get(commodity)?.[country] ?? appliedGlobalPrices.get(commodity),
+      laneOpen: (commodity, exporter, importer) =>
+        lanes.affinityFor(commodity, exporter, importer) > 0,
+      importCostMultiplier: lanes.importCostMultiplierFor,
+    });
+    deferAfterTurn("commodityPrices.arbitrageShadow", async () => {
+      await tradeFlowSnapshotsCollection<Document>(db).updateOne(
+        { turn, updatedAt: now },
+        { $set: { arbitrageShadow } }
+      );
+    });
+  }
+
+  if (corporationIds.length > 0) {
+    deferAfterTurn("commodityPrices.corporationOutput", async () => {
+      // Funded turns chart the settled market's offers in per-turn units.
+      const settled = await settledCompanyOutput(db, turn, worldEpoch);
+      const output = settled ?? supplyByCorporation;
+      const producingIds = corporationIds.filter((id) =>
+        [...(output.get(id.toString())?.values() ?? [])].some((units) => units > 0)
+      );
+      if (producingIds.length === 0) return;
+      await corporationHistoryCollection(db).bulkWrite(
+        buildCorporationCommodityOutputOps(
+          producingIds,
+          output,
+          turn,
+          settled ? "market-receipts-per-turn-v1" : "plants-ledger-v1"
+        ),
+        { ordered: false }
+      );
+    });
+  }
+
+  if (turn % 24 === 0) {
+    const pricePruneCutoff = turn - 240;
+    if (pricePruneCutoff > 0) {
+      deferAfterTurn("commodityPrices.priceHistoryRetention", async () => {
+        await commodityPriceHistoryCollection<Document>(db).deleteMany({
+          turn: { $lt: pricePruneCutoff },
+        });
+      });
+    }
+    const flowPruneCutoff = turn - COMMODITY_FLOW_RETENTION_TURNS;
+    if (flowPruneCutoff > 0 && marketAtLeast(marketSystemMode, "ledger")) {
+      deferAfterTurn("commodityPrices.flowRetention", async () => {
+        await commodityFlowsCollection<Document>(db).deleteMany({
+          turn: { $lt: flowPruneCutoff },
+        });
+      });
+    }
+  }
 
   return { tradeClearedVolume: tradeSnapshot.world.clearedVolume };
 }

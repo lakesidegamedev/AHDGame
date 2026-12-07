@@ -5,7 +5,10 @@ import {
   BOARD_MAX_OPEN_PER_COUNTRY,
   BOARD_MAX_READINESS_SUPPRESSION,
   BOARD_MAX_TARGET_LOTS,
+  BOARD_MIN_LIQUIDITY_PRICE_SHARE,
   BOARD_NEW_OFFERS_PER_TURN,
+  BOARD_SMALL_ORDER_EVERY,
+  BOARD_SMALL_ORDER_MAX_LOTS,
   BOARD_URGENT_PRICE_MULTIPLIER,
   arsenalReadiness,
   arsenalTargetLots,
@@ -29,6 +32,7 @@ import {
   type BoardLiquidity,
 } from "./rules";
 import { programmesFor } from "./programmes";
+import { LEGACY_LOT_SCALE } from "@/lib/military/arsenal";
 
 const PRICE = 1_000_000;
 
@@ -144,6 +148,19 @@ describe("money-scaled pricing", () => {
     expect(price).toBeLessThan(boardBasePrice(PRICE));
   });
 
+  // Money-supply snapshots can be missing while wallets exist, and pricing a lot off one
+  // wallet would make materiel nearly free. The money price is floored against the anchor.
+  it("floors the money price when only wallet cash is known", () => {
+    const liquidity = money({ playerCash: 4_000_000 });
+    const anchored = boardBasePrice(PRICE);
+    const floor = Math.round(anchored * BOARD_MIN_LIQUIDITY_PRICE_SHARE);
+
+    expect(boardLiquidityPrice(liquidity)).toBeLessThan(floor);
+    expect(boardBasePrice(PRICE, liquidity)).toBe(floor);
+    expect(boardBasePrice(PRICE, liquidity)).toBeGreaterThanOrEqual(boardLiquidityPrice(liquidity));
+    expect(boardBasePrice(PRICE, liquidity)).toBeLessThanOrEqual(anchored);
+  });
+
   it("never quotes above the anchored share, however rich the country", () => {
     const rich = money({ corporateCash: 1e15, playerCash: 1e15, marketCap: 1e15 });
     expect(boardBasePrice(PRICE, rich)).toBe(boardBasePrice(PRICE));
@@ -199,7 +216,7 @@ describe("rush orders", () => {
     expect(rush / standard).toBeGreaterThan(BOARD_URGENT_PRICE_MULTIPLIER - 0.1);
     expect(rush / standard).toBeLessThan(BOARD_URGENT_PRICE_MULTIPLIER + 0.1);
     expect(offerWindowTurns(4, "urgent")).toBeLessThan(offerWindowTurns(4));
-    expect(offerWindowTurns(4, "urgent")).toBeGreaterThanOrEqual(4);
+    expect(offerWindowTurns(4, "urgent")).toBeGreaterThanOrEqual(10);
   });
 
   // The premium has to mean something: only an arm badly under its reserve is worth rushing.
@@ -270,7 +287,7 @@ describe("generateBoardOffers", () => {
       expect(offer.lots).toBeGreaterThan(0);
       expect(offer.lots).toBeLessThanOrEqual(BOARD_MAX_LOTS_PER_OFFER);
       expect(offer.pricePerLot).toBeGreaterThan(0);
-      expect(offer.windowTurns).toBeGreaterThanOrEqual(4);
+      expect(offer.windowTurns).toBeGreaterThanOrEqual(10);
     }
   });
 
@@ -315,6 +332,16 @@ describe("generateBoardOffers", () => {
     expect(board({ anchorPrice: 0 })).toEqual([]);
   });
 
+  // A board of full-tranche orders is only work for a large plant. Every third posting is
+  // sized short so a supplier with one line still has something it can sign and finish.
+  it("keeps a share of the board small enough for a small plant", () => {
+    const offers = board({ windowLots: 4_000 });
+    const small = offers.filter((o) => o.lots <= BOARD_SMALL_ORDER_MAX_LOTS);
+    expect(small.length).toBeGreaterThanOrEqual(
+      Math.floor(offers.length / BOARD_SMALL_ORDER_EVERY)
+    );
+  });
+
   it("only offers programmes the world clock has reached", () => {
     const offers = board({ year: 1953, eraMaxGrade: 1 });
     const ids = offers.map((o) => o.programmeId);
@@ -331,9 +358,9 @@ describe("generateBoardOffers", () => {
 });
 
 describe("deadlines", () => {
-  it("allows more time for a larger order, never less than four turns", () => {
-    expect(offerWindowTurns(1)).toBeGreaterThanOrEqual(4);
-    expect(offerWindowTurns(10)).toBeGreaterThan(offerWindowTurns(1));
+  it("allows more time for a larger order, never less than ten turns", () => {
+    expect(offerWindowTurns(1)).toBeGreaterThanOrEqual(10);
+    expect(offerWindowTurns(500)).toBeGreaterThan(offerWindowTurns(1));
     expect(offerDueTurn(20, 9)).toBe(29);
   });
 
@@ -463,10 +490,12 @@ describe("manual postings", () => {
   // A larger order than the board would write itself is still capped small, so one
   // minister cannot eat the list.
   it("clamps an oversized order to the per-offer ceiling", () => {
-    const res = manual({ lots: 99 });
+    const res = manual({ lots: BOARD_MAX_LOTS_PER_OFFER + 1 });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.draft.lots).toBe(BOARD_MAX_LOTS_PER_OFFER);
+    const pool = programmesFor(1965, "ground", 3);
+    const best = [...pool].sort((a, b) => b.grade - a.grade || b.lots - a.lots)[0];
+    expect(res.draft.lots).toBe(Math.min(BOARD_MAX_LOTS_PER_OFFER, best.lots));
   });
 
   it("refuses a full board before it prices anything", () => {
@@ -485,5 +514,27 @@ describe("manual postings", () => {
 
   it("refuses an arm with no platform in service", () => {
     expect(manual({ year: 1900 })).toEqual({ ok: false, reason: "no-programme" });
+  });
+});
+
+describe("small equipment programmes", () => {
+  // Every arm needs its own cheap platform, or the small-order share still hands one arm a
+  // capital ship and leaves it with nothing a small plant can build.
+  it("gives every arm an inexpensive platform to order", () => {
+    for (const domain of ["ground", "air", "naval", "rocket", "marine", "space"] as const) {
+      const pool = programmesFor(1981, domain, 1);
+      expect(pool.some((p) => p.lots <= Math.round(2 * LEGACY_LOT_SCALE))).toBe(true);
+    }
+  });
+
+  // The small band sorts cheapest first, so without current kit it would buy 1950s trucks
+  // in a 2027 world. Every arm needs a modern small platform for that tie-break to find.
+  it("keeps a modern small platform in every arm", () => {
+    for (const domain of ["ground", "air", "naval", "rocket", "marine", "space"] as const) {
+      const pool = programmesFor(2027, domain, 2);
+      expect(pool.some((p) => p.grade >= 2 && p.lots <= Math.round(2 * LEGACY_LOT_SCALE))).toBe(
+        true
+      );
+    }
   });
 });

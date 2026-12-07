@@ -12,6 +12,27 @@ class PreparedBinMarket {
         wasm.__wbg_preparedbinmarket_free(ptr, 0);
     }
     /**
+     * @returns {Float64Array}
+     */
+    contract_pair_flows() {
+        const ret = wasm.preparedbinmarket_contract_pair_flows(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    encode_last_output() {
+        const ret = wasm.preparedbinmarket_encode_last_output(this.__wbg_ptr);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
      * @param {Uint32Array} u32s
      * @param {Float64Array} f64s
      */
@@ -124,11 +145,84 @@ class PreparedBinMarket {
         }
     }
     /**
+     * @returns {Float64Array}
+     */
+    read_compact_preview() {
+        const ret = wasm.preparedbinmarket_read_compact_preview(this.__wbg_ptr);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    read_planning_outputs() {
+        const ret = wasm.preparedbinmarket_read_planning_outputs(this.__wbg_ptr);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @param {Uint32Array} pairs
+     */
+    set_contract_pairs(pairs) {
+        const ptr0 = passArray32ToWasm0(pairs, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.preparedbinmarket_set_contract_pairs(this.__wbg_ptr, ptr0, len0);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
      * @param {number} hflags
      * @param {boolean} whole_units_enabled
      */
     set_flags(hflags, whole_units_enabled) {
         wasm.preparedbinmarket_set_flags(this.__wbg_ptr, hflags, whole_units_enabled);
+    }
+    /**
+     * @param {Uint32Array} order_kinds
+     * @param {number} kind_count
+     */
+    set_trade_flow_kinds(order_kinds, kind_count) {
+        const ptr0 = passArray32ToWasm0(order_kinds, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.preparedbinmarket_set_trade_flow_kinds(this.__wbg_ptr, ptr0, len0, kind_count);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {boolean} seeded_fills
+     * @returns {Float64Array}
+     */
+    settle_compact_credit(seeded_fills) {
+        const ret = wasm.preparedbinmarket_settle_compact_credit(this.__wbg_ptr, seeded_fills);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @param {boolean} seeded_fills
+     * @returns {Float64Array}
+     */
+    settle_compact_preview(seeded_fills) {
+        const ret = wasm.preparedbinmarket_settle_compact_preview(this.__wbg_ptr, seeded_fills);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
     }
     /**
      * @returns {Float64Array}
@@ -168,10 +262,11 @@ class PreparedBinMarket {
         return v1;
     }
     /**
+     * @param {boolean} record_compact_fallback
      * @returns {Float64Array}
      */
-    settle_store() {
-        const ret = wasm.preparedbinmarket_settle_store(this.__wbg_ptr);
+    settle_store(record_compact_fallback) {
+        const ret = wasm.preparedbinmarket_settle_store(this.__wbg_ptr, record_compact_fallback);
         if (ret[3]) {
             throw takeFromExternrefTable0(ret[2]);
         }
@@ -180,13 +275,32 @@ class PreparedBinMarket {
         return v1;
     }
     /**
+     * @param {Uint32Array} order_kinds
+     * @param {number} kind_count
      * @returns {Float64Array}
      */
-    wide_seeded_fills() {
-        const ret = wasm.preparedbinmarket_wide_seeded_fills(this.__wbg_ptr);
-        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    trade_flow_summary(order_kinds, kind_count) {
+        const ptr0 = passArray32ToWasm0(order_kinds, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.preparedbinmarket_trade_flow_summary(this.__wbg_ptr, ptr0, len0, kind_count);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
-        return v1;
+        return v2;
+    }
+    /**
+     * @param {Uint32Array} wide_book_ids
+     * @returns {Float64Array}
+     */
+    wide_seeded_fills(wide_book_ids) {
+        const ptr0 = passArray32ToWasm0(wide_book_ids, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.preparedbinmarket_wide_seeded_fills(this.__wbg_ptr, ptr0, len0);
+        var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v2;
     }
 }
 if (Symbol.dispose) PreparedBinMarket.prototype[Symbol.dispose] = PreparedBinMarket.prototype.free;

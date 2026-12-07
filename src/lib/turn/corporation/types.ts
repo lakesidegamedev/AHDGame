@@ -253,6 +253,10 @@ export interface CorporationLookups {
    */
   honestBalanceSheetsStage?: number;
   corporateLoanDebtByCorpId?: Map<string, number>;
+  /** Scheduled bank-loan interest due this turn, per borrowing corporation, in ₳ (tax deductible & net-income drag). */
+  corporateLoanInterestAnchorByCorpId?: Map<string, number>;
+  /** Scheduled bank-loan total payment (interest + principal) due this turn, per corp, in ₳ (reserved before dividends). */
+  corporateLoanPaymentAnchorByCorpId?: Map<string, number>;
   /** Control-group root per corporation for the dumping guard; null/absent = per corporation. */
   dumpingGuardRootByCorpId?: Map<string, string> | null;
   /**

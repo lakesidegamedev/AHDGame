@@ -1,5 +1,6 @@
 import { runInLanes } from "@/lib/turn/settlementLanes";
-import type { Db } from "mongodb";
+import { constants, gunzipSync, zstdCompressSync, zstdDecompressSync } from "node:zlib";
+import { BSON, Binary, type Db } from "mongodb";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
@@ -12,18 +13,17 @@ const CASH_PHASE = "supply-agreement-cash";
 const CHUNK_PHASE = "supply-agreement-plan-chunk";
 const PROJECTION_PHASE = "supply-agreement-projection";
 const CHUNK_ROWS = 3000;
+const CHUNK_ENCODED_BYTES = 15 * 1024 * 1024;
 export function isRepeatZeroDelivery(delivery: SupplyAgreementDelivery): boolean {
   return (
     delivery.deliveredUnits === 0 &&
     (delivery.shortfallUnits ?? 0) === 0 &&
+    (delivery.penaltyAnchor ?? 0) === 0 &&
     (delivery.supplierCashDeltaLocal ?? 0) === 0 &&
     (delivery.buyerCashDeltaLocal ?? 0) === 0 &&
     (delivery.unpaidSettlementAnchor ?? 0) === 0 &&
     delivery.previousDeliveredUnits === 0 &&
-    delivery.previousTurn !== undefined &&
-    (delivery.marketUnitPrice === undefined ||
-      (delivery.marketUnitPrice === delivery.previousMarketUnitPrice &&
-        delivery.contractUnitPrice === delivery.previousContractUnitPrice))
+    delivery.previousTurn !== undefined
   );
 }
 export type SupplyPlanPart = Pick<
@@ -45,7 +45,8 @@ interface StoredPlanPart {
   status: "applied";
   worldId: string;
   turn: number;
-  result: SupplyPlanPart;
+  result?: SupplyPlanPart;
+  compressedResult?: Binary | { buffer: Record<string, number> | { data: number[] } };
   currency: "MULTI";
   legs: [];
   projections: [];
@@ -60,6 +61,25 @@ interface CashReceipt {
   turn: number;
   result: SupplyCashPlanManifest;
   supplyProjectionsComplete?: boolean;
+}
+function planPartOf(row: StoredPlanPart): SupplyPlanPart {
+  if (row.compressedResult) {
+    const encoded = row.compressedResult;
+    const storedBuffer = encoded.buffer as { data?: number[] } & Record<string, number>;
+    const raw =
+      encoded instanceof Binary
+        ? encoded.buffer
+        : Buffer.from(
+            Array.isArray(storedBuffer.data)
+              ? storedBuffer.data
+              : (Object.values(storedBuffer) as number[])
+          );
+    const isZstd = raw[0] === 0x28 && raw[1] === 0xb5 && raw[2] === 0x2f && raw[3] === 0xfd;
+    const decoded = isZstd ? zstdDecompressSync(raw) : gunzipSync(raw);
+    return (BSON.deserialize(decoded) as { result: SupplyPlanPart }).result;
+  }
+  if (row.result) return row.result;
+  throw new Error("Frozen supply settlement plan is incomplete");
 }
 async function worldIdentity(db: Db): Promise<string> {
   const state = await gameStateCollection(db).findOne(
@@ -96,9 +116,23 @@ export async function prepareSupplyCashPlan(
         )
       );
       const docs: StoredPlanPart[] = [];
+      const freshParts: SupplyPlanPart[] = [];
       for (let index = 0; index < count; index++) {
         const start = index * CHUNK_ROWS,
           end = start + CHUNK_ROWS;
+        const part: SupplyPlanPart = {
+          deliveries: deliveries.slice(start, end),
+          damages: plan.damages.slice(start, end),
+          settledPremiums: plan.settledPremiums.slice(start, end),
+          txEntries: plan.txEntries.slice(start, end),
+        };
+        const serialized = BSON.serialize({ result: part });
+        if (receiveFreshParts) freshParts.push(part);
+        const compressed = zstdCompressSync(serialized, {
+          params: { [constants.ZSTD_c_compressionLevel]: -3 },
+        });
+        if (compressed.length > CHUNK_ENCODED_BYTES)
+          throw new Error("Frozen supply settlement chunk exceeds the storage limit");
         docs.push({
           _id: `supply-plan:${worldId}:${turn}:${index}`,
           kind: "turn-value-settlement",
@@ -110,12 +144,7 @@ export async function prepareSupplyCashPlan(
           legs: [],
           projections: [],
           createdAt: now,
-          result: {
-            deliveries: deliveries.slice(start, end),
-            damages: plan.damages.slice(start, end),
-            settledPremiums: plan.settledPremiums.slice(start, end),
-            txEntries: plan.txEntries.slice(start, end),
-          },
+          compressedResult: new Binary(compressed),
         });
       }
       if (docs.length)
@@ -128,15 +157,7 @@ export async function prepareSupplyCashPlan(
         totalPremiumAnchor: plan.totalPremiumAnchor,
         cashClosings: plan.cashClosings,
       };
-      // Legacy rows can carry undefined fields that BSON stores as null.
-      if (
-        receiveFreshParts &&
-        !plan.damages.some(
-          (row) => row.agreementId === undefined || row.producedUnits === undefined
-        ) &&
-        !plan.txEntries.some((row) => row.subjectName === undefined)
-      )
-        prepared = { manifest, freshParts: docs.map((doc) => doc.result) };
+      if (receiveFreshParts) prepared = { manifest, freshParts };
       return manifest;
     },
     { sourceKey: String(turn), expectedWorldId: worldId }
@@ -197,13 +218,13 @@ export async function replaySupplyPlan(
           worldId: manifest.worldId,
           turn: manifest.turn,
         },
-        { projection: { result: 1, kind: 1, phase: 1, sourceKey: 1 } }
+        { projection: { result: 1, compressedResult: 1, kind: 1, phase: 1, sourceKey: 1 } }
       )
       .toArray();
     const chunks = new Map<string, SupplyPlanPart>();
     for (const row of stored) {
       if (row.kind !== "turn-value-settlement") continue;
-      if (row.phase === CHUNK_PHASE) chunks.set(row._id, row.result);
+      if (row.phase === CHUNK_PHASE) chunks.set(row._id, planPartOf(row as StoredPlanPart));
       if (
         row.phase === PROJECTION_PHASE &&
         row.sourceKey &&
@@ -253,4 +274,33 @@ export async function replaySupplyPlan(
   if (saved.matchedCount !== receiptKeys.length)
     throw new Error("Supply receipts disappeared before projection completion");
   return parts;
+}
+
+/** Read frozen cash-plan inputs when projection delivery runs after the turn. */
+export async function loadSupplyPlanParts(
+  db: Db,
+  manifest: SupplyCashPlanManifest
+): Promise<SupplyPlanPart[]> {
+  if ((await worldIdentity(db)) !== manifest.worldId)
+    throw new Error("Supply projection world changed");
+  if (manifest.chunkKeys.length === 0) return [];
+  const rows = await bankMoneyMovesCollection<StoredPlanPart>(db)
+    .find(
+      {
+        _id: { $in: manifest.chunkKeys },
+        kind: "turn-value-settlement",
+        phase: CHUNK_PHASE,
+        status: "applied",
+        worldId: manifest.worldId,
+        turn: manifest.turn,
+      },
+      { projection: { result: 1, compressedResult: 1 } }
+    )
+    .toArray();
+  const byKey = new Map(rows.map((row) => [row._id, planPartOf(row)]));
+  return manifest.chunkKeys.map((key) => {
+    const part = byKey.get(key);
+    if (!part) throw new Error("Frozen supply settlement plan is incomplete");
+    return part;
+  });
 }

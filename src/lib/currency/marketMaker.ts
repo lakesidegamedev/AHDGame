@@ -1,4 +1,8 @@
-import { withSessionDb } from "@/lib/db/sessionDb";
+import { representedCashDelta } from "@/lib/banking/rules/representedCashDelta";
+import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
+import { conflict } from "@/lib/api/errors";
+import { requireGameActive } from "@/lib/api/requireCorporationActions";
+import { roundSavingsAmount } from "@/lib/currency/rules/savingsInterest";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 /**
  * Market-maker conversion exchanges balances at live quotes with a spread fee.
@@ -7,7 +11,7 @@ import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { resolveEuroConversionQuotes, type ConversionQuoteContext } from "./euro/quotes";
 import { euroLedgerCrossRate } from "./euro/rules";
 import { loadEuroMonetaryUnion } from "./euro/service";
-import type { AnyBulkWriteOperation, Db, ObjectId } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { TradeHistoryEntry, TradeSource } from "@/lib/db/types";
@@ -257,7 +261,15 @@ function resolveMarketMakerSpend(
   if (requested > available + tolerance) {
     return { error: `Insufficient ${currency} balance` };
   }
-  return { spend: Math.min(requested, available) };
+  const limit = Math.min(requested, available);
+  const rounded = roundSavingsAmount(limit, currency);
+  const spend =
+    rounded <= limit
+      ? rounded
+      : roundSavingsAmount(rounded - (currency === "JPY" ? 1 : 0.01), currency);
+  return spend > 0 && spend <= limit
+    ? { spend }
+    : { error: "Amount is below the source ledger precision" };
 }
 
 /**
@@ -274,7 +286,8 @@ function resolveMarketMakerSpend(
  */
 async function executeMarketMakerTradeInner(
   db: Db,
-  params: MarketMakerTradeParams
+  params: MarketMakerTradeParams,
+  history = { _id: new ObjectId(), createdAt: new Date() }
 ): Promise<MarketMakerTradeResult> {
   const { characterId, fromCurrency, toCurrency, amount, turn, source, sourceRef } = params;
 
@@ -360,14 +373,7 @@ async function executeMarketMakerTradeInner(
 
   const fixedCrossRate = euroLedgerCrossRate(union, fromCurrency, toCurrency);
 
-  // Guard against malformed rate documents. If either `.rate` is non-finite
-  // or non-positive, getCrossRate() returns NaN/Infinity and Math.floor of
-  // that propagates into the $inc update — the source balance still gets
-  // debited while the credit side is silently dropped by the driver. The
-  // turn-269 NaN cascade (gdpGrowth NaN → computeMacroTarget NaN →
-  // exchangeRates.rate NaN) triggered exactly this on turns 270–277 and
-  // drained ~$41M from a single bond-maturity payout. Reject up front so
-  // the source balance is never touched on a broken rate.
+  // Reject invalid quotes before computing either wallet leg.
   if (
     fixedCrossRate == null &&
     (!Number.isFinite(fromExRate.rate) ||
@@ -385,9 +391,6 @@ async function executeMarketMakerTradeInner(
     };
   }
 
-  // Calculate spread and net conversion (use resolved spend — may clamp float/display mismatch).
-  // The source currency chair's spread-strength (0.5–1.5×) scales the fee; read
-  // from the already-loaded fromExRate doc so the hot path takes no extra query.
   const spreadStrength = clampForexSpreadStrength(fromExRate.forexSpreadStrength);
   // A player's own trade also pays for its size (measured across their whole
   // lookback, so splitting does not help) and for how quiet the two currencies
@@ -409,15 +412,10 @@ async function executeMarketMakerTradeInner(
   const spreadFee = fixedCrossRate == null ? calculateSpreadFee(spendAmount, feeRate) : 0;
   const netAmount = spendAmount - spreadFee;
   const crossRate = fixedCrossRate ?? getCrossRate(fromExRate.rate, toExRate.rate);
-  // Whole ledger units round down within the union so repeated conversions
-  // cannot manufacture value from rounding now that there is no FX spread.
-  const toAmount =
-    fixedCrossRate == null ? Math.round(netAmount * crossRate) : Math.floor(netAmount * crossRate);
+  // Destination credits are whole ledger units and must fit the net quote.
+  const toAmount = Math.floor(netAmount * crossRate);
 
-  // Belt-and-braces: guard against non-finite derived values even when the
-  // rate inputs passed the check above (extreme denormals, etc.). Fail before
-  // writing so the fromCurrency isn't debited without a matching credit.
-  if (!Number.isFinite(crossRate) || crossRate <= 0 || !Number.isFinite(toAmount)) {
+  if (!Number.isFinite(crossRate) || crossRate <= 0 || !Number.isSafeInteger(toAmount)) {
     return {
       success: false,
       error: "Exchange rate is invalid for one or both currencies",
@@ -428,7 +426,7 @@ async function executeMarketMakerTradeInner(
     };
   }
 
-  if (fixedCrossRate != null && toAmount <= 0)
+  if (toAmount <= 0)
     return {
       success: false,
       error: "Amount is too small to convert into whole ledger units",
@@ -462,7 +460,7 @@ async function executeMarketMakerTradeInner(
           spread: spreadFee,
           ...(tradeAnchor !== undefined ? { anchorAmount: tradeAnchor } : {}),
           turn,
-          createdAt: new Date(),
+          createdAt: history.createdAt,
           source: source ?? "manual",
           ...(sourceRef ? { sourceRef } : {}),
         },
@@ -470,17 +468,23 @@ async function executeMarketMakerTradeInner(
     )) as unknown as MarketMakerTradeResult;
   }
 
-  // Atomic balance update with race-condition guard:
-  // The filter checks the character has sufficient fromCurrency before deducting.
+  // Both wallet increments must survive storage at the current balances.
+  const fromBalance = `currencyBalances.personal.${fromCurrency}`;
+  const toBalance = `currencyBalances.personal.${toCurrency}`;
   const deductInc = buildPersonalBalanceInc(-spendAmount, fromCurrency, true);
   const creditInc = buildPersonalBalanceInc(toAmount, toCurrency, true);
 
-  const result = await db
-    .collection(collection)
-    .updateOne(
-      { _id: characterId, [`currencyBalances.personal.${fromCurrency}`]: { $gte: spendAmount } },
-      { $inc: { ...deductInc, ...creditInc } }
-    );
+  const result = await db.collection(collection).updateOne(
+    {
+      _id: characterId,
+      [fromBalance]: { $gte: spendAmount },
+      $and: [
+        representedCashDelta(fromBalance, -spendAmount),
+        representedCashDelta(toBalance, toAmount),
+      ],
+    },
+    { $inc: { ...deductInc, ...creditInc } }
+  );
 
   if (result.modifiedCount === 0) {
     return {
@@ -494,7 +498,8 @@ async function executeMarketMakerTradeInner(
   }
 
   // Record trade history
-  const tradeEntry: Omit<TradeHistoryEntry, "_id"> = {
+  const tradeEntry: TradeHistoryEntry = {
+    ...history,
     buyerCharacterId: characterId,
     sellerCharacterId: null, // market maker
     fromCurrency,
@@ -505,20 +510,25 @@ async function executeMarketMakerTradeInner(
     spread: spreadFee,
     ...(tradeAnchor !== undefined ? { anchorAmount: tradeAnchor } : {}),
     turn,
-    createdAt: new Date(),
     source: source ?? "manual",
     ...(sourceRef ? { sourceRef } : {}),
   };
-  const { insertedId: tradeHistoryId } = await tradeHistoryCollection(db).insertOne(
-    tradeEntry as TradeHistoryEntry
-  );
+  const { insertedId: tradeHistoryId } = await tradeHistoryCollection(db).insertOne(tradeEntry);
 
   // Distribute spread fee: destroy sink; forexRevenue to the source currency's
   // CB; the reserve slice (in fromCurrency) accrues to the destination currency's
   // CB as a foreign reserve — so converting foreign income (coupons/dividends) to
   // home currency builds the recipient country's foreign-currency reserves in the
   // outflow currency.
-  await distributeSpreadFee(db, spreadFee, fromCountryId, fromCurrency, toCountryId);
+  const session = boundSession(db);
+  await distributeSpreadFee(
+    db,
+    spreadFee,
+    fromCountryId,
+    fromCurrency,
+    toCountryId,
+    session ? { session } : undefined
+  );
 
   return {
     success: true,
@@ -535,6 +545,15 @@ export async function executeMarketMakerTrade(
   db: Db,
   params: MarketMakerTradeParams
 ): Promise<MarketMakerTradeResult> {
+  if (!params.commandId && ((params.source ?? "manual") === "manual" || params.source === "api")) {
+    const history = { _id: new ObjectId(), createdAt: new Date() };
+    return withSessionDb(db, async (transactionDb) => {
+      if (await requireGameActive(transactionDb)) {
+        throw conflict("The game is currently paused.");
+      }
+      return executeMarketMakerTradeInner(transactionDb, params, history);
+    });
+  }
   if (!params.commandId) return executeMarketMakerTradeInner(db, params);
   const request = { ...params, commandId: params.commandId };
   const prior = await replayMarketMakerReceipt(db, request);

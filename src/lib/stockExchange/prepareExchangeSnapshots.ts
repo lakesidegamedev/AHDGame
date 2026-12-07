@@ -72,44 +72,45 @@ export async function prepareExchangeSnapshots(currentTurn: number, db?: Db) {
     .map((c) => c.ceoId);
   const nppCeoIds = corporations.filter((c) => c.ceoType === "npp" && c.ceoId).map((c) => c.ceoId);
 
-  const [characters, imperialChars, nppChars] = await Promise.all([
-    regularCeoIds.length > 0
-      ? charactersCollection(database)
-          .find({ _id: { $in: regularCeoIds } })
-          .project<{ _id: ObjectId; name: string; avatarUrl?: string; sequentialId?: number }>({
-            _id: 1,
-            name: 1,
-            avatarUrl: 1,
-            sequentialId: 1,
-          })
-          .toArray()
-      : Promise.resolve([]),
-    imperialCeoIds.length > 0
-      ? imperialCharactersCollection<Document>(database)
-          .find({ _id: { $in: imperialCeoIds } })
-          .project<{ _id: ObjectId; name: string; avatarUrl?: string; sequentialId?: number }>({
-            _id: 1,
-            name: 1,
-            avatarUrl: 1,
-            sequentialId: 1,
-          })
-          .toArray()
-      : Promise.resolve([]),
-    nppCeoIds.length > 0
-      ? nppsCollection<Document>(database)
-          .find({ _id: { $in: nppCeoIds } })
-          .project<{ _id: ObjectId; name: string; avatarUrl?: string; sequentialId?: number }>({
-            _id: 1,
-            name: 1,
-            avatarUrl: 1,
-            sequentialId: 1,
-          })
-          .toArray()
-      : Promise.resolve([]),
-  ]);
-  const ceoMap = new Map(
-    [...characters, ...imperialChars, ...nppChars].map((c) => [c._id.toString(), c])
-  );
+  const loadCeoMap = () =>
+    Promise.all([
+      regularCeoIds.length > 0
+        ? charactersCollection(database)
+            .find({ _id: { $in: regularCeoIds } })
+            .project<{ _id: ObjectId; name: string; avatarUrl?: string; sequentialId?: number }>({
+              _id: 1,
+              name: 1,
+              avatarUrl: 1,
+              sequentialId: 1,
+            })
+            .toArray()
+        : Promise.resolve([]),
+      imperialCeoIds.length > 0
+        ? imperialCharactersCollection<Document>(database)
+            .find({ _id: { $in: imperialCeoIds } })
+            .project<{ _id: ObjectId; name: string; avatarUrl?: string; sequentialId?: number }>({
+              _id: 1,
+              name: 1,
+              avatarUrl: 1,
+              sequentialId: 1,
+            })
+            .toArray()
+        : Promise.resolve([]),
+      nppCeoIds.length > 0
+        ? nppsCollection<Document>(database)
+            .find({ _id: { $in: nppCeoIds } })
+            .project<{ _id: ObjectId; name: string; avatarUrl?: string; sequentialId?: number }>({
+              _id: 1,
+              name: 1,
+              avatarUrl: 1,
+              sequentialId: 1,
+            })
+            .toArray()
+        : Promise.resolve([]),
+    ]).then(
+      ([characters, imperialChars, nppChars]) =>
+        new Map([...characters, ...imperialChars, ...nppChars].map((c) => [c._id.toString(), c]))
+    );
 
   // Fetch sectors and multi-timeframe price history (1h, 24h, 48h)
   const corpIds = corporations.map((c) => c._id);
@@ -235,7 +236,7 @@ export async function prepareExchangeSnapshots(currentTurn: number, db?: Db) {
     kind: "context" as const,
     context: {
       atOrBeforeBranch,
-      ceoMap,
+      loadCeoMap,
       corpIds,
       corporations,
       currentTurn,

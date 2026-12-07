@@ -198,14 +198,17 @@ export async function settleCorporateOperatingCash(
   snapshots: readonly CorpSnapshot[],
   turn: number,
   now: Date,
-  lanes: number = OPERATING_CASH_LANES
+  lanes: number = OPERATING_CASH_LANES,
+  preloadedContext?: TreasuryCashContext | null
 ): Promise<void> {
   if (!snapshots.length) return;
   return withBankingTelemetryBatch(db, turn, async () => {
     // Old claimed protocols retain their exact receipts; new turns never expose
     // gross modeled earnings or let prior payables consume current withholding.
     const [context, legacy] = await Promise.all([
-      loadTreasuryCashContext(db, turn),
+      preloadedContext === undefined
+        ? loadTreasuryCashContext(db, turn)
+        : Promise.resolve(preloadedContext),
       bankMoneyMovesCollection<{ _id: string }>(db).findOne(
         {
           $or: [
@@ -254,8 +257,12 @@ export async function settleCorporateOperatingCashLegacy(
   const existingRows = await journals
     .find({ _id: { $in: keys } }, { projection: { _id: 1, event: 1 } })
     .toArray();
-  const existingKeys = new Set(existingRows.map((row) => row._id));
-  const journalByKey = new Map(existingRows.map((row) => [row._id, row]));
+  const existingKeys = new Set<string>();
+  const journalByKey = new Map<string, (typeof existingRows)[number]>();
+  for (const row of existingRows) {
+    existingKeys.add(row._id);
+    journalByKey.set(row._id, row);
+  }
 
   // Finish already claimed gross receipts before taking the corporation cash
   // snapshot used for new work. This keeps the read batched while allowing a
@@ -290,10 +297,13 @@ export async function settleCorporateOperatingCashLegacy(
       }
     )
     .toArray();
-  const corporationById = new Map(corporations.map((corp) => [corp._id.toString(), corp]));
-  const cashByCorpId = new Map(
-    corporations.map((corp) => [corp._id.toString(), corp.liquidCapital])
-  );
+  const corporationById = new Map<string, (typeof corporations)[number]>();
+  const cashByCorpId = new Map<string, number>();
+  for (const corp of corporations) {
+    const id = corp._id.toString();
+    corporationById.set(id, corp);
+    cashByCorpId.set(id, corp.liquidCapital);
+  }
 
   // Every Treasury country this call can credit. Legacy receipts and prior
   // tax arrears hold all of them: their destinations are not known up front,
@@ -340,6 +350,27 @@ export async function settleCorporateOperatingCashLegacy(
     const id = treasuryIdByCountry.get(country);
     return id ? { countryId: country, _id: id } : { countryId: country };
   };
+  const treasuryQuoteByCountry = new Map<
+    string,
+    { currencyCode: CurrencyCode; localPerAnchor: number }
+  >();
+  const treasuryQuote = (country: string) => {
+    const cached = treasuryQuoteByCountry.get(country);
+    if (cached) return cached;
+    const currencyCode =
+      context.treasuryCurrencies.get(country) ??
+      COUNTRY_CURRENCY_MAP[country as CountryId] ??
+      snapshotTreasuryCurrency({ countryId: country as CountryId });
+    const localPerAnchor = treasuryAnchorValuation({
+      countryId: country,
+      currencyCode,
+      preset: context.preset,
+      observedRate: context.rates.get(currencyCode),
+    }).anchorRate;
+    const quote = { currencyCode, localPerAnchor };
+    treasuryQuoteByCountry.set(country, quote);
+    return quote;
+  };
 
   // A fresh quote from this turn's snapshot; a resumed receipt uses the quote
   // frozen in its journal instead.
@@ -361,24 +392,7 @@ export async function settleCorporateOperatingCashLegacy(
     const taxAnchor = taxByCountryAnchor.reduce((sum, [, amount]) => sum + amount, 0);
     const taxDestinations = taxByCountryAnchor
       .filter(([, amount]) => amount > 0)
-      .map(([country, amountAnchor]) => {
-        const treasuryCurrency =
-          context.treasuryCurrencies.get(country) ??
-          COUNTRY_CURRENCY_MAP[country as CountryId] ??
-          snapshotTreasuryCurrency({ countryId: country as CountryId });
-        const treasuryRate = treasuryAnchorValuation({
-          countryId: country,
-          currencyCode: treasuryCurrency,
-          preset: context.preset,
-          observedRate: context.rates.get(treasuryCurrency),
-        }).anchorRate;
-        return {
-          country,
-          amountAnchor,
-          currencyCode: treasuryCurrency,
-          localPerAnchor: treasuryRate,
-        };
-      });
+      .map(([country, amountAnchor]) => ({ country, amountAnchor, ...treasuryQuote(country) }));
     return {
       netLocal: netLocal!,
       grossLocal: netLocal! + taxAnchor * sourceRate!,

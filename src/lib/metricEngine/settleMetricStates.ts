@@ -1,3 +1,5 @@
+import type { Db } from "mongodb";
+import type { ConflictCapacityApplied } from "@/lib/db/types/conflictCapacity";
 import { advanceProductivity, type ProductivityState } from "@/lib/resetMetrics/rules/productivity";
 
 import { advanceEmployment, type EmploymentState } from "@/lib/labour/rules/employment";
@@ -21,6 +23,7 @@ import {
   sumHostRealizedRevenue,
   sumRealizedRevenue,
   updateRevenueSnapshots,
+  type RevenueSnapshot,
 } from "@/lib/turn/gdpGrowth";
 import { evaluateRegistry } from "@/lib/metricEngine/evaluate";
 import { compoundGdpLevel } from "@/lib/metricEngine/gdpLevel";
@@ -93,7 +96,33 @@ import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 
 import type { RunMetricEngineStageContext } from "@/lib/metricEngine/phase";
 
-export async function settleMetricStates(context: RunMetricEngineStageContext): Promise<number> {
+export function buildMetricStateWrites(context: RunMetricEngineStageContext) {
+  const macroOps: Array<{
+    updateOne: {
+      filter: { _id: string };
+      update: {
+        $set: Record<
+          string,
+          number | Date | EmploymentState | ProductivityState | SocietyPressureState
+        >;
+        $unset?: Record<string, "">;
+      };
+    };
+  }> = [];
+  const stateOps: Array<{
+    updateOne: {
+      filter: { _id: string };
+      update: {
+        $set: Record<string, number | string | RevenueSnapshot[] | ConflictCapacityApplied>;
+        $unset?: Record<string, "">;
+      };
+    };
+  }> = [];
+  const settledCapacityIds: string[] = [];
+  const nominalGdpByCountry = new Map<string, number>();
+  const targetNudgesByCountry = new Map<string, Record<NodeId, number>>();
+  const envelopesByCountry = new Map<string, Record<string, { limit: number; kind: "ceiling" }>>();
+
   for (const state of context.realStates) {
     const countryId = state.countryId;
     const countryMacro = context.macroInputs.byCountry.get(countryId);
@@ -108,7 +137,7 @@ export async function settleMetricStates(context: RunMetricEngineStageContext): 
     const useHostRealized = state.sectorRealizedRevenueUnit === "host";
     const nowHost = sumHostRealizedRevenue(ownedForState);
     const nowAnchor = sumRealizedRevenue(ownedForState, context.sectorTax.plantsEnabled);
-    // Trailing revenue trend (host currency only, so FX cannot leak into it —
+    // Trailing revenue trend (host currency only, so FX cannot leak into it -
     // same rule as the one-turn snapshot). On the legacy→host
     // flip turn the EMA seeds fresh from this turn's host sum and the snapshot
     // log restarts; until a snapshot matures past the minimum span the node
@@ -165,13 +194,13 @@ export async function settleMetricStates(context: RunMetricEngineStageContext): 
         getNeutralStateSalesTaxRate(countryId),
       countryId,
       // §6.1 (P7b): the country's LAGGED NATIONAL model (economic models are national
-      // only — every region inherits its nation's model). This turn's classification
-      // runs AFTER the engine, so the stored value is last turn's — the §7 lag.
+      // only - every region inherits its nation's model). This turn's classification
+      // runs AFTER the engine, so the stored value is last turn's - the §7 lag.
       model: context.prevDocById.get(getNationalDocId(countryId) ?? "")?.economicModel,
     };
 
     // Advance the Solow capital stock off THIS turn's REAL output level (pre-compound
-    // state.gdp deflated, millions — same unit as K). Cold-start seeds K ≈ 3×gdp (P1c-0).
+    // state.gdp deflated, millions - same unit as K). Cold-start seeds K ≈ 3×gdp (P1c-0).
     const output = (0, context.realGdpOf)(state);
     const priceIndexNow = context.priceIndexBefore.get(countryId);
     const capital = state.capitalStock ?? seedCapitalStock(output);
@@ -265,7 +294,7 @@ export async function settleMetricStates(context: RunMetricEngineStageContext): 
     const prevDocForTfp = context.prevDocById.get(state._id);
     // Bridge A: these four paths are demolished for playable regions, so resolve
     // them from the political board first. `?? undefined` is required, not
-    // cosmetic — legacyUnit returns `number | null` while TfpBasketInputs fields
+    // cosmetic - legacyUnit returns `number | null` while TfpBasketInputs fields
     // are `number | undefined`, and a null would bypass the basket's own orRef()
     // reference fallback. economic.rdIntensity and population.urbanizationRate
     // are macroMetrics survivors present for every country, so they stay on the
@@ -388,7 +417,7 @@ export async function settleMetricStates(context: RunMetricEngineStageContext): 
     // own neutral, so a score of 50 reproduces that engine's prior behaviour
     // exactly; `legacyValue` is the generic inverse of the derivation and
     // covers the paths Bridge A has no authored band for. A path resolving to
-    // neither is left absent, and the node's own `??` fallback applies — the
+    // neither is left absent, and the node's own `??` fallback applies - the
     // same treatment a missing stored value always got.
     for (const id of context.POLITICAL_INPUT_IDS) {
       const v =
@@ -409,7 +438,7 @@ export async function settleMetricStates(context: RunMetricEngineStageContext): 
       "value"
     );
     if (wageDelta !== undefined) seedCurrent["economic.labourWageIndexDelta"] = wageDelta;
-    // v2-3b: automation half of the jobs channel — unemploymentNode only.
+    // v2-3b: automation half of the jobs channel - unemploymentNode only.
     const automationDelta = (0, context.readMetricPath)(
       prevDoc,
       "economic.automationIndexDelta",
@@ -435,7 +464,7 @@ export async function settleMetricStates(context: RunMetricEngineStageContext): 
     const countryModel = nationalDocId
       ? context.prevDocById.get(nationalDocId)?.economicModel
       : undefined;
-    let cachedNudges = context.targetNudgesByCountry.get(countryId);
+    let cachedNudges = targetNudgesByCountry.get(countryId);
     if (!cachedNudges) {
       cachedNudges = {};
       for (const [metricId, nudge] of synergyNudges(countryModel)) {
@@ -461,7 +490,7 @@ export async function settleMetricStates(context: RunMetricEngineStageContext): 
         const nodeId = "economic.consumerConfidence";
         cachedNudges[nodeId] = (cachedNudges[nodeId] ?? 0) + bankFailure.consumerConfidence;
       }
-      context.targetNudgesByCountry.set(countryId, cachedNudges);
+      targetNudgesByCountry.set(countryId, cachedNudges);
     }
     // Fresh copy per state: downstream consumers must not share mutable state.
     const targetNudges: Record<NodeId, number> = { ...cachedNudges };
@@ -479,7 +508,7 @@ export async function settleMetricStates(context: RunMetricEngineStageContext): 
 
     // Era envelopes per node for this state's country (null year ⇒ empty map ⇒
     // no clamps). Only enveloped catalog metrics get an entry.
-    let cachedEnvelopes = context.envelopesByCountry.get(countryId);
+    let cachedEnvelopes = envelopesByCountry.get(countryId);
     if (!cachedEnvelopes) {
       cachedEnvelopes = {};
       if (context.eraYear != null) {
@@ -488,7 +517,7 @@ export async function settleMetricStates(context: RunMetricEngineStageContext): 
           if (env) cachedEnvelopes[n.id] = env;
         }
       }
-      context.envelopesByCountry.set(countryId, cachedEnvelopes);
+      envelopesByCountry.set(countryId, cachedEnvelopes);
     }
     const envelopes = { ...cachedEnvelopes };
 
@@ -632,7 +661,7 @@ export async function settleMetricStates(context: RunMetricEngineStageContext): 
       crisisExposure.displacedShare > 0 ||
       crisisExposure.hostingShare > 0 ||
       crisisExposure.infrastructureDamage > 0;
-    // Generic nodes (P2+): persist value + simBaseline per node — but ONLY for
+    // Generic nodes (P2+): persist value + simBaseline per node - but ONLY for
     // metrics the region already stores. Approval scores every metric PRESENT
     // (audit-5), so persisting a node a region never had (e.g. UK-only
     // gcseAttainment on a US doc) would INTRODUCE a new approval term and
@@ -689,7 +718,7 @@ export async function settleMetricStates(context: RunMetricEngineStageContext): 
           macroSet[`livingConflictExposure.${key}`] = value;
       }
       macroSet.lastUpdated = context.now;
-      context.macroOps.push({
+      macroOps.push({
         updateOne: {
           filter: { _id: state._id },
           update: {
@@ -730,15 +759,12 @@ export async function settleMetricStates(context: RunMetricEngineStageContext): 
           repairProgress(obligation, context.turn) >= 1 &&
           context.turn > obligation.createdTurn + obligation.repairTurns
         )
-          context.settledCapacityIds.push(obligation._id);
+          settledCapacityIds.push(obligation._id);
       }
     }
     const newGdp = capacityFold?.gdp ?? compoundedGdp;
     const newNominalGdp = toNominalOutput(newGdp, context.priceIndexAfter.get(countryId));
-    context.nominalGdpByCountry.set(
-      countryId,
-      (context.nominalGdpByCountry.get(countryId) ?? 0) + newNominalGdp
-    );
+    nominalGdpByCountry.set(countryId, (nominalGdpByCountry.get(countryId) ?? 0) + newNominalGdp);
     if (employment)
       macroSet.labourProductivity = advanceProductivity({
         previous: prevDoc?.labourProductivity,
@@ -748,7 +774,7 @@ export async function settleMetricStates(context: RunMetricEngineStageContext): 
         employmentTurn: employment.state.lastTurn,
         countryId,
       });
-    context.stateOps.push({
+    stateOps.push({
       updateOne: {
         filter: { _id: state._id },
         update: {
@@ -806,18 +832,18 @@ export async function settleMetricStates(context: RunMetricEngineStageContext): 
     });
   }
 
-  if (context.macroOps.length > 0) {
-    await macroMetricsCollection(context.db).bulkWrite(context.macroOps);
+  return { macroOps, stateOps, settledCapacityIds, nominalGdpByCountry };
+}
+
+export async function settleMetricStates(
+  db: Db,
+  writes: ReturnType<typeof buildMetricStateWrites>
+): Promise<void> {
+  if (writes.macroOps.length > 0) {
+    await macroMetricsCollection(db).bulkWrite(writes.macroOps, { ordered: false });
   }
-  if (context.stateOps.length > 0) {
-    await statesCollection(context.db).bulkWrite(context.stateOps);
+  if (writes.stateOps.length > 0) {
+    await statesCollection(db).bulkWrite(writes.stateOps, { ordered: false });
   }
-  await settleCapacityObligations(context.db, context.settledCapacityIds);
-  await (0, context.advanceBudgetGdpBasis)(context.db, {
-    budgetIdByCountry: context.budgetIdByCountry,
-    priceIndexAfter: context.priceIndexAfter,
-    smoothedGdpBefore: context.smoothedGdpBefore,
-    nominalGdpMillionsByCountry: context.nominalGdpByCountry,
-  });
-  return context.realStates.length;
+  await settleCapacityObligations(db, writes.settledCapacityIds);
 }

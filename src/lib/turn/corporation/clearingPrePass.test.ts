@@ -94,6 +94,59 @@ function makeSectorWorld() {
 }
 
 describe("runClearingPrePass with clearing enabled", () => {
+  it("limits funded clearing to media and reserves only named buyer demand", () => {
+    const { sector, lookups } = makeSectorWorld();
+    Object.assign(sector, { capitalStock: 100 });
+    const media = {
+      ...sector,
+      _id: "media1",
+      sectorType: "media" as const,
+      strategyId: "legacy_broadcast",
+    };
+    lookups.sectorsByCorp
+      .get("corp1")!
+      .push(Object.assign({ ...lookups.sectorsByCorp.get("corp1")![0] }, media));
+    const market = { clearingEnabled: true, plantsEnabled: true } as MarketContext;
+    const result = runClearingPrePass(
+      makeInput({
+        lookups,
+        market,
+        fundedProducerTurn: true,
+        supplyAgreementsEnabled: true,
+        settleableAgreements: [
+          {
+            supplierCorpId: "supplier1",
+            buyerCorpId: "corp1",
+            commodity: "iron",
+            volumeCap: 1_000_000,
+            pricePremium: 0,
+          },
+        ],
+      })
+    );
+    const legacy = computeSupplyAgreementBuyerDemand({
+      sectors: [
+        {
+          ...sector,
+          sectorType: "manufacturing",
+          revenueAnchor: sector.revenue,
+          capacityUnits: 100,
+        },
+        { ...media, revenueAnchor: media.revenue, capacityUnits: 100 },
+      ],
+      currentTurn: 12,
+      unitScale: 1,
+      plantsEnabled: true,
+    });
+    const expectedIron = legacy.get("corp1")!.get("iron");
+    expect(expectedIron).toBeGreaterThan(0);
+    expect(result.buyerDemandByCorpCommodity).toEqual(
+      new Map([["corp1", new Map([["iron", expectedIron]])]])
+    );
+    expect(result.contractedByCorpCommodity?.get("supplier1")?.get("iron")).toBe(expectedIron);
+    expect([...market.clearingBySectorId!.keys()]).toEqual(["media1"]);
+  });
+
   it.each([221, 222, 233])(
     "keeps hardware input relief on its existing basis at turn %s",
     (turn) => {

@@ -52,6 +52,23 @@ export function planningBuyers(orders: PurchaseOrder[]): PurchaseOrder[] {
     : orders;
 }
 
+export function indexSpilloverDemand(
+  orders: readonly PurchaseOrder[],
+  householdIds: ReadonlySet<string>,
+  laneKey: (commodity: string, book: string) => string
+) {
+  const maxHouseholdBid = new Map<string, number>();
+  const householdOrderIds = new Set<string>();
+  for (const order of orders) {
+    if (!householdIds.has(order.accountId)) continue;
+    householdOrderIds.add(order.id);
+    if (order.demandStep && order.demandStep > 0) continue;
+    const lane = laneKey(order.commodity, order.book);
+    maxHouseholdBid.set(lane, Math.max(maxHouseholdBid.get(lane) ?? 0, order.maximumUnitPrice));
+  }
+  return { maxHouseholdBid, householdOrderIds };
+}
+
 export function storeResaleRunUnits(input: {
   plans: readonly ProductionPlan[];
   storeSites: readonly { storeId: string; stateId: string; capacityValue: number }[];
@@ -84,7 +101,9 @@ export interface PlanningInputRow {
   maximumUnitPrice: number;
   stock: number;
   orderIds: string[];
-  orderIndices: Int32Array;
+  orderIndexData: Int32Array;
+  orderIndexOffset: number;
+  orderIndexLength: number;
   minor: boolean;
   inputShare: number;
 }
@@ -94,6 +113,12 @@ export function buildPlanningTables(input: {
   plannedById: Map<string, number>;
   physicalMaximum: ReadonlyMap<string, number>;
   buildOrderIdsForInput: (id: string, commodity: string) => string[];
+  inputOrderRows?: readonly {
+    planId: string;
+    commodity: string;
+    stock: number;
+    orderIds: string[];
+  }[];
   consumerOrders: readonly PurchaseOrder[];
   storeSites: readonly { storeId: string; stateId: string; capacityValue: number }[];
   storeCapacityByState: ReadonlyMap<string, number>;
@@ -103,6 +128,9 @@ export function buildPlanningTables(input: {
   const origPlan = new Float64Array(plans.length);
   const refUnitVal = new Float64Array(plans.length);
   const inputIdsByProducer = new Map<string, Map<string, string[]>>();
+  const precomputed = new Map(
+    input.inputOrderRows?.map((row) => [`${row.planId.length}:${row.planId}${row.commodity}`, row])
+  );
   const planPlanningInputs = plans.map((p, pi) => {
     const byCommodity = new Map<string, string[]>();
     const stockByCommodity = new Map<string, number>();
@@ -121,23 +149,40 @@ export function buildPlanningTables(input: {
     planned[pi] = start > 0 ? start : physicalMaximum.get(p.id)!;
     if (!(start > 0)) plannedById.set(p.id, planned[pi]);
     return p.inputs.map((recipe) => {
-      const orderIds = buildOrderIdsForInput(p.id, recipe.commodity);
+      const cached = precomputed.get(`${p.id.length}:${p.id}${recipe.commodity}`);
+      const orderIds = cached?.orderIds ?? buildOrderIdsForInput(p.id, recipe.commodity);
       byCommodity.set(recipe.commodity, orderIds);
-      return { ...recipe, stock: stockByCommodity.get(recipe.commodity) ?? 0, orderIds };
+      return {
+        ...recipe,
+        stock: cached?.stock ?? stockByCommodity.get(recipe.commodity) ?? 0,
+        orderIds,
+      };
     });
   });
+  let totalOrderIndices = 0;
+  for (const rows of planPlanningInputs)
+    for (const row of rows) if (row.unitsPerOutput > 0) totalOrderIndices += row.orderIds.length;
+  const orderIndexData = new Int32Array(totalOrderIndices).fill(-1);
+  let nextOrderIndex = 0;
   const planningInputs: PlanningInputRow[][] = planPlanningInputs.map((rows) => {
-    const used = rows.filter((row) => row.unitsPerOutput > 0);
-    const weights = used.map((row) =>
-      Math.max(0, row.unitsPerOutput * Math.max(0, row.maximumUnitPrice))
-    );
-    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    const used: typeof rows = [];
+    const weights: number[] = [];
+    let total = 0;
+    for (const row of rows) {
+      if (!(row.unitsPerOutput > 0)) continue;
+      used.push(row);
+      const weight = Math.max(0, row.unitsPerOutput * Math.max(0, row.maximumUnitPrice));
+      weights.push(weight);
+      total += weight;
+    }
     return used.map((row, k) => ({
       unitsPerOutput: row.unitsPerOutput,
       maximumUnitPrice: row.maximumUnitPrice,
       stock: row.stock,
       orderIds: row.orderIds,
-      orderIndices: new Int32Array(row.orderIds.length).fill(-1),
+      orderIndexData,
+      orderIndexOffset: (nextOrderIndex += row.orderIds.length) - row.orderIds.length,
+      orderIndexLength: row.orderIds.length,
       minor: total > 0 && Number.isFinite(total) && weights[k] / total <= MINOR_INPUT_COST_SHARE,
       inputShare: total > 0 ? weights[k] / total : 1 / used.length,
     }));
@@ -176,7 +221,7 @@ export function buildPlanningTables(input: {
     for (const rows of planningInputs)
       for (const row of rows)
         for (let i = 0; i < row.orderIds.length; i++)
-          row.orderIndices[i] = orderIndex(row.orderIds[i]) ?? -1;
+          row.orderIndexData[row.orderIndexOffset + i] = orderIndex(row.orderIds[i]) ?? -1;
     for (let i = 0; i < routedOrderIds.length; i++)
       routedOrderIndices[i] = orderIndex(routedOrderIds[i]) ?? -1;
     resolved = true;
@@ -240,6 +285,43 @@ export function updatePlanningPlan(
   return planned;
 }
 
+export function createPlanningSiteCache(tables: ReturnType<typeof buildPlanningTables>) {
+  const deliveries = new Float64Array(
+    tables.planningInputs.reduce(
+      (count, rows) => count + rows.reduce((sum, row) => sum + row.orderIndexLength, 0),
+      0
+    )
+  ).fill(NaN);
+  const previousPlans = new Float64Array(tables.planned.length);
+  const previousResale = new Float64Array(tables.planned.length);
+  const stable = new Uint8Array(tables.planned.length);
+  return {
+    unchanged(
+      pi: number,
+      plan: number,
+      resale: number | undefined,
+      deliveredOf: (id: string, index: number) => number | undefined
+    ) {
+      let same = stable[pi] !== 0 && Object.is(previousPlans[pi], plan);
+      if (!Object.is(previousResale[pi], resale ?? NaN)) same = false;
+      previousPlans[pi] = plan;
+      previousResale[pi] = resale ?? NaN;
+      for (const row of tables.planningInputs[pi])
+        for (let i = 0; i < row.orderIndexLength; i++) {
+          const offset = row.orderIndexOffset + i;
+          const value = deliveredOf(row.orderIds[i], row.orderIndexData[offset]) ?? NaN;
+          if (!Object.is(deliveries[offset], value)) same = false;
+          deliveries[offset] = value;
+        }
+      stable[pi] = same ? 1 : 0;
+      return same;
+    },
+    markStable(pi: number) {
+      stable[pi] = 1;
+    },
+  };
+}
+
 export function planningMakeDoOutput(
   plan: number,
   previous: number,
@@ -254,7 +336,7 @@ export function planningMakeDoOutput(
     if (row.minor) continue;
     let have = row.stock;
     for (let oi = 0; oi < row.orderIds.length; oi++)
-      have += deliveredOf(row.orderIds[oi], row.orderIndices[oi]) ?? 0;
+      have += deliveredOf(row.orderIds[oi], row.orderIndexData[row.orderIndexOffset + oi]) ?? 0;
     const need = previous * row.unitsPerOutput;
     const fill = need > 0 ? Math.min(1, have / need) : previous > 0 ? 1 : 0;
     const boundedFill = Number.isFinite(fill) ? Math.max(0, Math.min(1, fill)) : 0;

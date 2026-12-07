@@ -147,6 +147,7 @@ function latestOffer(agreement: SupplyAgreement): SupplyAgreementOffer {
     proposedByCorpId: agreement.proposedByCorpId,
     volumeCap: agreement.volumeCap,
     pricePremium: agreement.pricePremium,
+    ...pricingFieldsOf(agreement),
     exclusive: agreement.exclusive,
     ...(agreement.durationTurns !== undefined ? { durationTurns: agreement.durationTurns } : {}),
     proposedAt: agreement.createdAt,
@@ -499,6 +500,9 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
     const currentOfferAuthor = currentOffer.proposedByCorpId;
 
     if (body.action === "accept") {
+      if (body.reviewedRevision !== currentOffer.revision) {
+        return errorResponse(409, "This offer is no longer current. Refresh and review its terms.");
+      }
       if (currentOfferAuthor.equals(corp._id)) {
         return errorResponse(403, "Only the counterparty can accept");
       }
@@ -572,6 +576,9 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
             status: "pending",
             proposedByCorpId: currentOfferAuthor,
             ...observedSupplyOffer(agreement),
+            ...(agreement.currentOffer
+              ? { "currentOffer.revision": body.reviewedRevision }
+              : { offers: agreement.offers ?? { $exists: false } }),
           },
           {
             $set: {

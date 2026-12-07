@@ -7,7 +7,11 @@ import type { Db, AnyBulkWriteOperation } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type { Corporation } from "@/lib/db/types";
 
-import { computeSentimentMultiplier, getHqConfidenceSentiment } from "./sentimentEngine";
+import {
+  computeSentimentMultiplier,
+  getHqConfidenceSentiment,
+  indexSentimentPulses,
+} from "./sentimentEngine";
 import { computeOrderFlowMultiplier } from "./orderFlowEngine";
 import { loadActiveFtaPairs } from "@/lib/tariffs/ftaOverrides";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -20,6 +24,11 @@ export interface ApplyPriceMultipliersResult {
   updated: number;
   pulseCount: number;
 }
+
+export type PriceMultiplierOperation = Extract<
+  AnyBulkWriteOperation<Corporation>,
+  { updateOne: unknown }
+>;
 
 /**
  * Applies sentiment and order-flow multipliers to each corp's fundamentalSharePrice
@@ -39,6 +48,18 @@ async function ensureSentimentPulseTtlIndex(database: Db): Promise<void> {
   sentimentTtlEnsured = true;
 }
 
+export async function loadPriceMultiplierContext(database: Db) {
+  await ensureSentimentPulseTtlIndex(database);
+  const [pulses, confidenceDocs, activeFtaPairs] = await Promise.all([
+    sentimentPulsesCollection(database).find({}).toArray(),
+    macroMetricsCollection<Document>(database)
+      .find({}, { projection: { "economic.investorConfidence.value": 1 } })
+      .toArray(),
+    loadActiveFtaPairs(database),
+  ]);
+  return { pulses, confidenceDocs, activeFtaPairs };
+}
+
 export async function applyPriceMultipliers(
   db?: Db,
   options?: {
@@ -47,42 +68,40 @@ export async function applyPriceMultipliers(
       countryId: string;
       sectorType: string;
     }>;
-    operations?: AnyBulkWriteOperation<Corporation>[];
+    preloadedCorps?: ReadonlyArray<Corporation>;
+    preloadedContext?: Awaited<ReturnType<typeof loadPriceMultiplierContext>>;
+    operations?: PriceMultiplierOperation[];
     fundamentalPrices?: ReadonlyMap<string, number>;
   }
 ): Promise<ApplyPriceMultipliersResult> {
   const database = db ?? (await getDb());
   const now = new Date();
 
-  await ensureSentimentPulseTtlIndex(database);
-
-  const [pulses, confidenceDocs, corps, sectors, activeFtaPairs] = await Promise.all([
-    sentimentPulsesCollection(database).find({}).toArray(),
-    macroMetricsCollection<Document>(database)
-      .find({}, { projection: { "economic.investorConfidence.value": 1 } })
-      .toArray(),
-    corporationsCollection(database)
-      .find(
-        { fundamentalSharePrice: { $exists: true } },
-        {
-          projection: {
-            _id: 1,
-            countryId: 1,
-            headquartersState: 1,
-            type: 1,
-            secondaryType: 1,
-            fundamentalSharePrice: 1,
-            sharePrice: 1,
-            publicFloat: 1,
-            totalShares: 1,
-            priceMultiplierRevision: 1,
-            orderFlowMultiplier: 1,
-            orderFlowWindowBuyValue: 1,
-            orderFlowWindowSellValue: 1,
-          },
-        }
-      )
-      .toArray(),
+  const [multiplierContext, corps, sectors] = await Promise.all([
+    options?.preloadedContext ?? loadPriceMultiplierContext(database),
+    options?.preloadedCorps ??
+      corporationsCollection(database)
+        .find(
+          { fundamentalSharePrice: { $exists: true } },
+          {
+            projection: {
+              _id: 1,
+              countryId: 1,
+              headquartersState: 1,
+              type: 1,
+              secondaryType: 1,
+              fundamentalSharePrice: 1,
+              sharePrice: 1,
+              publicFloat: 1,
+              totalShares: 1,
+              priceMultiplierRevision: 1,
+              orderFlowMultiplier: 1,
+              orderFlowWindowBuyValue: 1,
+              orderFlowWindowSellValue: 1,
+            },
+          }
+        )
+        .toArray(),
     options?.preloadedSectors
       ? Promise.resolve(options.preloadedSectors)
       : corporateSectorsCollection(database)
@@ -97,8 +116,8 @@ export async function applyPriceMultipliers(
             }
           )
           .toArray(),
-    loadActiveFtaPairs(database),
   ]);
+  const { pulses, confidenceDocs, activeFtaPairs } = multiplierContext;
 
   const investorConfidenceByState = new Map<string, number>();
   for (const doc of confidenceDocs) {
@@ -124,7 +143,8 @@ export async function applyPriceMultipliers(
     operatingSectorTypesByCorpId.set(corpId, sectorTypes);
   }
 
-  const ops: AnyBulkWriteOperation<Corporation>[] = [];
+  const ops: PriceMultiplierOperation[] = [];
+  const pulsesForCorp = indexSentimentPulses(pulses);
 
   for (const corp of corps) {
     const corpId = corp._id.toString();
@@ -140,7 +160,7 @@ export async function applyPriceMultipliers(
     if (fundamentalPrice <= 0) continue;
 
     const sentimentMultiplier = computeSentimentMultiplier(
-      pulses,
+      pulsesForCorp(corpId, corp.countryId, sectorTypes, operatingSectorKeys),
       now,
       corpId,
       corp.countryId,
@@ -180,13 +200,12 @@ export async function applyPriceMultipliers(
         // A pricing pass consumes only its observed flow window and observed valuation.
         filter: {
           _id: corp._id,
-          fundamentalSharePrice: fundamentalPrice,
+          fundamentalSharePrice: corp.fundamentalSharePrice,
           priceMultiplierRevision:
             corp.priceMultiplierRevision === undefined
               ? { $exists: false }
               : corp.priceMultiplierRevision,
-          sharePrice:
-            plannedPrice ?? (corp.sharePrice === undefined ? { $exists: false } : corp.sharePrice),
+          sharePrice: corp.sharePrice === undefined ? { $exists: false } : corp.sharePrice,
           publicFloat: corp.publicFloat === undefined ? { $exists: false } : corp.publicFloat,
           totalShares: corp.totalShares === undefined ? { $exists: false } : corp.totalShares,
         },
@@ -197,6 +216,7 @@ export async function applyPriceMultipliers(
             orderFlowWindowSellValue: -(corp.orderFlowWindowSellValue ?? 0),
           },
           $set: {
+            ...(plannedPrice !== undefined ? { fundamentalSharePrice: plannedPrice } : {}),
             sharePrice: newPrice,
             orderFlowMultiplier: newOrderFlowMultiplier,
             updatedAt: now,

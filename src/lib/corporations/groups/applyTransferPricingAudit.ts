@@ -15,6 +15,7 @@ import type { Corporation } from "@/lib/db/types";
 import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import { ZOD_CURRENCY_ENUM } from "@/lib/constants/currencies";
 import type { SettledPremium } from "@/lib/turn/corporation/settleSupplyAgreements";
 import {
   anchorToCorpLiquidCapital,
@@ -23,7 +24,9 @@ import {
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import { atomicallyDebitCorpLiquidCapital } from "@/lib/financialTxLog/atomicCashGuard";
-import { emitTx } from "@/lib/financialTxLog/emit";
+import * as financialTxEmit from "@/lib/financialTxLog/emit";
+import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
+import { loadTreasuryCashContext } from "@/lib/nationalization/treasuryLedger";
 import {
   collectFundedCorporationPayment,
   creditTreasuryProceedsFromAnchor,
@@ -41,6 +44,7 @@ import {
 } from "./transferPricing";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreements";
+import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
 
 export interface TransferPricingResult {
   positionsTracked: number;
@@ -125,10 +129,7 @@ export async function applyTransferPricingAudit(
     tracked.push({ premium, shift });
   }
 
-  // Accruals are independent additive writes. Applying them one at a time made
-  // this stage one network round trip per live intra-group agreement, which can
-  // reach thousands in mature worlds. An ordered bulk preserves input order,
-  // and the projected read supplies the same post-accrual exposure used below.
+  // Distinct agreements can accrue independently before the projected due read.
 
   const accrualOps: AnyBulkWriteOperation<SupplyAgreement>[] = tracked.map(
     ({ premium, shift }) => ({
@@ -152,7 +153,7 @@ export async function applyTransferPricingAudit(
     })
   );
   if (accrualOps.length)
-    await supplyAgreementsCollection<SupplyAgreement>(db).bulkWrite(accrualOps, { ordered: true });
+    await supplyAgreementsCollection<SupplyAgreement>(db).bulkWrite(accrualOps, { ordered: false });
   const due = await supplyAgreementsCollection(db)
     .find(
       {
@@ -173,8 +174,34 @@ export async function applyTransferPricingAudit(
       }
     )
     .toArray();
-  for (const candidate of due) {
-    if (!candidate.transferPricingClaim && !candidate.transferPricingPendingAssessment) continue;
+  function optionalExport<T>(getter: () => T): T | undefined {
+    try {
+      return getter();
+    } catch {
+      return undefined;
+    }
+  }
+
+  const assessmentLocks = new KeyedQueue();
+  const loadTxThresholdsFn = optionalExport(() => financialTxEmit.loadTxThresholds);
+  const loadAnchorRateMapFn = optionalExport(() => financialTxEmit.loadAnchorRateMap);
+  const [treasuryContext, thresholds, turnLengthMinutes, anchorRates] = due.some(
+    (candidate) => candidate.transferPricingClaim || candidate.transferPricingPendingAssessment
+  )
+    ? await Promise.all([
+        loadTreasuryCashContext(db, currentTurn),
+        loadTxThresholdsFn ? loadTxThresholdsFn(db) : undefined,
+        loadTurnLengthMinutes(db),
+        loadAnchorRateMapFn
+          ? loadAnchorRateMapFn(
+              db,
+              ZOD_CURRENCY_ENUM.map((currencyCode) => ({ currencyCode, anchorAmount: undefined }))
+            )
+          : new Map<string, number>(),
+      ])
+    : [null, undefined, undefined, new Map<string, number>()];
+  await runInLanes(due, 8, async (candidate) => {
+    if (!candidate.transferPricingClaim && !candidate.transferPricingPendingAssessment) return;
     if (
       !candidate.transferPricingPendingAssessment &&
       (!candidate.transferPricingClaim ||
@@ -188,137 +215,162 @@ export async function applyTransferPricingAudit(
             100,
         }) === null)
     )
-      continue;
-    try {
-      const outcome = await withTurnValueSettlement(
-        db,
-        "transfer-pricing-audit",
-        currentTurn,
-        async (tx) => {
-          const agreement = await supplyAgreementsCollection(tx).findOne({ _id: candidate._id });
-          if (!agreement) return null;
-          const claim = agreement.transferPricingClaim;
-          const assessment =
-            agreement.transferPricingPendingAssessment ??
-            (claim &&
-              assessIfDue({
-                agreementId: agreement._id.toHexString(),
-                gainerCorpId: claim.liableCorpId,
-                claimantCountryId: claim.claimantCountryId,
-                accruedExposureAnchor: agreement.transferPricingExposureAnchor ?? 0,
-                effectiveTaxRate:
-                  (corporateTaxRateByCountry.get(claim.claimantCountryId) ?? 0) / 100,
-              }));
-          if (!assessment) return null;
-          const liable = await corporationsCollection(tx).findOne({
-            _id: new ObjectId(assessment.liableCorpId),
-          });
-          if (!liable) return null;
-          if (!agreement.transferPricingPendingAssessment) {
-            await supplyAgreementsCollection(tx).updateOne(
-              { _id: agreement._id },
-              {
-                $inc: { transferPricingExposureAnchor: -assessment.shiftedBaseAnchor },
-                $set: { transferPricingPendingAssessment: assessment, updatedAt: now },
-              }
-            );
-          }
-          const currency = resolveCorpLiquidCurrencyCode(liable);
-          const preloadedRate = currency ? preloaded?.ratesByCurrency?.get(currency) : 1;
-          const fxRate = preloadedRate ?? (await getCorpFxRate(tx, liable));
-          const localAmount = Math.round(
-            anchorToCorpLiquidCapital(assessment.assessmentAnchor, liable, fxRate)
-          );
-          if (!(localAmount > 0) || !Number.isFinite(localAmount)) return null;
-          const fundedPaid = await collectFundedCorporationPayment(tx, {
-            countryId: assessment.claimantCountryId as CountryId,
-            corpId: liable._id,
-            corpCurrency: resolveCorpLiquidCurrencyCode(liable) ?? "USD",
-            amountLocal: localAmount,
-            key: `transfer-pricing:${agreement._id}:${currentTurn}`,
-            now,
-            flow: "regulatory_fine",
-            site: "transferPricing:applyAudit",
-          });
-          let collected = fundedPaid !== null && fundedPaid > 0;
-          if (fundedPaid === null) {
-            const debit = await atomicallyDebitCorpLiquidCapital(tx, liable._id, localAmount, {
-              corporateObligation: true,
-            });
-            collected = debit.ok;
-            if (collected)
-              await creditTreasuryProceedsFromAnchor(
-                tx,
-                assessment.claimantCountryId as CountryId,
-                corpLiquidCapitalToAnchor(localAmount, liable, fxRate),
-                now,
-                { flow: "regulatory_fine" }
-              );
-          }
-          if (!collected) return null;
-          await emitTx(tx, {
-            type: "corp_fine",
-            turn: currentTurn,
-            createdAt: now,
-            subjectType: "corporation",
-            subjectId: liable._id,
-            subjectName: liable.name,
-            amount: -localAmount,
-            currencyCode: resolveCorpLiquidCurrencyCode(liable) ?? "USD",
-            counterpartyType: "government",
-            counterpartyName: `${assessment.claimantCountryId} treasury`,
-            meta: {
-              kind: "transfer_pricing_assessment",
-              agreementId: agreement._id.toHexString(),
-              shiftedBaseAnchor: assessment.shiftedBaseAnchor,
-              assessmentAnchor: assessment.assessmentAnchor,
-            },
-          });
-          await supplyAgreementsCollection(tx).updateOne(
-            { _id: agreement._id },
-            {
-              $unset: { transferPricingPendingAssessment: "" },
-              $set: { lastTransferPricingAuditTurn: currentTurn, updatedAt: now },
-            }
-          );
-          await afterCommit(tx, async () => {
-            if (liable.userId)
-              await createNotification({
-                userId: liable.userId,
-                type: "transfer_pricing_assessed",
-                title: "Transfer pricing assessment",
-                message: `${assessment.claimantCountryId} collected an intra-group transfer pricing assessment from ${liable.name}.`,
-                metadata: { corporationId: liable._id.toHexString() },
+      return;
+    const liableCorpId =
+      candidate.transferPricingPendingAssessment?.liableCorpId ??
+      candidate.transferPricingClaim?.liableCorpId;
+    const claimantCountryId =
+      candidate.transferPricingPendingAssessment?.claimantCountryId ??
+      candidate.transferPricingClaim?.claimantCountryId;
+    if (!liableCorpId || !claimantCountryId) return;
+    await assessmentLocks.run(
+      [`corporations:${liableCorpId}`, `federalBudget:${claimantCountryId}`],
+      async () => {
+        try {
+          const outcome = await withTurnValueSettlement(
+            db,
+            "transfer-pricing-audit",
+            currentTurn,
+            async (tx) => {
+              const agreement = await supplyAgreementsCollection(tx).findOne({
+                _id: candidate._id,
               });
-            recordAudit({
-              source: "turn",
-              action: "corp.transfer_pricing_assessment",
-              category: "corp",
-              turn: currentTurn,
-              ts: now,
-              subject: { type: "corporation", id: liable._id, name: liable.name },
-              refs: { corporationId: liable._id },
-              outcome: "ok",
-              meta: {
-                agreementId: agreement._id.toHexString(),
-                assessmentAnchor: assessment.assessmentAnchor,
-                collectedLocal: localAmount,
-              },
-            });
-          });
-          return assessment.assessmentAnchor;
-        },
-        { sourceKey: `${currentTurn}:${candidate._id}` }
-      );
-      if (outcome) {
-        result.auditsAssessed++;
-        result.totalAssessedAnchor += outcome;
+              if (!agreement) return null;
+              const claim = agreement.transferPricingClaim;
+              const assessment =
+                agreement.transferPricingPendingAssessment ??
+                (claim &&
+                  assessIfDue({
+                    agreementId: agreement._id.toHexString(),
+                    gainerCorpId: claim.liableCorpId,
+                    claimantCountryId: claim.claimantCountryId,
+                    accruedExposureAnchor: agreement.transferPricingExposureAnchor ?? 0,
+                    effectiveTaxRate:
+                      (corporateTaxRateByCountry.get(claim.claimantCountryId) ?? 0) / 100,
+                  }));
+              if (!assessment) return null;
+              const liable = await corporationsCollection(tx).findOne({
+                _id: new ObjectId(assessment.liableCorpId),
+              });
+              if (!liable) return null;
+              if (!agreement.transferPricingPendingAssessment) {
+                await supplyAgreementsCollection(tx).updateOne(
+                  { _id: agreement._id },
+                  {
+                    $inc: { transferPricingExposureAnchor: -assessment.shiftedBaseAnchor },
+                    $set: { transferPricingPendingAssessment: assessment, updatedAt: now },
+                  }
+                );
+              }
+              const currency = resolveCorpLiquidCurrencyCode(liable);
+              const preloadedRate = currency ? preloaded?.ratesByCurrency?.get(currency) : 1;
+              const fxRate = preloadedRate ?? (await getCorpFxRate(tx, liable));
+              const localAmount = Math.round(
+                anchorToCorpLiquidCapital(assessment.assessmentAnchor, liable, fxRate)
+              );
+              if (!(localAmount > 0) || !Number.isFinite(localAmount)) return null;
+              const fundedPaid = await collectFundedCorporationPayment(tx, {
+                countryId: assessment.claimantCountryId as CountryId,
+                corpId: liable._id,
+                corpCurrency: resolveCorpLiquidCurrencyCode(liable) ?? "USD",
+                amountLocal: localAmount,
+                key: `transfer-pricing:${agreement._id}:${currentTurn}`,
+                now,
+                flow: "regulatory_fine",
+                site: "transferPricing:applyAudit",
+                ledger: { context: treasuryContext },
+              });
+              let collected = fundedPaid !== null && fundedPaid > 0;
+              if (fundedPaid === null) {
+                const debit = await atomicallyDebitCorpLiquidCapital(tx, liable._id, localAmount, {
+                  corporateObligation: true,
+                });
+                collected = debit.ok;
+                if (collected)
+                  await creditTreasuryProceedsFromAnchor(
+                    tx,
+                    assessment.claimantCountryId as CountryId,
+                    corpLiquidCapitalToAnchor(localAmount, liable, fxRate),
+                    now,
+                    { flow: "regulatory_fine" }
+                  );
+              }
+              if (!collected) return null;
+              const anchorRate = anchorRates.get(currency ?? "USD");
+              await financialTxEmit.emitTx(
+                tx,
+                {
+                  type: "corp_fine",
+                  turn: currentTurn,
+                  createdAt: now,
+                  subjectType: "corporation",
+                  subjectId: liable._id,
+                  subjectName: liable.name,
+                  amount: -localAmount,
+                  anchorAmount:
+                    anchorRate && Number.isFinite(anchorRate) && anchorRate > 0
+                      ? -localAmount / anchorRate
+                      : undefined,
+                  currencyCode: resolveCorpLiquidCurrencyCode(liable) ?? "USD",
+                  counterpartyType: "government",
+                  counterpartyName: `${assessment.claimantCountryId} treasury`,
+                  meta: {
+                    kind: "transfer_pricing_assessment",
+                    agreementId: agreement._id.toHexString(),
+                    shiftedBaseAnchor: assessment.shiftedBaseAnchor,
+                    assessmentAnchor: assessment.assessmentAnchor,
+                  },
+                },
+                thresholds,
+                { turnLengthMinutes }
+              );
+              await supplyAgreementsCollection(tx).updateOne(
+                { _id: agreement._id },
+                {
+                  $unset: { transferPricingPendingAssessment: "" },
+                  $set: { lastTransferPricingAuditTurn: currentTurn, updatedAt: now },
+                }
+              );
+              await afterCommit(tx, async () => {
+                if (liable.userId)
+                  await createNotification({
+                    userId: liable.userId,
+                    type: "transfer_pricing_assessed",
+                    title: "Transfer pricing assessment",
+                    message: `${assessment.claimantCountryId} collected an intra-group transfer pricing assessment from ${liable.name}.`,
+                    metadata: { corporationId: liable._id.toHexString() },
+                  });
+                recordAudit({
+                  source: "turn",
+                  action: "corp.transfer_pricing_assessment",
+                  category: "corp",
+                  turn: currentTurn,
+                  ts: now,
+                  subject: { type: "corporation", id: liable._id, name: liable.name },
+                  refs: { corporationId: liable._id },
+                  outcome: "ok",
+                  meta: {
+                    agreementId: agreement._id.toHexString(),
+                    assessmentAnchor: assessment.assessmentAnchor,
+                    collectedLocal: localAmount,
+                  },
+                });
+              });
+              return assessment.assessmentAnchor;
+            },
+            { sourceKey: `${currentTurn}:${candidate._id}` }
+          );
+          if (outcome) {
+            result.auditsAssessed++;
+            result.totalAssessedAnchor += outcome;
+          }
+        } catch (error) {
+          result.errors.push(
+            `transfer pricing ${candidate._id}: ${error instanceof Error ? error.message : String(error)}`
+          );
+        }
       }
-    } catch (error) {
-      result.errors.push(
-        `transfer pricing ${candidate._id}: ${error instanceof Error ? error.message : String(error)}`
-      );
-    }
-  }
+    );
+  });
   return result;
 }

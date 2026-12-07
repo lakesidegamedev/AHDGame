@@ -53,6 +53,7 @@ export interface MarketTiersInput {
   eraUnitScale: CorporationLookups["eraUnitScale"];
   /** Funded plants valuation uses the settled capacity ledger. */
   skipLegacyCapital?: boolean;
+  skipLegacyThroughput?: boolean;
 }
 
 export interface MarketTiersResult {
@@ -68,6 +69,39 @@ export interface MarketTiersResult {
   impliedUnits: number;
   newCapitalStock: number;
   capitalFactor: number;
+}
+
+/** Check the same local, priority and state availability used by throughput. */
+export function allInputsAvailable(
+  demand: MarketTiersInput["strategyDemand"],
+  wide: MarketTiersInput["wideCommodityBalances"],
+  local: ReadonlyMap<CommodityType, number> | undefined,
+  priority: ReadonlyMap<CommodityType, number> | undefined,
+  state: MarketTiersInput["stateBalances"]
+): boolean {
+  if (!demand) return true;
+  for (const rawCommodity in demand) {
+    if (!Object.hasOwn(demand, rawCommodity)) continue;
+    const commodity = rawCommodity as CommodityType;
+    if ((demand[commodity] ?? 0) <= 0) continue;
+    let value = local?.get(commodity);
+    const coordinated = priority?.get(commodity);
+    if (coordinated !== undefined)
+      value = typeof value === "number" ? Math.max(value, coordinated) : coordinated;
+    if (state && isStateScopedCommodity(commodity) && !local?.has(commodity)) {
+      const balance = state.get(commodity);
+      if (balance) {
+        const stateValue = inputAvailability(balance);
+        value = typeof value === "number" ? Math.max(value, stateValue) : stateValue;
+      }
+    }
+    const available =
+      typeof value === "number" && Number.isFinite(value)
+        ? value
+        : inputAvailability(wide.get(commodity));
+    if (available < 1) return false;
+  }
+  return true;
 }
 
 export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
@@ -94,17 +128,19 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // lagged one turn via lookups.priceRatioByCommodity, damped + clamped in
   // computePriceRealization. Exactly 1 when the mode is off.
   // Clearing (marketSystemMode >= "clearing", Fix 2): the pre-pass factor
-  // (soldFraction × (1+posture) × price leg) SUBSUMES plain realization —
+  // (soldFraction × (1+posture) × price leg) SUBSUMES plain realization -
   // when clearing is on it replaces the Tier-1 multiplier, ramped in per
   // sector so posture/volume shocks fade in like every other constraint.
   const sectorId = input.sectorId ?? sector._id.toString();
-  const clearing = market.clearingEnabled ? market.clearingBySectorId?.get(sectorId) : undefined;
+  const clearingBook = market.clearingBySectorId;
+  const clearing =
+    market.clearingEnabled && clearingBook?.size ? clearingBook.get(sectorId) : undefined;
   const clearingStartTurn =
     market.clearingEnabled && clearing && clearing.factor < 1
       ? (sector.clearingStartTurn ?? currentTurn)
       : (sector.clearingStartTurn ?? undefined);
   // Ramp only softens sub-1 factors (capacityHaircutFactor returns 1 for
-  // factor >= 1); premium upside applies immediately — upside needs no
+  // factor >= 1); premium upside applies immediately - upside needs no
   // bankruptcy protection.
   const clearingFactor = clearing
     ? clearing.factor >= 1
@@ -122,19 +158,20 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // and lagged global balances otherwise. A throttled sector therefore cannot
   // deepen the shortage that throttled it within the same turn. Ramped in per
   // sector over the same 240-turn window as the capacity haircut.
-  const throughputRaw = market.throughputEnabled
-    ? computeThroughput(
-        strategyDemand ?? {},
-        wideCommodityBalances,
-        resolveInputAvailability(
-          strategyDemand,
-          stateInputAvailabilityByState.get(stateId),
-          market.groupSupplyAvailabilityBySector?.get(sectorId) ??
-            market.internalInputAvailabilityBySectorId?.get(sectorId),
-          stateBalances
+  const throughputRaw =
+    market.throughputEnabled && !input.skipLegacyThroughput
+      ? computeThroughput(
+          strategyDemand ?? {},
+          wideCommodityBalances,
+          resolveInputAvailability(
+            strategyDemand,
+            stateInputAvailabilityByState.get(stateId),
+            market.groupSupplyAvailabilityBySector?.get(sectorId) ??
+              market.internalInputAvailabilityBySectorId?.get(sectorId),
+            stateBalances
+          )
         )
-      )
-    : { throughput: 1, bindingInput: null };
+      : { throughput: 1, bindingInput: null };
   const throughputStartTurn =
     market.throughputEnabled && throughputRaw.throughput < 1
       ? (sector.throughputStartTurn ?? currentTurn)
@@ -142,12 +179,11 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // capacityHaircutFactor already ramps throughput in from 1 (flip = no-op).
   // The launch-safety governor adds only the downside floor: an input-starved
   // sector's revenue can't be cut more than `cap` below the ledger baseline
-  // (throughput's baseline is 1 — ledger has no input gate). No second ramp.
-  const throughputRamped = capacityHaircutFactor(
-    throughputRaw.throughput,
-    throughputStartTurn,
-    currentTurn
-  );
+  // (throughput's baseline is 1 - ledger has no input gate). No second ramp.
+  const throughputRamped =
+    throughputRaw.throughput >= 1
+      ? 1
+      : capacityHaircutFactor(throughputRaw.throughput, throughputStartTurn, currentTurn);
   const governorCap = market.governorCap ?? MARKET_REALIZATION_DEVIATION_CAP;
   const throughputFactor = market.throughputEnabled
     ? Math.max(throughputRamped, 1 - governorCap)
@@ -155,7 +191,7 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // Capital tier (marketSystemMode >= "capital", Fix 4 v1): capacity is
   // seeded with headroom at first exposure (mode flip = no-op), advances
   // with the growth slider minus depreciation, and gates realized output
-  // like geological capacity gates extraction. No ramp needed — the seed
+  // like geological capacity gates extraction. No ramp needed - the seed
   // headroom IS the grace period; only sustained non-investment bites.
   // Nameplate output units of the sector's (pre-realization) revenue base, on
   // the same DAILY basis as `newRevenue`. Computed unconditionally because the

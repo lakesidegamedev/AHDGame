@@ -362,7 +362,7 @@ describe("a contract the commodity market has overtaken", () => {
     // Struck well BELOW what a lot now costs to build.
     //
     // Necessarily a PRE-#1134 contract. Under the margin basis build cost is
-    // `price x min(0.85 x index, MAX_COST_SHARE_OF_PRICE)` and that share is capped below 1,
+    // `price x min(0.75 x index, MAX_COST_SHARE_OF_PRICE)` and that share is capped below 1,
     // so a shortage squeezes the supplier's margin toward the floor but can never take it
     // negative. Going underwater is now only reachable on the grandfathered cost model, where
     // cost was computed with no reference to the price at all - which is exactly the case the
@@ -418,17 +418,16 @@ describe("a contract the commodity market has overtaken", () => {
     expect(l.corpCash).toBe(r.paid - r.productionCost);
   });
 
-  it("refuses to deliver when the supplier cannot fund the loss", async () => {
+  it("takes the loss as debt when the supplier cannot fund it, still delivering", async () => {
     const l = underwater();
     l.corpCapital = 0;
     const openingBalance = l.balance;
     const r = await applyDefenceDeliveries(stubDb(l), "US", 1953, 3, 5);
 
-    expect(r.lots).toBe(0);
-    expect(r.stalled).toBe(1);
-    expect(l.balance).toBe(openingBalance);
-    expect(l.corpCash).toBe(0);
-    expect(l.contracts[0].lotsDelivered).toBe(0);
-    expect(l.contracts[0].carryReason).toBe("supplier_cannot_fund_loss");
+    expect(r.lots).toBe(10);
+    expect(r.stalled).toBe(0);
+    expect(l.balance).toBe(openingBalance - r.paid);
+    expect(l.corpCash).toBeLessThan(0);
+    expect(l.contracts[0].lotsDelivered).toBe(10);
   });
 });

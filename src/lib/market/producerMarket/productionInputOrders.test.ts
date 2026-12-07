@@ -1,0 +1,209 @@
+import { describe, expect, it } from "vitest";
+import {
+  inputOrderId,
+  inputReservationId,
+  buildProducerInputOrders,
+} from "./productionInputOrders";
+import type { ProductionPlan } from "./productionPlan";
+import type { ProducerEconomyInput } from "./productionTypes";
+import type { ProducerOffer, PurchaseOrder } from "./producerQuotes";
+
+it("encodes input IDs exactly as JSON for printable ASCII and escaped strings", () => {
+  const values = ["", "site 42_:?\x7f", '"', "\\", "end\n", "\r", "\x00", "\x1f", "鋼", "\ud800"];
+  for (const id of values)
+    for (const commodity of values)
+      expect(inputOrderId(id, commodity)).toBe(JSON.stringify([id, "input", commodity]));
+});
+
+const output = (
+  commodity: string,
+  book: string,
+  unitsPerOutput: number,
+  policy: ProductionPlan["outputs"][number]["policy"]
+) => ({ commodity, book, unitsPerOutput, policy, referenceUnitPrice: 8, storable: true });
+
+const recipe = (commodity: string, book: string, unitsPerOutput: number) => ({
+  commodity,
+  book,
+  unitsPerOutput,
+  maximumUnitPrice: 5,
+});
+
+const plan = (id: string, changes: Partial<ProductionPlan>): ProductionPlan => ({
+  id,
+  accountId: "company",
+  capacityUnits: 8,
+  activeFraction: 1,
+  outputMultiplier: 1,
+  inputs: [],
+  outputs: [],
+  inputStock: [],
+  outputStock: [],
+  labourCost: 1,
+  otherOperatingCost: 1,
+  labourRecipientAccountId: "workers",
+  operatingRecipientAccountId: "services",
+  ...changes,
+});
+
+const supplier: ProducerOffer = {
+  id: "iron-supplier",
+  accountId: "supplier",
+  commodity: "iron",
+  book: "world",
+  units: 4,
+  unitPrice: 4,
+};
+
+const outsideBuyer: PurchaseOrder = {
+  id: "outside-buyer",
+  accountId: "buyer",
+  commodity: "chemicals",
+  book: "world",
+  units: 7,
+  maximumUnitPrice: 4.5,
+};
+
+function setup(plans: ProductionPlan[], maximum: number) {
+  const externalOffers = [supplier];
+  const externalOrders = [outsideBuyer];
+  const accounts = ["company", "supplier", "buyer"].map((id) => ({ id, cash: 100 }));
+  const input: ProducerEconomyInput = {
+    turn: 1,
+    producers: plans,
+    accounts,
+    externalOffers,
+    externalOrders,
+    inputReservations: [
+      {
+        id: "contract",
+        producerId: "maker",
+        commodity: "iron",
+        supplierOfferId: supplier.id,
+        units: 1.5,
+        unitPrice: 3,
+      },
+    ],
+    askBuyerTieBreak: true,
+    askCompetitorsMatch: true,
+    resilientProfitability: true,
+    stockCoverTurns: 4,
+  };
+  const plannedById = new Map(plans.map((p) => [p.id, maximum]));
+  const orders = [...externalOrders];
+  const offers = [...externalOffers];
+  const result = buildProducerInputOrders({
+    plans,
+    plannedById,
+    input,
+    countryOfProducer: () => "US",
+    orders,
+    cash: new Map(accounts.map((a) => [a.id, a.cash])),
+    inputCredit: {},
+    offers,
+  });
+  return { ...result, plannedById, orders, offers };
+}
+
+describe("production input order stock indexes", () => {
+  it("preserves JSON output offer IDs for ASCII and escaped recipe names", () => {
+    const maker = plan("maker", { inputs: [recipe("iron", "world", 1)] });
+    const producer = plan('site "β"\n', {
+      outputs: ["steel", 'steel"\\'].map((commodity) =>
+        output(commodity, "world", 1, { kind: "manual", unitPrice: 5 })
+      ),
+    });
+    expect(
+      setup([maker, producer], 2)
+        .offers.slice(1)
+        .map(({ id }) => id)
+    ).toEqual(
+      producer.outputs.map(({ commodity }) => JSON.stringify([producer.id, "output", commodity]))
+    );
+  });
+
+  it("matches linear stock sums for offers, feasible runs and retried input orders", () => {
+    let seed = 0x134c2208;
+    const pick = <T>(values: readonly T[]): T => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return values[Math.floor((seed / 2 ** 32) * values.length)];
+    };
+    for (let trial = 0; trial < 60; trial++) {
+      const units = () => pick([0, 0.1, 0.2, 1 / 3, 0.75, 2, 4]);
+      const stock = Array.from({ length: 8 }, () => ({
+        commodity: pick(["chemicals", "steel", "decoy"]),
+        book: pick(["world", "state:CA", "state:NY"]),
+        units: units(),
+      }));
+      const maker = plan("maker", {
+        inputs: [recipe("iron", "world", 1)],
+        inputStock: Array.from({ length: 5 }, () => ({
+          commodity: "iron",
+          units: units(),
+          value: 0,
+        })),
+        outputs: [
+          output("chemicals", "world", 1, { kind: "automatic", targetMarkup: 0.1 }),
+          output("steel", "state:CA", 0, { kind: "manual", unitPrice: 5 }),
+        ],
+        outputStock: stock,
+        recentSoldUnits: 1,
+      });
+      const sister = plan("sister", {
+        outputs: [output("chemicals", "world", 0.25, { kind: "automatic", targetMarkup: 0 })],
+        outputStock: [{ commodity: "chemicals", book: "world", units: 0.1 }],
+      });
+      const receiver = plan("receiver", {
+        inputs: [recipe("chemicals", "world", 1)],
+        outputs: [output("goods", "world", 1, { kind: "manual", unitPrice: 9 })],
+      });
+      const maximum = pick([0, 1, 4.75, 8, 12]);
+      const before = setup([maker, sister, receiver], maximum);
+      const inputUnits = maker.inputStock.reduce((sum, lot) => sum + lot.units, 0);
+      const collapsed = maker.outputs.map(({ commodity, book }) => ({
+        commodity,
+        book,
+        units: stock
+          .filter((lot) => lot.commodity === commodity && lot.book === book)
+          .reduce((sum, lot) => sum + lot.units, 0),
+      }));
+      const normalized = setup(
+        [
+          {
+            ...maker,
+            inputStock: [{ commodity: "iron", units: inputUnits, value: 0 }],
+            outputStock: collapsed,
+          },
+          sister,
+          receiver,
+        ],
+        maximum
+      );
+      expect(before.proposedById).toStrictEqual(normalized.proposedById);
+      expect(before.offers).toStrictEqual(normalized.offers);
+      expect(before.orders).toStrictEqual(normalized.orders);
+      expect(before.inputOrderRows).toStrictEqual(normalized.inputOrderRows);
+      expect(before.askBrackets).toStrictEqual(normalized.askBrackets);
+      for (const [i, stock] of collapsed.entries()) {
+        const offer = before.offers.find(
+          (o) => o.id === JSON.stringify([maker.id, "output", stock.commodity])
+        );
+        expect(offer?.units).toBe(
+          stock.units + before.proposedById.get(maker.id)! * maker.outputs[i].unitsPerOutput
+        );
+      }
+
+      const retriedUnits = before.plannedById.get(maker.id)! / 2;
+      before.plannedById.set(maker.id, retriedUnits);
+      normalized.plannedById.set(maker.id, retriedUnits);
+      const retriedOrders = before.inputOrders();
+      expect(retriedOrders).toStrictEqual(normalized.inputOrders());
+      const id = inputOrderId(maker.id, "iron");
+      const reservedId = inputReservationId(id, "contract");
+      const shortfall = Math.max(0, retriedUnits - inputUnits);
+      expect(before.orderIdsForInput(maker.id, "iron")).toEqual([id, reservedId]);
+      expect(retriedOrders.find((o) => o.id === id)?.units).toBe(shortfall);
+      expect(retriedOrders.find((o) => o.id === reservedId)?.units).toBe(Math.min(1.5, shortfall));
+    }
+  });
+});

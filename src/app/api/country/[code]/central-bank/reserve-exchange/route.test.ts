@@ -51,6 +51,7 @@ async function setup({
   user?: ReturnType<typeof makeUser>;
 } = {}) {
   db = createMockDb();
+  db.collection("gameState").findOne.mockResolvedValue({ isActive: true });
   db.collection("centralBanks").findOne.mockResolvedValue(bank);
   db.collection("exchangeRates").find.mockReturnValue({
     toArray: vi.fn().mockResolvedValue([
@@ -158,4 +159,16 @@ describe("POST /api/country/[code]/central-bank/reserve-exchange", () => {
     expect(response.status).toBe(400);
     expect(db.collectionMocks.centralBanks.updateOne).not.toHaveBeenCalled();
   });
+});
+
+it("rejects reserve exchange while the game is paused", async () => {
+  await setup();
+  db.collection("gameState").findOne.mockResolvedValue({ isActive: false });
+  const { POST } = await import("./route");
+  const response = await POST(
+    makeRequest({ fromCurrency: "USD", toCurrency: "GBP", amount: 100 }),
+    ctx()
+  );
+  expect(response.status).toBe(409);
+  expect(db.collection("centralBanks").updateOne).not.toHaveBeenCalled();
 });

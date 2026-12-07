@@ -24,6 +24,7 @@ import { getDb } from "@/lib/mongodb";
 import { applyBrandFacilityLoss } from "@/lib/corporations/brandFacilityLoss";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
+import { isCeoActor } from "@/lib/corporations/ceoActor";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -110,11 +111,7 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
         return errorResponse(400, "A corporation cannot buy its own sector");
       }
 
-      if (
-        buyer.ceoVacant === true ||
-        !buyer.userId ||
-        buyer.userId.toString() !== auth.user.userId
-      ) {
+      if (!isCeoActor(buyer, auth.user)) {
         return errorResponse(403, "You must be the CEO of the buying corporation");
       }
 

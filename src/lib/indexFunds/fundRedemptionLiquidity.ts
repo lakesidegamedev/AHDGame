@@ -3,9 +3,19 @@
  * NPPs, other funds, and players can absorb them (mirror of absorption buys).
  */
 
-import type { ClientSession, Db, ObjectId } from "mongodb";
-import type { Corporation, IndexFundHolding } from "@/lib/db/types";
-import { resolveShareExecutionPrice } from "@/lib/corporations/marketExecution";
+import { randomUUID } from "node:crypto";
+import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
+import { ObjectId, type AnyBulkWriteOperation, type ClientSession, type Db } from "mongodb";
+import type {
+  Corporation,
+  IndexFundHolding,
+  IndexFundTransaction,
+  ShareTradeHistory,
+} from "@/lib/db/types";
+import {
+  isOrderFlowPriceEligible,
+  resolveShareExecutionPrice,
+} from "@/lib/corporations/marketExecution";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import {
   equityPoolCurrency,
@@ -36,6 +46,13 @@ import {
 } from "./fundFloatTradePlan";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
+import { equityMarketPoolsCollection } from "@/lib/db/repositories/equityMarketPools";
+import { indexFundTransactionsCollection } from "@/lib/db/repositories/indexFundTransactions";
+import { shareTradeHistoryCollection } from "@/lib/db/repositories/shareTradeHistory";
+import { emitTxBulk, type TxInput } from "@/lib/financialTxLog/emit";
+import { cashDeltaIsRepresented } from "@/lib/banking/rules/representedCashDelta";
+import { quoteFloatCustody } from "./rules/floatCustody";
+import { splitEquityPoolCashLeg } from "./rules/equityPoolCashLegs";
 
 export type HoldingSaleInput = {
   corporationId: ObjectId;
@@ -191,6 +208,21 @@ export type CorpQuoteRow = Pick<
  * Sell fund holdings into public float until `cashNeededAnchor` is raised or
  * sales are exhausted (issuer treasury may block individual corps).
  */
+type EquitySaleBatchInput = {
+  cashNeededAnchor: number;
+  turn: number;
+  fxByCurrency: ReadonlyMap<CurrencyCode, number>;
+  audit: FloatAuditContext;
+  note: string;
+};
+
+export type QueuedEquitySale = {
+  fund: SettlementFund;
+  plan: HoldingSalePlan[];
+  corps: ReadonlyMap<string, CorpQuoteRow>;
+  input: EquitySaleBatchInput;
+};
+
 export async function sellFundHoldingsForRedemptionCash(
   db: Db,
   fund: SettlementFund,
@@ -204,6 +236,8 @@ export async function sellFundHoldingsForRedemptionCash(
     fxByCurrency?: ReadonlyMap<CurrencyCode, number>;
     audit?: FloatAuditContext;
     turn?: number;
+    batchQueuedSales?: boolean;
+    queuedSaleSink?: QueuedEquitySale[];
   }
 ): Promise<SellHoldingsForRedemptionResult> {
   if (!Number.isFinite(cashNeededAnchor) || cashNeededAnchor <= 0 || fund.holdings.length === 0) {
@@ -222,33 +256,46 @@ export async function sellFundHoldingsForRedemptionCash(
 
   const corpIds = holdingsToSell.map((h) => h.corporationId);
   const settlementDb = fundSettlementDb(db, options?.session);
-  const [corps, pools, audit, fxByCurrency] = await Promise.all([
+  const loadCorps = () =>
     options?.corps ??
-      corporationsCollection<CorpQuoteRow>(settlementDb)
-        .find({ _id: { $in: corpIds } })
-        .project<CorpQuoteRow>({
-          _id: 1,
-          name: 1,
-          sharePrice: 1,
-          fundamentalSharePrice: 1,
-          publicFloat: 1,
-          totalShares: 1,
-          liquidCurrencyCode: 1,
-          countryId: 1,
-          shareBuybackMode: 1,
-        })
-        .toArray(),
-    options?.equityPools ?? loadEquityPoolsByCurrency(settlementDb),
-    options?.audit ?? loadFloatAuditContext(settlementDb, options?.session),
-    options?.fxByCurrency ?? loadFxRatesByCurrency(settlementDb),
-  ]);
+    corporationsCollection<CorpQuoteRow>(settlementDb)
+      .find({ _id: { $in: corpIds } })
+      .project<CorpQuoteRow>({
+        _id: 1,
+        name: 1,
+        sharePrice: 1,
+        fundamentalSharePrice: 1,
+        publicFloat: 1,
+        totalShares: 1,
+        liquidCurrencyCode: 1,
+        countryId: 1,
+        shareBuybackMode: 1,
+      })
+      .toArray();
+  const loadPools = () => options?.equityPools ?? loadEquityPoolsByCurrency(settlementDb);
+  const loadAudit = () => options?.audit ?? loadFloatAuditContext(settlementDb, options?.session);
+  const loadFx = () => options?.fxByCurrency ?? loadFxRatesByCurrency(settlementDb);
+  const [corps, pools, audit, fxByCurrency] =
+    options?.session || boundSession(settlementDb)
+      ? [await loadCorps(), await loadPools(), await loadAudit(), await loadFx()]
+      : await Promise.all([loadCorps(), loadPools(), loadAudit(), loadFx()]);
   const corpMap = new Map(corps.map((c) => [c._id.toString(), c]));
-
-  const pricedHoldings: HoldingSaleInput[] = [];
-  for (const holding of holdingsToSell) {
-    const corp = corpMap.get(holding.corporationId.toString());
-    if (!corp) continue;
+  const quoteHolding = async (holding: IndexFundHolding) => {
+    const id = holding.corporationId.toString();
+    const corp = corpMap.get(id);
+    if (!corp) return undefined;
+    const pool = pools.get(equityPoolCurrency(corp));
+    const cashLocal = pool?.cashLocal;
     const quote = await loadEquityQuote(settlementDb, corp, { pools });
+    return { holding, corp, quote, cashLocal };
+  };
+  const quotes = await Promise.all(holdingsToSell.map(quoteHolding));
+  const quoteByCorp = new Map<string, NonNullable<(typeof quotes)[number]>>();
+  const pricedHoldings: HoldingSaleInput[] = [];
+  for (const priced of quotes) {
+    if (!priced) continue;
+    const { holding, corp, quote } = priced;
+    quoteByCorp.set(holding.corporationId.toString(), priced);
     const executionPrice = quote.bidPriceLocal;
     if (!Number.isFinite(executionPrice) || executionPrice <= 0) continue;
     const fxRate = fxRateForCorpFromMap(corp, fxByCurrency);
@@ -285,6 +332,40 @@ export async function sellFundHoldingsForRedemptionCash(
   let salesExecuted = 0;
   const saleUndos: Array<() => Promise<void>> = [];
   const turn = options?.turn ?? (await getCurrentTurn(settlementDb));
+  const request = {
+    fund,
+    plan,
+    corps: corpMap,
+    input: {
+      cashNeededAnchor,
+      turn,
+      fxByCurrency,
+      audit,
+      note: options?.note ?? "Redemption liquidity",
+    },
+  };
+  if (options?.queuedSaleSink) {
+    options.queuedSaleSink.push(request);
+    return { cashRaisedAnchor: 0, sharesSold: 0, salesExecuted: 0 };
+  }
+  if (
+    options?.batchQueuedSales &&
+    !options.session &&
+    !boundSession(db) &&
+    typeof db.client?.startSession === "function" &&
+    plan.length > 1
+  ) {
+    const batched = await sellQueuedEquityWave(db, [request], pools);
+    if (batched) return batched.get(String(fund._id))!;
+  }
+
+  const loadGeneration = async () => {
+    const current = await indexFundsCollection<SettlementFund>(settlementDb).findOne(
+      { _id: fund._id },
+      { projection: { floatSettlementGeneration: 1 } }
+    );
+    return current?.floatSettlementGeneration;
+  };
   for (const sale of plan) {
     if (cashRaisedAnchor >= cashNeededAnchor) break;
 
@@ -296,16 +377,14 @@ export async function sellFundHoldingsForRedemptionCash(
       note: options?.note,
       fxByCurrency,
       pools,
+      pricing: quoteByCorp.get(sale.corporationId.toString()),
       audit,
       expectedGeneration: settlementGeneration,
     });
-    if (!saleResult) {
-      // A compensated refusal consumes a generation but must not block other holdings.
-      const current = await indexFundsCollection<SettlementFund>(settlementDb).findOne(
-        { _id: fund._id },
-        { projection: { floatSettlementGeneration: 1 } }
-      );
-      settlementGeneration = current?.floatSettlementGeneration ?? settlementGeneration;
+    if (!saleResult || !("proceedsAnchor" in saleResult)) {
+      // A compensated sale already knows the generation its claim consumed.
+      settlementGeneration =
+        saleResult?.settlementGeneration ?? (await loadGeneration()) ?? settlementGeneration;
       continue;
     }
 
@@ -343,6 +422,339 @@ export async function sellFundHoldingsForRedemptionCash(
   };
 }
 
+class EquitySaleGuardMiss extends Error {}
+
+export async function sellQueuedEquityWave(
+  db: Db,
+  requests: readonly QueuedEquitySale[],
+  pools: Map<CurrencyCode, EquityMarketPool>
+): Promise<Map<string, SellHoldingsForRedemptionResult> | undefined> {
+  const first = requests[0];
+  if (!first) return new Map();
+  if (boundSession(db) || typeof db.client?.startSession !== "function") return;
+  const ids = new Map<string, ObjectId>();
+  for (const { plan } of requests) {
+    if (new Set(plan.map(({ corporationId }) => String(corporationId))).size !== plan.length)
+      return;
+    for (const { corporationId } of plan) ids.set(String(corporationId), corporationId);
+  }
+  const now = new Date();
+  const runningPools = new Map([...pools].map(([currency, pool]) => [currency, { ...pool }]));
+  const poolSales = new Map<CurrencyCode, number>();
+  const noPendingSettlement = {
+    pendingMoneyMoveReceipt: { $exists: false },
+    pendingSettlementProjection: { $exists: false },
+  };
+  try {
+    const result = await withSessionDb(db, async (tx) => {
+      // Transaction retries need the same opening quotes.
+      for (const [currency, pool] of pools) runningPools.set(currency, { ...pool });
+      poolSales.clear();
+      const custodies = await corporationsCollection(tx)
+        .find(
+          { _id: { $in: [...ids.values()] } },
+          {
+            projection: {
+              shareholders: 1,
+              publicFloat: 1,
+              orderFlowWindowSellValue: 1,
+              countryId: 1,
+              liquidCurrencyCode: 1,
+              totalShares: 1,
+            },
+          }
+        )
+        .toArray();
+      const custodyById = new Map(custodies.map((row) => [String(row._id), row]));
+      const updates: AnyBulkWriteOperation<Corporation>[] = [];
+      const receipts: IndexFundTransaction[] = [];
+      const trades: ShareTradeHistory[] = [];
+      const entries: TxInput[] = [];
+      const results = new Map<string, SellHoldingsForRedemptionResult>();
+      const fundOps: AnyBulkWriteOperation<SettlementFund>[] = [];
+      for (const { fund, plan, corps, input } of requests) {
+        const firstUpdate = updates.length;
+        let cashRaisedAnchor = 0;
+        let cashAfter = fund.cashAnchor;
+        let sharesSold = 0;
+        let holdings = fund.holdings;
+        for (const sale of plan) {
+          if (cashRaisedAnchor >= input.cashNeededAnchor) break;
+          const id = String(sale.corporationId);
+          const corp = corps.get(id);
+          const current = custodyById.get(id);
+          if (!corp || !current) throw new EquitySaleGuardMiss();
+          const currency = equityPoolCurrency(corp);
+          const pool = runningPools.get(currency);
+          // Issuer-funded legs and escrow buybacks keep their recoverable settlement path.
+          if (!pool) throw new EquitySaleGuardMiss();
+          const quote = await loadEquityQuote(
+            tx,
+            { ...corp, publicFloat: current.publicFloat },
+            { pools: runningPools }
+          );
+          const shares = sale.sharesToSell;
+          if (quote.active && shares > quote.bidDepthShares) continue;
+          const price = quote.bidPriceLocal;
+          const native = shares * price;
+          const proceeds =
+            Math.round(
+              shareTradeAnchorValue(
+                shares,
+                { ...corp, sharePrice: price },
+                fxRateForCorpFromMap(corp, input.fxByCurrency)
+              ) * 100
+            ) / 100;
+          if (
+            !Number.isFinite(proceeds) ||
+            proceeds <= 0 ||
+            !Number.isFinite(native) ||
+            native <= 0
+          )
+            continue;
+          const shareholders = current.shareholders ?? [];
+          const fundHolders = shareholders.filter(({ fundId }) => fundId?.equals(fund._id));
+          if (fundHolders.length > 1) throw new EquitySaleGuardMiss();
+          const own = fundHolders[0];
+          const custody = quoteFloatCustody({
+            direction: "sell",
+            fundShares: own?.shares ?? 0,
+            publicFloat: current.publicFloat ?? 0,
+            shares,
+            price,
+            average: own?.avgCostPerShare,
+          });
+          if (
+            !custody ||
+            !Number.isSafeInteger(custody.publicFloat) ||
+            custody.publicFloat > current.totalShares ||
+            (custody.average !== undefined && !Number.isFinite(custody.average)) ||
+            (holdings.find(({ corporationId }) => corporationId.equals(sale.corporationId))
+              ?.shares ?? 0) < shares
+          )
+            throw new EquitySaleGuardMiss();
+          if (!cashDeltaIsRepresented(cashAfter, proceeds)) throw new EquitySaleGuardMiss();
+          const legs = splitEquityPoolCashLeg(
+            {
+              kind: "debit",
+              amount: native,
+              collection: "equityMarketPools",
+              filter: { _id: currency },
+              path: "cashLocal",
+              note: "Redemption sale funded by the equity pool",
+            },
+            pool
+          );
+          let cash = pool.cashLocal;
+          let remainder = pool.cashRemainderLocal ?? 0;
+          for (const leg of legs) {
+            const delta = leg.kind === "debit" ? -leg.amount : leg.amount;
+            const opening = leg.path === "cashLocal" ? cash : remainder;
+            if (!cashDeltaIsRepresented(opening, delta) || opening + delta < 0)
+              throw new EquitySaleGuardMiss();
+            if (leg.path === "cashLocal") cash += delta;
+            else remainder += delta;
+          }
+          pool.cashLocal = cash;
+          if (pool.cashRemainderLocal !== undefined || remainder !== 0)
+            pool.cashRemainderLocal = remainder;
+          poolSales.set(currency, (poolSales.get(currency) ?? 0) + native);
+          const saleFlow = isOrderFlowPriceEligible(current.publicFloat ?? 0, corp.totalShares);
+          const after = shareholders.flatMap((holder) =>
+            holder !== own
+              ? [holder]
+              : custody.fundShares > 0
+                ? [
+                    {
+                      ...holder,
+                      shares: custody.fundShares,
+                      ...(fund.mandate?.mode === "picked_stocks"
+                        ? { passiveIndexEligible: false }
+                        : {}),
+                    },
+                  ]
+                : []
+          );
+          updates.push({
+            updateOne: {
+              filter: {
+                _id: corp._id,
+                ...noPendingSettlement,
+                countryId: corp.countryId ?? null,
+                liquidCurrencyCode: corp.liquidCurrencyCode ?? { $exists: false },
+                shareholders: current.shareholders ?? { $exists: false },
+                publicFloat: current.publicFloat ?? { $exists: false },
+                ...(saleFlow
+                  ? {
+                      orderFlowWindowSellValue: current.orderFlowWindowSellValue ?? {
+                        $exists: false,
+                      },
+                    }
+                  : {}),
+              },
+              update: {
+                $inc: {
+                  publicFloat: shares,
+                  ...(saleFlow ? { orderFlowWindowSellValue: native } : {}),
+                },
+                $set: { shareholders: after },
+              },
+            },
+          });
+          current.shareholders = after;
+          current.publicFloat = (current.publicFloat ?? 0) + shares;
+          if (saleFlow)
+            current.orderFlowWindowSellValue = (current.orderFlowWindowSellValue ?? 0) + native;
+          const settlementKey = `fund-float:${fund._id}:${randomUUID()}`;
+          entries.push(
+            {
+              type: "stock_trade_sell",
+              turn: input.turn,
+              createdAt: now,
+              subjectType: "fund",
+              subjectId: fund._id,
+              subjectName: fund.name,
+              amount: proceeds,
+              anchorAmount: proceeds,
+              currencyCode: fund.anchorCurrencyCode,
+              counterpartyType: "system",
+              counterpartyName: "Public float",
+              meta: {
+                corporationId: id,
+                shares,
+                pricePerShareAnchor: sale.pricePerShareAnchor,
+                source: input.note,
+                settlementKey,
+              },
+            },
+            {
+              type: "stock_trade_buy",
+              turn: input.turn,
+              createdAt: now,
+              subjectType: "system",
+              subjectName: `Equity pool ${currency}`,
+              amount: -native,
+              anchorAmount: -proceeds,
+              currencyCode: currency,
+              counterpartyType: "system",
+              counterpartyName: "Public float",
+              meta: { source: "fund-float-counterparty", settlementKey, cashPath: "cashLocal" },
+            }
+          );
+          receipts.push({
+            _id: new ObjectId(),
+            fundId: fund._id,
+            kind: "public_float_sell",
+            corporationId: corp._id,
+            shares,
+            navAnchor: sale.pricePerShareAnchor,
+            amountAnchor: proceeds,
+            note: input.note,
+            createdAt: now,
+          });
+          trades.push({
+            _id: new ObjectId(),
+            corporationId: corp._id,
+            kind: "market_sell",
+            turn: input.turn,
+            createdAt: now,
+            shares,
+            pricePerShareAnchor: proceeds / shares,
+            totalAnchor: proceeds,
+            from: { name: `${fund.name} (index fund)` },
+            to: null,
+            corpCurrencyCode: currency,
+            note: input.note,
+          });
+          holdings = updateHoldingAfterSale(holdings, corp._id, shares, sale.pricePerShareAnchor);
+          cashRaisedAnchor += proceeds;
+          cashAfter += proceeds;
+          sharesSold += shares;
+        }
+        const salesExecuted = updates.length - firstUpdate;
+        results.set(String(fund._id), { cashRaisedAnchor, sharesSold, salesExecuted });
+        if (!salesExecuted) continue;
+        fundOps.push({
+          updateOne: {
+            filter: {
+              _id: fund._id,
+              ...noPendingSettlement,
+              cashAnchor: fund.cashAnchor,
+              holdings: fund.holdings,
+              floatSettlementGeneration: fund.floatSettlementGeneration ?? { $exists: false },
+              $or: [
+                { floatSettlementPlan: { $exists: false } },
+                { "floatSettlementPlan.state": { $in: ["completed", "cancelled"] } },
+              ],
+            },
+            update: {
+              $set: { cashAnchor: cashAfter, holdings },
+              $inc: { floatSettlementGeneration: salesExecuted },
+            },
+          },
+        });
+      }
+      if (!updates.length) return results;
+      const poolOps: AnyBulkWriteOperation<EquityMarketPool>[] = [...poolSales].map(
+        ([currency, amount]) => {
+          const opening = pools.get(currency)!;
+          const closing = runningPools.get(currency)!;
+          return {
+            updateOne: {
+              filter: {
+                _id: currency,
+                ...noPendingSettlement,
+                cashLocal: opening.cashLocal,
+                cashRemainderLocal: opening.cashRemainderLocal ?? { $exists: false },
+              },
+              update: {
+                $set: {
+                  cashLocal: closing.cashLocal,
+                  updatedAt: now,
+                  ...(closing.cashRemainderLocal !== undefined
+                    ? { cashRemainderLocal: closing.cashRemainderLocal }
+                    : {}),
+                },
+                $inc: { "lifetime.salesOut": amount },
+              },
+            },
+          };
+        }
+      );
+      const debited = await equityMarketPoolsCollection<EquityMarketPool>(tx).bulkWrite(poolOps);
+      if (debited.matchedCount !== poolOps.length) throw new EquitySaleGuardMiss();
+      const credited = await corporationsCollection(tx).bulkWrite(updates);
+      if (credited.matchedCount !== updates.length) throw new EquitySaleGuardMiss();
+      const fundUpdate = await indexFundsCollection<SettlementFund>(tx).bulkWrite(fundOps);
+      if (fundUpdate.matchedCount !== fundOps.length) throw new EquitySaleGuardMiss();
+      await indexFundTransactionsCollection(tx).insertMany(receipts);
+      await shareTradeHistoryCollection(tx).insertMany(trades);
+      await emitTxBulk(tx, entries, first.input.audit.thresholds, {
+        turnLengthMinutes: first.input.audit.turnLength,
+        ratesByCurrency: first.input.fxByCurrency,
+      });
+      return results;
+    });
+    for (const currency of poolSales.keys()) {
+      const pool = pools.get(currency)!;
+      const closing = runningPools.get(currency)!;
+      pool.cashLocal = closing.cashLocal;
+      pool.cashRemainderLocal = closing.cashRemainderLocal;
+    }
+    return result;
+  } catch (error) {
+    if (
+      error instanceof EquitySaleGuardMiss ||
+      (error &&
+        typeof error === "object" &&
+        "code" in error &&
+        [20, 263, 303].includes(Number(error.code)))
+    )
+      return;
+    throw error;
+  }
+}
+
 // ── Shared per-sale execution helper ─────────────────────────────────────────
 
 type OneHoldingSaleOptions = {
@@ -359,6 +771,7 @@ type OneHoldingSaleOptions = {
    * otherwise each read the same document again.
    */
   pools?: Map<CurrencyCode, EquityMarketPool>;
+  pricing?: { quote: Awaited<ReturnType<typeof loadEquityQuote>>; cashLocal?: number };
 };
 
 type OneHoldingSaleResult = {
@@ -381,10 +794,14 @@ async function executeOneHoldingSale(
   sale: { corporationId: ObjectId; sharesToSell: number; pricePerShareAnchor: number },
   turn: number,
   options?: OneHoldingSaleOptions
-): Promise<OneHoldingSaleResult | null> {
+): Promise<OneHoldingSaleResult | { settlementGeneration: number } | null> {
   const settlementDb = fundSettlementDb(db, options?.session);
   const pools = options?.pools ?? (await loadEquityPoolsByCurrency(settlementDb));
-  const quote = await loadEquityQuote(settlementDb, corp, { pools });
+  const pricing = options?.pricing;
+  const quote =
+    pricing && pricing.cashLocal === pools.get(equityPoolCurrency(corp))?.cashLocal
+      ? pricing.quote
+      : await loadEquityQuote(settlementDb, corp, { pools });
   const issuerFunded = options?.settlementCounterparty === "issuer";
   if (!issuerFunded && quote.active && sale.sharesToSell > quote.bidDepthShares) return null;
   const executionPrice = issuerFunded ? resolveShareExecutionPrice(corp) : quote.bidPriceLocal;
@@ -420,12 +837,14 @@ async function executeOneHoldingSale(
   });
   if (!prepared || !(await claimFundFloatPlan(settlementDb, prepared.fund, prepared.plan)))
     return null;
-  if (!(await settleFundFloatPlan(settlementDb, fund._id, prepared.plan))) return null;
+  const settlementGeneration = (prepared.fund.floatSettlementGeneration ?? 0) + 1;
+  if (!(await settleFundFloatPlan(settlementDb, fund._id, prepared.plan)))
+    return { settlementGeneration };
   applyFundFloatPoolCash(pools, prepared.plan);
   return {
     proceedsAnchor,
     updatedHoldings: prepared.plan.holdingsAfter,
-    settlementGeneration: (prepared.fund.floatSettlementGeneration ?? 0) + 1,
+    settlementGeneration,
     ...(options?.session
       ? {}
       : {
@@ -495,6 +914,7 @@ export async function sellFundHoldingShares(
     const pool = await readEquityPool(settlementDb, currency);
     if (pool) pools.set(currency, pool);
   }
+  const cashLocal = pools.get(currency)?.cashLocal;
   const quote = await loadEquityQuote(settlementDb, corp, { pools });
   const issuerFunded = options?.settlementCounterparty === "issuer";
   const sharesToSell = Math.min(
@@ -537,10 +957,11 @@ export async function sellFundHoldingShares(
         (await loadFloatAuditContext(settlementDb, options?.session, options?.thresholds)),
       fxByCurrency,
       pools,
+      pricing: { quote, cashLocal },
     }
   );
 
-  if (!saleResult) {
+  if (!saleResult || !("proceedsAnchor" in saleResult)) {
     return { cashRaisedAnchor: 0, sharesSold: 0, salesExecuted: 0 };
   }
 

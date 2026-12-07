@@ -5,6 +5,7 @@
 // bond policy consume rate history and money supply. Living conflicts consume
 // vital signs, which use stock listings. The ledger audit reads closing balances
 // and entries stamped for that turn, then attaches its findings to vital signs.
+import { logger } from "@/lib/observability/logger";
 import { resolveLongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
 import { appendCountryTurnTelemetry } from "@/lib/telemetry/research/countryTurn";
 import { appendSecurityTelemetry } from "@/lib/telemetry/research/securities";
@@ -38,6 +39,7 @@ import * as Sentry from "@sentry/nextjs";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { RESET_V2_COUNTRIES, resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { snapshotMoneySupply } from "@/lib/moneySupply/snapshot";
 
 export const postLockReportingSteps: readonly PostLockReportingStep[] = [
   {
@@ -46,6 +48,13 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
     phases: ["gameHealthSnapshot"],
     async execute(context, runtime) {
       const { db, newTurn, currentYear, warnings, phaseStatuses } = context;
+      try {
+        const { reconcileFundsVoteSettlements } =
+          await import("@/lib/parties/reconcileFundsVoteSettlements");
+        await reconcileFundsVoteSettlements(db, newTurn);
+      } catch (error) {
+        logger.error("party-funds", "Could not retry approved funding votes after the turn", error);
+      }
       const healthResult = await runtime.runPhase("gameHealthSnapshot", () =>
         processGameHealthSnapshot(
           db,
@@ -107,6 +116,7 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
       "interestRateSnapshot",
       "stockExchangeSnapshot",
       "wealthListSnapshot",
+      "moneySupplySnapshot",
       "economicVitalSigns",
       "metricHistory",
       "partyMemberCountReconcile",
@@ -114,6 +124,45 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
     ],
     async execute(context, runtime) {
       const { db, newTurn, gameNow, phaseResults } = context;
+      const loanInterestP = publishBankLoanInterestHistory(db, newTurn).catch((error: unknown) => {
+        Sentry.captureException(error, {
+          tags: { operation: "publish-bank-loan-interest" },
+          extra: { turn: newTurn },
+        });
+      });
+      const stockExchangeP = runtime.runPhase("stockExchangeSnapshot", () =>
+        generateStockExchangeSnapshots(newTurn, db, loanInterestP)
+      );
+      const wealthListP = runtime.runPhase("wealthListSnapshot", () =>
+        generateWealthListSnapshots(newTurn, db)
+      );
+      const moneySupplyP = runtime
+        .runPhase("moneySupplySnapshot", () => snapshotMoneySupply(db, newTurn))
+        .then((currenciesProcessed) => {
+          if (currenciesProcessed !== null) {
+            phaseResults.moneySupplySnapshot = { currenciesProcessed };
+          }
+        });
+      const vitalSignsP = Promise.all([stockExchangeP, wealthListP, moneySupplyP])
+        .then(() =>
+          runtime.runPhase("economicVitalSigns", () => snapshotEconomicVitalSigns(db, newTurn))
+        )
+        .then((snapshot) => {
+          if (snapshot) {
+            phaseResults.economicVitalSigns = {
+              snapshotTurn: snapshot.turn,
+              domainsAvailable: [
+                snapshot.goods.pooledFillRate,
+                snapshot.trade.intentFulfillmentRate,
+                snapshot.production.physicalSellThrough,
+                snapshot.firms.marketCapHhi,
+                snapshot.securities.activeTradedListingShare,
+                snapshot.households.wealthGini,
+                snapshot.money.medianAnnualizedM2GrowthPct,
+              ].filter((item) => item.value !== null).length,
+            };
+          }
+        });
       await Promise.all([
         runtime.runPhase("approvalSnapshot", async () => {
           const longHorizonCtx = await resolveLongHorizonContext(db, newTurn);
@@ -127,16 +176,11 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
           phaseResults.approvalSnapshot = { countriesProcessed: result?.countriesProcessed ?? 0 };
         }),
         runtime.runPhase("interestRateSnapshot", () => snapshotInterestRateHistory(db, newTurn)),
-        publishBankLoanInterestHistory(db, newTurn).catch((error: unknown) => {
-          Sentry.captureException(error, {
-            tags: { operation: "publish-bank-loan-interest" },
-            extra: { turn: newTurn },
-          });
-        }),
-        runtime.runPhase("stockExchangeSnapshot", () =>
-          generateStockExchangeSnapshots(newTurn, db)
-        ),
-        runtime.runPhase("wealthListSnapshot", () => generateWealthListSnapshots(newTurn, db)),
+        loanInterestP,
+        stockExchangeP,
+        wealthListP,
+        moneySupplyP,
+        vitalSignsP,
         runtime.runPhase("metricHistory", async () => {
           const longHorizonCtx = await resolveLongHorizonContext(db, newTurn);
           const [snapshotsTaken] = await Promise.all([
@@ -156,23 +200,6 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
           return result;
         }),
       ]);
-      const snapshot = await runtime.runPhase("economicVitalSigns", () =>
-        snapshotEconomicVitalSigns(db, newTurn)
-      );
-      if (snapshot) {
-        phaseResults.economicVitalSigns = {
-          snapshotTurn: snapshot.turn,
-          domainsAvailable: [
-            snapshot.goods.pooledFillRate,
-            snapshot.trade.intentFulfillmentRate,
-            snapshot.production.physicalSellThrough,
-            snapshot.firms.marketCapHhi,
-            snapshot.securities.activeTradedListingShare,
-            snapshot.households.wealthGini,
-            snapshot.money.medianAnnualizedM2GrowthPct,
-          ].filter((item) => item.value !== null).length,
-        };
-      }
     },
   },
   {
