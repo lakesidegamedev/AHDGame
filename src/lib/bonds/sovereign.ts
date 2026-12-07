@@ -898,7 +898,7 @@ export async function issueScheduledSovereignBondSeries(
       return;
     }
     let fallbackPool: ScheduledPool | null = pool;
-    if (typeof db.client?.startSession === "function")
+    if (plans.length >= 2 && typeof db.client?.startSession === "function")
       fallbackPool = await readPoolForPrimary(db, currency);
     for (const plan of plans) {
       const funded = await fundSovereignSeries(db, {
@@ -932,7 +932,7 @@ async function settleScheduledCurrencyWave(
   pool: ScheduledPool | null
 ): Promise<number | undefined> {
   if (!plans.length) return 0;
-  if (boundSession(db) || typeof db.client?.startSession !== "function") return;
+  if (plans.length < 2 || boundSession(db) || typeof db.client?.startSession !== "function") return;
   if (
     plans.some(
       ({ accounting, centralBank }) =>
