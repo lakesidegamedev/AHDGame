@@ -334,8 +334,26 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
             liquidCurrencyCode: 1,
             internalSupplyPolicy: 1,
             totalShares: 1,
-            "shareholders.corporationId": 1,
-            "shareholders.shares": 1,
+            // An unconfigured subsidiary can inherit its parent's group policy.
+            // Personal-only share registers cannot establish that ownership link.
+            shareholders: {
+              $cond: {
+                if: {
+                  $or: [
+                    { $ne: [{ $ifNull: ["$internalSupplyPolicy", null] }, null] },
+                    { $gt: [{ $size: { $ifNull: ["$shareholders.corporationId", []] } }, 0] },
+                  ],
+                },
+                then: {
+                  $map: {
+                    input: { $ifNull: ["$shareholders", []] },
+                    as: "holder",
+                    in: { corporationId: "$$holder.corporationId", shares: "$$holder.shares" },
+                  },
+                },
+                else: "$$REMOVE",
+              },
+            },
           },
         }
       )
