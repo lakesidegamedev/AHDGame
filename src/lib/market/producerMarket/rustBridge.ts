@@ -165,15 +165,28 @@ const ORDER_F64_WIDTH = 5;
 const OFFER_U32_WIDTH = 8;
 const ORDER_U32_WIDTH = 16;
 
-const sortByIdIfNeeded = <T extends { id: string }>(arr: T[], sorted = false): T[] => {
-  if (sorted) return arr;
-  for (let i = 1; i < arr.length; i++) {
-    if (compareId(arr[i - 1].id, arr[i].id) > 0) {
-      return arr.sort((a, b) => compareId(a.id, b.id));
-    }
-  }
-  return arr;
-};
+const sortById = <T extends { id: string }>(rows: T[], sorted: boolean): T[] =>
+  sorted ? rows : rows.sort((a, b) => compareId(a.id, b.id));
+
+function lazyRows<T>(backing: T[], materialize: (index: number) => T): T[] {
+  const { length } = backing;
+  const indexOf = (key: string | symbol): number => {
+    if (typeof key !== "string") return -1;
+    const index = Number(key);
+    return Number.isInteger(index) && index >= 0 && index < length && String(index) === key
+      ? index
+      : -1;
+  };
+  return new Proxy(backing, {
+    has(target, key) {
+      return indexOf(key) >= 0 || Reflect.has(target, key);
+    },
+    get(target, key, receiver) {
+      const index = indexOf(key);
+      return index >= 0 ? materialize(index) : Reflect.get(target, key, receiver);
+    },
+  });
+}
 
 export function rustMarketBinaryKernel(input: Pick<RustMarketInput, "electricityNetwork">) {
   // Enforced electricity grid uses the TS grid ledger path.
@@ -904,19 +917,20 @@ export function unpackRustMarket(
   // Decode supplier offer sets table first so fills share exact array references
   const fillsU32Base = ru;
   ru += outNumFills * 8;
-  const supSetTable: string[][] = new Array(outNumSupSets);
   const supOffsetsBase = ru;
   ru += outNumSupSets + 1;
   const supElemsBase = ru;
-  for (let s = 0; s < outNumSupSets; s++) {
+  const supplierRows: string[][] = new Array(outNumSupSets);
+  const supplierIds = (s: number): string[] => {
+    const existing = supplierRows[s];
+    if (existing) return existing;
     const s0 = outU32[supOffsetsBase + s];
     const s1 = outU32[supOffsetsBase + s + 1];
     const ids: string[] = new Array(s1 - s0);
-    for (let k = s0; k < s1; k++) {
-      ids[k - s0] = offerIds[outU32[supElemsBase + k]];
-    }
-    supSetTable[s] = ids;
-  }
+    for (let k = s0; k < s1; k++) ids[k - s0] = offerIds[outU32[supElemsBase + k]];
+    return (supplierRows[s] = ids);
+  };
+  const supSetTable = outNumSupSets > 0 ? lazyRows(supplierRows, supplierIds) : supplierRows;
   ru += outTotalSupElems;
 
   const fillsF64 = outF64.subarray(rf, rf + outNumFills * 3);
@@ -953,41 +967,11 @@ export function unpackRustMarket(
       if ((fl & FL_HAS_OWN_TIER) !== 0) fill.ownTier = ((fl >> 4) & 3) as 0 | 1 | 2;
       if ((fl & FL_SKIP_OUTSIDE_FIRST) !== 0) fill.skipOutsideFirst = true;
     }
-    if (supSetIdx !== NONE) fill.supplierOfferIds = supSetTable[supSetIdx];
+    if (supSetIdx !== NONE) fill.supplierOfferIds = supplierIds(supSetIdx);
     backing[i] = fill;
     return fill;
   };
-  const fills: ProducerTradeReceipt["fills"] =
-    outNumFills < 129
-      ? backing
-      : new Proxy(backing, {
-          has(target, key) {
-            if (typeof key === "string") {
-              const index = Number(key);
-              if (
-                Number.isInteger(index) &&
-                index >= 0 &&
-                index < outNumFills &&
-                String(index) === key
-              )
-                return true;
-            }
-            return Reflect.has(target, key);
-          },
-          get(target, key, receiver) {
-            if (typeof key === "string") {
-              const index = Number(key);
-              if (
-                Number.isInteger(index) &&
-                index >= 0 &&
-                index < outNumFills &&
-                String(index) === key
-              )
-                return materializeFill(index);
-            }
-            return Reflect.get(target, key, receiver);
-          },
-        });
+  const fills = outNumFills < 129 ? backing : lazyRows(backing, materializeFill);
   if (outNumFills < 129) for (let i = 0; i < outNumFills; i++) materializeFill(i);
   rf += outNumFills * 3;
   rustBinaryFillViews.set(fills, {
@@ -1081,10 +1065,10 @@ export function unpackRustMarket(
   };
 
   return {
-    accounts: sortByIdIfNeeded(accountsOut, packed.accountsSortedById),
+    accounts: sortById(accountsOut, packed.accountsSortedById),
     tradeReceipt,
-    offers: sortByIdIfNeeded(offersOut, packed.offersSortedById),
-    orders: sortByIdIfNeeded(ordersOut, packed.ordersSortedById),
+    offers: sortById(offersOut, packed.offersSortedById),
+    orders: sortById(ordersOut, packed.ordersSortedById),
     ...(internalDeliveries ? { internalDeliveries } : {}),
     prices: pricesOut,
     ...(countryBooks ? { countryBooks } : {}),

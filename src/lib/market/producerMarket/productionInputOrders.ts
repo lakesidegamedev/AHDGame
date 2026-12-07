@@ -23,12 +23,14 @@ import {
 
 const inputLookupKey = (producerId: string, commodity: string) =>
   `${producerId.length}:${producerId}${commodity}`;
+const escapedIdPart = /[^\x20-\x21\x23-\x5b\x5d-\x7f]/;
+const quoteIdPart = (id: string) => (escapedIdPart.test(id) ? JSON.stringify(id) : `"${id}"`);
 export const inputOrderId = (producerId: string, commodity: string) =>
-  `[${JSON.stringify(producerId)},"input",${JSON.stringify(commodity)}]`;
+  `[${quoteIdPart(producerId)},"input",${quoteIdPart(commodity)}]`;
 export const inputReservationId = (orderId: string, reservationId: string) =>
   `[${JSON.stringify(orderId)},"reservation",${JSON.stringify(reservationId)}]`;
 const outputOfferId = (producerId: string, commodity: string) =>
-  `[${JSON.stringify(producerId)},"output",${JSON.stringify(commodity)}]`;
+  `[${quoteIdPart(producerId)},"output",${quoteIdPart(commodity)}]`;
 const segmentIdPrefix = (id: string) =>
   /^[a-zA-Z0-9_-]+$/.test(id) ? `["${id}",` : `[${JSON.stringify(id)},`;
 
