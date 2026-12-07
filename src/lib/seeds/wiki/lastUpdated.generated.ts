@@ -123,7 +123,7 @@ export const WIKI_LAST_UPDATED: Record<string, string> = {
   "national-budget": "2026-11-30",
   "national-corporations": "2026-11-16",
   "national-doctrine": "2026-11-16",
-  "national-metrics": "2026-11-23",
+  "national-metrics": "2026-12-07",
   nationalization: "2026-11-16",
   "naval-vessel-classes": "2026-11-16",
   news: "2026-11-16",
