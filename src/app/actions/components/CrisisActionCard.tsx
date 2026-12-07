@@ -213,7 +213,7 @@ export default function CrisisActionCard() {
       } else if (data.nextNode) {
         showToast("Decision submitted", "success");
       } else {
-        showToast("Crisis resolved", "success");
+        showToast("Response complete", "success");
         handleDismiss(crisisId);
       }
 
