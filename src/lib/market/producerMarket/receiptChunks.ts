@@ -106,7 +106,9 @@ export async function stageReceiptChunks(
           error instanceof MongoWriteConcernError ||
           (error instanceof MongoBulkWriteError &&
             error.result.getWriteConcernError() &&
-            !error.writeErrors.length)
+            (Array.isArray(error.writeErrors)
+              ? error.writeErrors.length === 0
+              : !error.writeErrors))
         ) {
           for (const chunk of batch) uncertainWrites.set(chunk._id, error);
           return;
