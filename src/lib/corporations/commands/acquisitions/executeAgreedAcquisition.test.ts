@@ -79,11 +79,12 @@ describe("executeAgreedAcquisition", () => {
     ).toBe(0);
   });
 
-  it("blocks acquiring a target that holds equity in other corporations", async () => {
+  it("transfers a target's cross-corporation equity to the acquirer on merge", async () => {
     const w = buildAcquisitionWorld();
+    const elsewhereId = new ObjectId();
     w.memory.seed("corporations", [
       {
-        _id: new ObjectId(),
+        _id: elsewhereId,
         name: "ElsewhereCo",
         liquidCapital: 0,
         countryId: "US",
@@ -95,8 +96,18 @@ describe("executeAgreedAcquisition", () => {
       offer: w.offer as never,
       currentTurn: 200,
     });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toMatch(/equity in other corporations/i);
+    expect(r.ok).toBe(true);
+    const elsewhere = await w.memory.collection("corporations").findOne({ _id: elsewhereId });
+    expect(
+      (elsewhere?.shareholders as Array<{ corporationId: ObjectId }>)?.some((h) =>
+        h.corporationId?.equals(w.acq)
+      )
+    ).toBe(true);
+    expect(
+      (elsewhere?.shareholders as Array<{ corporationId: ObjectId }>)?.some((h) =>
+        h.corporationId?.equals(w.tgt)
+      )
+    ).toBe(false);
   });
 
   it("blocks when the acquirer cannot afford the price (no assets moved)", async () => {
