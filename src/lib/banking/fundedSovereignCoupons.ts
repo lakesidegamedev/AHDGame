@@ -200,24 +200,53 @@ async function loadOpenSovereignCouponClaims(
   return rows.map((row) => row.claim);
 }
 
-/** Older completed payouts already settled their claim in the journal. */
-export async function loadSovereignCouponPriorPayouts(
-  db: Db,
-  turn: number
-): Promise<Array<{ _id: string; status: string }>> {
-  return bankMoneyMovesCollection<{ _id: string; status: string }>(db)
+type CouponPayoutReceipt = { _id: string; status: string };
+
+function loadPartialCouponReceipts(db: Db) {
+  return bankMoneyMovesCollection<CouponBatchRecord>(db)
     .find(
-      {
-        _id: { $regex: "^sovereign-coupon:" },
-        $or: [
-          { status: "partial" },
-          { status: "applied", projectionsCompletedAt: { $exists: false } },
-          { turn, status: "applied" },
-        ],
-      },
-      { projection: { _id: 1, status: 1 } }
+      { status: "partial", _id: { $regex: "^sovereign-coupon" } },
+      { projection: { _id: 1, status: 1, "event.meta.claimIds": 1 } }
     )
     .toArray();
+}
+
+/** Find unfinished payouts and current-turn replays without scanning completed history. */
+export async function loadSovereignCouponReceipts(db: Db, turn: number) {
+  const [partial, applied] = await Promise.all([
+    loadPartialCouponReceipts(db),
+    // Each applied branch carries the predicate required by its index.
+    bankMoneyMovesCollection<CouponPayoutReceipt>(db)
+      .find(
+        {
+          $or: [
+            {
+              status: "applied",
+              "projections.0": { $exists: true },
+              projectionsCompletedAt: { $exists: false },
+            },
+            { kind: "sovereign_coupon_funded_payout", status: "applied", turn },
+          ],
+        },
+        { projection: { _id: 1, status: 1 } }
+      )
+      .toArray(),
+  ]);
+  const priorPayouts = new Map<string, CouponPayoutReceipt>();
+  for (const { _id, status } of [...partial, ...applied]) {
+    const key = String(_id);
+    if (status && key.startsWith("sovereign-coupon:")) priorPayouts.set(key, { _id: key, status });
+  }
+  return {
+    priorPayouts: [...priorPayouts.values()],
+    unfinishedBatchClaimIds: partial
+      .filter((row) => String(row._id).startsWith("sovereign-coupon-batch:"))
+      .flatMap(batchMembers),
+  };
+}
+
+export async function loadSovereignCouponPriorPayouts(db: Db, turn: number) {
+  return (await loadSovereignCouponReceipts(db, turn)).priorPayouts;
 }
 
 /**
@@ -878,12 +907,15 @@ export async function settleFundedSovereignCoupons(
       );
     if (!prior && !targetReadyClaimIds.has(claim.id)) continue;
     if (!prior && claim.amountLocal > fundableCash) continue;
-    // Claims in one currency whose holders are the bond pool, index funds, NPPs
-    // or personal cash share a grouped receipt. A claim with its own journaled
-    // attempt, a corporate holder, or a second currency keeps its own receipt.
+    // Existing attempts keep their own receipts, and each batch settles one currency.
     if (
       !prior &&
-      isBatchable(claim, budgetId, attempt, input.fiscalScale !== undefined) &&
+      isBatchable(
+        claim,
+        budgetId,
+        attempt,
+        prepared !== undefined || input.fiscalScale !== undefined
+      ) &&
       claim.currencyCode === (grouped[0]?.currencyCode ?? claim.currencyCode)
     ) {
       if (batchOpen && grouped.length < MAX_BATCH_CLAIMS) {
@@ -998,16 +1030,9 @@ async function loadCouponBatches(
  * records and needs no payee lock.
  */
 export async function unfinishedSovereignCouponBatchClaimIds(db: Db): Promise<string[]> {
-  const rows = await bankMoneyMovesCollection<CouponBatchRecord>(db)
-    .find(
-      {
-        status: { $in: ["partial", "replayed"] },
-        _id: { $regex: "^sovereign-coupon-batch:" },
-      },
-      { projection: { "event.meta.claimIds": 1 } }
-    )
-    .toArray();
-  return rows.flatMap(batchMembers);
+  return (await loadPartialCouponReceipts(db))
+    .filter((row) => String(row._id).startsWith("sovereign-coupon-batch:"))
+    .flatMap(batchMembers);
 }
 
 /** One claim-record close-out per landed batch, keyed by budget and receipt. */
@@ -1062,15 +1087,7 @@ async function markBatchMembersSettled(
  */
 const MAX_BATCH_CLAIMS = 2000;
 
-/**
- * A claim may join a grouped receipt when every credit targets a document by id
- * alone and its own per-claim receipt balances. Corporate credits carry a payee
- * currency guard per claim, so they keep the per-claim receipt, except under
- * the fiscal scale's debt service split: there every claim owed to a player is
- * loaded each turn, and one receipt per claim would cost tens of round trips
- * each. The grouped receipt keeps each distinct guard as its own credit leg,
- * and the target readiness probe has already dropped a claim whose guard fails.
- */
+// Corporate claims join the prepared pass with their frozen currency guards intact.
 function isBatchable(
   claim: FundedSovereignCouponClaim,
   budgetId: string,

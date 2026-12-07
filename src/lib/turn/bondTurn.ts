@@ -76,7 +76,12 @@ import {
   indexActiveCorporateBondsByIssuer,
   type BondMaturityFlow,
 } from "./bondTurnHelpers";
-import { emitBondTurnLedger, snapshotBondHistory, type PartialTxEntry } from "./bondTurnLedger";
+import {
+  emitBondTurnLedger,
+  prepareBondTurnLedger,
+  snapshotBondHistory,
+  type PartialTxEntry,
+} from "./bondTurnLedger";
 import { autoResolveLingeringDefaults } from "./bondTurnAutoResolve";
 import { loadBondPoolLedgerContext } from "@/lib/bonds/marketPoolLedger";
 import { creditBondPool } from "@/lib/bonds/marketPool";
@@ -214,13 +219,7 @@ async function loadFrozenBondQuotes(
 
 export type { BondTurnResult } from "./bondTurnTypes";
 
-/**
- * Process all active bonds each turn:
- * 1. Pay coupon interest to bond holders (per-turn fraction of annual coupon)
- * 2. Update market prices based on current interest rates and time to maturity
- * 3. Check for defaults (corporation liquidCapital < 0 after coupon payments)
- * 4. Settle matured bonds (return face value to holders)
- */
+/** Settle bond income and maturities, reprice active series and resolve defaults. */
 export async function processBondTurn(
   turn: number,
   config?: BondTurnConfig
@@ -313,11 +312,17 @@ async function processBondTurnInScope(
         )
       : null;
   const authoritativeRates = poolLedgerContext?.rates ?? treasuryCashRates;
-  await processBondMarketPoolTurn(db, turn, now, poolLedgerContext);
-  steps.mark("marketPools");
-  await processSovereignImfFacilityPayments(db, turn);
-  steps.mark("imfPayments");
-  await processSovereignRecoveryTurn(db, turn);
+  const poolAndImf = async () => {
+    await processBondMarketPoolTurn(db, turn, now, poolLedgerContext);
+    steps.mark("marketPools");
+    await processSovereignImfFacilityPayments(db, turn);
+    steps.mark("imfPayments");
+  };
+  const beforeRecoveryWrite = poolAndImf();
+  await waitForBondWork([
+    beforeRecoveryWrite,
+    processSovereignRecoveryTurn(db, turn, beforeRecoveryWrite),
+  ]);
   steps.mark("sovereignRecovery");
   // Auto-repudiate countries whose executive decision window has expired
   // (crisisAutoActionAt <= now AND sovereignCrisisState === "crisisPending").
@@ -381,9 +386,7 @@ async function processBondTurnInScope(
   ]);
   steps.mark("load.frozenActiveBonds");
 
-  // Fund the exact holder snapshot this bond turn will pay. A funding failure
-  // stops this payout phase before any creditor credits can escape its journal.
-  // Recovery of an earlier bridge continues even after the last bond matures.
+  // Legacy bridge funding must commit before holder credits escape.
   if (gameState?.preset === "1991-default") {
     const { processLegacyFederationServiceTurn } =
       await import("@/lib/world/succession/legacyServiceTurn");
@@ -430,6 +433,25 @@ async function processBondTurnInScope(
     };
   }
 
+  const sovereignMaturityCandidates = activeBonds.filter(
+    (bond) =>
+      !isCorporateBond(bond) &&
+      bond.issuerType === "sovereign" &&
+      !bond.defaulted &&
+      turn >= bond.maturityTurn
+  );
+  const sovereignMaturityCandidateIds = new Set(
+    sovereignMaturityCandidates.map((bond) => bond._id.toHexString())
+  );
+  const dueSovereignBonds =
+    config?.treasuryCashLedgerEnabled === true
+      ? sovereignMaturityCandidates.filter(
+          (bond) => bond.countryId && !bond.holders.some((holder) => holder.bankTreasuryTradeId)
+        )
+      : [];
+  const ledgerInputs = prepareBondTurnLedger(db, activeBonds);
+  void ledgerInputs.catch(() => undefined);
+
   // Get all issuing corporations
   const corporateBonds = activeBonds.filter(isCorporateBond);
   const corpIds = [...new Set(corporateBonds.map((bond) => bond.corporationId.toString()))];
@@ -441,6 +463,15 @@ async function processBondTurnInScope(
       if (h.corporationId) holderCorpIds.add(h.corporationId.toString());
   }
   const allCorpIds = new Set([...corpIds, ...holderCorpIds]);
+  // Placements can add Treasury cash before maturity settlement.
+  const placementWork = placeUnsoldBondUnits(db, turn, now);
+  const maturityInputs = Promise.all([
+    loadSovereignMaturityWave(db, dueSovereignBonds, placementWork),
+    dueSovereignBonds.length > 0
+      ? loadPoolCashPerFaceByCountry(db, config?.fiscalScaleStage)
+      : new Map<string, number>(),
+  ]);
+  void maturityInputs.catch(() => undefined);
   const [corporations, placement] = await waitForBondWork([
     frozenBondTurnInput<Corporation>(
       db,
@@ -472,7 +503,7 @@ async function processBondTurnInScope(
               .toArray(),
       worldId
     ),
-    placeUnsoldBondUnits(db, turn, now),
+    placementWork,
   ]);
   const { quoteContext, fxByCurrency, spreadStrengths } = pricing;
   steps.mark("load.corporationsAndPricing");
@@ -562,20 +593,6 @@ async function processBondTurnInScope(
   const corpMaturityIncome = new Map<string, number>(); // holder corp -> face value (₳)
   const corpMaturityCost = new Map<string, number>(); // issuer corp -> face value (₳)
   const bondMaturityFlows: BondMaturityFlow[] = [];
-  // Read-only due classification is separate from bond.matured/receipt state.
-  // It preserves the pre-default ordering while funded payout is retried under
-  // one due-turn receipt and the bond stays active until every holder is paid.
-  const sovereignMaturityCandidateIds = new Set(
-    activeBonds
-      .filter(
-        (bond) =>
-          !isCorporateBond(bond) &&
-          bond.issuerType === "sovereign" &&
-          !bond.defaulted &&
-          turn >= bond.maturityTurn
-      )
-      .map((bond) => bond._id.toHexString())
-  );
   const bondOps: {
     updateOne: { filter: Record<string, unknown>; update: Record<string, unknown> };
   }[] = [];
@@ -660,14 +677,7 @@ async function processBondTurnInScope(
   }));
 
   // ── Phase 1.5: Pre-compute maturity flows for the unified delta ───────────
-  // Pre-fix Phase 5 settled maturity face value AFTER the Phase 3 default
-  // check: corp issuers were debited inline (per-bond updateOne) and corp
-  // holders were credited via Phase 6's `corpPayments` bulkWrite. That left
-  // two ordering bugs in addition to coupon-vs-coupon: (a) a holder corp
-  // could be defaulted on its own coupons even though large maturity income
-  // was inbound; (b) an issuer never failed the default check on its own
-  // maturity face value because the debit happened after the check. Folding
-  // both into the per-corp delta computed below restores cause-and-effect.
+  // Net incoming maturities against issuer costs before testing solvency.
   for (const bond of activeBonds) {
     if (bond.defaulted) continue;
     if (turn < bond.maturityTurn) continue;
@@ -975,19 +985,7 @@ async function processBondTurnInScope(
   // cannot express (pool novation, rollover, bank lots, half-applied receipts,
   // a short Treasury) keep the per-bond path in bounded lanes. The loop below
   // emits their ledger rows in the original bond order.
-  const dueSovereignBonds = maturedBonds.filter(
-    (bond) =>
-      config?.treasuryCashLedgerEnabled === true &&
-      sovereignMaturityCandidateIds.has(bond._id.toHexString()) &&
-      bond.countryId
-  );
-  // Pool repayments use the same fiscal sizing as primary placements.
-  const [maturityWave, poolCashPerFaceByCountry] = await Promise.all([
-    loadSovereignMaturityWave(db, dueSovereignBonds),
-    dueSovereignBonds.length > 0
-      ? loadPoolCashPerFaceByCountry(db, config?.fiscalScaleStage)
-      : new Map<string, number>(),
-  ]);
+  const [maturityWave, poolCashPerFaceByCountry] = await maturityInputs;
   const budgetsWithBankClaims = maturityWave.budgetsWithBankClaims;
   const lock = new KeyedQueue();
   const { buildSovereignMaturityPlan } = createSovereignMaturityPlanner({
@@ -1375,6 +1373,7 @@ async function processBondTurnInScope(
         emitBondTurnLedger({
           db,
           txBondEntries,
+          prepared: ledgerInputs,
           govCouponByCountry,
           fxByCurrency,
           turn,

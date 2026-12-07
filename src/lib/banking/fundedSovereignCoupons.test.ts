@@ -1185,10 +1185,16 @@ describe("bounded open-claim load", () => {
         _id: "sovereign-coupon:a:10:attempt:12",
         status: "applied",
         turn: 12,
+        kind: "sovereign_coupon_funded_payout",
         projectionsCompletedAt: new Date(),
       },
       { _id: "sovereign-coupon:a:11:attempt:11", status: "partial", turn: 11 },
-      { _id: "sovereign-coupon:a:9:attempt:9", status: "applied", turn: 9 },
+      {
+        _id: "sovereign-coupon:a:9:attempt:9",
+        status: "applied",
+        turn: 9,
+        projections: [{ collection: "sovereignCouponClaims" }],
+      },
       {
         _id: "sovereign-coupon:a:8:attempt:8",
         status: "applied",

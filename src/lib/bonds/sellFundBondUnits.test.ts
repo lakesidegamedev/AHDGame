@@ -63,12 +63,16 @@ describe("sellFundBondHoldingsForCash", () => {
       bidPerUnit: 980,
       depthUnitsAtBid: depth,
     } as never);
-    db.collectionMocks.bondMarketPools.findOneAndUpdate.mockResolvedValue({ cashLocal: 1 });
-    const result = await sellFundBondHoldingsForCash(db as never, fund, Number.POSITIVE_INFINITY);
     const sold = Math.min(10, depth) + Math.min(20, depth);
+    db.collectionMocks.bondMarketPools.find.mockReturnValue({
+      toArray: async () => [{ _id: "USD", cashLocal: sold * 980 }],
+    });
+    db.collectionMocks.bondMarketPools.findOneAndUpdate.mockResolvedValue({ cashLocal: 0 });
+    const result = await sellFundBondHoldingsForCash(db as never, fund, Number.POSITIVE_INFINITY);
     expect(result).toEqual({ unitsSold: sold, proceedsAnchor: sold * 980, bondsTouched: 2 });
     expect(withSessionDb).toHaveBeenCalledOnce();
     expect(db.collectionMocks.bondMarketPools.find).toHaveBeenCalledOnce();
+    expect(db.collectionMocks.bondMarketPools.findOneAndUpdate).toHaveBeenCalledOnce();
   });
 
   it("sells enough units at the bid to cover the need, converts to anchor, and releases units to the pool", async () => {

@@ -85,7 +85,8 @@ export interface SovereignMaturityWaveReceipt {
  */
 export async function loadSovereignMaturityWave(
   db: Db,
-  dueSovereignBonds: readonly Bond[]
+  dueSovereignBonds: readonly Bond[],
+  beforeBudgetRead?: Promise<unknown>
 ): Promise<SovereignMaturityWave> {
   const wave: SovereignMaturityWave = {
     phaseStartTreasuryCash: new Map(),
@@ -136,40 +137,59 @@ export async function loadSovereignMaturityWave(
     "legs.path": 1,
     "legs.filter._id": 1,
   };
+  const maturityPrefixes = ["^sovereign-maturity", "^sovereign-refunding:sovereign-maturity:"].map(
+    ($regex) => ({ _id: { $regex } })
+  );
+  const loadBudgets = async () => {
+    if (beforeBudgetRead) await beforeBudgetRead;
+    return federalBudgetCollection<{
+      _id: string;
+      treasuryCashLocal?: number | null;
+      countryId?: CountryId;
+      currencyCode?: CurrencyCode;
+      bankSovereignClaims?: Array<{ id?: string; amountLocal?: number }>;
+    }>(db)
+      .find(
+        { _id: { $in: dueBudgetIds } },
+        {
+          projection: {
+            _id: 1,
+            treasuryCashLocal: 1,
+            countryId: 1,
+            currencyCode: 1,
+            "bankSovereignClaims.id": 1,
+            "bankSovereignClaims.amountLocal": 1,
+          },
+        }
+      )
+      .toArray();
+  };
   const [budgetRows, centralBankRows, poolRows, partialReceipts, unprojectedReceipts] =
     await Promise.all([
-      federalBudgetCollection<{
-        _id: string;
-        treasuryCashLocal?: number | null;
-        countryId?: CountryId;
-        currencyCode?: CurrencyCode;
-        bankSovereignClaims?: Array<{ id?: string; amountLocal?: number }>;
-      }>(db)
-        .find(
-          { _id: { $in: dueBudgetIds } },
-          {
-            projection: {
-              _id: 1,
-              treasuryCashLocal: 1,
-              countryId: 1,
-              currencyCode: 1,
-              "bankSovereignClaims.id": 1,
-              "bankSovereignClaims.amountLocal": 1,
-            },
-          }
-        )
-        .toArray(),
+      loadBudgets(),
       centralBanksCollection<Pick<CentralBank, "_id" | "primeRate">>(db)
         .find({ _id: { $in: countryIds.map(getBankId) } }, { projection: { primeRate: 1 } })
         .toArray(),
       bondMarketPoolsCollection<BondMarketPool>(db)
         .find({ _id: { $in: currencies } }, { projection: { appetiteByCountry: 1 } })
         .toArray(),
-      receipts.find({ status: "partial" }, { projection }).toArray(),
+      receipts
+        .find(
+          {
+            status: "partial",
+            $or: [
+              ...maturityPrefixes,
+              { kind: { $in: ["sovereign_maturity_funding", "sovereign_maturity_payout"] } },
+            ],
+          },
+          { projection }
+        )
+        .toArray(),
       receipts
         .find(
           {
             status: "applied",
+            $or: maturityPrefixes,
             "projections.0": { $exists: true },
             projectionsCompletedAt: { $exists: false },
           },
