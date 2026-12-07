@@ -397,12 +397,41 @@ export function stepDemandScaleRamp(
           glideCeiling
         )
       : capacityTarget;
-  const maxUp = config.paused ? prevScale : prevScale * (1 + config.maxRisePerTurn);
-  // Hold-on-caution hysteresis: moderate caution brakes pause upward glide without cutting scale;
-  // downward cooling scales smoothly with severeOverheat (inflation surge or physical supply wall).
-  const minDown = prevScale * (1 - config.maxDropPerTurn * severeOverheat);
+  // Hold-on-caution hysteresis only protects against brake-induced target collapse relative to
+  // the unbraked target:
+  // - Calm capacity losses (calmTarget < prevScale) step down smoothly toward target (up to -4%/turn).
+  // - Caution-only brakes (brakeHeat > 0, severeOverheat = 0) hold at min(prevScale, calmTarget)
+  //   and taper upward steps to 0 by brakeHeat >= 0.5.
+  // - Severe overheat lowers both the caution floor and maxUp proportionally (up to -4%/turn),
+  //   guaranteeing cooling below prevScale even when installed capacity keeps rawTarget above prevScale.
+  const calmCapacityTarget = clamp(capShare * effectiveMaxLead, floor, activeCeiling);
+  const calmGlideShare = config.glideShare * laborGlideMultiplier;
+  const calmTarget =
+    !config.paused && calmGlideShare > 0 && glideCeiling > calmCapacityTarget
+      ? clamp(
+          calmCapacityTarget + (glideCeiling - calmCapacityTarget) * calmGlideShare,
+          floor,
+          glideCeiling
+        )
+      : calmCapacityTarget;
+  const severeCoolingScale = Math.max(
+    floor,
+    prevScale * (1 - config.maxDropPerTurn * severeOverheat)
+  );
+  const cautionFloor =
+    !config.paused && brakeHeat > 0
+      ? Math.min(prevScale, calmTarget) * (1 - config.maxDropPerTurn * severeOverheat)
+      : 0;
+  const effectiveTarget = Math.max(rawTarget, cautionFloor);
+  const maxUp =
+    severeOverheat > 0
+      ? Math.min(prevScale, severeCoolingScale)
+      : config.paused
+        ? prevScale
+        : prevScale * (1 + config.maxRisePerTurn * clamp01(1 - brakeHeat * 2));
+  const minDown = prevScale * (1 - config.maxDropPerTurn);
   const nextScale = hasPriorScale
-    ? clamp(rawTarget, Math.min(minDown, activeCeiling), Math.min(maxUp, activeCeiling))
+    ? clamp(effectiveTarget, Math.min(minDown, activeCeiling), Math.min(maxUp, activeCeiling))
     : startupScale;
 
   // Milestone plateau verification gate (strictly consecutive turns, frozen when paused or braking).
