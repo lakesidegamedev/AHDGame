@@ -17,7 +17,7 @@ export const COMMODITY_SURPLUS_SUPPLY_RATIO = 1.05;
 
 export type CommodityBalanceKind = "no-trade" | "short" | "surplus" | "old-stock" | "balanced";
 
-export interface CommodityBalance {
+export interface CommodityBalanceClassification {
   kind: CommodityBalanceKind;
   /** Total supply offered this turn (newSupply + stock). */
   totalSupply: number;
@@ -44,7 +44,7 @@ export function classifyCommodityBalance(input: {
   supply: number;
   demand: number;
   carriedStock?: number;
-}): CommodityBalance {
+}): CommodityBalanceClassification {
   const totalSupply = positive(input.supply);
   const totalDemand = positive(input.demand);
   const stock = Math.min(positive(input.carriedStock), totalSupply);
