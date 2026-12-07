@@ -1178,9 +1178,17 @@ async function processIndexFundDividendsBatchWork(
     }
     const characters = holderTxEntries.filter((entry) => entry.subjectType === "character");
     const otherHolders = holderTxEntries.filter((entry) => entry.subjectType !== "character");
+    const ratesMap =
+      options.exchangeRatesByCurrency ??
+      referenceContext?.rates ??
+      new Map(
+        Object.entries(preloadedFxRates).filter(
+          (entry): entry is [CurrencyCode, number] => typeof entry[1] === "number"
+        )
+      );
     const emitOptions = {
       turnLengthMinutes: referenceContext?.config?.turnLengthMinutes ?? 60,
-      ratesByCurrency: preloadedFxRates,
+      ratesByCurrency: ratesMap,
     };
     if (characters.length > 0) await emitTxBulk(ledgerDb, characters, thresholds, emitOptions);
     if (otherHolders.length > 0) {

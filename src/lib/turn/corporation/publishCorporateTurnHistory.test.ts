@@ -11,7 +11,7 @@ describe("settled corporate history publication", () => {
       corporationId = new ObjectId();
     const fault = withInjectedCrash(memory, {
       collection: "corporationHistory",
-      op: "insertMany",
+      op: "bulkWrite",
       onCall: 1,
       afterWrite: true,
     });
