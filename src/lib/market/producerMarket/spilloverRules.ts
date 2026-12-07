@@ -149,8 +149,9 @@ export function spilloverOrders(input: {
         : o.spendGroup;
     if (!extra) return { ...o, ...(spendGroup ? { spendGroup } : {}) };
     const spend = wanted(o) + extra;
-    const units = spend / o.maximumUnitPrice;
-    if (units > o.units) extraUnits.set(o.id, units - o.units);
+    const addedUnits = o.maximumUnitPrice > 0 ? extra / o.maximumUnitPrice : 0;
+    const units = o.units + addedUnits;
+    if (addedUnits > 0) extraUnits.set(o.id, addedUnits);
     return {
       ...o,
       units,
