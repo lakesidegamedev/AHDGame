@@ -103,7 +103,7 @@ export class PreparedRustMarket {
   private cashDirty = false;
   private spilloverDirty = false;
   private wholeUnits = true;
-  private lastCompactOutput = false;
+  private lastCompactOutput: false | "store" | "storeWithSeededFills" = false;
   private planningValues: Float64Array = new Float64Array(0);
   private readonly buyerIds: Set<string>;
   private readonly buyerOrders = new Map<string, PurchaseOrder>();
@@ -507,15 +507,15 @@ export class PreparedRustMarket {
     return this.planning;
   }
 
-  settleStorePass() {
+  settleStorePass(recordCompactFallback = false) {
     this.lastCompactOutput = false;
     this.setWholeUnits(true);
     const flags =
       (this.baseFlags & ~HF_TRACK_INTERNAL_DELIV) | HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES;
     this.flushPatches();
     this.wasmMarket.set_flags(flags, true);
-    const values = this.wasmMarket.settle_store();
-    this.lastCompactOutput = true;
+    const values = this.wasmMarket.settle_store(recordCompactFallback);
+    this.lastCompactOutput = recordCompactFallback ? "storeWithSeededFills" : "store";
     return {
       cost: (index: number) => values[this.creditStart + index],
       accountCash: (index: number) => values[index],
@@ -561,9 +561,12 @@ export class PreparedRustMarket {
 
   readLastCompactPreviewPass(): CompactPreview {
     if (!this.lastCompactOutput) throw new Error("No current compact store pass to read");
-    return this.wasmMarket.read_compact_preview
+    const result = this.wasmMarket.read_compact_preview
       ? this.decodeCompactPreview(this.wasmMarket.read_compact_preview())
       : this.readLastFullPass();
+    return this.lastCompactOutput === "storeWithSeededFills"
+      ? { ...result, seededFills: this.wideSeededFills() }
+      : result;
   }
 
   private decodeCompactPreview(values: Float64Array): CompactPreview {
@@ -870,9 +873,9 @@ export function bindPreparedProductionMarket(
       return market.settlePlanningCreditPass();
     },
     readPlanningOutputs: () => market.readPlanningOutputs(),
-    settleStorePass: () => {
+    settleStorePass: (recordCompactFallback?: boolean) => {
       patchCash();
-      return market.settleStorePass();
+      return market.settleStorePass(recordCompactFallback);
     },
     patchBuyerOrdersIfCompatible: (orders: readonly PurchaseOrder[]) =>
       market.patchBuyerOrdersIfCompatible(orders),

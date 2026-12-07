@@ -249,10 +249,11 @@ class PreparedBinMarket {
         return v1;
     }
     /**
+     * @param {boolean} record_compact_fallback
      * @returns {Float64Array}
      */
-    settle_store() {
-        const ret = wasm.preparedbinmarket_settle_store(this.__wbg_ptr);
+    settle_store(record_compact_fallback) {
+        const ret = wasm.preparedbinmarket_settle_store(this.__wbg_ptr, record_compact_fallback);
         if (ret[3]) {
             throw takeFromExternrefTable0(ret[2]);
         }
