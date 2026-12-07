@@ -1,10 +1,11 @@
+import { representedCashDelta } from "@/lib/banking/rules/representedCashDelta";
 import { KeyedQueue } from "@/lib/turn/settlementLanes";
 import {
   type DepositFlowRequest,
   type NpcBulkBookRequest,
   type NpcBulkResult,
   requireFreshBankStageKeys,
-  settleBankStageBatch,
+  insertBankStageAliases,
   BankStageBatchGuardMiss,
   type NpcBulkInput,
 } from "@/lib/banking/npcBulkLoanService";
@@ -1046,50 +1047,52 @@ async function settlePremiumBatch(
         tx,
         members.map(({ key }) => key)
       );
-      const legs = members.flatMap((member) => member.legs.slice(0, 1));
-      if (legs.length && !(credit > 0)) throw new BankStageBatchGuardMiss();
-      if (credit > 0)
-        legs.push({
-          kind: "credit",
-          amount: credit,
-          collection: "depositInsuranceFunds",
-          filter: fundFilter,
-          path: "balance",
-          inc: { insuredDepositExposureTurnsLifetime: exposure, premiumsCollectedLifetime: paid },
-          set: { pricingEvidenceStartTurn },
-          note: "currency insurance premiums and insured exposure",
-        });
-      await settleBankStageBatch(
-        tx,
-        {
-          key,
-          kind: "insurance_premium_batch",
-          turn,
-          currency,
-          batchIndependentDebits: true,
-          legs,
-          projections:
-            credit > 0
-              ? []
-              : [
-                  {
-                    collection: "depositInsuranceFunds",
-                    filter: fundFilter,
-                    update: {
-                      $inc: { insuredDepositExposureTurnsLifetime: exposure },
-                      $min: { pricingEvidenceStartTurn: turn },
-                    },
-                    note: "record the cohort's insured currency exposure",
-                  },
-                ],
-          event: {
-            kind: "account.withdrawn",
-            command: "bank.insurance.premium.batch",
-            amount: credit,
+      const now = new Date();
+      const vaults = plans.flatMap(({ transition, result }) => {
+        const amount = result.premiumPaid;
+        if (!(amount > 0)) return [];
+        return [
+          {
+            updateOne: {
+              filter: {
+                ...transition.legs[0]!.filter,
+                "bankCharter.cashReserves": { $gte: amount },
+                ...representedCashDelta("bankCharter.cashReserves", -amount),
+                pendingMoneyMoveReceipt: { $exists: false },
+                pendingSettlementProjection: { $exists: false },
+              },
+              update: {
+                $inc: { "bankCharter.cashReserves": -amount, moneyMoveRevision: 1 },
+                $set: { updatedAt: now },
+              },
+            },
           },
+        ];
+      });
+      if (vaults.length) {
+        if (!(credit > 0)) throw new BankStageBatchGuardMiss();
+        const banks = await corporationsCollection(tx).bulkWrite(vaults);
+        if (banks.matchedCount !== vaults.length) throw new BankStageBatchGuardMiss();
+      }
+      const updated = await depositInsuranceFundsCollection(tx).updateOne(
+        {
+          ...fundFilter,
+          ...representedCashDelta("balance", credit),
+          pendingMoneyMoveReceipt: { $exists: false },
+          pendingSettlementProjection: { $exists: false },
         },
-        members
+        {
+          $inc: {
+            insuredDepositExposureTurnsLifetime: exposure,
+            ...(credit > 0
+              ? { balance: credit, premiumsCollectedLifetime: paid, moneyMoveRevision: 1 }
+              : {}),
+          },
+          $set: { pricingEvidenceStartTurn, updatedAt: now },
+        }
       );
+      if (updated.matchedCount !== 1) throw new BankStageBatchGuardMiss();
+      await insertBankStageAliases(tx, key, members);
     });
   } catch (error) {
     if (

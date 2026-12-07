@@ -103,7 +103,7 @@ export type RebalanceOutcome = {
  * workers hide independent Mongo latency without racing the later bond and
  * equity allocation passes, whose ordering is economically significant.
  */
-export const INDEX_FUND_NAV_CONCURRENCY = 8;
+export const INDEX_FUND_NAV_CONCURRENCY = 16;
 
 const NO_REBALANCE: RebalanceOutcome = {
   rebalanced: false,

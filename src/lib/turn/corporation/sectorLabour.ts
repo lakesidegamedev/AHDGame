@@ -56,6 +56,13 @@ export interface SectorLabourProductionEffects {
   staffingFactor: number;
 }
 
+const NEUTRAL_PRODUCTION_EFFECTS = Object.freeze({
+  strikeActive: false,
+  outputFactor: 1,
+  strikeMarginModifier: 0,
+  staffingFactor: 1,
+});
+
 /**
  * Resolve labour action effects once for every revenue path in sectorTurn.
  * The legacy revenue anchor and plants output are alternatives, so both consume
@@ -73,7 +80,6 @@ export function resolveSectorLabourProductionEffects(
   sectorCountryId?: string,
   sectorId = sector._id.toHexString()
 ): SectorLabourProductionEffects {
-  const protectedByAgreement = labour.noStrikeProtectedSectorIds?.has(sectorId) === true;
   const banned =
     sectorCountryId !== undefined && labour.unionsBannedByCountry?.has(sectorCountryId) === true;
   // Settlement takes effect before this turn's revenue is calculated. The
@@ -82,12 +88,23 @@ export function resolveSectorLabourProductionEffects(
   const strikeActive =
     labour.unionsEnabled === true &&
     sector.strikeStartedAtTurn != null &&
-    !protectedByAgreement &&
+    labour.noStrikeProtectedSectorIds?.has(sectorId) !== true &&
     !banned;
   const rawIndustrialActionFactor =
     labour.unionsEnabled === true
       ? labour.industrialActionOutputFactorBySectorId?.get(sectorId)
       : undefined;
+  const priorStaffing = sector.labourStaffingFactor;
+  if (
+    !strikeActive &&
+    (rawIndustrialActionFactor === undefined || rawIndustrialActionFactor === 1) &&
+    !(banned && labour.fullEnabled) &&
+    (stateLabourTightness == null ||
+      !Number.isFinite(stateLabourTightness) ||
+      stateLabourTightness <= 1) &&
+    (priorStaffing == null || !Number.isFinite(priorStaffing) || priorStaffing >= 1)
+  )
+    return NEUTRAL_PRODUCTION_EFFECTS;
   const industrialActionFactor =
     typeof rawIndustrialActionFactor === "number" && Number.isFinite(rawIndustrialActionFactor)
       ? Math.max(0, Math.min(1, rawIndustrialActionFactor))

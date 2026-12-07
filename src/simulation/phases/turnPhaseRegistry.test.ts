@@ -781,6 +781,62 @@ describe("independent phase overlaps", () => {
     expect(idx("start:turnoutDecay")).toBeLessThan(idx("end:bondTurn"));
   });
 
+  it.each([
+    { newTurn: 5, calendarTurn: 5, boundary: false },
+    { newTurn: 5, calendarTurn: 40, boundary: true },
+    { newTurn: 48, calendarTurn: 1, boundary: true },
+  ])(
+    "holds finance and political dependencies on turn $newTurn, calendar $calendarTurn",
+    async ({ newTurn, calendarTurn, boundary }) => {
+      const registry = getTurnPhaseRegistry();
+      const resource = registry.find((phase) => phase.key === "resourceAndFinanceStart")!;
+      const bills = registry.find((phase) => phase.key === "billsCampaignsAndActivity")!;
+      const nominations = Promise.withResolvers<void>();
+      const campaign = Promise.withResolvers<void>();
+      const { runtime, idx } = recordingRuntime((name) => {
+        if (!boundary && name === "bankingTurn") return nominations.promise;
+        if (!boundary && name === "bondTurn") return campaign.promise;
+        if (name === "cabinetNominations") nominations.resolve();
+        if (name === "campaignTurn") campaign.resolve();
+      });
+      const context = {
+        characters: [],
+        config: { baseActionsPerTurn: 4, politicalMediaMarketEnabled: true },
+        engine: resolveTurnEngine({}).engine,
+        gameNow: new Date(),
+        realNow: new Date(),
+        stateMap: new Map(),
+        gameState: { corporationActionsPaused: false, forexEnabled: false },
+        newTurn,
+        calendarTurn,
+        currentYear: 1960,
+        db: { collection: () => ({ find: () => ({ toArray: async () => [] }) }) },
+        phaseResults: {},
+        warnings: [],
+      } as never;
+      await resource.execute(context, runtime);
+      await bills.execute(context, runtime);
+
+      if (boundary) {
+        expect(idx("end:nppUnionBehavior")).toBeLessThan(idx("start:decolonization"));
+        expect(idx("end:decolonization")).toBeLessThan(idx("start:treasuryTurn"));
+        expect(idx("end:bondTurn")).toBeLessThan(idx("start:campaignTurn"));
+      } else {
+        expect(idx("start:treasuryTurn")).toBeLessThan(idx("end:unionsTurn"));
+        expect(idx("start:cabinetNominations")).toBeLessThan(idx("end:bankingTurn"));
+        expect(idx("start:campaignTurn")).toBeLessThan(idx("end:bondTurn"));
+      }
+      for (const phase of [
+        "billLifecycle",
+        "countryBillLifecycle",
+        "playerRandomEvents",
+        "nppActionProcessing",
+      ]) {
+        expect(idx("end:bondTurn")).toBeLessThan(idx(`start:${phase}`));
+      }
+    }
+  );
+
   it("overlaps the financial tail with party setup and executes setup once", async () => {
     const registry = getTurnPhaseRegistry();
     const tail = registry.find((phase) => phase.key === "financialTail")!;

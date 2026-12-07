@@ -30,7 +30,10 @@ import { notifyCrisisChanges } from "@/lib/crises/inboxAlerts";
 import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import { processCrisisV2Turn } from "@/lib/turn/crisisV2Turn";
 import { processFrontierRaces } from "@/lib/frontierRaces/service";
-import { processMinisterialOrders } from "@/lib/turn/ministerialOrderProcessing";
+import {
+  prepareMinisterialDefence,
+  processMinisterialOrders,
+} from "@/lib/turn/ministerialOrderProcessing";
 import { processNavairTurn } from "@/lib/navair/turn";
 import { processIntelligenceTurn } from "@/lib/turn/intelligenceTurn";
 import { processInvestorConfidenceDecay } from "@/lib/turn/investorConfidenceDecay";
@@ -288,7 +291,14 @@ export function startIndependentStateEffects(
     ["frontierRaces", () => processFrontierRaces(db, newTurn)],
     ["justiceActionReset", () => resetJusticeActions(db, newTurn)]
   );
-  const work = [
+  // These procurement inputs are stable across the crisis and navair writers.
+  // Read live military units in ministerialOrders after navair publishes.
+  const ministerialDefence =
+    runtime.isPhaseEligible?.("ministerialOrders") === true
+      ? startTerritorialWork(() => prepareMinisterialDefence(db))
+      : undefined;
+  const work: Array<Promise<unknown> | undefined> = [
+    ministerialDefence,
     uk,
     de,
     jp,
@@ -312,8 +322,40 @@ export function startIndependentStateEffects(
     demographicEffects,
     runDemographicEffects,
     stanceDrift,
+    ministerialDefence,
+    crisisWork: undefined as ReturnType<typeof startCrisisAndNavair> | undefined,
     executiveActionResets: undefined as ReturnType<typeof startExecutiveActionResets> | undefined,
   };
+}
+
+export function startCrisisAndNavair(
+  context: TurnExecutionContext,
+  runtime: TurnPhaseRuntime,
+  financialTail?: Promise<void>
+) {
+  const { db, newTurn, currentYear, gameState } = context;
+  const pauseCrisisOpenings = shouldPauseFoundingCrisisOpenings(gameState.preIteration, newTurn);
+  const runCrisis = () =>
+    runtime.runPhase("crisisTurn", async () => {
+      const processed = await processCrisisTurn(db, newTurn, currentYear, {
+        pauseOpenings: pauseCrisisOpenings,
+        deferSideEffect: deferAfterTurn,
+      });
+      deferAfterTurn("crisisTurn.inboxAlerts", async () => {
+        await notifyCrisisChanges(db, newTurn);
+      });
+      return processed;
+    });
+  const crisisTurnDone = financialTail ? financialTail.then(runCrisis) : runCrisis();
+  const crisisV2Done = crisisTurnDone.then(() =>
+    runtime.runPhase("crisisV2Turn", () =>
+      processCrisisV2Turn(db, newTurn, { pauseOpenings: pauseCrisisOpenings })
+    )
+  );
+  const navairDone = crisisV2Done.then(() =>
+    runtime.runPhase("navairOperations", () => processNavairTurn(db, newTurn))
+  );
+  return { crisisTurnDone, crisisV2Done, navairDone };
 }
 
 export async function executeStateEffectsAndNationalAggregation(
@@ -324,34 +366,17 @@ export async function executeStateEffectsAndNationalAggregation(
 ): Promise<void> {
   const { db, newTurn, currentYear, phaseResults, gameState, gameNow, warnings } = context;
   const { getLegislationTypes } = early;
-  const pauseCrisisOpenings = shouldPauseFoundingCrisisOpenings(gameState.preIteration, newTurn);
   const expectedWorldId = gameState?.worldEpochId;
-  const serializedStateMetricsPrerequisites = (() => {
-    const crisisTurnDone = runtime.runPhase("crisisTurn", async () => {
-      const processed = await processCrisisTurn(db, newTurn, currentYear, {
-        pauseOpenings: pauseCrisisOpenings,
-        deferSideEffect: deferAfterTurn,
-      });
-      deferAfterTurn("crisisTurn.inboxAlerts", async () => {
-        await notifyCrisisChanges(db, newTurn);
-      });
-      return processed;
-    });
-    const crisisV2Done = crisisTurnDone.then(() =>
-      runtime.runPhase("crisisV2Turn", () =>
-        processCrisisV2Turn(db, newTurn, { pauseOpenings: pauseCrisisOpenings })
-      )
-    );
-    const navairDone = crisisV2Done.then(() =>
-      runtime.runPhase("navairOperations", () => processNavairTurn(db, newTurn))
-    );
-    const ministerialOrdersDone = navairDone.then(() =>
-      runtime.runPhase("ministerialOrders", () => processMinisterialOrders(newTurn, gameNow))
-    );
-    return { crisisTurnDone, crisisV2Done, navairDone, ministerialOrdersDone };
-  })();
-  const { crisisTurnDone, crisisV2Done, navairDone, ministerialOrdersDone } =
-    serializedStateMetricsPrerequisites;
+  const { crisisTurnDone, crisisV2Done, navairDone } =
+    early.crisisWork ?? startCrisisAndNavair(context, runtime);
+  const ministerialOrdersDone = navairDone.then(() =>
+    runtime.runPhase("ministerialOrders", async () => {
+      const prep = await early.ministerialDefence;
+      return prep
+        ? processMinisterialOrders(newTurn, gameNow, prep)
+        : processMinisterialOrders(newTurn, gameNow);
+    })
+  );
   const [
     { crisisResult, crisisV2Result, navairResult, ministerialOrdersResult, policyResult },
     ,
@@ -506,6 +531,7 @@ export async function executeStateEffectsAndNationalAggregation(
       ),
       early.executiveActionResets ?? startExecutiveActionResets(context, runtime),
       regionalDebt,
+      Promise.allSettled([early.ministerialDefence]),
     ]);
   });
   phaseResults.regionalDebtService = regionalDebtResult;

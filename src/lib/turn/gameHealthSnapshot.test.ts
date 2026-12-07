@@ -637,7 +637,10 @@ describe("processGameHealthSnapshot", () => {
     // a data-integrity error instead of going unnoticed.
     const { processGameHealthSnapshot } = await import("./gameHealthSnapshot");
 
-    db.collectionMocks.systemSettings.findOne.mockResolvedValue(null);
+    db.collectionMocks.systemSettings.findOne.mockResolvedValue({
+      _id: "healthConfig",
+      integrityCheckCadenceTurns: 1,
+    });
     db.collectionMocks.users.countDocuments.mockResolvedValue(0);
     db.collectionMocks.characters.countDocuments.mockResolvedValue(0);
     db.collectionMocks.npps.countDocuments.mockResolvedValue(0);
@@ -684,7 +687,10 @@ describe("processGameHealthSnapshot", () => {
     // carrying `countryId: "BAL"`.
     const { processGameHealthSnapshot } = await import("./gameHealthSnapshot");
 
-    db.collectionMocks.systemSettings.findOne.mockResolvedValue(null);
+    db.collectionMocks.systemSettings.findOne.mockResolvedValue({
+      _id: "healthConfig",
+      integrityCheckCadenceTurns: 1,
+    });
     db.collectionMocks.users.countDocuments.mockResolvedValue(0);
     db.collectionMocks.characters.countDocuments.mockResolvedValue(0);
     db.collectionMocks.npps.countDocuments.mockResolvedValue(0);

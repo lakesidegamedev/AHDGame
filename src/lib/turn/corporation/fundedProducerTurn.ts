@@ -13,10 +13,8 @@ import {
   writeFundedTurnBatches,
 } from "@/lib/turn/corporation/settleFundedProducerTurn";
 import { FISCAL_SCALE_STAGE, treasuryPublicFunding } from "@/lib/budget/rules/fiscalScale";
-import { loadTreasuryFundingBudgets } from "./fundedTreasuryBudgets";
 import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
-import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { HOUSEHOLD_OPENING_TURNS } from "@/lib/market/producerMarket/householdOpeningRules";
 import {
   distributeProfits,
@@ -38,14 +36,12 @@ import {
   type CloseParty,
   type CloseTransfer,
 } from "@/lib/market/producerMarket/liveFundingRules";
-import { planStatePublicFundingMoves, prefetchPublicTransitReads } from "./publicTransitDemand";
+import { planStatePublicFundingMoves } from "./publicTransitDemand";
 import {
   demandScaleRampActive,
   demandScaleRampMeasureOn,
-  type DemandScaleRampCountryState,
 } from "@/lib/market/producerMarket/rules/demandScaleRamp";
 import {
-  loadLiveHouseholdWalletCashAnchorByCountry,
   persistRampOpeningWalletCashSnapshot,
   settleConservedSpendingPowerMoves,
 } from "./demandScaleRampTurn";
@@ -95,10 +91,11 @@ import { withHeldCarry } from "@/lib/market/rules/publicCarryRelease";
 import { procurementSpill } from "@/lib/market/producerMarket/procurementSpillRules";
 
 import { newEntrantProducerBooks } from "@/lib/market/producerMarket/openingState";
-import { liveCarry, readProducerOpeningTurn, readPublicCarryIn } from "./fundedProducerOpening";
+import { liveCarry, readPublicCarryIn } from "./fundedProducerOpening";
 import { advanceFundedStateRuns, type StateAdvances } from "./stateRunAdvance";
 import { backgroundFundingByAccount } from "@/lib/market/producerMarket/backgroundTradeRules";
 
+import { fundedProducerReadBasis, startFundedProducerReads } from "./fundedProducerReads";
 import { loadBackgroundTraders } from "./backgroundTraders";
 import {
   createProducerWallets,
@@ -108,16 +105,10 @@ import {
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 
-import { producerHouseholdSourceCollection } from "@/lib/db/repositories/producerHouseholdSource";
 import { producerMarketOutcomesCollection } from "@/lib/db/repositories/producerMarketOutcomes";
 import { producerWideEconomyBaselineCollection } from "@/lib/db/repositories/producerWideEconomyBaseline";
-import type { CountryId } from "@/lib/constants/countriesCore";
-import { getBankId } from "@/lib/centralBank/helpers";
-import { loadConsumerEconomyPoolsAndBanks } from "./consumerEconomyTurnHelpers";
-import {
-  quoteFundedHouseholdBankMoves,
-  settleHouseholdBankMoves,
-} from "./settleHouseholdBankMoves";
+import { settleHouseholdBankMoves } from "./settleHouseholdBankMoves";
+import { startHouseholdBankQuote } from "./fundedProducerBankQuote";
 import {
   WIDE_ECONOMY_BASELINE_TURNS,
   WIDE_ECONOMY_SHORT_TURNS,
@@ -211,26 +202,13 @@ async function prepareRunFundedProducerTurn(
     firstFundedTurn?: number;
     /** Hold private corporate receipts until Treasury withholding is settled. */
     withholdCorporateTax?: boolean;
+    earlyReads?: ReturnType<typeof startFundedProducerReads>;
   },
   pending: Promise<unknown>[]
 ) {
   const { lookups, worldEpoch, turn } = input;
-  const rates = lookups.exchangeRatesByCurrency;
-  const rateOf = (code: string | null | undefined) => {
-    const r = code ? rates.get(code as CurrencyCode) : undefined;
-    if (!r || !Number.isFinite(r) || r <= 0)
-      throw new Error(`Funded producer turn requires an observed rate for ${code}`);
-    return r;
-  };
-
-  // Public buyer wallet per country, in the country's budget currency.
-  const countryCurrency = new Map<string, CurrencyCode>();
-  const budgetIdByCountry = new Map<string, string>();
-  for (const b of lookups.federalBudgets) {
-    const code = resolveCountryCurrencyCode(b);
-    if (code) countryCurrency.set(String(b.countryId), code as CurrencyCode);
-    if (b.countryId) budgetIdByCountry.set(String(b.countryId), String(b._id));
-  }
+  const readBasis = fundedProducerReadBasis(lookups);
+  const { rates, rateOf, countryCurrency, budgetIdByCountry } = readBasis;
   const publicScope = (countryId: string): ProducerWalletScope => {
     const currency = countryCurrency.get(countryId);
     if (!currency) throw new Error(`No budget currency for ${countryId}`);
@@ -276,7 +254,9 @@ async function prepareRunFundedProducerTurn(
   const shortageOn = (input.env.shortageGrowthStage ?? 0) >= 1;
   const wideEconomyOn = (input.env.wideEconomyStage ?? 0) >= 1;
   const prepareReadsStarted = performance.now();
-  const openingRead = readProducerOpeningTurn(db, worldEpoch, turn);
+  const earlyReads =
+    input.earlyReads ?? startFundedProducerReads(db, input, Promise.resolve(readBasis));
+  const openingRead = earlyReads.opening;
   const wideHistoryIdsOf = (openingTurn: number) =>
     Array.from(
       { length: Math.max(WIDE_ECONOMY_SHORT_TURNS, WIDE_ECONOMY_SURPLUS_TURNS) },
@@ -304,42 +284,8 @@ async function prepareRunFundedProducerTurn(
           )
         )
       : Promise.resolve(undefined),
-    incomeFloor > 0 || consumerFeaturesOn || rampMeasureOn
-      ? producerHouseholdSourceCollection<{
-          _id: string;
-          shareByCountry?: Record<string, number>;
-          baselineMacroIncomeByState?: Record<string, number>;
-          floatDividendsBaselineByCurrency?: Record<string, number>;
-          floatCouponsBaselineByCurrency?: Record<string, number>;
-          householdBankDepositByState?: Record<string, number>;
-          demandScaleRampByCountry?: Record<string, DemandScaleRampCountryState>;
-          demandScaleRampShadowByCountry?: Record<string, DemandScaleRampCountryState>;
-        }>(db).findOne(
-          { _id: worldEpoch },
-          {
-            projection: {
-              shareByCountry: 1,
-              baselineMacroIncomeByState: 1,
-              floatDividendsBaselineByCurrency: 1,
-              floatCouponsBaselineByCurrency: 1,
-              householdBankDepositByState: 1,
-              demandScaleRampByCountry: 1,
-              demandScaleRampShadowByCountry: 1,
-            },
-          }
-        )
-      : Promise.resolve(null),
-    floatIncomeOn || bankDepositsOn
-      ? loadConsumerEconomyPoolsAndBanks(db, countryCurrency, rateOf, {
-          loadPools: floatIncomeOn,
-          loadBanks: bankDepositsOn,
-        })
-      : Promise.resolve({
-          equityPools: [],
-          bondPools: [],
-          centralBankExternalBroadMoneyByCountry: new Map<string, number>(),
-          centralBankCashLocalById: new Map<string, number>(),
-        }),
+    earlyReads.householdSource,
+    earlyReads.poolsAndBanks,
     openingRead.then((openingTurn) =>
       producerMarketOutcomesCollection<{
         _id: string;
@@ -373,20 +319,8 @@ async function prepareRunFundedProducerTurn(
         }
       )
     ),
-    rampMeasureOn
-      ? loadLiveHouseholdWalletCashAnchorByCountry(db, {
-          worldEpoch,
-          turn,
-          rates,
-          budgetCountries: new Set(countryCurrency.keys()),
-        })
-      : Promise.resolve(undefined),
-    wideEconomyOn
-      ? producerWideEconomyBaselineCollection<{ _id: string } & WideEconomyBaseline>(db).findOne(
-          { _id: worldEpoch },
-          { projection: { units: 1, realGdp: 1, countryOfState: 1, weight: 1 } }
-        )
-      : Promise.resolve(null),
+    earlyReads.liveWallet,
+    earlyReads.wideBaseline,
     wideEconomyOn
       ? openingRead.then((openingTurn) =>
           producerMarketOutcomesCollection<{
@@ -401,9 +335,7 @@ async function prepareRunFundedProducerTurn(
             .toArray()
         )
       : [],
-    (input.env.publicTransitStage ?? 0) >= 1
-      ? prefetchPublicTransitReads(db, worldEpoch, turn)
-      : undefined,
+    earlyReads.transit,
   ]);
   const entrants = Promise.allSettled([
     openingRead.then(() => admitNewProducerEntrants(db, lookups, worldEpoch, turn)),
@@ -707,7 +639,7 @@ async function prepareRunFundedProducerTurn(
       worldEpoch,
       localWalletsReady ? [...buyerScopes, ...tariffScopes] : walletScopes
     ),
-    treasuryPublicOn ? loadTreasuryFundingBudgets(db) : null,
+    earlyReads.treasury,
     localWalletsReady,
   ]);
   if (walletsReady.status === "rejected") throw walletsReady.reason;
@@ -870,11 +802,22 @@ async function prepareRunFundedProducerTurn(
   const combineFreshIncome =
     floatIncomeOn && growthIds.size + powerIds.size > 0 && !!demand.floatPoolTransfers?.length;
   const parallelHouseholds = parallelIncome || parallelTransfers || combineFreshIncome;
-  // The opening snapshot must be durable before any household credit.
-  const [priorHouseholdMove, floatPayout, ...funding] = await Promise.allSettled([
-    parallelHouseholds
+  const earlyBankQuote =
+    bankDepositsOn &&
+    !input.seedHouseholds &&
+    !rampActive &&
+    demand.householdBankTransfers?.some(
+      ({ walletId, netDepositAnchor }) =>
+        netDepositAnchor > 0 &&
+        !transferIds.has(walletId) &&
+        !growthIds.has(walletId) &&
+        !powerIds.has(walletId)
+    ) === true;
+  const fundingKeys = householdBatches.flatMap((batch) => batch.map((move) => move.key));
+  const householdFundingReads = Promise.allSettled([
+    parallelHouseholds || (earlyBankQuote && fundingKeys.length)
       ? bankMoneyMovesCollection<{ _id: string }>(db).findOne(
-          { _id: { $in: householdBatches.flatMap((batch) => batch.map((move) => move.key)) } },
+          { _id: { $in: fundingKeys } },
           { projection: { _id: 1 } }
         )
       : null,
@@ -893,25 +836,49 @@ async function prepareRunFundedProducerTurn(
           )
         )
       : undefined,
-    publicFunding().then(() => {
-      // Treasury advances and funded public buyers debit the same cash.
-      if (treasuryPublicOn) startAdvances();
-    }),
-    statePublicMoves.length > 0
-      ? apply(statePublicMoves, {
-          tolerateRejected: true,
-          statePublicBatchWorldEpoch: worldEpoch,
+  ]);
+  const bankQuote = startHouseholdBankQuote(db, {
+    worldEpoch,
+    turn,
+    transfers: () => demand.householdBankTransfers ?? [],
+    centralBankCashLocalById,
+    rateOf,
+    changingWalletIds: earlyBankQuote
+      ? householdFundingReads.then(([prior, float]) => {
+          if (prior.status !== "fulfilled" || prior.value || float.status !== "fulfilled")
+            return undefined;
+          const ids = new Set([...transferIds, ...growthIds, ...powerIds]);
+          for (const move of [...(float.value?.resumed ?? []), ...(float.value?.fresh ?? [])])
+            for (const leg of move.legs)
+              if (leg.collection === PRODUCER_ACCOUNTS) ids.add(leg.filter?._id);
+          return ids;
         })
       : undefined,
-    apply(batchProducerMoves(worldEpoch, turn, investmentMoves)),
-    apply(batchProducerMoves(worldEpoch, turn, backgroundMoves)),
-    rampMeasureOn && liveWalletSnapshot && !liveWalletSnapshot.fromPersistedSnapshot
-      ? persistRampOpeningWalletCashSnapshot(db, {
-          worldEpoch,
-          turn,
-          cashByCountry: liveWalletSnapshot.cashByCountry,
-        })
-      : undefined,
+  });
+  // The opening snapshot must be durable before any household credit.
+  const [[priorHouseholdMove, floatPayout], funding] = await Promise.all([
+    householdFundingReads,
+    Promise.allSettled([
+      publicFunding().then(() => {
+        // Treasury advances and funded public buyers debit the same cash.
+        if (treasuryPublicOn) startAdvances();
+      }),
+      statePublicMoves.length > 0
+        ? apply(statePublicMoves, {
+            tolerateRejected: true,
+            statePublicBatchWorldEpoch: worldEpoch,
+          })
+        : undefined,
+      apply(batchProducerMoves(worldEpoch, turn, investmentMoves)),
+      apply(batchProducerMoves(worldEpoch, turn, backgroundMoves)),
+      rampMeasureOn && liveWalletSnapshot && !liveWalletSnapshot.fromPersistedSnapshot
+        ? persistRampOpeningWalletCashSnapshot(db, {
+            worldEpoch,
+            turn,
+            cashByCountry: liveWalletSnapshot.cashByCountry,
+          })
+        : undefined,
+    ]),
   ]);
   for (const result of funding) if (result.status === "rejected") throw result.reason;
   if (priorHouseholdMove.status === "rejected") throw priorHouseholdMove.reason;
@@ -1014,28 +981,7 @@ async function prepareRunFundedProducerTurn(
       opening: householdSourceDoc?.householdBankDepositByState,
       stateForWallet: (walletId) => scopeById.get(walletId)?.stateId,
       apply,
-      planned: await quoteFundedHouseholdBankMoves(
-        db,
-        worldEpoch,
-        turn,
-        (demand.householdBankTransfers ?? []).flatMap((bt) => {
-          const rate = rateOf(bt.currencyCode);
-          const centralBankId = getBankId(bt.countryId as CountryId);
-          const centralBankCashLocal = centralBankCashLocalById.get(centralBankId);
-          if (centralBankCashLocal === undefined) return [];
-          return [
-            {
-              walletId: bt.walletId,
-              stateId: bt.stateId,
-              centralBankId,
-              centralBankCashLocal,
-              currencyCode: bt.currencyCode,
-              localPerAnchor: rate,
-              netDepositLocal: bt.netDepositAnchor * rate,
-            },
-          ];
-        })
-      ),
+      planned: await bankQuote(),
     });
   };
 

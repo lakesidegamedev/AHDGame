@@ -7,7 +7,10 @@ import type {
   FundedSovereignCouponClaim,
 } from "@/lib/db/types/budget";
 import { settleBankSovereignClaims } from "../bankSovereignClaims";
-import { settleSovereignCouponWave } from "../sovereignCouponBatchPayout";
+import {
+  planSovereignCouponWaveBudget,
+  settleSovereignCouponWave,
+} from "../sovereignCouponBatchPayout";
 
 const witness = {
   rates: new Map(),
@@ -72,6 +75,71 @@ describe("sovereign settlement waves", () => {
     expect(memory.collection("bankMoneyMoves").docs).toHaveLength(2);
     expect(await settleSovereignCouponWave(db, 7, budgets, witness)).toBe(false);
     expect(memory.collection("characters").docs[0].cashOnHand).toBe(50);
+  });
+
+  it("keeps a clean budget in the wave when another pool needs precise cash storage", async () => {
+    const { db, memory } = createTransactionalMemoryDb();
+    const claims = [
+      { countryId: "US", currencyCode: "USD" },
+      { countryId: "JP", currencyCode: "JPY" },
+    ] as const;
+    const context = {
+      ...witness,
+      bondPoolBalances: new Map([
+        ["USD", { cashLocal: 10 }],
+        ["JPY", { cashLocal: 2 ** 45 - 1 }],
+      ]),
+    };
+    const budgets = claims.map(({ countryId, currencyCode }) => {
+      const claim: FundedSovereignCouponClaim = {
+        id: `sovereign-coupon:${countryId}:7`,
+        countryId,
+        currencyCode,
+        bondId: String(new ObjectId()),
+        dueTurn: 7,
+        amountLocal: 25,
+        anchorRate: 1,
+        holders: [{ kind: "publicFloat", currencyCode, amountLocal: 25, amountAnchor: 25 }],
+      };
+      return { id: countryId, claim };
+    });
+    memory.seed(
+      "federalBudget",
+      budgets.map(({ id }) => ({ _id: id, treasuryCashLocal: 100 }))
+    );
+    memory.seed(
+      "sovereignCouponClaims",
+      budgets.map(({ id, claim }) => ({ _id: claim.id, budgetId: id, claim }))
+    );
+    memory.seed(
+      "bondMarketPools",
+      [...context.bondPoolBalances].map(([_id, pool]) => ({ _id, ...pool }))
+    );
+    const wave = budgets.flatMap(({ id, claim }) => {
+      const planned = planSovereignCouponWaveBudget(
+        id,
+        {
+          cashBound: 100,
+          priorMoves: [],
+          batches: [],
+          claims: [claim],
+          fresh: [],
+          readyClaimIds: new Set([claim.id]),
+          skipped: false,
+        },
+        100,
+        1,
+        7,
+        undefined,
+        context
+      );
+      return planned ? [planned] : [];
+    });
+    expect(wave.map(({ budgetId }) => budgetId)).toEqual(["US"]);
+    expect(await settleSovereignCouponWave(db, 7, wave, context)).toBe(true);
+    expect(
+      memory.collection("federalBudget").docs.map(({ treasuryCashLocal }) => treasuryCashLocal)
+    ).toEqual([75, 100]);
   });
 
   it("rolls back both budget debits when a shared coupon payee is missing", async () => {

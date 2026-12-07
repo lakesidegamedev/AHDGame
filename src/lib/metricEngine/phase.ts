@@ -417,14 +417,18 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
   ] = await Promise.all([
     realStatesPromise,
     macroMetricsCollection(db).find({}).project<PrevMetricsDoc>(PREV_PROJECTION).toArray(),
-    sectorRevenueTaxProvider(db, turn, {
-      states: statesPromise,
-      fxByCurrency: fxByCurrencyPromise,
-      federalBudgets: federalBudgetsPromise,
-      stateBudgets: stateBudgetsPromise,
-      gameConfig: gameConfigPromise,
-      gameState: gameStatePromise,
-    }),
+    Promise.all([realStatesPromise, previousPublicationPromise]).then(([states, previous]) =>
+      states.length === 0 || previous != null
+        ? null
+        : sectorRevenueTaxProvider(db, turn, {
+            states: statesPromise,
+            fxByCurrency: fxByCurrencyPromise,
+            federalBudgets: federalBudgetsPromise,
+            stateBudgets: stateBudgetsPromise,
+            gameConfig: gameConfigPromise,
+            gameState: gameStatePromise,
+          })
+    ),
     // Per-country prime rate drives capital investment (P1c-0). Batched here so
     // there is no per-region round trip.
     centralBanksCollection<{ _id: string; primeRate?: number }>(db)
@@ -490,8 +494,8 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
     await Promise.allSettled([bankFailureEffectsPromise]);
     throw error;
   });
-  if (!policyInputs) return { kind: "early" as const, value: 0 };
   if (previousPublication != null) return { kind: "early" as const, value: previousPublication };
+  if (!policyInputs || !sectorTax) return { kind: "early" as const, value: 0 };
   const {
     eraYear,
     societyOn,

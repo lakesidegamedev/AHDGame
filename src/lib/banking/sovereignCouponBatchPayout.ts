@@ -59,7 +59,8 @@ function batchPayoutTransition(
   budgetId: string,
   turn: number,
   witnessRate: number,
-  witnessContext?: CouponCashWitnessContext
+  witnessContext?: CouponCashWitnessContext,
+  preparedSingles?: BankingTransition[]
 ): BankingTransition {
   const currencyCode = claims[0].currencyCode;
   const credits = new Map<
@@ -68,9 +69,10 @@ function batchPayoutTransition(
   >();
   const couponsIn = new Map<string, number>();
   let amount = 0;
-  for (const claim of claims) {
+  for (const [index, claim] of claims.entries()) {
     amount += claim.amountLocal;
-    const single = payoutTransition(claim, budgetId, Math.max(turn, claim.dueTurn));
+    const single =
+      preparedSingles?.[index] ?? payoutTransition(claim, budgetId, Math.max(turn, claim.dueTurn));
     for (const leg of single.legs) {
       if (leg.kind !== "credit" || !leg.valuation) continue;
       // A corporate credit's guard is part of its target: two claims frozen
@@ -257,6 +259,7 @@ export type CouponWaveBudget = {
   budgetId: string;
   claims: FundedSovereignCouponClaim[];
   anchorRate: number;
+  singles?: BankingTransition[];
 };
 
 export function planSovereignCouponWaveBudget(
@@ -265,8 +268,9 @@ export function planSovereignCouponWaveBudget(
   cash: number,
   anchorRate: number,
   turn: number,
-  fiscalScale?: number
-): CouponWaveBudget | undefined {
+  fiscalScale?: number,
+  witness?: CouponCashWitnessContext
+): (CouponWaveBudget & { poolCreditLocal: number }) | undefined {
   if (prepared.skipped || prepared.batches.length || prepared.priorMoves.length || !(cash > 0))
     return;
   const byId = new Map(prepared.claims.map((claim) => [claim.id, claim]));
@@ -278,24 +282,34 @@ export function planSovereignCouponWaveBudget(
       ? claims
       : fiscalScaleCouponOrder(claims.map((claim) => claimAtFiscalScale(claim, fiscalScale)));
   const grouped: FundedSovereignCouponClaim[] = [];
+  const singles: BankingTransition[] = [];
+  let poolCredit = 0;
   let available = cash;
   for (const claim of payable) {
     if (!prepared.readyClaimIds.has(claim.id) || claim.amountLocal > available) continue;
+    if (grouped.length && claim.currencyCode !== grouped[0]!.currencyCode) return;
+    if (grouped.length >= 2000) continue;
     try {
-      if (
-        checkBalancedTransfer(payoutTransition(claim, budgetId, Math.max(turn, claim.dueTurn)).legs)
-          .length
-      )
-        return;
+      const single = payoutTransition(claim, budgetId, Math.max(turn, claim.dueTurn));
+      if (checkBalancedTransfer(single.legs).length) return;
+      for (const leg of single.legs) {
+        if (leg.kind === "credit" && leg.collection === "bondMarketPools") poolCredit += leg.amount;
+      }
+      singles.push(single);
     } catch {
       return;
     }
-    if (grouped.length && claim.currencyCode !== grouped[0]!.currencyCode) return;
-    if (grouped.length >= 2000) continue;
     grouped.push(claim);
     available -= claim.amountLocal;
   }
-  return grouped.length ? { budgetId, claims: grouped, anchorRate } : undefined;
+  if (!grouped.length) return;
+  const opening = witness?.bondPoolBalances.get(grouped[0]!.currencyCode);
+  if (
+    poolCredit > 0 &&
+    (opening?.cashRemainderLocal || (opening?.cashLocal ?? 0) + poolCredit >= 2 ** 45)
+  )
+    return;
+  return { budgetId, claims: grouped, anchorRate, singles, poolCreditLocal: poolCredit };
 }
 
 export async function settleSovereignCouponWave(
@@ -306,8 +320,8 @@ export async function settleSovereignCouponWave(
 ): Promise<boolean> {
   if (!budgets.length || boundSession(db) || typeof db.client?.startSession !== "function")
     return false;
-  const members = budgets.map(({ budgetId, claims, anchorRate }) =>
-    batchPayoutTransition(claims, budgetId, turn, anchorRate, witness)
+  const members = budgets.map(({ budgetId, claims, anchorRate, singles }) =>
+    batchPayoutTransition(claims, budgetId, turn, anchorRate, witness, singles)
   );
   if (members.some(({ legs }) => checkBalancedTransfer(legs).length > 0)) return false;
   const sources: AnyBulkWriteOperation<FederalBudget>[] = [];

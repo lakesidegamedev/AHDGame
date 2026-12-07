@@ -37,19 +37,71 @@ export async function settleCorporateTaxPriority(
   const unique = new Set(snapshots.map((row) => row.corpId.toHexString()));
   if (unique.size !== snapshots.length)
     throw new Error("Duplicate corporate tax settlement target");
+  const updateSnapshot = (row: CorpSnapshot, cash: number) => {
+    row.operatingCashLedgerOwnedBySettlement = true;
+    row.liquidCapital = cash;
+    row.liquidCapitalAnchorAfterIncome = cash / row.operatingCashLocalPerAnchor!;
+  };
+  const inactive = new Map<string, CorpSnapshot>();
+  for (const row of snapshots) {
+    const rate = row.operatingCashLocalPerAnchor;
+    if (
+      row.operatingCashIncomeLocal === 0 &&
+      (row.operatingCashAdjustmentLocal ?? 0) === 0 &&
+      row.operatingCashCurrency &&
+      rate !== undefined &&
+      Number.isFinite(rate) &&
+      rate > 0 &&
+      ![...(row.federalTaxByCountryAnchor?.values() ?? [])].some((amount) => amount !== 0) &&
+      !row.deferredProducerDistributions?.some((target) => target.amountAnchor !== 0)
+    )
+      inactive.set(row.corpId.toHexString(), row);
+  }
+  if (inactive.size) {
+    // Pending cash and arrears can change after the sector snapshot.
+    const live = await corporationsCollection(db)
+      .find(
+        { _id: { $in: [...inactive.values()].map((row) => row.corpId) } },
+        { projection: TAX_CASH_PROJECTION }
+      )
+      .toArray();
+    const skipped = new Set<string>();
+    for (const corp of live) {
+      if (
+        !Number.isFinite(corp.liquidCapital) ||
+        (corp.pendingOperatingCash ?? 0) !== 0 ||
+        Object.values(corp.operatingCashArrearsByCurrency ?? {}).some(
+          (amount) => (amount ?? 0) !== 0
+        ) ||
+        Object.values(corp.federalTaxArrearsAnchorByCountry ?? {}).some(
+          (amount) => (amount ?? 0) !== 0
+        )
+      )
+        continue;
+      const id = corp._id.toHexString();
+      const row = inactive.get(id);
+      if (!row) continue;
+      updateSnapshot(row, corp.liquidCapital);
+      skipped.add(id);
+    }
+    if (skipped.size) snapshots = snapshots.filter((row) => !skipped.has(row.corpId.toHexString()));
+  }
   for (let offset = 0; offset < snapshots.length; offset += 2048) {
     const rows = snapshots.slice(offset, offset + 2048);
     const closing = await settleCorporateTaxPriorityBatch(db, rows, turn, now, context, source);
     for (const row of rows) {
       const cash = closing.get(row.corpId.toHexString());
-      if (cash !== undefined) {
-        row.operatingCashLedgerOwnedBySettlement = true;
-        row.liquidCapital = cash;
-        row.liquidCapitalAnchorAfterIncome = cash / row.operatingCashLocalPerAnchor!;
-      }
+      if (cash !== undefined) updateSnapshot(row, cash);
     }
   }
 }
+
+const TAX_CASH_PROJECTION = {
+  liquidCapital: 1,
+  pendingOperatingCash: 1,
+  operatingCashArrearsByCurrency: 1,
+  federalTaxArrearsAnchorByCountry: 1,
+} as const;
 
 async function settleCorporateTaxPriorityBatch(
   db: Db,
@@ -74,12 +126,7 @@ async function settleCorporateTaxPriorityBatch(
           { _id: { $in: rows.map((row) => row.corpId) } },
           {
             session,
-            projection: {
-              liquidCapital: 1,
-              pendingOperatingCash: 1,
-              operatingCashArrearsByCurrency: 1,
-              federalTaxArrearsAnchorByCountry: 1,
-            },
+            projection: TAX_CASH_PROJECTION,
           }
         )
         .toArray();
