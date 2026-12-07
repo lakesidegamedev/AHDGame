@@ -1,0 +1,586 @@
+use super::{BinMarket, BinPool, StaticTopology, NONE, OF_WHOLE_UNITS};
+
+#[derive(Default)]
+struct Region {
+    lanes: Vec<usize>,
+    accounts: Vec<usize>,
+    orders: Vec<usize>,
+    offers: Vec<usize>,
+    quantity_groups: Vec<usize>,
+    spend_groups: Vec<usize>,
+    has_whole_orders: bool,
+    has_fallback: bool,
+}
+
+pub(super) struct LaneRegions {
+    regions: Vec<Region>,
+    fair: Vec<Option<Region>>,
+    pub(super) order_region: Vec<usize>,
+    pub(super) lane_region: Vec<usize>,
+    pub(super) quantity_region: Vec<usize>,
+    pub(super) spend_region: Vec<usize>,
+}
+
+fn join(parents: &mut [usize], lhs: usize, rhs: usize) {
+    let a = root(parents, lhs);
+    let b = root(parents, rhs);
+    if a != b {
+        parents[b] = a;
+    }
+}
+
+fn root(parents: &mut [usize], mut lane: usize) -> usize {
+    while parents[lane] != lane {
+        parents[lane] = parents[parents[lane]];
+        lane = parents[lane];
+    }
+    lane
+}
+
+fn join_resource(parents: &mut [usize], owners: &mut [usize], index: usize, lane: usize) {
+    if owners[index] == usize::MAX {
+        owners[index] = lane;
+    } else {
+        join(parents, lane, owners[index]);
+    }
+}
+
+impl LaneRegions {
+    pub(super) fn has_independent_regions(&self) -> bool {
+        self.regions.len() > 1
+    }
+    pub(super) fn new(market: &BinMarket, topology: &StaticTopology) -> Self {
+        let mut parents: Vec<usize> = (0..market.num_lanes).collect();
+        let mut accounts = vec![usize::MAX; market.num_accounts];
+        let mut quantity_region = vec![usize::MAX; market.qty_group_rem.len()];
+        let mut spend_region = vec![usize::MAX; market.spend_group_rem.len()];
+        let mut lane_accounts = vec![Vec::new(); market.num_lanes];
+
+        // Cash, opening budgets, and group limits are shared across phases. Combine
+        // lanes that can observe each other's writes, including indirect supply routes.
+        for (&lane, &acct) in market.offer_lane.iter().zip(&market.offer_acct) {
+            lane_accounts[lane as usize].push(acct as usize);
+        }
+        let mut fallback_lanes = vec![None; topology.fallback_levels.len()];
+        for oi in 0..market.num_orders {
+            let lane = market.order_lane[oi] as usize;
+            lane_accounts[lane].push(market.order_acct[oi] as usize);
+            let qty = market.order_qty_group[oi];
+            let spend = market.order_spend_group[oi];
+            if qty != NONE {
+                join_resource(&mut parents, &mut quantity_region, qty as usize, lane);
+            }
+            if spend != NONE {
+                join_resource(&mut parents, &mut spend_region, spend as usize, lane);
+            }
+
+            let supplier = market.order_supplier[oi] as usize;
+            if let Some(&other) = market.offer_lane.get(supplier) {
+                join(&mut parents, lane, other as usize);
+            }
+            let start = market.order_spill_start[oi] as usize;
+            for &book in market
+                .spill_books
+                .iter()
+                .skip(start)
+                .take(market.order_spill_len[oi] as usize)
+            {
+                if let Some(&other) = market.lane_by_comm_book.get(&(market.order_comm[oi], book)) {
+                    join(&mut parents, lane, other as usize);
+                }
+            }
+            for id in [topology.fallback_home[oi], topology.fallback_export[oi]] {
+                if id == NONE {
+                    continue;
+                }
+                let lanes = fallback_lanes[id as usize].get_or_insert_with(|| {
+                    let mut lanes = Vec::new();
+                    if let Some((_, book)) = &topology.fallback_levels[id as usize] {
+                        for (_, offers) in &book.levels {
+                            lanes.extend(
+                                offers
+                                    .iter()
+                                    .map(|&offer| market.offer_lane[offer as usize]),
+                            );
+                        }
+                    }
+                    sort_unique(&mut lanes);
+                    lanes
+                });
+                for &other in lanes.iter() {
+                    join(&mut parents, lane, other as usize);
+                }
+            }
+        }
+        for (lane, members) in lane_accounts.iter_mut().enumerate() {
+            members.sort_unstable();
+            members.dedup();
+            for &acct in members.iter() {
+                join_resource(&mut parents, &mut accounts, acct, lane);
+            }
+        }
+
+        let mut regions = Vec::<Region>::new();
+        let mut root_region = vec![usize::MAX; market.num_lanes];
+        let lane_region: Vec<usize> = (0..market.num_lanes)
+            .map(|lane| {
+                let root = root(&mut parents, lane);
+                if root_region[root] == usize::MAX {
+                    root_region[root] = regions.len();
+                    regions.push(Region::default());
+                }
+                let index = root_region[root];
+                regions[index].lanes.push(lane);
+                index
+            })
+            .collect();
+        for (acct, lane) in accounts.into_iter().enumerate() {
+            if lane != usize::MAX {
+                regions[lane_region[lane]].accounts.push(acct);
+            }
+        }
+        for (offer, &lane) in market.offer_lane.iter().enumerate() {
+            regions[lane_region[lane as usize]].offers.push(offer);
+        }
+        let order_region = market
+            .order_lane
+            .iter()
+            .enumerate()
+            .map(|(order, &lane)| {
+                let index = lane_region[lane as usize];
+                let region = &mut regions[index];
+                region.orders.push(order);
+                region.has_whole_orders |= market.order_flags[order] & OF_WHOLE_UNITS != 0;
+                region.has_fallback |= market.order_fb_len[order] != 0;
+                index
+            })
+            .collect();
+
+        for (group, lane) in quantity_region.iter_mut().enumerate() {
+            if *lane != usize::MAX {
+                *lane = lane_region[*lane];
+                regions[*lane].quantity_groups.push(group);
+            }
+        }
+        for (group, lane) in spend_region.iter_mut().enumerate() {
+            if *lane != usize::MAX {
+                *lane = lane_region[*lane];
+                regions[*lane].spend_groups.push(group);
+            }
+        }
+
+        let fair = topology
+            .fair_groups
+            .iter()
+            .map(|group| {
+                let lane = market.order_lane[group.orders[0] as usize] as usize;
+                let offers = &market.lane_offers_sorted[lane];
+                if group.orders.len() < 4
+                    || offers.is_empty()
+                    || !(group.routed || market.has_demand_curve)
+                {
+                    return None;
+                }
+                let mut section = Region {
+                    lanes: vec![lane],
+                    orders: group.orders.iter().map(|&order| order as usize).collect(),
+                    offers: offers.iter().map(|&offer| offer as usize).collect(),
+                    ..Region::default()
+                };
+                section.accounts.extend(
+                    section
+                        .offers
+                        .iter()
+                        .map(|&offer| market.offer_acct[offer] as usize),
+                );
+                for &order in &section.orders {
+                    section.accounts.push(market.order_acct[order] as usize);
+                    let qty = market.order_qty_group[order];
+                    let spend = market.order_spend_group[order];
+                    if qty != NONE {
+                        section.quantity_groups.push(qty as usize);
+                    }
+                    if spend != NONE {
+                        section.spend_groups.push(spend as usize);
+                    }
+                    section.has_whole_orders |= market.order_flags[order] & OF_WHOLE_UNITS != 0;
+                }
+                sort_unique(&mut section.accounts);
+                sort_unique(&mut section.quantity_groups);
+                sort_unique(&mut section.spend_groups);
+                Some(section)
+            })
+            .collect();
+
+        Self {
+            regions,
+            fair,
+            order_region,
+            lane_region,
+            quantity_region,
+            spend_region,
+        }
+    }
+}
+
+fn sort_unique<T: Ord>(items: &mut Vec<T>) {
+    items.sort_unstable();
+    items.dedup();
+}
+
+struct CachedRegion {
+    opening: Vec<[u64; 2]>,
+    state: RoundState,
+}
+
+struct RoundState {
+    accounts: Vec<[f64; 2]>,
+    orders: Vec<OrderState>,
+    offers: Vec<[f64; 5]>,
+    quantity_groups: Vec<f64>,
+    spend_groups: Vec<f64>,
+    pools: Vec<PoolState>,
+    trades: u64,
+}
+
+struct OrderState {
+    results: [f64; 4],
+    carried: bool,
+    wanted: f64,
+    budget: f64,
+}
+
+struct PoolState {
+    lane: usize,
+    level: usize,
+    pool: BinPool,
+    accrued: Vec<f64>,
+}
+
+#[derive(Default)]
+pub(super) struct LaneCache {
+    entries: Vec<Option<CachedRegion>>,
+    pub(super) fair: FairCache,
+    pub(super) hits: Vec<bool>,
+    eligible: Vec<bool>,
+}
+
+impl LaneCache {
+    pub(super) fn invalidate(&mut self, region: usize) {
+        if let Some(entry) = self.entries.get_mut(region) {
+            *entry = None;
+        }
+    }
+
+    pub(super) fn begin(
+        &mut self,
+        topology: &LaneRegions,
+        cash: &[f64],
+        credit: &[f64],
+        whole: bool,
+        seeded: bool,
+    ) {
+        self.fair.entries.resize_with(topology.fair.len(), || None);
+        self.entries.resize_with(topology.regions.len(), || None);
+        self.hits.resize(topology.regions.len(), false);
+        self.eligible.resize(topology.regions.len(), false);
+        for (i, region) in topology.regions.iter().enumerate() {
+            // Whole-unit refunds use the global overdraft check. Seeded fallback
+            // fills have observable ordering across lanes.
+            self.eligible[i] = topology.has_independent_regions()
+                && !(region.orders.is_empty()
+                    || whole && region.has_whole_orders
+                    || seeded && region.has_fallback);
+            self.hits[i] = self.eligible[i]
+                && self.entries[i].as_ref().is_some_and(|entry| {
+                    region
+                        .accounts
+                        .iter()
+                        .zip(&entry.opening)
+                        .all(|(&acct, &opening)| {
+                            [cash[acct].to_bits(), credit[acct].to_bits()] == opening
+                        })
+                });
+        }
+    }
+
+    pub(super) fn finish(
+        &mut self,
+        market: &mut BinMarket,
+        topology: &LaneRegions,
+        opening_cash: &[f64],
+        opening_credit: &[f64],
+    ) {
+        for (index, region) in topology.regions.iter().enumerate() {
+            if !self.eligible[index] {
+                continue;
+            }
+            if self.hits[index] {
+                self.entries[index]
+                    .as_ref()
+                    .unwrap()
+                    .state
+                    .replay(market, region);
+            } else {
+                self.entries[index] = Some(CachedRegion {
+                    opening: region
+                        .accounts
+                        .iter()
+                        .map(|&a| [opening_cash[a].to_bits(), opening_credit[a].to_bits()])
+                        .collect(),
+                    state: RoundState::capture(market, region, market.region_trades[index]),
+                });
+            }
+        }
+    }
+}
+
+impl RoundState {
+    fn capture(market: &BinMarket, region: &Region, trades: u64) -> Self {
+        let mut pools = Vec::new();
+        for &lane in &region.lanes {
+            for (level, state) in market.lane_levels[lane].iter().enumerate() {
+                if state.pool.dirty {
+                    pools.push(PoolState {
+                        lane,
+                        level,
+                        pool: state.pool.clone(),
+                        accrued: state.accrued_sold.clone(),
+                    });
+                }
+            }
+        }
+        Self {
+            accounts: region
+                .accounts
+                .iter()
+                .map(|&a| [market.cash[a], market.budgets[a]])
+                .collect(),
+            orders: region
+                .orders
+                .iter()
+                .map(|&i| OrderState {
+                    results: [
+                        market.order_deliv[i],
+                        market.order_cost[i],
+                        market.order_int_cost[i],
+                        market.order_int_deliv[i],
+                    ],
+                    carried: market.carried_present[i],
+                    wanted: market.carried_wanted[i],
+                    budget: market.carried_budget[i],
+                })
+                .collect(),
+            offers: region
+                .offers
+                .iter()
+                .map(|&i| {
+                    [
+                        market.offer_sold[i],
+                        market.offer_int_deliv[i],
+                        market.offer_deliv[i],
+                        market.offer_rev[i],
+                        market.offer_int_val[i],
+                    ]
+                })
+                .collect(),
+            quantity_groups: region
+                .quantity_groups
+                .iter()
+                .map(|&i| market.qty_group_rem[i])
+                .collect(),
+            spend_groups: region
+                .spend_groups
+                .iter()
+                .map(|&i| market.spend_group_rem[i])
+                .collect(),
+            pools,
+            trades,
+        }
+    }
+
+    fn replay(&self, market: &mut BinMarket, region: &Region) {
+        for (&i, &[cash, budget]) in region.accounts.iter().zip(&self.accounts) {
+            market.cash[i] = cash;
+            market.budgets[i] = budget;
+        }
+        for (&i, order) in region.orders.iter().zip(&self.orders) {
+            [
+                market.order_deliv[i],
+                market.order_cost[i],
+                market.order_int_cost[i],
+                market.order_int_deliv[i],
+            ] = order.results;
+            market.carried_present[i] = order.carried;
+            market.carried_wanted[i] = order.wanted;
+            market.carried_budget[i] = order.budget;
+        }
+        for (&i, &offer) in region.offers.iter().zip(&self.offers) {
+            [
+                market.offer_sold[i],
+                market.offer_int_deliv[i],
+                market.offer_deliv[i],
+                market.offer_rev[i],
+                market.offer_int_val[i],
+            ] = offer;
+        }
+        for (&i, &units) in region.quantity_groups.iter().zip(&self.quantity_groups) {
+            market.qty_group_rem[i] = units;
+        }
+        for (&i, &spend) in region.spend_groups.iter().zip(&self.spend_groups) {
+            market.spend_group_rem[i] = spend;
+        }
+        for state in &self.pools {
+            let level = &mut market.lane_levels[state.lane][state.level];
+            level.pool.clone_from(&state.pool);
+            level.accrued_sold.clone_from(&state.accrued);
+        }
+        market.trade_count += self.trades;
+    }
+}
+
+// Fair groups clear atomically within one lane. Compare the live state at the
+// dispatch point so even lanes that share accounts can reuse a group result.
+#[derive(Default)]
+pub(super) struct FairCache {
+    entries: Vec<Option<FairEntry>>,
+    key: Vec<u64>,
+    #[cfg(test)]
+    pub(super) hits: usize,
+}
+
+struct FairEntry {
+    key: Vec<u64>,
+    state: RoundState,
+    pooled_offers: Vec<u32>,
+}
+
+impl FairCache {
+    pub(super) fn dispatch(
+        &mut self,
+        market: &mut BinMarket,
+        topology: &LaneRegions,
+        group: usize,
+        credit: &[f64],
+        clear: impl FnOnce(&mut BinMarket) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let Some(section) = &topology.fair[group] else {
+            return clear(market);
+        };
+        if section.has_whole_orders
+            && section
+                .orders
+                .iter()
+                .any(|&order| market.order_flags[order] & OF_WHOLE_UNITS != 0)
+        {
+            return clear(market);
+        }
+        let entry = &mut self.entries[group];
+        self.key.clear();
+        section.write_key(market, credit, &mut self.key);
+        if let Some(prior) = entry {
+            if prior.key == self.key {
+                prior.state.replay(market, section);
+                market
+                    .pooled_dirty_offers
+                    .extend_from_slice(&prior.pooled_offers);
+                #[cfg(test)]
+                {
+                    self.hits += 1;
+                }
+                return Ok(());
+            }
+        }
+        let before = market.trade_count;
+        let pooled_start = market.pooled_dirty_offers.len();
+        clear(market)?;
+        let state = RoundState::capture(market, section, market.trade_count - before);
+        let mut key = entry.take().map(|old| old.key).unwrap_or_default();
+        std::mem::swap(&mut self.key, &mut key);
+        *entry = Some(FairEntry {
+            key,
+            state,
+            pooled_offers: market.pooled_dirty_offers[pooled_start..].to_vec(),
+        });
+        Ok(())
+    }
+}
+
+impl Region {
+    fn write_key(&self, market: &BinMarket, credit: &[f64], key: &mut Vec<u64>) {
+        for &i in &self.orders {
+            key.extend(
+                [
+                    market.order_units[i],
+                    market.order_max_spend[i],
+                    market.order_deliv[i],
+                    market.order_cost[i],
+                    market.order_int_cost[i],
+                    market.order_int_deliv[i],
+                    market.carried_wanted[i],
+                    market.carried_budget[i],
+                ]
+                .map(f64::to_bits),
+            );
+            key.push(market.carried_present[i] as u64);
+        }
+        for &i in &self.accounts {
+            key.extend(
+                [
+                    market.cash[i],
+                    market.budgets[i],
+                    market.floors[i],
+                    credit[i],
+                ]
+                .map(f64::to_bits),
+            );
+            key.push(market.has_credit[i] as u64);
+        }
+        key.extend(
+            self.quantity_groups
+                .iter()
+                .map(|&i| market.qty_group_rem[i].to_bits()),
+        );
+        key.extend(
+            self.spend_groups
+                .iter()
+                .map(|&i| market.spend_group_rem[i].to_bits()),
+        );
+        for &i in &self.offers {
+            key.extend(
+                [
+                    market.offer_sold[i],
+                    market.offer_int_deliv[i],
+                    market.offer_deliv[i],
+                    market.offer_rev[i],
+                    market.offer_int_val[i],
+                ]
+                .map(f64::to_bits),
+            );
+        }
+        for &lane in &self.lanes {
+            for level in &market.lane_levels[lane] {
+                let pool = &level.pool;
+                key.extend(
+                    [
+                        pool.weight,
+                        pool.correction,
+                        pool.factor,
+                        pool.sold_per_weight,
+                        pool.total,
+                    ]
+                    .map(f64::to_bits),
+                );
+                key.extend([
+                    pool.active_count as u64,
+                    pool.has_pooled_sales as u64,
+                    pool.dirty as u64,
+                ]);
+                for values in [&pool.weights, &pool.marks, &level.accrued_sold] {
+                    key.push(values.len() as u64);
+                    key.extend(values.iter().map(|value| value.to_bits()));
+                }
+            }
+        }
+    }
+}

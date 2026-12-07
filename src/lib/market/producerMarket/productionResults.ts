@@ -41,6 +41,7 @@ import type { ProducerCashChanges } from "./cashChangesRules";
 export function buildProducerOperatingResults({
   market,
   offerResults,
+  outputOfferTemplates,
   input,
   postedOffers,
   askBrackets,
@@ -74,6 +75,7 @@ export function buildProducerOperatingResults({
 }: {
   market: ProducerMarketResult;
   offerResults?: ReadonlyMap<string, ProducerMarketResult["offers"][number]>;
+  outputOfferTemplates: readonly { posted: ProducerOffer }[];
   input: ProducerEconomyInput;
   postedOffers: Map<string, ProducerOffer>;
   /** Ask bracket each automatic offer was posted under (autoAskRules); stored on the receipt. */
@@ -226,14 +228,16 @@ export function buildProducerOperatingResults({
     buckets: DemandBucket[];
     namedByOffer: Map<string, UnfilledDemand[]>;
   };
-  const buildSortedPrefix = (items: { k: number; u: number }[]): SortedPrefix => {
-    items.sort((a, b) => a.k - b.k);
-    const keys = new Float64Array(items.length);
-    const prefixUnits = new Float64Array(items.length + 1);
+  const buildSortedPrefix = (prices: Float64Array, demands: UnfilledDemand[]): SortedPrefix => {
+    const indices = Array.from({ length: prices.length }, (_, i) => i);
+    indices.sort((a, b) => prices[a] - prices[b]);
+    const keys = new Float64Array(indices.length);
+    const prefixUnits = new Float64Array(indices.length + 1);
     let acc = 0;
-    for (let i = 0; i < items.length; i++) {
-      keys[i] = items[i].k;
-      acc += items[i].u;
+    for (let i = 0; i < indices.length; i++) {
+      const index = indices[i];
+      keys[i] = prices[index];
+      acc += demands[index].missingUnits;
       prefixUnits[i + 1] = acc;
     }
     return { keys, prefixUnits, totalUnits: acc };
@@ -251,74 +255,70 @@ export function buildProducerOperatingResults({
   };
   const sumAtLeast = (sp: SortedPrefix, p: number): number =>
     sp.totalUnits - sumStrictlyBelow(sp, p);
-  let demandIndexByBook: Map<string, BookDemandIndex> | null = null;
-  const ensureDemandIndex = (): Map<string, BookDemandIndex> => {
-    if (demandIndexByBook) return demandIndexByBook;
-    const rawByBook = new Map<
-      string,
-      {
-        byElig: Map<ReadonlySet<string> | null, UnfilledDemand[]>;
-        namedByOffer: Map<string, UnfilledDemand[]>;
+  let ordersByBook: Map<string, PurchaseOrder[]> | undefined;
+  const demandIndexByBook = new Map<string, BookDemandIndex>();
+  const ensureDemandIndex = (key: string): BookDemandIndex => {
+    const cached = demandIndexByBook.get(key);
+    if (cached) return cached;
+    if (!ordersByBook) {
+      ordersByBook = new Map();
+      const unsoldBooks = new Set<string>();
+      for (const { posted } of outputOfferTemplates) {
+        const sold = offersById.get(posted.id);
+        if (sold && sold.offeredUnits - sold.deliveredUnits > 1e-9 * Math.max(1, sold.offeredUnits))
+          unsoldBooks.add(`${posted.commodity}\0${posted.book}`);
       }
-    >();
-    for (const order of market.tradeReceipt.orders) {
+      for (const order of market.tradeReceipt.orders) {
+        const book = `${order.commodity}\0${order.book}`;
+        if (!unsoldBooks.has(book)) continue;
+        const rows = ordersByBook.get(book);
+        if (rows) rows.push(order);
+        else ordersByBook.set(book, [order]);
+      }
+    }
+    const byElig = new Map<ReadonlySet<string> | null, UnfilledDemand[]>();
+    const namedByOffer = new Map<string, UnfilledDemand[]>();
+    for (const order of ordersByBook.get(key) ?? []) {
       const demand = demandOf(order);
       if (!demand) continue;
-      const key = `${order.commodity}\0${order.book}`;
-      let book = rawByBook.get(key);
-      if (!book) {
-        book = { byElig: new Map(), namedByOffer: new Map() };
-        rawByBook.set(key, book);
-      }
       if (demand.supplierOfferId) {
-        let list = book.namedByOffer.get(demand.supplierOfferId);
-        if (!list) {
-          list = [];
-          book.namedByOffer.set(demand.supplierOfferId, list);
-        }
-        list.push(demand);
+        const list = namedByOffer.get(demand.supplierOfferId);
+        if (list) list.push(demand);
+        else namedByOffer.set(demand.supplierOfferId, [demand]);
       } else {
-        let list = book.byElig.get(demand.eligible);
-        if (!list) {
-          list = [];
-          book.byElig.set(demand.eligible, list);
-        }
-        list.push(demand);
+        const list = byElig.get(demand.eligible);
+        if (list) list.push(demand);
+        else byElig.set(demand.eligible, [demand]);
       }
     }
-    demandIndexByBook = new Map();
+    const buckets: DemandBucket[] = [];
     const budgetFactor = 1 - 1e-9;
-    for (const [key, book] of rawByBook) {
-      const buckets: DemandBucket[] = [];
-      for (const [eligible, list] of book.byElig) {
-        const maxItems = new Array<{ k: number; u: number }>(list.length);
-        const effItems = new Array<{ k: number; u: number }>(list.length);
-        for (let i = 0; i < list.length; i++) {
-          const d = list[i];
-          maxItems[i] = { k: d.maximumUnitPrice, u: d.missingUnits };
-          const budgetCeiling =
-            d.spendLeft === Infinity ? Infinity : d.spendLeft / (d.missingUnits * budgetFactor);
-          effItems[i] = {
-            k: budgetCeiling < d.maximumUnitPrice ? budgetCeiling : d.maximumUnitPrice,
-            u: d.missingUnits,
-          };
-        }
-        buckets.push({
-          eligible,
-          byMaxPrice: buildSortedPrefix(maxItems),
-          byEffectiveMax: buildSortedPrefix(effItems),
-        });
+    for (const [eligible, list] of byElig) {
+      const maxPrices = new Float64Array(list.length);
+      const effectivePrices = new Float64Array(list.length);
+      for (let i = 0; i < list.length; i++) {
+        const d = list[i];
+        maxPrices[i] = d.maximumUnitPrice;
+        const budgetCeiling =
+          d.spendLeft === Infinity ? Infinity : d.spendLeft / (d.missingUnits * budgetFactor);
+        effectivePrices[i] =
+          budgetCeiling < d.maximumUnitPrice ? budgetCeiling : d.maximumUnitPrice;
       }
-      demandIndexByBook.set(key, { buckets, namedByOffer: book.namedByOffer });
+      buckets.push({
+        eligible,
+        byMaxPrice: buildSortedPrefix(maxPrices, list),
+        byEffectiveMax: buildSortedPrefix(effectivePrices, list),
+      });
     }
-    return demandIndexByBook;
+    const book = { buckets, namedByOffer };
+    demandIndexByBook.set(key, book);
+    return book;
   };
   const indexedUnservedByReason = (
     bookKey: string,
     offer: { id: string; unitPrice: number }
   ): Partial<Record<OfferMissReason, number>> => {
-    const book = ensureDemandIndex().get(bookKey);
-    if (!book) return {};
+    const book = ensureDemandIndex(bookKey);
     let priceAbove = 0;
     let notEligible = 0;
     let buyerBudget = 0;
@@ -579,6 +579,7 @@ export function buildProducerOperatingResults({
   // Free cash after the deferred bills are settled; minor-input premiums are
   // paid from it below, and closing balances are read from it at the end.
   const freeCash = settledCash;
+  let outputOfferIndex = 0;
   for (const p of plans) {
     const stocks = new Map<string, PurchasedStock>();
     for (const stock of p.inputStock) {
@@ -719,7 +720,7 @@ export function buildProducerOperatingResults({
       }
     }
     const outputStock = p.outputs.map((output) => {
-      const offerId = JSON.stringify([p.id, "output", output.commodity]);
+      const offerId = outputOfferTemplates[outputOfferIndex++].posted.id;
       const sold = offersById.get(offerId)!;
       const marketValue = captiveValue?.incomeByOffer.get(sold.id) ?? 0;
       revenue += sold.revenue;
@@ -976,7 +977,7 @@ export function buildProducerOperatingResults({
     const asked = new Map<string, { units: number; bySite: Map<string, number> }>();
     for (const p of plans)
       for (const recipe of p.inputs) {
-        const o = ordersById.get(JSON.stringify([p.id, "input", recipe.commodity]));
+        const o = ordersById.get(orderIdsForInput(p.id, recipe.commodity)[0]);
         if (!o || !(o.requestedUnits > 0)) continue;
         const key = p.accountId + "|" + recipe.commodity;
         const row = asked.get(key) ?? { units: 0, bySite: new Map<string, number>() };

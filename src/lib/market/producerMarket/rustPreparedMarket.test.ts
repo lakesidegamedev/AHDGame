@@ -14,6 +14,7 @@ import {
   runRustSettleProducerMarket,
   type RustMarketInput,
 } from "./rustBridge";
+import { decodeBinaryDictionary, decodeBinaryFills, encodeBinaryFills } from "./receiptBinaryFills";
 import * as preparedMarket from "./rustPreparedMarket";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 import type { StageTimings } from "./stageTimings";
@@ -38,6 +39,44 @@ const offer = (id: string, commodity: string, units: number, unitPrice: number):
 });
 
 describe("prepared WASM market", () => {
+  it("decodes shared supplier sets on demand for binary receipts and JS fills", () => {
+    const input: RustMarketInput = {
+      turn: 8,
+      accounts: [
+        { id: "supplier", cash: 0 },
+        { id: "buyer", cash: 300 },
+      ],
+      offers: [offer("b", "food", 140, 1), offer("a", "food", 140, 1), offer("c", "food", 140, 1)],
+      orders: Array.from({ length: 130 }, (_, i) => ({
+        id: `buy-${i}`,
+        accountId: "buyer",
+        commodity: "food",
+        book: "world",
+        units: 1,
+        maximumUnitPrice: 1,
+        eligibleOfferIds: ["b", "a"],
+        fairShare: true,
+      })),
+    };
+    const market = preparedMarket.prepareRustSettleProducerMarket(input)!;
+    try {
+      const { tradeReceipt } = market.settleFullPass();
+      const fills = tradeReceipt.fills;
+      expect(fills).toHaveLength(130);
+      expect(Object.keys(fills)).toEqual([]);
+      const [dictionary, ...chunks] = encodeBinaryFills(fills)!;
+      expect(Object.keys(fills)).toEqual([]);
+      const decoded = chunks.flatMap((chunk) =>
+        decodeBinaryFills(chunk, decodeBinaryDictionary(dictionary))
+      );
+      expect(decoded).toEqual([...fills]);
+      expect(fills[0].supplierOfferIds).toEqual(["b", "a"]);
+      expect(fills[0].supplierOfferIds).toBe(fills[129].supplierOfferIds);
+    } finally {
+      market.dispose();
+    }
+  });
+
   it("reads the last fractional credit pass without running another settlement", () => {
     const prepared = preparedMarket.prepareRustSettleProducerMarket({
       turn: 8,
