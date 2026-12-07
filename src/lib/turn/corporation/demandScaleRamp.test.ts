@@ -1670,6 +1670,48 @@ it("uses live household wallet cash instead of phantom 3x wages for bank deposit
   );
   expect(highBankDeposits.length).toBeGreaterThan(0);
   expect(highSpendingPower).toHaveLength(0);
+
+  // Explicit 0 live balance uses real 0 (no phantom 3x wage bank sweep);
+  // absent wallet (e.g. skipped for missing FX rate) falls back to the 3x wage seed.
+  const zeroLiveWallet = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    openingHouseholdWalletCash: 0,
+    priorRampState: {
+      demandScale: 0.005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  expect(
+    zeroLiveWallet.bankMoves.filter(
+      (m) => m.kind === "producer_household_bank_deposit" && m.status === "applied"
+    )
+  ).toHaveLength(0);
+  expect(
+    zeroLiveWallet.bankMoves.filter(
+      (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND && m.status === "applied"
+    ).length
+  ).toBeGreaterThan(0);
+
+  const absentFromLiveMap = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    priorRampState: {
+      demandScale: 0.005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  expect(
+    absentFromLiveMap.bankMoves.filter(
+      (m) => m.kind === "producer_household_bank_deposit" && m.status === "applied"
+    ).length
+  ).toBeGreaterThan(0);
 });
 
 it("weights extractionCeilingBySector by active value added in evaluateDemandScaleRampForTurn", () => {

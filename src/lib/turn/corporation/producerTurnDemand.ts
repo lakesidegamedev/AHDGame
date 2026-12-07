@@ -596,8 +596,9 @@ export async function buildProducerTurnDemand(
   const liveWallets = input.liveHouseholdWalletCashByWallet;
   for (const w of householdWallets.values()) {
     const carried = carry?.accounts[w.accountId];
+    const liveCash = carried == null ? liveWallets?.get(w.accountId) : undefined;
     if (carried != null) householdOpening.set(w.accountId, carried);
-    else if (liveWallets) householdOpening.set(w.accountId, liveWallets.get(w.accountId) ?? 0);
+    else if (liveCash != null) householdOpening.set(w.accountId, liveCash);
     else {
       const seed = HOUSEHOLD_OPENING_TURNS * (wageBillByWallet.get(w.accountId) ?? 0);
       householdOpening.set(w.accountId, seed);
