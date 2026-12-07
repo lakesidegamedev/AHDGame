@@ -129,6 +129,7 @@ export async function sellFundBondHoldingsForCash(
         ledgerId: ObjectId;
         tx: Parameters<typeof emitTx>[1];
       }> = [];
+      const poolDebits = new Map<CurrencyCode, { openingCash: number; total: number }>();
       let newlySoldAnchor = 0;
       let remainingAnchor = neededAnchor;
       for (const { bond, units: held } of positions) {
@@ -161,10 +162,19 @@ export async function sellFundBondHoldingsForCash(
         // A holding and the pool's bid cash cannot disappear without the fund's proceeds.
         const heldInTx = heldInTxByBondId.get(String(bond._id)) ?? 0;
         if (heldInTx < units) continue;
-        const debit = await debitBondPoolGated(tx, currency, proceedsLocal, "salesOut", now);
-        if (!debit.ok) continue;
         const pool = pools.get(currency);
-        if (pool) pool.cashLocal = debit.cashAfter;
+        if (!Number.isFinite(proceedsLocal) || proceedsLocal < 0) continue;
+        if (pool && proceedsLocal > 0) {
+          const pending = poolDebits.get(currency) ?? { openingCash: pool.cashLocal, total: 0 };
+          const total = Math.round((pending.total + proceedsLocal) * 100) / 100;
+          if (!(pool.cashLocal >= proceedsLocal && pending.openingCash >= total)) continue;
+          poolDebits.set(currency, { ...pending, total });
+          // Price the next bond against the cash this sale will leave in the pool.
+          pool.cashLocal -= proceedsLocal;
+        } else if (!pool) {
+          const debit = await debitBondPoolGated(tx, currency, proceedsLocal, "salesOut", now);
+          if (!debit.ok) continue;
+        }
         bondIncOps.push({
           updateOne: {
             filter: {
@@ -226,6 +236,10 @@ export async function sellFundBondHoldingsForCash(
         totals.proceedsAnchor += proceedsAnchor;
         totals.unitsSold += units;
         totals.bondsTouched++;
+      }
+      for (const [currency, { total }] of poolDebits) {
+        const debit = await debitBondPoolGated(tx, currency, total, "salesOut", now);
+        if (!debit.ok) throw new Error("Bond pool cash changed during liquidation");
       }
       if (bondIncOps.length > 0) {
         const released = await bondsCollection(tx).bulkWrite(bondIncOps, { ordered: false });

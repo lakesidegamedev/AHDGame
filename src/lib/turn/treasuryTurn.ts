@@ -17,6 +17,7 @@ import { loadCouponCashWitnessContext } from "@/lib/banking/fundedCouponPayeeWit
 import type { FederalBudget, TreasuryAccrualReceipt } from "@/lib/db/types/budget";
 
 import type { CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { sovereignDebtTerms } from "@/lib/bonds/sovereignPrincipal";
@@ -26,7 +27,7 @@ import {
 } from "@/lib/bonds/sovereignCouponBook";
 import { sovereignStockAnnualService } from "@/lib/budget/rules/sovereignDebtService";
 import { ensureFederalBudgets } from "@/lib/turn/ensureFederalBudget";
-import { getCentralBankScope } from "@/lib/centralBank/helpers";
+import { getBankId, getCentralBankScope } from "@/lib/centralBank/helpers";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { getRegisteredCountryIdSet } from "@/lib/country/registeredCountries";
 import { enforcementTreasuryCostPerTurn } from "@/lib/unions/enforcementCosts";
@@ -35,12 +36,11 @@ import { bankCouponClaim, bankCouponPlanForCountry } from "@/lib/banking/rules/s
 import {
   type PreparedSovereignCouponSettlement,
   claimIdOfMove,
-  loadSovereignCouponPriorPayouts,
+  loadSovereignCouponReceipts,
   loadSovereignCouponSettlementPrefetch,
   settleableSovereignCouponHolderKeys,
   settleFundedSovereignCoupons,
   sovereignCouponHolderKeys,
-  unfinishedSovereignCouponBatchClaimIds,
 } from "@/lib/banking/fundedSovereignCoupons";
 import { KeyedQueue, interleaveByKey, runInLanes } from "@/lib/turn/settlementLanes";
 import {
@@ -162,8 +162,14 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
         }
       ),
     ]);
+    const countriesByScope = new Map<string, CountryId>();
+    for (const bank of banks) {
+      const country = bank.countryId as CountryId;
+      const intorg = COUNTRY_CLIENT_CONFIGS[country]?.centralBank.centralBankIntorgId;
+      countriesByScope.set(intorg ? `${intorg}:${getBankId(country)}` : country, country);
+    }
     const memberScopes = await Promise.all(
-      banks.map((bank) => getCentralBankScope(db, bank.countryId as CountryId))
+      [...countriesByScope.values()].map((country) => getCentralBankScope(db, country))
     );
     await ensureFederalBudgets(
       db,
@@ -174,36 +180,91 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   };
 
   const budgetSeed = ensureBudgets();
-  const inputs = await Promise.allSettled([
-    Promise.all([
-      gameConfigCollection(db).findOne(
-        { _id: "default" },
+  const configRead = gameConfigCollection(db).findOne(
+    { _id: "default" },
+    {
+      projection: {
+        ledgerShadow: 1,
+        privateBankingEnabled: 1,
+        treasuryCashLedgerEnabled: 1,
+        fiscalScaleStage: 1,
+        producerDemandScaleRampStage: 1,
+        sovereignCouponGroupedAccrualEnabled: 1,
+      },
+    }
+  );
+  const ratesRead = exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
+    .find({}, { projection: { currencyCode: 1, rate: 1 } })
+    .toArray()
+    .then((rates) => new Map(rates.map((rate) => [rate.currencyCode, rate.rate])));
+  const couponReads = configRead.then(async (config) => {
+    if (config?.treasuryCashLedgerEnabled !== true) return undefined;
+    const [witness, receipts, rates] = await Promise.all([
+      loadCouponCashWitnessContext(db, new Map()),
+      loadSovereignCouponReceipts(db, _turn),
+      ratesRead,
+    ]);
+    return { witness: { ...witness, rates }, ...receipts };
+  });
+  const bondsRead = configRead.then((config) =>
+    bondsCollection(db)
+      .find(
+        {
+          issuerType: "sovereign",
+          defaulted: { $ne: true },
+          matured: false,
+          maturityTurn: { $gte: _turn },
+        },
         {
           projection: {
-            ledgerShadow: 1,
-            privateBankingEnabled: 1,
-            treasuryCashLedgerEnabled: 1,
-            fiscalScaleStage: 1,
-            producerDemandScaleRampStage: 1,
-            sovereignCouponGroupedAccrualEnabled: 1,
+            ...SOVEREIGN_COUPON_BOOK_PROJECTION,
+            currencyCode: 1,
+            ...(config?.privateBankingEnabled === true || config?.treasuryCashLedgerEnabled === true
+              ? { holders: 1, publicFloat: 1 }
+              : {}),
           },
         }
-      ),
-      exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
-        .find({}, { projection: { currencyCode: 1, rate: 1 } })
-        .toArray(),
+      )
+      .toArray()
+  );
+  const budgetRead = Promise.all([configRead, budgetSeed]).then(([config]) =>
+    federalBudgetCollection(db)
+      .find(
+        {},
+        {
+          projection: treasuryBudgetProjection(
+            config?.treasuryCashLedgerEnabled === true,
+            normalizeFiscalScaleStage(config?.fiscalScaleStage)
+          ),
+        }
+      )
+      .toArray()
+  );
+  const [reads, seed] = await Promise.allSettled([
+    Promise.all([
+      configRead,
+      ratesRead,
       isForexEnabled(),
       getRegisteredCountryIdSet(db),
+      couponReads,
+      budgetRead,
+      bondsRead,
     ]),
     budgetSeed,
   ]);
-  const [reads, seed] = inputs;
   if (seed.status === "rejected") throw seed.reason;
   if (reads.status === "rejected") throw reads.reason;
-  const [config, rates, forexEnabled, liveCountries] = reads.value;
+  const [
+    config,
+    rateByCurrency,
+    forexEnabled,
+    liveCountries,
+    couponInputs,
+    allBudgets,
+    sovereignBonds,
+  ] = reads.value;
   const gameStateDoc = seed.value;
   const preset = gameStateDoc?.preset ?? DEFAULT_SEED_PRESET;
-  const rateByCurrency = new Map(rates.map((r) => [r.currencyCode, r.rate]));
   const ledgerShadow = config?.ledgerShadow === true;
   const bankTreasury = config?.privateBankingEnabled === true;
   const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
@@ -213,40 +274,9 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   });
   const groupedCouponAccrual = config?.sovereignCouponGroupedAccrualEnabled === true;
 
-  const holderPathsEnabled = bankTreasury || treasuryCashLedgerEnabled;
-  const [allBudgets, sovereignBonds, couponCashWitness, priorPayouts, unfinishedBatchClaimIds] =
-    await Promise.all([
-      federalBudgetCollection(db)
-        .find(
-          {},
-          { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled, fiscalScaleStage) }
-        )
-        .toArray(),
-      bondsCollection(db)
-        .find(
-          {
-            issuerType: "sovereign",
-            defaulted: { $ne: true },
-            matured: { $ne: true },
-            maturityTurn: { $gte: _turn },
-          },
-          {
-            projection: {
-              ...SOVEREIGN_COUPON_BOOK_PROJECTION,
-              currencyCode: 1,
-              ...(holderPathsEnabled ? { holders: 1, publicFloat: 1 } : {}),
-            },
-          }
-        )
-        .toArray(),
-      treasuryCashLedgerEnabled ? loadCouponCashWitnessContext(db, rateByCurrency) : undefined,
-      treasuryCashLedgerEnabled
-        ? loadSovereignCouponPriorPayouts(db, _turn)
-        : Promise.resolve(undefined),
-      treasuryCashLedgerEnabled
-        ? unfinishedSovereignCouponBatchClaimIds(db)
-        : Promise.resolve<string[]>([]),
-    ]);
+  const couponCashWitness = couponInputs?.witness;
+  const priorPayouts = couponInputs?.priorPayouts;
+  const unfinishedBatchClaimIds = couponInputs?.unfinishedBatchClaimIds ?? [];
   const bondsByCountry = new Map<string, typeof sovereignBonds>();
   for (const bond of sovereignBonds) {
     const country = String(bond.countryId);

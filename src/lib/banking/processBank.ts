@@ -69,6 +69,8 @@ export type BankPassCaches = {
   referenceContext?: IncomePayoutReferenceContext;
   depositInterestEntries?: TxInput[];
   npcLoanInterestEntries?: TxInput[];
+  namedLoanEntries?: TxInput[];
+  borrowerKeysByBank?: ReadonlyMap<string, readonly string[]>;
   namedLoansByBank?: ReadonlyMap<string, readonly BankLoan[]>;
   loanBorrowers?: import("@/lib/turn/bankingPassLocks").PreloadedLoanBorrowers;
   eraUnitScale?: number;
@@ -126,7 +128,8 @@ export async function processOneBank(
   row: DepositTaker,
   caches: BankPassCaches,
   policy: BankingPolicySnapshot,
-  stageLocks: KeyedQueue = new KeyedQueue()
+  stageLocks: KeyedQueue = new KeyedQueue(),
+  loanStage?: { ready: Promise<unknown>; release: () => void }
 ): Promise<BankPassResult> {
   const { corp, charter, rates } = row;
   const currency = charter.currency as CurrencyCode;
@@ -364,113 +367,124 @@ export async function processOneBank(
   let legacyNewCredits = new Map<string, number>();
   let npcInterestPaid = roundSavingsAmount(npcInterestDue * interestScale, currency);
 
-  if (playerInterestPaid > 0 && credits.length > 0 && policy.savingsAccounts === "authoritative") {
-    // Net interest increases deposit liabilities. Only withholding draws vault cash.
-    const referenceContext = caches.referenceContext;
-    const treasuryKeys = [`incomeTaxTreasury:${live.countryId ?? currency}`];
-    for (const { pc } of credits) {
-      const key = `characters:${pc.characterId.toHexString()}`;
-      const countryId = referenceContext?.contexts?.get(key)?.countryId;
-      if (countryId) treasuryKeys.push(`incomeTaxTreasury:${countryId}`);
-      for (const debt of referenceContext?.debtsByActor?.get(key) ?? [])
-        treasuryKeys.push(`incomeTaxTreasury:${debt.countryId}`);
-    }
-    const settledIncome = await stageLocks.run(treasuryKeys, () =>
-      creditIncomeAfterTax(
-        db,
-        "bank-interest:" + bankIdHex,
-        turn,
-        new Date(),
-        credits.map(({ pc, paid }) => ({
-          characterId: pc.characterId,
-          ownerCollection: "characters" as const,
-          currency,
-          gross: paid,
-          income: paid,
-          destination: "currencyBalances.savings." + currency,
-          interest: { authoritative: true, bankId: corp._id },
-        })),
-        { referenceContext }
-      )
-    );
-    const withheld = settledIncome.reduce((sum, credit) => sum + credit.gross - credit.net, 0);
-    for (const credit of settledIncome)
-      netInterestByCharacter.set(credit.characterId.toHexString(), credit.net);
-    playerInterestWithheld = withheld;
-    cashReserves = Math.max(0, cashReserves - withheld);
-    playerInterestSettled = playerInterestPaid;
-    {
-      const entries: TxInput[] = credits.map(({ pc, paid }) => ({
-        type: "bank_deposit_interest" as const,
-        turn,
-        createdAt: new Date(),
-        subjectType: "character" as const,
-        subjectId: pc.characterId,
-        subjectName: depositorNameById.get(pc.characterId.toString()) ?? "Depositor",
-        amount: paid,
-        currencyCode: currency,
-        counterpartyType: "corporation" as const,
-        counterpartyId: corp._id,
-        counterpartyName: corp.name,
-        meta: {
-          ratePercent: playerRatePercent,
-          retainedAsBacking: true,
-          incomeTaxAtSource: true,
-        },
-      }));
-      if (caches.depositInterestEntries) caches.depositInterestEntries.push(...entries);
-      else
-        await emitTxBulk(db, entries, caches.txThresholds ?? (await loadTxThresholds(db)), {
-          turnLengthMinutes: caches.turnLengthMinutes,
-        });
-    }
-  } else if (policy.savingsAccounts !== "authoritative") {
-    const settled = await settleLegacyDepositInterest(
-      db,
-      {
-        key: interestMoveKey,
-        bankId: corp._id,
-        bankName: corp.name,
-        currency,
-        charteredTurn: charter.charteredTurn,
-        turn,
-        npcInterestPaid,
-        ratePercent: playerRatePercent,
-        shortfall: interestShortfall,
-        credits: credits.map(({ pc, paid }) => ({
-          characterId: pc.characterId,
-          amount: paid,
-          name: depositorNameById.get(pc.characterId.toString()) ?? "Depositor",
-        })),
-      },
-      {
-        receipt: caches.legacyInterestReceipts
-          ? (caches.legacyInterestReceipts.get(interestMoveKey) ?? null)
-          : undefined,
-        loadAudit: caches.loadLegacyInterestAudit,
-      }
-    );
-    playerInterestSettled = settled.paid;
-    playerInterestWithheld = settled.withheld ?? 0;
-    legacyInterestDebit = settled.newlyDebited;
-    legacyNewCredits = settled.newlyCredited;
-    npcInterestPaid = settled.npcInterestPaid;
-    result.depositInterestShortfall += settled.shortfall - interestShortfall;
-    if (legacyInterestDebit > 0 || legacyNewCredits.size > 0)
-      emitBankingAuditEvent(
+  await stageLocks.run(
+    policy.savingsAccounts === "authoritative" && playerInterestPaid <= 0
+      ? []
+      : depositors.map((depositor) => `characters:${depositor._id}`),
+    async () => {
+      if (
+        playerInterestPaid > 0 &&
+        credits.length > 0 &&
+        policy.savingsAccounts === "authoritative"
+      ) {
+        // Net interest increases deposit liabilities. Only withholding draws vault cash.
+        const referenceContext = caches.referenceContext;
+        const treasuryKeys = [`incomeTaxTreasury:${live.countryId ?? currency}`];
+        for (const { pc } of credits) {
+          const key = `characters:${pc.characterId.toHexString()}`;
+          const countryId = referenceContext?.contexts?.get(key)?.countryId;
+          if (countryId) treasuryKeys.push(`incomeTaxTreasury:${countryId}`);
+          for (const debt of referenceContext?.debtsByActor?.get(key) ?? [])
+            treasuryKeys.push(`incomeTaxTreasury:${debt.countryId}`);
+        }
+        const settledIncome = await stageLocks.run(treasuryKeys, () =>
+          creditIncomeAfterTax(
+            db,
+            "bank-interest:" + bankIdHex,
+            turn,
+            new Date(),
+            credits.map(({ pc, paid }) => ({
+              characterId: pc.characterId,
+              ownerCollection: "characters" as const,
+              currency,
+              gross: paid,
+              income: paid,
+              destination: "currencyBalances.savings." + currency,
+              interest: { authoritative: true, bankId: corp._id },
+            })),
+            { referenceContext }
+          )
+        );
+        const withheld = settledIncome.reduce((sum, credit) => sum + credit.gross - credit.net, 0);
+        for (const credit of settledIncome)
+          netInterestByCharacter.set(credit.characterId.toHexString(), credit.net);
+        playerInterestWithheld = withheld;
+        cashReserves = Math.max(0, cashReserves - withheld);
+        playerInterestSettled = playerInterestPaid;
         {
-          kind: "account.interest_paid",
-          command: "bank.turn.depositInterest",
-          turn,
-          outcome: "ok",
-          bankId: bankIdHex,
-          currency,
-          amount: settled.paid,
-          settlementId: interestMoveKey,
-        },
-        db
-      );
-  }
+          const entries: TxInput[] = credits.map(({ pc, paid }) => ({
+            type: "bank_deposit_interest" as const,
+            turn,
+            createdAt: new Date(),
+            subjectType: "character" as const,
+            subjectId: pc.characterId,
+            subjectName: depositorNameById.get(pc.characterId.toString()) ?? "Depositor",
+            amount: paid,
+            currencyCode: currency,
+            counterpartyType: "corporation" as const,
+            counterpartyId: corp._id,
+            counterpartyName: corp.name,
+            meta: {
+              ratePercent: playerRatePercent,
+              retainedAsBacking: true,
+              incomeTaxAtSource: true,
+            },
+          }));
+          if (caches.depositInterestEntries) caches.depositInterestEntries.push(...entries);
+          else
+            await emitTxBulk(db, entries, caches.txThresholds ?? (await loadTxThresholds(db)), {
+              turnLengthMinutes: caches.turnLengthMinutes,
+            });
+        }
+      } else if (policy.savingsAccounts !== "authoritative") {
+        const settled = await settleLegacyDepositInterest(
+          db,
+          {
+            key: interestMoveKey,
+            bankId: corp._id,
+            bankName: corp.name,
+            currency,
+            charteredTurn: charter.charteredTurn,
+            turn,
+            npcInterestPaid,
+            ratePercent: playerRatePercent,
+            shortfall: interestShortfall,
+            credits: credits.map(({ pc, paid }) => ({
+              characterId: pc.characterId,
+              amount: paid,
+              name: depositorNameById.get(pc.characterId.toString()) ?? "Depositor",
+            })),
+          },
+          {
+            receipt: caches.legacyInterestReceipts
+              ? (caches.legacyInterestReceipts.get(interestMoveKey) ?? null)
+              : undefined,
+            loadAudit: caches.loadLegacyInterestAudit,
+          }
+        );
+        playerInterestSettled = settled.paid;
+        playerInterestWithheld = settled.withheld ?? 0;
+        legacyInterestDebit = settled.newlyDebited;
+        legacyNewCredits = settled.newlyCredited;
+        npcInterestPaid = settled.npcInterestPaid;
+        result.depositInterestShortfall += settled.shortfall - interestShortfall;
+        if (legacyInterestDebit > 0 || legacyNewCredits.size > 0)
+          emitBankingAuditEvent(
+            {
+              kind: "account.interest_paid",
+              command: "bank.turn.depositInterest",
+              turn,
+              outcome: "ok",
+              bankId: bankIdHex,
+              currency,
+              amount: settled.paid,
+              settlementId: interestMoveKey,
+            },
+            db
+          );
+      }
+    }
+  );
 
   const totalInterestPaid = playerInterestSettled + npcInterestPaid;
   if (totalInterestPaid > 0) {
@@ -527,7 +541,11 @@ export async function processOneBank(
     reserveRatioRequired,
     insuredCap: caches.insuredCapByCurrency?.get(currency),
   });
-  const premium = await stageLocks.run([`depositInsuranceFunds:${currency}`], () =>
+  const premiumReceipt =
+    caches.premiumReceiptByKey.get(
+      insurancePremiumReceiptKey(corp._id, charter.charteredTurn ?? 0, turn)
+    ) ?? null;
+  const settlePremium = () =>
     settleInsurancePremiumForTurn(
       db,
       {
@@ -541,13 +559,13 @@ export async function processOneBank(
         reserveRatioActual: premiumBasis.reserveRatioActual,
         reserveRatioRequired: premiumBasis.reserveRatioRequired,
       },
-      caches.premiumReceiptByKey.get(
-        insurancePremiumReceiptKey(corp._id, charter.charteredTurn ?? 0, turn)
-      ) ?? null,
+      premiumReceipt,
       caches.initializedInsuranceFunds,
       caches.insuranceFundByCurrency
-    )
-  );
+    );
+  const premium = await (premiumReceipt || premiumBasis.insuredDeposits > 0
+    ? stageLocks.run([`depositInsuranceFunds:${currency}`], settlePremium)
+    : settlePremium());
   result.premiumShortfall += premium.shortfall;
   cashReserves = premium.cashReservesAfter ?? Math.max(0, cashReserves - premium.cashDebited);
   if (premium.applied) {
@@ -557,16 +575,22 @@ export async function processOneBank(
   stageDone("insurancePremium");
 
   // (d) Named loan servicing. Shared with the loan-book-only pass below.
-  const namedBook = await serviceNamedLoanBook(
-    db,
-    turn,
-    corp,
-    currency,
-    charter.charteredTurn,
-    caches.txThresholds,
-    caches.namedLoansByBank?.get(bankIdHex) ?? (caches.namedLoansByBank ? [] : undefined),
-    caches.loanBorrowers
-  );
+  if (loanStage) await loanStage.ready;
+  const namedBook = await stageLocks
+    .run(caches.borrowerKeysByBank?.get(bankIdHex) ?? [], () =>
+      serviceNamedLoanBook(
+        db,
+        turn,
+        corp,
+        currency,
+        charter.charteredTurn,
+        caches.txThresholds,
+        caches.namedLoansByBank?.get(bankIdHex) ?? (caches.namedLoansByBank ? [] : undefined),
+        caches.loanBorrowers,
+        caches.namedLoanEntries
+      )
+    )
+    .finally(() => loanStage?.release());
   result.loanInterestCollected += namedBook.interestCollected;
   result.loanPrincipalRepaid += namedBook.principalRepaid;
   result.defaultsWrittenOff += namedBook.writtenOff;

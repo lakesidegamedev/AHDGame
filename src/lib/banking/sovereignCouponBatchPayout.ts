@@ -145,7 +145,8 @@ export async function loadCouponTargetReadiness(
       claim.holders.some((holder) => holder.kind === "publicFloat") ? [claim.currencyCode] : []
     ),
   ]);
-  if (poolCurrencies.size > 0) {
+  const ensurePools = async () => {
+    if (poolCurrencies.size === 0) return;
     try {
       await bondMarketPoolsCollection<{ _id: string }>(db).bulkWrite(
         [...poolCurrencies].map((currencyCode) => ({
@@ -162,7 +163,7 @@ export async function loadCouponTargetReadiness(
       // this can race, and the loser's document is already the one it wanted.
       if (!isDuplicateKeyError(error)) throw error;
     }
-  }
+  };
   const collections = new Map<string, Set<string>>();
   for (const claim of claims) {
     for (const holder of claim.holders) {
@@ -176,28 +177,25 @@ export async function loadCouponTargetReadiness(
   }
   const foundIds = new Map<string, Set<string>>();
   const corporationsById = new Map<string, Corporation>();
-  for (const [collection, ids] of collections) {
-    const found =
-      collection === "corporations"
-        ? await db
-            .collection<Corporation>(collection)
-            .find(
-              { _id: { $in: [...ids].map((id) => new ObjectId(id)) } },
-              { projection: { _id: 1, countryId: 1, liquidCurrencyCode: 1 } }
-            )
-            .toArray()
-        : await db
-            .collection<{ _id: ObjectId }>(collection)
-            .find(
-              { _id: { $in: [...ids].map((id) => new ObjectId(id)) } },
-              { projection: { _id: 1 } }
-            )
-            .toArray();
-    foundIds.set(collection, new Set(found.map((row) => row._id.toHexString())));
+  const readTargets = async ([collection, ids]: [string, Set<string>]) => {
+    const filter = { _id: { $in: [...ids].map((id) => new ObjectId(id)) } };
     if (collection === "corporations") {
-      for (const corp of found as Corporation[]) corporationsById.set(corp._id.toHexString(), corp);
+      const found = await db
+        .collection<Corporation>(collection)
+        .find(filter, { projection: { _id: 1, countryId: 1, liquidCurrencyCode: 1 } })
+        .toArray();
+      for (const corp of found) corporationsById.set(corp._id.toHexString(), corp);
+      foundIds.set(collection, new Set(corporationsById.keys()));
+    } else {
+      const found = await db
+        .collection<{ _id: ObjectId }>(collection)
+        .find(filter, { projection: { _id: 1 } })
+        .toArray();
+      foundIds.set(collection, new Set(found.map((row) => row._id.toHexString())));
     }
-  }
+  };
+  const outcomes = await Promise.allSettled([ensurePools(), ...[...collections].map(readTargets)]);
+  for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
   const ready = new Set<string>();
   for (const claim of claims) {
     const hasAllTargets = claim.holders.every((holder) => {
