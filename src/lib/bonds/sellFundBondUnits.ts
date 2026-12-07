@@ -123,7 +123,7 @@ export async function sellFundBondHoldingsForCash(
         ])
       );
       const bondIncOps: AnyBulkWriteOperation<Bond>[] = [];
-      const bondPullOps: AnyBulkWriteOperation<Document>[] = [];
+      const bondPullOps: AnyBulkWriteOperation<Bond>[] = [];
       const receiptDocs: Array<Parameters<typeof receipts.insertOne>[0]> = [];
       const pendingLedgerTxs: Array<{
         ledgerId: ObjectId;
@@ -233,7 +233,7 @@ export async function sellFundBondHoldingsForCash(
           throw new Error("Bond position changed during sale");
         }
         if (bondPullOps.length > 0) {
-          await bondsCollection<Document>(tx).bulkWrite(bondPullOps, { ordered: false });
+          await bondsCollection(tx).bulkWrite(bondPullOps, { ordered: false });
         }
         const paid = await indexFundsCollection<Document>(tx).updateOne(
           { _id: fund._id },

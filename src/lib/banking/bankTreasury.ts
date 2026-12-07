@@ -57,8 +57,6 @@ type TreasuryReadSnapshot = {
   bank?: Pick<BankState, "_id" | "bankCharter">;
 };
 type SweepQuoteSnapshot = {
-  charter: BankCharter;
-  floor: Awaited<ReturnType<typeof bankCashFloor>>;
   pools: Map<CurrencyCode, BondPoolQuoteSnapshot>;
 };
 
@@ -293,13 +291,14 @@ export async function tradeBankTreasuryBill(
       if (sweep) sweep.pools.clear();
     }
   }
-  const [charter, bond] = await Promise.all([
-    sweep?.charter ??
-      corporationsCollection<BankState>(db)
-        .findOne({ _id: input.bankId }, { projection: { bankCharter: 1 } })
-        .then((bank) => bank?.bankCharter),
+  const [bank, bond] = await Promise.all([
+    corporationsCollection<BankState>(db).findOne(
+      { _id: input.bankId },
+      { projection: { bankCharter: 1 } }
+    ),
     bondsCollection(db).findOne({ _id: input.bondId }),
   ]);
+  const charter = bank?.bankCharter;
   const exactFailedEstate =
     input.allowFailedEstate === true &&
     input.side === "sell" &&
@@ -367,14 +366,12 @@ export async function tradeBankTreasuryBill(
     };
   let fillUnits = units;
   if (input.side === "buy") {
-    const floor =
-      sweep?.floor ??
-      (await bankCashFloor(
-        db,
-        charter,
-        savingsReadsAuthoritative(input.policy, charter.currency),
-        input.bankId
-      ));
+    const floor = await bankCashFloor(
+      db,
+      charter,
+      savingsReadsAuthoritative(input.policy, charter.currency),
+      input.bankId
+    );
     if (
       input.automaticSweep &&
       (!Number.isFinite(quoteState.annualizedContractYieldPercent) ||
@@ -815,8 +812,13 @@ export async function sweepBankTreasury(
     const sameCharter =
       charter.charteredTurn === bank.bankCharter.charteredTurn && charter.currency === currency;
     if (!sameCharter) break;
-    const floor = { ...overview.cashFloor, fundingRatePercent: overview.fundingRatePercent };
-    if ((charter.cashReserves ?? 0) <= floor.floorLocal) break;
+    const freshFloor = await bankCashFloor(
+      db,
+      charter,
+      savingsReadsAuthoritative(policy, charter.currency),
+      bankId
+    );
+    if ((charter.cashReserves ?? 0) <= freshFloor.floorLocal) break;
     const tradeId = `sweep-${bankId.toHexString()}-${charter.charteredTurn}-${turn}-${planned.bondId}`;
     const result = await tradeBankTreasuryBill(
       db,
@@ -831,7 +833,7 @@ export async function sweepBankTreasury(
         automaticSweep: true,
         skipMark: true,
       },
-      { charter, floor, pools: quotePools }
+      { pools: quotePools }
     );
     trades += 1;
     if (result.status === "completed") completed += 1;

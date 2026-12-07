@@ -122,11 +122,13 @@ function setupBudget(db: MockDb, budget: ReturnType<typeof makeBudget> | null, b
 }
 
 function inflationUpdates(db: MockDb) {
-  return db.collectionMocks.federalBudget!.bulkWrite.mock.calls.flatMap(
-    ([ops]: [
-      { updateOne: { filter: { _id: string }; update: { $set: Record<string, unknown> } } }[],
-    ]) => ops.map(({ updateOne }) => updateOne)
-  );
+  return db.collectionMocks.federalBudget!.bulkWrite.mock.calls.flatMap((call: unknown[]) => {
+    const ops =
+      (call[0] as Array<{
+        updateOne: { filter: { _id: string }; update: { $set: Record<string, unknown> } };
+      }>) ?? [];
+    return ops.map(({ updateOne }) => updateOne);
+  });
 }
 
 function setupCommodityPrices(
