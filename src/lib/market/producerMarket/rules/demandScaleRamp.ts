@@ -520,7 +520,12 @@ export interface CountryTelemetryInputs {
   /** Optional unit price overrides by commodity for value-weighted demand fill rate. */
   unitPriceByCommodity?: ReadonlyMap<string, number>;
   /** Active operating sectors' prior profit & extraction utilization readings. */
-  sectors?: readonly { profit?: number | null; extractionUtilization?: number | null }[];
+  sectors?: readonly {
+    profit?: number | null;
+    extractionUtilization?: number | null;
+    /** Pre-haircut active capacity value weight (defaults to 1 when omitted). */
+    extractionWeight?: number | null;
+  }[];
   laborTightness?: number | null;
   laborCoverage?: number;
   /** Total opening household wallet cash (anchor) across states in this country. */
@@ -583,20 +588,28 @@ export function buildCountryRampTelemetry(input: CountryTelemetryInputs): Demand
   let sectorCount = 0;
   let profitableCount = 0;
   let extractionUtilSum = 0;
-  let extractionUtilCount = 0;
+  let extractionUtilWeightSum = 0;
   for (const s of input.sectors ?? []) {
     if (typeof s.profit === "number" && Number.isFinite(s.profit)) {
       sectorCount += 1;
       if (s.profit >= 0) profitableCount += 1;
     }
     if (typeof s.extractionUtilization === "number" && Number.isFinite(s.extractionUtilization)) {
-      extractionUtilSum += clamp01(s.extractionUtilization);
-      extractionUtilCount += 1;
+      const weight =
+        s.extractionWeight == null
+          ? 1
+          : Number.isFinite(s.extractionWeight) && s.extractionWeight > 0
+            ? s.extractionWeight
+            : 0;
+      if (weight > 0) {
+        extractionUtilSum += clamp01(s.extractionUtilization) * weight;
+        extractionUtilWeightSum += weight;
+      }
     }
   }
   const profitableSectorShare = sectorCount > 0 ? profitableCount / sectorCount : 1;
   const extractionCeilingFactor =
-    extractionUtilCount > 0 ? extractionUtilSum / extractionUtilCount : 1;
+    extractionUtilWeightSum > 0 ? extractionUtilSum / extractionUtilWeightSum : 1;
 
   const walletCash = Math.max(0, finiteOr(input.householdWalletCashAnchor, 0));
   const turnIncome = Math.max(0, finiteOr(input.householdTurnIncomeAnchor, 0));
