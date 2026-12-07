@@ -126,16 +126,28 @@ describe("CeoOperationsTable: bulk bar", () => {
     expect(await screen.findByText("Output target +12% on 1 sectors")).toBeTruthy();
   });
 
-  it("bulk market price applies a posture directly to every sector in scope", async () => {
+  it("bulk market price is one menu that applies directly, with no preview", async () => {
     const { onBulkOperations } = renderTable();
-    fireEvent.click(screen.getByRole("button", { name: "-10%" }));
+    const menu = screen.getByLabelText("Bulk market price");
+    expect(
+      within(menu)
+        .getAllByRole("option")
+        .map((o) => (o as HTMLOptionElement).value)
+    ).toEqual(["auto", "-0.2", "-0.1", "-0.05", "0", "0.05", "0.1", "0.2"]);
+    // The steps live in the menu, not as a row of percentage buttons.
+    expect(within(bulkBar()).queryByRole("button", { name: "-10%" })).toBeNull();
+
+    fireEvent.change(menu, { target: { value: "-0.1" } });
+    fireEvent.click(screen.getByText("Set price"));
     await waitFor(() =>
       expect(onBulkOperations).toHaveBeenCalledWith("US", null, { pricingPosture: -0.1 })
     );
     expect(await screen.findByText("Market price -10% on 1 sectors")).toBeTruthy();
+    // No preview/confirm step for pricing.
+    expect(screen.queryByText("Confirm")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Auto" }));
-
+    fireEvent.change(menu, { target: { value: "auto" } });
+    fireEvent.click(screen.getByText("Set price"));
     await waitFor(() =>
       expect(onBulkOperations).toHaveBeenLastCalledWith("US", null, { pricingPosture: null })
     );
@@ -222,7 +234,7 @@ describe("CeoOperationsTable: per-sector levers", () => {
       />
     );
     expect(screen.queryByLabelText("Pricing, California Energy")).toBeNull();
-    expect(screen.queryByLabelText("Bulk pricing")).toBeNull();
+    expect(screen.queryByLabelText("Bulk market price")).toBeNull();
   });
 
   it("previews a sector's growth target, then applies it on confirm", async () => {
