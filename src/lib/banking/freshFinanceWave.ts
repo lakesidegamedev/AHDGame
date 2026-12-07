@@ -1,4 +1,10 @@
-import { ObjectId, type AnyBulkWriteOperation, type Db, type Document } from "mongodb";
+import {
+  ObjectId,
+  type AnyBulkWriteOperation,
+  type Db,
+  type Filter,
+  type UpdateFilter,
+} from "mongodb";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { isDuplicateKeyError } from "@/lib/api/errors";
 import { checkBalancedTransfer } from "./rules/invariants";
@@ -45,7 +51,15 @@ const clearTarget = {
   pendingSettlementProjection: { $exists: false },
 };
 
-type Target = Document & { _id: ObjectId | string; settledKeys?: string[] };
+type Target = {
+  _id: ObjectId | string;
+  settledKeys?: string[];
+  moneyMoveRevision?: number;
+  settlementProjectionRevision?: number;
+  pendingMoneyMoveReceipt?: unknown;
+  pendingSettlementProjection?: unknown;
+  updatedAt?: Date;
+};
 type TargetWrite = AnyBulkWriteOperation<Target>;
 const isIdentity = (id: unknown): id is Target["_id"] =>
   typeof id === "string" || id instanceof ObjectId;
@@ -123,10 +137,14 @@ export async function publishFreshFinanceWave(
           ];
       add(collection, {
         updateOne: {
-          filter: { $and: [filter!, clearTarget, ...cashGuards] },
+          filter: { $and: [filter!, clearTarget, ...cashGuards] } as Filter<Target>,
           update: {
-            $inc: { ...leg.inc, ...(!asset ? { [path!]: delta } : {}), moneyMoveRevision: 1 },
-            $set: { updatedAt: now, ...leg.set },
+            $inc: {
+              ...leg.inc,
+              ...(!asset ? { [path!]: delta } : {}),
+              moneyMoveRevision: 1,
+            } as UpdateFilter<Target>["$inc"],
+            $set: { updatedAt: now, ...leg.set } as UpdateFilter<Target>["$set"],
             $push: stamps(legStamp(member.key, index)),
           },
         },
@@ -144,10 +162,13 @@ export async function publishFreshFinanceWave(
           return false;
         add(collection, {
           updateOne: {
-            filter: { $and: [filter!, clearTarget] },
+            filter: { $and: [filter!, clearTarget] } as Filter<Target>,
             update: {
-              ...update,
-              $inc: { ...(update.$inc as Document | undefined), settlementProjectionRevision: 1 },
+              ...(update as UpdateFilter<Target>),
+              $inc: {
+                ...(update.$inc as Record<string, number> | undefined),
+                settlementProjectionRevision: 1,
+              } as UpdateFilter<Target>["$inc"],
               $push: stamps(projectionStamp(member.key, index)),
             },
           },

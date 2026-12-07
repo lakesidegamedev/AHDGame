@@ -1,4 +1,4 @@
-import type { AnyBulkWriteOperation, Db, Document } from "mongodb";
+import type { AnyBulkWriteOperation, Db, UpdateFilter } from "mongodb";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { isDuplicateKeyError } from "@/lib/api/errors";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
@@ -19,7 +19,12 @@ import {
 import { marketReceiptKey, marketMakerReceiptPlan } from "./marketMakerReceipt";
 
 type CouponTrade = MarketMakerTradeParams & { commandId: string; source: "auto_coupon" };
-type ReserveTarget = Document & { _id: string; settledKeys?: string[] };
+type ReserveTarget = {
+  _id: string;
+  settledKeys?: string[];
+  locReserveCreditRevision?: number;
+  pendingLocReserveCredit?: unknown;
+};
 
 export async function executeCouponFxWave(db: Db, trades: readonly CouponTrade[]) {
   const replay = async (rows: readonly CouponTrade[]) => {
@@ -117,7 +122,10 @@ export async function executeCouponFxWave(db: Db, trades: readonly CouponTrade[]
         updateOne: {
           filter: { _id: reserve.bankId, pendingLocReserveCredit: { $exists: false } },
           update: {
-            $inc: { ...reserve.increments, locReserveCreditRevision: 1 },
+            $inc: {
+              ...reserve.increments,
+              locReserveCreditRevision: 1,
+            } as UpdateFilter<ReserveTarget>["$inc"],
             $push: {
               settledKeys: { $each: [`${key}:reserve:${index}`], $slice: -SETTLED_KEYS_CAP },
             },
