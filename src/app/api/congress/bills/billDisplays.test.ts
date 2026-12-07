@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import { buildBillDisplays } from "@/lib/api/commands/congress/bills/billDisplays";
 
 describe("buildBillDisplays — voteShiftPreview", () => {

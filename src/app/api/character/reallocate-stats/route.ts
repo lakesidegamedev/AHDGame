@@ -6,7 +6,7 @@ import { requireHumanSession } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { validateStatAllocation } from "@/lib/stats/validateStatAllocation";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";

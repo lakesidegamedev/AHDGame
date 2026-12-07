@@ -1,5 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
-import type { StateBill } from "@/lib/db/types";
+import type { StateBill } from "@/lib/db/types/stateBill";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";

@@ -6,7 +6,7 @@ import {
   CN_REGION_ORG_2027,
   CN_PARTY_TREASURY_2019,
   CN_PARTY_TREASURY_2027,
-} from "./cnStatePartyOrgCalculations";
+} from "@/lib/countries/cn/data/cnStatePartyOrgCalculations";
 
 const REGION_IDS = ["DB", "HB", "HD", "HZ", "HN", "XN", "XB"];
 

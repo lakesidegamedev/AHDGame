@@ -1,6 +1,6 @@
 import { withSessionDb } from "@/lib/db/sessionDb";
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation, Shareholder } from "@/lib/db/types";
+import type { Corporation, Shareholder } from "@/lib/db/types/corporation";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { CEO_INITIAL_SHARES, DEFAULT_SHARE_PRICE } from "@/lib/constants/corporations";
 import { getEraFounderShares } from "@/lib/constants/sectorSeedEra";

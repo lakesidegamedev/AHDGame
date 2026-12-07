@@ -4,7 +4,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { parseCharacterId } from "@/lib/utils/profileUrls";
 import { loadPortfolioForCharacter } from "@/lib/portfolio/loadCharacterPortfolio";

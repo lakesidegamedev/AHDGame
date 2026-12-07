@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
-import type { Corporation, GameState } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { GameState } from "@/lib/db/types/gameState";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countries";
 import { getSectorStrategies } from "@/lib/constants/sectorStrategies";

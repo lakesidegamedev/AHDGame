@@ -1,6 +1,7 @@
 import { ObjectId, type Db } from "mongodb";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
-import type { Corporation, State } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { State } from "@/lib/db/types/state";
 import type { CountryId } from "@/lib/constants/countries";
 import { ALL_COUNTRY_IDS } from "@/lib/constants/countries";
 import {

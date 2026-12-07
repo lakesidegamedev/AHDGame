@@ -15,7 +15,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types";
+import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types/indexFund";
 import { prepareQueuedRedemptionPass, processQueuedRedemptions } from "./processQueuedRedemptions";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Bond, Corporation } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/constants/bonds";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {

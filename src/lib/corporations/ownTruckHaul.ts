@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { SourcingNetworkDoc } from "@/lib/logistics/sourcingLedger";
 import { ownRouteIdentity, resolveSupplyPolicies } from "@/lib/market/internalSupply/rules";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";

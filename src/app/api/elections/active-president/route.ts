@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError } from "@/lib/api/errors";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 
 /**

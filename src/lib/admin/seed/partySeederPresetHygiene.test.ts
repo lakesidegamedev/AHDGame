@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { seedDDParties } from "./seedDD";
 import { seedFRParties } from "./seedFR";
 import { seedIEParties } from "./seedIE";

@@ -28,7 +28,7 @@ import {
   type WealthLevel,
 } from "@/lib/constants/characterWealth";
 import { nearestParty, type CompassPoint } from "@/lib/registration/alignment";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 import type { PartyOption, CountryCreationInfo } from "../register/components/registerTypes";
 

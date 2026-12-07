@@ -1,6 +1,6 @@
 /** Personal tax statements expose frozen assessments and unpaid liabilities to their owner. */
 import type { Db } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { incomeTaxDebtAnchor, type IncomeTier } from "./rules/incomeTaxTiers";
 import type { PlayerIncomeTaxAssessment } from "@/lib/db/types/incomeTax";
 import type { CurrencyCode } from "@/lib/constants/currencies";

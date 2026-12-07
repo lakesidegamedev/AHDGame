@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { MetricsCategoryDisplay } from "./MetricsCategoryDisplay";
 import { BudgetSummaryPanel } from "@/components/budget/BudgetSummaryPanel";
 import { regionApiSubUrl, metricsApiUrl, approvalUrl } from "@/lib/urls";
-import type { MetricCategoryId, StateMetrics } from "@/lib/db/types";
+import type { MetricCategoryId, StateMetrics } from "@/lib/db/types/stateMetrics";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { getCountryDisplayName } from "@/lib/country/countryDisplayNames";

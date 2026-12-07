@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { DemographicConfigOverride } from "../types";
+import type { DemographicConfigOverride } from "@/lib/db/types/demographicConfigOverride";
 import type { CollectionSource } from "./source";
 
 /**

@@ -13,7 +13,7 @@ import type {
   MonetaryPolicyDecision,
   MonetaryPolicyEvaluation,
   MoneySupplySnapshot,
-} from "@/lib/db/types";
+} from "@/lib/db/types/moneySupply";
 import { getInflationTarget } from "@/lib/budget/inflation";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { isBankGovernmentControlled } from "@/lib/centralBank/governance";

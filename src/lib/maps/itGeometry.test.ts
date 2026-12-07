@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { IT_GEO_URL, IT_LABEL_OVERRIDES, IT_REGION_CODES, isItalyRegion } from "./itGeometry";
+import {
+  IT_GEO_URL,
+  IT_LABEL_OVERRIDES,
+  IT_REGION_CODES,
+  isItalyRegion,
+} from "@/lib/countries/it/data/itGeometry";
 import { itRegions } from "@/lib/seeds/it/itRegions";
 import { itRegions1953 } from "@/lib/seeds/it/itRegions1953";
 

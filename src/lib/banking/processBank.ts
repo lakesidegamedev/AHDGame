@@ -6,7 +6,7 @@ import type { IncomePayoutReferenceContext } from "@/lib/budget/incomePayoutCont
 
 import type { ObjectId, Db } from "mongodb";
 
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { BankCharter, BankLoan, DepositInsuranceFund } from "@/lib/db/types/bank";
 import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { CurrencyCode } from "@/lib/constants/currencies";

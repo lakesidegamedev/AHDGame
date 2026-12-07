@@ -9,15 +9,12 @@ import { getDiscordAvatarUrl, toAbsoluteUploadUrl } from "@/lib/discord";
 import { escapeRegex } from "@/lib/utils/escapeRegex";
 import { buildCharacterHref } from "@/lib/utils/profileUrls";
 import { partyUrl } from "@/lib/urls";
-import type {
-  Character,
-  User,
-  PoliticalParty,
-  State,
-  ElectionCandidate,
-  Election,
-  InvestorRankingSnapshot,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectionCandidate, Election } from "@/lib/db/types/election";
+import type { InvestorRankingSnapshot } from "@/lib/db/types/investorRankingSnapshot";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { User } from "@/lib/db/types/user";
 import type { CountryId } from "@/lib/constants/countries";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";

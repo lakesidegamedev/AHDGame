@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import type { Character, State } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { State } from "@/lib/db/types/state";
 import { SectionHeader } from "./ProfileMeters";
 import { PROFILE_LINK_CLASS } from "./profileStyles";
 import { InfoTooltip } from "@/components/InfoTooltip";

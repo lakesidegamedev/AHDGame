@@ -2,7 +2,7 @@ import { type Db } from "mongodb";
 import { getEligibleVoterSet } from "@/lib/parties/proposals";
 import { getUKPartyConferencesCollection } from "@/lib/db/collections/ukPartyConferences";
 import type { UKPartyConference } from "@/lib/countries/uk/conference/types";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 
 export function partySeqIdOf(party: PoliticalParty): string {

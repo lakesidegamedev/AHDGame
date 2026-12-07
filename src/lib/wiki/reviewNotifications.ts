@@ -1,6 +1,6 @@
 import { getDb } from "@/lib/mongodb";
 import { createNotification } from "@/lib/notifications";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { usersCollection } from "@/lib/db/repositories/users";
 
 /**

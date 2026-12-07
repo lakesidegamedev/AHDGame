@@ -7,7 +7,8 @@
  * list a fresh read would return.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { Bond, IndexFund } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { CREDIT_RATINGS, type CreditRating } from "@/lib/db/types/centralBank";

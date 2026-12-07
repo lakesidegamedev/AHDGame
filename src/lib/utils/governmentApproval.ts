@@ -24,7 +24,8 @@ import { metricApprovalContribution } from "@/lib/utils/approvalContributionRule
 import { regionalModifierBreakdown } from "@/lib/country/rules/regionalModifierBreakdown";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
-import type { StateMetrics, MetricCategoryId, GovernorAddress } from "@/lib/db/types";
+import type { GovernorAddress } from "@/lib/db/types/governorAddress";
+import type { StateMetrics, MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import type { GameState } from "@/lib/db/types/gameState";
 
 import { enforcementApprovalModifier } from "@/lib/unions/enforcementCosts";

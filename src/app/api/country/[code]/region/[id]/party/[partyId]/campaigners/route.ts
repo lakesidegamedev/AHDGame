@@ -7,7 +7,8 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { findPartyBySequentialId, getStatePartyOrgDocumentId } from "@/lib/db/partyLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { State, StatePartyOrg } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { getGameTime } from "@/lib/time/gameTime";
 import {
   getPartyTenure,

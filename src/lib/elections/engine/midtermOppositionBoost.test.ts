@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import {
   MIDTERM_OPPOSITION_MULTIPLIER,
   buildMidtermOppositionModifierByParty,

@@ -1,5 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation, IndexFund, IndexFundTransaction, ShareOrder } from "@/lib/db/types";
+import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
+import type { IndexFund, IndexFundTransaction } from "@/lib/db/types/indexFund";
 import { insertFundTransactionsBulk, listFundsByIds } from "@/lib/indexFunds/fundQueries";
 import { computeHoldingsValueAnchor } from "@/lib/indexFunds/fundAllocation";
 import { loadOpenOrdersEscrowByFundId } from "@/lib/indexFunds/fundValuation";

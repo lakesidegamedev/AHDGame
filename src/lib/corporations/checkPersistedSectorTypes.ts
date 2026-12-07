@@ -3,7 +3,7 @@
  * sectors can be found before turn processing uses the inert strategy fallback.
  */
 import type { Db } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 

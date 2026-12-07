@@ -30,11 +30,10 @@ import type {
   CabinetNomination,
   CabinetNominationRejectionReason,
   CabinetMember,
-  ElectedOfficial,
-  NPP,
-  Character,
-  CareerEvent,
-} from "@/lib/db/types";
+} from "@/lib/db/types/cabinet";
+import type { Character, CareerEvent } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { OfficeType } from "@/lib/db/types/character";
 import type { CountryId } from "@/lib/constants/countries";
 import { captureOfficeTransition } from "@/lib/analytics/officeTransitionAnalytics";

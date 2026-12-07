@@ -124,7 +124,7 @@ import { getSovereignConfidencePremium } from "@/lib/budget/debt";
 import { INVESTOR_CONFIDENCE_BASELINE } from "@/lib/nationalization/constants";
 import { getTreasuryOperationsCollection } from "@/lib/db/collections/treasuryOperations";
 
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getBankId } from "@/lib/centralBank/helpers";

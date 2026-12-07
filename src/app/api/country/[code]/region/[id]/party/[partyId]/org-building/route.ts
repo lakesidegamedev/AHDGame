@@ -8,7 +8,8 @@ import { orgBuildingBudgetSchema } from "@/lib/api/schemas/settings";
 import { getPartyBudgetCollection } from "@/lib/db/collections";
 import { checkPartyPresence } from "@/lib/turn/partyOrg/presence";
 import { ensureStatePartyOrgRow } from "@/lib/turn/partyOrg/ensureStatePartyOrgRow";
-import type { StatePartyOrg, State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import {
   findPartyBySequentialId,
   getPartyIdString,

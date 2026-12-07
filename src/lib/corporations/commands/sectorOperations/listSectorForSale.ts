@@ -14,7 +14,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import type { CorporateSector, Corporation } from "@/lib/db/types";
+import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import { getSectorHostFxRate } from "@/lib/currency/corporationCapital";
 import { computeSectorListingValuation } from "@/lib/corporations/sectorValuation";
 import { SECTOR_FOR_SALE_PRICE_FRACTION } from "@/lib/constants/corporations";

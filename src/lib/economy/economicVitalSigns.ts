@@ -1,12 +1,10 @@
 import { loadLedgerTurnoverAndCount } from "./ledgerTurnoverCache";
 import type { Db } from "mongodb";
-import type {
-  Bond,
-  EconomicVitalSigns,
-  ExchangeRate,
-  IndexFund,
-  NppMarketEntryFunnel,
-} from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { EconomicVitalSigns } from "@/lib/db/types/economicVitalSigns";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
+import type { IndexFund } from "@/lib/db/types/indexFund";
+import type { NppMarketEntryFunnel } from "@/lib/db/types/marketFormation";
 import type { LedgerReconciliation } from "@/lib/ledger/types";
 import type { BalanceSnapshot } from "@/lib/ledger/types";
 import type { CommoditySourcingDoc } from "@/lib/logistics/sourcingLedger";

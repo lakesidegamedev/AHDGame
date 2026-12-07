@@ -20,7 +20,7 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
-import type { FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import type { MiseryInputs } from "@/lib/elections/engine/economicReferendum";

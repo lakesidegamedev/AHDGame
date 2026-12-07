@@ -4,7 +4,7 @@
  * change).
  */
 import type { Db } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import type { ExtractionContract } from "@/lib/db/types/extractionContract";
 import { activeExtractionContractFilter } from "@/lib/db/collections/extractionContracts";
@@ -32,7 +32,7 @@ import {
   getSeededStateResources,
   loadSlidingDepositRuntimeInputs,
 } from "@/lib/extraction/slidingDepositContext";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { ExtractableResource } from "@/lib/constants/commodities";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";

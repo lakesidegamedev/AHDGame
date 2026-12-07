@@ -1,5 +1,6 @@
 import type { Db, ObjectId } from "mongodb";
-import type { PlayerMail, PlayerMailReport, User } from "@/lib/db/types";
+import type { PlayerMail, PlayerMailReport } from "@/lib/db/types/playerMail";
+import type { User } from "@/lib/db/types/user";
 import { normalizeMailSubject } from "@/lib/inbox/mailThreads";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { playerMailCollection } from "@/lib/db/repositories/playerMail";

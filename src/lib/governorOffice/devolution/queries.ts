@@ -5,7 +5,7 @@
  * dashboards with the same regional calculations.
  */
 import type { Db } from "mongodb";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { resolveGameYear } from "@/lib/era/era";
 import type { DevolutionPolicy, GovernorOfficeState } from "@/lib/db/types/governorOfficeState";
 import type { CountryId } from "@/lib/constants/countriesCore";

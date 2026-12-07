@@ -5,7 +5,7 @@
  * `gameConfig.groupSizeCostsStage` reaches the group toll stage.
  */
 import type { Db } from "mongodb";
-import type { CorporateSector, Corporation } from "@/lib/db/types";
+import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import {
   GROUP_DOMINANCE_TOLL_STAGE,
   FIRM_SECTOR_PROJECTION,

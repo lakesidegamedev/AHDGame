@@ -11,7 +11,7 @@ import { authRevocationSnapshotFilter } from "@/lib/auth/sessionIssue";
 import { authMigrationFenceAbsentFilter, isAuthMigrationFenced } from "@/lib/auth/sourceFence";
 import { invalidateCachedUser } from "@/lib/auth/userDocCache";
 import { z } from "zod";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
 

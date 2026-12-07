@@ -27,7 +27,7 @@ import { computeInRaceVotes, computePollHeadline } from "@/lib/actions/granularP
 import { eraForPreset } from "@/lib/seeds/presetSelector";
 import { clampPercentStat } from "@/lib/numeric/rules";
 import { eraYearContextFromGameState } from "@/lib/era/context";
-import type { ActionLog } from "@/lib/db/types";
+import type { ActionLog } from "@/lib/db/types/gameState";
 import { computeStateDemographicTurnout } from "@/lib/seeds/stateDemographics";
 import { getElectionOpponents } from "@/lib/actions/electionOpponents";
 import { loadPollPartyColors } from "@/lib/actions/pollPartyColors";

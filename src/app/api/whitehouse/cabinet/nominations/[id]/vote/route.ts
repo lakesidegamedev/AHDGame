@@ -14,7 +14,8 @@ import { CONGRESS_LIMITS, checkRateLimit, rateLimitResponse } from "@/lib/api/ra
 import { buildEmbeddedVoteTallyUpdate } from "@/lib/votes/embeddedVoteTally";
 import { getGameTime } from "@/lib/time/gameTime";
 import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
-import type { CabinetNomination, ElectedOfficial } from "@/lib/db/types";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { cabinetNominationsCollection } from "@/lib/db/repositories/cabinetNominations";

@@ -9,12 +9,10 @@ import { getEnabledCountryIds } from "@/lib/countryAccess";
 import { handleRouteError } from "@/lib/api/errors";
 import { getGameState } from "@/lib/gameState";
 import { COMMODITY_TYPES } from "@/lib/constants/commodities";
-import type {
-  Character,
-  CommodityPrice,
-  CommodityPriceHistory,
-  CorporateSector,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
+import type { CommodityPriceHistory } from "@/lib/db/types/commodityPriceHistory";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { CommodityType } from "@/lib/constants/commodities";
 import {
   fxRateForCorpFromMap,

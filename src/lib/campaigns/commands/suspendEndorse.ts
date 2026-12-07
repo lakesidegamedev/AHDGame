@@ -4,14 +4,11 @@ import { assertSameCountry } from "@/lib/api/sameCountry";
 import { isCampaignNomineeUser } from "@/lib/campaigns/access";
 import { getGameTime } from "@/lib/time/gameTime";
 import { isCampaignUpgradeGeneralPhase } from "@/lib/elections/phases";
-import type {
-  Campaign,
-  Character,
-  Election,
-  ElectionCandidate,
-  NPP,
-  PlayerEndorsement,
-} from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PlayerEndorsement } from "@/lib/db/types/nppInfluence";
 import { isActivePlayerEndorsementDuplicateKey } from "@/lib/elections/duplicateKey";
 import { presidentialRulesetFor } from "@/lib/elections/presidentialRuleset";
 import {

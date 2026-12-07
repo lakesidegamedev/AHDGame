@@ -11,7 +11,7 @@
  * structural and held constant across eras (they feed germanyAMS.ts; the
  * Wahlkreise sum to 299).
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const deRegions2023: State[] = [
   // ── Süden ────────────────────────────────────────────────────────────────

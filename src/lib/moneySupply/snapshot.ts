@@ -1,7 +1,8 @@
 import type { Db } from "mongodb";
 import { ZOD_CURRENCY_ENUM, type CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
-import type { GameConfig, MoneySupplySnapshot } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { MoneySupplySnapshot } from "@/lib/db/types/moneySupply";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { annualizedMoneyGrowthPct, MONEY_ACCOUNTING_VERSION } from "./calculate";
 import { seedMoneySupplyBaselines } from "./seed";
@@ -20,7 +21,7 @@ import {
   HOUSEHOLD_LIQUID_RATIO,
   HOUSEHOLD_SAVINGS_RATIO,
   type MutableComponents,
-} from "./assemble";
+} from "@/lib/moneySupply/rules/assemble";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";

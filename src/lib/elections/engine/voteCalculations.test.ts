@@ -7,7 +7,7 @@ import {
   turnVoteWeight,
   resolveTurnWindow,
 } from "./voteCalculations";
-import type { DemographicCategory, CensusGroupView } from "@/lib/db/types";
+import type { DemographicCategory, CensusGroupView } from "@/lib/db/types/demographics";
 
 // ─── Test fixtures ──────────────────────────────────────────────────────────
 

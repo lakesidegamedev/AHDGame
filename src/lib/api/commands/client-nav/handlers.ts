@@ -37,9 +37,11 @@ import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import type { CountryId } from "@/lib/constants/countries";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getGameStateCollection } from "@/lib/db/collections";
-import { isPatreonActive, isPlusOrBetter } from "@/lib/db/types";
+import { isPatreonActive, isPlusOrBetter } from "@/lib/db/types/patreon";
 
-import type { Campaign, Character, PoliticalParty } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
 
 import { applyExperimentalUiCookie } from "@/lib/api/experimentalUiCookie";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";

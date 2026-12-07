@@ -4,13 +4,12 @@ import { loadFloatAuditContext, type FloatAuditContext } from "./fundFloatTradeP
 import { executeFundShareBuys, type FundShareBuyBatch } from "./fundFloatBuyExecution";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
+import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
 import type {
-  Corporation,
   IndexFund,
   IndexFundTargetConstituent,
   IndexFundTransaction,
-  ShareOrder,
-} from "@/lib/db/types";
+} from "@/lib/db/types/indexFund";
 import {
   getFundById,
   updateFundConstituents,
@@ -52,7 +51,7 @@ import {
 } from "@/lib/indexFunds/fundBidPolicy";
 import { type CurrencyCode } from "@/lib/constants/currencies";
 import { loadEquityPoolsByCurrency } from "@/lib/equities/marketPool";
-import type { EquityMarketPool } from "@/lib/db/types";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
 import { isStaggeredTurn } from "@/lib/turn/staggerPhase";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";

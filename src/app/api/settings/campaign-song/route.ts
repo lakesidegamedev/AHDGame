@@ -6,7 +6,7 @@ import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { campaignSongSchema } from "@/lib/api/schemas/settings";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 
 // Extract YouTube video ID from various URL formats

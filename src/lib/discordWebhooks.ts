@@ -9,7 +9,7 @@ import { getDb } from "@/lib/mongodb";
 import { ownsConfiguredWebhooks } from "@/lib/deploymentIdentity";
 import { isCountryEnabledForPlayers } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import {
   generateDiscordEventCard,
   generateLegacyDiscordEventCard,

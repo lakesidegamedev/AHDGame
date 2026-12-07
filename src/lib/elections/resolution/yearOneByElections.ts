@@ -6,7 +6,7 @@
  * mid-term vacancy. Player-held seats are never touched.
  */
 import type { Db } from "@/lib/mongodb";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
 import { getUkCommonsVacanciesCollection } from "@/lib/db/collections/ukByElection";

@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { CorporationType } from "@/lib/constants/corporations";
 import type { UnionServiceId } from "@/lib/unions/unionServices";
 

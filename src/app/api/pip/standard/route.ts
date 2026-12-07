@@ -19,7 +19,11 @@ import {
   projectFavorabilityDecay,
   projectInfamyDecay,
 } from "@/lib/utils/decayProjections";
-import type { User, Notification, PoliticalParty, State, StatePartyOrg } from "@/lib/db/types";
+import type { Notification } from "@/lib/db/types/notifications";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { User } from "@/lib/db/types/user";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

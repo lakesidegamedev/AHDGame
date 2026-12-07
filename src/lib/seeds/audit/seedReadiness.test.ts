@@ -18,24 +18,27 @@ import { generateStatePartyOrg } from "@/lib/seeds/reference/statePartyOrg";
 // Inline tables (DE 2021, JP 2021, BR 1991/2019, NG 2019): represented by
 // { _inline: true } sentinel — confirms the table exists without needing a
 // re-export from the calc file.
-import { UK_REGION_POLLING_1951 } from "../uk/ukRegionPolling1951";
-import { UK_REGION_POLLING_1992 } from "../uk/ukRegionPolling1992";
-import { UK_REGION_POLLING_2020 } from "../uk/ukRegionPolling2020";
-import { DE_LAND_VOTE_SHARES_1990 } from "../de/deLandVoteShares1990";
+import { UK_REGION_POLLING_1951 } from "@/lib/countries/uk/data/ukRegionPolling1951";
+import { UK_REGION_POLLING_1992 } from "@/lib/countries/uk/data/ukRegionPolling1992";
+import { UK_REGION_POLLING_2020 } from "@/lib/countries/uk/data/ukRegionPolling2020";
+import { DE_LAND_VOTE_SHARES_1990 } from "@/lib/countries/de/data/deLandVoteShares1990";
 import { JP_REGION_VOTE_SHARES_1990 } from "@/lib/countries/jp/data/jpRegionVoteShares1990";
 import {
   IE_REGION_VOTE_SHARES_1953,
   IE_REGION_VOTE_SHARES_1989,
   IE_REGION_VOTE_SHARES_2024,
-} from "../ie/ieRegionVoteShares";
-import { CN_REGION_ORG_1991, CN_REGION_ORG_2019 } from "../cn/cnStatePartyOrgCalculations";
+} from "@/lib/countries/ie/data/ieRegionVoteShares";
+import {
+  CN_REGION_ORG_1991,
+  CN_REGION_ORG_2019,
+} from "@/lib/countries/cn/data/cnStatePartyOrgCalculations";
 import {
   NG_REGION_VOTE_SHARES_1953,
   NG_REGION_VOTE_SHARES_1991,
 } from "../ng/ngStatePartyOrgCalculations";
 import { JP_REGION_VOTE_SHARES_1953 } from "@/lib/countries/jp/data/jpStatePartyOrgCalculations";
 import { BR_REGION_VOTE_SHARES_1953 } from "../br/brStatePartyOrgCalculations";
-import { DE_LAND_VOTE_SHARES_1953 } from "../de/deLandVoteShares1953";
+import { DE_LAND_VOTE_SHARES_1953 } from "@/lib/countries/de/data/deLandVoteShares1953";
 
 /**
  * REUSABLE DYNAMIC SEED-READINESS AUDIT

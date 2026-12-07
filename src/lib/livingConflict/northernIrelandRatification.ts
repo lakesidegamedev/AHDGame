@@ -5,7 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import type { Referendum } from "@/lib/db/types/referendum";
 import { CAMPAIGN_WINDOW_TURNS } from "@/lib/constants/referendum";
 import { recordWireEvent } from "@/lib/referendum/wire";

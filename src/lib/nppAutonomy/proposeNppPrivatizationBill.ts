@@ -12,15 +12,11 @@ import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { ObjectId, type Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { PrivatizeProvision } from "@/lib/db/types/legislation";
-import type {
-  Bill,
-  BillChamber,
-  BillStatus,
-  CorporateSector,
-  ElectedOfficial,
-  NPP,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { Bill, BillChamber, BillStatus } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { MARKETIZATION_SCHEDULE } from "@/lib/constants/commandEconomy";
 import { CORPORATION_TYPE_LABELS } from "@/lib/constants/corporations";
 import { getNationalDocId } from "@/lib/constants/nationalScope";

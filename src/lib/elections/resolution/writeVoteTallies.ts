@@ -3,7 +3,7 @@
  * writeVoteTallies refuses stale ranked-ballot batches so the turn can retry.
  */
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import type { ElectionVoteTally } from "@/lib/db/types";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { logger } from "@/lib/observability/logger";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 

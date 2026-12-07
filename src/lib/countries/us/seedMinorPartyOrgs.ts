@@ -3,7 +3,7 @@
  * Resolves live party IDs; reseeds preserve chapters and world resets clear progress.
  */
 import type { Db, AnyBulkWriteOperation } from "mongodb";
-import type { StatePartyOrg } from "@/lib/db/types";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";

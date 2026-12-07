@@ -30,13 +30,9 @@ import { recordEuroAdoption } from "@/lib/currency/euro/adoption";
 import { reconcileEnactedUKDevolution } from "@/lib/countries/uk/devolution/service";
 import type { Db, ObjectId } from "mongodb";
 
-import type {
-  Bill,
-  StateBill,
-  LegislationType,
-  LegislationPolicyOption,
-  StatePolicy,
-} from "@/lib/db/types";
+import type { Bill, LegislationType, LegislationPolicyOption } from "@/lib/db/types/legislation";
+import type { StateBill } from "@/lib/db/types/stateBill";
+import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import type { EnactedLaw } from "@/lib/db/types/budget";
 import { isPolicyProvision } from "@/lib/db/types/legislation";
 import { COST_INCOME_ANCHORS } from "@/lib/politicalLegislation/costAnchors";

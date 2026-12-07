@@ -10,7 +10,7 @@
  * with the **513-seat** Chamber distribution from the 1994 redistribution in
  * force 1994–2014. `stateSenateSeats` is structural.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const brRegions2007: State[] = [
   {

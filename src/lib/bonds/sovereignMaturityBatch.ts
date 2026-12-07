@@ -13,7 +13,7 @@
  * the same keys would move money twice, so resume the receipt first.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { buildSovereignMaturityPayoutLegs } from "@/lib/bonds/sovereign";
 import {

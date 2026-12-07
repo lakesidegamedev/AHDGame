@@ -2,7 +2,10 @@ import { isCanadianCommons, isCanada } from "@/lib/countries/ca/rules/localGeogr
 import type { RidingParty } from "@/lib/countries/ca/ridingResult";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 /** Candidate loading, eligibility and effective vote totals for a general election. */
-import type { ElectionVoteTally, Election, NPP, Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { type Db, ObjectId } from "mongodb";
 import {
   type FirstMinisterBonusContext,

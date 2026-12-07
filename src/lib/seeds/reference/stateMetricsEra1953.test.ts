@@ -4,7 +4,7 @@ import { ngStateMetrics } from "@/lib/seeds/ng/ngStateMetrics";
 import { ukStateMetrics } from "@/lib/seeds/uk/ukStateMetrics";
 import { jpStateMetrics } from "@/lib/countries/jp/data/jpStateMetrics";
 import { brStateMetrics } from "@/lib/seeds/br/brStateMetrics";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 
 describe("applyEra1953Adjustments — population demography bands", () => {
   const baseMetrics = (

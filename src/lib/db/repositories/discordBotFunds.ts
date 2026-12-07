@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { DiscordBotFund } from "../types";
+import type { DiscordBotFund } from "@/lib/db/types/discordBotFund";
 import type { CollectionSource } from "./source";
 
 /**

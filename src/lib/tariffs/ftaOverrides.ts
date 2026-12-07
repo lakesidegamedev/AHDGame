@@ -2,7 +2,7 @@ import { europeanCommonMarketPairs } from "@/lib/internationalOrganizations/euro
 import type { OrganizationMembership } from "@/lib/db/types/internationalOrganization";
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { getOrganizationLegislationCollection } from "@/lib/db/collections";
 import { organizationMembershipsCollection } from "@/lib/db/repositories/organizationMemberships";
 

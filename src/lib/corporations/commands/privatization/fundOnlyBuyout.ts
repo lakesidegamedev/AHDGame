@@ -4,7 +4,7 @@ import { corporateDiscretionaryCashGuard } from "@/lib/corporations/rules/discre
 import { controllerTransferBarrierError } from "../acquisitions/controllerTransferBarrier";
 import { referenceValuation } from "../acquisitions/referenceValuation";
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { sellFundHoldingShares } from "@/lib/indexFunds/fundRedemptionLiquidity";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { loadBankingPolicy } from "@/lib/banking/policy";

@@ -3,7 +3,7 @@ import type { CommodityPriceTurnResult } from "@/lib/turn/commodityPriceTurn";
 import { loadFinancialCrisisDemand } from "@/lib/livingConflict/financialDemand";
 
 import { buildDemandCapGaps } from "@/lib/market/rules/buildDemandCap";
-import type { CommodityPrice } from "@/lib/db/types";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
 
 import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commodities";
 

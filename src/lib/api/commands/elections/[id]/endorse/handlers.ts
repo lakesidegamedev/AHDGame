@@ -7,7 +7,7 @@ import { getDb } from "@/lib/mongodb";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { claimPlayerEndorsementLock } from "@/lib/elections/playerEndorsementLock";
 import { requireHumanSessionWithCharacter } from "@/lib/api/requireAuth";
-import type { PlayerEndorsement } from "@/lib/db/types";
+import type { PlayerEndorsement } from "@/lib/db/types/nppInfluence";
 import { resolveElectionRouteParam } from "@/lib/elections/electionParamResolution";
 import { isPrimaryPhaseOpen } from "@/lib/elections/playerEndorsements";
 import { getGameTime } from "@/lib/time/gameTime";

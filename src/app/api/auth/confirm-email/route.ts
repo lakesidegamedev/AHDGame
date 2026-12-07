@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { isPlaceholderEmail } from "@/lib/auth/placeholderEmail";
 import { authMigrationFenceAbsentFilter } from "@/lib/auth/sourceFence";
 import { invalidateCachedUser } from "@/lib/auth/userDocCache";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { getDb } from "@/lib/mongodb";
 import { getClientIp } from "@/lib/utils/network";
 import { AUTH_LIMITS, rateLimitResponse } from "@/lib/api/rateLimit";

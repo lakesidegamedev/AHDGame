@@ -19,7 +19,8 @@ import { formationChamberSeats, liveSingleTierChamber } from "./rules/liveChambe
  * `coalitionThreshold === floor(configSeats / 2) + 1` still holds.
  */
 import type { Db } from "mongodb";
-import type { CountryGameState, State } from "@/lib/db/types";
+import type { CountryGameState } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
 import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { isListTierMethod } from "@/lib/elections/electionMethod";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";

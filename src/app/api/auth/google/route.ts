@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { ObjectId } from "mongodb";
 import { getAuthUser, getOAuthStateCookieOptions, verifyAuth } from "@/lib/auth";
 import { getDb } from "@/lib/mongodb";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { credentialSessionIsCurrent } from "@/lib/auth/credentialSession";
 import {
   PROVIDER_LINK_CONTEXT_TTL_SECONDS,

@@ -16,7 +16,7 @@ import { logRequest } from "@/lib/api/requestLog";
 import { billActionSchema } from "@/lib/api/schemas/congress";
 import { getNationalBillDetail } from "@/lib/legislature/queries/nationalBillQueries";
 import { performNationalBillAction } from "@/lib/legislature/commands/nationalBillActions";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { billsCollection } from "@/lib/db/repositories/bills";
 

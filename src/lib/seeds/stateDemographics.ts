@@ -1,4 +1,4 @@
-import type { CensusGroupView, StateDemographicGroup } from "@/lib/db/types";
+import type { CensusGroupView, StateDemographicGroup } from "@/lib/db/types/demographics";
 import type { DemographicModifiers } from "@/lib/db/types/stateDemographicTurnout";
 import type { CountryId } from "@/lib/constants/countries";
 import {

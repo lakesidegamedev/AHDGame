@@ -1,6 +1,7 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { Election, SlateCandidate } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { SlateCandidate } from "@/lib/db/types/recruitmentSlate";
 import { listPartySlates, listSlateCandidatesByIds } from "@/lib/db/recruitmentSlateLookup";
 import { partyUrl } from "@/lib/urls";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";

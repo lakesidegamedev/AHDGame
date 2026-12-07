@@ -22,7 +22,7 @@ import {
   metricQualityRange,
   normalizedMetricQuality,
 } from "@/lib/corporations/sectorMetricMarginProfiles";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 
 /** quality(-1..1) → score(0..100), with 0 quality landing on the neutral 50. */
 const qualityToScore = (q: number) => Math.max(0, Math.min(100, 50 + q * 50));

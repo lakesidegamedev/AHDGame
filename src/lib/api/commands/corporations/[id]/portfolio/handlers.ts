@@ -10,7 +10,7 @@ import {
   loadReservedPositionsPlacedBy,
   shouldRedactCorporationForViewer,
 } from "@/lib/corporations/reservedCorporateHoldings";
-import type { Shareholder } from "@/lib/db/types";
+import type { Shareholder } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE, BOND_MATURITY_LABELS } from "@/lib/db/types/bond";
 import type { BondMaturityTurns } from "@/lib/db/types/bond";
 import { perTurnCouponPayment } from "@/lib/constants/bonds";

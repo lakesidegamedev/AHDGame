@@ -5,7 +5,7 @@
  * Two families: reasons the NPP gave for declining, and reasons the turn's
  * filing pass could not put an accepted row on the ballot.
  */
-import type { SlateRefusalReason } from "@/lib/db/types";
+import type { SlateRefusalReason } from "@/lib/db/types/recruitmentSlate";
 
 export const SLATE_REFUSAL_LABEL: Record<SlateRefusalReason, string> = {
   low_relationship: "Low Relationship",

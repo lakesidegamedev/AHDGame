@@ -13,7 +13,9 @@
 // not incremented, so a retry after any partial application is idempotent.
 
 import { ObjectId, type Db } from "mongodb";
-import type { PoliticalParty, StatePartyOrg, StateRegistrationPool } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { StateRegistrationPool } from "@/lib/db/types/stateRegistrationPool";
 import type { CountryId } from "@/lib/constants/countries";
 import type { Defect, DetectResult, HealPlan, HealResult, VerifyResult } from "../types";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

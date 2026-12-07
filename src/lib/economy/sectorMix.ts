@@ -7,7 +7,8 @@
  */
 
 import type { Db } from "mongodb";
-import type { CommodityPrice, State } from "@/lib/db/types";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
+import type { State } from "@/lib/db/types/state";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   OPERATING_SECTOR_TYPES,

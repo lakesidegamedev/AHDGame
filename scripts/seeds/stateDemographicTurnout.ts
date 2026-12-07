@@ -1,6 +1,9 @@
 import { connectDb, closeDb } from "../utils/db";
 import { STATE_IDS } from "../../src/lib/constants/states";
-import type { DemographicModifiers, StateDemographicTurnout } from "../../src/lib/db/types";
+import type {
+  DemographicModifiers,
+  StateDemographicTurnout,
+} from "@/lib/db/types/stateDemographicTurnout";
 
 function createEmptyModifiers(): DemographicModifiers {
   return {

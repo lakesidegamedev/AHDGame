@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { FI_GEO_URL, FI_LABEL_OVERRIDES, FI_REGION_CODES, isFinlandRegion } from "./fiGeometry";
+import {
+  FI_GEO_URL,
+  FI_LABEL_OVERRIDES,
+  FI_REGION_CODES,
+  isFinlandRegion,
+} from "@/lib/countries/fi/data/fiGeometry";
 import { fiRegions } from "@/lib/seeds/fi/fiRegions";
 import { fiRegions1953 } from "@/lib/seeds/fi/fiRegions1953";
 

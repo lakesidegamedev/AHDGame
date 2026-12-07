@@ -4,7 +4,8 @@
  * inserts one player candidacy atomically and preserves profiles and financial accounts.
  */
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type { Character, Election, ElectionCandidate } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { type RussianCouncilOpeningRecord } from "./councilElectionOpening";
 import { type RussianDumaResultRecord } from "./dumaElectionResult";

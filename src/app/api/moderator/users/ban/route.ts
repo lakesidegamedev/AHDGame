@@ -10,7 +10,7 @@ import { withdrawAllCandidatesForUser } from "@/lib/elections/withdrawBannedCand
 import { cleanupPartyElectionsForBannedUser } from "@/lib/elections/cleanupPartyElectionsForBannedUser";
 import { vacatePartyLeadershipForBannedUser } from "@/lib/elections/vacatePartyLeadershipForBannedUser";
 import { stripPartyMembershipForBannedUser } from "@/lib/account/stripPartyMembershipForBannedUser";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { loadUserCharacterAndCeoCorpIds } from "@/lib/account/loadUserCharacterAndCeoCorpIds";
 import { syncSuspiciousFlagsForBanState } from "@/lib/account/syncSuspiciousFlagsForBanState";
 import { invalidateCachedUser } from "@/lib/auth/userDocCache";

@@ -20,7 +20,7 @@ import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { canActOnCorporationAsParent } from "@/lib/corporations/subsidiaries/authorization";
 import { buildOperatorPolicy, operatorPolicyInputSchema } from "@/lib/corporations/operatorPolicy";
 import { operatorPermissionsFor } from "@/lib/turn/npp/operatorPermissions";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 interface RouteParams {

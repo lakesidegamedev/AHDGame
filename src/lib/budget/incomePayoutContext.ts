@@ -1,5 +1,5 @@
 import type { ObjectId, Db, Document } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { PlayerIncomeTaxAssessment as Assessment } from "@/lib/db/types/incomeTax";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import { loadStockWithholdingContexts, stockSellerKey } from "./stockSaleWithholding";

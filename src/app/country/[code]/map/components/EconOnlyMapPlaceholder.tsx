@@ -29,27 +29,31 @@ import { bgRegions } from "@/lib/seeds/bg/bgRegions";
 import { blrRegions } from "@/lib/seeds/blr/blrRegions";
 import { csRegions } from "@/lib/seeds/cs/csRegions";
 import { balRegions } from "@/lib/seeds/bal/balRegions";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { MapOverviewResponse } from "@/lib/map/overviewTypes";
 import { sectorSpecializationMapEntry } from "./mapShared";
 import { MapFallback } from "./MapFallback";
 import { BRITISH_ISLES_GEO_URL } from "@/lib/maps/britishIslesGeometry";
-import { RU_GEO_URL, RU_LABEL_OVERRIDES } from "@/lib/maps/ruGeometry";
-import { TR_GEO_URL, TR_LABEL_OVERRIDES } from "@/lib/maps/trGeometry";
-import { GR_GEO_URL, GR_LABEL_OVERRIDES } from "@/lib/maps/grGeometry";
-import { AT_GEO_URL, AT_LABEL_OVERRIDES } from "@/lib/maps/atGeometry";
-import { FI_GEO_URL, FI_LABEL_OVERRIDES } from "@/lib/maps/fiGeometry";
-import { IT_GEO_URL, IT_LABEL_OVERRIDES } from "@/lib/maps/itGeometry";
-import { FR_GEO_URL, FR_LABEL_OVERRIDES } from "@/lib/maps/frGeometry";
-import { ES_GEO_URL, ES_LABEL_OVERRIDES } from "@/lib/maps/esGeometry";
-import { SE_GEO_URL, SE_LABEL_OVERRIDES } from "@/lib/maps/seGeometry";
-import { YU_GEO_URL, YU_LABEL_OVERRIDES } from "@/lib/maps/yuGeometry";
-import { CS_GEO_URL, CS_LABEL_OVERRIDES } from "@/lib/maps/csGeometry";
-import { BG_GEO_URL, BG_LABEL_OVERRIDES, bgGeoUrlForRegions } from "@/lib/maps/bgGeometry";
-import { HU_GEO_URL, HU_LABEL_OVERRIDES } from "@/lib/maps/huGeometry";
-import { PL_GEO_URL, PL_LABEL_OVERRIDES } from "@/lib/maps/plGeometry";
-import { RO_GEO_URL, RO_LABEL_OVERRIDES } from "@/lib/maps/roGeometry";
-import { DD_LABEL_OVERRIDES } from "@/lib/maps/ddGeometry";
+import { RU_GEO_URL, RU_LABEL_OVERRIDES } from "@/lib/countries/ru/data/ruGeometry";
+import { TR_GEO_URL, TR_LABEL_OVERRIDES } from "@/lib/countries/tr/data/trGeometry";
+import { GR_GEO_URL, GR_LABEL_OVERRIDES } from "@/lib/countries/gr/data/grGeometry";
+import { AT_GEO_URL, AT_LABEL_OVERRIDES } from "@/lib/countries/at/data/atGeometry";
+import { FI_GEO_URL, FI_LABEL_OVERRIDES } from "@/lib/countries/fi/data/fiGeometry";
+import { IT_GEO_URL, IT_LABEL_OVERRIDES } from "@/lib/countries/it/data/itGeometry";
+import { FR_GEO_URL, FR_LABEL_OVERRIDES } from "@/lib/countries/fr/data/frGeometry";
+import { ES_GEO_URL, ES_LABEL_OVERRIDES } from "@/lib/countries/es/data/esGeometry";
+import { SE_GEO_URL, SE_LABEL_OVERRIDES } from "@/lib/countries/se/data/seGeometry";
+import { YU_GEO_URL, YU_LABEL_OVERRIDES } from "@/lib/countries/yu/data/yuGeometry";
+import { CS_GEO_URL, CS_LABEL_OVERRIDES } from "@/lib/countries/cs/data/csGeometry";
+import {
+  BG_GEO_URL,
+  BG_LABEL_OVERRIDES,
+  bgGeoUrlForRegions,
+} from "@/lib/countries/bg/data/bgGeometry";
+import { HU_GEO_URL, HU_LABEL_OVERRIDES } from "@/lib/countries/hu/data/huGeometry";
+import { PL_GEO_URL, PL_LABEL_OVERRIDES } from "@/lib/countries/pl/data/plGeometry";
+import { RO_GEO_URL, RO_LABEL_OVERRIDES } from "@/lib/countries/ro/data/roGeometry";
+import { DD_LABEL_OVERRIDES } from "@/lib/countries/dd/data/ddGeometry";
 import { useRegionGeometry } from "@/lib/maps/useRegionGeometry";
 import { DEVOLVED_REGION_CONTAINS } from "@/lib/maps/devolvedRegionContains";
 import { useEnabledCountries } from "@/contexts/RegisteredCountriesContext";

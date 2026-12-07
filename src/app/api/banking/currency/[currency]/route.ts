@@ -12,7 +12,7 @@ import {
 } from "@/lib/banking/reserves";
 import { getInsuredCap } from "@/lib/banking/insurance";
 import type { DepositInsuranceFund } from "@/lib/db/types/bank";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { depositInsuranceFundsCollection } from "@/lib/db/repositories/depositInsuranceFunds";
 

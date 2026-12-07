@@ -17,7 +17,8 @@
  */
 
 import type { Db, ObjectId } from "mongodb";
-import type { Coalition, PoliticalParty } from "@/lib/db/types";
+import type { Coalition } from "@/lib/db/types/coalition";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { coalitionsCollection } from "@/lib/db/repositories/coalitions";
 

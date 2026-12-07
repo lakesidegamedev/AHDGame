@@ -8,7 +8,7 @@ import {
   rebalanceConstituents,
   processQueuedRedemptions,
 } from "./fundCron";
-import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types";
+import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types/indexFund";
 import { ObjectId } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { createMockDb } from "@/lib/test-utils/mockDb";

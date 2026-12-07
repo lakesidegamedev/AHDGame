@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { toPublicGameConfig } from "@/lib/gameConfig/publicGameConfig";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 

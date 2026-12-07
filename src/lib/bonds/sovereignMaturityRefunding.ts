@@ -1,7 +1,7 @@
 /** Fund a frozen sovereign maturity from a journaled primary placement. */
 import type { Db, ObjectId } from "mongodb";
 import type { TransitionLeg, TransitionProjection } from "@/lib/banking/rules/boundary";
-import type { Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";

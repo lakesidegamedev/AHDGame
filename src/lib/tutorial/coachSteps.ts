@@ -1,4 +1,4 @@
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { legislatureUrl } from "@/lib/urls";

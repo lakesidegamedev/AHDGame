@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { AT_GEO_URL, AT_LABEL_OVERRIDES, AT_REGION_CODES, isAustriaRegion } from "./atGeometry";
+import {
+  AT_GEO_URL,
+  AT_LABEL_OVERRIDES,
+  AT_REGION_CODES,
+  isAustriaRegion,
+} from "@/lib/countries/at/data/atGeometry";
 import { atRegions } from "@/lib/seeds/at/atRegions";
 import { atRegions1953 } from "@/lib/seeds/at/atRegions1953";
 

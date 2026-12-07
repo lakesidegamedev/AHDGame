@@ -5,7 +5,7 @@
  * Population Census. Income uses era-neutral relative tiers, not RMB.
  */
 
-import type { CNRegionLayer1 } from "@/lib/seeds/cn/cnRegionCensusData";
+import type { CNRegionLayer1 } from "@/lib/countries/cn/data/cnRegionCensusData";
 
 export const cnRegionCensusData1991: Record<string, CNRegionLayer1> = {
   // Dongbei (Northeast) — heavy-industry rust belt, comparatively urban,

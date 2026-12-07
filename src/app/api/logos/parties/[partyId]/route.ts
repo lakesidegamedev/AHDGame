@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { PARTY_LOGOS } from "@/lib/constants";
 import { getDb } from "@/lib/mongodb";
 import { findPartyBySequentialId, parseCountryParam } from "@/lib/db/partyLookup";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
 import { redirectToFirstAvailableImage, redirectToFallbackImage } from "@/lib/publicImageProxy";
 

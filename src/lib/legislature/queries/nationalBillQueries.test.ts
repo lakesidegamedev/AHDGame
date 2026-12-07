@@ -13,7 +13,7 @@ import {
   listNationalLegislatureBills,
   nationalBillListTallies,
 } from "./nationalBillQueries";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import { getCountryConfigForRuntime } from "@/lib/constants/countries";
 import type { ScopedVoteOfficial } from "@/lib/congress/billVoting";
 

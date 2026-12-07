@@ -11,7 +11,8 @@ import {
 } from "@/lib/utils/electionCandidacy";
 import { updatePartyPresence } from "@/lib/turn/partyOrg/presence";
 import { cleanupCaucusParticipationForCharacters } from "@/lib/caucus/cleanupCaucusParticipationForCharacters";
-import type { Character, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { prunePurgeRejoinBlocks } from "@/lib/parties/antiAbuseGuards";
 import { emitPartyMembershipEvent, buildPartyEventSnapshots } from "@/lib/parties/membershipEvents";

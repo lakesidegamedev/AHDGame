@@ -15,7 +15,7 @@ import { connectDb, closeDb } from "../utils/db";
 import { filterAchievementRowsForCharacter } from "../../src/lib/achievements";
 import { getAchievementProgressMap } from "../../src/lib/achievements/progress";
 import { isAdditionalCharacter } from "../../src/lib/character/additionalCharacter";
-import type { Achievement } from "../../src/lib/db/types";
+import type { Achievement } from "@/lib/db/types/achievement";
 
 export interface BackfillGrant {
   userId: ObjectId;

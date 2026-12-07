@@ -23,13 +23,10 @@
 import { ObjectId, type Db } from "mongodb";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { emitTx } from "@/lib/financialTxLog/emit";
-import type {
-  Bond,
-  BondMaturityTurns,
-  CreditRating,
-  Corporation,
-  FederalBudget,
-} from "@/lib/db/types";
+import type { Bond, BondMaturityTurns } from "@/lib/db/types/bond";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { CreditRating } from "@/lib/db/types/centralBank";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import {
   calculateSovereignCouponRate,

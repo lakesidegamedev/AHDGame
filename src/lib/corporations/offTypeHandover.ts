@@ -20,7 +20,7 @@ import { withSessionDb } from "@/lib/db/sessionDb";
  * without repeating a money move.
  */
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { isNppOwned } from "@/lib/corporations/nppOwned";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";

@@ -17,13 +17,11 @@ import { PartyChip } from "@/app/congress/components/CongressShared";
 import { SectionLabel } from "@/components/ui";
 import { OfficePlaques, type OfficePlaque } from "./components/OfficePlaques";
 import { getExecutiveIdentity } from "@/lib/constants/institutionIdentity";
-import type {
-  Character,
-  NPP,
-  ElectedOfficial,
-  ParliamentaryGovernment,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { ParliamentaryGovernment } from "@/lib/db/types/parliamentaryGovernment";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getExecutiveOrderNamePlural } from "@/lib/constants/countryClientConfig";
 import { getExecutiveTermLimit } from "@/lib/elections/executiveTermLimits";
 import { getCountryConfig, type CountryId } from "@/lib/constants/countries";

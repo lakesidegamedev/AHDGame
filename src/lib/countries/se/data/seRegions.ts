@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /**
  * Sweden regions as State-compatible documents (1979; Sweden is 1979-preset-only

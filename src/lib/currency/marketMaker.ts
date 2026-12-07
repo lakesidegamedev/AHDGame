@@ -10,7 +10,7 @@ import { loadEuroMonetaryUnion } from "./euro/service";
 import type { AnyBulkWriteOperation, Db, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { TradeHistoryEntry, TradeSource } from "@/lib/db/types";
+import type { TradeHistoryEntry, TradeSource } from "@/lib/db/types/tradeHistory";
 import {
   MARKET_MAKER_SPREAD,
   CURRENCY_ANCHOR_COUNTRY,

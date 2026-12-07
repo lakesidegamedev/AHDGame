@@ -26,7 +26,7 @@ import {
 } from "@/lib/constants/commandEconomy";
 import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction";
 import { newCharacterTransferBarrierResponse } from "@/lib/api/newCharacterTransferBarrier";
-import type { TradeHistoryEntry } from "@/lib/db/types";
+import type { TradeHistoryEntry } from "@/lib/db/types/tradeHistory";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

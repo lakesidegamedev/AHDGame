@@ -3,7 +3,7 @@
 import { calibratedPoolTarget } from "@/lib/moneySupply/rules/poolTarget";
 import { runInLanes } from "@/lib/turn/settlementLanes";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import type { EquityMarketPool } from "@/lib/db/types";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { debitEquityPoolGated, EQUITY_POOL_M2_SHARE } from "./marketPool";
 import { poolConservationResidual } from "./poolConservation";

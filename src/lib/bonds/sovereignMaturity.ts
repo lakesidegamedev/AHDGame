@@ -1,6 +1,6 @@
 /** Sovereign bond maturity settlement: payout legs, rollover pricing and principal resync. */
 import { type Db, ObjectId } from "mongodb";
-import type { Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
 import { type CurrencyCode, COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import {

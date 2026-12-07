@@ -7,7 +7,7 @@ import { BannerAdComposer } from "@/components/news/BannerAdComposer";
 import BackButton from "@/components/BackButton";
 import { HeroImage } from "@/components/HeroImage";
 import type { SerializedPost } from "@/components/news/NewsPost";
-import type { NewsFeedType } from "@/lib/db/types";
+import type { NewsFeedType } from "@/lib/db/types/newsPost";
 import { useAuthMe } from "@/contexts/AuthDataContext";
 import { pillClass } from "@/components/ui/selectedState";
 

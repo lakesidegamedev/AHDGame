@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /**
  * UK regions, 1991 Census population + 1991 nominal regional GVA (GBP millions).

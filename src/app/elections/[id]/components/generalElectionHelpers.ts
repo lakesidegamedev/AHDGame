@@ -1,4 +1,4 @@
-import { US_STATE_AND_DC_NAMES } from "@/lib/constants/usStateNames";
+import { US_STATE_AND_DC_NAMES } from "@/lib/countries/us/data/usStateNames";
 import type { CandidateDetail, GeneralVotes } from "./ElectionDetailTypes";
 
 // State name mapping

@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, afterAll, describe, it, expect, vi } from "vitest";
 import { ObjectId, type Db, type Document } from "mongodb";
-import type { Character, IndexFund } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import {
   startIsolatedMongod,
   stopIsolatedMongod,

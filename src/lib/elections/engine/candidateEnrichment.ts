@@ -6,7 +6,10 @@ import { combinedAds } from "@/lib/campaignTargeting/rules";
 
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { Character, ElectionCandidate, NPP, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryState } from "@/lib/db/types/countryState";
 import { type CountryId, type CountryConfig } from "@/lib/constants/countries";
 import { resolveRegimeMultiplier } from "@/lib/turn/onePartyConstraints";

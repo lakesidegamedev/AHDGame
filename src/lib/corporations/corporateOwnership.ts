@@ -1,5 +1,5 @@
 import { ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { SUBSIDIARY_OWNERSHIP_THRESHOLD_PERCENT } from "./corporateOwnershipConstants";
 import { shareholderVotingPower, totalVotingPower } from "./superShares";
 

@@ -1,7 +1,9 @@
 import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
 import { ApiError } from "@/lib/api/errors";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import type { StateDemographics, StateDemographicTurnout, State } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
 import {
   generateStateDemographics,
   registerAndGenerate,

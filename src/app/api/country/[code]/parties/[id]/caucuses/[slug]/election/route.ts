@@ -11,14 +11,14 @@ import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { findCaucusBySlug } from "@/lib/db/caucusLookup";
 import { getBannedCharacterIds } from "@/lib/utils/bannedCharacters";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import type { CaucusMembership } from "@/lib/db/types/caucus";
 import type {
   CaucusChairCandidate,
   CaucusChairElection,
   CaucusChairVote,
-  CaucusMembership,
-  GameState,
-  NationalPartyElection,
-} from "@/lib/db/types";
+} from "@/lib/db/types/caucusChairElection";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { NationalPartyElection } from "@/lib/db/types/nationalPartyElection";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { usersCollection } from "@/lib/db/repositories/users";

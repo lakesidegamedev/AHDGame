@@ -1,7 +1,7 @@
 import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import type { Db, ObjectId } from "mongodb";
-import type { UKBudget, UKBudgetStatus } from "@/lib/db/types/ukBudget";
+import type { UKBudget, UKBudgetStatus } from "@/lib/countries/uk/db/budgetTypes";
 import type { Bill, BillProvision } from "@/lib/db/types/legislation";
 import { validateBudget } from "@/lib/countries/uk/budget/budgetValidation";
 import { applyConfidenceEventToGov } from "@/lib/countries/uk/confidence/confidenceGaugeStore";

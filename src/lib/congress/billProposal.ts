@@ -22,7 +22,11 @@ import {
 } from "@/lib/economy/economicSystemReformRules";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { LegislationType, SubsidyProvision, EndSubsidyProvision } from "@/lib/db/types";
+import type {
+  LegislationType,
+  SubsidyProvision,
+  EndSubsidyProvision,
+} from "@/lib/db/types/legislation";
 import type { GameState } from "@/lib/db/types/gameState";
 import type {
   EmbargoProvision,

@@ -22,7 +22,8 @@ import { checkWikiDisabled } from "@/lib/api/wikiGuard";
 import { checkWikiCreateCooldown, formatCooldownMessage } from "@/lib/wiki/createCooldown";
 import { notifyModeratorsOfWikiSubmission } from "@/lib/wiki/reviewNotifications";
 import { getGameStamp } from "@/lib/wiki/gameConfig";
-import type { WikiPage, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { WikiPage } from "@/lib/db/types/wikiPage";
 import {
   corporationWikiSlug,
   corporationWikiStarter,

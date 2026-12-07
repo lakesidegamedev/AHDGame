@@ -14,8 +14,8 @@ import {
 } from "@/lib/db/caucusLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { buildPartyCaucusHealthSnapshot } from "@/lib/caucus/caucusHealth";
-import type { Caucus } from "@/lib/db/types";
-import type { Character } from "@/lib/db/types";
+import type { Caucus } from "@/lib/db/types/caucus";
+import type { Character } from "@/lib/db/types/character";
 import { normalizeDiscordInviteUrl } from "@/lib/discord/invite";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";

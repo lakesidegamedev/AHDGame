@@ -22,7 +22,9 @@ import {
   notifyLeadershipAppointed,
   notifyLeadershipRemovedByAdmin,
 } from "@/lib/elections/party/statePartyElections";
-import type { StatePartyElectionPosition, StatePartyOrg, AdminLog } from "@/lib/db/types";
+import type { AdminLog } from "@/lib/db/types/adminLog";
+import type { StatePartyElectionPosition } from "@/lib/db/types/statePartyElection";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";

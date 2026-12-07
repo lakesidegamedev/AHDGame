@@ -8,7 +8,8 @@ import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Corporation, ShareListing, ShareOrder } from "@/lib/db/types";
+import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
+import type { ShareListing } from "@/lib/db/types/shareListings";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import {
   collectShareFillAuditRows,

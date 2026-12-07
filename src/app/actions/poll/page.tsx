@@ -3,7 +3,7 @@
 import { WikiHelpLink } from "@/components/wiki/WikiHelpLink";
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { notifyCharacterStatsUpdated } from "@/lib/characterStatsSync";
 import { getHomeCurrency, getTotalPersonalLiquidWealth } from "@/lib/currency/characterFunds";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";

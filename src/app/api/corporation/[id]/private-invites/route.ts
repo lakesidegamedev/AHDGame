@@ -27,7 +27,8 @@ import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQu
 import { getLegalStructureForCorp } from "@/lib/corporations/legalStructure";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { createNotification } from "@/lib/notifications";
-import type { Corporation, CorporationShareInvite } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { CorporationShareInvite } from "@/lib/db/types/corporationShareInvite";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { corporationShareInvitesCollection } from "@/lib/db/repositories/corporationShareInvites";

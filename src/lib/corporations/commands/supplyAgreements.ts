@@ -15,7 +15,7 @@ import {
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { createNotification } from "@/lib/notifications";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 import {
   contractCancelEffectiveTurn,

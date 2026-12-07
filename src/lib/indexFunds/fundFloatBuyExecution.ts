@@ -9,7 +9,8 @@ import { pickedStockPurchaseShares } from "./rules/mandate";
  */
 import type { Db, ObjectId } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { EquityMarketPool, IndexFundHolding } from "@/lib/db/types";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
+import type { IndexFundHolding } from "@/lib/db/types/indexFund";
 import type { IndexFundCandidate } from "@/lib/indexFunds/constituents";
 import { loadEquityPoolsByCurrency, loadEquityQuote } from "@/lib/equities/marketPool";
 import {

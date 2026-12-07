@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import type { ConflictDoc } from "@/lib/db/types/conflict";
 import type { MilitaryUnit } from "@/lib/db/types/militaryUnit";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 
 const { autonomyMock, recomputeMock } = vi.hoisted(() => ({

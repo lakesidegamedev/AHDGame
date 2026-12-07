@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Bond, IndexFund } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { purchaseBondUnitsForFund } from "./purchaseBondUnitsForFund";
 vi.mock("@/lib/bonds/marketPoolLedger", () => ({

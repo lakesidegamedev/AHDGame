@@ -26,7 +26,7 @@ import { MAX_BUILD_UNITS_PER_ORDER } from "@/lib/constants/capacityEconomy";
 import { plantSizeForSector, sectorPlantCount } from "@/lib/constants/facilityQuantum";
 import { getMarketSystemMode, isMarketSystemMode, marketAtLeast } from "@/lib/market/featureFlag";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import {
   BULK_BUILD_MAX_FACILITIES,
   BULK_BUILD_MAX_SECTORS,

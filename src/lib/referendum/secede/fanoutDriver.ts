@@ -11,7 +11,7 @@ import { splitRegionalFinance } from "./rules/regionalFinance";
 import { ENERGY_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetEnergy";
 import { INFRA_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetInfra";
 import type { Db } from "mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { RegionCollectionName } from "../transfer/regionScopedCollections";
 import type { FanoutScope } from "./fanoutPolicy";
 import { CAPITAL_SUBREGION, secessionSource, type SecedingCountryId } from "./subRegions";

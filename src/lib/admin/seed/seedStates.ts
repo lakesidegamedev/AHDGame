@@ -1,7 +1,7 @@
 import { statePopulationUpdate } from "./rules/statePopulationUpdate";
 import type { Db } from "mongodb";
 import { logWarning } from "@/lib/utils/errorLog";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { states } from "@/lib/seeds/reference/states";
 import { states1953 } from "@/lib/seeds/reference/states1953";
 import { states1979 } from "@/lib/seeds/reference/states1979";

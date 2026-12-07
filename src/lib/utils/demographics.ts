@@ -1,4 +1,9 @@
-import type { DemographicCategory, State, CensusGroupView, CategoryWeights } from "@/lib/db/types";
+import type {
+  DemographicCategory,
+  CensusGroupView,
+  CategoryWeights,
+} from "@/lib/db/types/demographics";
+import type { State } from "@/lib/db/types/state";
 import { ELECTION_2020_MARGIN, marginToLean } from "@/lib/data/2020ElectionResults";
 import {
   getEconomicPositionName,

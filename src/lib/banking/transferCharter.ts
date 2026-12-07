@@ -1,7 +1,7 @@
 import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import { isDeepStrictEqual } from "node:util";
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { BankCharter } from "@/lib/db/types/bank";
 
 import type { CurrencyCode } from "@/lib/constants/currencies";

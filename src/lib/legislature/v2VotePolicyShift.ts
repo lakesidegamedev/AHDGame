@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { PolicyShiftLedgerEntry } from "@/lib/db/types";
+import type { PolicyShiftLedgerEntry } from "@/lib/db/types/legislation";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import {
   applyBillVotePolicyShift,

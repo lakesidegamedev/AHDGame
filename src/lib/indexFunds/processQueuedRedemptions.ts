@@ -7,13 +7,13 @@ import {
   type AnyBulkWriteOperation,
   type Collection,
 } from "mongodb";
-import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types";
+import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types/indexFund";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { getFundById, listPendingRedemptions } from "./fundQueries";
 import { sellFundHoldingsForRedemptionCash } from "./fundRedemptionLiquidity";
 import type { CorpQuoteRow } from "./fundRedemptionLiquidity";
-import type { EquityMarketPool } from "@/lib/db/types";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
 import { sellFundBondHoldingsForCash } from "@/lib/bonds/sellFundBondUnits";
 import { proRataRedemptionCashShare, quoteCashOnlyRedemption } from "./unitAccounting";
 import { remainingRedemptionUnits } from "./fundRedemptionQueue";

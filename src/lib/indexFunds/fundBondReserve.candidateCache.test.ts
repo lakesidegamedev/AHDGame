@@ -9,7 +9,8 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BSON, ObjectId, type Db } from "mongodb";
-import type { Bond, IndexFund } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import type { InMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 const createInMemoryDb = () => createTransactionalMemoryDb().memory;

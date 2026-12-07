@@ -12,7 +12,8 @@ import {
 } from "@/lib/constants/countries";
 import { getOfficeHolderRow } from "@/lib/governorOffice/queries";
 import { createEndorsement } from "@/lib/governorOffice/endorsements/createEndorsement";
-import type { GovernorEndorsement, Election, ElectionCandidate } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { GovernorEndorsement } from "@/lib/db/types/governorEndorsement";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { governorEndorsementsCollection } from "@/lib/db/repositories/governorEndorsements";

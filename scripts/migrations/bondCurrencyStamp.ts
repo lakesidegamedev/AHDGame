@@ -30,7 +30,8 @@
 import { connectDb, closeDb } from "../utils/db";
 import { resolveCorpLiquidCurrencyCode } from "../../src/lib/currency/corporationCapital";
 import { resolveCountryCurrencyCode } from "../../src/lib/currency/govBudgetFields";
-import type { Bond, Corporation } from "../../src/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 const MARKER_ID = "bond-currency-stamp";
 

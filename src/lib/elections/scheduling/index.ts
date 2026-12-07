@@ -71,7 +71,7 @@ export {
   ensureDDGovernorElections,
   ensureDDLandAssemblyElections,
   ensureDDVolkskammerElections,
-} from "./countries/dd";
+} from "@/lib/countries/dd/elections/perpetual";
 export { ensureDEElections } from "./countries/de";
 export {
   ensureBALElections,
@@ -103,7 +103,7 @@ export {
   ensureNGRegionalCouncilElections,
   ensureNGSenateElections,
   ensureNGZoneElections,
-} from "./countries/ng";
+} from "@/lib/countries/ng/elections/perpetual";
 export {
   ensureRUGovernorElections,
   ensureRUNationalitiesElections,
@@ -123,7 +123,7 @@ export {
   ensureWALElections,
   ensureWALGovernorElections,
   ensureWALRegionalCouncilElections,
-} from "./countries/ukDevolved";
+} from "@/lib/countries/uk/elections/devolved";
 export { SPAWN_ELECTIONS_REGISTRY } from "@/lib/elections/scheduling/registry";
 export type {
   SpawnElectionsHandler,

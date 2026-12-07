@@ -2,7 +2,7 @@ import { ObjectId, type Db } from "mongodb";
 import { expect, it, vi } from "vitest";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { serviceNpcBulkBook } from "../npcBulkLoanService";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 

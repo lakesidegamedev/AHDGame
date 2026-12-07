@@ -4,7 +4,7 @@ import { COMMODITY_UNITS, EXTRACTABLE_RESOURCES } from "@/lib/constants/commodit
 import { type CountryId, isParliamentarySystem } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { politicalParties } from "@/lib/seeds/reference/politicalParties";
 import { STATE_RESOURCE_CAPACITY } from "@/lib/seeds/reference/stateResourceCapacity";

@@ -1,5 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import {
   politicalParties as usParties,
   type PartySeed,

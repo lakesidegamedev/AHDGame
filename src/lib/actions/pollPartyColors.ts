@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 
 /** Neutral fallback for independents, NPPs and parties with no stored color. */

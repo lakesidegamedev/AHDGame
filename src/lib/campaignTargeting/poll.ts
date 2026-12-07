@@ -16,13 +16,10 @@ import {
   applyPrimaryTurnoutRetention,
 } from "@/lib/campaigns/shiftPrimaryElectorate";
 import { ObjectId, type Db } from "mongodb";
-import type {
-  Character,
-  Election,
-  ElectionCandidate,
-  StateDemographicTurnout,
-  StatePartyOrg,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { fetchEnrichedCandidates } from "@/lib/elections/engine/candidateEnrichment";
 import { distributeVotesByGroupLevelAllocation } from "@/lib/elections/engine/voteDistribution";
 import { distributeVotesBySwingFlow } from "@/lib/elections/engine/voteDistributionSwingFlow";

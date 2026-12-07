@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 
 const orderMocks = vi.hoisted(() => ({

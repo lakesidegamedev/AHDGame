@@ -12,7 +12,7 @@
  */
 
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
-import type { Bond, BondMaturityTurns } from "@/lib/db/types";
+import type { Bond, BondMaturityTurns } from "@/lib/db/types/bond";
 import type { SovereignCountryIssuanceSnapshot } from "@/lib/db/types/economicVitalSigns";
 import type { BondFundUniverse } from "@/lib/indexFunds/fundDefinitions";
 import type { CreditRating } from "@/lib/db/types/centralBank";

@@ -613,11 +613,6 @@ export interface ContestRunSummary {
   referrals?: "opened" | "awarded" | "running" | "failed";
 }
 
-declare global {
-  var _ahdContestsRunning: boolean | undefined;
-  var _ahdContestsOpenCheckedAt: number | undefined;
-}
-
 /**
  * Settle due rounds, refresh live standings, and open a round for every kind
  * without one. Safe to call concurrently: round ids are deterministic and

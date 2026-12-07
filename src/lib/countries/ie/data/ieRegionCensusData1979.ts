@@ -6,7 +6,7 @@
  * from another era file. Income tiers are era-neutral relative tiers.
  */
 
-import type { IERegionLayer1 } from "@/lib/seeds/ie/ieRegionCensusData";
+import type { IERegionLayer1 } from "@/lib/countries/ie/data/ieRegionCensusData";
 
 export const ieRegionCensusData1979: Record<string, IERegionLayer1> = {
   // Dublin — only major urban centre; modest professional class.

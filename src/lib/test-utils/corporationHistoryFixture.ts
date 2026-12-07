@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CorporationHistory } from "@/lib/db/types";
+import type { CorporationHistory } from "@/lib/db/types/corporationHistory";
 
 export function corporationHistoryFixture(
   corporationId: ObjectId,

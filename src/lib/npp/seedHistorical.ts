@@ -11,7 +11,11 @@ import { getHistoricalRosterEntry, type HistoricalRosterEntry } from "./historic
 import { NPP_ECONOMY_DEFAULTS } from "./economyDefaults";
 import { reserveSequentialIds } from "@/lib/db/sequentialId";
 import { escapeRegex } from "@/lib/utils/escapeRegex";
-import type { NPP, ElectedOfficial, OfficeType, PoliticalParty, State } from "@/lib/db/types";
+import type { OfficeType } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
 import { getPresetSeats, type HistoricalSeat } from "@/lib/constants/historicalSeats";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { statesCollection } from "@/lib/db/repositories/states";

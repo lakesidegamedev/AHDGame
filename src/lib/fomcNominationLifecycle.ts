@@ -35,7 +35,8 @@ import { computeCabinetNominationTally } from "@/lib/congress/governmentVoteBrea
 import { getGameState } from "@/lib/gameState";
 import { nppCabinetVote } from "@/lib/cabinetNominationLifecycle";
 import type { CountryId } from "@/lib/constants/countries";
-import type { ElectedOfficial, NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { FOMC_TERM_TURNS, type FomcNomination, type CentralBank } from "@/lib/db/types/centralBank";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { charactersCollection } from "@/lib/db/repositories/characters";

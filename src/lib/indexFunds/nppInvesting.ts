@@ -19,7 +19,8 @@ import {
   type Document,
   type UpdateOneModel,
 } from "mongodb";
-import type { NPP, IndexFund, IndexFundPosition, IndexFundTransaction } from "@/lib/db/types";
+import type { IndexFund, IndexFundPosition, IndexFundTransaction } from "@/lib/db/types/indexFund";
+import type { NPP } from "@/lib/db/types/npp";
 import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { listActiveFunds } from "@/lib/indexFunds/fundQueries";

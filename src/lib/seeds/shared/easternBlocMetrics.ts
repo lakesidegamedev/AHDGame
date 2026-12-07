@@ -1,4 +1,4 @@
-import type { StateMetrics, StateMetricValue } from "@/lib/db/types";
+import type { StateMetrics, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { withUniformMetricSet } from "@/lib/seeds/shared/uniformStateMetrics";

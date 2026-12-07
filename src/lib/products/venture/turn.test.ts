@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 import { describe, expect, it, vi } from "vitest";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { newVenture, referenceFundingPerTurn } from "./engine";
 import { settleCancelledVentureReceipt } from "./refund";
 import { hitLiftSentence, loadVentureBoostBySectorId, processProductVentures } from "./turn";

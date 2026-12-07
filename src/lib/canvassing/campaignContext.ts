@@ -4,7 +4,7 @@
  */
 import { ObjectId, type Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { badRequest } from "@/lib/api/errors";
 import { usesCampaignRules } from "@/lib/campaignTargeting/rules";
 import { electionsCollection } from "@/lib/db/repositories/elections";

@@ -1,7 +1,7 @@
 import { bankMayManageFunds } from "./rules/eligibility";
 /** Sponsor fees transfer marked fund backing to corporate income once per turn. */
 import { ObjectId, type Db } from "mongodb";
-import type { IndexFund, IndexFundTransaction } from "@/lib/db/types";
+import type { IndexFund, IndexFundTransaction } from "@/lib/db/types/indexFund";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
   anchorToCorpLiquidCapital,

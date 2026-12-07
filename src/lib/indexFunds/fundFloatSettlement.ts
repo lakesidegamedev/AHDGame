@@ -15,7 +15,7 @@ import type {
   TransitionProjection,
 } from "@/lib/banking/rules/boundary";
 import { legsNet } from "@/lib/banking/rules/invariants";
-import type { IndexFund, IndexFundHolding } from "@/lib/db/types";
+import type { IndexFund, IndexFundHolding } from "@/lib/db/types/indexFund";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { fundFloatSettlementsCollection } from "@/lib/db/repositories/fundFloatSettlements";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";

@@ -14,7 +14,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { Db, Document, ObjectId } from "mongodb";
-import type { IndexFund, IndexFundRedemptionStatus } from "@/lib/db/types";
+import type { IndexFund, IndexFundRedemptionStatus } from "@/lib/db/types/indexFund";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { MONEY_MOVE_COLLECTION } from "@/lib/banking/moneyMove";
 import { resumeSettlement, settleTransition } from "@/lib/banking/settlementJournal";

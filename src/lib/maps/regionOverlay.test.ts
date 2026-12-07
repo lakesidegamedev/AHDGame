@@ -4,7 +4,7 @@ import {
   selectStructuralOverlayShards,
   type RegionOverlayShard,
 } from "./regionOverlay";
-import { RU_REGION_CODES, RU_LABEL_OVERRIDES } from "./ruGeometry";
+import { RU_REGION_CODES, RU_LABEL_OVERRIDES } from "@/lib/countries/ru/data/ruGeometry";
 import { REGION_SHARDS } from "./regionManifest";
 
 const sq = (n: number) => ({

@@ -2,7 +2,7 @@
  * Constants for the election engine.
  */
 
-import type { PrimaryStateAction } from "@/lib/db/types";
+import type { PrimaryStateAction } from "@/lib/db/types/primaryStateAction";
 
 // FPTP vote-splitting constants.
 //

@@ -1,5 +1,6 @@
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import type { CorporateSector, StateResourceCapacity } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import { getStateResourceCapacity } from "@/lib/seeds/reference/stateResourceCapacity";
 import { STRATEGY_COOLDOWN_TURNS } from "@/lib/constants/sectorStrategies";
 import { retoolRescaleFields } from "@/lib/corporations/retoolRescale";

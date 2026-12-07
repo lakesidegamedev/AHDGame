@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
-import type { CorporationPrivatizationVote } from "@/lib/db/types";
+import type { CorporationPrivatizationVote } from "@/lib/db/types/corporationPrivatizationVote";
 import { resolvePrivatizationVote } from "./resolvePrivatizationVote";
 import { cancelPrivatizationVote } from "./cancelPrivatizationVote";
 import { openPrivatizationVote } from "./openPrivatizationVote";

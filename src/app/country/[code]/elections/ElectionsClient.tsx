@@ -25,7 +25,7 @@ import { type CountryId } from "@/lib/constants/countriesCore";
 import { getCountryDisplayName } from "@/lib/country/countryDisplayNames";
 import { getCountryRegionLabels } from "@/lib/country/countryRegionLabels";
 import { getMessageStyle } from "@/lib/utils/formattersCore";
-import type { CharacterBasic, ElectionDisplay, GameStateDisplay } from "@/lib/db/types";
+import type { CharacterBasic, ElectionDisplay, GameStateDisplay } from "@/lib/db/types/display";
 import type { CompositionResponse } from "@/lib/elections/electionResponseTypes";
 import { EmptyState } from "@/components/ui";
 import { isMapAvailable, selectElectionGroups } from "@/app/elections/components/electionsMapModel";

@@ -1,7 +1,8 @@
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 
-import type { Character, GovernmentApproval } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";
 
 import { resolveExecutiveOffice } from "@/lib/states/regionalExecutive";
 import { getStateDisplayName } from "@/lib/commodity-map/commodityRegionMappings";

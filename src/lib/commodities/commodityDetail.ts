@@ -25,7 +25,9 @@ import { getAuthUser } from "@/lib/auth";
 import { getAllCountryAccess, getEconomyVisibleCountryIds } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import type { CommodityPriceHistory, Corporation, CorporateSector, State } from "@/lib/db/types";
+import type { CommodityPriceHistory } from "@/lib/db/types/commodityPriceHistory";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { State } from "@/lib/db/types/state";
 import {
   COMMODITY_LABELS,
   COMMODITY_ICONS,

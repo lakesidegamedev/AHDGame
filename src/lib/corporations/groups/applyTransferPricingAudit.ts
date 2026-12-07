@@ -11,7 +11,7 @@ import { afterCommit } from "@/lib/db/sessionDb";
  */
 
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";

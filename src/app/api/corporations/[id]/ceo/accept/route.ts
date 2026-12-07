@@ -5,7 +5,7 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { createNotification } from "@/lib/notifications";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { openCeoTenure } from "@/lib/corporations/ceoHistory";

@@ -1,5 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
-import type { Election, ElectionCandidate } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import { getDebateSessionsCollection } from "@/lib/db/collections/debateSessions";
 import { seededRoll, makeSeededRng } from "@/lib/events/substrate/rng";
 import { isInPrimaryPhase } from "@/lib/elections/electionDeadlineFilters";

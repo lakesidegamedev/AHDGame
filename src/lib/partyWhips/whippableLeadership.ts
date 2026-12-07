@@ -7,10 +7,9 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
+import type { BillWhip } from "@/lib/db/types/billWhip";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
 import type {
-  BillWhip,
-  CabinetNomination,
-  ElectedOfficial,
   SpeakerElection,
   SpeakerNomination,
   SpeakerVacateMotion,
@@ -18,7 +17,8 @@ import type {
   HouseLeadershipNomination,
   SenateLeadershipElection,
   SenateLeadershipNomination,
-} from "@/lib/db/types";
+} from "@/lib/db/types/leadership";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import {
   getPMAppointmentVotesCollection,
   getNoConfidenceVotesCollection,

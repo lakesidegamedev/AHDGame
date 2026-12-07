@@ -25,7 +25,8 @@ import {
   buildPartyChairMaps,
   resolvePartyChairPrimaryRole,
 } from "@/lib/primaryScore";
-import type { Character, NPP } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
 import {
   COUNTRY_CONFIGS,
   getPrimaryWinnersForElection,

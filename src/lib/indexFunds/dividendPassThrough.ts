@@ -7,7 +7,7 @@ import {
   loadIncomePayoutReferenceContext,
   type IncomePayoutReferenceContext,
 } from "@/lib/budget/incomePayoutContext";
-import type { TxThresholds } from "@/lib/db/types";
+import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 import { emitTxBulk } from "@/lib/financialTxLog/emit";
 /**
  * Dividend pass-through for index funds.
@@ -24,14 +24,11 @@ import {
   loadFxRatesRecord,
 } from "@/lib/currency/corporationCapital";
 import type { Db, ObjectId } from "mongodb";
-import type {
-  Character,
-  Corporation,
-  ImperialCharacter,
-  IndexFund,
-  IndexFundPosition,
-} from "@/lib/db/types";
-import type { IndexFundTransaction } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
+import type { IndexFund, IndexFundPosition } from "@/lib/db/types/indexFund";
+import type { IndexFundTransaction } from "@/lib/db/types/indexFund";
 import {
   getFundById,
   listFundPositions,

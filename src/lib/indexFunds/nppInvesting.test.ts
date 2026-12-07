@@ -16,7 +16,7 @@ import {
   nppAccrualDampingMultiplier,
   processNPPFundInvestments,
 } from "./nppInvesting";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { ObjectId } from "mongodb";
 import { staggerPhase } from "@/lib/turn/staggerPhase";
 

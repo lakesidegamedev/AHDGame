@@ -6,12 +6,8 @@ import {
   checkCurrentPolicyLevel,
   STATE_TERMINAL_STATUSES,
 } from "@/lib/congress/billProposalLimits";
-import type {
-  LegislationType,
-  ResetLawProvision,
-  StateBill,
-  StateBillProvision,
-} from "@/lib/db/types";
+import type { LegislationType, ResetLawProvision } from "@/lib/db/types/legislation";
+import type { StateBill, StateBillProvision } from "@/lib/db/types/stateBill";
 import {
   countProvisionsChargedNationalInfluence,
   SUBSIDY_BILL_CATEGORIES,

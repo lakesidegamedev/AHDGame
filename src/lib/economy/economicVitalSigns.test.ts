@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
 import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/calculate";
-import type { Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
 import {
   computeEconomicVitalSigns,
   nationalInflationByCountry,

@@ -4,7 +4,8 @@
  */
 
 import type { ClientSession, Db, ObjectId } from "mongodb";
-import type { Corporation, IndexFundHolding } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { IndexFundHolding } from "@/lib/db/types/indexFund";
 import { resolveShareExecutionPrice } from "@/lib/corporations/marketExecution";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import {
@@ -13,7 +14,7 @@ import {
   readEquityPool,
   loadEquityPoolsByCurrency,
 } from "@/lib/equities/marketPool";
-import type { EquityMarketPool } from "@/lib/db/types";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
   fxRateForCorpFromMap,

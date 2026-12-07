@@ -7,7 +7,7 @@ import { requireAskToken } from "@/lib/api/requireAskToken";
 import { BOT_READ_LIMITS, checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { usersCollection } from "@/lib/db/repositories/users";
 
 // POST /api/webhooks/ask-notification

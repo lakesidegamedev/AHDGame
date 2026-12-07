@@ -40,20 +40,20 @@ import {
   mergeArchivedTenures,
   writeArchivedOfficeHistory,
 } from "@/lib/wiki/officeHistoryArchive";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
+import type { CountryHistoryEvent } from "@/lib/db/types/countryHistoryEvent";
+import type { Election } from "@/lib/db/types/election";
 import type {
-  CabinetNomination,
   CongressLeader,
-  CountryHistoryEvent,
-  ElectedOfficial,
-  Election,
   HouseLeadershipNomination,
-  PoliticalParty,
   SenateLeadershipNomination,
   SpeakerNomination,
-  State,
-  UnifiedCabinetMember,
-  WikiPage,
-} from "@/lib/db/types";
+} from "@/lib/db/types/leadership";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { UnifiedCabinetMember } from "@/lib/db/types/unifiedCabinetMember";
+import type { WikiPage } from "@/lib/db/types/wikiPage";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

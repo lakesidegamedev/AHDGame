@@ -4,7 +4,7 @@ import {
   getNewCharacterTransferBarrier,
   NEW_CHARACTER_TRANSFER_BARRIER_TURNS,
   type NewCharacterTransferBarrierInput,
-} from "@/lib/character/newCharacterTransferBarrier";
+} from "@/lib/character/rules/newCharacterTransferBarrier";
 import { errorResponse } from "@/lib/api/errors";
 
 /**

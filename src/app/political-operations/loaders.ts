@@ -1,7 +1,7 @@
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { ensureCampaignForCandidate } from "@/lib/campaigns/createInitialCampaign";
-import type { ElectionCandidate, Election } from "@/lib/db/types";
+import type { ElectionCandidate, Election } from "@/lib/db/types/election";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";

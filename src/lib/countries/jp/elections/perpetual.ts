@@ -1,7 +1,9 @@
 /** Create and heal Japan's regional races while retaining their frozen electoral rules. */
 import { withCampaignRules } from "@/lib/campaignTargeting/rules";
 import { getDb } from "@/lib/mongodb";
-import type { CountryGameState, Election, ElectionStatus, State } from "@/lib/db/types";
+import type { Election, ElectionStatus } from "@/lib/db/types/election";
+import type { CountryGameState } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
 import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
 import { pickNextCanonicalCycle, turnToWallClock } from "@/lib/elections/canonicalCycle";
 import { electionToLarpYear } from "@/lib/utils/formatters";

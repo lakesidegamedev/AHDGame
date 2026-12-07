@@ -7,7 +7,7 @@
  * post-industrial. Each category sums to 100; the population-weighted average
  * tracks the national Wales census.
  */
-import type { UKRegionLayer1 } from "@/lib/seeds/uk/ukRegionCensusData";
+import type { UKRegionLayer1 } from "@/lib/countries/uk/data/ukRegionCensusData";
 
 export const walRegionCensusData: Record<string, UKRegionLayer1> = {
   CDF: {

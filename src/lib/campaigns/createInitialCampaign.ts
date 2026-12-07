@@ -14,7 +14,7 @@ import { isDuplicateKeyError } from "@/lib/api/errors";
 
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Campaign } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 
 export interface CreateInitialCampaignArgs {

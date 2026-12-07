@@ -5,7 +5,8 @@ import {
   DEFAULT_INCOME_POPULATION,
 } from "@/lib/budget/rules/incomeTaxTiers";
 import type { Db } from "mongodb";
-import type { BillProvision, FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { BillProvision } from "@/lib/db/types/legislation";
 import { getCatalog, getLaw } from "@/lib/politicalLegislation/catalog";
 import { getEnactedLevels } from "@/lib/politicalLegislation/enactedLevels";
 import { projectLawToLegislationType } from "@/lib/politicalLegislation/project";

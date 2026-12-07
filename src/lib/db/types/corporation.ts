@@ -17,8 +17,8 @@ import type {
   MediaProductDevelopmentReceipt,
 } from "@/lib/products/mediaProduct";
 import type { CorporationType } from "../../constants/corporations";
-import type { CountryId } from "../../constants/countries";
-import type { CurrencyCode } from "../../constants/currencies";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import type { ProductAdvertisingDenominationWitness } from "@/lib/products/rules/productAdvertising";
 
 export interface Shareholder {
@@ -209,7 +209,7 @@ export interface SoeState {
   };
 }
 
-import type { NppStrategyState } from "@/lib/turn/npp/corpStrategy";
+import type { NppStrategyState } from "./turnShapeMirrors";
 
 /** A move autopilot recommends but leaves to the owner. */
 export type CorpAutopilotAdvisoryKind = "pivot" | "debt" | "distress" | "losers" | "tech";

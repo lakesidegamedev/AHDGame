@@ -10,7 +10,7 @@
  * GDP (BRL millions), with the **513-seat** Chamber distribution from the 1994
  * redistribution. `stateSenateSeats` is structural.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const brRegions1999: State[] = [
   {

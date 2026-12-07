@@ -16,7 +16,8 @@ import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
  */
 
 import type { Db, ObjectId } from "mongodb";
-import type { BondMarketPool, CentralBank } from "@/lib/db/types";
+import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
+import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { CreditRating } from "@/lib/db/types/centralBank";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";

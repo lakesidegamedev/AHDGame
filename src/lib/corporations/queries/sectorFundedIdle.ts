@@ -1,4 +1,4 @@
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { COMMODITY_LABELS } from "@/lib/constants/commoditiesCore";
 import { SOLD_OUT_FILL } from "@/lib/turn/corporation/demandThrottle";

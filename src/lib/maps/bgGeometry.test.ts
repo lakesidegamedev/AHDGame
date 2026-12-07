@@ -8,7 +8,7 @@ import {
   BG_REGION_CODES_2027,
   bgGeoUrlForRegions,
   isBulgariaRegion,
-} from "./bgGeometry";
+} from "@/lib/countries/bg/data/bgGeometry";
 import { bgRegions } from "@/lib/seeds/bg/bgRegions";
 import { bgRegions1953 } from "@/lib/seeds/bg/bgRegions1953";
 import { bgRegions2027 } from "@/lib/countries/bg/data/bgRegions2027";

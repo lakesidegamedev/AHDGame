@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { AuthUser } from "@/lib/auth";
-import type { Bill, Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Bill } from "@/lib/db/types/legislation";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { performNationalBillAction } from "./nationalBillActions";
 

@@ -1,5 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
-import type { Campaign, ElectionCandidate } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { ElectionCandidate } from "@/lib/db/types/election";
 import {
   pickViewerRaceCampaign,
   type RaceCampaignRow,

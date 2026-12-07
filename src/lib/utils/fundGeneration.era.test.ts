@@ -16,7 +16,7 @@ import {
 } from "./fundGeneration";
 import { eraPriceLevelFor, resolveCampaignPriceLevel } from "@/lib/campaigns/rules/priceLevel";
 import { states1953 } from "@/lib/seeds/reference/states1953";
-import type { OfficeType } from "@/lib/db/types";
+import type { OfficeType } from "@/lib/db/types/character";
 
 describe("getIncomeGdpScalar era parameter (issue #798)", () => {
   it("is neutral for a 1953-scale JP region under its own era", () => {

@@ -4,7 +4,7 @@ import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { adminPartyOrgPatchSchema } from "@/lib/api/schemas/admin";
-import type { StatePartyOrg } from "@/lib/db/types";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { CountryId } from "@/lib/constants/countries";
 import { validateOrganization } from "@/lib/utils/partyOrg";
 import { statesCollection } from "@/lib/db/repositories/states";

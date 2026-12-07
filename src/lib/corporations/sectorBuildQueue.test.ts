@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { summarizeBuildQueue } from "@/lib/corporations/sectorBuildQueue";
-import type { SectorBuildOrder } from "@/lib/db/types";
+import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 
 function order(partial: Partial<SectorBuildOrder>): SectorBuildOrder {
   return {

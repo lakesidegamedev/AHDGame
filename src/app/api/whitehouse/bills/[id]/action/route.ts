@@ -11,7 +11,8 @@ import { CONGRESS_LIMITS, checkRateLimit, rateLimitResponse } from "@/lib/api/ra
 import { executePresidentialBillAction } from "@/lib/presidentialBillAction";
 import { flushServerPosthog } from "@/lib/analytics/serverPosthog";
 import { z } from "zod";
-import type { Bill, ElectedOfficial } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { VETO_MESSAGE_MIN_LENGTH, VETO_MESSAGE_MAX_LENGTH } from "@/lib/constants/governorOffice";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { billsCollection } from "@/lib/db/repositories/bills";

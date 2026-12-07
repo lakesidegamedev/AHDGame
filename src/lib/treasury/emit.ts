@@ -6,13 +6,13 @@ import { afterCommit, boundSession } from "@/lib/db/sessionDb";
 
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import type {
-  FederalBudget,
   TreasuryHolderType,
   TreasuryTransaction,
   TreasuryTransactionCategory,
   TreasuryTransactionDirection,
-} from "@/lib/db/types";
+} from "@/lib/db/types/treasuryTransaction";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   COUNTRY_CURRENCY_MAP,

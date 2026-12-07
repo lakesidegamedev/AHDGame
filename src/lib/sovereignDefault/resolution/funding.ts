@@ -3,7 +3,8 @@ import type { MoneyMoveRecordLeg } from "@/lib/banking/moneyMove";
 import type { Db } from "mongodb";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
-import type { Corporation, FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CountryId } from "@/lib/constants/countries";
 import { withSessionDb } from "@/lib/db/sessionDb";
 
