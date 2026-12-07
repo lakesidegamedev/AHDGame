@@ -226,15 +226,6 @@ export async function buildProducerTurnDemand(
   const sharedCache = getSectorTurnSharedCache(lookups, env);
   const techEffectsFor = sharedCache?.techEffectsFor ?? createSectorTechEffectsResolver(env);
   const physicalScratch = createProducerPhysicalScratch(env.lookups?.automationPolicyByCountry);
-  const disasterCache = new Map<
-    string,
-    NonNullable<Parameters<typeof prepareProducerPhysicalSector>[0]["disasterCache"]> extends Map<
-      string,
-      infer Value
-    >
-      ? Value
-      : never
-  >();
   const wagesEnabledLabour = { ...env.labour, wagesEnabled: true };
   // Consumer-driven economy switches: all opt-in (default 0) and independently toggleable.
   const consumerShare =
@@ -374,6 +365,7 @@ export async function buildProducerTurnDemand(
           worldEpoch,
           env,
           corporation: corp,
+          corpId,
           internalSupplyPolicy,
           sector: openedSector,
           sectorId,
@@ -383,7 +375,6 @@ export async function buildProducerTurnDemand(
           resolvedTechEffects:
             env.currentYear != null ? techEffectsFor(corp, openedSector) : undefined,
           ...physicalScratch,
-          disasterCache,
           wagesEnabledLabour,
           countryBook: true,
         });

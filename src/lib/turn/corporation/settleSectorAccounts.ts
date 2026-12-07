@@ -45,7 +45,10 @@ import { buildManufacturedSectorOutput } from "@/lib/products/rules/manufacturin
 import { getManufacturingProductKind } from "@/lib/products/manufacturingCatalog";
 import { isLegalManufacturingProductForPlant } from "@/lib/products/rules/manufacturingEligibility";
 
-import type { ProcessSectorStageContext } from "@/lib/turn/corporation/sectorTurn";
+import type {
+  FundedInlineStageContext,
+  ProcessSectorStageContext,
+} from "@/lib/turn/corporation/sectorTurn";
 import {
   fundedSectorResult,
   stampFundedSectorUpdate,
@@ -74,6 +77,193 @@ function productAllocationFor(project: ManufacturingProductProject, sectorId: st
     productAllocationsByProject.set(project, bySector);
   }
   return bySector.get(sectorId);
+}
+
+function sectorProductOutput(
+  context: Pick<
+    ProcessSectorStageContext,
+    | "lookups"
+    | "corpId"
+    | "sectorId"
+    | "plantsEnabled"
+    | "sector"
+    | "producedUnits"
+    | "plantsMixPrice"
+    | "strategyRates"
+    | "basePrices"
+  >
+) {
+  const productProject = context.lookups.productLinesV2Enabled
+    ? context.lookups.manufacturingProductByCorpId?.get(context.corpId)
+    : undefined;
+  const productAllocation = productProject
+    ? productAllocationFor(productProject, context.sectorId)
+    : undefined;
+  const productKind = productProject
+    ? getManufacturingProductKind(productProject.kindId)
+    : undefined;
+  return context.plantsEnabled &&
+    productProject &&
+    productKind &&
+    productAllocation &&
+    isLegalManufacturingProductForPlant(productProject.kindId, {
+      sectorId: context.sectorId,
+      corporationId: context.corpId,
+      sectorType: context.sector.sectorType,
+      strategyId: context.sector.strategyId,
+      capitalStock: context.sector.capitalStock ?? 0,
+      plantCount: context.sector.plantCount ?? 0,
+      mothballed: context.sector.mothballed,
+    })
+    ? buildManufacturedSectorOutput({
+        outputAnchor: context.producedUnits * context.plantsMixPrice,
+        supplyRates: (context.strategyRates.supply ?? {}) as Partial<Record<CommodityType, number>>,
+        allocationShare: productAllocation.share,
+        stage: productProject.stage,
+        outputCommodity: productKind.outputCommodity,
+        basePrices: context.basePrices,
+        currentSectorQualityByCommodity: Object.fromEntries(
+          [
+            ...new Set([
+              ...Object.keys(context.strategyRates.supply ?? {}),
+              productKind.outputCommodity,
+            ]),
+          ].map((commodity) => [
+            commodity,
+            context.lookups.productSectorQualityById?.get(context.sectorId),
+          ])
+        ) as Partial<Record<CommodityType, number>>,
+        paidDevelopmentAnchor: productProject.developmentPaidAnchor,
+        paidThresholdAnchor: productProject.paidThresholdAnchor,
+        productBrand: productProject.productBrand,
+        elapsedThresholdTurns: productProject.elapsedThresholdTurns,
+      })
+    : null;
+}
+
+function updateWorkforceAndTransition(
+  context: Pick<
+    ProcessSectorStageContext,
+    | "newUnionization"
+    | "wagePerWorker"
+    | "newWorkerExpectationIndex"
+    | "newStrikeStartedAtTurn"
+    | "newStrikeCooldownUntilTurn"
+    | "sector"
+    | "turn"
+  >,
+  sectorUpdate: Record<string, unknown>
+) {
+  // v3 Phase 5: persist the trended unionization level. Only written when
+  // unions are enabled, so it's inert (and absent → 0 fallback elsewhere) otherwise.
+  if (context.newUnionization !== undefined) {
+    sectorUpdate.unionization = context.newUnionization;
+  }
+  // Per-worker daily pay: union dues and services are priced as a share of it,
+  // and nothing wrote it before, so every union's average annual wage was 0
+  // (dues ceiling 0, no dues approval penalty, free services). Written whenever
+  // the wage leg ran and the sector has a headcount.
+  if (context.wagePerWorker !== undefined) {
+    sectorUpdate.wagePerWorker = context.wagePerWorker;
+  }
+  // v3 Phase 6: persist the worker-expectation trend + strike state. Only
+  // written when the strike computation actually ran above (requires both
+  // wagesEnabled and unionsEnabled - see the labour output factor near
+  // hourlyRevenue for why unionsEnabled alone does not imply that).
+  // Explicit `null` clears strikeStartedAtTurn/strikeCooldownUntilTurn on
+  // resolution - matches the transitionFromStrategyId = null precedent
+  // below (Mongo $set with a literal null sets BSON null, not unset).
+  if (context.newWorkerExpectationIndex !== undefined) {
+    sectorUpdate.workerExpectationIndex = context.newWorkerExpectationIndex;
+    sectorUpdate.strikeStartedAtTurn = context.newStrikeStartedAtTurn ?? null;
+    sectorUpdate.strikeCooldownUntilTurn = context.newStrikeCooldownUntilTurn ?? null;
+  }
+  // Advance strategy transition: if transition complete, finalize it
+  // Clear both transition fields AND the cooldown timer.
+  // Also clear isReversing if a reversal just finished.
+  if (
+    context.sector.transitionFromStrategyId &&
+    context.sector.transitionStartTurn != null &&
+    context.turn != null
+  ) {
+    const elapsed = context.turn - context.sector.transitionStartTurn;
+    if (elapsed >= STRATEGY_TRANSITION_TURNS) {
+      sectorUpdate.transitionFromStrategyId = null;
+      sectorUpdate.transitionStartTurn = null;
+      sectorUpdate.transitionCooldownUntilTurn = null;
+      if (context.sector.isReversing) {
+        sectorUpdate.isReversing = false;
+      }
+    }
+  }
+}
+
+function appendSectorUpdate(
+  context: Pick<
+    ProcessSectorStageContext,
+    "sectorOps" | "sector" | "operatingCapacityTarget" | "originalActivePercent"
+  >,
+  sectorUpdateDoc: SectorUpdateOp["updateOne"]["update"]
+) {
+  context.sectorOps.push({
+    updateOne: {
+      filter: { _id: context.sector._id },
+      update: sectorUpdateDoc,
+    },
+  });
+  if (context.operatingCapacityTarget != null) {
+    // Preserve an explicit operating choice made after this turn's snapshot.
+    context.sectorOps.push({
+      updateOne: {
+        filter: {
+          _id: context.sector._id,
+          activeCapacityPercent:
+            context.originalActivePercent === undefined
+              ? { $exists: false }
+              : context.originalActivePercent,
+        },
+        update: { $set: { activeCapacityPercent: context.operatingCapacityTarget } },
+      },
+    });
+  }
+}
+
+function finishFundedSector(
+  context: Pick<
+    ProcessSectorStageContext,
+    | "sector"
+    | "currentTurn"
+    | "currentYear"
+    | "lookups"
+    | "sectorId"
+    | "sectorCurrencyCode"
+    | "sectorFxRate"
+  >,
+  result: SectorTurnResult,
+  sectorUpdateDoc: SectorUpdateOp["updateOne"]["update"],
+  fundedReceipt: FundedReceipt,
+  fundedValuationBySectorId?: Map<string, ReturnType<typeof fundedSectorValuation>>
+): SectorTurnResult {
+  const fundedResult = fundedSectorResult(result, fundedReceipt);
+  const fundedValue = fundedSectorValuation({
+    sector: context.sector,
+    receipt: fundedReceipt,
+    result: fundedResult,
+    currentTurn: context.currentTurn,
+    currentYear: context.currentYear,
+    eraUnitScale: context.lookups.eraUnitScale,
+  });
+  fundedValuationBySectorId?.set(context.sectorId, fundedValue);
+  stampFundedSectorUpdate(
+    sectorUpdateDoc.$set!,
+    fundedReceipt,
+    fundedResult,
+    context.sectorCurrencyCode ? context.sectorFxRate : 1,
+    TURNS_PER_DAY,
+    fundedValue.profitHistory
+  );
+  stampedFundedUpdates.add(sectorUpdateDoc);
+  return fundedResult;
 }
 
 export function settleSectorAccounts(
@@ -157,55 +347,7 @@ export function settleSectorAccounts(
       }
     : decomposePhysicalCosts(physicalCostInput!);
 
-  const productProject = context.lookups.productLinesV2Enabled
-    ? context.lookups.manufacturingProductByCorpId?.get(context.corpId)
-    : undefined;
-  const productAllocation = productProject
-    ? productAllocationFor(productProject, context.sectorId)
-    : undefined;
-  const productKind = productProject
-    ? getManufacturingProductKind(productProject.kindId)
-    : undefined;
-  const productOutput =
-    context.plantsEnabled &&
-    productProject &&
-    productKind &&
-    productAllocation &&
-    isLegalManufacturingProductForPlant(productProject.kindId, {
-      sectorId: context.sectorId,
-      corporationId: context.corpId,
-      sectorType: context.sector.sectorType,
-      strategyId: context.sector.strategyId,
-      capitalStock: context.sector.capitalStock ?? 0,
-      plantCount: context.sector.plantCount ?? 0,
-      mothballed: context.sector.mothballed,
-    })
-      ? buildManufacturedSectorOutput({
-          outputAnchor: context.producedUnits * context.plantsMixPrice,
-          supplyRates: (context.strategyRates.supply ?? {}) as Partial<
-            Record<CommodityType, number>
-          >,
-          allocationShare: productAllocation.share,
-          stage: productProject.stage,
-          outputCommodity: productKind.outputCommodity,
-          basePrices: context.basePrices,
-          currentSectorQualityByCommodity: Object.fromEntries(
-            [
-              ...new Set([
-                ...Object.keys(context.strategyRates.supply ?? {}),
-                productKind.outputCommodity,
-              ]),
-            ].map((commodity) => [
-              commodity,
-              context.lookups.productSectorQualityById?.get(context.sectorId),
-            ])
-          ) as Partial<Record<CommodityType, number>>,
-          paidDevelopmentAnchor: productProject.developmentPaidAnchor,
-          paidThresholdAnchor: productProject.paidThresholdAnchor,
-          productBrand: productProject.productBrand,
-          elapsedThresholdTurns: productProject.elapsedThresholdTurns,
-        })
-      : null;
+  const productOutput = sectorProductOutput(context);
   // (moved to decomposePhysicalCosts: inputs bill + financial legs)
   // (moved to decomposePhysicalCosts: calibration solve + residual)
   // (moved to decomposePhysicalCosts: P&L assembly, profit, NPV, book anchor)
@@ -605,48 +747,7 @@ export function settleSectorAccounts(
     sectorUpdate.retoolRescaleApplied = true;
   }
 
-  // v3 Phase 5: persist the trended unionization level. Only written when
-  // unions are enabled, so it's inert (and absent → 0 fallback elsewhere) otherwise.
-  if (context.newUnionization !== undefined) {
-    sectorUpdate.unionization = context.newUnionization;
-  }
-  // Per-worker daily pay: union dues and services are priced as a share of it,
-  // and nothing wrote it before, so every union's average annual wage was 0
-  // (dues ceiling 0, no dues approval penalty, free services). Written whenever
-  // the wage leg ran and the sector has a headcount.
-  if (context.wagePerWorker !== undefined) {
-    sectorUpdate.wagePerWorker = context.wagePerWorker;
-  }
-  // v3 Phase 6: persist the worker-expectation trend + strike state. Only
-  // written when the strike computation actually ran above (requires both
-  // wagesEnabled and unionsEnabled - see the labour output factor near
-  // hourlyRevenue for why unionsEnabled alone does not imply that).
-  // Explicit `null` clears strikeStartedAtTurn/strikeCooldownUntilTurn on
-  // resolution - matches the transitionFromStrategyId = null precedent
-  // below (Mongo $set with a literal null sets BSON null, not unset).
-  if (context.newWorkerExpectationIndex !== undefined) {
-    sectorUpdate.workerExpectationIndex = context.newWorkerExpectationIndex;
-    sectorUpdate.strikeStartedAtTurn = context.newStrikeStartedAtTurn ?? null;
-    sectorUpdate.strikeCooldownUntilTurn = context.newStrikeCooldownUntilTurn ?? null;
-  }
-  // Advance strategy transition: if transition complete, finalize it
-  // Clear both transition fields AND the cooldown timer.
-  // Also clear isReversing if a reversal just finished.
-  if (
-    context.sector.transitionFromStrategyId &&
-    context.sector.transitionStartTurn != null &&
-    context.turn != null
-  ) {
-    const elapsed = context.turn - context.sector.transitionStartTurn;
-    if (elapsed >= STRATEGY_TRANSITION_TURNS) {
-      sectorUpdate.transitionFromStrategyId = null;
-      sectorUpdate.transitionStartTurn = null;
-      sectorUpdate.transitionCooldownUntilTurn = null;
-      if (context.sector.isReversing) {
-        sectorUpdate.isReversing = false;
-      }
-    }
-  }
+  updateWorkforceAndTransition(context, sectorUpdate);
 
   // C4: CIP is written absolutely from the queue result each turn, repairing
   // stale and negative stored values without a sequence of rounded increments.
@@ -688,27 +789,7 @@ export function settleSectorAccounts(
       };
     }
   }
-  context.sectorOps.push({
-    updateOne: {
-      filter: { _id: context.sector._id },
-      update: sectorUpdateDoc,
-    },
-  });
-  if (context.operatingCapacityTarget != null) {
-    // Preserve an explicit operating choice made after this turn's snapshot.
-    context.sectorOps.push({
-      updateOne: {
-        filter: {
-          _id: context.sector._id,
-          activeCapacityPercent:
-            context.originalActivePercent === undefined
-              ? { $exists: false }
-              : context.originalActivePercent,
-        },
-        update: { $set: { activeCapacityPercent: context.operatingCapacityTarget } },
-      },
-    });
-  }
+  appendSectorUpdate(context, sectorUpdateDoc);
   // Shortage build speed-up: positional per-order updates, after the `$pull`
   // above (bulkWrite is ordered), matched by order identity so an order placed
   // during this phase is never touched.
@@ -900,26 +981,176 @@ export function settleSectorAccounts(
     };
   }
   if (isFunded && fundedReceipt && context.plantsEnabled && fundedValuationOwnsNpv) {
-    const fundedResult = fundedSectorResult(result, fundedReceipt);
-    const fundedValue = fundedSectorValuation({
-      sector: context.sector,
-      receipt: fundedReceipt,
-      result: fundedResult,
-      currentTurn: context.currentTurn,
-      currentYear: context.currentYear,
-      eraUnitScale: context.lookups.eraUnitScale,
-    });
-    fundedValuationBySectorId?.set(context.sectorId, fundedValue);
-    stampFundedSectorUpdate(
-      sectorUpdate,
+    return finishFundedSector(
+      context,
+      result,
+      sectorUpdateDoc,
       fundedReceipt,
-      fundedResult,
-      context.sectorCurrencyCode ? context.sectorFxRate : 1,
-      TURNS_PER_DAY,
-      fundedValue.profitHistory
+      fundedValuationBySectorId
     );
-    stampedFundedUpdates.add(sectorUpdateDoc);
-    return fundedResult;
   }
   return result;
+}
+
+export function processFundedSectorInline(
+  context: FundedInlineStageContext,
+  receipt: FundedReceipt,
+  fundedValuationBySectorId?: Map<string, ReturnType<typeof fundedSectorValuation>>
+): SectorTurnResult {
+  const productOutput = sectorProductOutput(context);
+  const capitalBookAnchor = Math.round(context.sector.capitalBookAnchor ?? 0);
+  const sectorUpdate: Record<string, unknown> &
+    Pick<Partial<CorporateSector>, "plantsPnl" | "internalSupplyReceipt"> = {
+    revenue: writeCorpEconomicLocal(
+      context.plantsNameplateRevenue,
+      context.sectorCurrencyCode,
+      context.sectorFxRate
+    ),
+    ...(productOutput
+      ? {
+          outputUnitsByCommodity: productOutput.outputUnitsByCommodity,
+          outputAnchorByCommodity: productOutput.outputAnchorByCommodity,
+          productQualityByCommodity: productOutput.productQualityByCommodity,
+          productOutputCapacityUnits: context.plantsCapacity,
+        }
+      : {}),
+    ...(context.market.plantsEnabled &&
+    context.clearing?.productProjectId &&
+    context.clearing.productOutputTurn === context.turn
+      ? {
+          productLineProjectId: context.clearing.productProjectId,
+          productLineOutputTurn: context.clearing.productOutputTurn,
+          productLineOutputUnitsByCommodity: context.clearing.projectOutputUnitsByCommodity ?? {},
+          productLineSoldUnitsByCommodity: context.clearing.projectSoldUnitsByCommodity ?? {},
+          productLineQualityByCommodity: context.clearing.projectQualityByCommodity ?? {},
+        }
+      : {}),
+    contractAchievableUnits: Math.round(context.contractAchievableUnits * 100) / 100,
+    currentGrowthRate: context.newCurrentGrowthRate,
+    targetGrowthRate: 0,
+    currentGrowthCost: 0,
+    workers: context.computedWorkers,
+    workersDesired: context.desiredWorkers,
+    labourStaffingFactor: context.staffingFactor,
+    productionPolicyLevel: context.newPolicyLevel,
+    negativeProductionSustainedTurns: context.newNegativeProductionTurns,
+    // Sprawl margin (pp) the turn applied, for the sector page (SOEs pay on the state's holdings).
+    sprawlMarginPp: Math.round(context.sprawlMod * 100) / 100,
+    countryId: context.sectorCountryId,
+    // Surfaced to the corporation UI/API so a $0 sector reads as "suspended
+    // by embargo" rather than looking like a bug.
+    embargoSuspended: context.embargoSuppressed,
+    // Under the trade-exposure model, the export-exposed revenue share the
+    // embargo stripped this turn (0 under legacy mothball / when unembargoed).
+    // Lets the UI show "trade-restricted - N% of output was exported".
+    embargoExportExposure: context.embargoTradeExposureActive ? context.embargoExportExposure : 0,
+    updatedAt: context.now,
+  };
+  if (context.sector.sectorType === "extraction") {
+    sectorUpdate.capacityUtilization = Math.round(context.capacityUtil.utilization * 1000) / 1000;
+    sectorUpdate.capacityBindingResource = context.capacityUtil.bindingResource ?? null;
+    sectorUpdate.capacityHaircutStartTurn = context.capacityHaircutStartTurn ?? null;
+  }
+  // Price-realization telemetry: persisted for sector-detail display only,
+  // never read back into the economy. Only written when the mode is on.
+  if (context.market.realizationEnabled && !context.market.clearingEnabled) {
+    // Under clearing the realization term lives inside clearingFactor -
+    // writing both would double-report the price leg.
+    sectorUpdate.priceRealization = Math.round(context.priceRealization * 1000) / 1000;
+  }
+  if (context.market.capitalEnabled) {
+    sectorUpdate.capitalUtilization =
+      Math.round(
+        (context.plantsCapacity > 0 ? context.producedUnits / context.plantsCapacity : 0) * 1000
+      ) / 1000;
+    sectorUpdate.capitalBookAnchor = capitalBookAnchor;
+    sectorUpdate.operatingCapacityUnits = context.plantsCapacity;
+    sectorUpdate.operatingCapacityTurn = context.currentTurn;
+  }
+  sectorUpdate.plantsStartTurn = context.plantsStartTurn ?? null;
+  sectorUpdate.demandIdleTurns = context.idleRetirement.streak;
+  sectorUpdate.lossRunShare = context.lossRun.share;
+  sectorUpdate.lossRunStreak = context.lossRun.streak;
+  sectorUpdate.plantCrewShare = context.plantCrew;
+  sectorUpdate.idleCapacityRetiredUnits = context.idleCapacityRetiredUnits;
+  if (context.market.throughputEnabled)
+    sectorUpdate.throughputStartTurn = context.throughputStartTurn ?? null;
+  const deliveryLimited = context.market.deliveryLimitedBySectorId?.get(context.sectorId);
+  if (deliveryLimited != null || typeof context.sector.deliveryLimitedFraction === "number") {
+    sectorUpdate.deliveryLimitedFraction = Math.round((deliveryLimited ?? 0) * 1000) / 1000;
+    sectorUpdate.deliveryLimitedFreightClass =
+      deliveryLimited != null && deliveryLimited > 0
+        ? (context.market.deliveryLimitedClassBySectorId?.get(context.sectorId) ?? null)
+        : null;
+  }
+  sectorUpdate.laborCost = writeCorpEconomicLocal(
+    context.sectorLaborCost * TURNS_PER_DAY,
+    context.sectorCurrencyCode,
+    context.sectorFxRate
+  );
+  sectorUpdate.effectiveMarginModelled = false;
+  if (context.market.plantsEnabled)
+    sectorUpdate.internalSupplyReceipt = {
+      ...(context.market.internalSupplyReceiptsBySectorId?.get(context.sectorId) ?? {
+        turn: context.currentTurn,
+        received: {},
+        reserved: {},
+      }),
+      discountCostAnchor:
+        (context.market.internalSupplyDiscountCostBySectorId?.get(context.sectorId) ?? 0) *
+        TURNS_PER_DAY,
+    };
+  updateWorkforceAndTransition(context, sectorUpdate);
+  const updateDoc: SectorUpdateOp["updateOne"]["update"] = { $set: sectorUpdate };
+  appendSectorUpdate(context, updateDoc);
+  const result: SectorTurnResult = {
+    hourlyRevenue: 0,
+    newCurrentGrowthRate: context.newCurrentGrowthRate,
+    effectiveMargin: 0,
+    costs: 0,
+    plantsUpkeepCost: 0,
+    workers: context.computedWorkers,
+    constructionInProgressAnchor: context.constructionInProgressAnchor,
+    npvContribution: context.market.capitalEnabled ? capitalBookAnchor : 0,
+    ...(context.plantsMixPrice > 0 ? { outputMixPriceAnchor: context.plantsMixPrice } : {}),
+    commodityMod: 0,
+    surplusMod: 0,
+    exportPremiumMod: 0,
+    macroMod: context.inflationMod + context.debtToGdpMod + context.deficitMod,
+    stateMetricsCappedTotal: context.stateMetricMargin.cappedTotal,
+    stateMetricsLegacyTotal: context.stateMetricMargin.legacyTotal,
+    hourlyGrowthCost: context.hourlyGrowthCost,
+    regulatoryBurden: 0,
+    fundedSizeCostPp: fundedSizeCostPp({
+      stateOwned: isStateOwned(context.corp),
+      overheadStage: context.lookups.fundedOverheadStage ?? 0,
+      overheadMod: context.fundedSizeLegs.overhead,
+      sprawlMod: context.fundedSizeLegs.sprawl,
+      dominancePenalty: context.fundedSizeLegs.dominance,
+    }),
+    fundedRegulatoryBurdenRate: context.embargoLegacyMothball
+      ? 0
+      : context.fundedRegulatoryBurdenRate,
+    fundedDominancePenaltyPp:
+      context.dominanceCostPct > 0 ? -context.dominanceCostPct : context.fundedSizeLegs.dominance,
+    ...(!context.embargoLegacyMothball && context.lookups.revenueEffects?.monopolyCharge === true
+      ? {
+          fundedRevenueLegs: context.revenueEffectLegs,
+          fundedSubsidyPp: 0,
+        }
+      : {}),
+    ...(!context.embargoLegacyMothball && context.dominanceCostPct > 0
+      ? { fundedDominanceCostPct: context.dominanceCostPct }
+      : {}),
+    nameplateHourlyGrowthCost: context.embargoLegacyMothball
+      ? 0
+      : context.nameplateHourlyGrowthCost,
+    nameplateHourlyRevenue: context.nominalHourlyRevenue,
+    // O1c: paid growth cost this turn (0 only under legacy mothball - froze, paid
+    // nothing; the trade-exposure model keeps investing on the domestic remainder).
+    growthInvestmentAnchor: context.embargoLegacyMothball ? 0 : context.hourlyGrowthCost,
+    stateId: context.sector.stateId,
+    countryId: context.sectorCountryId,
+  };
+  return finishFundedSector(context, result, updateDoc, receipt, fundedValuationBySectorId);
 }

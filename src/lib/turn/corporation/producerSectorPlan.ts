@@ -69,6 +69,7 @@ export function prepareProducerSector(input: {
   turn: number;
   sector: SectorFacts;
   sectorIdHex?: string;
+  corpId?: string;
   suspended?: boolean;
   /** Resolved production method, including any product line or retool blend. */
   recipe: Parameters<typeof producerRecipe>[0];
@@ -127,7 +128,7 @@ export function prepareProducerSector(input: {
   const target: ProducerSectorTarget = {
     producerId: id,
     sectorId: id,
-    corporationId: sector.corporationId.toHexString(),
+    corporationId: input.corpId ?? sector.corporationId.toHexString(),
     capacity: {
       completedTurn: generation.turn,
       ownedDailyUnits: sector.capitalStock,

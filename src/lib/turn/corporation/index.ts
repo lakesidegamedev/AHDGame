@@ -1,3 +1,4 @@
+import type { CorporationProductReads } from "./buildLookupsLoad";
 import { logger } from "@/lib/observability/logger";
 import { configureGroupSupply } from "./groupSupplyTurn";
 import { claimProducerPath, loadProducerPath } from "@/lib/market/producerMarket/liveMode";
@@ -169,14 +170,16 @@ export async function processCorporationTurn(
   // Market share (which drives the dominance growth-cost multiplier) switches
   // to the owned-capacity basis under the plants tier.
   const plantsEnabledForMarketShare = marketAtLeast(marketSystemMode, "plants");
-  const sectorReadReady = plantsEnabledForMarketShare
-    ? reconcileExtractionRebalanceCapacity(db, {
-        plantsEnabled: true,
-        turn: turn ?? gameState?.currentTurn ?? 0,
-        now,
-        config: marketGovernorConfig,
-      })
-    : undefined;
+  const sectorReadReady =
+    plantsEnabledForMarketShare &&
+    !Number.isSafeInteger(marketGovernorConfig?.producerExtractionCapacityRebasedTurn)
+      ? reconcileExtractionRebalanceCapacity(db, {
+          plantsEnabled: true,
+          turn: turn ?? gameState?.currentTurn ?? 0,
+          now,
+          config: marketGovernorConfig,
+        })
+      : undefined;
   const interstateMoneyWiringEnabled =
     (marketGovernorConfig as { interstateMoneyWiringEnabled?: boolean } | null)
       ?.interstateMoneyWiringEnabled === true;
@@ -228,6 +231,9 @@ export async function processCorporationTurn(
   const supplyAgreementsRead = supplyAgreementsEnabled
     ? loadSettleableSupplyAgreements({ db, turn: turn ?? 0, now })
     : Promise.resolve(undefined);
+  const productLinesV2Enabled =
+    plantsEnabledForMarketShare && marketGovernorConfig?.productLinesV2Enabled === true;
+  let earlyProducts: ReturnType<typeof processProducts> | undefined;
   const lookupsRead = buildCorporationLookups(db, {
     plantsEnabled: plantsEnabledForMarketShare,
     funded: fundedForLookups,
@@ -243,10 +249,11 @@ export async function processCorporationTurn(
         gameState.currentYear <= 1986),
     mediaProductSlatesEnabled,
     politicalMediaMarketEnabled: marketGovernorConfig?.politicalMediaMarketEnabled === true,
-    productLinesV2Enabled:
-      plantsEnabledForMarketShare &&
-      (marketGovernorConfig as { productLinesV2Enabled?: boolean } | null)
-        ?.productLinesV2Enabled === true,
+    productLinesV2Enabled,
+    onProductInputs: (reads) => {
+      earlyProducts = processProducts(reads);
+      void earlyProducts.catch(() => {});
+    },
     gameConfig: marketGovernorConfig,
     extractionOutputScaleEnabled: marketGovernorConfig?.extractionOutputScaleEnabled === true,
     gameState,
@@ -255,43 +262,46 @@ export async function processCorporationTurn(
     sectorReadReady,
     federalBudgetsRead,
   });
-  const productsRead = lookupsRead.then(async (lookups) => {
+  async function processProducts(reads: CorporationProductReads) {
+    const currentYear = gameState?.currentYear;
     const work = [
-      mediaProductSlatesEnabled &&
-      lookups.mediaProductProjectsByCorpId &&
-      typeof gameState?.currentYear === "number"
-        ? runJournaledStepWithOutput(journal, "nppMediaProducts", "refuse", () =>
-            startNppMediaProductsV1({
-              db,
-              corporations: lookups.corporations,
-              sectorsByCorp: lookups.sectorsByCorp,
-              projectsByCorporationId: lookups.mediaProductProjectsByCorpId!,
-              currentYear: gameState.currentYear!,
-              currentTurn: turn ?? 1,
-            })
+      mediaProductSlatesEnabled && typeof currentYear === "number"
+        ? Promise.all([reads.sites, reads.media]).then(
+            ([{ corporations, sectorsByCorp }, projects]) =>
+              projects
+                ? runJournaledStepWithOutput(journal, "nppMediaProducts", "refuse", () =>
+                    startNppMediaProductsV1({
+                      db,
+                      corporations,
+                      sectorsByCorp,
+                      projectsByCorporationId: projects,
+                      currentYear,
+                      currentTurn: turn ?? 1,
+                    })
+                  )
+                : []
           )
         : [],
-      Promise.all([ventureDomainsRead, releasedVentures]).then(([enabled, released]) =>
-        enabled.media || enabled.manufacturing
-          ? loadVentureBoostBySectorId(db, {
-              turn: turn ?? 1,
-              sectorsByCorp: lookups.sectorsByCorp,
-              enabled,
-              released,
-            })
-          : undefined
+      Promise.all([reads.sites, ventureDomainsRead, releasedVentures]).then(
+        ([{ sectorsByCorp }, enabled, released]) =>
+          enabled.media || enabled.manufacturing
+            ? loadVentureBoostBySectorId(db, { turn: turn ?? 1, sectorsByCorp, enabled, released })
+            : undefined
       ),
-      lookups.productLinesV2Enabled && lookups.manufacturingProductByCorpId
-        ? Promise.resolve(advertisingEfficacyRead).then((advertisingEfficacyByCorpId) =>
-            runJournaledStep(journal, "manufacturingReceipts", "refuse", () =>
-              consumeManufacturingDevelopmentReceiptsV2({
-                db,
-                corporations: lookups.corporations,
-                projectsByCorporationId: lookups.manufacturingProductByCorpId!,
-                completedTurn: (turn ?? gameState?.currentTurn ?? 0) - 1,
-                advertisingEfficacyByCorporationId: advertisingEfficacyByCorpId,
-              })
-            )
+      productLinesV2Enabled
+        ? Promise.all([reads.sites, reads.manufacturing, advertisingEfficacyRead]).then(
+            ([{ corporations }, projects, advertisingEfficacyByCorpId]) =>
+              projects
+                ? runJournaledStep(journal, "manufacturingReceipts", "refuse", () =>
+                    consumeManufacturingDevelopmentReceiptsV2({
+                      db,
+                      corporations,
+                      projectsByCorporationId: projects,
+                      completedTurn: (turn ?? gameState?.currentTurn ?? 0) - 1,
+                      advertisingEfficacyByCorporationId: advertisingEfficacyByCorpId,
+                    })
+                  )
+                : undefined
           )
         : undefined,
     ] as const;
@@ -302,7 +312,20 @@ export async function processCorporationTurn(
       }
     );
     return { startedNppProjects, ventureBoosts };
-  });
+  }
+  const productsRead =
+    earlyProducts ??
+    processProducts({
+      sites: lookupsRead,
+      manufacturing: lookupsRead.then(
+        (lookups) => lookups.manufacturingProductByCorpId,
+        () => undefined
+      ),
+      media: lookupsRead.then(
+        (lookups) => lookups.mediaProductProjectsByCorpId,
+        () => undefined
+      ),
+    });
   const lookupWork = [
     lookupsRead,
     mediaRegulationEnabled

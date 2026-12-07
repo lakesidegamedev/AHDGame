@@ -522,106 +522,112 @@ export async function executeStateEffectsAndNationalAggregation(
     );
   }
 
-  const metricEngineResult = await runtime.runPhase("metricEngine", () =>
-    runMetricEngine(db, newTurn)
+  const yearCrossings = runNonFinancialPhaseWave(
+    runtime,
+    ["eraCrossing", () => runEraCrossing(db, currentYear)],
+    ["metricActivation", () => runMetricActivation(db, currentYear)],
+    ["cabinetYearCrossing", () => runCabinetYearCrossing(db, currentYear)],
+    ["militaryBranchYearCrossing", () => runMilitaryBranchYearCrossing(db, currentYear)]
   );
-  phaseResults.metricEngine = { statesProcessed: metricEngineResult ?? 0 };
+  void yearCrossings.catch(() => {});
+  try {
+    const demographicCadence = resolveDriftCadence(
+      runtimeConfig.demographicFlowsEveryTurns(),
+      context.config?.simSandbox === true
+    );
+    const worldEpochId = gameState.worldEpochId;
+    const [metricEngineResult, allCountryDemographicDue] = await settleStateEffects([
+      runtime.runPhase("metricEngine", () => runMetricEngine(db, newTurn)),
+      newTurn % demographicCadence === 1 % demographicCadence ||
+      context.calendarTurn % TURNS_PER_YEAR === 1 ||
+      !worldEpochId
+        ? Promise.resolve(true)
+        : hasPendingDemographicFlows(db, worldEpochId, newTurn),
+    ]);
+    phaseResults.metricEngine = { statesProcessed: metricEngineResult ?? 0 };
 
-  // Demographic cohort flows run AFTER the metric engine (they read the
-  // birthRate / healthcare / migrationRate metrics it produces) and BEFORE
-  // national aggregation (they write state.population + population metrics
-  // that the national rollup consumes).
-  const demographicCadence = resolveDriftCadence(
-    runtimeConfig.demographicFlowsEveryTurns(),
-    context.config?.simSandbox === true
-  );
-  const allCountryDemographicDue =
-    newTurn % demographicCadence === 1 % demographicCadence ||
-    context.calendarTurn % TURNS_PER_YEAR === 1 ||
-    !gameState.worldEpochId ||
-    (await hasPendingDemographicFlows(db, gameState.worldEpochId, newTurn));
-  const v2DemographicDue = RESET_V2_COUNTRIES.some(
-    (country) => resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
-  );
-  let demographicFlowsResult: Awaited<ReturnType<typeof runDemographicFlows>> | null = null;
-  if (allCountryDemographicDue || v2DemographicDue) {
-    demographicFlowsResult = await runtime.runPhase("demographicFlows", () =>
-      runDemographicFlows(
-        db,
-        newTurn,
-        gameState.worldEpochId,
-        RESET_V2_READY,
-        demographicCadence,
-        allCountryDemographicDue ? "all" : "v2"
-      )
+    const v2DemographicDue = RESET_V2_COUNTRIES.some(
+      (country) =>
+        resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
     );
-  } else {
-    await runtime.markPhaseSkipped(
-      "demographicFlows",
-      "conditional",
-      "Skipped by demographic flow cadence."
+    let demographicFlowsResult: Awaited<ReturnType<typeof runDemographicFlows>> | null = null;
+    if (allCountryDemographicDue || v2DemographicDue) {
+      demographicFlowsResult = await runtime.runPhase("demographicFlows", () =>
+        runDemographicFlows(
+          db,
+          newTurn,
+          gameState.worldEpochId,
+          RESET_V2_READY,
+          demographicCadence,
+          allCountryDemographicDue ? "all" : "v2"
+        )
+      );
+    } else {
+      await runtime.markPhaseSkipped(
+        "demographicFlows",
+        "conditional",
+        "Skipped by demographic flow cadence."
+      );
+    }
+    phaseResults.demographicFlows = {
+      regionsProcessed: demographicFlowsResult?.regionsProcessed ?? 0,
+      circuitBreakerTrips: demographicFlowsResult?.circuitBreakerTrips ?? 0,
+    };
+
+    // Statehood admission: rolls each pending territory's era-windowed
+    // admission pressure once per in-game year. Must run BEFORE the census so
+    // that a territory admitted this year is already holding a seat when
+    // reapportionment redistributes the 435, rather than waiting a full decade
+    // to be counted. No-op for every preset whose apportionment map already
+    // carries Alaska and Hawaii (1979 onward).
+    const statehoodResult = await runtime.runPhase("statehood", () =>
+      runStatehoodAdmission(db, newTurn, currentYear)
     );
+    phaseResults.statehood = {
+      ran: statehoodResult?.ran ?? false,
+      ...(statehoodResult?.year !== undefined ? { year: statehoodResult.year } : {}),
+      admitted: statehoodResult?.admitted?.map((a) => a.stateId) ?? [],
+    };
+
+    // Decennial census (P1d-2): fires Week 1 of years ending in 0 and
+    // reapportions US House seats from the now-updated populations; no-op
+    // otherwise. Runs after demographicFlows (reads state.population) and
+    // before elections consume the new state.houseDistricts.
+    const censusResult = await runtime.runPhase("census", () =>
+      runCensus(db, newTurn, currentYear)
+    );
+    phaseResults.census = {
+      ran: censusResult?.ran ?? false,
+      ...(censusResult?.year !== undefined ? { year: censusResult.year } : {}),
+      seatsChanged: censusResult?.deltas?.length ?? 0,
+    };
+
+    const [eraCrossingResult, metricActivationResult, cabinetYearResult, militaryBranchResult] =
+      await yearCrossings;
+    phaseResults.eraCrossing = {
+      ran: eraCrossingResult?.ran ?? false,
+      ...(eraCrossingResult?.eraId ? { eraId: eraCrossingResult.eraId } : {}),
+      ...(eraCrossingResult?.healed ? { healed: true } : {}),
+    };
+    phaseResults.metricActivation = {
+      posted: metricActivationResult?.posted.length ?? 0,
+      ...(metricActivationResult?.healed ? { healed: true } : {}),
+    };
+    phaseResults.cabinetYearCrossing = {
+      ran: cabinetYearResult?.ran ?? false,
+      transferred: cabinetYearResult?.transferred.length ?? 0,
+      posted: cabinetYearResult?.posted.length ?? 0,
+      ...(cabinetYearResult?.healed ? { healed: true } : {}),
+    };
+    phaseResults.militaryBranchYearCrossing = {
+      ran: militaryBranchResult?.ran ?? false,
+      branchesRaised: militaryBranchResult?.raised.length ?? 0,
+      posted: militaryBranchResult?.posted.length ?? 0,
+      ...(militaryBranchResult?.healed ? { healed: true } : {}),
+    };
+  } finally {
+    await Promise.allSettled([yearCrossings]);
   }
-  phaseResults.demographicFlows = {
-    regionsProcessed: demographicFlowsResult?.regionsProcessed ?? 0,
-    circuitBreakerTrips: demographicFlowsResult?.circuitBreakerTrips ?? 0,
-  };
-
-  // Statehood admission: rolls each pending territory's era-windowed
-  // admission pressure once per in-game year. Must run BEFORE the census so
-  // that a territory admitted this year is already holding a seat when
-  // reapportionment redistributes the 435, rather than waiting a full decade
-  // to be counted. No-op for every preset whose apportionment map already
-  // carries Alaska and Hawaii (1979 onward).
-  const statehoodResult = await runtime.runPhase("statehood", () =>
-    runStatehoodAdmission(db, newTurn, currentYear)
-  );
-  phaseResults.statehood = {
-    ran: statehoodResult?.ran ?? false,
-    ...(statehoodResult?.year !== undefined ? { year: statehoodResult.year } : {}),
-    admitted: statehoodResult?.admitted?.map((a) => a.stateId) ?? [],
-  };
-
-  // Decennial census (P1d-2): fires Week 1 of years ending in 0 and
-  // reapportions US House seats from the now-updated populations; no-op
-  // otherwise. Runs after demographicFlows (reads state.population) and
-  // before elections consume the new state.houseDistricts.
-  const censusResult = await runtime.runPhase("census", () => runCensus(db, newTurn, currentYear));
-  phaseResults.census = {
-    ran: censusResult?.ran ?? false,
-    ...(censusResult?.year !== undefined ? { year: censusResult.year } : {}),
-    seatsChanged: censusResult?.deltas?.length ?? 0,
-  };
-
-  const [eraCrossingResult, metricActivationResult, cabinetYearResult, militaryBranchResult] =
-    await runNonFinancialPhaseWave(
-      runtime,
-      ["eraCrossing", () => runEraCrossing(db, currentYear)],
-      ["metricActivation", () => runMetricActivation(db, currentYear)],
-      ["cabinetYearCrossing", () => runCabinetYearCrossing(db, currentYear)],
-      ["militaryBranchYearCrossing", () => runMilitaryBranchYearCrossing(db, currentYear)]
-    );
-  phaseResults.eraCrossing = {
-    ran: eraCrossingResult?.ran ?? false,
-    ...(eraCrossingResult?.eraId ? { eraId: eraCrossingResult.eraId } : {}),
-    ...(eraCrossingResult?.healed ? { healed: true } : {}),
-  };
-  phaseResults.metricActivation = {
-    posted: metricActivationResult?.posted.length ?? 0,
-    ...(metricActivationResult?.healed ? { healed: true } : {}),
-  };
-  phaseResults.cabinetYearCrossing = {
-    ran: cabinetYearResult?.ran ?? false,
-    transferred: cabinetYearResult?.transferred.length ?? 0,
-    posted: cabinetYearResult?.posted.length ?? 0,
-    ...(cabinetYearResult?.healed ? { healed: true } : {}),
-  };
-  phaseResults.militaryBranchYearCrossing = {
-    ran: militaryBranchResult?.ran ?? false,
-    branchesRaised: militaryBranchResult?.raised.length ?? 0,
-    posted: militaryBranchResult?.posted.length ?? 0,
-    ...(militaryBranchResult?.healed ? { healed: true } : {}),
-  };
 
   const metricsResult = await runtime.runPhase("nationalMetrics", () =>
     computeNationalMetrics(db, newTurn)
