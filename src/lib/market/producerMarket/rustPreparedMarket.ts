@@ -111,6 +111,7 @@ export class PreparedRustMarket {
   private readonly snapshotOrderIndices = new Set<number>();
   private readonly snapshotQtyGroups = new Set<number>();
   private readonly ordersByQtyGroup = new Map<number, number[]>();
+  private tradeFlowKindsSet = false;
   private readonly orderKindIds: Uint32Array;
   private readonly kindLabels: string[] = [];
   private readonly wideBookIds: Uint32Array;
@@ -176,7 +177,6 @@ export class PreparedRustMarket {
       }
       return id;
     });
-    this.wasmMarket.set_trade_flow_kinds(this.orderKindIds, Math.max(1, this.kindLabels.length));
     this.wideBookIds = Uint32Array.from(
       packed.bookList.flatMap((book, index) => (book.startsWith("wide:") ? [index] : []))
     );
@@ -542,6 +542,10 @@ export class PreparedRustMarket {
       (skipPrices ? HF_SKIP_PRICES : 0) |
       (!omitReceiptFills ? HF_TRACK_TRADE_FLOWS : 0);
     this.flushPatches();
+    if (!omitReceiptFills && !this.tradeFlowKindsSet) {
+      this.wasmMarket.set_trade_flow_kinds(this.orderKindIds, Math.max(1, this.kindLabels.length));
+      this.tradeFlowKindsSet = true;
+    }
     const bytes = this.wasmMarket.settle_full(flags);
     return this.decodeFullPass(bytes, { trackCountryBooks, omitReceiptFills, skipPrices });
   }

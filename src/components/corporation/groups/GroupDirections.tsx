@@ -7,7 +7,7 @@ import { CorporationLogo } from "../CorporationLogo";
 import type { GroupObjective } from "@/lib/corporations/groups/managementTypes";
 import type { GroupManagementView, useGroupManagement } from "./useGroupManagement";
 const button =
-  "inline-flex items-center justify-center gap-2 rounded-lg border border-card-border bg-card px-3 py-2 text-body font-medium disabled:opacity-50 enabled:hover:bg-card-elevated focus-visible:outline-2 focus-visible:outline-info";
+  "inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2.5 text-body-sm font-medium disabled:opacity-50 enabled:hover:bg-card-elevated focus-visible:outline-2 focus-visible:outline-info";
 const objectives: GroupObjective[] = [
   "balanced",
   "profit",
@@ -31,12 +31,12 @@ export function GroupDirections({ data, busy, save }: Props) {
         <h2 className="text-heading font-semibold">{t("directionUI.title")}</h2>
         <p className="mt-1 text-body text-muted">{t("directionUI.subtitle")}</p>
       </div>
-      <aside className="rounded-lg border border-info/25 bg-info/5 p-4 text-body">
-        <h3 className="font-semibold">{t("directionUI.operatorNote")}</h3>
+      <aside className="rounded-[var(--corp-rad,6px)] border border-card-border bg-card px-3.5 py-2.5 text-body-sm">
+        <h3 className="font-semibold text-foreground">{t("directionUI.operatorNote")}</h3>
         <p className="mt-1 text-muted">{t("directionNote")}</p>
       </aside>
       {!data.directionsEnabled && (
-        <p className="rounded-lg border border-gold/25 bg-gold/5 p-4 text-body text-muted">
+        <p className="rounded-[var(--corp-rad,6px)] border border-warning/45 bg-warning/[0.06] px-3.5 py-2.5 text-body-sm text-foreground">
           {t("directionsPending")}
         </p>
       )}
@@ -74,7 +74,7 @@ function DirectionCard({ member: m, data, busy, save }: Props & { member: Member
     npp = m.operator === "npp";
   const regionNames = new Map(data.regions?.map((r) => [r.id, r.name]));
   return (
-    <section className="min-w-0 space-y-4 rounded-xl border border-card-border bg-card p-5">
+    <section className="min-w-0 space-y-4 rounded-[var(--corp-rad,6px)] border border-card-border bg-card p-4">
       <div className="flex items-start gap-3">
         <CorporationLogo logoUrl={m.logoUrl} name={m.name} size="h-10 w-10" />
         <div className="min-w-0 flex-1">

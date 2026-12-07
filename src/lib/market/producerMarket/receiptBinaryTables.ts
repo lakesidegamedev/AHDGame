@@ -87,6 +87,17 @@ function matchesKeyOrder(row: Record<string, unknown>, expectedKeys: readonly st
   return index === expectedKeys.length;
 }
 
+export type BinaryTableSegment = {
+  header: Buffer;
+  columnCount: number;
+  uintColumns: number;
+  positions: Int32Array;
+  rowShapes: Uint32Array;
+  rowOffsets: Uint32Array;
+  cells: Float64Array;
+  rowsPerChunk: number;
+};
+
 function encodeBinaryTableSegment(
   rows: readonly unknown[],
   start: number,
@@ -95,8 +106,9 @@ function encodeBinaryTableSegment(
   segment: number,
   fixedTable: boolean,
   trustedRows: boolean,
-  checkBudget?: () => void
-): { chunks: Buffer[]; headerId: string; end: number } | null {
+  checkBudget?: () => void,
+  onSegment?: (segment: BinaryTableSegment) => void
+): { chunks: Buffer[]; headerId?: string; end: number } | null {
   const columns: Column[] = [];
   const columnIds = new Map<string, number>();
   const shapes: number[][] = [];
@@ -131,6 +143,7 @@ function encodeBinaryTableSegment(
     }
     return id;
   };
+  let trimmedCells: number | undefined;
   for (let rowIndex = start; rowIndex < end; rowIndex++) {
     if (((rowIndex - start) & 1023) === 0) checkBudget?.();
     const raw = rows[rowIndex];
@@ -328,6 +341,7 @@ function encodeBinaryTableSegment(
       strings.length = stringCount;
       lists.length = listCount;
       groups.length = groupCount;
+      trimmedCells = rowOffsets[rowIndex - start];
       end = rowIndex;
       break;
     }
@@ -341,7 +355,6 @@ function encodeBinaryTableSegment(
     MAGIC,
     Buffer.from(`\0${header},"lists":[${lists.join(",")}],"groups":${JSON.stringify(groups)}}`),
   ]);
-  const headerId = createHash("sha256").update(first).digest();
   const uintColumns: number[] = [];
   const floatColumns: number[] = [];
   columns.forEach(({ kind }, index) =>
@@ -350,7 +363,6 @@ function encodeBinaryTableSegment(
   const perRow = 4 + uintColumns.length * 4 + floatColumns.length * 8;
   const rowsPerChunk = Math.min(MAX_ROWS, Math.floor((MAX_ROW_BYTES - 56) / perRow));
   if (rowsPerChunk < 1) return null;
-  const chunks = [first];
   const encodedColumns = new Uint32Array(columns.length);
   uintColumns.forEach((column, index) => (encodedColumns[column] = index));
   floatColumns.forEach((column, index) => (encodedColumns[column] = uintColumns.length + index));
@@ -360,6 +372,23 @@ function encodeBinaryTableSegment(
     return positions;
   });
   const rowCount = end - start;
+  if (onSegment) {
+    const positions = new Int32Array(shapes.length * columns.length);
+    shapePositions.forEach((shape, index) => positions.set(shape, index * columns.length));
+    onSegment({
+      header: first,
+      columnCount: columns.length,
+      uintColumns: uintColumns.length,
+      positions,
+      rowShapes: rowShapes.subarray(0, rowCount),
+      rowOffsets: rowOffsets.subarray(0, rowCount),
+      cells: cells.subarray(0, trimmedCells ?? cellCount),
+      rowsPerChunk,
+    });
+    return { chunks: [], end };
+  }
+  const headerId = createHash("sha256").update(first).digest();
+  const chunks = [first];
   for (let chunkStart = 0; chunkStart < rowCount; chunkStart += rowsPerChunk) {
     const count = Math.min(rowsPerChunk, rowCount - chunkStart);
     const uintCount = count * (1 + uintColumns.length);
@@ -411,7 +440,8 @@ export function encodeBinaryTable(
   checkBudget?: () => void,
   onChunk?: (chunk: Buffer, id?: string) => void,
   tableName?: string,
-  references: TableReferences = { lists: new WeakMap(), groups: new WeakMap(), segment: 0 }
+  references: TableReferences = { lists: new WeakMap(), groups: new WeakMap(), segment: 0 },
+  onSegment?: (segment: BinaryTableSegment) => void
 ): Buffer[] | null {
   if (rows.length < 129) return null;
   // Dictionary boundaries are part of the content hash.
@@ -429,7 +459,8 @@ export function encodeBinaryTable(
       ++references.segment,
       fixedTable,
       trustedRows,
-      checkBudget
+      checkBudget,
+      onSegment
     );
     if (!encoded) return null;
     if (onChunk)
