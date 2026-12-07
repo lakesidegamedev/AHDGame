@@ -660,7 +660,7 @@ export function applyNovatedWaveResidualsAndMaturedFace<
   TEntry extends {
     type: string;
     amount: number;
-    anchorAmount: number;
+    anchorAmount?: number;
     meta?: Record<string, unknown>;
   },
 >(

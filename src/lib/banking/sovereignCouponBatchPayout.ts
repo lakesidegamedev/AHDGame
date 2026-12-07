@@ -20,7 +20,6 @@ import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
-import type { LedgerEntry } from "@/lib/ledger/types";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { representedCashDelta } from "@/lib/banking/rules/representedCashDelta";
 import { claimAtFiscalScale, fiscalScaleCouponOrder } from "@/lib/budget/rules/fiscalScale";
@@ -322,7 +321,7 @@ export async function settleSovereignCouponWave(
       cashPaths: Set<string>;
     }
   >();
-  const entries: LedgerEntry[] = [];
+  const entries: Array<Record<string, unknown>> = [];
   for (const member of members) {
     const [debit, ...credits] = member.legs;
     sources.push({
@@ -357,7 +356,7 @@ export async function settleSovereignCouponWave(
     }
     for (const projection of member.projections) {
       if (projection.collection === "ledgerEntries" && projection.insert) {
-        entries.push(projection.insert as unknown as LedgerEntry);
+        entries.push(projection.insert);
       } else if (projection.collection === "bondMarketPools") {
         const target = targets.get(`bondMarketPools:${String(projection.filter?._id)}`);
         if (!target) return false;
@@ -431,7 +430,8 @@ export async function settleSovereignCouponWave(
       await credit(ops.get("bondMarketPools"), (rows) =>
         bondMarketPoolsCollection<Payee>(tx).bulkWrite(rows)
       );
-      if (entries.length) await ledgerEntriesCollection(tx).insertMany(entries);
+      if (entries.length)
+        await ledgerEntriesCollection<Record<string, unknown>>(tx).insertMany(entries);
       await insertBankStageAliases(
         tx,
         `sovereign-coupon-wave:${turn}:${budgets[0]!.budgetId}`,

@@ -189,7 +189,7 @@ export async function processSovereignImfFacilityPayments(
       const credited = await corporationsCollection(tx).updateOne(
         {
           _id: recipient._id,
-          liquidCurrencyCode: recipient.liquidCurrencyCode ?? null,
+          liquidCurrencyCode: recipient.liquidCurrencyCode ?? { $exists: false },
           countryId: recipient.countryId,
         },
         { $inc: { liquidCapital: totalCredit }, $set: { updatedAt: now } }

@@ -4,7 +4,8 @@ import { isDuplicateKeyError } from "@/lib/api/errors";
 import { representedCashDelta } from "@/lib/banking/rules/representedCashDelta";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { forgetSettlementTarget } from "@/lib/banking/settlementReadSnapshot";
-import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
+import { ObjectId, type Db, type AnyBulkWriteOperation, type Document } from "mongodb";
+import type { KeyedQueue } from "@/lib/turn/settlementLanes";
 
 import type { BankLoan } from "@/lib/db/types/bank";
 import type { CentralBank } from "@/lib/db/types/centralBank";
@@ -656,7 +657,7 @@ async function settleNpcBulkBookBatch(
     return;
   const members = plans.flatMap(({ transition }) => (transition ? [transition] : []));
   if (!members.length) return plans.map(({ result }) => result);
-  const loans: AnyBulkWriteOperation<BankLoan>[] = [];
+  const loans: AnyBulkWriteOperation<Document>[] = [];
   let loanUpdates = 0;
   const vaults = plans.flatMap(({ transition, request, netToPool, result }) => {
     if (!transition) return [];
@@ -667,7 +668,7 @@ async function settleNpcBulkBookBatch(
       if (projection.collection !== "bankLoans") continue;
       if ("insert" in projection && projection.insert) {
         loans.push({
-          insertOne: { document: reviveObjectIds(projection.insert) as unknown as BankLoan },
+          insertOne: { document: reviveObjectIds(projection.insert) },
         });
         continue;
       }
@@ -749,7 +750,7 @@ async function settleNpcBulkBookBatch(
             if (pool.matchedCount !== 1) throw new BankStageBatchGuardMiss();
             const banks = await corporationsCollection(tx).bulkWrite(vaults);
             if (banks.matchedCount !== vaults.length) throw new BankStageBatchGuardMiss();
-            const book = await bankLoansCollection(tx).bulkWrite(loans);
+            const book = await bankLoansCollection<Document>(tx).bulkWrite(loans);
             if (book.matchedCount !== loanUpdates) throw new BankStageBatchGuardMiss();
           },
         },
@@ -790,6 +791,51 @@ export type DepositFlowRequest = {
 };
 
 export class BankStageBatchGuardMiss extends Error {}
+
+type BatchItem<Input, Output> = {
+  input: Input;
+  resolve: (value: Output) => void;
+  reject: (error: unknown) => void;
+};
+
+export function createBankStageBatcher<Input, Output>(
+  locks: KeyedQueue,
+  settle: (inputs: Input[]) => Promise<Output[]>
+) {
+  const batches = new Map<string, BatchItem<Input, Output>[]>();
+  return {
+    seal: (key: string) => batches.delete(key),
+    add(key: string, input: Input): Promise<Output> {
+      const { promise, resolve, reject } = Promise.withResolvers<Output>();
+      const existing = batches.get(key);
+      if (existing) existing.push({ input, resolve, reject });
+      else {
+        const batch = [{ input, resolve, reject }];
+        batches.set(key, batch);
+        void locks
+          .run([key], async () => {
+            await new Promise<void>((ready) => setImmediate(ready));
+            if (batches.get(key) === batch) batches.delete(key);
+            const outputs = await settle(batch.map((row) => row.input));
+            batch.forEach((row, i) => row.resolve(outputs[i]!));
+          })
+          .catch((error: unknown) => {
+            for (const row of batch) row.reject(error);
+          });
+      }
+      return promise;
+    },
+  };
+}
+
+export function createDepositFlowBatcher(db: Db, turn: number, locks: KeyedQueue) {
+  return createBankStageBatcher(locks, async (requests: DepositFlowRequest[]): Promise<void[]> => {
+    if (requests.length > 1 && (await settleDepositFlowBatch(db, turn, requests)))
+      return requests.map(() => undefined);
+    for (const request of requests) await request.fallback();
+    return requests.map(() => undefined);
+  });
+}
 
 export async function settleDepositFlowWave(
   db: Db,

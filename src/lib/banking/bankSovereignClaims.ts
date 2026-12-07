@@ -976,7 +976,7 @@ async function settleFreshClaimWave(
       if (source.matchedCount !== 1) throw new BankStageBatchGuardMiss();
       const members: BankingTransition[] = [];
       const credits: AnyBulkWriteOperation<Corporation>[] = [];
-      const ledger: LedgerEntry[] = [];
+      const ledger: Array<Record<string, unknown>> = [];
       const maturities: AnyBulkWriteOperation<Bond>[] = [];
       for (const claim of selected) {
         const funding = fundingTransition(claim, budgetId, attemptTurn);
@@ -1017,7 +1017,7 @@ async function settleFreshClaimWave(
           });
         for (const projection of funding.projections)
           if (projection.collection === "ledgerEntries" && projection.insert)
-            ledger.push(projection.insert as unknown as LedgerEntry);
+            ledger.push(projection.insert);
       }
       const paid = await corporationsCollection(tx).bulkWrite(credits);
       if (paid.matchedCount !== credits.length) throw new BankStageBatchGuardMiss();
@@ -1025,7 +1025,8 @@ async function settleFreshClaimWave(
         const updated = await bondsCollection(tx).bulkWrite(maturities);
         if (updated.matchedCount !== maturities.length) throw new BankStageBatchGuardMiss();
       }
-      if (ledger.length) await ledgerEntriesCollection(tx).insertMany(ledger);
+      if (ledger.length)
+        await ledgerEntriesCollection<Record<string, unknown>>(tx).insertMany(ledger);
       await insertBankStageAliases(
         tx,
         `bank-sovereign-claim-wave:${budgetId}:${attemptTurn}`,
