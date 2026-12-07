@@ -92,7 +92,14 @@ describe("corporate tax-first settlement", () => {
     );
     f.snapshot.operatingCashIncomeLocal = 0;
     f.snapshot.federalTaxByCountryAnchor = new Map();
-    await settleCorporateTaxPriority(f.db, [f.snapshot], 4, now);
+    const begin = vi.spyOn(transaction, "begin");
+    try {
+      await settleCorporateTaxPriority(f.db, [f.snapshot], 4, now);
+      expect(begin).not.toHaveBeenCalled();
+    } finally {
+      begin.mockRestore();
+    }
+    expect(f.snapshot.liquidCapital).toBe(100);
     expect(f.memory.collection("bankMoneyMoves").docs).toHaveLength(0);
     expect(f.memory.collection("ledgerEntries").docs).toHaveLength(0);
   });

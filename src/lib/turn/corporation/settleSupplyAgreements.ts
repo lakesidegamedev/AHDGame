@@ -364,8 +364,12 @@ export function computeSupplyAgreementSettlements(args: {
         commodity: a.commodity,
         contractedUnits: a.volumeCap,
         deliveredUnits: qty,
-        previousMarketUnitPrice: a.lastMarketUnitPrice,
-        previousContractUnitPrice: a.lastContractUnitPrice,
+        ...(a.lastMarketUnitPrice !== undefined
+          ? { previousMarketUnitPrice: a.lastMarketUnitPrice }
+          : {}),
+        ...(a.lastContractUnitPrice !== undefined
+          ? { previousContractUnitPrice: a.lastContractUnitPrice }
+          : {}),
         ...(fundedDeliveries ? { deliveryBasis: "funded" as const } : {}),
         turn,
         ...(args.buyerDemandByCorpCommodity
@@ -544,14 +548,14 @@ export function computeSupplyAgreementSettlements(args: {
       if (Math.abs(netAnchor) < MIN_SETTLE_ANCHOR) {
         // Nothing wired, but the OWED damages are exactly what the paying CEO
         // needs to see. Record before dropping the settlement.
-        if (shortfallUnits > 0 && penaltyAnchor >= MIN_SETTLE_ANCHOR) {
+        if (damage && shortfallUnits > 0 && penaltyAnchor >= MIN_SETTLE_ANCHOR) {
           damages.push({
-            agreementId: a.agreementId,
+            ...(a.agreementId !== undefined ? { agreementId: a.agreementId } : {}),
             supplierCorpId: a.supplierCorpId,
             buyerCorpId: a.buyerCorpId,
             commodity: a.commodity,
             contractedUnits: Math.max(0, a.volumeCap),
-            producedUnits: damage?.creditedProductionUnits,
+            producedUnits: damage.creditedProductionUnits,
             shortfallUnits,
             penaltyAnchor: 0,
             unpaidAnchor,
@@ -564,14 +568,14 @@ export function computeSupplyAgreementSettlements(args: {
     // Report assessed damages even when the premium nets them away: the CEO
     // still owes capacity against a signed volume and the next turn charges it
     // again.
-    if (shortfallUnits > 0 && penaltyAnchor >= MIN_SETTLE_ANCHOR) {
+    if (damage && shortfallUnits > 0 && penaltyAnchor >= MIN_SETTLE_ANCHOR) {
       damages.push({
-        agreementId: a.agreementId,
+        ...(a.agreementId !== undefined ? { agreementId: a.agreementId } : {}),
         supplierCorpId: a.supplierCorpId,
         buyerCorpId: a.buyerCorpId,
         commodity: a.commodity,
         contractedUnits: Math.max(0, a.volumeCap),
-        producedUnits: damage?.creditedProductionUnits,
+        producedUnits: damage.creditedProductionUnits,
         shortfallUnits,
         penaltyAnchor,
         unpaidAnchor,
@@ -610,7 +614,7 @@ export function computeSupplyAgreementSettlements(args: {
         ? {
             priceMode: newMode,
             marketUnitPrice: marketUnitPrice ?? 0,
-            marketPriceSource,
+            ...(marketPriceSource !== undefined ? { marketPriceSource } : {}),
             contractUnitPrice: contractUnitPrice ?? 0,
           }
         : {}),

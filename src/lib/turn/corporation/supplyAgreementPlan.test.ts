@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ObjectId } from "mongodb";
+import { Binary, BSON, ObjectId } from "mongodb";
+import { gzipSync } from "node:zlib";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import {
@@ -196,7 +197,7 @@ describe("frozen supply cash and bounded receipt tails", () => {
         buyerCorpId: "buyer",
         commodity: "food",
         contractedUnits: 1,
-        producedUnits: undefined,
+        producedUnits: 0,
         shortfallUnits: 1,
         penaltyAnchor: 0,
         unpaidAnchor: 0,
@@ -212,11 +213,11 @@ describe("frozen supply cash and bounded receipt tails", () => {
         freshParts = parts.flatMap((part) => part.damages);
       }
     );
-    expect(freshParts).toEqual(
+    expect(freshParts).toStrictEqual(
       (await loadSupplyPlanParts(db, manifest)).flatMap((part) => part.damages)
     );
   });
-  it("loads legacy uncompressed plan parts", async () => {
+  it.each([false, true])("loads legacy plan parts with gzip=%s", async (gzip) => {
     const { db, memory } = fixture();
     const result = { deliveries: [], damages: [], settledPremiums: [], txEntries: [] };
     memory.seed("bankMoneyMoves", [
@@ -227,7 +228,9 @@ describe("frozen supply cash and bounded receipt tails", () => {
         status: "applied",
         worldId: "legacy",
         turn: 5,
-        result,
+        ...(gzip
+          ? { compressedResult: new Binary(gzipSync(BSON.serialize({ result }))) }
+          : { result }),
       },
     ]);
     expect(

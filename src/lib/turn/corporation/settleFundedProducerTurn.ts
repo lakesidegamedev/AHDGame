@@ -1263,12 +1263,11 @@ async function completeFundedPublication(
           )
         )
       );
-    outcomeWrites.push(() =>
-      companyBooks.deleteMany({
-        worldEpoch: context.worldEpoch,
-        turn: { $lte: context.turn - COMPANY_BOOKS_KEPT_TURNS },
-      })
-    );
+    const oldestKeptTurn = context.turn - COMPANY_BOOKS_KEPT_TURNS;
+    const { worldEpoch } = context;
+    (context.deferAfterTurn ?? deferAfterTurn)("producerMarketCompanyBooksRetention", async () => {
+      await companyBooks.deleteMany({ worldEpoch, turn: { $lte: oldestKeptTurn } });
+    });
   }
 
   const outcomes = Promise.allSettled(outcomeWrites.map(async (write) => write()));
