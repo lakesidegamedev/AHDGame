@@ -263,7 +263,7 @@ describe("loadPriorCreditRatings", () => {
         [unrated.toHexString(), "A"],
       ])
     );
-    expect(aggregate.mock.calls.map(([pipeline]) => pipeline[0])).toEqual([
+    expect(aggregate.mock.calls.map(([pipeline]) => pipeline?.[0])).toEqual([
       { $match: { corporationId: { $in: [gap] }, turn: { $lt: 10 } } },
       {
         $match: {
