@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Download } from "lucide-react";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { formatFundsCompact } from "@/lib/utils/formatters";
 import { MONEY_PERIOD_HELP } from "@/lib/constants/moneyTimescale";
 import { DenseLineChart } from "../dense/DenseLineChart";
 import {
@@ -30,7 +29,6 @@ import {
 } from "@/lib/corporations/groups/rules/financialComparison";
 import type { GroupBalanceSheet } from "@/lib/corporations/groups/groupBalanceSheet";
 import type { GroupManagementView } from "./useGroupManagement";
-import { AnchorUnitNote } from "@/components/currency/AnchorUnit";
 
 const tones = ["text-gold", "text-info", "text-secondary", "text-success"];
 const columns: ComparisonSort[] = ["name", "revenue", "costs", "income", "cash", "debt"];
@@ -51,7 +49,6 @@ export function GroupFinancialComparison({
     { formatAmount } = useCurrency();
   const [selection, setSelection] = useState<string[] | null>(null),
     [basis, setBasis] = useState<FinancialBasis>("turn"),
-    [currency, setCurrency] = useState<"preferred" | "anchor">("preferred"),
     [metric, setMetric] = useState<ComparisonMetric>("revenue"),
     [range, setRange] = useState<12 | 24 | 48>(24),
     [sort, setSort] = useState<{ key: ComparisonSort; direction: 1 | -1 }>({
@@ -80,9 +77,7 @@ export function GroupFinancialComparison({
   const totals = selectedFinancialSummary(selected),
     history = comparisonHistory(selected, metric, data.currentTurn, range, basis),
     factor = comparisonFlowFactor(basis);
-  const baseFormat =
-    currency === "anchor" ? (n: number) => formatFundsCompact(n, "₳") : formatAmount;
-  const format = (n: number) => (Number.isFinite(n) ? baseFormat(n) : t("unavailable"));
+  const format = (n: number) => (Number.isFinite(n) ? formatAmount(n) : t("unavailable"));
   const amount = (n: number | null | undefined) => (n == null ? t("unavailable") : format(n));
   const label = (key: ComparisonSort) => t("comparisonColumns." + key);
   const tone = (id: string) => tones[data.members.findIndex((m) => m.id === id) % tones.length];
@@ -160,15 +155,6 @@ export function GroupFinancialComparison({
             onChange={setBasis}
             ariaLabel={t("financialBasis")}
           />
-          <Segmented
-            options={[
-              { value: "preferred" as const, label: t("preferredCurrency") },
-              { value: "anchor" as const, label: t("anchorCurrency") },
-            ]}
-            value={currency}
-            onChange={setCurrency}
-            ariaLabel={t("comparisonCurrency")}
-          />
           <SmallButton disabled={!selected.length} onClick={download}>
             <Download size={13} aria-hidden="true" />
             {t("export")}
@@ -176,7 +162,6 @@ export function GroupFinancialComparison({
         </div>
       </div>
 
-      {currency === "anchor" && <AnchorUnitNote />}
       {data.members.some((m) => m.history === null) && (
         <NoticeStrip tone="info" tag="PRIVACY">
           {t("comparisonPrivate")}

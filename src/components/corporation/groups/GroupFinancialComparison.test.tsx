@@ -117,13 +117,10 @@ describe("Group financial comparison", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Child" }));
     expect(screen.getByRole("img", { name: "Revenue trend by corporation" })).toBeTruthy();
   });
-  it("supports anchor display and rejects stale structure totals", () => {
+  it("rejects stale structure totals when the member set changes", () => {
     const stale = structuredClone(sheet);
     stale.members.pop();
     mount(data, stale);
     expect(summary("Selected current cash")).toBe("Unavailable");
-    const currencyGroup = screen.getByRole("radiogroup", { name: "Display currency" });
-    fireEvent.click(within(currencyGroup).getByRole("radio", { name: /Anchor/ }));
-    expect(summary("Selected revenue")).toContain("₳");
   });
 });

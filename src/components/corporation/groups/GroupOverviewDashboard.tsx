@@ -332,7 +332,10 @@ export function GroupOverviewDashboard({
                                 </span>
                               ) : null}
                               {unformalized && (
-                                <span className="rounded-[3px] border border-warning/50 px-1.5 py-px text-[11px] font-medium text-warning">
+                                <span
+                                  className="cursor-help rounded-[3px] border border-warning/50 px-1.5 py-px text-[11px] font-medium text-warning"
+                                  title="Majority-owned (>50% voting), not yet formalized into the group for tax relief, group supply, or directives. Click Formalize to enroll it."
+                                >
                                   Unformalized
                                 </span>
                               )}
