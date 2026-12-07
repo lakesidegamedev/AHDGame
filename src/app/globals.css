@@ -1,4 +1,7 @@
-@import "tailwindcss";
+@import "tailwindcss" source("../");
+@source not "../**/*.test.ts";
+@source not "../**/*.test.tsx";
+@source not "../**/*.spec.ts";
 @import "./animations.css";
 @import "./interface-modes.css";
 

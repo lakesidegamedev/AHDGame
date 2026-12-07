@@ -7,20 +7,46 @@ import {
   mkdirSync,
   openSync,
   readdirSync,
+  statSync,
   unlinkSync,
   writeSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { clearCompilerCache } from "./clear-railway-build-cache.mjs";
 
-// The persistence offset panic behind #2315. Require the Rust persistence
-// source location beside the bounds failure, not just a Turbopack banner or
-// an application RangeError. Unrecognized panics remain ordinary failures.
-function corruptPersistence(output) {
-  return /panicked at [^\n]*\bturbo-persistence[\\/]src[\\/][\w/\\.-]+\.rs:\d+(?::\d+)?:\r?\n(?:range (?:end|start) index \d+ out of range for slice of length \d+|index out of bounds: the len is \d+ but the index is \d+|offset \d+ (?:is )?out of range)/i.test(
-    output
+// Matches Turbopack persistence bounds panics (#2315) and PostCSS loader IPC
+// timeouts caused by oversized or corrupted incremental build caches.
+// Unrecognized failures stay ordinary build errors.
+function recoverableCacheFailure(output) {
+  return (
+    /panicked at [^\n]*\bturbo-persistence[\\/]src[\\/][\w/\\.-]+\.rs:\d+(?::\d+)?:\r?\n(?:range (?:end|start) index \d+ out of range for slice of length \d+|index out of bounds: the len is \d+ but the index is \d+|offset \d+ (?:is )?out of range)/i.test(
+      output
+    ) ||
+    /Node\.js subprocess crashed while evaluating loaders \[postcss\][\s\S]*timeout while receiving message/i.test(
+      output
+    )
   );
+}
+
+function pruneOldBuildLogs(logDir, keep, currentLogName) {
+  const logs = readdirSync(logDir, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isFile() && /^build-.*\.log$/.test(entry.name) && entry.name !== currentLogName
+    )
+    .map((entry) => {
+      const filePath = join(logDir, entry.name);
+      return { filePath, mtimeMs: statSync(filePath).mtimeMs };
+    })
+    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+  for (const old of logs.slice(Math.max(0, keep - 1))) {
+    try {
+      unlinkSync(old.filePath);
+    } catch {
+      // Best-effort log cleanup; ignore races with concurrent pruning.
+    }
+  }
 }
 
 export async function runBuild({
@@ -39,6 +65,7 @@ export async function runBuild({
   const logDir = resolve(cwd, env.AHD_BUILD_LOG_DIR || ".next/cache/build-logs");
   mkdirSync(logDir, { recursive: true });
   const logPath = join(logDir, `build-${Date.now()}-${randomUUID()}.log`);
+  pruneOldBuildLogs(logDir, 15, basename(logPath));
   const logFd = openSync(logPath, "wx", 0o600);
   let activeStage = "build";
   const output = (target, chunk) => {
@@ -120,7 +147,7 @@ export async function runBuild({
       result.code !== 0 &&
       !result.signal &&
       !result.interrupted &&
-      corruptPersistence(result.tail)
+      recoverableCacheFailure(result.tail)
     ) {
       mark("cache-recovery", "start");
       clearCompilerCache(cwd);
