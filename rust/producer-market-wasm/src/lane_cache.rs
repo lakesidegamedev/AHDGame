@@ -1,4 +1,4 @@
-use super::{BinMarket, BinPool, StaticTopology, NONE, OF_WHOLE_UNITS};
+use super::{BinMarket, BinPool, StaticTopology, NONE, OF_HAS_MAX_SPEND, OF_WHOLE_UNITS};
 
 #[derive(Default)]
 struct Region {
@@ -14,7 +14,7 @@ struct Region {
 
 pub(super) struct LaneRegions {
     regions: Vec<Region>,
-    fair: Vec<Option<Region>>,
+    fair: Vec<Option<FairSection>>,
     pub(super) order_region: Vec<usize>,
     pub(super) lane_region: Vec<usize>,
     pub(super) quantity_region: Vec<usize>,
@@ -187,14 +187,9 @@ impl LaneRegions {
                     offers: offers.iter().map(|&offer| offer as usize).collect(),
                     ..Region::default()
                 };
-                section.accounts.extend(
-                    section
-                        .offers
-                        .iter()
-                        .map(|&offer| market.offer_acct[offer] as usize),
-                );
+                let mut buyers = Vec::new();
                 for &order in &section.orders {
-                    section.accounts.push(market.order_acct[order] as usize);
+                    buyers.push((market.order_acct[order] as usize, order));
                     let qty = market.order_qty_group[order];
                     let spend = market.order_spend_group[order];
                     if qty != NONE {
@@ -205,10 +200,19 @@ impl LaneRegions {
                     }
                     section.has_whole_orders |= market.order_flags[order] & OF_WHOLE_UNITS != 0;
                 }
-                sort_unique(&mut section.accounts);
+                buyers.sort_unstable();
+                let buyers = buyers
+                    .chunk_by(|a, b| a.0 == b.0)
+                    .map(|orders| {
+                        (
+                            orders[0].0,
+                            orders.iter().map(|&(_, order)| order).collect(),
+                        )
+                    })
+                    .collect();
                 sort_unique(&mut section.quantity_groups);
                 sort_unique(&mut section.spend_groups);
-                Some(section)
+                Some(FairSection { section, buyers })
             })
             .collect();
 
@@ -230,10 +234,10 @@ fn sort_unique<T: Ord>(items: &mut Vec<T>) {
 
 struct CachedRegion {
     opening: Vec<[u64; 2]>,
-    state: RoundState,
+    state: RegionState,
 }
 
-struct RoundState {
+struct RegionState {
     accounts: Vec<[f64; 2]>,
     orders: Vec<OrderState>,
     offers: Vec<[f64; 5]>,
@@ -328,14 +332,14 @@ impl LaneCache {
                         .iter()
                         .map(|&a| [opening_cash[a].to_bits(), opening_credit[a].to_bits()])
                         .collect(),
-                    state: RoundState::capture(market, region, market.region_trades[index]),
+                    state: RegionState::capture(market, region, market.region_trades[index]),
                 });
             }
         }
     }
 }
 
-impl RoundState {
+impl RegionState {
     fn capture(market: &BinMarket, region: &Region, trades: u64) -> Self {
         let mut pools = Vec::new();
         for &lane in &region.lanes {
@@ -439,20 +443,33 @@ impl RoundState {
     }
 }
 
-// Fair groups clear atomically within one lane. Compare the live state at the
-// dispatch point so even lanes that share accounts can reuse a group result.
+struct FairSection {
+    section: Region,
+    buyers: Vec<(usize, Vec<usize>)>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum BalanceDelta {
+    Purchase(u32, f64),
+    Sale(u32, f64),
+}
+
 #[derive(Default)]
 pub(super) struct FairCache {
     entries: Vec<Option<FairEntry>>,
     key: Vec<u64>,
+    opening_budgets: Vec<f64>,
     #[cfg(test)]
     pub(super) hits: usize,
 }
 
+#[derive(Default)]
 struct FairEntry {
     key: Vec<u64>,
+    exact_budgets: Vec<(usize, u64)>,
     state: RoundState,
     pooled_offers: Vec<u32>,
+    trades: u64,
 }
 
 impl FairCache {
@@ -461,12 +478,12 @@ impl FairCache {
         market: &mut BinMarket,
         topology: &LaneRegions,
         group: usize,
-        credit: &[f64],
         clear: impl FnOnce(&mut BinMarket) -> Result<(), String>,
     ) -> Result<(), String> {
-        let Some(section) = &topology.fair[group] else {
+        let Some(fair) = &topology.fair[group] else {
             return clear(market);
         };
+        let section = &fair.section;
         if section.has_whole_orders
             && section
                 .orders
@@ -477,10 +494,47 @@ impl FairCache {
         }
         let entry = &mut self.entries[group];
         self.key.clear();
-        section.write_key(market, credit, &mut self.key);
+        for &(account, ref orders) in &fair.buyers {
+            let ceiling: f64 = orders
+                .iter()
+                .map(|&order| {
+                    let (wanted, budget) = if market.carried_present[order] {
+                        (market.carried_wanted[order], market.carried_budget[order])
+                    } else {
+                        let group = market.order_qty_group[order];
+                        let wanted = if group == NONE {
+                            market.order_units[order]
+                        } else {
+                            market.order_units[order].min(market.qty_group_rem[group as usize])
+                        };
+                        let budget = if market.order_flags[order] & OF_HAS_MAX_SPEND != 0 {
+                            market.order_max_spend[order]
+                        } else {
+                            f64::MAX
+                        };
+                        (wanted, budget)
+                    };
+                    budget.min(wanted * market.order_max_price[order])
+                })
+                .sum();
+            self.key
+                .push(market.budgets[account].min(ceiling).to_bits());
+        }
+        for &i in &section.orders {
+            self.key
+                .extend(bits([market.order_units[i], market.order_max_spend[i]]));
+        }
+        let mutable_start = self.key.len();
+        section.write_state(market, &mut self.key);
         if let Some(prior) = entry {
-            if prior.key == self.key {
-                prior.state.replay(market, section);
+            if prior.key == self.key
+                && prior
+                    .exact_budgets
+                    .iter()
+                    .all(|&(i, bits)| bits == market.budgets[i].to_bits())
+            {
+                prior.state.replay(market)?;
+                market.trade_count += prior.trades;
                 market
                     .pooled_dirty_offers
                     .extend_from_slice(&prior.pooled_offers);
@@ -491,96 +545,319 @@ impl FairCache {
                 return Ok(());
             }
         }
+
         let before = market.trade_count;
         let pooled_start = market.pooled_dirty_offers.len();
-        clear(market)?;
-        let state = RoundState::capture(market, section, market.trade_count - before);
-        let mut key = entry.take().map(|old| old.key).unwrap_or_default();
-        std::mem::swap(&mut self.key, &mut key);
-        *entry = Some(FairEntry {
-            key,
-            state,
-            pooled_offers: market.pooled_dirty_offers[pooled_start..].to_vec(),
-        });
+        self.opening_budgets.clear();
+        market
+            .fair_budget_shadow
+            .resize(market.num_accounts, f64::NAN);
+        for (&(account, _), &ceiling) in fair.buyers.iter().zip(&self.key) {
+            let budget = market.budgets[account];
+            self.opening_budgets.push(budget);
+            let ceiling = f64::from_bits(ceiling);
+            market.fair_budget_shadow[account] =
+                if ceiling.is_finite() && ceiling >= 0.0 && budget >= ceiling {
+                    ceiling
+                } else {
+                    f64::NAN
+                };
+        }
+        market.record_balance_deltas = true;
+        let result = clear(market);
+        market.record_balance_deltas = false;
+        if let Err(error) = result {
+            market.balance_deltas.clear();
+            return Err(error);
+        }
+
+        let mut next = entry.take().unwrap_or_default();
+        next.exact_budgets.clear();
+        for (&(account, _), &opening) in fair.buyers.iter().zip(&self.opening_budgets) {
+            if market.fair_budget_shadow[account].is_nan() {
+                next.exact_budgets.push((account, opening.to_bits()));
+            }
+        }
+        next.state
+            .capture(market, section, &self.key[mutable_start..]);
+        std::mem::swap(&mut self.key, &mut next.key);
+        std::mem::swap(&mut market.balance_deltas, &mut next.state.balances);
+        market.balance_deltas.clear();
+        next.pooled_offers.clear();
+        next.pooled_offers
+            .extend_from_slice(&market.pooled_dirty_offers[pooled_start..]);
+        next.trades = market.trade_count - before;
+        *entry = Some(next);
         Ok(())
     }
 }
 
+fn bits<const N: usize>(values: [f64; N]) -> [u64; N] {
+    values.map(f64::to_bits)
+}
+
+fn order_bits(market: &BinMarket, i: usize) -> [u64; 7] {
+    let [deliv, cost, int_cost, int_deliv, wanted, budget] = bits([
+        market.order_deliv[i],
+        market.order_cost[i],
+        market.order_int_cost[i],
+        market.order_int_deliv[i],
+        market.carried_wanted[i],
+        market.carried_budget[i],
+    ]);
+    [
+        deliv,
+        cost,
+        int_cost,
+        int_deliv,
+        wanted,
+        budget,
+        market.carried_present[i] as u64,
+    ]
+}
+
+fn offer_bits(market: &BinMarket, i: usize) -> [u64; 5] {
+    bits([
+        market.offer_sold[i],
+        market.offer_int_deliv[i],
+        market.offer_deliv[i],
+        market.offer_rev[i],
+        market.offer_int_val[i],
+    ])
+}
+
+fn pool_bits(pool: &BinPool) -> [u64; 8] {
+    let [weight, correction, factor, sold_per_weight, total] = bits([
+        pool.weight,
+        pool.correction,
+        pool.factor,
+        pool.sold_per_weight,
+        pool.total,
+    ]);
+    [
+        weight,
+        correction,
+        factor,
+        sold_per_weight,
+        total,
+        pool.active_count as u64,
+        pool.has_pooled_sales as u64,
+        pool.dirty as u64,
+    ]
+}
+
 impl Region {
-    fn write_key(&self, market: &BinMarket, credit: &[f64], key: &mut Vec<u64>) {
+    fn write_state(&self, market: &BinMarket, key: &mut Vec<u64>) {
         for &i in &self.orders {
-            key.extend(
-                [
-                    market.order_units[i],
-                    market.order_max_spend[i],
-                    market.order_deliv[i],
-                    market.order_cost[i],
-                    market.order_int_cost[i],
-                    market.order_int_deliv[i],
-                    market.carried_wanted[i],
-                    market.carried_budget[i],
-                ]
-                .map(f64::to_bits),
-            );
-            key.push(market.carried_present[i] as u64);
+            key.extend(order_bits(market, i));
         }
-        for &i in &self.accounts {
-            key.extend(
-                [
-                    market.cash[i],
-                    market.budgets[i],
-                    market.floors[i],
-                    credit[i],
-                ]
-                .map(f64::to_bits),
-            );
-            key.push(market.has_credit[i] as u64);
-        }
-        key.extend(
-            self.quantity_groups
-                .iter()
-                .map(|&i| market.qty_group_rem[i].to_bits()),
-        );
-        key.extend(
-            self.spend_groups
-                .iter()
-                .map(|&i| market.spend_group_rem[i].to_bits()),
-        );
         for &i in &self.offers {
-            key.extend(
-                [
-                    market.offer_sold[i],
-                    market.offer_int_deliv[i],
-                    market.offer_deliv[i],
-                    market.offer_rev[i],
-                    market.offer_int_val[i],
-                ]
-                .map(f64::to_bits),
-            );
+            key.extend(offer_bits(market, i));
+        }
+        for (indices, values) in [
+            (&self.quantity_groups, &market.qty_group_rem),
+            (&self.spend_groups, &market.spend_group_rem),
+        ] {
+            key.extend(indices.iter().map(|&i| values[i].to_bits()));
         }
         for &lane in &self.lanes {
             for level in &market.lane_levels[lane] {
-                let pool = &level.pool;
-                key.extend(
-                    [
-                        pool.weight,
-                        pool.correction,
-                        pool.factor,
-                        pool.sold_per_weight,
-                        pool.total,
-                    ]
-                    .map(f64::to_bits),
-                );
-                key.extend([
-                    pool.active_count as u64,
-                    pool.has_pooled_sales as u64,
-                    pool.dirty as u64,
-                ]);
-                for values in [&pool.weights, &pool.marks, &level.accrued_sold] {
+                key.extend(pool_bits(&level.pool));
+                for values in [&level.pool.weights, &level.pool.marks, &level.accrued_sold] {
                     key.push(values.len() as u64);
-                    key.extend(values.iter().map(|value| value.to_bits()));
+                    key.extend(values.iter().map(|x| x.to_bits()));
                 }
             }
         }
+    }
+}
+
+#[derive(Default)]
+struct RoundState {
+    balances: Vec<BalanceDelta>,
+    orders: Vec<(usize, [u64; 7])>,
+    offers: Vec<(usize, [u64; 5])>,
+    quantity_groups: Vec<(usize, u64)>,
+    spend_groups: Vec<(usize, u64)>,
+    pools: Vec<PoolDelta>,
+}
+
+struct PoolDelta {
+    lane: usize,
+    level: usize,
+    header: [u64; 8],
+    weights: SeriesDelta,
+    marks: SeriesDelta,
+    accrued: SeriesDelta,
+}
+
+#[derive(Default)]
+struct SeriesDelta {
+    len: usize,
+    changed: bool,
+    values: Vec<(usize, u64)>,
+}
+
+struct OpeningBits<'a>(&'a [u64]);
+
+impl<'a> OpeningBits<'a> {
+    fn read(&mut self, len: usize) -> &'a [u64] {
+        let (values, rest) = self.0.split_at(len);
+        self.0 = rest;
+        values
+    }
+
+    fn delta<const N: usize>(&mut self, mut after: [u64; N]) -> [u64; N] {
+        for (next, &previous) in after.iter_mut().zip(self.read(N)) {
+            *next ^= previous;
+        }
+        after
+    }
+
+    fn series_delta(&mut self, after: &[f64]) -> SeriesDelta {
+        let previous_len = self.read(1)[0] as usize;
+        let previous = self.read(previous_len);
+        let values: Vec<_> = after
+            .iter()
+            .enumerate()
+            .filter_map(|(i, value)| {
+                let delta = value.to_bits() ^ previous.get(i).copied().unwrap_or(0);
+                (delta != 0).then_some((i, delta))
+            })
+            .collect();
+        SeriesDelta {
+            len: after.len(),
+            changed: previous_len != after.len() || !values.is_empty(),
+            values,
+        }
+    }
+}
+
+impl SeriesDelta {
+    fn replay(&self, values: &mut Vec<f64>) {
+        values.resize(self.len, 0.0);
+        for &(i, delta) in &self.values {
+            values[i] = f64::from_bits(values[i].to_bits() ^ delta);
+        }
+    }
+}
+
+fn apply_delta<const N: usize>(opening: [u64; N], delta: [u64; N]) -> [u64; N] {
+    std::array::from_fn(|i| opening[i] ^ delta[i])
+}
+
+impl RoundState {
+    fn capture(&mut self, market: &BinMarket, section: &Region, opening: &[u64]) {
+        // Keyed stock and results use sparse bit deltas to retain rounding and signed zeros.
+        let mut opening = OpeningBits(opening);
+        self.orders.clear();
+        self.orders.extend(section.orders.iter().filter_map(|&i| {
+            let delta = opening.delta(order_bits(market, i));
+            (delta != [0; 7]).then_some((i, delta))
+        }));
+        self.offers.clear();
+        self.offers.extend(section.offers.iter().filter_map(|&i| {
+            let delta = opening.delta(offer_bits(market, i));
+            (delta != [0; 5]).then_some((i, delta))
+        }));
+        for (indices, values, output) in [
+            (
+                &section.quantity_groups,
+                &market.qty_group_rem,
+                &mut self.quantity_groups,
+            ),
+            (
+                &section.spend_groups,
+                &market.spend_group_rem,
+                &mut self.spend_groups,
+            ),
+        ] {
+            output.clear();
+            output.extend(indices.iter().filter_map(|&i| {
+                let [delta] = opening.delta(bits([values[i]]));
+                (delta != 0).then_some((i, delta))
+            }));
+        }
+        self.pools.clear();
+        for &lane in &section.lanes {
+            for (level, state) in market.lane_levels[lane].iter().enumerate() {
+                let header = opening.delta(pool_bits(&state.pool));
+                let weights = opening.series_delta(&state.pool.weights);
+                let marks = opening.series_delta(&state.pool.marks);
+                let accrued = opening.series_delta(&state.accrued_sold);
+                if header != [0; 8] || weights.changed || marks.changed || accrued.changed {
+                    self.pools.push(PoolDelta {
+                        lane,
+                        level,
+                        header,
+                        weights,
+                        marks,
+                        accrued,
+                    });
+                }
+            }
+        }
+        debug_assert!(opening.0.is_empty());
+    }
+
+    fn replay(&self, market: &mut BinMarket) -> Result<(), String> {
+        // Reapply each debit and credit in order so changed balances round as live trades do.
+        for &delta in &self.balances {
+            match delta {
+                BalanceDelta::Purchase(account, amount) => market.post_purchase(account, amount),
+                BalanceDelta::Sale(account, amount) => market.post_sale(account, amount)?,
+            }
+        }
+        for &(i, delta) in &self.orders {
+            let [deliv, cost, int_cost, int_deliv, wanted, budget, carried] =
+                apply_delta(order_bits(market, i), delta);
+            [
+                market.order_deliv[i],
+                market.order_cost[i],
+                market.order_int_cost[i],
+                market.order_int_deliv[i],
+                market.carried_wanted[i],
+                market.carried_budget[i],
+            ] = [deliv, cost, int_cost, int_deliv, wanted, budget].map(f64::from_bits);
+            market.carried_present[i] = carried != 0;
+        }
+        for &(i, delta) in &self.offers {
+            [
+                market.offer_sold[i],
+                market.offer_int_deliv[i],
+                market.offer_deliv[i],
+                market.offer_rev[i],
+                market.offer_int_val[i],
+            ] = apply_delta(offer_bits(market, i), delta).map(f64::from_bits);
+        }
+        for (values, deltas) in [
+            (&mut market.qty_group_rem, &self.quantity_groups),
+            (&mut market.spend_group_rem, &self.spend_groups),
+        ] {
+            for &(i, delta) in deltas {
+                values[i] = f64::from_bits(values[i].to_bits() ^ delta);
+            }
+        }
+        for delta in &self.pools {
+            let level = &mut market.lane_levels[delta.lane][delta.level];
+            let pool = &mut level.pool;
+            let [weight, correction, factor, sold_per_weight, total, active_count, has_sales, dirty] =
+                apply_delta(pool_bits(pool), delta.header);
+            [
+                pool.weight,
+                pool.correction,
+                pool.factor,
+                pool.sold_per_weight,
+                pool.total,
+            ] = [weight, correction, factor, sold_per_weight, total].map(f64::from_bits);
+            pool.active_count = active_count as usize;
+            pool.has_pooled_sales = has_sales != 0;
+            pool.dirty = dirty != 0;
+            delta.weights.replay(&mut pool.weights);
+            delta.marks.replay(&mut pool.marks);
+            delta.accrued.replay(&mut level.accrued_sold);
+            level.country_shares = None;
+        }
+        Ok(())
     }
 }
