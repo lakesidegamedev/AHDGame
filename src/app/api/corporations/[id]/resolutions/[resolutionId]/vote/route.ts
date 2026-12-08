@@ -33,10 +33,7 @@ export async function POST(request: Request, { params }: Params) {
 
     const db = await getDb();
     const [corp, character, game] = await Promise.all([
-      corporationsCollection(db).findOne(
-        query,
-        { projection: { resolutions: 1 } }
-      ),
+      corporationsCollection(db).findOne(query, { projection: { resolutions: 1 } }),
       getCharacterByUserId(db, user.userId),
       getGameState(db),
     ]);

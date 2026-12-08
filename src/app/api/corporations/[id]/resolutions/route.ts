@@ -82,10 +82,9 @@ export async function GET(_request: Request, { params }: Params) {
     if (!query) return errorResponse(400, "Invalid corporation id");
     const db = await getDb();
     const [corp, game] = await Promise.all([
-      corporationsCollection(db).findOne(
-        query,
-        { projection: { shareholders: 1, resolutions: 1 } }
-      ),
+      corporationsCollection(db).findOne(query, {
+        projection: { shareholders: 1, resolutions: 1 },
+      }),
       getGameState(db),
     ]);
     if (!corp) return errorResponse(404, "Corporation not found");
@@ -117,10 +116,9 @@ export async function POST(request: Request, { params }: Params) {
 
     const db = await getDb();
     const [corp, character, game] = await Promise.all([
-      corporationsCollection(db).findOne(
-        query,
-        { projection: { shareholders: 1, resolutions: 1 } }
-      ),
+      corporationsCollection(db).findOne(query, {
+        projection: { shareholders: 1, resolutions: 1 },
+      }),
       getCharacterByUserId(db, user.userId),
       getGameState(db),
     ]);
