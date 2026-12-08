@@ -1,3 +1,4 @@
+import { wealthListComparisonTurn } from "@/lib/retention/rules/historyWindows";
 import { loadUnpaidIncomeTaxByCharacter } from "@/lib/budget/playerIncomeTaxSummary";
 import { NextResponse } from "next/server";
 import { ObjectId, type Db } from "mongodb";
@@ -283,7 +284,7 @@ export async function GET(request: Request) {
     }
 
     // Look up the snapshot from 24 turns ago for change calculations
-    const turn24Ago = Math.max(1, snapshot.turn - 24);
+    const turn24Ago = wealthListComparisonTurn(snapshot.turn);
     const oldSnapshot = await wealthListHistoryCollection<{
       exchange: string;
       turn: number;

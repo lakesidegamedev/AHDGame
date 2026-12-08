@@ -577,33 +577,6 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
       "Authenticated operator remediation specs select the collection for a reviewed repair operation.",
   },
   {
-    file: "src/lib/retention/archive.ts",
-    owner: "archiveDocs",
-    argument: "collection",
-    scopeHash: "73404f0741756d79c14e6d3d1b3025b01e7ecf5c4b8f278b92dde8de002655fa",
-    count: 1,
-    reason:
-      "The named persistence operation receives its collection from a repository-owned caller.",
-  },
-  {
-    file: "src/lib/retention/retention.ts",
-    owner: "guardIds",
-    argument: "policy.collection",
-    scopeHash: "4a8a545dc0420182eb81e5680d4da2423d7f5d7e67925e7432d0f0712e6c909b",
-    count: 1,
-    reason:
-      "The named persistence operation receives its collection from a repository-owned caller.",
-  },
-  {
-    file: "src/lib/retention/retention.ts",
-    owner: "runRetention",
-    argument: "policy.collection",
-    scopeHash: "ebd1bc40db1ac24a3806ab8df9dbe3b77915020ef3462e4f334644befee599aa",
-    count: 1,
-    reason:
-      "The named persistence operation receives its collection from a repository-owned caller.",
-  },
-  {
     file: "src/lib/sim/materializeSyntheticActors.ts",
     owner: "refuseNonSyntheticCollisions",
     argument: "collection",

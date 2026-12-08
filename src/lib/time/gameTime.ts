@@ -44,7 +44,9 @@ let pendingGameTime: Promise<GameTimeContext> | null = null;
 let cacheGeneration = 0;
 const CACHE_TTL_MS = 5000; // 5 second cache
 
-function createTurnLogRepairFilter(gameState: GameState): Record<string, unknown> {
+export function createTurnLogRepairFilter(
+  gameState: Pick<GameState, "iteration">
+): Record<string, unknown> {
   const filter: Record<string, unknown> = { success: true };
 
   // Resets are expected to bump GameState.iteration. Restricting the repair scan
