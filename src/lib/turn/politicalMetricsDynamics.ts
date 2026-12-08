@@ -1,5 +1,4 @@
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
-import { withSessionDb } from "@/lib/db/sessionDb";
 import { appendTurnHistory } from "./rules/turnHistory";
 import { loadPandemicSignal } from "@/lib/livingConflict/pandemicSignal";
 import { pandemicPoliticalEffects } from "@/lib/livingConflict/rules/pandemic";
@@ -55,8 +54,10 @@ import {
 import { macroResidualFor } from "@/lib/politicalLegislation/macroResidual";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import { resolveGameYear } from "@/lib/era/era";
-import { spendingProvider } from "@/lib/metricEngine/spendingProvider";
-import { governmentApprovalProvider, sectorRevenueTaxProvider } from "@/lib/metricEngine/providers";
+import {
+  loadMacroSharedInputs,
+  type MacroSharedInputs,
+} from "@/lib/metricEngine/macroSharedInputs";
 import type { SectorRevenueTaxPayload } from "@/lib/metricEngine/registry/economic";
 import { legacyPoliticalHalfFromBoard } from "@/lib/politicalLegislation/legacyProjection";
 import { politicalNodeTargets } from "@/lib/politicalMetrics/engineNodes";
@@ -67,9 +68,6 @@ import {
   loadRegionalDeliveryMultipliersByRegion,
 } from "@/lib/governmentFinance/deliveryMultipliers";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
-import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
-import { statesCollection } from "@/lib/db/repositories/states";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
@@ -131,29 +129,42 @@ export async function processPoliticalMetricsDynamics(
   {
     expectedWorldId,
     deferHistory,
+    macroSharedInputs,
   }: {
     expectedWorldId?: string;
+    macroSharedInputs?: Promise<MacroSharedInputs>;
     deferHistory?: (label: string, work: () => Promise<void>) => void;
   } = {}
 ): Promise<{ countriesProcessed: number; regionsDrifted: number }> {
   cadence = Math.max(1, Math.floor(cadence));
-  const inputs = await loadPoliticalMetricsInputs(db, turnNumber, cadence);
+  const inputs = await loadPoliticalMetricsInputs(db, turnNumber, cadence, macroSharedInputs);
   if (!inputs) return { countriesProcessed: 0, regionsDrifted: 0 };
-  const settle = (settlementDb: Db) =>
-    withTurnValueSettlement(settlementDb, "political-metric-dynamics", turnNumber, (txDb) =>
-      processPoliticalMetricsDynamicsWork(txDb, turnNumber, inputs, cadence)
+  if (expectedWorldId !== undefined && inputs.eraGameState?.worldEpochId !== expectedWorldId)
+    throw new Error("World changed before political metrics dynamics");
+  let verifiedEpoch = false;
+  const result = await withTurnValueSettlement(
+    db,
+    "political-metric-dynamics",
+    turnNumber,
+    async (txDb) => {
+      if (expectedWorldId !== undefined) {
+        const world = await gameStateCollection(txDb).findOne(
+          { _id: "current", worldEpochId: expectedWorldId },
+          { projection: { _id: 1 } }
+        );
+        if (!world) throw new Error("World changed before political metrics dynamics");
+        verifiedEpoch = true;
+      }
+      return processPoliticalMetricsDynamicsWork(txDb, turnNumber, inputs, cadence);
+    }
+  );
+  if (expectedWorldId !== undefined && !verifiedEpoch) {
+    const world = await gameStateCollection(db).findOne(
+      { _id: "current", worldEpochId: expectedWorldId },
+      { projection: { _id: 1 } }
     );
-  const result =
-    expectedWorldId === undefined
-      ? await settle(db)
-      : await withSessionDb(db, async (txDb) => {
-          const world = await gameStateCollection(txDb).findOne(
-            { _id: "current", worldEpochId: expectedWorldId },
-            { projection: { _id: 1 } }
-          );
-          if (!world) throw new Error("World changed before political metrics dynamics");
-          return settle(txDb);
-        });
+    if (!world) throw new Error("World changed before political metrics dynamics");
+  }
   if (result.allHistoryOps.length || result.allRegionHistoryOps.length) {
     const publish = async () => {
       await Promise.all([
@@ -171,7 +182,12 @@ export async function processPoliticalMetricsDynamics(
   return { countriesProcessed: result.countriesProcessed, regionsDrifted: result.regionsDrifted };
 }
 
-async function loadPoliticalMetricsInputs(db: Db, turnNumber: number, cadence = 1) {
+async function loadPoliticalMetricsInputs(
+  db: Db,
+  turnNumber: number,
+  cadence: number,
+  shared = loadMacroSharedInputs(db, true)
+) {
   const docsPromise = politicalMetricsCollection(db)
     .find(
       {},
@@ -188,21 +204,9 @@ async function loadPoliticalMetricsInputs(db: Db, turnNumber: number, cadence = 
       }
     )
     .toArray();
-  const states = statesCollection(db)
-    .find({}, { projection: { _id: 1, countryId: 1, population: 1, gdp: 1 } })
-    .toArray();
-  const federalBudgets = federalBudgetCollection(db)
-    .find(
-      {},
-      { projection: { countryId: 1, gdp: 1, "spending.byCategory": 1, departmentAccounts: 1 } }
-    )
-    .toArray();
-  const stateBudgets = stateBudgetsCollection(db)
-    .find({}, { projection: { "spending.byCategory": 1, regionalProgramSettlements: 1 } })
-    .toArray();
   const gameState = gameStateCollection(db).findOne(
     { _id: "current" },
-    { projection: { currentYear: 1, currentTurn: 1, startingYear: 1, preset: 1 } }
+    { projection: { currentYear: 1, currentTurn: 1, startingYear: 1, preset: 1, worldEpochId: 1 } }
   );
   const [
     countryInputs,
@@ -218,18 +222,29 @@ async function loadPoliticalMetricsInputs(db: Db, turnNumber: number, cadence = 
     allStates,
   ] = await Promise.all([
     docsPromise.then((allDocs) =>
-      loadPoliticalMetricsCountryInputs(db, turnNumber, allDocs, federalBudgets)
+      loadPoliticalMetricsCountryInputs(
+        db,
+        turnNumber,
+        allDocs,
+        shared.then((inputs) => inputs.federalBudgets)
+      )
     ),
-    spendingProvider(db, { states, federalBudgets, stateBudgets }),
-    governmentApprovalProvider(db),
-    sectorRevenueTaxProvider(db, 0, { states, gameState, skipSalesTax: true }),
+    shared.then((inputs) => inputs.spending),
+    shared.then((inputs) => inputs.governmentApproval),
+    shared.then((inputs) => inputs.sectorRevenueTax(0, { gameState, skipSalesTax: true })),
     gameState,
     loadLabourRelationsPoliticalNudgesByCountry(db, turnNumber),
     loadNorthernIrelandSignal(db),
     loadTerrorismSignal(db),
     loadPandemicSignal(db),
-    loadRegionalDeliveryMultipliersByRegion(db, turnNumber, true, undefined, stateBudgets),
-    states,
+    loadRegionalDeliveryMultipliersByRegion(
+      db,
+      turnNumber,
+      true,
+      undefined,
+      shared.then((inputs) => inputs.stateBudgets)
+    ),
+    shared.then((inputs) => inputs.states),
   ]);
   if (!countryInputs) return null;
   const publishHistory = (turnNumber - (cadence > 1 ? 3 : 0)) % HISTORY_CADENCE_TURNS === 0;

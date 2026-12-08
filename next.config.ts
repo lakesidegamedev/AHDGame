@@ -88,6 +88,9 @@ const sentryProject = process.env.SENTRY_PROJECT || SENTRY_DEFAULT_PROJECT;
 const publicSentryDsn = resolvePublicSentryDsn(process.env);
 if (publicSentryDsn) process.env.NEXT_PUBLIC_SENTRY_DSN = publicSentryDsn;
 
+const parsedBuildCpus = Number.parseInt(process.env.NEXT_BUILD_CPUS || "1", 10);
+const buildCpus = Number.isFinite(parsedBuildCpus) ? Math.max(1, Math.min(4, parsedBuildCpus)) : 1;
+
 const nextConfig: NextConfig = {
   // Browser qualification warms real routes without a production build. Keep
   // those development entries available through the serial sandbox journey.
@@ -110,8 +113,8 @@ const nextConfig: NextConfig = {
   // exactly what a local world must not run. Production stays on `next start`
   // for the reasons above.
   // Each static-generation worker holds the server bundle. Use one on every
-  // host, including self-hosted builds without Railway or CI environment vars.
-  experimental: { cpus: 1 },
+  // host by default; high-RAM dedicated builders can opt into NEXT_BUILD_CPUS.
+  experimental: { cpus: buildCpus },
   ...(process.env.SINGLEPLAYER === "1"
     ? {
         output: "standalone" as const,
@@ -124,7 +127,7 @@ const nextConfig: NextConfig = {
           // SINGLEPLAYER_PRELOAD_ENTRIES=1 restores the default for the smoke
           // workflow's measurements.
           preloadEntriesOnStart: process.env.SINGLEPLAYER_PRELOAD_ENTRIES === "1",
-          cpus: 1,
+          cpus: buildCpus,
         },
       }
     : {}),

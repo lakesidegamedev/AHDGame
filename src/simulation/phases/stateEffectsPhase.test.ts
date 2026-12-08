@@ -305,24 +305,41 @@ describe("stateEffectsAndNationalAggregation phase ordering", () => {
         "jpRegionalBudgetProcessing",
       ]) {
         before(`end:${phase}`, "start:intelligenceTurn");
+        before(`end:${phase}`, "start:investorConfidenceDecay");
+        before(`end:${phase}`, "start:stateOwnershipConcentration");
+        before(`end:${phase}`, "start:subsidyBudget");
         before(`end:${phase}`, "start:policyEffects");
       }
       before("start:policyEffects", "end:intelligenceTurn");
-      before("end:intelligenceTurn", "start:investorConfidenceDecay");
-      before("end:investorConfidenceDecay", "start:stateOwnershipConcentration");
-      before("end:stateOwnershipConcentration", "start:subsidyBudget");
       for (const phase of [
         "crisisV2Turn",
         "ministerialOrders",
         "regionalBudgetProcessing",
         "jpRegionalBudgetProcessing",
         "subsidyBudget",
+        "stateOwnershipConcentration",
       ]) {
         before(`end:${phase}`, "start:politicalMetricsDynamics");
       }
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it("starts the year crossing phases together before national metrics", async () => {
+    const { events, runtime, context } = makeHarness();
+    await stateEffectsAndNationalAggregationPhase.execute(context as never, runtime as never);
+    const phases = [
+      "eraCrossing",
+      "metricActivation",
+      "cabinetYearCrossing",
+      "militaryBranchYearCrossing",
+    ];
+    const starts = phases.map((phase) => events.indexOf(`start:${phase}`));
+    const ends = phases.map((phase) => events.indexOf(`end:${phase}`));
+    expect(Math.min(...starts)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...starts)).toBeLessThan(Math.min(...ends));
+    expect(Math.max(...ends)).toBeLessThan(events.indexOf("start:nationalMetrics"));
   });
 
   it("skips RU regional budgets without running them when RU is background", async () => {

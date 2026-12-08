@@ -23,6 +23,7 @@ import {
 import { metricApprovalContribution } from "@/lib/utils/approvalContributionRules";
 import { regionalModifierBreakdown } from "@/lib/country/rules/regionalModifierBreakdown";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
+import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
 import type {
   StateMetrics,
@@ -330,7 +331,7 @@ const fullSimCountriesByGroups = new WeakMap<object, ReadonlySet<string>>();
  * country's state without census cells has no entry and its approval stays
  * unweighted; {@link weightingFor} throws for the same gap in a playable or
  * NPP-run country. Pass a Mongo filter to scope the read (e.g. `{ countryId }`
- * or `{ _id: { $in: stateIds }, countryId }`).
+ * or `{ _id: { $in: stateIds, $nin: [...NATIONAL_SCOPE_IDS] }, countryId }`).
  */
 export async function loadElectorateGroups(
   db: Db,
@@ -903,18 +904,23 @@ async function snapshotApprovalHistoryInSession(
         .find({ countryId }, { projection: { _id: 1, population: 1 } })
         .toArray();
   const stateIds = allStates.map((state) => state._id);
-  const [allMetrics, groupsByState] = world
+  const [metrics, groupsByState] = world
     ? [world.metricsByCountry.get(countryId) ?? [], world.groupsByState]
     : await Promise.all([
         // Scope the metrics fetch to the same country so a cross-country state-ID
         // collision (CN HB / DE HB) can't pull in another country's metrics.
         // SP5: merged two-store view (macro + political halves).
-        findMergedRegionMetricsMany(db, { _id: { $in: stateIds }, countryId }),
+        findMergedRegionMetricsMany(db, {
+          _id: { $in: stateIds, $nin: [...NATIONAL_SCOPE_IDS] },
+          countryId,
+        }),
         // P6d: per-state census electorate drives the electorate-weighted approval.
         // Scoped by countryId like the metrics fetch above so a cross-country
         // state-ID collision (CN HB / DE HB) can't pull the wrong electorate.
         loadElectorateGroups(db, { _id: { $in: stateIds }, countryId }),
       ]);
+
+  const allMetrics = metrics.filter(({ _id }) => !NATIONAL_SCOPE_IDS.has(_id));
 
   // The war block is computed BEFORE the metrics guard below, and persisted on
   // both sides of it. Exhaustion integrates one point per in-game year in

@@ -29,6 +29,7 @@ export const CABINET_ROUTE_SCOPES: Record<string, CabinetLeverScope | "operation
   "department-allocation": "operational",
   "reset-action": "operational",
 
+  directives: "operational",
   setting: "stance",
 
   generals: "personnel",

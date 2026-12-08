@@ -14,7 +14,6 @@ import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { State } from "@/lib/db/types/state";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
-import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import type { GameState } from "@/lib/db/types/gameState";
@@ -47,15 +46,13 @@ import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 
 import type { CountryId } from "@/lib/constants/countries";
 import {
-  governmentApprovalProvider,
-  sectorRevenueTaxProvider,
   regionalFiscalRatiosProvider,
   fiscalTradeInputsProvider,
   warDamageProvider,
 } from "./providers";
 import { FISCAL_MIRROR_METRICS } from "./fiscalMirror";
 import { MACRO_CATEGORIES } from "@/lib/macroMetrics/paths";
-import { spendingProvider } from "./spendingProvider";
+import { loadMacroSharedInputs, type MacroSharedInputs } from "./macroSharedInputs";
 import { loadPovertyPolicyInputs } from "./povertyProvider";
 import { loadRepairingCapacityObligations } from "@/lib/livingConflict/capacityDestruction";
 
@@ -85,7 +82,6 @@ import { NO_SOCIETY_LAWS } from "@/lib/societyPressures/rules/laws";
 
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { statesCollection } from "@/lib/db/repositories/states";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
@@ -234,7 +230,11 @@ function finite(value: unknown): number | undefined {
  * Gather the projected inputs for the regional metric registry. Providers share
  * the state, budget and currency snapshots so every result uses the same inputs.
  */
-async function prepareRunMetricEngine(db: Db, turn: number) {
+async function prepareRunMetricEngine(
+  db: Db,
+  turn: number,
+  macroSharedInputs?: Promise<MacroSharedInputs>
+) {
   // SP5: prev values live in TWO stores post-split - macroMetrics carries
   // economic/population (+ economicModel) for every country; stateMetrics
   // carries the political categories for non-playables. Both are projected
@@ -271,69 +271,13 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
     ...Object.fromEntries(FISCAL_MIRROR_METRICS.map((m) => [`${m.id}.value`, 1] as const)),
   } as Record<string, 1>;
 
-  const statesPromise = statesCollection(db)
-    .find(
-      {},
-      {
-        projection: {
-          _id: 1,
-          countryId: 1,
-          population: 1,
-          votingEligiblePopulation: 1,
-          workingAgePopulation: 1,
-          militaryServicePopulation: 1,
-          gdp: 1,
-          capitalStock: 1,
-          corpGrowthInvestmentAnchor: 1,
-          corpGrowthInvestmentTurn: 1,
-          outputGap: 1,
-          legacyOutputGap: 1,
-          outputTrendGrowth: 1,
-          realOutputStartTurn: 1,
-          conflictCapacityApplied: 1,
-          sectorRealizedRevenue: 1,
-          sectorRealizedRevenueTurn: 1,
-          sectorRealizedRevenueUnit: 1,
-          sectorRevenueEma: 1,
-          sectorRevenueSnapshots: 1,
-          sectorOutputEma: 1,
-          sectorOutputSnapshots: 1,
-        },
-      }
-    )
-    .toArray();
+  const shared = macroSharedInputs ?? loadMacroSharedInputs(db);
+  const statesPromise = shared.then((inputs) => inputs.states);
+  const federalBudgetsPromise = shared.then((inputs) => inputs.federalBudgets);
+  const stateBudgetsPromise = shared.then((inputs) => inputs.stateBudgets);
   const realStatesPromise = statesPromise.then((states) =>
     states.filter((state) => !NATIONAL_SCOPE_IDS.has(state._id))
   );
-  const federalBudgetsPromise = federalBudgetCollection(db)
-    .find({})
-    .project<FederalBudget>({
-      countryId: 1,
-      stateOwnershipConcentration: 1,
-      priceIndex: 1,
-      gdp: 1,
-      gdpSmoothed: 1,
-      "economicFactors.inflationRate": 1,
-      "taxRates.salesTax": 1,
-      "taxRates.tariffs": 1,
-      "taxRates.foreignCorporateTax": 1,
-      "spending.byCategory": 1,
-    })
-    .toArray();
-  const stateBudgetsPromise = stateBudgetsCollection(db)
-    .find(
-      {},
-      {
-        projection: {
-          "taxRates.salesTax": 1,
-          "spending.byCategory": 1,
-          surplus: 1,
-          stateGdp: 1,
-          "financing.principal": 1,
-        },
-      }
-    )
-    .toArray();
   const exchangeRatesPromise = exchangeRatesCollection(db)
     .find({}, { projection: { countryId: 1, currencyCode: 1, rate: 1, baseRate: 1 } })
     .toArray();
@@ -417,31 +361,26 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
   ] = await Promise.all([
     realStatesPromise,
     macroMetricsCollection(db).find({}).project<PrevMetricsDoc>(PREV_PROJECTION).toArray(),
-    sectorRevenueTaxProvider(db, turn, {
-      states: statesPromise,
-      fxByCurrency: fxByCurrencyPromise,
-      federalBudgets: federalBudgetsPromise,
-      stateBudgets: stateBudgetsPromise,
-      gameConfig: gameConfigPromise,
-      gameState: gameStatePromise,
-    }),
+    Promise.all([realStatesPromise, previousPublicationPromise]).then(([states, previous]) =>
+      states.length === 0 || previous != null
+        ? null
+        : shared.then((inputs) =>
+            inputs.sectorRevenueTax(turn, {
+              fxByCurrency: fxByCurrencyPromise,
+              gameConfig: gameConfigPromise,
+              gameState: gameStatePromise,
+            })
+          )
+    ),
     // Per-country prime rate drives capital investment (P1c-0). Batched here so
     // there is no per-region round trip.
     centralBanksCollection<{ _id: string; primeRate?: number }>(db)
       .find({}, { projection: { _id: 1, primeRate: 1 } })
       .toArray(),
-    // Per-region per-capita budget spend by category (P2 spending backbone). One
-    // batched provider read; nodes consume it via {spending} inputs.
-    spendingProvider(db, {
-      states: statesPromise,
-      federalBudgets: federalBudgetsPromise,
-      stateBudgets: stateBudgetsPromise,
-    }),
-    // P4: last turn's stored national approval per country (the approval phase
-    // writes AFTER the engine - the lag that keeps the trust loop damped).
-    governmentApprovalProvider(db),
-    // 📊 budget-sync: per-country real fiscal ratios for the exact-mirror metrics.
-    regionalFiscalRatiosProvider(db, stateBudgetsPromise),
+    shared.then((inputs) => inputs.spending),
+    shared.then((inputs) => inputs.governmentApproval),
+    // Regional debt settlement updates the surplus and debt principal after political dynamics.
+    regionalFiscalRatiosProvider(db, macroSharedInputs ? undefined : stateBudgetsPromise),
     fiscalTradeInputsProvider(db, {
       federalBudgets: federalBudgetsPromise,
       exchangeRates: exchangeRatesPromise,
@@ -490,8 +429,8 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
     await Promise.allSettled([bankFailureEffectsPromise]);
     throw error;
   });
-  if (!policyInputs) return { kind: "early" as const, value: 0 };
   if (previousPublication != null) return { kind: "early" as const, value: previousPublication };
+  if (!policyInputs || !sectorTax) return { kind: "early" as const, value: 0 };
   const {
     eraYear,
     societyOn,
@@ -559,14 +498,12 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
   // inflates the compounded real output back.
   const priceIndexBefore = new Map<string, number>();
   const priceIndexAfter = new Map<string, number>();
-  const budgetIdByCountry = new Map<string, string>();
-  const smoothedGdpBefore = new Map<string, number | undefined>();
+  const budgetByCountry = new Map<string, FederalBudget>();
   const inflationByCountry = new Map<string, number>();
   for (const b of budgets) {
     const cid = b.countryId || (b._id === "federal" ? "US" : b._id);
-    budgetIdByCountry.set(cid, b._id);
+    budgetByCountry.set(cid, b);
     priceIndexBefore.set(cid, resolvePriceIndex(b.priceIndex));
-    smoothedGdpBefore.set(cid, b.gdpSmoothed ?? b.gdp);
     // An unseeded budget has no inflation to compound.
     inflationByCountry.set(cid, b.economicFactors?.inflationRate ?? 0);
     if (typeof b.stateOwnershipConcentration === "number") {
@@ -735,8 +672,7 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
       spendingRollup,
       turn,
       warDamageByCountryId,
-      budgetIdByCountry,
-      smoothedGdpBefore,
+      budgetByCountry,
     },
   };
 }
@@ -902,14 +838,13 @@ export async function runMetricEngine(
   ...args: Parameters<typeof prepareRunMetricEngine>
 ): Promise<number> {
   const [db, turn] = args;
-  const prepared = await prepareRunMetricEngine(db, turn);
+  const prepared = await prepareRunMetricEngine(...args);
   if (prepared.kind === "early") return prepared.value;
   const { context, worldId } = prepared;
   const writes = buildMetricStateWrites(context);
   const budgetOps = buildBudgetGdpBasisOps({
-    budgetIdByCountry: context.budgetIdByCountry,
+    budgetByCountry: context.budgetByCountry,
     priceIndexAfter: context.priceIndexAfter,
-    smoothedGdpBefore: context.smoothedGdpBefore,
     nominalGdpMillionsByCountry: writes.nominalGdpByCountry,
   });
   return withTurnValueSettlement(
@@ -918,7 +853,8 @@ export async function runMetricEngine(
     turn,
     async (txDb) => {
       await settleMetricStates(txDb, writes);
-      if (budgetOps.length > 0) await federalBudgetCollection(txDb).bulkWrite(budgetOps);
+      if (budgetOps.length > 0)
+        await federalBudgetCollection(txDb).bulkWrite(budgetOps, { ordered: false });
       return context.realStates.length;
     },
     { sourceKey: String(turn), expectedWorldId: worldId }
@@ -932,28 +868,29 @@ export async function runMetricEngine(
  * term) sees one up-to-date basis instead of a fiscal-close snapshot.
  */
 function buildBudgetGdpBasisOps(input: {
-  budgetIdByCountry: Map<string, string>;
+  budgetByCountry: ReadonlyMap<string, FederalBudget>;
   priceIndexAfter: Map<string, number>;
-  smoothedGdpBefore: Map<string, number | undefined>;
   nominalGdpMillionsByCountry: Map<string, number>;
 }): AnyBulkWriteOperation<FederalBudget>[] {
   const ops: AnyBulkWriteOperation<FederalBudget>[] = [];
   for (const [countryId, millions] of input.nominalGdpMillionsByCountry) {
-    const budgetId = input.budgetIdByCountry.get(countryId);
+    const budget = input.budgetByCountry.get(countryId);
     const priceIndex = input.priceIndexAfter.get(countryId);
-    if (budgetId === undefined || priceIndex === undefined) continue;
-    const $set: Record<string, number> = { priceIndex };
+    if (!budget || priceIndex === undefined) continue;
+    const $set: Record<string, number> = {};
+    if (priceIndex !== budget.priceIndex) $set.priceIndex = priceIndex;
     if (millions > 0) {
       const smoothed = smoothNationalGdpPerTurn(
-        input.smoothedGdpBefore.get(countryId),
+        budget.gdpSmoothed ?? budget.gdp,
         millions * 1_000_000,
         GDP_SMOOTHING_INERTIA,
         TURNS_PER_YEAR
       );
-      $set.gdp = smoothed;
-      $set.gdpSmoothed = smoothed;
+      if (smoothed !== budget.gdp) $set.gdp = smoothed;
+      if (smoothed !== budget.gdpSmoothed) $set.gdpSmoothed = smoothed;
     }
-    ops.push({ updateOne: { filter: { _id: budgetId as never }, update: { $set } } });
+    if (Object.keys($set).length)
+      ops.push({ updateOne: { filter: { _id: budget._id }, update: { $set } } });
   }
   return ops;
 }

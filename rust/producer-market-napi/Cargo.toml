@@ -1,0 +1,19 @@
+[package]
+name = "producer-market-napi"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+producer-market-core = { path = "../producer-market-core", features = ["parallel"] }
+napi = { version = "2", default-features = false, features = ["napi8", "serde-json"] }
+napi-derive = "2"
+rayon = "1"
+sha2 = "0.10"
+zstd = "0.13"
+
+[build-dependencies]
+napi-build = "2"

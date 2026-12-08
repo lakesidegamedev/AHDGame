@@ -8,6 +8,13 @@ import type { ProductionPlan } from "./productionPlan";
 import type { ProducerEconomyInput } from "./productionTypes";
 import type { ProducerOffer, PurchaseOrder } from "./producerQuotes";
 
+it("encodes input IDs exactly as JSON for printable ASCII and escaped strings", () => {
+  const values = ["", "site 42_:?\x7f", '"', "\\", "end\n", "\r", "\x00", "\x1f", "鋼", "\ud800"];
+  for (const id of values)
+    for (const commodity of values)
+      expect(inputOrderId(id, commodity)).toBe(JSON.stringify([id, "input", commodity]));
+});
+
 const output = (
   commodity: string,
   book: string,
@@ -99,6 +106,22 @@ function setup(plans: ProductionPlan[], maximum: number) {
 }
 
 describe("production input order stock indexes", () => {
+  it("preserves JSON output offer IDs for ASCII and escaped recipe names", () => {
+    const maker = plan("maker", { inputs: [recipe("iron", "world", 1)] });
+    const producer = plan('site "β"\n', {
+      outputs: ["steel", 'steel"\\'].map((commodity) =>
+        output(commodity, "world", 1, { kind: "manual", unitPrice: 5 })
+      ),
+    });
+    expect(
+      setup([maker, producer], 2)
+        .offers.slice(1)
+        .map(({ id }) => id)
+    ).toEqual(
+      producer.outputs.map(({ commodity }) => JSON.stringify([producer.id, "output", commodity]))
+    );
+  });
+
   it("matches linear stock sums for offers, feasible runs and retried input orders", () => {
     let seed = 0x134c2208;
     const pick = <T>(values: readonly T[]): T => {

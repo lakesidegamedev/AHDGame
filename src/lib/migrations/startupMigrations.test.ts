@@ -95,6 +95,21 @@ describe("runRequiredStartupMigrations", () => {
     expect(runMigrationsMock).toHaveBeenCalledTimes(2);
   });
 
+  it("recreates the cabinet directive index after resets", async () => {
+    await runRequiredStartupMigrations(db);
+    expect(REQUIRED_STARTUP_INDEX_MIGRATIONS.map((migration) => migration.id)).toContain(
+      "2026-12-01-cabinet-directives-index"
+    );
+    expect(runMigrationsMock).toHaveBeenNthCalledWith(
+      2,
+      db,
+      expect.objectContaining({
+        only: expect.arrayContaining(["2026-12-01-cabinet-directives-index"]),
+        force: true,
+      })
+    );
+  });
+
   it("recreates the ledger turn-order index on every boot, past its marker", async () => {
     await runRequiredStartupMigrations(db);
 

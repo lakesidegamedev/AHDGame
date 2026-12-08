@@ -16,11 +16,14 @@ import { pandemicMortality } from "@/lib/livingConflict/rules/pandemic";
 import type { Db } from "mongodb";
 import type { State } from "@/lib/db/types/state";
 import {
+  type StampedTarget,
   freezeAndApplyDemographicFlowPlan,
   resumeDemographicFlowReceipt,
   type DemographicFlowRegionProjection,
 } from "./flowJournal";
 import { ensureDemographicWorldEpoch } from "./worldEpoch";
+import { COUNTY_COUNTRY_IDS } from "@/lib/counties/rules";
+import { loadCountyPopulationInputs } from "./countyPlans";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import {
@@ -39,6 +42,7 @@ import {
   type MortalityBasis,
 } from "@/lib/resetMetrics/rules/demographicMeasurement";
 import { inheritedCalibrationRegion } from "@/lib/resetMetrics/rules/conversionCalibration";
+import { loadMetricLawDelivery } from "@/lib/resetMetrics/loadLawDelivery";
 import { loadResetPolicyPressure } from "@/lib/resetMetrics/loadPolicyPressure";
 import { fertilityPolicyIndex } from "@/lib/resetMetrics/rules/fertilityPolicy";
 import {
@@ -245,16 +249,6 @@ export async function runDemographicFlows(
   scope: "all" | "v2" = "all"
 ): Promise<{ regionsProcessed: number; circuitBreakerTrips: number }> {
   const worldEpochId = suppliedWorldEpochId ?? (await ensureDemographicWorldEpoch(db));
-  const prior = await resumeDemographicFlowReceipt(db, worldEpochId, turn);
-  if (prior) return prior;
-  // A missing receipt is safe to replan only when this marker proves the
-  // interrupted phase used freeze-before-write rather than the legacy path.
-  const attempt = await gameStateCollection(db).updateOne(
-    { _id: "current", worldEpochId },
-    { $set: { demographicFlowAttempt: { worldEpochId, turn } } }
-  );
-  if (attempt.matchedCount !== 1)
-    throw new Error("Population world identity changed before planning");
   // SP5: population/economic inputs live on macroMetrics; the healthcare
   // inputs (lifeExpectancy/preventableMortality) stay political - present for
   // non-playables on stateMetrics, absent for playables, which now resolve them
@@ -278,6 +272,7 @@ export async function runDemographicFlows(
   } as Record<string, 1>;
   const gameStatePromise = gameStateCollection(db).findOne<
     {
+      worldEpochId?: string;
       votingAgeEligible?: number;
       votingAgeEligibleByCountry?: Partial<Record<string, number>>;
       workingAgeEligible?: number;
@@ -292,6 +287,7 @@ export async function runDemographicFlows(
     { _id: "current" },
     {
       projection: {
+        worldEpochId: 1,
         votingAgeEligible: 1,
         votingAgeEligibleByCountry: 1,
         workingAgeEligible: 1,
@@ -307,6 +303,16 @@ export async function runDemographicFlows(
       },
     }
   );
+  const prior = await resumeDemographicFlowReceipt(db, worldEpochId, turn, gameStatePromise);
+  if (prior) return prior;
+  // A missing receipt is safe to replan only when this marker proves the
+  // interrupted phase used freeze-before-write rather than the legacy path.
+  const attempt = await gameStateCollection(db).updateOne(
+    { _id: "current", worldEpochId },
+    { $set: { demographicFlowAttempt: { worldEpochId, turn } } }
+  );
+  if (attempt.matchedCount !== 1)
+    throw new Error("Population world identity changed before planning");
   const scopedGameState = scope === "v2" ? await gameStatePromise : null;
   const scopedCountries =
     scope === "v2"
@@ -345,10 +351,11 @@ export async function runDemographicFlows(
     conflictReceptions,
     conflictLosses,
     crisisOrders,
+    countySnapshots,
   ] = await Promise.all([
     demosPromise,
     statesCollection(db)
-      .find<Pick<State, "_id" | "countryId" | "population">>(countryFilter, {
+      .find<Pick<State, "_id" | "countryId" | "population"> & StampedTarget>(countryFilter, {
         projection: { countryId: 1, population: 1, populationFlowStamp: 1 },
       })
       .toArray(),
@@ -367,6 +374,10 @@ export async function runDemographicFlows(
     loadPendingRefugeeReceptions(db, worldEpochId, turn),
     loadPendingConflictCivilianLosses(db, worldEpochId, turn),
     loadPendingCrisisPopulationOrders(db, worldEpochId, turn),
+    !scopedCountries ||
+    COUNTY_COUNTRY_IDS.some((id) => (scopedCountries as ReadonlySet<string>).has(id))
+      ? loadCountyPopulationInputs(db)
+      : [],
   ]);
   const receptionOrders = [...conflictReceptions, ...crisisOrders.reception];
   const civilianLossOrders = [...conflictLosses, ...crisisOrders.civilianLoss];
@@ -399,6 +410,7 @@ export async function runDemographicFlows(
   const v2HealthByRegion = new Map<string, ResetMetricSnapshot>();
   let v2Opening: Awaited<ReturnType<typeof resetCohortOpeningCalibration>> | undefined;
   let migrationLaws: Awaited<ReturnType<typeof loadMigrationLawPositions>> | undefined;
+  let fertilityPressure = new Map<string, Record<string, number>>();
   if (v2Countries.size > 0) {
     if (typeof gameState?.resetWorldId !== "string" || !gameState.resetWorldId)
       throw new Error("V2 cohorts lack their reset world identity");
@@ -425,11 +437,23 @@ export async function runDemographicFlows(
         }
       )
       .toArray();
-    const [opening, laws, healthBoards] = await Promise.all([
+    const worldId = gameState.resetWorldId;
+    // Deliver this turn's paid laws against the lagged health observations.
+    const lawDelivery = loadMetricLawDelivery(db, {
+      worldId,
+      turn,
+      countryIds: [...v2Countries],
+      regions: real.filter(({ countryId }) => v2Countries.has(countryId as "US" | "UK" | "JP")),
+    });
+    const [opening, laws, healthBoards, pressure] = await Promise.all([
       resetCohortOpeningCalibration(),
       loadMigrationLawPositions(db, gameState.resetWorldId, [...v2Countries]),
       healthBoardsQuery,
+      Promise.all([healthBoardsQuery, lawDelivery]).then(([boards, laws]) =>
+        loadResetPolicyPressure(db, { worldId, boards, turn, laws })
+      ),
     ]);
+    fertilityPressure = pressure;
     v2Opening = opening;
     migrationLaws = laws;
     for (const board of healthBoards) {
@@ -461,16 +485,6 @@ export async function runDemographicFlows(
       }
     }
   }
-  const fertilityPressure =
-    v2Countries.size && typeof gameState?.resetWorldId === "string"
-      ? await loadResetPolicyPressure(db, {
-          worldId: gameState.resetWorldId,
-          boards: [...v2HealthByRegion.values()],
-          // Fiscal settlement precedes demographics. Health observations stay
-          // lagged, but law delivery must use this turn's payment receipts.
-          turn,
-        })
-      : new Map<string, Record<string, number>>();
 
   // ── Stage 1: per-region LOCAL flows (aging/mortality/fertility/international) ──
   // Pass 1a: compute each region's net international migration (policy %, economic
@@ -983,6 +997,7 @@ export async function runDemographicFlows(
     refugeeReceptions: receptions.results,
     civilianLosses: civilianLosses.results,
     targetSnapshots: { demographics: demos, states, metrics: macroMetrics },
+    countySnapshots,
   });
   // 2027 world: pension and health cost pressure from this turn's national
   // age structures, read back by the federal budget.

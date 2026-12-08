@@ -225,4 +225,35 @@ describe("same-turn spillover", () => {
     expect(tvExtra).toBeCloseTo(260 / 20, 9);
     expect(next.stats.extraRequested).toBeCloseTo(280, 9);
   });
+
+  it("preserves base units when bid ceiling exceeds the anchor price", () => {
+    // Mirrors withHouseholdBidCeiling: base units anchored at 10 (budget 100 -> 10 units),
+    // but maximumUnitPrice raised 3x to 30 while maximumSpend stays 100.
+    const next = spilloverOrders({
+      orders: [
+        order("care", "healthcare_services", 10, 10),
+        {
+          id: "fin",
+          accountId: "hh",
+          commodity: "financial_services",
+          book: "world",
+          units: 10,
+          maximumUnitPrice: 30,
+          maximumSpend: 100,
+        },
+      ],
+      accounts: new Set(["hh"]),
+      outcomes: new Map(),
+      unsoldUnits: new Map([[laneKey("financial_services", "world"), 50]]),
+      laneKey,
+      share: 0.7,
+    });
+    const fin = next.orders.find((o) => o.id === "fin")!;
+    const added = 70 / 30;
+    expect(fin.maximumSpend).toBeCloseTo(170, 10);
+    expect(fin.units).toBeCloseTo(10 + added, 10);
+    expect(next.extraUnits.get("fin")).toBeCloseTo(added, 10);
+    // Subtracting spillover extraUnits recovers the original first-choice demand (10).
+    expect(fin.units - (next.extraUnits.get("fin") ?? 0)).toBeCloseTo(10, 10);
+  });
 });

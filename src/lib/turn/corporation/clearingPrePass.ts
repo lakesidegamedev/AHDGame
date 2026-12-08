@@ -42,10 +42,15 @@ import { freshMilitaryDiversion } from "@/lib/military/arsenal";
 import {
   computeDemandCappedContractReservations,
   computeSupplyAgreementBuyerDemand,
+  computeSupplyAgreementSectorDemand,
   type SettleableSupplyAgreement,
   type SupplyAgreementDemandSector,
 } from "./settleSupplyAgreements";
-import { computeContractProductionTargets } from "./contractProductionDemand";
+import { scopeOf } from "./settleSupplyAgreementsAllocation";
+import {
+  computeContractProductionTargets,
+  type ContractProductionTargetSector,
+} from "./contractProductionDemand";
 import type { FreightClass } from "@/lib/logistics/freightClass";
 import { contractScopeKeysFor } from "./loadSettleableSupplyAgreements";
 import {
@@ -199,6 +204,18 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
     [...lookups.corpById.values()].some(
       (c) => c.internalSupplyPolicy && c.internalSupplyPolicy.priority !== "market"
     );
+  const prepareAgreements =
+    supplyAgreementsEnabled && (!fundedProducerTurn || !!settleableAgreements?.length);
+  const fundedBuyerScopes = new Map<string, Set<string>>();
+  const fundedSupplierIds = new Set<string>();
+  if (fundedProducerTurn && prepareAgreements) {
+    for (const agreement of settleableAgreements ?? []) {
+      const scopes = fundedBuyerScopes.get(agreement.buyerCorpId) ?? new Set<string>();
+      scopes.add(scopeOf(agreement));
+      fundedBuyerScopes.set(agreement.buyerCorpId, scopes);
+      fundedSupplierIds.add(agreement.supplierCorpId);
+    }
+  }
   let buyerDemandByCorpCommodity: Map<string, Map<string, number>> | undefined;
   let settleFundedAds: ClearingPrePassResult["settleFundedAds"];
   let politicalMediaSettlementPlans: ClearingPrePassResult["politicalMediaSettlementPlans"] = [];
@@ -230,7 +247,8 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
     // the book ~7× in aggregate and every seller's fill collapses (~0.13
     // corporate mean fill in a market whose flows cleared 88%).
     const clearingInputs: SectorClearingInput[] = [];
-    const contractSupplyRatesBySectorId = new Map<string, Partial<Record<CommodityType, number>>>();
+    const contractTargetSectors: ContractProductionTargetSector[] = [];
+    const fundedBuyerDemand = new Map<string, Map<string, number>>();
     const supplyAgreementDemandSectors: Array<SupplyAgreementDemandSector & { sectorId: string }> =
       [];
     // Market partition (era worlds): each sector clears in its HOME COUNTRY's
@@ -270,22 +288,65 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
       // Owner identity is one fact per corporation, read by every offer leg
       // below; the era price table is one table per world.
       const isNatcorp = !!corp?.countryOwnerId;
+      const preparesSupplier =
+        prepareAgreements &&
+        market.plantsEnabled &&
+        (!fundedProducerTurn || fundedSupplierIds.has(corpId));
+      const buyerScopes = fundedBuyerScopes.get(corpId);
       for (const sector of sectors) {
         // A cold plant cannot reserve or sell stale output from its prior turn.
         if (market.plantsEnabled && sector.mothballed === true) continue;
-        // One planned-economy and embargo resolution per sector. The offer, the
-        // contract ceiling and the produced leg all price the same chain, and
-        // each of them was re-deriving it on its own.
-        const sectorDocCountryId = (sector as { countryId?: string }).countryId;
-        const plannedEconomy = isPlannedEconomy(
-          sectorDocCountryId,
-          currentYear,
-          commandEconomyEnabled
-        );
-        const sectorEmbargoSupplyFactor =
-          embargoSupplyFactorFor(sector) *
-          plannedEconomyMediaSupplyFactor(sector.sectorType, plannedEconomy);
-        const militaryRetainedFraction = 1 - freshMilitaryDiversion(sector, turn ?? 0);
+        const clears = !fundedProducerTurn || sector.sectorType === "media";
+        if (
+          !clears &&
+          !preparesSupplier &&
+          !buyerScopes &&
+          !brandLoyaltyEnabled &&
+          !internalSupplyEnabled
+        )
+          continue;
+        const sectorId = sector._id.toString();
+        const hostCode = resolveSectorHostCurrencyCode(sector, corp);
+        const hostRate = fxRateForSectorHostFromMap(sector, corp, lookups.exchangeRatesByCurrency);
+        const revenueAnchor = readCorpEconomicAnchor(sector.revenue, hostCode, hostRate);
+        if (internalSupplyEnabled || buyerScopes || (!fundedProducerTurn && prepareAgreements)) {
+          const demandSector = {
+            sectorId,
+            corporationId: corpId,
+            sectorType: sector.sectorType,
+            revenueAnchor,
+            strategyId: sector.strategyId,
+            transitionFromStrategyId: sector.transitionFromStrategyId,
+            transitionStartTurn: sector.transitionStartTurn,
+            productionPolicyLevel: sector.productionPolicyLevel,
+            producedUnits: sector.producedUnits,
+            capacityUnits: sector.operatingCapacityUnits ?? sector.capitalStock,
+            mothballed: sector.mothballed,
+            isNatcorp,
+            ...(sector.stateId ? { stateId: sector.stateId } : {}),
+          };
+          if (internalSupplyEnabled || !fundedProducerTurn)
+            supplyAgreementDemandSectors.push(demandSector);
+          if (buyerScopes) {
+            const units = computeSupplyAgreementSectorDemand({
+              sector: demandSector,
+              preset: lookups.preset,
+              hardwareInputReliefStartTurn: lookups.hardwareInputReliefStartTurn,
+              currentTurn: turn ?? 0,
+              unitScale: market.plantsEnabled ? lookups.eraUnitScale : 1,
+              plantsEnabled: market.plantsEnabled,
+            });
+            for (const [commodity, amount] of units) {
+              for (const key of contractScopeKeysFor(commodity, sector.stateId)) {
+                if (!buyerScopes.has(key)) continue;
+                const byKey = fundedBuyerDemand.get(corpId) ?? new Map<string, number>();
+                byKey.set(key, (byKey.get(key) ?? 0) + amount);
+                fundedBuyerDemand.set(corpId, byKey);
+              }
+            }
+          }
+        }
+        if (!clears && !preparesSupplier && !brandLoyaltyEnabled) continue;
         const baseRates = getEffectiveStrategyRates(
           sector.sectorType,
           sector.strategyId ?? "standard",
@@ -312,33 +373,32 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
             lookups.stateResourceCapacityByState.get(sector.stateId)
           ),
         };
-        if (
-          fundedProducerTurn &&
-          sector.sectorType !== "media" &&
-          !supplyAgreementsEnabled &&
-          !internalSupplyEnabled
-        ) {
-          if (brandLoyaltyEnabled) {
-            const sectorId = sector._id.toString();
-            const hostCode = resolveSectorHostCurrencyCode(sector, corp);
-            const hostRate = fxRateForSectorHostFromMap(
-              sector,
-              corp,
-              lookups.exchangeRatesByCurrency
-            );
-            loyaltySectorMeta.set(sectorId, {
-              corpId,
-              revenueAnchor: readCorpEconomicAnchor(sector.revenue, hostCode, hostRate),
-              commodities: Object.keys(rates.supply ?? {}).filter(
-                (commodity) => (rates.supply?.[commodity as CommodityType] ?? 0) > 0
-              ),
-              ...(fundedLoyaltyEpoch
-                ? { fundedFill: fundedTakenShare(sector, fundedLoyaltyEpoch, turn ?? 0) }
-                : {}),
-            });
-          }
-          continue;
+        if (!clears && brandLoyaltyEnabled) {
+          loyaltySectorMeta.set(sectorId, {
+            corpId,
+            revenueAnchor,
+            commodities: Object.keys(rates.supply ?? {}).filter(
+              (commodity) => (rates.supply?.[commodity as CommodityType] ?? 0) > 0
+            ),
+            ...(fundedLoyaltyEpoch
+              ? { fundedFill: fundedTakenShare(sector, fundedLoyaltyEpoch, turn ?? 0) }
+              : {}),
+          });
         }
+        if (!clears && !preparesSupplier) continue;
+        // One planned-economy and embargo resolution per sector. The offer, the
+        // contract ceiling and the produced leg all price the same chain, and
+        // each of them was re-deriving it on its own.
+        const sectorDocCountryId = (sector as { countryId?: string }).countryId;
+        const plannedEconomy = isPlannedEconomy(
+          sectorDocCountryId,
+          currentYear,
+          commandEconomyEnabled
+        );
+        const sectorEmbargoSupplyFactor =
+          embargoSupplyFactorFor(sector) *
+          plannedEconomyMediaSupplyFactor(sector.sectorType, plannedEconomy);
+        const militaryRetainedFraction = 1 - freshMilitaryDiversion(sector, turn ?? 0);
         // The output mix's weights are one table per sector, and the era price
         // table is one per world. Rebuilding either inside the commodity loops
         // below made every offer leg recompute the whole mix.
@@ -347,11 +407,12 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
           mixWeights ??= commodityMixWeights(rates.supply ?? {}, eraBasePrices);
           return mixWeightFrom(mixWeights, commodity);
         };
-        const productProject = lookups.productLinesV2Enabled
-          ? lookups.manufacturingProductByCorpId?.get(corpId)
-          : undefined;
+        const productProject =
+          lookups.productLinesV2Enabled && (clears || preparesSupplier)
+            ? lookups.manufacturingProductByCorpId?.get(corpId)
+            : undefined;
         const productAllocation = productProject?.allocations.find(
-          (allocation) => allocation.sectorId === sector._id.toString()
+          (allocation) => allocation.sectorId === sectorId
         );
         const productKind = productProject
           ? getManufacturingProductKind(productProject.kindId)
@@ -362,7 +423,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
           productAllocation &&
           productKind &&
           isLegalManufacturingProductForPlant(productProject.kindId, {
-            sectorId: sector._id.toString(),
+            sectorId,
             corporationId: corpId,
             sectorType: sector.sectorType,
             strategyId: sector.strategyId,
@@ -399,7 +460,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
                       ...new Set([...Object.keys(rates.supply ?? {}), productKind.outputCommodity]),
                     ].map((commodity) => [
                       commodity,
-                      lookups.productSectorQualityById?.get(sector._id.toString()),
+                      lookups.productSectorQualityById?.get(sectorId),
                     ])
                   ) as Partial<Record<CommodityType, number>>,
                   paidDevelopmentAnchor: productProject.developmentPaidAnchor,
@@ -420,36 +481,14 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
         const scaledProductOutput = exactProductOutput
           ? scaleManufacturedSectorOutput(exactProductOutput, productOfferScale)
           : null;
-        const sectorId = sector._id.toString();
-        if (supplyAgreementsEnabled)
-          contractSupplyRatesBySectorId.set(sectorId, rates.supply ?? {});
-        // countryId is backfilled onto every sector in buildLookups (from
-        // stateCountryMap, "US" fallback), so the cast is total in practice.
-        if (clearingGroupBySector) {
-          clearingGroupBySector.set(sectorId, sectorDocCountryId ?? "US");
-        }
-        const hostCode = resolveSectorHostCurrencyCode(sector, corp);
-        const hostRate = fxRateForSectorHostFromMap(sector, corp, lookups.exchangeRatesByCurrency);
-        const revenueAnchor = readCorpEconomicAnchor(sector.revenue, hostCode, hostRate);
-        // Shared ownership map for both bilateral supply agreements and the
-        // anonymous advertising settlement that follows clearing.
-        sectorCorpId.set(sectorId, corpId);
-        sectorTypeBySectorId.set(sectorId, sector.sectorType);
-        if (supplyAgreementsEnabled || internalSupplyEnabled) {
-          supplyAgreementDemandSectors.push({
+        if (preparesSupplier) {
+          contractTargetSectors.push({
             sectorId,
             corporationId: corpId,
-            sectorType: sector.sectorType,
-            revenueAnchor,
-            strategyId: sector.strategyId,
-            transitionFromStrategyId: sector.transitionFromStrategyId,
-            transitionStartTurn: sector.transitionStartTurn,
-            productionPolicyLevel: sector.productionPolicyLevel,
-            producedUnits: sector.producedUnits,
+            stateId: sector.stateId,
             capacityUnits: sector.operatingCapacityUnits ?? sector.capitalStock,
+            supplyRates: rates.supply ?? {},
             mothballed: sector.mothballed,
-            isNatcorp: !!lookups.corpById.get(corpId)?.countryOwnerId,
-            ...(sector.stateId ? { stateId: sector.stateId } : {}),
           });
         }
         // Production sink for the supply-agreement shortfall leg, read from
@@ -465,7 +504,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
         // Mothballed sectors: no produced entry (zero produced), but their
         // full ceiling is still accumulated. Mothballing is the operator's
         // choice and must keep owing damages on the whole contracted volume.
-        if (supplyAgreementsEnabled && market.plantsEnabled) {
+        if (preparesSupplier) {
           const achievableScaled = plantsSupplyScaledUnits({
             producedUnits: sector.contractAchievableUnits,
             isNatcorp,
@@ -493,7 +532,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
           // corp with no positive-weight output keeps the entry it had.
           if (sectorContributed) achievableByCorpCommodity.set(corpId, byKey);
         }
-        if (supplyAgreementsEnabled && market.plantsEnabled && sector.mothballed !== true) {
+        if (preparesSupplier) {
           const exactOutputUnits = scaledProductOutput?.outputUnitsByCommodity;
           const producedByKey = producedByCorpCommodity.get(corpId) ?? new Map<string, number>();
           if (exactOutputUnits) {
@@ -528,20 +567,10 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
           // a corp with none keeps the map as it found it.
           if (producedByKey.size > 0) producedByCorpCommodity.set(corpId, producedByKey);
         }
-        if (fundedProducerTurn && sector.sectorType !== "media") {
-          if (brandLoyaltyEnabled)
-            loyaltySectorMeta.set(sectorId, {
-              corpId,
-              revenueAnchor,
-              commodities: Object.keys(rates.supply ?? {}).filter(
-                (commodity) => (rates.supply?.[commodity as CommodityType] ?? 0) > 0
-              ),
-              ...(fundedLoyaltyEpoch
-                ? { fundedFill: fundedTakenShare(sector, fundedLoyaltyEpoch, turn ?? 0) }
-                : {}),
-            });
-          continue;
-        }
+        if (!clears) continue;
+        clearingGroupBySector?.set(sectorId, sectorDocCountryId ?? "US");
+        sectorCorpId.set(sectorId, corpId);
+        sectorTypeBySectorId.set(sectorId, sector.sectorType);
         const clearingInput: SectorClearingInput = {
           sectorId,
           revenue: revenueAnchor,
@@ -709,15 +738,17 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
         }
       }
     }
-    if (supplyAgreementsEnabled && settleableAgreements) {
-      buyerDemandByCorpCommodity = computeSupplyAgreementBuyerDemand({
-        preset: lookups.preset,
-        hardwareInputReliefStartTurn: lookups.hardwareInputReliefStartTurn,
-        sectors: supplyAgreementDemandSectors,
-        currentTurn: turn ?? 0,
-        unitScale: market.plantsEnabled ? lookups.eraUnitScale : 1,
-        plantsEnabled: market.plantsEnabled,
-      });
+    if (prepareAgreements && settleableAgreements) {
+      buyerDemandByCorpCommodity = fundedProducerTurn
+        ? fundedBuyerDemand
+        : computeSupplyAgreementBuyerDemand({
+            preset: lookups.preset,
+            hardwareInputReliefStartTurn: lookups.hardwareInputReliefStartTurn,
+            sectors: supplyAgreementDemandSectors,
+            currentTurn: turn ?? 0,
+            unitScale: market.plantsEnabled ? lookups.eraUnitScale : 1,
+            plantsEnabled: market.plantsEnabled,
+          });
       contractedByCorpCommodity = computeDemandCappedContractReservations({
         agreements: settleableAgreements,
         buyerDemandByCorpCommodity,
@@ -725,19 +756,14 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
       if (market.plantsEnabled && contractedByCorpCommodity.size > 0) {
         market.contractProductionTargetBySectorId = computeContractProductionTargets({
           reservations: contractedByCorpCommodity,
-          sectors: [...lookups.sectorsByCorp.values()].flatMap((sectors) =>
-            sectors.map((sector) => ({
-              sectorId: sector._id.toString(),
-              corporationId: sector.corporationId.toString(),
-              stateId: sector.stateId,
-              capacityUnits: sector.operatingCapacityUnits ?? sector.capitalStock,
-              supplyRates: contractSupplyRatesBySectorId.get(sector._id.toString()) ?? {},
-              mothballed: sector.mothballed,
-            }))
-          ),
+          sectors: contractTargetSectors,
           basePrices: eraBasePrices,
         });
       }
+    }
+    if (fundedProducerTurn && supplyAgreementsEnabled && settleableAgreements?.length === 0) {
+      buyerDemandByCorpCommodity = new Map();
+      contractedByCorpCommodity = new Map();
     }
     if (market.mediaRegulationEnabled) {
       const stateConditionsById = new Map<string, MediaStateRegulation>();

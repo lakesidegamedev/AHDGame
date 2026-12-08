@@ -648,9 +648,11 @@ async function batchProductAdvertisingOrders(
     bucket.push(order);
     byPool.set(poolId, bucket);
   }
-  const projected: BatchOrder[] = [];
-  for (const [poolId, poolOrders] of byPool) {
+  const projectedByPool = new Map<string, BatchOrder[]>();
+  await runInLanes([...byPool], 4, async ([poolId, poolOrders]) => {
     const pool = poolById.get(poolId);
+    const projected: BatchOrder[] = [];
+    projectedByPool.set(poolId, projected);
     for (let start = 0; start < poolOrders.length; start += 150) {
       const chunk = poolOrders.slice(start, start + 150);
       if (!(await creditAdvertisingPoolChunk(db, journal, poolId, pool, chunk, now))) {
@@ -660,13 +662,22 @@ async function batchProductAdvertisingOrders(
       }
       projected.push(...chunk);
     }
-  }
+  });
+  const projected = [...byPool.keys()].flatMap((poolId) => projectedByPool.get(poolId) ?? []);
 
   try {
-    await insertFixedDocuments(
-      productAdvertisingPayablesCollection(db),
-      projected.map(({ transition }) => transition.projections[0].insert as Document)
-    );
+    const inserts = await Promise.allSettled([
+      insertFixedDocuments(
+        productAdvertisingPayablesCollection(db),
+        projected.map(({ transition }) => transition.projections[0].insert as Document)
+      ),
+      insertFixedDocuments(
+        ledgerEntriesCollection<Document>(db),
+        projected.map(({ transition }) => transition.projections[2].insert as Document)
+      ),
+    ]);
+    const failed = inserts.find((insert) => insert.status === "rejected");
+    if (failed) throw failed.reason;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await journal.bulkWrite(
@@ -737,33 +748,6 @@ async function batchProductAdvertisingOrders(
     }
   }
   const finished = projected.filter((order) => published.has(order.transition.key));
-  try {
-    await insertFixedDocuments(
-      ledgerEntriesCollection<Document>(db),
-      finished.map(({ transition }) => transition.projections[2].insert as Document)
-    );
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    await journal.bulkWrite(
-      projected.map(({ transition }) => ({
-        updateOne: {
-          filter: { _id: transition.key },
-          update: { $set: { status: "partial", error: message } },
-        },
-      })),
-      { ordered: false }
-    );
-    for (const order of projected)
-      outcomes.set(order.transition.key, {
-        status: "partial",
-        key: order.transition.key,
-        appliedLegs: [0, 1],
-        appliedProjections: [],
-        newlyAppliedProjections: [],
-        error: message,
-      });
-    return outcomes;
-  }
   if (finished.length) {
     const marked = await journal.bulkWrite(
       finished.map(({ transition }) => ({
@@ -811,17 +795,21 @@ async function batchProductAdvertisingOrders(
   return outcomes;
 }
 
+interface ProductAdvertisingSettlementOptions {
+  /** Stop after buyer settlement so clearing can run after both order passes. */
+  skipClearing?: boolean;
+  exchangeRatesByCurrency?: ReadonlyMap<CurrencyCode, number>;
+  settlementQueue?: KeyedQueue;
+}
+
 export async function settleProductAdvertisingObligations(
   db: Db,
   corporationIds: readonly ObjectId[],
   currentTurn: number,
   family: ProductAdvertisingFamily = "media",
-  options: {
-    /** Tests stop after stage 1 to model a turn that died before clearing. */
-    skipClearing?: boolean;
-    exchangeRatesByCurrency?: ReadonlyMap<CurrencyCode, number>;
-  } = {}
+  options: ProductAdvertisingSettlementOptions = {}
 ): Promise<ObjectId[]> {
+  const lock = options.settlementQueue ?? new KeyedQueue();
   const touched = new Map<string, ObjectId>();
   const touchCorporation = (id: string) => {
     if (!ObjectId.isValid(id)) return;
@@ -1029,7 +1017,15 @@ export async function settleProductAdvertisingObligations(
   for (const entry of parsed) {
     if (entry.receipt) continue;
     const key = entry.keys.find((candidate) => !rejectedKeys.has(candidate));
-    if (key && priorKeys.has(key)) earlyResumed.set(key, await resumeSettlement(db, key));
+    if (key && priorKeys.has(key)) {
+      const obligation = entry.due[entry.keys.indexOf(key)];
+      const keys = [
+        `corporations:${entry.row._id.toHexString()}`,
+        `pool:${clearingPoolId(family, obligation.buyerCurrencyCode)}`,
+        ...obligation.sellerAllocations.map((seller) => `corporations:${seller.corporationId}`),
+      ];
+      earlyResumed.set(key, await lock.run(keys, () => resumeSettlement(db, key)));
+    }
   }
 
   const batchOrders: BatchOrder[] = [];
@@ -1053,7 +1049,10 @@ export async function settleProductAdvertisingObligations(
       }),
     });
   }
-  const batched = await batchProductAdvertisingOrders(db, batchOrders);
+  const batched = await lock.run(
+    batchOrders.map(({ buyer }) => `corporations:${buyer._id.toHexString()}`),
+    () => batchProductAdvertisingOrders(db, batchOrders)
+  );
 
   // Each row settles only its own buyer's orders, in order, and returns the
   // corporations it touched; they are merged in row order afterwards so the
@@ -1132,7 +1131,6 @@ export async function settleProductAdvertisingObligations(
   // clearing pool, whose credit legs need one writer at a time. Rows therefore
   // run in bounded lanes, serialized per buyer, per clearing pool and, for a
   // resumed order that may still pay sellers directly, per seller.
-  const lock = new KeyedQueue();
   const touchedByRow: string[][] = parsed.map(() => []);
   const work = parsed.map((entry, index) => {
     const lockKeys = [`corporations:${entry.row._id.toHexString()}`];
@@ -1174,7 +1172,7 @@ export async function settleMediaProductAdvertisingObligations(
   db: Db,
   corporationIds: readonly ObjectId[],
   currentTurn: number,
-  options?: { exchangeRatesByCurrency?: ReadonlyMap<CurrencyCode, number> }
+  options?: ProductAdvertisingSettlementOptions
 ): Promise<ObjectId[]> {
   return settleProductAdvertisingObligations(db, corporationIds, currentTurn, "media", options);
 }

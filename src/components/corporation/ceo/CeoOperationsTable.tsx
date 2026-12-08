@@ -1,7 +1,5 @@
 "use client";
 
-import { sectorDisplayRevenue, sectorDisplayProfit, sectorDisplayMargin } from "../sectorSortUtils";
-
 import { Fragment, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -195,8 +193,8 @@ function OperationsRow({
   const active = sector.productionPolicyLevel ?? 0;
   const effects = getPolicyEffectInfo(active);
   const scale = (daily: number) => perTurn(daily);
-  const revenue = sectorDisplayRevenue(sector);
-  const margin = sectorDisplayMargin(sector) ?? NaN;
+  const revenue = sector.financialRevenue ?? sector.revenue;
+  const margin = sector.fillAdjustedMarginPct ?? sector.effectiveProfitMargin;
   const flag = STATE_FLAGS[sector.stateId];
 
   async function run(action: () => Promise<SectorLeverResult>, success: string) {
@@ -309,16 +307,8 @@ function OperationsRow({
         <Td align="right" className={signTone(margin)}>
           {Number.isFinite(margin) ? `${margin.toFixed(1)}%` : "n/a"}
         </Td>
-        <Td align="right" className={signTone(sectorDisplayProfit(sector))}>
-          {fmtSigned(scale(sectorDisplayProfit(sector)))}
-          {sector.ownSiteMemoValue != null && sector.ownSiteMemoValue > 0 && (
-            <span
-              className="block text-body-sm text-muted"
-              title="Free transfers book no sale. This is what this site sent your own sites, at its own asking price. This estimate is separate from revenue, profit and net margin."
-            >
-              {fmt(scale(sector.ownSiteMemoValue))} to own sites
-            </span>
-          )}
+        <Td align="right" className={signTone(sector.profit)}>
+          {fmtSigned(scale(sector.profit))}
         </Td>
         <Td align="right" className="hidden text-muted lg:table-cell">
           {sector.workers.toLocaleString("en-US")}
@@ -342,7 +332,6 @@ function OperationsRow({
                 fill={sector.fillRate}
                 band={sector.fillRateBand}
                 ownSiteShare={sector.ownSiteShare}
-                ownTruckHaulTeu={sector.ownTruckHaulTeu}
                 plantCount={sectorPlantCount(sector)}
                 className="items-end"
               />
@@ -431,7 +420,7 @@ function OperationsRow({
               type="number"
               min={WAGE_LEVEL_MIN}
               max={WAGE_LEVEL_MAX}
-              step={0.01}
+              step={0.05}
               aria-label={`Wage level, ${sector.stateName} ${sector.sectorLabel}`}
               value={wageDraft ?? wageValue.toFixed(2)}
               disabled={busy}
@@ -503,8 +492,6 @@ interface Scope {
 
 function BulkBar({
   scopes,
-  sectors,
-  homeCountry,
   plantsMode,
   labourEnabled,
   pricingEnabled,
@@ -514,8 +501,6 @@ function BulkBar({
   fmtSigned,
 }: {
   scopes: Scope[];
-  sectors: SectorDetail[];
-  homeCountry: string;
   plantsMode: boolean;
   /** Opens the build-across-sectors dialog (plants tier only). */
   onOpenBulkBuild?: () => void;
@@ -528,8 +513,8 @@ function BulkBar({
   const [scopeKey, setScopeKey] = useState(scopes[0]?.key ?? "");
   const scope = scopes.find((s) => s.key === scopeKey) ?? scopes[0];
   const [policy, setPolicy] = useState("0");
-  const [posture, setPosture] = useState("auto");
   const [growth, setGrowth] = useState("0");
+  const [posture, setPosture] = useState("auto");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [preview, setPreview] = useState<{
@@ -543,15 +528,6 @@ function BulkBar({
     action: "mothball" | "reactivate";
     eligible: number;
     locked: number;
-  } | null>(null);
-  const [pricingPreview, setPricingPreview] = useState<{
-    value: number | null;
-    rows: Array<{
-      id: string;
-      label: string;
-      oldPosture: number | null;
-      newPosture: number | null;
-    }>;
   } | null>(null);
 
   if (!scope) return null;
@@ -678,15 +654,13 @@ function BulkBar({
 
         {pricingEnabled && (
           <span className={fieldLabel}>
-            <label htmlFor="bulk-pricing">Pricing</label>
+            <label htmlFor="bulk-pricing">Market price</label>
             <select
               id="bulk-pricing"
-              aria-label="Bulk pricing"
+              aria-label="Bulk market price"
+              title="Sets every sector in the chosen scope. Auto lets the market set the price."
               value={posture}
-              onChange={(e) => {
-                setPosture(e.target.value);
-                setPricingPreview(null);
-              }}
+              onChange={(e) => setPosture(e.target.value)}
               className="h-7 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-1 text-body-sm text-foreground focus:border-foreground focus:outline-none"
             >
               <option value="auto">Auto</option>
@@ -700,25 +674,13 @@ function BulkBar({
               disabled={busy}
               onClick={() => {
                 const value = posture === "auto" ? null : Number(posture);
-                const matching = sectors.filter(
-                  (s) =>
-                    s.pricingPosture !== undefined &&
-                    (s.countryId ?? homeCountry) === scope.country &&
-                    (scope.sectorType === null || s.sectorType === scope.sectorType)
+                void apply(
+                  { pricingPosture: value },
+                  (n) => `Market price ${postureLabel(value)} on ${n} sectors`
                 );
-                setMessage(null);
-                setPricingPreview({
-                  value,
-                  rows: matching.map((s) => ({
-                    id: s._id,
-                    label: `${s.sectorLabel} · ${s.stateName}`,
-                    oldPosture: s.pricingPosture ?? null,
-                    newPosture: value,
-                  })),
-                });
               }}
             >
-              Set pricing
+              Set price
             </SmallButton>
           </span>
         )}
@@ -834,51 +796,6 @@ function BulkBar({
           </SmallButton>
         </div>
       )}
-      {pricingPreview && (
-        <div
-          className="space-y-2 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border/70 bg-background/60 p-2 text-body-sm"
-          role="status"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-medium text-foreground">
-              Pricing {postureLabel(pricingPreview.value)} on {pricingPreview.rows.length}{" "}
-              {pricingPreview.rows.length === 1 ? "sector" : "sectors"}:
-            </span>
-            <div className="flex items-center gap-2">
-              <SmallButton
-                tone="primary"
-                disabled={busy}
-                onClick={async () => {
-                  const value = pricingPreview.value;
-                  setPricingPreview(null);
-                  await apply(
-                    { pricingPosture: value },
-                    (n) => `Pricing ${postureLabel(value)} on ${n} sectors`
-                  );
-                }}
-              >
-                Confirm
-              </SmallButton>
-              <SmallButton disabled={busy} onClick={() => setPricingPreview(null)}>
-                Cancel
-              </SmallButton>
-            </div>
-          </div>
-          <div className="grid max-h-36 gap-1 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
-            {pricingPreview.rows.map((row) => (
-              <div
-                key={row.id}
-                className="flex items-center justify-between gap-2 rounded border border-card-border/40 px-2 py-1"
-              >
-                <span className="truncate text-muted">{row.label}</span>
-                <span className="shrink-0 font-mono text-foreground">
-                  {postureLabel(row.oldPosture)} → {postureLabel(row.newPosture)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
       <InlineStatus message={message?.text} tone={message?.tone ?? "muted"} />
     </div>
   );
@@ -983,9 +900,9 @@ export default function CeoOperationsTable({
 
   const sorted = useMemo(() => {
     const value: Record<SortKey, (s: SectorDetail) => number> = {
-      revenue: sectorDisplayRevenue,
-      margin: (s) => sectorDisplayMargin(s) ?? -Infinity,
-      profit: sectorDisplayProfit,
+      revenue: (s) => s.financialRevenue ?? s.revenue,
+      margin: (s) => s.fillAdjustedMarginPct ?? s.effectiveProfitMargin,
+      profit: (s) => s.profit,
       fill: (s) => s.fillRate ?? -1,
     };
     const dir = sortDir === "asc" ? 1 : -1;
@@ -1020,8 +937,6 @@ export default function CeoOperationsTable({
         <>
           <BulkBar
             scopes={scopes}
-            sectors={sectors}
-            homeCountry={homeCountry}
             plantsMode={plantsMode}
             labourEnabled={wagesEnabled}
             pricingEnabled={pricingEnabled}
@@ -1032,7 +947,6 @@ export default function CeoOperationsTable({
           />
           {plantsMode && (
             <BulkBuildCapacityDialog
-              corpId={corpId}
               open={bulkBuildOpen}
               onClose={() => setBulkBuildOpen(false)}
               sectors={sectors}

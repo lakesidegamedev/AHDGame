@@ -73,7 +73,7 @@ function createTurnCache(env: SectorTurnEnv) {
   const subsidiesByMarket = new Map<string, CorporationLookups["activeSubsidies"]>();
   const disasterPenalties = new Map<string, ReturnType<typeof computeDisasterPenaltySplit>>();
   const stateMetricMargins = new Map<string, ReturnType<typeof computeStateMetricMarginTotals>>();
-  const exportPremiums = new Map<string, number>();
+  const exportPremiumsByTech = new WeakMap<AggregatedTechEffects, Map<string, number>>();
   const managementOverheadByCorp = new Map<string, number>();
   for (const subsidy of lookups.activeSubsidies) {
     if (subsidy.scope === "state") {
@@ -260,7 +260,7 @@ function createTurnCache(env: SectorTurnEnv) {
     if (input.transitionFromStrategyId) {
       return computeStateMetricMarginTotals(input);
     }
-    const key = `${stateId}|${sectorType}|${input.strategyId ?? "standard"}`;
+    const key = `${stateId}|${input.countryId ?? ""}|${sectorType}|${input.strategyId ?? "standard"}`;
     let result = stateMetricMargins.get(key);
     if (!result) {
       result = computeStateMetricMarginTotals(input);
@@ -271,19 +271,25 @@ function createTurnCache(env: SectorTurnEnv) {
 
   function exportPremiumFor(
     country: CountryId,
-    sectorType: CorporateSector["sectorType"],
-    strategyId: string,
-    supply: Partial<Record<CommodityType, number>>,
-    cacheable: boolean
+    sector: Pick<CorporateSector, "sectorType" | "strategyId" | "stateId">,
+    tech: AggregatedTechEffects,
+    transitioning: boolean,
+    supply: () => Partial<Record<CommodityType, number>>
   ) {
     const intensity = lookups.exportIntensityByCountry.get(country);
     if (!intensity?.size) return 0;
-    if (!cacheable) return computeExportPremium(supply, intensity);
-    const key = `${country}|${sectorType}|${strategyId}`;
-    let premium = exportPremiums.get(key);
+    if (transitioning) return computeExportPremium(supply(), intensity);
+    let premiums = exportPremiumsByTech.get(tech);
+    if (!premiums) {
+      premiums = new Map();
+      exportPremiumsByTech.set(tech, premiums);
+    }
+    const state = sector.sectorType === "extraction" ? sector.stateId : "";
+    const key = `${country}|${sector.sectorType}|${sector.strategyId ?? "standard"}|${state}`;
+    let premium = premiums.get(key);
     if (premium === undefined) {
-      premium = computeExportPremium(supply, intensity);
-      exportPremiums.set(key, premium);
+      premium = computeExportPremium(supply(), intensity);
+      premiums.set(key, premium);
     }
     return premium;
   }

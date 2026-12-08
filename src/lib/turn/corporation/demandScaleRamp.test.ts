@@ -18,6 +18,7 @@ import {
   DEMAND_SCALE_RAMP_STAGE,
   type DemandScaleRampCountryState,
 } from "@/lib/market/producerMarket/rules/demandScaleRamp";
+import { RETAINED_PROFIT_SHARE } from "@/lib/market/producerMarket/profitDistributionRules";
 import { makeCorporation } from "@/lib/test-utils/factories";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import {
@@ -45,6 +46,11 @@ interface FixtureOptions {
   fiscalScaleStage: number;
   externalBroadMoney?: number;
   openingHouseholdWalletCash?: number;
+  corpLiquidCapital?: number;
+  priorSectorProfit?: number;
+  priorOtherOperatingPaid?: number;
+  stateBudgetsStage?: number;
+  stateWelfareAnnual?: number;
   priorRampState?: DemandScaleRampCountryState;
   priorShadowRampState?: DemandScaleRampCountryState;
   priceRatio?: number;
@@ -54,6 +60,7 @@ interface FixtureOptions {
   glideShare?: number;
   openingEmployment?: EmploymentState | null;
   failAfterConservedFunding?: boolean;
+  failAfterHouseholdFunding?: boolean;
   drainCentralBankBeforeConservedMove?: boolean;
 }
 
@@ -71,7 +78,7 @@ async function runRampFixtureTurn(options: FixtureOptions) {
     name: "Heartland Foods",
     countryId: "US",
     liquidCurrencyCode: "USD",
-    liquidCapital: 100_000_000,
+    liquidCapital: options.corpLiquidCapital ?? 100_000_000,
     totalShares: 1_000_000,
     ceoType: "npp",
     producerPayables: { worldEpoch, turn: options.turn - 1, claims: [] },
@@ -104,7 +111,10 @@ async function runRampFixtureTurn(options: FixtureOptions) {
       turn: options.turn - 1,
       revenue: 2_000_000,
       inputsConsumed: 500_000,
-      profit: 900_000,
+      profit: options.priorSectorProfit ?? 900_000,
+      ...(options.priorOtherOperatingPaid !== undefined
+        ? { otherOperatingPaid: options.priorOtherOperatingPaid }
+        : {}),
     },
   };
 
@@ -159,7 +169,19 @@ async function runRampFixtureTurn(options: FixtureOptions) {
       },
     },
   ]);
-  memory.seed("stateBudgets", []);
+  memory.seed(
+    "stateBudgets",
+    options.stateWelfareAnnual != null
+      ? [
+          {
+            _id: "US_CA_BUDGET",
+            stateId: "US_CA",
+            countryId: "US",
+            spending: { byCategory: { welfare: options.stateWelfareAnnual } },
+          },
+        ]
+      : []
+  );
   memory.seed("statePolicies", []);
   memory.seed("macroCountries", []);
   memory.seed("centralBanks", [
@@ -251,6 +273,9 @@ async function runRampFixtureTurn(options: FixtureOptions) {
     ]),
     politicalBoardByState: new Map(),
     stateTransportSpendingByState: new Map(),
+    ...(options.stateWelfareAnnual != null
+      ? { stateWelfareSpendingByState: new Map([["US_CA", options.stateWelfareAnnual]]) }
+      : {}),
     statePopulationByState: new Map([["US_CA", 40_000_000]]),
     stateIncomeSharesByState: new Map(),
     stateGdpByState: new Map([["US_CA", 4_000_000]]),
@@ -303,6 +328,9 @@ async function runRampFixtureTurn(options: FixtureOptions) {
     demandScaleRampMax: 0.25,
     demandScaleRampHoldTurns: 12,
     demandScaleRampConserveM2: true,
+    ...(options.stateBudgetsStage !== undefined
+      ? { stateBudgetsStage: options.stateBudgetsStage }
+      : {}),
     ...(options.maxRise !== undefined ? { demandScaleRampMaxRise: options.maxRise } : {}),
     ...(options.maxLead !== undefined ? { demandScaleRampMaxLead: options.maxLead } : {}),
     ...(options.glideShare !== undefined ? { demandScaleRampGlideShare: options.glideShare } : {}),
@@ -318,7 +346,7 @@ async function runRampFixtureTurn(options: FixtureOptions) {
       env,
     });
 
-  if (options.failAfterConservedFunding) {
+  if (options.failAfterConservedFunding || options.failAfterHouseholdFunding) {
     const ledger = memory.collection("ledgerEntries");
     const insert = ledger.insertMany.bind(ledger);
     let crashed = false;
@@ -326,7 +354,13 @@ async function runRampFixtureTurn(options: FixtureOptions) {
       const funded = memory
         .collection("bankMoneyMoves")
         .docs.some(
-          (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND && m.status === "applied"
+          (m) =>
+            m.status === "applied" &&
+            (options.failAfterHouseholdFunding
+              ? m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND ||
+                m.kind === "producer_household_transfer" ||
+                m.kind === "producer_household_bank_deposit"
+              : m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND)
         );
       if (!crashed && funded) {
         crashed = true;
@@ -990,14 +1024,14 @@ it("reads live producerEconomyAccounts wallet balances safely, skips missing rat
   expect(cleanOverhang.outcomeDoc?.demandScaleRamp?.US?.tripwireReason).toBe("wallet_overhang");
   expect(cleanOverhang.outcomeDoc?.demandScaleRamp?.US?.brakeHeat).toBe(1);
 
-  // Full crash-retry after household transfers & conserved funding mutated wallets:
+  // Full crash-retry after household transfers & bank moves mutated wallets:
   // retry must read exact persisted pre-move opening balance, matching the clean run verbatim!
   const crashedOverhang = await runRampFixtureTurn({
     turn: 50,
     rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
     fiscalScaleStage: 0,
     openingHouseholdWalletCash: 1_000_000_000,
-    failAfterConservedFunding: true,
+    failAfterHouseholdFunding: true,
     priorRampState: {
       demandScale: 0.005,
       plateauIndex: 0,
@@ -1005,6 +1039,9 @@ it("reads live producerEconomyAccounts wallet balances safely, skips missing rat
       turn: 49,
     },
   });
+  expect(
+    crashedOverhang.bankMoves.filter((m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND)
+  ).toHaveLength(0);
   expect(crashedOverhang.outcomeDoc?.demandScaleRamp?.US?.householdWalletTurns).toBeCloseTo(
     cleanOverhang.outcomeDoc?.demandScaleRamp?.US?.householdWalletTurns ?? 0,
     6
@@ -1057,13 +1094,16 @@ it("reads live producerEconomyAccounts wallet balances safely, skips missing rat
     budgetCountries: new Set(["US"]),
   });
   expect(initial.fromPersistedSnapshot).toBe(false);
+  expect(initial.hasWalletBalances).toBe(true);
   expect(initial.cashByCountry.get("US")).toBeCloseTo(500, 6);
+  expect(initial.cashByWallet.get(usWalletId)).toBeCloseTo(500, 6);
   expect(initial.cashByCountry.has("XX")).toBe(false);
 
   await persistRampOpeningWalletCashSnapshot(db, {
     worldEpoch: "ep-snap",
     turn: 50,
     cashByCountry: initial.cashByCountry,
+    cashByWallet: initial.cashByWallet,
   });
   // Stored under its own _id so `{ _id: worldEpoch }` is untouched.
   expect(
@@ -1089,13 +1129,16 @@ it("reads live producerEconomyAccounts wallet balances safely, skips missing rat
     budgetCountries: new Set(["US"]),
   });
   expect(retried.fromPersistedSnapshot).toBe(true);
+  expect(retried.hasWalletBalances).toBe(true);
   expect(retried.cashByCountry.get("US")).toBeCloseTo(500, 6);
+  expect(retried.cashByWallet.get(usWalletId)).toBeCloseTo(500, 6);
 
   // Attempting to persist again on turn 50 must not overwrite the opening snapshot.
   await persistRampOpeningWalletCashSnapshot(db, {
     worldEpoch: "ep-snap",
     turn: 50,
     cashByCountry: new Map([["US", 1_450]]),
+    cashByWallet: new Map([[usWalletId, 1_450]]),
   });
   const stillOriginal = await loadLiveHouseholdWalletCashAnchorByCountry(db, {
     worldEpoch: "ep-snap",
@@ -1104,6 +1147,7 @@ it("reads live producerEconomyAccounts wallet balances safely, skips missing rat
     budgetCountries: new Set(["US"]),
   });
   expect(stillOriginal.cashByCountry.get("US")).toBeCloseTo(500, 6);
+  expect(stillOriginal.cashByWallet.get(usWalletId)).toBeCloseTo(500, 6);
 
   // Next turn (51) reads fresh live balances (1_450) instead of stale turn-50 snapshot.
   const nextTurn = await loadLiveHouseholdWalletCashAnchorByCountry(db, {
@@ -1114,6 +1158,7 @@ it("reads live producerEconomyAccounts wallet balances safely, skips missing rat
   });
   expect(nextTurn.fromPersistedSnapshot).toBe(false);
   expect(nextTurn.cashByCountry.get("US")).toBeCloseTo(1_450, 6);
+  expect(nextTurn.cashByWallet.get(usWalletId)).toBeCloseTo(1_450, 6);
 });
 
 it("keeps full lead multiplier on legacy high flat prices and honors opt-in glide knobs in Stage 2 ACTIVE", async () => {
@@ -1165,4 +1210,560 @@ it("keeps full lead multiplier on legacy high flat prices and honors opt-in glid
   expect(tuned?.brakeHeat).toBe(0);
   expect(tuned?.leadMultiplier).toBeCloseTo(1.35, 4);
   expect(tuned?.demandScale).toBeCloseTo(0.005 * 1.1, 6);
+});
+
+it("counts settled operating income, cash-capped AI dividends via distributeProfits, transfers, and float income in householdTurnIncomeAnchor", () => {
+  const turn = 478;
+  const aiCorpId = new ObjectId();
+  const cashConstrainedAiCorpId = new ObjectId();
+  const nonAiNppCorpId = new ObjectId();
+  const multinationalAiCorpId = new ObjectId();
+  const playerCorpId = new ObjectId();
+  const stateCorpId = new ObjectId();
+
+  const aiCorp = makeCorporation({
+    _id: aiCorpId,
+    name: "Heartland AI",
+    countryId: "US",
+    ceoType: "npp",
+  });
+  const cashConstrainedAiCorp = makeCorporation({
+    _id: cashConstrainedAiCorpId,
+    name: "TightCash AI",
+    countryId: "US",
+    ceoType: "npp",
+  });
+  // Even if ceoType === "npp", a corp classified as non-AI in ownerKindByCompany must not be counted.
+  const nonAiNppCorp = makeCorporation({
+    _id: nonAiNppCorpId,
+    name: "Reclassified Corp",
+    countryId: "US",
+    ceoType: "npp",
+  });
+  // Multinational AI corp headquartered in DE whose first operating wallet is in US.
+  const multinationalAiCorp = makeCorporation({
+    _id: multinationalAiCorpId,
+    name: "Transatlantic AI",
+    countryId: "DE",
+    ceoType: "npp",
+  });
+  const playerCorp = makeCorporation({
+    _id: playerCorpId,
+    name: "Player Holdings",
+    countryId: "US",
+    ceoType: "character",
+  });
+  const stateCorp = makeCorporation({
+    _id: stateCorpId,
+    name: "Federal Power",
+    countryId: "US",
+    ceoType: "npp",
+    countryOwnerId: "US",
+    ownershipState: "stateOwned",
+  });
+
+  const sectorsByCorp = new Map([
+    [
+      aiCorpId.toString(),
+      [
+        // Active prior-turn profitable sector (+250, otherOperatingPaid=80) and loss-making sector (-50, otherOperatingPaid=40) => net profit +200, operatingIncome 120.
+        {
+          _id: new ObjectId(),
+          corporationId: aiCorpId,
+          countryId: "US",
+          stateId: "US_TX",
+          mothballed: false,
+          producerSettlement: { turn: turn - 1, profit: 250, otherOperatingPaid: 80 },
+        },
+        {
+          _id: new ObjectId(),
+          corporationId: aiCorpId,
+          countryId: "US",
+          stateId: "US_TX",
+          mothballed: false,
+          producerSettlement: { turn: turn - 1, profit: -50, otherOperatingPaid: 40 },
+        },
+        // Stale turn and mothballed sectors must be ignored for both profit and otherOperatingPaid.
+        {
+          _id: new ObjectId(),
+          corporationId: aiCorpId,
+          countryId: "US",
+          stateId: "US_TX",
+          mothballed: false,
+          producerSettlement: { turn: turn - 5, profit: 10_000, otherOperatingPaid: 10_000 },
+        },
+        {
+          _id: new ObjectId(),
+          corporationId: aiCorpId,
+          countryId: "US",
+          stateId: "US_TX",
+          mothballed: true,
+          producerSettlement: { turn: turn - 1, profit: 10_000, otherOperatingPaid: 10_000 },
+        },
+      ],
+    ],
+    [
+      cashConstrainedAiCorpId.toString(),
+      [
+        // Profit 200 (60% = 120), but opening cash is only 30 => distributeProfits caps payout at 30.
+        {
+          _id: new ObjectId(),
+          corporationId: cashConstrainedAiCorpId,
+          countryId: "US",
+          stateId: "US_TX",
+          mothballed: false,
+          producerSettlement: { turn: turn - 1, profit: 200, otherOperatingPaid: 0 },
+        },
+      ],
+    ],
+    [
+      nonAiNppCorpId.toString(),
+      [
+        {
+          _id: new ObjectId(),
+          corporationId: nonAiNppCorpId,
+          countryId: "US",
+          stateId: "US_TX",
+          mothballed: false,
+          producerSettlement: { turn: turn - 1, profit: 5_000, otherOperatingPaid: 0 },
+        },
+      ],
+    ],
+    [
+      multinationalAiCorpId.toString(),
+      [
+        {
+          _id: new ObjectId(),
+          corporationId: multinationalAiCorpId,
+          countryId: "US",
+          stateId: "US_TX",
+          mothballed: false,
+          producerSettlement: { turn: turn - 1, profit: 100, otherOperatingPaid: 0 },
+        },
+      ],
+    ],
+    [
+      playerCorpId.toString(),
+      [
+        {
+          _id: new ObjectId(),
+          corporationId: playerCorpId,
+          countryId: "US",
+          stateId: "US_TX",
+          mothballed: false,
+          producerSettlement: { turn: turn - 1, profit: 5_000, otherOperatingPaid: 0 },
+        },
+      ],
+    ],
+    [
+      stateCorpId.toString(),
+      [
+        {
+          _id: new ObjectId(),
+          corporationId: stateCorpId,
+          countryId: "US",
+          stateId: "US_TX",
+          mothballed: false,
+          producerSettlement: { turn: turn - 1, profit: 5_000, otherOperatingPaid: 0 },
+        },
+      ],
+    ],
+  ]);
+
+  const usWallet = "wallet:US_TX";
+  const deWallet = "wallet:DE_BY";
+  const householdWallets = new Map([
+    [usWallet, { accountId: usWallet, stateId: "US_TX", countryId: "US" }],
+    [deWallet, { accountId: deWallet, stateId: "DE_BY", countryId: "DE" }],
+  ]);
+
+  // US GDP = $4.8M/yr ($100k/turn); priorScale = 0.001 => expectedPceInflow = 0.001 * 0.58 * 100k = 58.
+  // Full inflows: wages(100) + settled otherOperatingPaid(120)
+  // + aiDiv(aiCorp: 200*0.6=120, cashConstrained: min(30, 120)=30, multinational: 100*0.6=60 => 210)
+  // + federalTransfers((480_000 + 240_000) / 48 * 0.001 = 15 with stateBudgetsOn=true)
+  // + stateWelfare(35) + floatIncome(50) = 530.
+  const lookups = {
+    preset: "2027-default",
+    corporations: [
+      aiCorp,
+      cashConstrainedAiCorp,
+      nonAiNppCorp,
+      multinationalAiCorp,
+      playerCorp,
+      stateCorp,
+    ],
+    sectorsByCorp,
+    federalBudgets: [
+      {
+        countryId: "US",
+        currencyCode: "USD",
+        spending: { byCategory: { socialSecurity: 480_000, ubi: 240_000 } },
+      },
+      {
+        countryId: "DE",
+        currencyCode: "EUR",
+        spending: { byCategory: { socialSecurity: 0 } },
+      },
+    ],
+    exchangeRatesByCurrency: new Map([
+      ["USD", 1],
+      ["EUR", 1],
+    ]),
+    priceRatioByCommodity: new Map([["food", 1]]),
+    stateMetricsByState: new Map([
+      ["US_TX", { labourEmployment: initializeEmployment(10_000, 5, 100, turn - 1) }],
+      ["DE_BY", { labourEmployment: initializeEmployment(10_000, 5, 100, turn - 1) }],
+    ]),
+  } as unknown as CorporationLookups;
+
+  const states = [
+    { _id: "US_TX", countryId: "US", gdp: 4.8, population: 1_000_000 },
+    { _id: "DE_BY", countryId: "DE", gdp: 4.8, population: 1_000_000 },
+  ];
+  const priorState: DemandScaleRampCountryState = {
+    demandScale: 0.001,
+    plateauIndex: 0,
+    greenStreakAtPlateau: 0,
+    turn: turn - 1,
+    medianPriceEma: 1,
+    p90PriceEma: 1,
+    maxPriceEma: 1,
+    shortageShareEma: 0,
+  };
+  const ownerKindByCompany = new Map<string, "ai" | "state" | "player">([
+    [aiCorpId.toString(), "ai"],
+    [cashConstrainedAiCorpId.toString(), "ai"],
+    [nonAiNppCorpId.toString(), "player"],
+    [multinationalAiCorpId.toString(), "ai"],
+    [playerCorpId.toString(), "player"],
+    [stateCorpId.toString(), "state"],
+  ]);
+  const cashByCorp = new Map<string, number>([
+    [aiCorpId.toString(), 500],
+    [cashConstrainedAiCorpId.toString(), 30],
+    [nonAiNppCorpId.toString(), 10_000],
+    [multinationalAiCorpId.toString(), 500],
+    [playerCorpId.toString(), 10_000],
+    [stateCorpId.toString(), 10_000],
+  ]);
+  const firstWalletByCorp = new Map([
+    [aiCorpId.toString(), { wallet: usWallet }],
+    [cashConstrainedAiCorpId.toString(), { wallet: usWallet }],
+    [nonAiNppCorpId.toString(), { wallet: usWallet }],
+    [multinationalAiCorpId.toString(), { wallet: usWallet }],
+  ]);
+
+  const baseCall = {
+    turn,
+    lookups,
+    states,
+    activePlantVaByState: new Map([
+      ["US_TX", 60],
+      ["DE_BY", 0],
+    ]),
+    householdWallets,
+    householdOpening: new Map([
+      [usWallet, 600],
+      [deWallet, 100],
+    ]),
+    wageBillByWallet: new Map([[usWallet, 100]]),
+    ownerKindByCompany,
+    cashByCorp,
+    firstWalletByCorp,
+    consumerOverlay: {
+      stateWelfareTransfers: [
+        { walletId: usWallet, stateId: "US_TX", countryId: "US", amount: 35 },
+      ],
+      floatPoolAnchorByWallet: new Map([[usWallet, 50]]),
+    },
+    priorStateByCountry: { US: priorState, DE: priorState },
+    liveHouseholdWalletCashAnchorByCountry: new Map([
+      ["US", 600],
+      ["DE", 100],
+    ]),
+  };
+
+  const plan = evaluateDemandScaleRampForTurn({
+    ...baseCall,
+    env: {
+      demandScaleRampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+      demandScaleRampMax: 0.01,
+      demandScaleRampGlideShare: 1,
+      demandScaleRampMaxRise: 0.1,
+      stateBudgetsStage: 1,
+    } as unknown as ProducerPhysicalEnv,
+    stateBudgetsOn: true,
+  });
+
+  const expectedUsIncome =
+    100 + 120 + (200 + 100) * (1 - RETAINED_PROFIT_SHARE) + 30 + 15 + 35 + 50;
+  expect(plan?.telemetryByCountry.US?.householdWalletTurns).toBeCloseTo(600 / expectedUsIncome, 6);
+  expect(plan?.telemetryByCountry.US?.brakeHeat).toBe(0);
+  expect(plan?.telemetryByCountry.US?.tripwireReason).toBeNull();
+  expect(plan?.telemetryByCountry.US?.demandScale).toBeCloseTo(0.001 * 1.1, 6);
+  // Multinational AI corp dividend routed to US wallet, NOT DE corp.countryId (DE falls back to expectedPceInflow = 58).
+  expect(plan?.telemetryByCountry.DE?.householdWalletTurns).toBeCloseTo(100 / 58, 6);
+
+  // Consumer economy ON + stateBudgetsOn=false must NOT widen federal transfer categories to include `ubi` (10 vs 15).
+  const withoutExpandedTransfers = evaluateDemandScaleRampForTurn({
+    ...baseCall,
+    env: {
+      demandScaleRampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+      demandScaleRampMax: 0.01,
+      demandScaleRampGlideShare: 1,
+      demandScaleRampMaxRise: 0.1,
+      consumerEconomyStage: 1,
+      consumerEconomyStartTurn: 1,
+      stateBudgetsStage: 0,
+    } as unknown as ProducerPhysicalEnv,
+    stateBudgetsOn: false,
+  });
+  expect(withoutExpandedTransfers?.telemetryByCountry.US?.householdWalletTurns).toBeCloseTo(
+    600 / (expectedUsIncome - 5),
+    6
+  );
+});
+
+it("wires settled operating income, cash-capped AI dividends, and pre-transfer opening cash through runFundedProducerTurn", async () => {
+  // In runRampFixtureTurn, activeCapShare produces expectedPceInflow ≈ 120.6M/turn.
+  // 1) Zero prior profit & operating income with 400M wallet cash => ~3.32 turns (> 3.1, trips wallet_overhang).
+  const lowIncome = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    openingHouseholdWalletCash: 400_000_000,
+    corpLiquidCapital: 200_000_000,
+    priorSectorProfit: 0,
+    priorOtherOperatingPaid: 0,
+    maxRise: 0.1,
+    glideShare: 1,
+    priorRampState: {
+      demandScale: 0.0005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  // 2) Same 260M prior AI profit, but cash-constrained corp (only 10M cash): distributeProfits caps the AI dividend at 10M,
+  // so total observed income stays below expectedPceInflow (~120.6M) and wallet_overhang STILL trips.
+  const cashConstrained = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    openingHouseholdWalletCash: 400_000_000,
+    corpLiquidCapital: 10_000_000,
+    priorSectorProfit: 260_000_000,
+    priorOtherOperatingPaid: 0,
+    maxRise: 0.1,
+    glideShare: 1,
+    priorRampState: {
+      demandScale: 0.0005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  // 3) Liquid AI corp (200M cash) with 200M prior profit (+120M AI dividend) + 50M settled otherOperatingPaid:
+  // observed income exceeds expectedPceInflow, drops householdWalletTurns below 2.7, and lets demandScale climb.
+  const liquidWithInflows = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    openingHouseholdWalletCash: 400_000_000,
+    corpLiquidCapital: 200_000_000,
+    priorSectorProfit: 200_000_000,
+    priorOtherOperatingPaid: 50_000_000,
+    maxRise: 0.1,
+    glideShare: 1,
+    priorRampState: {
+      demandScale: 0.0005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  // 4) Adding enacted state welfare (stateBudgetsStage=1) increases denominator income strictly BEFORE
+  // applyConsumerEconomyHouseholdFlows credits householdOpening, so householdWalletTurns drops further
+  // (no numerator/denominator double-count).
+  const withStateWelfare = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    openingHouseholdWalletCash: 400_000_000,
+    corpLiquidCapital: 200_000_000,
+    priorSectorProfit: 200_000_000,
+    priorOtherOperatingPaid: 50_000_000,
+    stateBudgetsStage: 1,
+    stateWelfareAnnual: 1_000_000_000_000,
+    maxRise: 0.1,
+    glideShare: 1,
+    priorRampState: {
+      demandScale: 0.0005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+
+  const lowTel = lowIncome.outcomeDoc?.demandScaleRamp?.US;
+  const tightTel = cashConstrained.outcomeDoc?.demandScaleRamp?.US;
+  const fullTel = liquidWithInflows.outcomeDoc?.demandScaleRamp?.US;
+  const welfareTel = withStateWelfare.outcomeDoc?.demandScaleRamp?.US;
+
+  expect(lowTel?.householdWalletTurns).toBeGreaterThan(3.1);
+  expect(lowTel?.tripwireReason).toBe("wallet_overhang");
+
+  // Cash-constrained AI corp does not overstate inflow or clear the overhang brake.
+  expect(tightTel?.householdWalletTurns).toBeGreaterThan(3.1);
+  expect(tightTel?.tripwireReason).toBe("wallet_overhang");
+
+  // Liquid AI corp + settled operating income clears the false wallet_overhang.
+  expect(fullTel?.householdWalletTurns).toBeLessThan(lowTel?.householdWalletTurns ?? 0);
+  expect(fullTel?.householdWalletTurns).toBeLessThan(2.7);
+  expect(fullTel?.tripwireReason).toBeNull();
+  expect(fullTel?.demandScale).toBeGreaterThan(0.0005);
+
+  // Enacted state welfare strictly reduces householdWalletTurns further (pre-transfer cash numerator).
+  expect(welfareTel?.householdWalletTurns).toBeLessThan(fullTel?.householdWalletTurns ?? 0);
+  expect(welfareTel?.tripwireReason).toBeNull();
+});
+
+it("uses live household wallet cash instead of phantom 3x wages for bank deposits and spending-power caps", async () => {
+  const lowWallet = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    openingHouseholdWalletCash: 100_000,
+    priorRampState: {
+      demandScale: 0.005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  const lowBankDeposits = lowWallet.bankMoves.filter(
+    (m) => m.kind === "producer_household_bank_deposit" && m.status === "applied"
+  );
+  const lowSpendingPower = lowWallet.bankMoves.filter(
+    (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND && m.status === "applied"
+  );
+  expect(lowBankDeposits).toHaveLength(0);
+  expect(lowSpendingPower.length).toBeGreaterThan(0);
+
+  const highWallet = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    openingHouseholdWalletCash: 1_000_000_000,
+    priorRampState: {
+      demandScale: 0.005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  const highBankDeposits = highWallet.bankMoves.filter(
+    (m) => m.kind === "producer_household_bank_deposit" && m.status === "applied"
+  );
+  const highSpendingPower = highWallet.bankMoves.filter(
+    (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND && m.status === "applied"
+  );
+  expect(highBankDeposits.length).toBeGreaterThan(0);
+  expect(highSpendingPower).toHaveLength(0);
+
+  // Explicit 0 live balance uses real 0 (no phantom 3x wage bank sweep);
+  // absent wallet (e.g. skipped for missing FX rate) falls back to the 3x wage seed.
+  const zeroLiveWallet = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    openingHouseholdWalletCash: 0,
+    priorRampState: {
+      demandScale: 0.005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  expect(
+    zeroLiveWallet.bankMoves.filter(
+      (m) => m.kind === "producer_household_bank_deposit" && m.status === "applied"
+    )
+  ).toHaveLength(0);
+  expect(
+    zeroLiveWallet.bankMoves.filter(
+      (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND && m.status === "applied"
+    ).length
+  ).toBeGreaterThan(0);
+
+  const absentFromLiveMap = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    priorRampState: {
+      demandScale: 0.005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  expect(
+    absentFromLiveMap.bankMoves.filter(
+      (m) => m.kind === "producer_household_bank_deposit" && m.status === "applied"
+    ).length
+  ).toBeGreaterThan(0);
+});
+
+it("weights extractionCeilingBySector by active value added in evaluateDemandScaleRampForTurn", () => {
+  const corpId = new ObjectId();
+  const bigMineId = new ObjectId();
+  const smallMineIds = Array.from({ length: 12 }, () => new ObjectId());
+  const sectors = [
+    { _id: bigMineId, countryId: "US", producerSettlement: { profit: 5_000_000, turn: 49 } },
+    ...smallMineIds.map((_id) => ({
+      _id,
+      countryId: "US",
+      producerSettlement: { profit: 5_000, turn: 49 },
+    })),
+  ];
+  const lookups = {
+    preset: "2027-default",
+    corporations: [{ _id: corpId, countryId: "US" }],
+    sectorsByCorp: new Map([[corpId.toString(), sectors]]),
+    federalBudgets: [{ countryId: "US", currencyCode: "USD", spending: { byCategory: {} } }],
+    exchangeRatesByCurrency: new Map([["USD", 1]]),
+    priceRatioByCommodity: new Map([["food", 1.0]]),
+    stateMetricsByState: new Map([
+      ["US_CA", { labourEmployment: initializeEmployment(100_000, 5, 1_000, 49) }],
+    ]),
+  } as unknown as CorporationLookups;
+
+  const weighted = evaluateDemandScaleRampForTurn({
+    turn: 50,
+    env: {
+      demandScaleRampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+      demandScaleRampMax: 0.01,
+      demandScaleRampGlideShare: 1,
+      demandScaleRampMaxRise: 0.1,
+    } as unknown as ProducerPhysicalEnv,
+    lookups,
+    states: [{ _id: "US_CA", countryId: "US", gdp: 4_000_000, population: 40_000_000 }],
+    activePlantVaByState: new Map([["US_CA", 100_000_000]]),
+    extractionCeilingBySector: new Map([
+      [bigMineId.toString(), { utilization: 0.99, weight: 5_000_000 }],
+      ...smallMineIds.map((id) => [id.toString(), { utilization: 0.3, weight: 4_000 }] as const),
+    ]),
+    householdWallets: new Map([["w-ca", { accountId: "w-ca", stateId: "US_CA", countryId: "US" }]]),
+    householdOpening: new Map([["w-ca", 20_000_000]]),
+    wageBillByWallet: new Map([["w-ca", 50_000_000]]),
+    priorStateByCountry: {
+      US: { demandScale: 0.001, plateauIndex: 0, greenStreakAtPlateau: 0, turn: 49 },
+    },
+    liveHouseholdWalletCashAnchorByCountry: new Map([["US", 20_000_000]]),
+  });
+
+  const usTel = weighted?.telemetryByCountry.US;
+  expect(usTel?.extractionCeilingFactor).toBeGreaterThan(0.95);
+  expect(usTel?.tripwireReason).toBeNull();
+  expect(usTel?.demandScale).toBeCloseTo(0.0011, 8);
 });

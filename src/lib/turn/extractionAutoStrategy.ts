@@ -655,6 +655,60 @@ export async function processExtractionAutoStrategy(
       improvement: number;
       deadDeposit: boolean;
     };
+    type CountryPrices = Pick<
+      StrategyContributionContext,
+      "priceRatios" | "inputPriceRatios" | "balances" | "sellableShares"
+    >;
+    const pricesByCountry = new Map<string | undefined, CountryPrices>();
+    const countryPrices = (countryId: string | undefined) => {
+      const cached = pricesByCountry.get(countryId);
+      if (cached) return cached;
+      const context: CountryPrices = {
+        priceRatios: {},
+        inputPriceRatios: {},
+        balances: {},
+        sellableShares: {},
+      };
+      for (const [commodity, price] of priceByCommodity) {
+        const key = commodity as CommodityType;
+        const worldRatio = laggedPriceRatioForCountry(price, undefined);
+        const reachablePrice = countryId ? price.reachablePrices?.[countryId] : undefined;
+        const reachableRatio =
+          typeof reachablePrice === "number" &&
+          reachablePrice > 0 &&
+          price.basePrice > 0 &&
+          Number.isFinite(reachablePrice / price.basePrice)
+            ? reachablePrice / price.basePrice
+            : null;
+        context.priceRatios[key] = clearingEnabled ? (reachableRatio ?? worldRatio) : worldRatio;
+        context.inputPriceRatios![key] =
+          reachableRatio !== null
+            ? capInputPriceRatioAtWorld(worldRatio ?? undefined, reachableRatio)
+            : worldRatio;
+        const globalBalance = { supply: price.globalSupply, demand: price.globalDemand };
+        context.balances[key] = globalBalance;
+        const book = countryId ? bookFor(activeReachableBooks, countryId, key) : undefined;
+        context.sellableShares[key] = expectedSellableShare(
+          book ? { supply: book.supply, demand: reachableSellableDemand(book) } : globalBalance
+        );
+      }
+      pricesByCountry.set(countryId, context);
+      return context;
+    };
+    const availabilityByState = new Map<string, Partial<Record<CommodityType, number>>>();
+    const localInputAvailability = (stateId: string) => {
+      const cached = availabilityByState.get(stateId);
+      if (cached) return cached;
+      const values: Partial<Record<CommodityType, number>> = {};
+      for (const [commodity, price] of priceByCommodity) {
+        const availability = price.stateInputAvailability?.[stateId];
+        if (typeof availability === "number" && Number.isFinite(availability)) {
+          values[commodity as CommodityType] = availability;
+        }
+      }
+      availabilityByState.set(stateId, values);
+      return values;
+    };
     const switches: Switch[] = [];
     for (const s of nppSectors) {
       if (alreadyChosen.has(s._id.toString())) continue;
@@ -671,54 +725,23 @@ export async function processExtractionAutoStrategy(
       const priceRatioOf: LaggedPriceRatioFn = (commodity) =>
         laggedPriceRatioForCountry(priceByCommodity.get(commodity), countryId);
       const headroomOf = headroomForState(s.stateId);
-      let contributionContext: StrategyContributionContext | undefined;
-      if (marketMode !== "off") {
-        const context: StrategyContributionContext = {
-          mode: marketMode,
-          priceRatios: {},
-          inputPriceRatios: {},
-          balances: {},
-          sellableShares: {},
-          headroom: Object.fromEntries(
-            EXTRACTABLE_RESOURCES.map((resource) => [resource, headroomOf(resource)])
-          ),
-          currentTurn,
-          clearingStartTurn: s.clearingStartTurn ?? undefined,
-          throughputStartTurn: s.throughputStartTurn ?? undefined,
-          governorCap: config?.marketGovernorCap,
-          localInputAvailability: clearingEnabled ? {} : undefined,
-        };
-        for (const [commodity, price] of priceByCommodity) {
-          const key = commodity as CommodityType;
-          const worldRatio = laggedPriceRatioForCountry(price, undefined);
-          const reachablePrice = countryId ? price.reachablePrices?.[countryId] : undefined;
-          const reachableRatio =
-            typeof reachablePrice === "number" &&
-            reachablePrice > 0 &&
-            price.basePrice > 0 &&
-            Number.isFinite(reachablePrice / price.basePrice)
-              ? reachablePrice / price.basePrice
-              : null;
-          context.priceRatios[key] = clearingEnabled ? (reachableRatio ?? worldRatio) : worldRatio;
-          context.inputPriceRatios![key] =
-            reachableRatio !== null
-              ? capInputPriceRatioAtWorld(worldRatio ?? undefined, reachableRatio)
-              : worldRatio;
-          const globalBalance = { supply: price.globalSupply, demand: price.globalDemand };
-          context.balances[key] = globalBalance;
-          const book = countryId ? bookFor(activeReachableBooks, countryId, key) : undefined;
-          context.sellableShares[key] = expectedSellableShare(
-            book ? { supply: book.supply, demand: reachableSellableDemand(book) } : globalBalance
-          );
-          if (context.localInputAvailability) {
-            const availability = price.stateInputAvailability?.[s.stateId];
-            if (typeof availability === "number" && Number.isFinite(availability)) {
-              context.localInputAvailability[key] = availability;
-            }
-          }
-        }
-        contributionContext = context;
-      }
+      const contributionContext: StrategyContributionContext | undefined =
+        marketMode === "off"
+          ? undefined
+          : {
+              ...countryPrices(countryId),
+              mode: marketMode,
+              headroom: Object.fromEntries(
+                EXTRACTABLE_RESOURCES.map((resource) => [resource, headroomOf(resource)])
+              ),
+              currentTurn,
+              clearingStartTurn: s.clearingStartTurn ?? undefined,
+              throughputStartTurn: s.throughputStartTurn ?? undefined,
+              governorCap: config?.marketGovernorCap,
+              localInputAvailability: clearingEnabled
+                ? localInputAvailability(s.stateId)
+                : undefined,
+            };
       const forecastContext = contributionContext;
       const currentStrategy = strategies.find((x) => x.id === (s.strategyId ?? "standard"));
       const stateRes = capByState.get(s.stateId);

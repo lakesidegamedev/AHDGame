@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { drainDeferredTurnWork } from "@/lib/turn/deferredTurnWork";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import {
   DEMOGRAPHIC_FLOW_PROJECTIONS,
@@ -93,6 +94,26 @@ function metricValue(
 }
 
 describe("demographic flow journal", () => {
+  afterEach(drainDeferredTurnWork);
+
+  it("keeps projections available until deferred cleanup after completion", async () => {
+    const db = fixture();
+    const handle = db as unknown as Db;
+    await freezeAndApplyDemographicFlowPlan(handle, {
+      worldEpochId: EPOCH,
+      turn: TURN,
+      regions: [makeRegion()],
+      stats,
+    });
+
+    expect(await loadDemographicFlowReceipt(handle, EPOCH, TURN)).toMatchObject({
+      status: "complete",
+    });
+    expect(collection(db, DEMOGRAPHIC_FLOW_PROJECTIONS).docs).toHaveLength(1);
+    await drainDeferredTurnWork();
+    expect(collection(db, DEMOGRAPHIC_FLOW_PROJECTIONS).docs).toHaveLength(0);
+  });
+
   it("uses phase target stamps for a newly published receipt", async () => {
     const db = fixture();
     collection(db, "regionDemographics").find = () => {
@@ -222,6 +243,7 @@ describe("demographic flow journal", () => {
     const db = fixture();
     const input = { worldEpochId: EPOCH, turn: TURN, regions: [makeRegion()], stats };
     await freezeAndApplyDemographicFlowPlan(db as unknown as Db, input);
+    await drainDeferredTurnWork();
     const projectionCount = collection(db, DEMOGRAPHIC_FLOW_PROJECTIONS).docs.length;
     collection(db, "states").bulkWrite = async () => {
       throw new Error("complete receipt must not write targets");
@@ -256,6 +278,7 @@ describe("demographic flow journal", () => {
     expect(first).toEqual(second);
     const receipt = await loadDemographicFlowReceipt(db as unknown as Db, EPOCH, TURN);
     expect(receipt?.status).toBe("complete");
+    await drainDeferredTurnWork();
     expect(collection(db, DEMOGRAPHIC_FLOW_PROJECTIONS).docs).toHaveLength(0);
     expect([120, 240]).toContain(collection(db, "states").docs[0]!.population);
   });
@@ -296,8 +319,9 @@ describe("demographic flow journal", () => {
       status: "complete",
       expectedRegionCount: 2,
     });
-    // Only the unpublished orphan remains; completed vectors are discarded.
-    expect(collection(db, DEMOGRAPHIC_FLOW_PROJECTIONS).docs).toHaveLength(1);
+    await drainDeferredTurnWork();
+    // Both unpublished shards remain inert.
+    expect(collection(db, DEMOGRAPHIC_FLOW_PROJECTIONS).docs).toHaveLength(2);
   });
 
   it("rejects stale target stamps before writing any region", async () => {

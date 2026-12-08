@@ -1,7 +1,14 @@
 /** Feasible run segments and the input orders producers place before clearing. */
 import type { ProducerEconomyInput } from "./productionTypes";
 import { type PurchaseOrder, type ProducerOffer, quoteProducer } from "./rules";
-import { compileLaneQuoteBooks, laneDemandExcept, quoteProducerOnLaneBook } from "./laneQuoteBook";
+import {
+  compileLaneQuoteBooks,
+  quoteProducerOnLaneBook,
+  quoteProducersOnLaneBooks,
+  laneDemandExcept,
+  type CompiledQuoteBook,
+} from "./laneQuoteBook";
+import { nativeLaneQuoter } from "./rustBridge";
 import { minorInputs } from "./makeDoRules";
 import { feasibleProductionSparse } from "./productionFeasibilityRules";
 import { laneKeyOf } from "./laneKey";
@@ -23,14 +30,44 @@ import {
 
 const inputLookupKey = (producerId: string, commodity: string) =>
   `${producerId.length}:${producerId}${commodity}`;
+const escapedIdPart = /[^\x20-\x21\x23-\x5b\x5d-\x7f]/;
+const quoteIdPart = (id: string) => (escapedIdPart.test(id) ? JSON.stringify(id) : `"${id}"`);
 export const inputOrderId = (producerId: string, commodity: string) =>
-  `[${JSON.stringify(producerId)},"input",${JSON.stringify(commodity)}]`;
+  `[${quoteIdPart(producerId)},"input",${quoteIdPart(commodity)}]`;
 export const inputReservationId = (orderId: string, reservationId: string) =>
   `[${JSON.stringify(orderId)},"reservation",${JSON.stringify(reservationId)}]`;
 const outputOfferId = (producerId: string, commodity: string) =>
-  `[${JSON.stringify(producerId)},"output",${JSON.stringify(commodity)}]`;
+  `[${quoteIdPart(producerId)},"output",${quoteIdPart(commodity)}]`;
 const segmentIdPrefix = (id: string) =>
   /^[a-zA-Z0-9_-]+$/.test(id) ? `["${id}",` : `[${JSON.stringify(id)},`;
+
+function createSellerQuoteBooks() {
+  let demandAfter = new Float64Array(0);
+  const views = new WeakMap<CompiledQuoteBook, CompiledQuoteBook>();
+  const noOwners: CompiledQuoteBook["demandOwners"] = new Map();
+  return (book: CompiledQuoteBook | undefined, accountId: string) => {
+    const ownDemand = book?.demandOwners.get(accountId);
+    if (!book || !ownDemand?.size) return book;
+    const count = book.demandPrices.length;
+    if (demandAfter.length <= count) demandAfter = new Float64Array(count + 1);
+    let view = views.get(book);
+    if (!view) {
+      view = { ...book, demandOwners: noOwners };
+      views.set(book, view);
+    }
+    let highest = 0;
+    demandAfter[count] = 0;
+    for (let i = count - 1; i >= 0; i--) {
+      const price = book.demandPrices[i];
+      const units = Math.max(0, book.demandVolumes[i] - (ownDemand.get(price) ?? 0));
+      demandAfter[i] = demandAfter[i + 1] + units;
+      if (units > 0 && price > highest) highest = price;
+    }
+    view.demandAfter = demandAfter;
+    view.maxPositiveDemandPrice = highest;
+    return view;
+  };
+}
 
 /** Finds a physically feasible run mix and builds the input orders for it. */
 export function buildProducerInputOrders({
@@ -223,14 +260,16 @@ export function buildProducerInputOrders({
     rows.push(reservation);
     reservations.set(key, rows);
   }
+  const inputIdsByRecipe = new Map<string, string[]>();
   const orderIdsForInput = (producerId: string, commodity: string) => {
-    const id = inputOrderId(producerId, commodity);
-    return [
-      id,
-      ...(reservations.get(inputLookupKey(producerId, commodity)) ?? []).map((r) =>
-        inputReservationId(id, r.id)
-      ),
-    ];
+    const key = inputLookupKey(producerId, commodity);
+    let ids = inputIdsByRecipe.get(key);
+    if (!ids) {
+      const id = inputOrderId(producerId, commodity);
+      ids = [id, ...(reservations.get(key) ?? []).map((r) => inputReservationId(id, r.id))];
+      inputIdsByRecipe.set(key, ids);
+    }
+    return ids;
   };
   const internalAccountingAccounts = new Set(
     plans
@@ -245,7 +284,8 @@ export function buildProducerInputOrders({
     const country = countryOfProducer?.(p.id);
     const internalAccounting = internalAccountingAccounts.has(p.accountId);
     return p.inputs.map((recipe) => {
-      const id = inputOrderId(p.id, recipe.commodity);
+      const ids = orderIdsForInput(p.id, recipe.commodity);
+      const id = ids[0];
       const publicEligible = input.eligibleOffersByOrder?.[id];
       const basePublicOrder: PurchaseOrder = {
         id,
@@ -262,8 +302,8 @@ export function buildProducerInputOrders({
         ...(p.stateId ? { stateId: p.stateId } : {}),
       };
       const reserved = (reservations.get(inputLookupKey(p.id, recipe.commodity)) ?? []).map(
-        (reservation) => {
-          const reservedId = inputReservationId(id, reservation.id);
+        (reservation, index) => {
+          const reservedId = ids[index + 1];
           const baseReservedOrder: PurchaseOrder = {
             ...basePublicOrder,
             id: reservedId,
@@ -474,8 +514,9 @@ export function buildProducerInputOrders({
               }),
             }
           : null;
+      const offerId = outputOfferId(p.id, output.commodity);
       if (costPlus)
-        costPlusAsks.set(outputOfferId(p.id, output.commodity), {
+        costPlusAsks.set(offerId, {
           markup: costPlus.markup,
           ...(costPlus.basis === "cost" ? { unitCost: costPlusUnitCost } : {}),
           ...(costPlus.capped ? { capped: true as const } : {}),
@@ -518,7 +559,7 @@ export function buildProducerInputOrders({
           reference: output.referenceUnitPrice,
         },
         offer: {
-          id: outputOfferId(p.id, output.commodity),
+          id: offerId,
           accountId: p.accountId,
           commodity: output.commodity,
           book: output.book,
@@ -552,11 +593,9 @@ export function buildProducerInputOrders({
   for (const book of supplyBooks.values())
     book.sortedPrices = [...book.levels.keys()].sort((a, b) => a - b);
   const compiledQuoteBooks = compileLaneQuoteBooks(demandBooks, supplyBooks);
-  for (const pending of pendingQuotes) {
-    const lane = laneKeyOf(pending.offer.commodity, pending.offer.book);
-    const book = compiledQuoteBooks.get(lane);
+  const exactQuote = (pending: (typeof pendingQuotes)[number], lane: string) => {
     const supply = supplyBooks.get(lane)!;
-    const exact = () =>
+    return () =>
       quoteProducer({
         ...pending.quote,
         priceOnly: true,
@@ -575,17 +614,44 @@ export function buildProducerInputOrders({
           ),
         })),
       });
-    const quote =
-      pending.quote.policy.kind === "automatic"
-        ? quoteProducerOnLaneBook(
-            { ...pending.quote, priceOnly: true },
-            book,
-            pending.offer.accountId,
-            pending.offer.unitPrice,
-            pending.offer.units,
-            exact
-          )
-        : pending.openingQuote!;
+  };
+  const nativeQuote = pendingQuotes.length > 1 ? nativeLaneQuoter() : undefined;
+  const nativeQuotes = nativeQuote
+    ? quoteProducersOnLaneBooks(
+        pendingQuotes
+          .filter(({ quote }) => quote.policy.kind === "automatic")
+          .map((pending) => {
+            const lane = laneKeyOf(pending.offer.commodity, pending.offer.book);
+            return {
+              input: { ...pending.quote, priceOnly: true },
+              book: compiledQuoteBooks.get(lane),
+              sellerAccountId: pending.offer.accountId,
+              ownPrice: pending.offer.unitPrice,
+              ownUnits: pending.offer.units,
+              exact: exactQuote(pending, lane),
+            };
+          }),
+        nativeQuote
+      )
+    : undefined;
+  let nativeIndex = 0;
+  const sellerQuoteBook = createSellerQuoteBooks();
+  for (const pending of pendingQuotes) {
+    const lane = laneKeyOf(pending.offer.commodity, pending.offer.book);
+    const automatic = pending.quote.policy.kind === "automatic";
+    const compiled = automatic ? compiledQuoteBooks.get(lane) : undefined;
+    const book = nativeQuotes ? compiled : sellerQuoteBook(compiled, pending.offer.accountId);
+    const quote = automatic
+      ? (nativeQuotes?.[nativeIndex++] ??
+        quoteProducerOnLaneBook(
+          { ...pending.quote, priceOnly: true },
+          book,
+          pending.offer.accountId,
+          pending.offer.unitPrice,
+          pending.offer.units,
+          exactQuote(pending, lane)
+        ))
+      : pending.openingQuote!;
     const candidatePrice = markedDownAsk(
       quote.unitPrice,
       pending.markdown.reference,

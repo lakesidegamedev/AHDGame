@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync, zstdDecompressSync } from "node:zlib";
-import { Binary, type Db } from "mongodb";
+import { Binary, MongoNetworkError, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import {
   decodeReceipt,
@@ -10,6 +10,10 @@ import {
   stageReceiptChunks,
 } from "./receiptStorage";
 import { encodeBinaryFills, registerRustBinaryFills } from "./receiptBinaryFills";
+
+function asMongoDb(db: ReturnType<typeof createInMemoryDb>): Db {
+  return db as typeof db & Db;
+}
 
 const decompress = (payload: Binary | string) => {
   const bytes =
@@ -44,8 +48,8 @@ describe("chunked producer receipts", () => {
     const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
     expect(encoded.chunks.some((chunk) => decompress(chunk.payload)[0] === 0)).toBe(true);
     const db = createInMemoryDb();
-    await stageReceiptChunks(db as unknown as Db, encoded.chunks);
-    const restored = (await decodeReceipt(db as unknown as Db, encoded)) as typeof source;
+    await stageReceiptChunks(asMongoDb(db), encoded.chunks);
+    const restored = (await decodeReceipt(asMongoDb(db), encoded)) as typeof source;
     expect(restored).toEqual(source);
     expect(restored.result.tradeReceipt.fills[0].supplierOfferIds).toBe(
       restored.result.tradeReceipt.fills[128].supplierOfferIds
@@ -57,34 +61,147 @@ describe("chunked producer receipts", () => {
     expect("skipOutsideFirst" in restored.result.tradeReceipt.fills[0]).toBe(false);
   });
 
-  it("starts compressed chunk staging before serializing direct arrays", async () => {
-    let stagingStarted = false;
+  it("stages consecutive full batches across fills and tables and drains the tail", async () => {
     const fills = Array.from({ length: 129 }, (_, index) => ({
       orderId: `order:${index}`,
       kind: "sale" as const,
       unitPrice: 1,
       units: 1,
     }));
-    const targets = new Proxy(
-      Array.from({ length: 129 }, (_, index) => ({ id: `target:${index}` })),
-      {
-        get(target, key, receiver) {
-          if (key === "0" && !stagingStarted) throw new Error("Direct array read before staging");
-          return Reflect.get(target, key, receiver);
-        },
-      }
-    );
-    const source = { result: { tradeReceipt: { fills } }, targets };
+    const source = {
+      result: { tradeReceipt: { fills } },
+      ...Object.fromEntries(
+        Array.from({ length: 34 }, (_, table) => [
+          `table:${table}`,
+          Array.from({ length: 129 }, (_, row) => ({ id: `${table}:${row}`, amount: row })),
+        ])
+      ),
+      targets: Array.from({ length: 129 }, (_, index) => ({ id: `target:${index}` })),
+    };
+    const db = asMongoDb(createInMemoryDb());
+    const batchSizes: number[] = [];
+    let active = 0;
+    let peak = 0;
     const encoded = await encodeReceiptAsync(source, undefined, {
       trustedPlain: true,
-      onCompressedBatch: async () => {
-        stagingStarted = true;
+      onCompressedBatch: async (chunks) => {
+        batchSizes.push(chunks.length);
+        peak = Math.max(peak, ++active);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        await stageReceiptChunks(db, chunks);
+        active--;
       },
     });
-    expect(stagingStarted).toBe(true);
-    const db = createInMemoryDb();
-    await stageReceiptChunks(db as unknown as Db, encoded.chunks);
-    expect(await decodeReceipt(db as unknown as Db, encoded)).toEqual(source);
+    expect(batchSizes).toEqual([12, 12, 12, 12, 12, 11]);
+    expect(active).toBe(0);
+    expect(peak).toBeLessThanOrEqual(4);
+    expect(encoded.chunks).toHaveLength(71);
+    expect(await decodeReceipt(db, encoded)).toStrictEqual(source);
+  });
+
+  it("round trips chunked sector tail fields and binary close transfers", async () => {
+    const shared = Array.from({ length: 130 }, (_, i) => `supplier:${i}`);
+    const source = {
+      version: 1,
+      sectorTailFields: Object.fromEntries(
+        Array.from({ length: 8_272 }, (_, i) => [
+          `sector:${i}`,
+          {
+            "producerSettlement.zeroSalesCounted": true,
+            score: i / 7,
+            omitted: undefined,
+            ...(i % 1024 === 0 ? { shared, optional: { negativeZero: -0, nan: NaN } } : {}),
+          },
+        ])
+      ),
+      result: {
+        close: {
+          transfers: Array.from({ length: 180 }, (_, i) => ({
+            reason: "settlement",
+            fromAccountId: "source",
+            toAccountId: `target:${i}`,
+            amountAnchor: i / 4,
+          })),
+        },
+      },
+    };
+    const db = asMongoDb(createInMemoryDb());
+    const encoded = await encodeReceiptAsync(source, undefined, {
+      trustedPlain: true,
+      onCompressedBatch: (chunks) => stageReceiptChunks(db, chunks),
+    });
+    const envelope = JSON.parse(decompress(encoded.payload).toString());
+    expect(Object.keys(envelope.value.sectorTailFields)).toEqual(["$producerReceiptObject"]);
+    const closeIds = envelope.value.result.close.transfers.$producerReceiptArray as string[];
+    expect(closeIds).toHaveLength(2);
+    expect(decompress(encoded.chunks.find((chunk) => chunk._id === closeIds[0])!.payload)[0]).toBe(
+      0
+    );
+    expect(await decodeReceipt(db, encoded)).toStrictEqual(JSON.parse(JSON.stringify(source)));
+  });
+
+  it("stages receipt tables before the sector tail resolves and keeps the ordered digest", async () => {
+    const source = Object.fromEntries(
+      Array.from({ length: 16 }, (_, table) => [
+        `table:${table}`,
+        Array.from({ length: 129 }, (_, index) => ({ id: `${table}:${index}`, amount: index })),
+      ])
+    );
+    const sectorTailFields = Object.fromEntries(
+      Array.from({ length: 129 }, (_, index) => [`sector:${index}`, { amount: index }])
+    );
+    const baseline = await encodeReceiptAsync({ ...source, sectorTailFields }, undefined, {
+      trustedPlain: true,
+    });
+    let publishTail!: (tail: typeof sectorTailFields) => void;
+    const tail = new Promise<typeof sectorTailFields>((resolve) => {
+      publishTail = resolve;
+    });
+    const staged: number[] = [];
+    const overlapped = await encodeReceiptAsync(source, undefined, {
+      trustedPlain: true,
+      sectorTailFields: tail,
+      onCompressedBatch: async (chunks) => {
+        staged.push(chunks.length);
+        publishTail(sectorTailFields);
+      },
+    });
+    expect(staged).toEqual([12, 12, 9]);
+    sameContent(overlapped, baseline);
+  });
+
+  it("keeps native JSON semantics and reserved-field validation for direct arrays", async () => {
+    const rows = Array.from({ length: 130 }, (_, id) => ({
+      id,
+      nested: { negativeZero: -0, nan: NaN, infinity: Infinity, omitted: undefined },
+      list: [undefined, -Infinity, -0],
+    }));
+    const source = {
+      targets: rows,
+      capacities: rows,
+      request: { producers: rows },
+      result: { producers: rows },
+    };
+    const db = asMongoDb(createInMemoryDb());
+    const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    await stageReceiptChunks(db, encoded.chunks);
+    expect(await decodeReceipt(db, encoded)).toStrictEqual(JSON.parse(JSON.stringify(source)));
+    const invalid = { targets: [...rows, { nested: { $producerReceiptFuture: undefined } }] };
+    await expect(encodeReceiptAsync(invalid, undefined, { trustedPlain: true })).rejects.toThrow(
+      "Reserved producer receipt field"
+    );
+  });
+
+  it("keeps nested list chunks inside trusted direct arrays", async () => {
+    const suppliers = Array.from({ length: 130 }, (_, id) => `supplier:${id}`);
+    const source = { targets: Array.from({ length: 130 }, (_, id) => ({ id, suppliers })) };
+    const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    const supplierHash = createHash("sha256").update(JSON.stringify(suppliers)).digest("hex");
+    const db = asMongoDb(createInMemoryDb());
+
+    expect(encoded.chunks.map((chunk) => chunk._id)).toContain(supplierHash);
+    await stageReceiptChunks(db, encoded.chunks);
+    expect(await decodeReceipt(db, encoded)).toStrictEqual(source);
   });
 
   it("round trips own tier two in binary fills", async () => {
@@ -98,8 +215,8 @@ describe("chunked producer receipts", () => {
     const source = { result: { tradeReceipt: { fills: Array(129).fill(fill) } } };
     const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
     const db = createInMemoryDb();
-    await stageReceiptChunks(db as unknown as Db, encoded.chunks);
-    expect(await decodeReceipt(db as unknown as Db, encoded)).toEqual(source);
+    await stageReceiptChunks(asMongoDb(db), encoded.chunks);
+    expect(await decodeReceipt(asMongoDb(db), encoded)).toEqual(source);
   });
 
   it("matches Rust column buffers to plain JS receipt bytes", async () => {
@@ -195,8 +312,8 @@ describe("chunked producer receipts", () => {
     const source = { result: { tradeReceipt: { fills: Array.from({ length: 129 }, () => fill) } } };
     const db = createInMemoryDb();
     const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
-    await stageReceiptChunks(db as unknown as Db, encoded.chunks);
-    const restored = (await decodeReceipt(db as unknown as Db, encoded)) as typeof source;
+    await stageReceiptChunks(asMongoDb(db), encoded.chunks);
+    const restored = (await decodeReceipt(asMongoDb(db), encoded)) as typeof source;
     expect(Object.keys(restored.result.tradeReceipt.fills[0])).toEqual(Object.keys(fill));
     expect(restored).toEqual(source);
 
@@ -225,6 +342,7 @@ describe("chunked producer receipts", () => {
   it("round trips segmented Rust fills beyond one dictionary without reading the proxy", async () => {
     const count = 121_000;
     const orderIds = Array.from({ length: count }, (_, i) => `order:${i}:${"x".repeat(27)}`);
+    orderIds[0] = "order:\uD800:🎮";
     const fillsU32 = new Uint32Array(count * 8);
     const fillsF64 = new Float64Array(count * 3);
     for (let i = 0; i < count; i++) {
@@ -246,7 +364,7 @@ describe("chunked producer receipts", () => {
         return Reflect.get(target, key, receiver);
       },
     });
-    registerRustBinaryFills(fills, {
+    const source = {
       count,
       fillsU32,
       fillsF64,
@@ -255,10 +373,25 @@ describe("chunked producer receipts", () => {
       states: [],
       books: [],
       supSetTable: [],
-    });
+      native: {
+        fillsU32,
+        fillsF64,
+        orderIds,
+        supOffsets: Uint32Array.of(0),
+        supElems: new Uint32Array(0),
+        countryStrings: [],
+        stateStrings: [],
+        bookStrings: [],
+        offerIds: [],
+      },
+    };
+    registerRustBinaryFills(fills, source);
+    const expected = encodeBinaryFills(fills)!;
+    registerRustBinaryFills(fills, source);
     const encoded = await encodeReceiptAsync({ result: { tradeReceipt: { fills } } }, undefined, {
       trustedPlain: true,
     });
+    expect(encoded.chunks.map(({ payload }) => decompress(payload))).toStrictEqual(expected);
     const headers = encoded.chunks
       .map((chunk) => decompress(chunk.payload))
       .filter(
@@ -268,7 +401,7 @@ describe("chunked producer receipts", () => {
     expect(headers.reduce((total, header) => total + header.length, 0)).toBeGreaterThan(3_500_000);
     expect(headers.every((header) => header.length <= 3_500_000)).toBe(true);
     expect(Object.keys(fills)).toEqual([]);
-    const db = createInMemoryDb() as unknown as Db;
+    const db = asMongoDb(createInMemoryDb());
     await stageReceiptChunks(db, encoded.chunks);
     const restored = (await decodeReceipt(db, encoded)) as {
       result: {
@@ -289,7 +422,7 @@ describe("chunked producer receipts", () => {
     expect(Object.keys(fills)).toEqual([]);
   });
 
-  it("halves oversized binary order headers and round trips their rows", async () => {
+  it("splits oversized binary order headers and round trips their rows", async () => {
     const eligibleOfferIds = ["offer:a", "offer:b"];
     const orders = Array.from({ length: 20_000 }, (_, i) => ({
       id: `order:${i}:${"x".repeat(220)}`,
@@ -310,7 +443,7 @@ describe("chunked producer receipts", () => {
       );
     expect(headers).toHaveLength(2);
     expect(headers.every((header) => header.length <= 3_500_000)).toBe(true);
-    const db = createInMemoryDb() as unknown as Db;
+    const db = asMongoDb(createInMemoryDb());
     await stageReceiptChunks(db, encoded.chunks);
     expect(await decodeReceipt(db, encoded)).toEqual(JSON.parse(JSON.stringify(source)));
   });
@@ -330,7 +463,7 @@ describe("chunked producer receipts", () => {
         (bytes) => bytes.subarray(0, 5).equals(Buffer.from([0, 80, 82, 70, 49])) && bytes[5] === 0
       );
     expect(headers).toHaveLength(2);
-    const db = createInMemoryDb() as unknown as Db;
+    const db = asMongoDb(createInMemoryDb());
     await stageReceiptChunks(db, encoded.chunks);
     expect(await decodeReceipt(db, encoded)).toEqual(source);
   });
@@ -350,17 +483,17 @@ describe("chunked producer receipts", () => {
       })
     ).toEqual(source);
   });
-  it("queries chunk ids once and skips writes for existing chunks", async () => {
+  it("skips the fresh batch pre-read and verifies conflicts on replay", async () => {
     const memory = createInMemoryDb();
     const chunks = encodeReceipt({ rows: Array.from({ length: 300 }, (_, id) => ({ id })) }).chunks;
     const reads = vi.spyOn(memory.collection("producerEconomyTurnChunks"), "find");
     const writes = vi.spyOn(memory.collection("producerEconomyTurnChunks"), "insertMany");
     await stageReceiptChunks(memory as never, chunks);
+    expect(reads).not.toHaveBeenCalled();
+    expect(writes).toHaveBeenCalledTimes(1);
+    await stageReceiptChunks(asMongoDb(memory), chunks);
     expect(reads).toHaveBeenCalledTimes(1);
-    expect(writes).toHaveBeenCalledTimes(1);
-    await stageReceiptChunks(memory as never, chunks);
-    expect(reads).toHaveBeenCalledTimes(2);
-    expect(writes).toHaveBeenCalledTimes(1);
+    expect(writes).toHaveBeenCalledTimes(2);
   });
 
   it("accepts a duplicate chunk inserted by another writer", async () => {
@@ -374,6 +507,44 @@ describe("chunked producer receipts", () => {
     });
     await expect(stageReceiptChunks(memory as never, chunks)).resolves.toBeUndefined();
     expect(collection.docs).toHaveLength(chunks.length);
+  });
+
+  it("reads only the conflicting IDs from an unordered batch with partial success", async () => {
+    const memory = createInMemoryDb();
+    const [existing, fresh] = encodeReceipt({
+      a: Array.from({ length: 129 }, () => "existing"),
+      b: Array.from({ length: 129 }, () => "fresh"),
+    }).chunks;
+    const collection = memory.collection("producerEconomyTurnChunks");
+    await stageReceiptChunks(asMongoDb(memory), [existing]);
+    const reads = vi.spyOn(collection, "find");
+    vi.spyOn(collection, "insertMany").mockImplementationOnce(async () => {
+      await collection.insertOne({ ...fresh });
+      throw Object.assign(new Error("duplicate key"), {
+        code: 11000,
+        writeErrors: [{ index: 0, code: 11000 }],
+        result: { insertedIds: { 1: fresh._id } },
+      });
+    });
+    await stageReceiptChunks(asMongoDb(memory), [existing, fresh]);
+    expect(reads).toHaveBeenCalledExactlyOnceWith(
+      { _id: { $in: [existing._id] } },
+      { projection: { _id: 1 } }
+    );
+  });
+
+  it("checks stored bytes after an uncertain insert", async () => {
+    const memory = createInMemoryDb();
+    const [chunk] = encodeReceipt({ rows: Array.from({ length: 129 }, () => "receipt") }).chunks;
+    const collection = memory.collection("producerEconomyTurnChunks");
+    const insert = collection.insertMany.bind(collection);
+    vi.spyOn(collection, "insertMany").mockImplementationOnce(async (batch) => {
+      await insert(batch);
+      throw new MongoNetworkError("lost write response");
+    });
+    const reads = vi.spyOn(collection, "find");
+    await stageReceiptChunks(asMongoDb(memory), [chunk]);
+    expect(reads).toHaveBeenCalledExactlyOnceWith({ _id: { $in: [chunk._id] } });
   });
 
   it("projects only selected arrays and loads their nested chunks without reading unrelated chunks", async () => {
@@ -409,8 +580,8 @@ describe("chunked producer receipts", () => {
     };
     const encoded = encodeReceipt(original);
     expect(encoded.chunks.length).toBeLessThan(10);
-    await stageReceiptChunks(memory as unknown as Db, encoded.chunks);
-    const restored = (await decodeReceipt(memory as unknown as Db, encoded)) as typeof original;
+    await stageReceiptChunks(asMongoDb(memory), encoded.chunks);
+    const restored = (await decodeReceipt(asMongoDb(memory), encoded)) as typeof original;
     expect(restored).toEqual(original);
     expect(restored.orders[0].eligibleOfferIds).toBe(restored.eligibility.a);
     expect(restored.fills[999].supplierOfferIds).toBe(restored.eligibility.a);
@@ -436,7 +607,7 @@ describe("chunked producer receipts", () => {
     const encoded = await encodeReceiptAsync({ rows });
     expect(encoded.chunks.map((chunk) => chunk._id)).toEqual([listId, rowId]);
     expect(encoded.digest).toBe(createHash("sha256").update(manifest).digest("hex"));
-    const db = createInMemoryDb() as unknown as Db;
+    const db = asMongoDb(createInMemoryDb());
     await stageReceiptChunks(db, encoded.chunks);
     expect(await decodeReceipt(db, encoded)).toEqual({ rows });
   });
@@ -452,8 +623,8 @@ describe("chunked producer receipts", () => {
         payload: gzipSync(json, { level: 9 }).toString("base64"),
       });
     }
-    await stageReceiptChunks(memory as unknown as Db, encoded.chunks);
-    expect(await decodeReceipt(memory as unknown as Db, encoded)).toEqual(original);
+    await stageReceiptChunks(asMongoDb(memory), encoded.chunks);
+    expect(await decodeReceipt(asMongoDb(memory), encoded)).toEqual(original);
     expect(memory.collection("producerEconomyTurnChunks").docs).toHaveLength(encoded.chunks.length);
   });
 
@@ -485,8 +656,8 @@ describe("chunked producer receipts", () => {
     const encoded = encodeReceipt({ ids });
     const digest = createHash("sha256").update(JSON.stringify(ids)).digest("hex");
     expect(encoded.chunks.map((chunk) => chunk._id)).toEqual([digest]);
-    await stageReceiptChunks(memory as unknown as Db, encoded.chunks);
-    expect(await decodeReceipt(memory as unknown as Db, encoded)).toEqual({ ids });
+    await stageReceiptChunks(asMongoDb(memory), encoded.chunks);
+    expect(await decodeReceipt(asMongoDb(memory), encoded)).toEqual({ ids });
   });
 
   it("hashes primitive and custom toJSON rows exactly as native JSON", () => {
@@ -556,7 +727,7 @@ describe("chunked producer receipts", () => {
   });
 
   it("uses the receipt traversal for special values inside chunk rows", async () => {
-    const db = createInMemoryDb() as unknown as Db;
+    const db = asMongoDb(createInMemoryDb());
     const special = JSON.parse('{"__proto__":{"keep":true}}') as Record<string, unknown>;
     const nested = {
       date: new Date(0),
@@ -579,7 +750,7 @@ describe("chunked producer receipts", () => {
   });
 
   it("compresses unique nested and multi-chunk rows asynchronously in manifest order", async () => {
-    const db = createInMemoryDb() as unknown as Db;
+    const db = asMongoDb(createInMemoryDb());
     const supplierIds = Array.from({ length: 200 }, (_, i) => `supplier:${i}`);
     const shortList = supplierIds.slice(0, 40);
     const rows = Array.from({ length: 500 }, (_, id) => ({
@@ -655,8 +826,8 @@ describe("chunked producer receipts", () => {
       )
     ).toBe(true);
     const db = createInMemoryDb();
-    await stageReceiptChunks(db as unknown as Db, first.chunks);
-    const restored = (await decodeReceipt(db as unknown as Db, first)) as typeof source;
+    await stageReceiptChunks(asMongoDb(db), first.chunks);
+    const restored = (await decodeReceipt(asMongoDb(db), first)) as typeof source;
     expect(restored).toEqual(JSON.parse(JSON.stringify(source)));
     expect(Object.keys(restored.result.tradeReceipt.orders[0])).toEqual(
       Object.keys(rows[0]).filter((key) => key !== "optional")
@@ -668,7 +839,7 @@ describe("chunked producer receipts", () => {
     expect(restored.result.tradeReceipt.orders[0].eligibleOfferIds).toBe(restored.eligibleOfferIds);
     expect("optional" in restored.result.tradeReceipt.orders[0]).toBe(false);
     const selected = (await decodeReceipt(
-      db as unknown as Db,
+      asMongoDb(db),
       first,
       (root) => (root as typeof source).result.tradeReceipt.orders
     )) as typeof rows;
@@ -682,7 +853,7 @@ describe("chunked producer receipts", () => {
       .collection("producerEconomyTurnChunks")
       .docs.find((chunk) => chunk._id === binaryId)!;
     binary.payload = gzipSync("corrupt").toString("base64");
-    await expect(decodeReceipt(db as unknown as Db, first)).rejects.toThrow("checksum");
+    await expect(decodeReceipt(asMongoDb(db), first)).rejects.toThrow("checksum");
   });
 
   it("round-trips large primitive tables with optional fields and row key order", async () => {
@@ -742,7 +913,7 @@ describe("chunked producer receipts", () => {
       return bytes.subarray(0, 5).equals(Buffer.from([0, 80, 82, 66, 50])) && bytes[5] === 0;
     });
     expect(headers).toHaveLength(2);
-    const db = createInMemoryDb() as unknown as Db;
+    const db = asMongoDb(createInMemoryDb());
     await stageReceiptChunks(db, encoded.chunks);
     const restored = (await decodeReceipt(db, encoded)) as typeof source;
     expect(restored).toEqual(source);
@@ -779,9 +950,54 @@ describe("chunked producer receipts", () => {
         Array.isArray(JSON.parse(decompress(chunk.payload).toString()))
       )
     ).toBe(true);
-    const db = createInMemoryDb() as unknown as Db;
+    const db = asMongoDb(createInMemoryDb());
     await stageReceiptChunks(db, encoded.chunks);
     expect(await decodeReceipt(db, encoded)).toEqual(source);
+  });
+
+  it("stages wide producer rows and nested close metadata", async () => {
+    const inputs = Array.from({ length: 40 }, (_, i) => ({
+      commodity: `commodity:${i}`,
+      units: i,
+    }));
+    const producers = Array.from({ length: 130 }, (_, i) => ({ id: `producer:${i}`, inputs }));
+    const attribution = producers.map(({ id }) => ({ id, sales: { households: 12, public: 15 } }));
+    const stores = producers.map(({ id }) => ({ id, value: 17 }));
+    const scopeById = producers.map(({ id }) => [id, { currency: "USD", kind: "households" }]);
+    const retiredBookBySector = Object.fromEntries(producers.map(({ id }) => [id, 100]));
+    const source = {
+      request: { producers },
+      result: {
+        producers,
+        countryBookAttribution: attribution,
+        storeSales: { stores },
+        close: { meta: { fundedHost: { scopeById }, retiredBookBySector } },
+      },
+    };
+    const options = { trustedPlain: true };
+    const encoded = await encodeReceiptAsync(source, undefined, options);
+    sameContent(encoded, await encodeReceiptAsync(source, undefined, options));
+    expect(encoded.chunks.map(({ _id }) => _id)).toContain(
+      createHash("sha256").update(JSON.stringify(producers)).digest("hex")
+    );
+    expect(encoded.chunks.map(({ _id }) => _id)).toContain(
+      createHash("sha256").update(JSON.stringify(scopeById)).digest("hex")
+    );
+    const db = asMongoDb(createInMemoryDb());
+    await stageReceiptChunks(db, encoded.chunks);
+    expect(await decodeReceipt(db, encoded)).toStrictEqual(source);
+  });
+
+  it("keeps the original direct-array chunk boundaries across yielded batches", async () => {
+    const targets = Array.from({ length: 1_200 }, (_, id) => ({ id, row: "x".repeat(4_200) }));
+    const encoded = await encodeReceiptAsync({ targets }, undefined, { trustedPlain: true });
+    const chunks = [targets.slice(0, 896), targets.slice(896)];
+    expect(encoded.chunks.map(({ _id }) => _id)).toEqual(
+      chunks.map((rows) => createHash("sha256").update(JSON.stringify(rows)).digest("hex"))
+    );
+    const db = asMongoDb(createInMemoryDb());
+    await stageReceiptChunks(db, encoded.chunks);
+    expect(await decodeReceipt(db, encoded)).toStrictEqual({ targets });
   });
 
   it("decodes table, generic, gzip and zstd chunks in one receipt", async () => {
@@ -854,9 +1070,9 @@ describe("chunked producer receipts", () => {
     const encoded = encodeReceipt({ rows: Array.from({ length: 200 }, (_, id) => String(id)) });
     const chunk = encoded.chunks[0];
     chunk._id = "0".repeat(64);
-    await expect(stageReceiptChunks(memory as unknown as Db, [chunk])).rejects.toThrow("checksum");
+    await expect(stageReceiptChunks(asMongoDb(memory), [chunk])).rejects.toThrow("checksum");
     const forged = { ...chunk, _id: "1".repeat(64) };
-    await expect(stageReceiptChunks(memory as unknown as Db, [forged])).rejects.toThrow("checksum");
+    await expect(stageReceiptChunks(asMongoDb(memory), [forged])).rejects.toThrow("checksum");
   });
 
   it("keeps row boundaries when escaped string lists exceed a chunk", async () => {
@@ -865,8 +1081,8 @@ describe("chunked producer receipts", () => {
     const encoded = encodeReceipt({ ids });
     expect(encoded.chunks.map((chunk) => chunk._id)).toEqual([expected]);
     const memory = createInMemoryDb();
-    await stageReceiptChunks(memory as unknown as Db, encoded.chunks);
-    expect(await decodeReceipt(memory as unknown as Db, encoded)).toEqual({ ids });
+    await stageReceiptChunks(asMongoDb(memory), encoded.chunks);
+    expect(await decodeReceipt(asMongoDb(memory), encoded)).toEqual({ ids });
   });
 
   it("retains rejection of sparse large arrays", () => {
@@ -894,7 +1110,7 @@ describe("chunked producer receipts", () => {
     });
     const root = JSON.stringify({ fills: { $producerReceiptArray: [id], count: 1 } });
     expect(
-      await decodeReceipt(memory as unknown as Db, {
+      await decodeReceipt(asMongoDb(memory), {
         payload: gzipSync(root).toString("base64"),
         digest: createHash("sha256").update(root).digest("hex"),
       })
@@ -909,9 +1125,9 @@ describe("chunked producer receipts", () => {
         suppliers: Array.from({ length: 129 }, (_, i) => `supplier:${i}`),
       })),
     });
-    await stageReceiptChunks(memory as unknown as Db, encoded.chunks);
+    await stageReceiptChunks(asMongoDb(memory), encoded.chunks);
     memory.collection("producerEconomyTurnChunks").docs.splice(0, 1);
-    await expect(decodeReceipt(memory as unknown as Db, encoded)).rejects.toThrow("Missing");
+    await expect(decodeReceipt(asMongoDb(memory), encoded)).rejects.toThrow("Missing");
   });
 
   it("checks the host deadline during encoding", () => {
@@ -924,7 +1140,7 @@ describe("chunked producer receipts", () => {
 
   it("round-trips a complete receipt beyond a Mongo document without changing any rows", async () => {
     const memory = createInMemoryDb();
-    const db = memory as unknown as Db;
+    const db = asMongoDb(memory);
     const original = {
       version: 1,
       trades: Array.from({ length: 20000 }, (_, i) => ({
@@ -951,7 +1167,7 @@ describe("chunked producer receipts", () => {
 
   it("fails closed for missing or corrupted chunks", async () => {
     const memory = createInMemoryDb();
-    const db = memory as unknown as Db;
+    const db = asMongoDb(memory);
     const encoded = encodeReceipt({
       trades: Array.from({ length: 129 }, (_, i) => ({ units: i })),
     });
@@ -959,7 +1175,7 @@ describe("chunked producer receipts", () => {
     await stageReceiptChunks(db, encoded.chunks);
     memory.collection("producerEconomyTurnChunks").docs[0].payload = encodeReceipt([1]).payload;
     await expect(decodeReceipt(db, encoded)).rejects.toThrow("checksum");
-    await stageReceiptChunks(db, encoded.chunks);
+    await expect(stageReceiptChunks(db, encoded.chunks)).rejects.toThrow("checksum");
   });
 
   it("rejects a single oversized row before staging any receipt", () => {
@@ -992,8 +1208,8 @@ describe("chunked producer receipts", () => {
     const encoded = encodeReceipt(original);
     expect(encoded.chunks).toHaveLength(1);
     const memory = createInMemoryDb();
-    await stageReceiptChunks(memory as unknown as Db, encoded.chunks);
-    const restored = (await decodeReceipt(memory as unknown as Db, encoded)) as typeof original;
+    await stageReceiptChunks(asMongoDb(memory), encoded.chunks);
+    const restored = (await decodeReceipt(asMongoDb(memory), encoded)) as typeof original;
     expect(restored.rows[0].ids).toEqual(ids);
     expect(Object.keys(restored.withProto)).toEqual(["__proto__", "keep"]);
     expect(Object.getPrototypeOf(restored.withProto)).toBe(Object.prototype);

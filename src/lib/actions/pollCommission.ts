@@ -238,6 +238,9 @@ export async function commissionPoll({ userId, pollType }: { userId: string; pol
   const actionCost = quote.apCost;
 
   const gameState = await getGameState(db);
+  if (gameState?.isActive === false) {
+    return errorResponse(409, "The game is currently paused.", { code: "game_paused" });
+  }
   // Campaign funds are decoupled from live forex: poll costs convert at the
   // frozen world-seeded currency basis, never the live exchangeRates.
   const campaignRate = forexEnabled

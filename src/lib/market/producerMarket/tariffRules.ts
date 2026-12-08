@@ -74,8 +74,19 @@ export function landedPriceGate(
   >[],
   table: ImportTariffTable
 ): (orders: readonly PurchaseOrder[]) => PurchaseOrder[] {
+  const gate = landedPriceOrderGate(offers, table);
+  return (orders) => orders.map(gate);
+}
+
+export function landedPriceOrderGate(
+  offers: readonly Pick<
+    ProducerOffer,
+    "id" | "accountId" | "commodity" | "book" | "unitPrice" | "countryId"
+  >[],
+  table: ImportTariffTable
+): (order: PurchaseOrder) => PurchaseOrder {
   const tariffIndex = buildTariffLookup(table);
-  if (tariffIndex.size === 0) return (orders) => orders.slice();
+  if (tariffIndex.size === 0) return (order) => order;
   type PricedOffer = { unitPrice: number; index: number };
   type Restrictions = Map<readonly string[], readonly string[]>;
   const byBook = new Map<
@@ -85,6 +96,8 @@ export function landedPriceGate(
       byCountry: Map<string, PricedOffer[]>;
       byAccount: Map<string, string[]>;
       restrictions: Restrictions;
+      excludedByCountry: Map<string, Map<number, readonly string[]>>;
+      excludedByIndexes: Map<string, readonly string[]>;
     }
   >();
   const ownerOf = new Map(offers.map((offer) => [offer.id, offer.accountId]));
@@ -92,7 +105,14 @@ export function landedPriceGate(
     const key = `${offer.commodity}\0${offer.book}`;
     let book = byBook.get(key);
     if (!book) {
-      book = { ids: [], byCountry: new Map(), byAccount: new Map(), restrictions: new Map() };
+      book = {
+        ids: [],
+        byCountry: new Map(),
+        byAccount: new Map(),
+        restrictions: new Map(),
+        excludedByCountry: new Map(),
+        excludedByIndexes: new Map(),
+      };
       byBook.set(key, book);
     }
     const accountId = ownerOf.get(offer.id)!;
@@ -109,25 +129,26 @@ export function landedPriceGate(
   for (const book of byBook.values())
     for (const rows of book.byCountry.values()) rows.sort((a, b) => b.unitPrice - a.unitPrice);
 
-  const excludedCache = new Map<string, readonly string[]>();
-  const excludedByContent = new Map<string, readonly string[]>();
-  const internExcluded = (ids: readonly string[]): readonly string[] => {
-    if (ids.length === 0) return EMPTY_EXCLUDED;
-    const key = JSON.stringify(ids);
-    const cached = excludedByContent.get(key);
-    if (cached) return cached;
-    excludedByContent.set(key, ids);
+  type Book = NonNullable<ReturnType<typeof byBook.get>>;
+  const indexesOf = new WeakMap<readonly string[], readonly number[]>();
+  const internExcluded = (book: Book, indexes: readonly number[]): readonly string[] => {
+    if (indexes.length === 0) return EMPTY_EXCLUDED;
+    const key = indexes.join(",");
+    let ids = book.excludedByIndexes.get(key);
+    if (!ids) {
+      ids = indexes.map((index) => book.ids[index]);
+      book.excludedByIndexes.set(key, ids);
+      indexesOf.set(ids, indexes);
+    }
     return ids;
   };
-  const excludedFor = (
-    order: PurchaseOrder,
-    book: NonNullable<ReturnType<typeof byBook.get>>,
-    bookKey: string
-  ): readonly string[] => {
-    const byExporter = tariffIndex.get(order.commodity)?.get(order.countryId!);
+  const excludedFor = (order: PurchaseOrder, book: Book): readonly string[] => {
+    const country = order.countryId!;
+    const byExporter = tariffIndex.get(order.commodity)?.get(country);
     if (!byExporter) return EMPTY_EXCLUDED;
-    const key = `${bookKey}\0${order.countryId}\0${order.maximumUnitPrice}`;
-    const cached = excludedCache.get(key);
+    let byPrice = book.excludedByCountry.get(country);
+    if (!byPrice) book.excludedByCountry.set(country, (byPrice = new Map()));
+    const cached = byPrice.get(order.maximumUnitPrice);
     if (cached) return cached;
 
     const indexes: number[] = [];
@@ -147,8 +168,8 @@ export function landedPriceGate(
       for (let i = 0; i < lo; i++) indexes.push(rows[i].index);
     }
     indexes.sort((a, b) => a - b);
-    const ids = internExcluded(indexes.map((i) => book.ids[i]));
-    excludedCache.set(key, ids);
+    const ids = internExcluded(book, indexes);
+    byPrice.set(order.maximumUnitPrice, ids);
     return ids;
   };
 
@@ -160,6 +181,7 @@ export function landedPriceGate(
   };
   const exclusionsByAccount = new WeakMap<readonly string[], Map<string, readonly string[]>>();
   const excludedExceptOwn = (
+    book: Book,
     excluded: readonly string[],
     accountId: string,
     owned: readonly string[]
@@ -170,7 +192,10 @@ export function landedPriceGate(
     if (cached) return cached;
     const drop = setOf(excluded);
     const ids = owned.some((id) => drop.has(id))
-      ? internExcluded(excluded.filter((id) => ownerOf.get(id) !== accountId))
+      ? internExcluded(
+          book,
+          indexesOf.get(excluded)!.filter((index) => ownerOf.get(book.ids[index]) !== accountId)
+        )
       : excluded;
     byAccount.set(accountId, ids);
     return ids;
@@ -185,33 +210,31 @@ export function landedPriceGate(
     if (keepBaseIfUnchanged && !base.some((id) => drop.has(id))) return base;
     return base.filter((id) => !drop.has(id));
   };
-  return (orders) =>
-    orders.map((order) => {
-      if (!order.countryId || order.supplierOfferId || order.contractUnitPrice != null)
-        return order;
-      const bookKey = `${order.commodity}\0${order.book}`;
-      const book = byBook.get(bookKey);
-      if (!book) return order;
-      let excluded = excludedFor(order, book, bookKey);
-      if (excluded.length === 0) return order;
-      const owned = book.byAccount.get(order.accountId);
-      if (owned) excluded = excludedExceptOwn(excluded, order.accountId, owned);
-      if (excluded.length === 0) return order;
+  return (order) => {
+    if (!order.countryId || order.supplierOfferId || order.contractUnitPrice != null) return order;
+    const bookKey = `${order.commodity}\0${order.book}`;
+    const book = byBook.get(bookKey);
+    if (!book) return order;
+    let excluded = excludedFor(order, book);
+    if (excluded.length === 0) return order;
+    const owned = book.byAccount.get(order.accountId);
+    if (owned) excluded = excludedExceptOwn(book, excluded, order.accountId, owned);
+    if (excluded.length === 0) return order;
 
-      const prior = order.eligibleOfferIds;
-      let restrictions = book.restrictions;
-      if (prior) {
-        let lists = restrictionsByPrior.get(prior);
-        if (!lists) restrictionsByPrior.set(prior, (lists = new Map()));
-        restrictions = lists;
-      }
-      let eligible = restrictions.get(excluded);
-      if (!eligible) {
-        eligible = buildRestricted(prior ?? book.ids, excluded, prior != null);
-        restrictions.set(excluded, eligible);
-      }
-      return eligible === prior ? order : { ...order, eligibleOfferIds: eligible };
-    });
+    const prior = order.eligibleOfferIds;
+    let restrictions = book.restrictions;
+    if (prior) {
+      let lists = restrictionsByPrior.get(prior);
+      if (!lists) restrictionsByPrior.set(prior, (lists = new Map()));
+      restrictions = lists;
+    }
+    let eligible = restrictions.get(excluded);
+    if (!eligible) {
+      eligible = buildRestricted(prior ?? book.ids, excluded, prior != null);
+      restrictions.set(excluded, eligible);
+    }
+    return eligible === prior ? order : { ...order, eligibleOfferIds: eligible };
+  };
 }
 
 export interface FundedTariffs {

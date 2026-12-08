@@ -506,6 +506,11 @@ export interface Bill {
   votesAgainst: number;
   votesAbstain: number;
   votes: Record<string, "for" | "against" | "abstain">;
+  /**
+   * Public stance pledges keyed by character id. Advisory only: a pledge never
+   * writes or binds the vote, it just records what the member said they would do.
+   */
+  pledges?: Record<string, { stance: "for" | "against" | "undecided"; at: Date }>;
   whippedFromVote?: WhippedFromVoteMap;
   /**
    * Per-voter ideology movement this bill has caused, keyed by character id.

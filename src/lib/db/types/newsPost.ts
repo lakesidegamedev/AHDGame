@@ -45,6 +45,15 @@ export interface NewsPost {
   category?: NewsCategory;
   /** Absent = visible. Non-visible posts are filtered from public reads. */
   moderation?: NewsModeration;
+  /** Player op-ed submissions; absent on ordinary posts. */
+  opinion?: {
+    status: "pending" | "approved" | "rejected";
+    submittedByCharacterId: ObjectId;
+    countryId?: string;
+    decidedBy?: ObjectId;
+    decidedAt?: Date;
+    note?: string;
+  };
   /** Lifetime reports received. Auto-incremented by POST /api/news/[id]/report. */
   reportCount?: number;
   reactions: {

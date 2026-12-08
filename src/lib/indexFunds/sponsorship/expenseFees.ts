@@ -2,13 +2,14 @@ import { bankMayManageFunds } from "./rules/eligibility";
 /** Sponsor fees transfer marked fund backing to corporate income once per turn. */
 import { ObjectId, type Db } from "mongodb";
 import type { IndexFund, IndexFundTransaction } from "@/lib/db/types";
+import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
   anchorToCorpLiquidCapital,
   loadFxRatesRecord,
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
-import { withSessionDb } from "@/lib/db/sessionDb";
+import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
 import { sumFundBondHoldingsByFundId } from "@/lib/bonds/fundBondHoldings";
 import { loadOpenOrdersEscrowByFundId, loadQueuedRedemptionUnitsByFundId } from "../fundValuation";
@@ -28,21 +29,33 @@ export interface ExpenseFeeOutcome {
 /**
  * Required transaction: fee receipts, both cash legs and the replay guard commit
  * together. A standalone database refuses this operation without moving money.
- * All books are reloaded in one snapshot rather than using stale quoted NAV.
+ * Balances and open claims are reloaded before pricing fees against marked backing.
  */
 export async function chargeSponsorExpenseFees(
   db: Db,
   funds: IndexFund[],
-  currentTurn: number
+  currentTurn: number,
+  preloaded?: {
+    exchangeRates?: Partial<Record<string, number>>;
+    txThresholds?: TxThresholds;
+    bondPrincipalByFundId?: ReadonlyMap<string, number>;
+  }
 ): Promise<ExpenseFeeOutcome> {
-  const ids = funds
-    .filter((fund) => fund.sponsorCorporationId && fund.expenseRatioAnnual)
-    .map((fund) => fund._id);
+  const sponsored = funds.filter((fund) => fund.sponsorCorporationId && fund.expenseRatioAnnual);
+  const ids = sponsored.map((fund) => fund._id);
   const empty: ExpenseFeeOutcome = { fundsCharged: 0, totalFeeAnchor: 0, suspended: 0 };
   if (!ids.length) return empty;
-  const now = new Date();
-  return withSessionDb(db, async (tx) => {
-    const outcome = { ...empty };
+  const loadBook = async () => {
+    const rates = preloaded?.exchangeRates ?? (await loadFxRatesRecord(db));
+    const bonds =
+      preloaded?.bondPrincipalByFundId ?? (await sumFundBondHoldingsByFundId(db, sponsored, rates));
+    return { rates, bonds };
+  };
+  const loadThresholds = () => preloaded?.txThresholds ?? loadTxThresholds(db);
+  const [{ rates, bonds }, thresholds] = boundSession(db)
+    ? [await loadBook(), await loadThresholds()]
+    : await Promise.all([loadBook(), loadThresholds()]);
+  const loadPlan = async (tx: Db) => {
     const current = await indexFundsCollection(tx)
       .find(
         {
@@ -56,41 +69,34 @@ export async function chargeSponsorExpenseFees(
         { projection: { floatSettlementPlan: 0 } }
       )
       .toArray();
-    if (!current.length) return outcome;
-    const sponsors = await corporationsCollection(tx)
-      .find(
-        {
-          _id: {
-            $in: current.flatMap((fund) =>
-              fund.sponsorCorporationId ? [fund.sponsorCorporationId] : []
-            ),
+    if (!current.length) return { rows: [], suspended: 0 };
+    const [sponsors, escrow] = await Promise.all([
+      corporationsCollection(tx)
+        .find(
+          {
+            _id: {
+              $in: current.flatMap((fund) =>
+                fund.sponsorCorporationId ? [fund.sponsorCorporationId] : []
+              ),
+            },
           },
-        },
-        { projection: { name: 1, countryId: 1, liquidCurrencyCode: 1, bankCharter: 1 } }
-      )
-      .toArray();
+          { projection: { name: 1, countryId: 1, liquidCurrencyCode: 1, bankCharter: 1 } }
+        )
+        .toArray(),
+      loadOpenOrdersEscrowByFundId(
+        tx,
+        current.map((fund) => fund._id)
+      ),
+    ]);
     const sponsorById = new Map(sponsors.map((sponsor) => [String(sponsor._id), sponsor]));
-    const rates = await loadFxRatesRecord(tx);
-    const bonds = await sumFundBondHoldingsByFundId(tx, current, rates);
-    const escrow = await loadOpenOrdersEscrowByFundId(
-      tx,
-      current.map((fund) => fund._id)
-    );
-    const queue = await loadQueuedRedemptionUnitsByFundId(
-      tx,
-      current.map((fund) => fund._id)
-    );
-    const fundUpdates = [];
-    const sponsorUpdates = [];
-    const receipts: IndexFundTransaction[] = [];
-    const witnesses = [];
-    for (const fund of current) {
+    let suspended = 0;
+    const rows = current.flatMap((fund) => {
       const sponsor = sponsorById.get(String(fund.sponsorCorporationId));
       if (
         !sponsor ||
         (fund.mandate?.mode === "picked_stocks" && !bankMayManageFunds(sponsor.bankCharter))
       )
-        continue;
+        return [];
       const id = String(fund._id);
       const aumAnchor = markedFundBacking({
         cashAnchor: fund.cashAnchor,
@@ -106,9 +112,34 @@ export async function chargeSponsorExpenseFees(
         cashAnchor: fund.cashAnchor,
       });
       if (feeAnchor <= 0) {
-        if (reason === "impaired" || reason === "no_cash") outcome.suspended += 1;
-        continue;
+        if (reason === "impaired" || reason === "no_cash") suspended++;
+        return [];
       }
+      return [{ fund, sponsor, feeAnchor, aumAnchor }];
+    });
+    return { rows, suspended };
+  };
+
+  if (preloaded?.bondPrincipalByFundId && !boundSession(db)) {
+    const preflight = await loadPlan(db);
+    if (!preflight.rows.length) return { ...empty, suspended: preflight.suspended };
+  }
+
+  return withSessionDb(db, async (tx) => {
+    const { rows, suspended } = await loadPlan(tx);
+    const outcome = { ...empty, suspended };
+    if (!rows.length) return outcome;
+    const queue = await loadQueuedRedemptionUnitsByFundId(
+      tx,
+      rows.map(({ fund }) => fund._id)
+    );
+    const fundUpdates = [];
+    const sponsorUpdates = [];
+    const receipts: IndexFundTransaction[] = [];
+    const witnesses = [];
+    const now = new Date();
+    for (const { fund, sponsor, feeAnchor, aumAnchor } of rows) {
+      const id = String(fund._id);
       const currencyCode = resolveCorpLiquidCurrencyCode(sponsor);
       const rate = currencyCode ? rates[currencyCode] : 1;
       if (!rate || !Number.isFinite(rate) || rate <= 0)
@@ -173,11 +204,6 @@ export async function chargeSponsorExpenseFees(
     const credits = await corporationsCollection(tx).bulkWrite(sponsorUpdates);
     if (credits.matchedCount !== receipts.length) throw new Error("Sponsor fee credit failed");
     await indexFundTransactionsCollection(tx).insertMany(receipts);
-    // One thresholds and one turn-cadence read for every fee row: the
-    // single-row emitter repeated both once per sponsored fund. Loaded only
-    // once a fee is actually charged, so a pass that charges nothing reads
-    // nothing new.
-    const thresholds = await loadTxThresholds(tx);
     await emitTxBulk(tx, witnesses, thresholds);
     return outcome;
   });

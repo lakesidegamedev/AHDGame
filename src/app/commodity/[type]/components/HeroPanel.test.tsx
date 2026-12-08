@@ -48,7 +48,7 @@ const scope = {
 afterEach(cleanup);
 
 describe("HeroPanel supply card", () => {
-  it("says header supply is offered units including unsold stock", () => {
+  it("shows concise supply figures with stock explanation in the tooltip", () => {
     render(
       <HeroPanel
         data={data}
@@ -60,11 +60,40 @@ describe("HeroPanel supply card", () => {
       />
     );
 
-    expect(screen.getByText("Global supply")).toBeTruthy();
+    const supplyCell = screen.getByText("Global supply").parentElement!;
     expect(screen.getByText("offered per turn")).toBeTruthy();
-    expect(screen.getByText("Player and AI companies plus the background economy")).toBeTruthy();
-    const note = screen.getByText("includes unsold stock");
-    expect(note.getAttribute("title")).toMatch(/counted again every turn/);
+    expect(supplyCell.getAttribute("title")).toMatch(/counted again every turn/);
+    expect(supplyCell.getAttribute("title")).toContain("includes unsold stock");
+  });
+
+  it("shows carried old stock inline when present", () => {
+    render(
+      <HeroPanel
+        data={data}
+        marketScope={
+          {
+            ...scope,
+            supply: 150,
+            demand: 100,
+            fundedMarket: {
+              supply: 150,
+              demand: 100,
+              spilloverRequested: 0,
+              filled: 100,
+              funded: 100,
+              imports: 0,
+              exports: 0,
+              carriedStock: 40,
+            },
+          } as unknown as CommodityMarketScope
+        }
+        activeCountry={null}
+        forexEnabled={false}
+        exchangeRates={{}}
+        onSelectExchange={() => {}}
+      />
+    );
+    expect(screen.getByText("incl. 40 units old stock")).toBeTruthy();
   });
 });
 

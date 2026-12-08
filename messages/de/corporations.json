@@ -154,6 +154,37 @@
       "label": "Zuerst an externe Käufer verkaufen, dann an meine eigenen Werke",
       "help": "Deine eigenen Werke erhalten dann nur, was externe Käufer übrig lassen. Standardmäßig aus.",
       "failed": "Aktualisierung fehlgeschlagen"
+    },
+    "group": {
+      "periodShort": {
+        "turn": "Pro Zug",
+        "day": "Täglich",
+        "annual": "Jährlich"
+      }
+    },
+    "internalSupply": {
+      "flows": {
+        "usedInternally": "Intern genutzt",
+        "commoditiesLabel": "Rohstoffe",
+        "fullySelfAbsorbed": "{count} vollständig intern genutzt",
+        "crossStateHauls": "Länderübergreifende Transporte",
+        "crossStateMeta": "{commodities} Rohstoffe · {freight}/Zug Fracht",
+        "allTransfersLocal": "Alle internen Lieferungen lokal",
+        "filterLabel": "Rohstoffflüsse filtern",
+        "filterInternal": "Intern ({count})",
+        "filterAll": "Alle ({count})",
+        "filterCrossState": "Überregional ({count})",
+        "noMatchingFlows": "Keine Rohstoffe entsprechen diesem Filter.",
+        "internalShare": "Interner Anteil",
+        "crossStateCol": "Überregional",
+        "local": "Lokal",
+        "routeSummary": "{count, plural, one {# Route} other {# Routen}} · {avgFreight}/Einh.",
+        "routeLineDetail": "{units} Einheiten · {rate}/Einh. · gesamt {total}",
+        "haulRouteCol": "Route",
+        "haulUnitsCol": "Einheiten",
+        "haulFreightPerUnitCol": "Fracht / Einheit",
+        "haulTotalFreightCol": "Gesamtfracht"
+      }
     }
   }
 }

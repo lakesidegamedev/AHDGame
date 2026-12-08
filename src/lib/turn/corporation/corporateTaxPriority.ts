@@ -1,3 +1,4 @@
+import { runInLanes, KeyedQueue } from "@/lib/turn/settlementLanes";
 /** Tax-first corporate cash settlement. Historical journals keep their original recovery path. */
 import { createHash } from "node:crypto";
 import { ObjectId, type Db, type Document, type AnyBulkWriteOperation } from "mongodb";
@@ -37,19 +38,105 @@ export async function settleCorporateTaxPriority(
   const unique = new Set(snapshots.map((row) => row.corpId.toHexString()));
   if (unique.size !== snapshots.length)
     throw new Error("Duplicate corporate tax settlement target");
-  for (let offset = 0; offset < snapshots.length; offset += 2048) {
-    const rows = snapshots.slice(offset, offset + 2048);
-    const closing = await settleCorporateTaxPriorityBatch(db, rows, turn, now, context, source);
+  const updateSnapshot = (row: CorpSnapshot, cash: number) => {
+    row.operatingCashLedgerOwnedBySettlement = true;
+    row.liquidCapital = cash;
+    row.liquidCapitalAnchorAfterIncome = cash / row.operatingCashLocalPerAnchor!;
+  };
+  const noCurrentTax = (row: CorpSnapshot) => {
+    for (const amount of row.federalTaxByCountryAnchor?.values() ?? [])
+      if (amount !== 0) return false;
+    return true;
+  };
+  const inactive = new Map<string, CorpSnapshot>();
+  for (const row of snapshots) {
+    const rate = row.operatingCashLocalPerAnchor;
+    if (
+      row.operatingCashIncomeLocal === 0 &&
+      (row.operatingCashAdjustmentLocal ?? 0) === 0 &&
+      row.operatingCashCurrency &&
+      rate !== undefined &&
+      Number.isFinite(rate) &&
+      rate > 0 &&
+      noCurrentTax(row) &&
+      !row.deferredProducerDistributions?.some((target) => target.amountAnchor !== 0)
+    )
+      inactive.set(row.corpId.toHexString(), row);
+  }
+  if (inactive.size) {
+    // Pending cash and arrears can change after the sector snapshot.
+    const live = await corporationsCollection(db)
+      .find(
+        { _id: { $in: [...inactive.values()].map((row) => row.corpId) } },
+        { projection: TAX_CASH_PROJECTION }
+      )
+      .toArray();
+    const skipped = new Set<string>();
+    for (const corp of live) {
+      if (
+        !Number.isFinite(corp.liquidCapital) ||
+        (corp.pendingOperatingCash ?? 0) !== 0 ||
+        Object.values(corp.operatingCashArrearsByCurrency ?? {}).some(
+          (amount) => (amount ?? 0) !== 0
+        ) ||
+        Object.values(corp.federalTaxArrearsAnchorByCountry ?? {}).some(
+          (amount) => (amount ?? 0) !== 0
+        )
+      )
+        continue;
+      const id = corp._id.toHexString();
+      const row = inactive.get(id);
+      if (!row) continue;
+      updateSnapshot(row, corp.liquidCapital);
+      skipped.add(id);
+    }
+    if (skipped.size) snapshots = snapshots.filter((row) => !skipped.has(row.corpId.toHexString()));
+  }
+  // Keep small cohorts in one transaction. Larger cohorts group credits for
+  // the same Treasury before splitting them into bounded transactions.
+  const byCountry = new Map<string, CorpSnapshot[]>();
+  if (snapshots.length <= 512) byCountry.set("", [...snapshots]);
+  else
+    for (const row of snapshots) {
+      const country =
+        row.federalTaxByCountryAnchor?.keys().next().value ?? row.operatingCashCurrency ?? "";
+      const rows = byCountry.get(country);
+      if (rows) rows.push(row);
+      else byCountry.set(country, [row]);
+    }
+  const batches: CorpSnapshot[][] = [];
+  let largestCohort = 0;
+  for (const rows of byCountry.values()) largestCohort = Math.max(largestCohort, rows.length);
+  for (let offset = 0; offset < largestCohort; offset += 512)
+    for (const rows of byCountry.values())
+      if (offset < rows.length) batches.push(rows.slice(offset, offset + 512));
+  const queue = new KeyedQueue();
+  await runInLanes(batches, 4, async (rows) => {
+    const targets = new Set<string>();
+    for (const row of rows) {
+      for (const [country, amount] of row.federalTaxByCountryAnchor ?? [])
+        if (amount > 0) targets.add("treasury:" + country);
+      for (const distribution of row.deferredProducerDistributions ?? [])
+        if (distribution.amountAnchor > 0) targets.add("wallet:" + distribution.walletId);
+    }
+    // A prior tax arrear can add an unanticipated Treasury. Mongo retries
+    // write conflicts in the transaction with the receipt and cash credits.
+    const closing = await queue.run(targets, () =>
+      settleCorporateTaxPriorityBatch(db, rows, turn, now, context, source)
+    );
     for (const row of rows) {
       const cash = closing.get(row.corpId.toHexString());
-      if (cash !== undefined) {
-        row.operatingCashLedgerOwnedBySettlement = true;
-        row.liquidCapital = cash;
-        row.liquidCapitalAnchorAfterIncome = cash / row.operatingCashLocalPerAnchor!;
-      }
+      if (cash !== undefined) updateSnapshot(row, cash);
     }
-  }
+  });
 }
+
+const TAX_CASH_PROJECTION = {
+  liquidCapital: 1,
+  pendingOperatingCash: 1,
+  operatingCashArrearsByCurrency: 1,
+  federalTaxArrearsAnchorByCountry: 1,
+} as const;
 
 async function settleCorporateTaxPriorityBatch(
   db: Db,
@@ -74,12 +161,7 @@ async function settleCorporateTaxPriorityBatch(
           { _id: { $in: rows.map((row) => row.corpId) } },
           {
             session,
-            projection: {
-              liquidCapital: 1,
-              pendingOperatingCash: 1,
-              operatingCashArrearsByCurrency: 1,
-              federalTaxArrearsAnchorByCountry: 1,
-            },
+            projection: TAX_CASH_PROJECTION,
           }
         )
         .toArray();
@@ -103,6 +185,7 @@ async function settleCorporateTaxPriorityBatch(
       const receipts: Document[] = [];
       const ledger: Document[] = [];
       const treasuryValuations = new Map<string, number>();
+      const treasuryPayers = new Map<string, string>();
       for (const [index, row] of rows.entries()) {
         const key = keys[index];
         if (done.has(key)) continue;
@@ -143,6 +226,7 @@ async function settleCorporateTaxPriorityBatch(
         if (
           plan.gross === 0 &&
           plan.operatingPaid === 0 &&
+          plan.operatingUnpaid === 0 &&
           plan.priorOperatingPaid === 0 &&
           plan.distributionPaid === 0 &&
           !hasTax(plan.currentPaid) &&
@@ -217,6 +301,7 @@ async function settleCorporateTaxPriorityBatch(
             }).anchorRate;
             treasuryValuations.set(country, targetRate);
           }
+          if (!treasuryPayers.has(country)) treasuryPayers.set(country, key);
           treasury.set(country, (treasury.get(country) ?? 0) + paid * targetRate);
           const mirror = treasuryMirror.get(country) ?? {
             amount: 0,
@@ -311,7 +396,7 @@ async function settleCorporateTaxPriorityBatch(
       for (const [country, mirror] of treasuryMirror) {
         ledger.push({
           _id: idFor(
-            `corporate-tax-priority:${turn}:${source}:treasury-mirror:${country}:${rows[0]!.corpId}`
+            `corporate-tax-priority:${turn}:${source}:treasury-mirror:${country}:${treasuryPayers.get(country)}`
           ),
           turn,
           createdAt: now,
