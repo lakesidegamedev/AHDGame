@@ -270,6 +270,8 @@ export async function creditIncomeAfterTaxSources(
       const logs: Document[] = [];
       const ledger: Document[] = [];
       const receiptOps: AnyBulkWriteOperation<PayoutReceipt>[] = [];
+      let singleReceipt:
+        { filter?: { _id: string; turn: number }; document: PayoutReceipt } | undefined;
 
       for (const entry of pending) {
         const { source, now, credits, fingerprint, previous } = entry;
@@ -676,6 +678,11 @@ export async function creditIncomeAfterTaxSources(
           fingerprint,
           credits: results,
         };
+        if (receiptOps.length === 0) {
+          singleReceipt = previous
+            ? { filter: { _id: receiptId, turn: previous.turn }, document: receipt }
+            : { document: receipt };
+        }
         if (previous) {
           receiptOps.push({
             replaceOne: { filter: { _id: receiptId, turn: previous.turn }, replacement: receipt },
@@ -777,14 +784,13 @@ export async function creditIncomeAfterTaxSources(
           ledger.map((document) => ({ insertOne: { document } })),
           { session, ordered: false }
         );
-      if (receiptOps.length === 1) {
-        const only = receiptOps[0]!;
-        if ("replaceOne" in only) {
-          await receipts.replaceOne(only.replaceOne.filter, only.replaceOne.replacement, {
+      if (receiptOps.length === 1 && singleReceipt) {
+        if (singleReceipt.filter) {
+          await receipts.replaceOne(singleReceipt.filter, singleReceipt.document, {
             session,
           });
-        } else if ("insertOne" in only) {
-          await receipts.insertOne(only.insertOne.document, { session });
+        } else {
+          await receipts.insertOne(singleReceipt.document, { session });
         }
       } else if (receiptOps.length > 1) {
         await receipts.bulkWrite(receiptOps, { session, ordered: false });
