@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildAutopilotNotice,
+  buildBargainingNotices,
   buildBondMaturityNotice,
   buildCashArrearsNotice,
   formatTurnsLeftLabel,
@@ -164,5 +165,94 @@ describe("formatTurnsLeftLabel", () => {
     expect(formatTurnsLeftLabel({ dueTurn: 512, currentTurn: 507 })).toBe(
       "by turn 512 (5 turns left)"
     );
+  });
+});
+
+describe("buildBargainingNotices", () => {
+  const sample = (overrides: Record<string, unknown> = {}) => ({
+    campaignId: "camp-1",
+    unionName: "UA Zemson",
+    status: "negotiating" as const,
+    escalationLevel: "none" as const,
+    sectorCount: 1,
+    deadlineTurn: 838,
+    currentOffer: {
+      revision: 1,
+      proposedBy: "union" as const,
+      wageLevel: 1.1,
+      agreementDurationTurns: 48,
+    },
+    mediation: null,
+    ...overrides,
+  });
+
+  it("stays empty for non-CEOs, closed campaigns, and employer-waiting counteroffers", () => {
+    expect(buildBargainingNotices({ isCeo: false, campaigns: [sample()] })).toEqual([]);
+    expect(
+      buildBargainingNotices({
+        isCeo: true,
+        campaigns: [
+          sample({ status: "settled" }),
+          sample({
+            campaignId: "camp-2",
+            currentOffer: {
+              revision: 2,
+              proposedBy: "employer",
+              wageLevel: 1.05,
+              agreementDurationTurns: 48,
+            },
+          }),
+        ],
+      })
+    ).toEqual([]);
+  });
+
+  it("emits warning for incoming union offers and error for disputes and pending mediation", () => {
+    const notices = buildBargainingNotices({
+      isCeo: true,
+      campaigns: [
+        sample({
+          campaignId: "camp-dispute",
+          unionName: "All-China Federation of Trade Unions",
+          status: "dispute",
+          escalationLevel: "selective_strike",
+          currentOffer: {
+            revision: 2,
+            proposedBy: "union",
+            wageLevel: 1.25,
+            agreementDurationTurns: 48,
+          },
+        }),
+        sample(),
+        sample({
+          campaignId: "camp-med",
+          unionName: "Steelworkers",
+          status: "dispute",
+          mediation: { status: "pending", employerAccepted: false, expiresAtTurn: 845 },
+        }),
+      ],
+    });
+    expect(notices).toHaveLength(3);
+    expect(notices[0]).toMatchObject({
+      tone: "error",
+      tag: "Union dispute",
+      unionName: "All-China Federation of Trade Unions",
+      actionLabel: "Respond",
+    });
+    expect(notices[0]?.summary).toContain("selective strike");
+    expect(notices[1]).toMatchObject({
+      tone: "warning",
+      tag: "Union offer",
+      unionName: "UA Zemson",
+      actionLabel: "Review offer",
+    });
+    expect(notices[1]?.summary).toContain(
+      "Offer 1 on 1 local (1.10x wage, 48T, deadline turn 838)."
+    );
+    expect(notices[2]).toMatchObject({
+      tone: "error",
+      tag: "Union mediation",
+      actionLabel: "Respond",
+    });
   });
 });

@@ -34,7 +34,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
         .find({ _id: { $in: userIds } })
         .toArray(),
       charactersCollection(db)
-        .find({ _id: { $in: characterIds } })
+        .find({ _id: { $in: characterIds } }, { projection: { _id: 1, name: 1 } })
         .toArray(),
     ]);
     const userNames = new Map(

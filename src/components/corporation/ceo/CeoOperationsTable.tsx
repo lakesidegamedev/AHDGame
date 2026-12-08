@@ -17,6 +17,7 @@ import { WAGE_LEVEL_MAX, WAGE_LEVEL_MIN } from "@/lib/labour/laborCost";
 import { getPolicyEffectInfo } from "@/lib/utils/productionPolicy";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import type { CountryId } from "@/lib/constants/countriesCore";
+import { formatPercent, formatScore } from "@/lib/ui/numbers";
 import type { CorporationDetail, SectorDetail } from "../CorporationPageTypes";
 import {
   BuildQueueBadge,
@@ -27,11 +28,11 @@ import {
   sectorBuildUrl,
   sectorPlantCount,
 } from "../plantsPresentation";
+import { buildRunningSoldView } from "@/lib/corporations/rules/runningSoldReading";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
 import { facilityPlural, facilitySingular } from "@/lib/constants/facilityVocabulary";
 import {
   DenseSection,
-  InlineStatus,
   SmallButton,
   TableScroll,
   Td,
@@ -39,7 +40,7 @@ import {
   signTone,
   useCorpMoney,
 } from "../dense/DenseKit";
-import { BulkWageControl } from "./BulkWageControl";
+import { BulkOperationsBar, type OperationsScope } from "./BulkOperationsBar";
 import BulkBuildCapacityDialog, {
   type BulkBuildRequestFn,
   type BulkBuildResponse,
@@ -74,9 +75,10 @@ export interface BulkOperationsResult {
 }
 
 export type BulkOperationsFn = (
-  countryId: string,
+  countryId: string | null,
   sectorType: OperatingSectorType | null,
   body: {
+    sectorIds?: string[];
     targetGrowthRate?: number;
     productionPolicy?: number; // pragma: allowlist secret
     pricingPosture?: number | null;
@@ -124,9 +126,8 @@ const clampPolicy = (n: number) => Math.max(POLICY_MIN, Math.min(POLICY_MAX, Mat
 const perTurn = (daily: number) => Math.round(scaleMoney(daily, "turn"));
 
 const cellInput =
-  "h-6 rounded-[calc(var(--corp-rad,6px)-2px)] border bg-background px-1.5 text-right text-body-sm tabular-nums text-foreground focus:border-foreground focus:outline-none disabled:opacity-50";
+  "h-6 rounded-[calc(var(--corp-rad,6px)-2px)] border bg-background px-1 text-right font-mono text-body-sm tabular-nums text-foreground focus:border-foreground focus:outline-none disabled:opacity-50";
 
-/** A value the CEO just saved, shown until the refreshed sector catches up. */
 interface Pending<T> {
   value: T;
   base: T;
@@ -143,6 +144,8 @@ interface RowProps {
   corpId: string;
   plantsMode: boolean;
   labourEnabled: boolean;
+  selected: boolean;
+  onToggleSelect: (sectorId: string) => void;
   fmt: (local: number) => string;
   fmtSigned: (local: number) => string;
   onSavePolicy: (sectorId: string, productionPolicy: number) => Promise<SectorLeverResult>;
@@ -157,6 +160,8 @@ function OperationsRow({
   corpId,
   plantsMode,
   labourEnabled,
+  selected,
+  onToggleSelect,
   fmt,
   fmtSigned,
   onSavePolicy,
@@ -235,7 +240,7 @@ function OperationsRow({
     if (!Number.isFinite(parsed)) return;
     const next = Math.round(Math.max(WAGE_LEVEL_MIN, Math.min(WAGE_LEVEL_MAX, parsed)) * 100) / 100;
     if (next === wageValue) return;
-    const ok = await run(() => onSetWage(sector._id, next), `Wages ${next.toFixed(2)}x`);
+    const ok = await run(() => onSetWage(sector._id, next), `Wages ${formatScore(next, 2)}x`);
     if (ok) setPendingWage({ value: next, base: serverWage });
   }
 
@@ -279,50 +284,59 @@ function OperationsRow({
 
   return (
     <Fragment>
-      <tr className="hover:bg-card-elevated/40">
-        <Td>
-          <Link
-            href={`/corporation/${corpId}/sector/${sector._id}`}
-            className="inline-flex max-w-[13rem] items-center gap-1.5 truncate text-foreground hover:underline"
-          >
-            {flag && (
-              <Image
-                src={flag}
-                alt=""
-                width={16}
-                height={11}
-                className="h-[11px] w-4 shrink-0 rounded-[2px] object-cover"
-                unoptimized={bypassNextImageOptimization(flag)}
-              />
-            )}
-            <span className="truncate">{sector.displayName ?? sector.stateName}</span>
-          </Link>
-          {sector.mothballed && <span className="ml-1.5 text-body-sm text-muted">mothballed</span>}
-          {sector.embargoSuspended && (
-            <span className="ml-1.5 text-body-sm text-error">embargo</span>
-          )}
+      <tr className={selected ? "bg-primary/5" : "hover:bg-card-elevated/40"}>
+        <Td numeric={false} className="w-7 pr-1">
+          <input
+            type="checkbox"
+            aria-label={`Select ${sector.stateName} ${sector.sectorLabel}`}
+            checked={selected}
+            onChange={() => onToggleSelect(sector._id)}
+            className="h-3.5 w-3.5 accent-primary"
+          />
         </Td>
-        <Td className="text-muted">{sector.sectorLabel}</Td>
+        <Td numeric={false}>
+          <div className="min-w-0 leading-tight">
+            <Link
+              href={`/corporation/${corpId}/sector/${sector._id}`}
+              className="inline-flex max-w-[11.5rem] items-center gap-1.5 truncate font-medium text-foreground hover:underline"
+            >
+              {flag && (
+                <Image
+                  src={flag}
+                  alt=""
+                  width={16}
+                  height={11}
+                  className="h-[11px] w-4 shrink-0 rounded-[2px] object-cover"
+                  unoptimized={bypassNextImageOptimization(flag)}
+                />
+              )}
+              <span className="truncate">{sector.displayName ?? sector.stateName}</span>
+            </Link>
+            <div className="flex flex-wrap items-center gap-x-1.5 text-body-sm text-muted">
+              <span className="truncate">{sector.sectorLabel}</span>
+              {sector.mothballed && <span>mothballed</span>}
+              {sector.embargoSuspended && <span className="text-error">embargo</span>}
+            </div>
+          </div>
+        </Td>
         <Td align="right">{fmt(scale(revenue))}</Td>
-        <Td align="right" className={signTone(margin)}>
-          {Number.isFinite(margin) ? `${margin.toFixed(1)}%` : "n/a"}
+        <Td align="right" className={`hidden xl:table-cell ${signTone(margin)}`}>
+          {Number.isFinite(margin) ? formatPercent(margin, 1) : "n/a"}
         </Td>
         <Td align="right" className={signTone(sector.profit)}>
           {fmtSigned(scale(sector.profit))}
         </Td>
-        <Td align="right" className="hidden text-muted lg:table-cell">
-          {sector.workers.toLocaleString("en-US")}
-        </Td>
         {plantsMode ? (
           <>
             <Td align="right">
-              <PlantCount sector={sector} className="block" />
+              <PlantCount sector={sector} compact className="block leading-tight" />
               <BuildQueueBadge
                 queue={sector.buildQueueSummary}
                 plantUnits={plantSizeForSector(sector)}
                 plantSingular={facilitySingular(sector.sectorType)}
                 plantPlural={facilityPlural(sector.sectorType)}
-                className="items-end"
+                compact
+                className="leading-tight"
               />
             </Td>
             <Td align="right">
@@ -332,8 +346,9 @@ function OperationsRow({
                 fill={sector.fillRate}
                 band={sector.fillRateBand}
                 ownSiteShare={sector.ownSiteShare}
+                ownTruckHaulTeu={sector.ownTruckHaulTeu}
                 plantCount={sectorPlantCount(sector)}
-                className="items-end"
+                compact
               />
             </Td>
           </>
@@ -344,7 +359,7 @@ function OperationsRow({
                 {sector.currentGrowthRate}%
               </span>
               <span aria-hidden className="text-muted/60">
-                →
+                &rarr;
               </span>
               <input
                 type="number"
@@ -370,14 +385,10 @@ function OperationsRow({
           </Td>
         )}
         <Td align="right">
-          <span
-            className="inline-flex items-center gap-1"
-            title={`At the active level: revenue ${effects.revenue.label}, output ${effects.output.label}, inputs ${effects.input.label}. The level moves 1 point per turn toward the target.`}
+          <div
+            className="inline-flex flex-col items-end leading-tight"
+            title={`Active level ${signedPct(active)}: revenue ${effects.revenue.label}, output ${effects.output.label}, inputs ${effects.input.label}. Moves 1 point per turn toward target.`}
           >
-            <span className={`text-body-sm ${signTone(active)}`}>{signedPct(active)}</span>
-            <span aria-hidden className="text-muted/60">
-              →
-            </span>
             <input
               type="number"
               min={POLICY_MIN}
@@ -392,9 +403,14 @@ function OperationsRow({
                 if (e.key === "Enter") (e.target as HTMLInputElement).blur();
                 if (e.key === "Escape") setPolicyDraft(null);
               }}
-              className={`${cellInput} w-14 ${policyValue !== active ? "border-foreground/50" : "border-card-border"}`}
+              className={`${cellInput} w-12 ${policyValue !== active ? "border-foreground/60" : "border-card-border"}`}
             />
-          </span>
+            {policyValue !== active && (
+              <span className={`font-mono text-body-sm ${signTone(active)}`}>
+                now {signedPct(active)}
+              </span>
+            )}
+          </div>
         </Td>
         {sector.pricingPosture !== undefined && (
           <Td align="right" numeric={false}>
@@ -422,7 +438,7 @@ function OperationsRow({
               max={WAGE_LEVEL_MAX}
               step={0.05}
               aria-label={`Wage level, ${sector.stateName} ${sector.sectorLabel}`}
-              value={wageDraft ?? wageValue.toFixed(2)}
+              value={wageDraft ?? formatScore(wageValue, 2)}
               disabled={busy}
               onChange={(e) => setWageDraft(e.target.value)}
               onBlur={() => void commitWage()}
@@ -430,30 +446,30 @@ function OperationsRow({
                 if (e.key === "Enter") (e.target as HTMLInputElement).blur();
                 if (e.key === "Escape") setWageDraft(null);
               }}
-              className={`${cellInput} w-16 border-card-border`}
+              className={`${cellInput} w-14 border-card-border`}
             />
           </Td>
         )}
-        <Td align="right" numeric={false} className="text-body-sm">
-          <span className="inline-flex items-center justify-end gap-2">
+        <Td align="right" numeric={false} className="whitespace-nowrap text-body-sm">
+          <div className="inline-flex flex-col items-end leading-tight">
+            {plantsMode && (
+              <Link
+                href={sectorBuildUrl(corpId, sector._id)}
+                className="font-medium text-primary hover:underline"
+              >
+                Build
+              </Link>
+            )}
             {status && (
               <span
-                className={`max-w-[9rem] truncate ${status.tone === "success" ? "text-success" : status.tone === "error" ? "text-error" : "text-muted"}`}
+                className={`max-w-[7.5rem] truncate ${status.tone === "success" ? "text-success" : status.tone === "error" ? "text-error" : "text-muted"}`}
                 title={status.text}
                 role={status.tone === "error" ? "alert" : "status"}
               >
                 {status.text}
               </span>
             )}
-            {plantsMode && (
-              <Link
-                href={sectorBuildUrl(corpId, sector._id)}
-                className="text-foreground underline decoration-card-border underline-offset-2 hover:decoration-foreground"
-              >
-                Build
-              </Link>
-            )}
-          </span>
+          </div>
         </Td>
       </tr>
       {growthPreview && (
@@ -482,325 +498,6 @@ function OperationsRow({
   );
 }
 
-interface Scope {
-  key: string;
-  country: string;
-  sectorType: OperatingSectorType | null;
-  label: string;
-  count: number;
-}
-
-function BulkBar({
-  scopes,
-  plantsMode,
-  labourEnabled,
-  pricingEnabled,
-  onBulkOperations,
-  onOpenBulkBuild,
-  fmt,
-  fmtSigned,
-}: {
-  scopes: Scope[];
-  plantsMode: boolean;
-  /** Opens the build-across-sectors dialog (plants tier only). */
-  onOpenBulkBuild?: () => void;
-  labourEnabled: boolean;
-  pricingEnabled: boolean;
-  onBulkOperations: BulkOperationsFn;
-  fmt: (local: number) => string;
-  fmtSigned: (local: number) => string;
-}) {
-  const [scopeKey, setScopeKey] = useState(scopes[0]?.key ?? "");
-  const scope = scopes.find((s) => s.key === scopeKey) ?? scopes[0];
-  const [policy, setPolicy] = useState("0");
-  const [growth, setGrowth] = useState("0");
-  const [posture, setPosture] = useState("auto");
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
-  const [preview, setPreview] = useState<{
-    target: number;
-    matched: number;
-    projected: number;
-    current: number;
-    delta: number;
-  } | null>(null);
-  const [capacityPreview, setCapacityPreview] = useState<{
-    action: "mothball" | "reactivate";
-    eligible: number;
-    locked: number;
-  } | null>(null);
-
-  if (!scope) return null;
-
-  async function previewCapacity(action: "mothball" | "reactivate") {
-    setBusy(true);
-    setMessage(null);
-    const r = await onBulkOperations(scope.country, scope.sectorType, {
-      capacity: action,
-      preview: true,
-    });
-    setBusy(false);
-    if (!r.ok || !r.capacity) {
-      setMessage({ tone: "error", text: r.error ?? "Failed to preview" });
-      return;
-    }
-    if (r.capacity.eligibleCount === 0) {
-      setMessage({
-        tone: "error",
-        text:
-          action === "mothball"
-            ? "No running sectors in this scope can be mothballed."
-            : "No mothballed sectors in this scope.",
-      });
-      return;
-    }
-    setCapacityPreview({
-      action,
-      eligible: r.capacity.eligibleCount,
-      locked: r.capacity.lockedCount,
-    });
-  }
-
-  async function apply(
-    body: Parameters<BulkOperationsFn>[2],
-    describe: (matched: number) => string
-  ) {
-    setBusy(true);
-    setMessage(null);
-    const r = await onBulkOperations(scope.country, scope.sectorType, body);
-    setBusy(false);
-    setMessage(
-      r.ok
-        ? { tone: "success", text: describe(r.matchedCount ?? 0) }
-        : { tone: "error", text: r.error ?? "Failed" }
-    );
-    return r;
-  }
-
-  async function previewGrowth() {
-    const target = Math.max(MIN_GROWTH_RATE, Math.min(MAX_GROWTH_RATE, Number(growth) || 0));
-    setBusy(true);
-    setMessage(null);
-    const r = await onBulkOperations(scope.country, scope.sectorType, {
-      targetGrowthRate: target,
-      preview: true,
-    });
-    setBusy(false);
-    if (r.ok && r.growth) {
-      setPreview({
-        target,
-        matched: r.matchedCount ?? 0,
-        projected: r.growth.projectedTotalCostPerTurn,
-        current: r.growth.currentTotalCostPerTurn,
-        delta: r.growth.costDeltaPerTurn,
-      });
-    } else {
-      setMessage({ tone: "error", text: r.error ?? "Failed to preview" });
-    }
-  }
-
-  const fieldLabel = "flex items-center gap-1.5 text-body-sm text-muted";
-
-  return (
-    <div className="space-y-1.5 border-b border-card-border/60 py-2">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <label className={fieldLabel}>
-          Apply to
-          <select
-            aria-label="Bulk scope"
-            value={scope.key}
-            onChange={(e) => {
-              setScopeKey(e.target.value);
-              setPreview(null);
-              setCapacityPreview(null);
-              setMessage(null);
-            }}
-            className="h-7 max-w-[16rem] rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-1.5 text-body-sm text-foreground focus:border-foreground focus:outline-none"
-          >
-            {scopes.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.label} ({s.count})
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <span className={fieldLabel}>
-          <label htmlFor="bulk-output">Output</label>
-          <input
-            id="bulk-output"
-            type="number"
-            min={POLICY_MIN}
-            max={POLICY_MAX}
-            step={1}
-            aria-label="Bulk output target"
-            value={policy}
-            onChange={(e) => setPolicy(e.target.value)}
-            className={`${cellInput} w-14 border-card-border`}
-          />
-          <SmallButton
-            disabled={busy}
-            onClick={() => {
-              const value = clampPolicy(Number(policy) || 0);
-              void apply(
-                { productionPolicy: value },
-                (n) => `Output target ${signedPct(value)} on ${n} sectors`
-              );
-            }}
-          >
-            Set output
-          </SmallButton>
-        </span>
-
-        {pricingEnabled && (
-          <span className={fieldLabel}>
-            <label htmlFor="bulk-pricing">Market price</label>
-            <select
-              id="bulk-pricing"
-              aria-label="Bulk market price"
-              title="Sets every sector in the chosen scope. Auto lets the market set the price."
-              value={posture}
-              onChange={(e) => setPosture(e.target.value)}
-              className="h-7 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-1 text-body-sm text-foreground focus:border-foreground focus:outline-none"
-            >
-              <option value="auto">Auto</option>
-              {POSTURE_STEPS.map((p) => (
-                <option key={p} value={String(p)}>
-                  {postureLabel(p)}
-                </option>
-              ))}
-            </select>
-            <SmallButton
-              disabled={busy}
-              onClick={() => {
-                const value = posture === "auto" ? null : Number(posture);
-                void apply(
-                  { pricingPosture: value },
-                  (n) => `Market price ${postureLabel(value)} on ${n} sectors`
-                );
-              }}
-            >
-              Set price
-            </SmallButton>
-          </span>
-        )}
-
-        {!plantsMode && (
-          <span className={fieldLabel}>
-            <label htmlFor="bulk-growth">Growth</label>
-            <input
-              id="bulk-growth"
-              type="number"
-              min={MIN_GROWTH_RATE}
-              max={MAX_GROWTH_RATE}
-              step={0.5}
-              aria-label="Bulk growth target"
-              value={growth}
-              onChange={(e) => {
-                setGrowth(e.target.value);
-                setPreview(null);
-              }}
-              className={`${cellInput} w-14 border-card-border`}
-            />
-            %
-            <SmallButton disabled={busy || preview !== null} onClick={() => void previewGrowth()}>
-              Set growth
-            </SmallButton>
-          </span>
-        )}
-
-        {plantsMode && (
-          <span className={fieldLabel}>
-            Capacity
-            <SmallButton
-              disabled={busy || capacityPreview !== null}
-              onClick={() => void previewCapacity("mothball")}
-            >
-              Mothball all
-            </SmallButton>
-            <SmallButton
-              disabled={busy || capacityPreview !== null}
-              onClick={() => void previewCapacity("reactivate")}
-            >
-              Reactivate all
-            </SmallButton>
-            {onOpenBulkBuild && (
-              <SmallButton tone="primary" disabled={busy} onClick={onOpenBulkBuild}>
-                Build capacity across sectors
-              </SmallButton>
-            )}
-          </span>
-        )}
-
-        {labourEnabled && (
-          <BulkWageControl
-            key={scope.key}
-            country={scope.country}
-            sectorType={scope.sectorType}
-            onBulkOperations={onBulkOperations}
-            fmtMoney={fmt}
-          />
-        )}
-      </div>
-
-      {preview && (
-        <div className="flex flex-wrap items-center gap-2 text-body-sm" role="status">
-          <span className="text-foreground">
-            Growth {preview.target}% on {preview.matched} sectors: about{" "}
-            {fmt(perTurn(preview.projected))}/turn once ramped, now {fmt(perTurn(preview.current))}
-            /turn ({fmtSigned(perTurn(preview.delta))}).
-          </span>
-          <SmallButton
-            tone="primary"
-            disabled={busy}
-            onClick={async () => {
-              const target = preview.target;
-              setPreview(null);
-              await apply(
-                { targetGrowthRate: target },
-                (n) => `Growth target ${target}% on ${n} sectors`
-              );
-            }}
-          >
-            Confirm
-          </SmallButton>
-          <SmallButton disabled={busy} onClick={() => setPreview(null)}>
-            Cancel
-          </SmallButton>
-        </div>
-      )}
-      {capacityPreview && (
-        <div className="flex flex-wrap items-center gap-2 text-body-sm" role="status">
-          <span className="text-foreground">
-            {capacityPreview.action === "mothball" ? "Mothball" : "Reactivate"}{" "}
-            {capacityPreview.eligible} sectors. Production and upkeep adjust next turn.
-            {capacityPreview.locked > 0 &&
-              ` ${capacityPreview.locked} listed or financing sectors are left as they are.`}
-          </span>
-          <SmallButton
-            tone="primary"
-            disabled={busy}
-            onClick={async () => {
-              const action = capacityPreview.action;
-              setCapacityPreview(null);
-              await apply(
-                { capacity: action },
-                (n) => `${action === "mothball" ? "Mothballed" : "Reactivated"} ${n} sectors`
-              );
-            }}
-          >
-            Confirm
-          </SmallButton>
-          <SmallButton disabled={busy} onClick={() => setCapacityPreview(null)}>
-            Cancel
-          </SmallButton>
-        </div>
-      )}
-      <InlineStatus message={message?.text} tone={message?.tone ?? "muted"} />
-    </div>
-  );
-}
-
 type SortKey = "revenue" | "margin" | "profit" | "fill";
 
 interface CeoOperationsTableProps {
@@ -812,14 +509,13 @@ interface CeoOperationsTableProps {
   onSetWage: (sectorId: string, wageLevel: number) => Promise<SectorLeverResult>;
   onBulkOperations: BulkOperationsFn;
   onSectorGrowth: SectorGrowthFn;
-  /** Refresh the page after a bulk build placed orders. */
   onCapacityBuilt?: () => void;
 }
 
 /**
- * Every holding on one row, with its levers in the row: output target,
- * pricing, wages, and growth (or a build link under plants). A bulk bar
- * above applies the same levers to a country or a sector group at once.
+ * Every holding on one compact desktop-fit row with inline output, pricing,
+ * wage, and build controls. Row checkboxes target both bulk levers and the
+ * multi-sector Build capacity dialog.
  */
 export default function CeoOperationsTable({
   corporation,
@@ -838,6 +534,9 @@ export default function CeoOperationsTable({
   const countryName = useCountryDisplayName();
   const [sortKey, setSortKey] = useState<SortKey>("revenue");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [bulkBuildOpen, setBulkBuildOpen] = useState(false);
 
   const requestBulkBuild: BulkBuildRequestFn = async (body) => {
@@ -855,15 +554,18 @@ export default function CeoOperationsTable({
     }
   };
 
-  // The bulk market-price lever works even when no sector has an explicit
-  // pricingPosture yet: the bulk endpoint writes the first posture. Hiding it
-  // until one sector happens to have the field made the control unreachable
-  // for most corporations.
   const pricingEnabled = sectors.length > 0;
+  const hasRowPricing = sectors.some((s) => s.pricingPosture !== undefined);
   const wagesEnabled = labourEnabled && sectors.some((s) => s.wageLevel !== undefined);
 
+  const sectorIdSet = useMemo(() => new Set(sectors.map((s) => s._id)), [sectors]);
+  const activeSelectedIds = useMemo(
+    () => [...selectedIds].filter((id) => sectorIdSet.has(id)),
+    [selectedIds, sectorIdSet]
+  );
+
   const homeCountry = corporation.countryId;
-  const scopes = useMemo<Scope[]>(() => {
+  const scopes = useMemo<OperationsScope[]>(() => {
     const byCountry = new Map<string, SectorDetail[]>();
     for (const s of sectors) {
       const c = s.countryId ?? homeCountry;
@@ -873,7 +575,7 @@ export default function CeoOperationsTable({
     const countries = [...byCountry.keys()].sort((a, b) =>
       a === homeCountry ? -1 : b === homeCountry ? 1 : a.localeCompare(b)
     );
-    const out: Scope[] = [];
+    const out: OperationsScope[] = [];
     for (const c of countries) {
       const list = byCountry.get(c) ?? [];
       const suffix = multiCountry ? ` in ${countryName(c as CountryId)}` : "";
@@ -902,16 +604,43 @@ export default function CeoOperationsTable({
     return out;
   }, [sectors, homeCountry, countryName]);
 
+  const typeOptions = useMemo(() => {
+    const counts = new Map<string, { label: string; count: number }>();
+    for (const s of sectors) {
+      const existing = counts.get(s.sectorType);
+      if (existing) existing.count += 1;
+      else counts.set(s.sectorType, { label: s.sectorLabel, count: 1 });
+    }
+    return [...counts.entries()].sort((a, b) => b[1].count - a[1].count);
+  }, [sectors]);
+
   const sorted = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = sectors.filter((s) => {
+      if (typeFilter !== "all" && s.sectorType !== typeFilter) return false;
+      if (q) {
+        const hay =
+          `${s.displayName ?? ""} ${s.stateName} ${s.stateId} ${s.sectorLabel}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
     const value: Record<SortKey, (s: SectorDetail) => number> = {
       revenue: (s) => s.financialRevenue ?? s.revenue,
       margin: (s) => s.fillAdjustedMarginPct ?? s.effectiveProfitMargin,
       profit: (s) => s.profit,
-      fill: (s) => s.fillRate ?? -1,
+      fill: (s) => {
+        const view = buildRunningSoldView({
+          fill: s.fillRate,
+          band: s.fillRateBand,
+          ownSiteShare: s.ownSiteShare,
+        });
+        return view.placedPct ?? -1;
+      },
     };
     const dir = sortDir === "asc" ? 1 : -1;
-    return [...sectors].sort((a, b) => (value[sortKey](a) - value[sortKey](b)) * dir);
-  }, [sectors, sortKey, sortDir]);
+    return filtered.sort((a, b) => (value[sortKey](a) - value[sortKey](b)) * dir);
+  }, [sectors, typeFilter, searchQuery, sortKey, sortDir]);
 
   const sortBy = (key: SortKey) => {
     if (key === sortKey) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
@@ -922,63 +651,154 @@ export default function CeoOperationsTable({
   };
   const sortState = (key: SortKey) => (key === sortKey ? sortDir : null);
 
-  // Region, sector, revenue, margin, profit, workers, (capacity + fill | growth),
-  // output, [pricing], [wages], status.
+  function toggleSelect(sectorId: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(sectorId)) next.delete(sectorId);
+      else next.add(sectorId);
+      return next;
+    });
+  }
+
+  const allVisibleSelected = sorted.length > 0 && sorted.every((s) => selectedIds.has(s._id));
+
+  // Checkbox, sector, revenue, margin, profit, (plants + run/placed | growth),
+  // output, [pricing], [wages], build/status.
   const columnCount =
-    6 + (plantsMode ? 2 : 1) + 1 + (pricingEnabled ? 1 : 0) + (wagesEnabled ? 1 : 0) + 1;
+    5 + (plantsMode ? 2 : 1) + 1 + (hasRowPricing ? 1 : 0) + (wagesEnabled ? 1 : 0) + 1;
 
   return (
     <DenseSection
       id="ceo-operations"
       title="Operations"
       meta={`${sectors.length} sector${sectors.length === 1 ? "" : "s"}, per turn`}
+      actions={
+        plantsMode && sectors.length > 0 ? (
+          <SmallButton tone="primary" onClick={() => setBulkBuildOpen(true)}>
+            {activeSelectedIds.length > 0
+              ? `Build capacity (${activeSelectedIds.length})`
+              : "Build capacity"}
+          </SmallButton>
+        ) : undefined
+      }
     >
       {sectors.length === 0 ? (
         <p className="py-2 text-body-sm text-muted">
           No sectors yet. Found the first plant from the Sectors tab.
         </p>
       ) : (
-        <>
-          <BulkBar
+        <div className="space-y-2 pt-1">
+          {sectors.length > 3 && (
+            <div className="flex flex-wrap items-center gap-2 text-body-sm">
+              {typeOptions.length > 1 && (
+                <select
+                  aria-label="Filter operations by sector type"
+                  value={typeFilter}
+                  onChange={(e) => setTypeFilter(e.target.value)}
+                  className="h-7 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none"
+                >
+                  <option value="all">All sector types ({sectors.length})</option>
+                  {typeOptions.map(([typeKey, info]) => (
+                    <option key={typeKey} value={typeKey}>
+                      {info.label} ({info.count})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <input
+                type="text"
+                aria-label="Filter operations by state"
+                placeholder="Filter by state..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="h-7 w-40 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground placeholder:text-muted focus:border-foreground focus:outline-none"
+              />
+              <SmallButton
+                onClick={() =>
+                  setSelectedIds((prev) => {
+                    const next = new Set(prev);
+                    for (const s of sorted) next.add(s._id);
+                    return next;
+                  })
+                }
+              >
+                Select visible ({sorted.length})
+              </SmallButton>
+              {activeSelectedIds.length > 0 && (
+                <SmallButton onClick={() => setSelectedIds(new Set())}>
+                  Clear ({activeSelectedIds.length})
+                </SmallButton>
+              )}
+            </div>
+          )}
+
+          <BulkOperationsBar
             scopes={scopes}
+            selectedIds={activeSelectedIds}
+            onClearSelection={() => setSelectedIds(new Set())}
             plantsMode={plantsMode}
             labourEnabled={wagesEnabled}
             pricingEnabled={pricingEnabled}
             onBulkOperations={onBulkOperations}
-            onOpenBulkBuild={plantsMode ? () => setBulkBuildOpen(true) : undefined}
             fmt={money.fmt}
             fmtSigned={money.fmtSigned}
           />
-          {plantsMode && (
+
+          {plantsMode && bulkBuildOpen && (
             <BulkBuildCapacityDialog
+              corpId={corpId}
               open={bulkBuildOpen}
               onClose={() => setBulkBuildOpen(false)}
               sectors={sectors}
+              initialSelectedIds={activeSelectedIds}
               homeCountry={homeCountry}
               countryLabel={(c) => countryName(c as CountryId)}
               fmt={money.fmt}
               cashLocal={corporation.liquidCapital}
               onRequest={requestBulkBuild}
-              onApplied={() => onCapacityBuilt?.()}
+              onApplied={() => {
+                setSelectedIds(new Set());
+                onCapacityBuilt?.();
+              }}
             />
           )}
+
           <TableScroll>
-            <table className="w-full min-w-[860px] border-collapse">
+            <table className="w-full border-collapse">
               <thead>
                 <tr>
-                  <Th>Region</Th>
+                  <Th className="w-7 pr-1">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all visible sectors"
+                      checked={allVisibleSelected}
+                      onChange={(e) => {
+                        setSelectedIds((prev) => {
+                          const next = new Set(prev);
+                          for (const s of sorted) {
+                            if (e.target.checked) next.add(s._id);
+                            else next.delete(s._id);
+                          }
+                          return next;
+                        });
+                      }}
+                      className="h-3.5 w-3.5 accent-primary"
+                    />
+                  </Th>
                   <Th>Sector</Th>
                   <Th align="right" onClick={() => sortBy("revenue")} sorted={sortState("revenue")}>
                     Revenue
                   </Th>
-                  <Th align="right" onClick={() => sortBy("margin")} sorted={sortState("margin")}>
+                  <Th
+                    align="right"
+                    className="hidden xl:table-cell"
+                    onClick={() => sortBy("margin")}
+                    sorted={sortState("margin")}
+                  >
                     Margin
                   </Th>
                   <Th align="right" onClick={() => sortBy("profit")} sorted={sortState("profit")}>
                     Profit
-                  </Th>
-                  <Th align="right" className="hidden lg:table-cell">
-                    Workers
                   </Th>
                   {plantsMode ? (
                     <>
@@ -1004,16 +824,16 @@ export default function CeoOperationsTable({
                   )}
                   <Th
                     align="right"
-                    title="Production level now, and the target it moves toward by 1 point per turn (-25 to +25)."
+                    title="Output target (-25 to +25). Active level moves 1 point per turn toward target."
                   >
                     Output
                   </Th>
-                  {pricingEnabled && (
+                  {hasRowPricing && (
                     <Th
                       align="right"
                       title="Posted price against the market. Undercut to sell first; price above to keep margin."
                     >
-                      Pricing
+                      Price
                     </Th>
                   )}
                   {wagesEnabled && (
@@ -1021,11 +841,11 @@ export default function CeoOperationsTable({
                       align="right"
                       title="Wage multiplier. 1.00 is baseline pay; floors still apply."
                     >
-                      Wages
+                      Wage
                     </Th>
                   )}
                   <Th align="right">
-                    <span className="sr-only">Status and actions</span>
+                    {plantsMode ? "Build" : <span className="sr-only">Status</span>}
                   </Th>
                 </tr>
               </thead>
@@ -1037,6 +857,8 @@ export default function CeoOperationsTable({
                     corpId={corpId}
                     plantsMode={plantsMode}
                     labourEnabled={wagesEnabled}
+                    selected={selectedIds.has(s._id)}
+                    onToggleSelect={toggleSelect}
                     fmt={money.fmt}
                     fmtSigned={money.fmtSigned}
                     onSavePolicy={onSavePolicy}
@@ -1049,7 +871,7 @@ export default function CeoOperationsTable({
               </tbody>
             </table>
           </TableScroll>
-        </>
+        </div>
       )}
     </DenseSection>
   );

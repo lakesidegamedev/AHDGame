@@ -45,10 +45,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
 
     const db = await getDb();
 
-    const state = await statesCollection(db).findOne({
-      _id: { $in: [stateId, `${countryId}_${stateId}`] },
-      countryId,
-    });
+    const state = await statesCollection(db).findOne(
+      { _id: { $in: [stateId, `${countryId}_${stateId}`] }, countryId },
+      { projection: { _id: 1, name: 1, region: 1, population: 1, votingSystem: 1 } }
+    );
 
     if (!state) {
       return NextResponse.json({ found: false });
@@ -63,7 +63,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     ];
     const partySeqIds = partyIds.map(Number).filter(Boolean);
     const parties = await politicalPartiesCollection(db)
-      .find({ sequentialId: { $in: partySeqIds }, countryId })
+      .find(
+        { sequentialId: { $in: partySeqIds }, countryId },
+        { projection: { sequentialId: 1, name: 1, color: 1 } }
+      )
       .toArray();
     const partyMap = new Map(parties.map((p) => [String(p.sequentialId), p]));
 

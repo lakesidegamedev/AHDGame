@@ -1,6 +1,5 @@
 import { settleDepositInterestWave } from "@/lib/banking/depositInterestWave";
-import { depositInsuranceFundsCollection } from "@/lib/db/repositories/depositInsuranceFunds";
-import { ensureFund, getInsuredCap } from "@/lib/banking/insurance";
+import { ensureFunds, getInsuredCaps } from "@/lib/banking/insurance";
 import { BANK_MONEY_MOVE_OPEN_INDEX } from "@/lib/banking/bankMoneyMoveIndexes";
 import type {
   BankPassResult,
@@ -282,27 +281,8 @@ async function runBankingTurn(
     list.push(row);
     byCurrency.set(c, list);
   }
-  const insuredCapPromise = Promise.all(
-    [...byCurrency.keys()].map(
-      async (currency) => [currency, await getInsuredCap(db, currency)] as const
-    )
-  );
-  const insuranceCurrencies = [...byCurrency.keys()];
-  const insuranceFundPromise =
-    insuranceCurrencies.length === 0
-      ? Promise.resolve([])
-      : depositInsuranceFundsCollection(db)
-          .find({ _id: { $in: insuranceCurrencies } })
-          .toArray()
-          .then((funds) => {
-            const byId = new Map(funds.map((fund) => [fund._id, fund]));
-            return Promise.all(
-              insuranceCurrencies.map(
-                async (currency) =>
-                  [currency, byId.get(currency) ?? (await ensureFund(db, currency))] as const
-              )
-            );
-          });
+  const insuredCapPromise = getInsuredCaps(db, [...byCurrency.keys()]);
+  const insuranceFundPromise = insuredCapPromise.then((caps) => ensureFunds(db, caps));
   const npcShareByBankId = new Map<string, number>();
   for (const [currency, peers] of byCurrency) {
     const shares = computeNpcDepositShare(

@@ -37,7 +37,10 @@ export async function GET(
 
     const db = await getDb();
 
-    const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { _id: 1, name: 1, stateSenateSeats: 1 } }
+    );
     if (!state) {
       return errorResponse(404, "State not found");
     }
@@ -47,7 +50,12 @@ export async function GET(
       .toArray();
 
     // Filter parties by country to avoid cross-country sequential ID collisions
-    const parties = await politicalPartiesCollection(db).find({ countryId }).toArray();
+    const parties = await politicalPartiesCollection(db)
+      .find(
+        { countryId },
+        { projection: { sequentialId: 1, color: 1, name: 1, economicPosition: 1 } }
+      )
+      .toArray();
     const partyMap = new Map(parties.map((p) => [String(p.sequentialId), p]));
 
     const composition: Record<

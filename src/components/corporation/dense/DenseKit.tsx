@@ -401,6 +401,7 @@ export function SmallButton({
   type = "button",
   title,
   ariaLabel,
+  "aria-expanded": ariaExpanded,
   className = "",
 }: {
   children: ReactNode;
@@ -410,6 +411,7 @@ export function SmallButton({
   type?: "button" | "submit";
   title?: string;
   ariaLabel?: string;
+  "aria-expanded"?: boolean;
   className?: string;
 }) {
   const ledger = useCorpLedger();
@@ -426,6 +428,7 @@ export function SmallButton({
       disabled={disabled}
       title={title}
       aria-label={ariaLabel}
+      aria-expanded={ariaExpanded}
       className={`inline-flex h-7 shrink-0 items-center justify-center gap-1 border px-2.5 font-sans text-body-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
         ledger ? "rounded-[calc(var(--corp-rad)-2px)]" : "rounded-md"
       } ${toneClass} ${className}`}
