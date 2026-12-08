@@ -2,6 +2,7 @@ import { withSessionDb } from "@/lib/db/sessionDb";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
+import { initialBoardSeats } from "@/lib/corporations/board/rules";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CorporationType } from "@/lib/constants/corporations";
 import { COUNTRY_CURRENCY_MAP, getSeedCurrencyCode } from "@/lib/constants/currencies";
@@ -52,6 +53,8 @@ export function buildNationalCorporationDoc(
     logisticsBudget: 0,
     logisticsStrength: 0,
     totalShares: 0,
+    boardSeatCount: 3,
+    boardOfDirectors: initialBoardSeats(3, 0),
     sharePrice: 1,
     publicFloat: 0,
     shareholders: [],
