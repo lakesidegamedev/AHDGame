@@ -21,7 +21,7 @@ import {
 import { demographicCategories } from "@/lib/seeds/calibration/groupModelCategories";
 import { stateDemographics } from "@/lib/seeds/stateDemographics";
 import { ELECTORAL_VOTE_UNITS } from "@/lib/constants/states";
-import type { StateDemographics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 

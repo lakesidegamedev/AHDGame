@@ -15,7 +15,8 @@ import { getEnabledCountryIds } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";
 import { getCountryForExchange } from "@/lib/constants/exchangeRegistry";
 import { groupStatesByCountry } from "@/lib/commodity-map/commodityRegionMappings";
-import type { CommodityPrice, CommodityPriceHistory } from "@/lib/db/types";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
+import type { CommodityPriceHistory } from "@/lib/db/types/commodityPriceHistory";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import {
   COMMODITY_TYPES,

@@ -15,7 +15,7 @@ import {
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { buildPartyCaucusHealthSnapshot } from "@/lib/caucus/caucusHealth";
 import { cleanupCaucusParticipationForCharacters } from "@/lib/caucus/cleanupCaucusParticipationForCharacters";
-import type { Caucus } from "@/lib/db/types";
+import type { Caucus } from "@/lib/db/types/caucus";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { caucusesCollection } from "@/lib/db/repositories/caucuses";
 import { caucusMembershipsCollection } from "@/lib/db/repositories/caucusMemberships";

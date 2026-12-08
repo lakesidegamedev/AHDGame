@@ -7,7 +7,7 @@ import { type CountryId } from "@/lib/constants/countriesCore";
 import { isCountryId } from "@/lib/country/countryIds";
 import { REGION_SHARDS, SOVIET_REPUBLIC_LOOKUP_SHARD } from "@/lib/maps/regionManifest";
 import { computeRegionBlobs } from "@/lib/maps/regionOverlay";
-import { WORLD_OVERLAY_OWNER_FOLD } from "@/lib/maps/germanyGeometry";
+import { WORLD_OVERLAY_OWNER_FOLD } from "@/lib/countries/de/data/germanyGeometry";
 import { VIETNAM_BASE_FEATURE_ID, VIETNAM_GEO_URL } from "@/lib/maps/vietnamGeometry";
 import { HISTORICAL_GEO_URL } from "@/lib/maps/historicalGeometry";
 import type { OrgSummary } from "../orgTypes";

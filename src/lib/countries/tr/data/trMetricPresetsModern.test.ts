@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { seedTRBaselines, seedTRStateMetrics } from "@/lib/admin/seed/seedTR";
 import { splitMetricsDoc } from "@/lib/macroMetrics/split";

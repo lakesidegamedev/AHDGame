@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { handleRouteError } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
-import type { Policy } from "@/lib/db/types";
+import type { Policy } from "@/lib/db/types/policy";
 import { policiesCollection } from "@/lib/db/repositories/policies";
 
 // GET /api/game/policies — Returns all policy documents from the database.

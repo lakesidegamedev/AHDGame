@@ -14,7 +14,8 @@ import {
 } from "@/lib/constants/countries";
 import { getAuthUser } from "@/lib/auth";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
-import type { ElectedOfficial, PoliticalParty } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { Crisis } from "@/lib/db/types/crisis";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

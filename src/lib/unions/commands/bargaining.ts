@@ -5,13 +5,9 @@ import { withAtomicResult } from "@/lib/db/withAtomicResult";
  * offers; settlement writes a temporary collective agreement.
  */
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type {
-  BargainingCampaign,
-  Character,
-  CollectiveAgreement,
-  CorporateSector,
-  Union,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { BargainingCampaign, CollectiveAgreement, Union } from "@/lib/db/types/union";
 import {
   labourTightnessScoreFromTightness,
   nationalTightnessWorkerWeighted,

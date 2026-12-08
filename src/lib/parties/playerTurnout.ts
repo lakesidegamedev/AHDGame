@@ -1,7 +1,7 @@
 import { getDb } from "@/lib/mongodb";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { getStateDemographicTurnoutCollection } from "@/lib/db/collections";
-import type { StateDemographicTurnout } from "@/lib/db/types";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
 
 import { decayTurnout, canvassingBoost } from "@/lib/campaignTargeting/rules";
 import { applyDecay } from "@/lib/utils/turnoutDecay";

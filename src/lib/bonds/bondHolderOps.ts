@@ -1,5 +1,5 @@
 import type { Db, Filter, ObjectId } from "mongodb";
-import type { Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 
 export type BondHolderTarget =

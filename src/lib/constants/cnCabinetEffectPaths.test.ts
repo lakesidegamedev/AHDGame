@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CN_CABINET_MECHANICS } from "./cnCabinetMechanics";
-import { CN_MINISTERIAL_ORDERS } from "./cnCabinetOrders";
+import { CN_MINISTERIAL_ORDERS } from "@/lib/countries/cn/cabinet/cnCabinetOrders";
 import { resolveMetricPath } from "@/lib/cabinet/resolveMetricPath";
 
 /**

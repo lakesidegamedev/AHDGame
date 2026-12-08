@@ -1,4 +1,4 @@
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 
 /**
  * Which chamber's roster owns each of a bill's two vote tallies.

@@ -6,7 +6,8 @@ import { bankMayManageFunds } from "@/lib/indexFunds/sponsorship/rules/eligibili
  */
 import { ObjectId, type Db } from "mongodb";
 import type { BankCharter, BankCharterType, BankLoan } from "@/lib/db/types/bank";
-import type { Corporation, CorporateSector, GameConfig } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";

@@ -11,7 +11,9 @@
 import { captureOfficeTransition } from "@/lib/analytics/officeTransitionAnalytics";
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
-import type { Character, ElectedOfficial, ElectionCandidate } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { vacateCommonsSeat } from "@/lib/countries/uk/elections/commonsVacancyShell";
 import { charactersCollection } from "@/lib/db/repositories/characters";

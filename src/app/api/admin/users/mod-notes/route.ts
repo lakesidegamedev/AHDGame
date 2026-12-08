@@ -5,7 +5,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
-import type { User, ModNote } from "@/lib/db/types";
+import type { User, ModNote } from "@/lib/db/types/user";
 import { usersCollection } from "@/lib/db/repositories/users";
 
 const addNoteSchema = z.object({

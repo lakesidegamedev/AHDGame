@@ -1,9 +1,9 @@
 import type { CountryId } from "@/lib/constants/countries";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import { selectPresetBundleOptional } from "@/lib/seeds/presetSelector";
 import type { ResetPresetId } from "@/lib/seeds/presetSelector";
-import { type MetricPresetBundle } from "@/lib/seeds/ie/ieMetricPresets";
+import { type MetricPresetBundle } from "@/lib/countries/ie/data/ieMetricPresets";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { JP_GEOGRAPHY } from "@/lib/countries/jp/geography";
 import { US_GEOGRAPHY } from "@/lib/countries/us/geography";

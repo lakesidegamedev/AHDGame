@@ -5,7 +5,7 @@ import { fetchJson } from "@/lib/observability/fetchJson";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { SectionLabel } from "@/components/ui";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { ApprovalChart } from "@/components/charts/ApprovalChart";
 import type { ActiveModifier } from "@/lib/utils/approvalModifiers";
 import {

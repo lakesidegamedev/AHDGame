@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError } from "@/lib/api/errors";
-import type { Character, User } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { User } from "@/lib/db/types/user";
 import { ObjectId } from "mongodb";
 import { escapeRegex } from "@/lib/utils/escapeRegex";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";

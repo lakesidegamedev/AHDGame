@@ -1,4 +1,5 @@
-import type { Character, Election, ElectionCandidate } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import { openRussianDumaRepeat } from "./dumaRepeatOpening";
 import { admitRussianDumaRepeatNpcNominees } from "./dumaRepeatNpcAdmission";
 import { validateRussianDumaPlayerFiling } from "./dumaPlayerFiling";

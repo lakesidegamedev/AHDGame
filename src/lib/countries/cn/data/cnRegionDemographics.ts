@@ -1,4 +1,4 @@
-import type { CensusGroupView } from "@/lib/db/types";
+import type { CensusGroupView } from "@/lib/db/types/demographics";
 
 /**
  * China macro-region demographic composition using the 7 CN voter groups.

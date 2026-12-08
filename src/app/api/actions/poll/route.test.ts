@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { makeCharacter } from "@/lib/test-utils/factories";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { getDb } from "@/lib/mongodb";
 import { requireHumanSession } from "@/lib/api/requireAuth";
 import { getElectionOpponents } from "@/lib/actions/electionOpponents";

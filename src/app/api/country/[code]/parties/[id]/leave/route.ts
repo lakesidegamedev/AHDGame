@@ -9,7 +9,7 @@ import {
 import { updatePartyPresence } from "@/lib/turn/partyOrg/presence";
 import { cleanupCaucusParticipationForCharacters } from "@/lib/caucus/cleanupCaucusParticipationForCharacters";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";

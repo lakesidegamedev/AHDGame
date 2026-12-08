@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
-import type { ElectionVoteTally, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { ELECTORAL_VOTE_UNITS } from "@/lib/constants";
 import { getPartyHex } from "@/lib/utils/politics";
 import type { ElectoralVoteUnit } from "@/lib/constants/states";

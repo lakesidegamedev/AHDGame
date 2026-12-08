@@ -3,7 +3,7 @@ import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireBotToken } from "@/lib/api/requireBotToken";
 import { checkRateLimit, rateLimitResponse, BOT_READ_LIMITS } from "@/lib/api/rateLimit";
-import type { NewsPost } from "@/lib/db/types";
+import type { NewsPost } from "@/lib/db/types/newsPost";
 import { withPublicNewsVisibility } from "@/lib/news/publicModeration";
 import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 

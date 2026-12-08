@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { ObjectId, type Db, type Document } from "mongodb";
-import type { GameConfig, IndexFundTransaction } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { IndexFundTransaction } from "@/lib/db/types/indexFund";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { buildTxDocs, loadTxThresholds, type TxInput } from "@/lib/financialTxLog/emit";
 import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";

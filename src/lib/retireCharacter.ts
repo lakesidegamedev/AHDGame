@@ -6,7 +6,7 @@ import { captureOfficeTransition } from "@/lib/analytics/officeTransitionAnalyti
 import { closeCharacterSavings } from "@/lib/savings/closeCharacterSavings";
 import { ObjectId } from "mongodb";
 import type { Db, Document } from "mongodb";
-import type { ExchangeRate } from "@/lib/db/types";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { Character } from "@/lib/db/types/character";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 

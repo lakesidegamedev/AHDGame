@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
-import type { PatreonTier } from "@/lib/db/types";
+import type { PatreonTier } from "@/lib/db/types/patreon";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/patreon/members", () => ({ listPatreonMembers: vi.fn() }));

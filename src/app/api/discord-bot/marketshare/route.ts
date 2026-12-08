@@ -4,7 +4,9 @@ import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireBotToken } from "@/lib/api/requireBotToken";
 import { checkRateLimit, rateLimitResponse, BOT_FINANCIAL_LIMITS } from "@/lib/api/rateLimit";
-import type { CorporateSector, State, User } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { State } from "@/lib/db/types/state";
+import type { User } from "@/lib/db/types/user";
 import {
   OPERATING_SECTOR_TYPE_LABELS,
   isOperatingSectorType,

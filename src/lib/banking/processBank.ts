@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
 import { forgetSettlementTarget } from "@/lib/banking/settlementReadSnapshot";
 import type { BankingTransition } from "@/lib/banking/rules/boundary";
 
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { BankCharter, BankLoan, DepositInsuranceFund } from "@/lib/db/types/bank";
 import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { CurrencyCode } from "@/lib/constants/currencies";

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { NextRequest } from "next/server";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { CanvassSpendInput } from "@/lib/canvassing/canvassSpend";
 
 vi.mock("@/lib/campaignTargeting/audience", () => ({

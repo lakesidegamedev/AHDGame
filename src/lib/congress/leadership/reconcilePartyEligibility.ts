@@ -41,7 +41,8 @@ import {
   type ChamberElectionRole,
 } from "@/lib/congress/leadership/openElection";
 import { openSpeakerElection } from "@/lib/congress/speaker/openSpeakerElection";
-import type { CongressLeader, ElectedOfficial, LeadershipRole } from "@/lib/db/types";
+import type { CongressLeader, LeadershipRole } from "@/lib/db/types/leadership";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";

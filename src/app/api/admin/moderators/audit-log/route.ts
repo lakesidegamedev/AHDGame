@@ -4,7 +4,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { parseBoundedIntParam } from "@/lib/api/validate";
-import type { ModAuditLogEntry } from "@/lib/db/types";
+import type { ModAuditLogEntry } from "@/lib/db/types/modAuditLog";
 import { modAuditLogCollection } from "@/lib/db/repositories/modAuditLog";
 
 // GET /api/admin/moderators/audit-log — View moderator audit log with filtering and pagination.

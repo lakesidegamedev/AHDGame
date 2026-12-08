@@ -4,7 +4,7 @@ import { createFakeLeadershipDb } from "@/lib/countries/uk/leadership/leadership
 import { getUKPartyConferencesCollection } from "@/lib/db/collections/ukPartyConferences";
 import { conferenceDocId } from "@/lib/countries/uk/conference/conferenceStore";
 import { pledgeCatalogFor } from "@/lib/countries/uk/manifesto/pledgeCatalog";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuthWithCharacter: vi.fn() }));

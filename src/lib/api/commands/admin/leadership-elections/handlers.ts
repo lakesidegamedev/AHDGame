@@ -14,7 +14,7 @@ import type {
   HouseLeadershipNomination,
   SenateLeadershipNomination,
   CongressLeader,
-} from "@/lib/db/types";
+} from "@/lib/db/types/leadership";
 import type { NoConfidenceVote } from "@/lib/db/types/governmentFormation";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { charactersCollection } from "@/lib/db/repositories/characters";

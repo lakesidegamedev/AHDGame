@@ -5,7 +5,7 @@ import { loadActiveFtaPairs } from "./ftaOverrides";
 import { ObjectId } from "mongodb";
 import { buildFtaCoverageLookup, ftaPairKey, isFtaActive, type FtaPairSet } from "./ftaOverrides";
 import { getEffectiveTariffRate, getForeignTariffMarginModifier } from "./tariffEffects";
-import type { Tariff } from "@/lib/db/types";
+import type { Tariff } from "@/lib/db/types/tariff";
 
 function tariff(rate: number, overrides: Partial<Tariff> = {}): Tariff {
   return {

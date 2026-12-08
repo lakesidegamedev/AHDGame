@@ -14,7 +14,8 @@ import { withAtomicResult } from "@/lib/db/withAtomicResult";
  */
 
 import { ObjectId, type Db } from "mongodb";
-import type { OrgRegLedger, PoliticalParty } from "@/lib/db/types";
+import type { OrgRegLedger } from "@/lib/db/types/orgRegLedger";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { isNonPartyOrganizationUsRegion } from "@/lib/constants/states";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";

@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import { cache } from "react";
 import { getDb } from "@/lib/mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { parseCharacterId } from "@/lib/utils/profileUrls";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 

@@ -15,7 +15,7 @@ import { cnStateMetrics } from "@/lib/seeds/cn/cnStateMetrics";
 import { brStateMetrics } from "@/lib/seeds/br/brStateMetrics";
 import { ngStateMetrics } from "@/lib/seeds/ng/ngStateMetrics";
 import type { CountryId } from "@/lib/constants/countries";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 
 /** Defensible 1953 national bands around UN WPP 1950 medians. */
 const MEDIAN_AGE_BANDS: Record<

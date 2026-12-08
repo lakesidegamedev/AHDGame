@@ -1,13 +1,10 @@
 /** The plants-tier panels of the sector detail view. */
-import type {
-  Corporation,
-  CorporateSector,
-  GameConfig,
-  State,
-  CommodityPrice,
-  Character,
-  GameState,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   type StateMetricValues,

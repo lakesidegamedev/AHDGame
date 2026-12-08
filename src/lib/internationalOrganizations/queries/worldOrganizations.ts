@@ -22,7 +22,7 @@ import {
 import { getMacroCountriesCollection } from "@/lib/db/collections/macroCountries";
 import { ACTIVE_MACRO_COUNTRY_FILTER, isActiveMacroCountry } from "@/lib/world/macro/retirement";
 import { DEFAULT_ALERT_POSTURE } from "@/lib/constants/orgPosture";
-import type { FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { getAllCountryAccess } from "@/lib/countryAccess";
 import type { OrgMemberId } from "@/lib/db/types/internationalOrganization";
 import { loadUsdGdpByCountry } from "@/lib/internationalOrganizations/countryGdp";

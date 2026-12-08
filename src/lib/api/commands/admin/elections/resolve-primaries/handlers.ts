@@ -25,7 +25,8 @@ import {
   resolvePartyChairPrimaryRole,
 } from "@/lib/primaryScore";
 import { getPrimaryWinnersForElection, type CountryId } from "@/lib/constants/countries";
-import type { ElectionCandidate, Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectionCandidate } from "@/lib/db/types/election";
 import { ObjectId } from "mongodb";
 import { parseSeatId } from "@/lib/seats/seatId";
 import { getGameTime } from "@/lib/time/gameTime";

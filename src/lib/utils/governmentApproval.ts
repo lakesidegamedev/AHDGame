@@ -25,13 +25,10 @@ import { regionalModifierBreakdown } from "@/lib/country/rules/regionalModifierB
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
-import type {
-  StateMetrics,
-  MetricCategoryId,
-  GovernorAddress,
-  GovernmentApproval,
-  FederalBudget,
-} from "@/lib/db/types";
+import type { GovernorAddress } from "@/lib/db/types/governorAddress";
+import type { StateMetrics, MetricCategoryId } from "@/lib/db/types/stateMetrics";
+import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { isDuplicateKeyError } from "@/lib/api/errors";
 import type { GameState } from "@/lib/db/types/gameState";
 

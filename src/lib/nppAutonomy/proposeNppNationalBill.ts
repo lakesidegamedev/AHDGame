@@ -12,8 +12,10 @@ import { isCaretakerActive } from "@/lib/elections/rules/caretaker";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { NPP } from "@/lib/db/types";
-import type { Bill, BillChamber, ElectedOfficial, PoliticalParty } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { Bill, BillChamber } from "@/lib/db/types/legislation";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import {
   checkDuplicateProvisions,
   checkCurrentPolicyLevel,

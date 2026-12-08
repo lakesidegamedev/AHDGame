@@ -6,7 +6,7 @@
  * alter 2023. Same-era imports (states2023 for region IDs) and type-only
  * imports are allowed.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /**
  * US state seed for the 2023-default preset (Jan 2023 / 118th Congress snapshot).

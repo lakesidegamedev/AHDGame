@@ -21,7 +21,7 @@
  * points).
  */
 import type { Db, Filter } from "mongodb";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 

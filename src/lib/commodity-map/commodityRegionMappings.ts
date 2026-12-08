@@ -6,7 +6,7 @@
  */
 
 import { compactRegionCode, type CountryId } from "@/lib/constants/countriesCore";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { frRegions } from "@/lib/seeds/fr/frRegions";
 import { itRegions } from "@/lib/seeds/it/itRegions";
 import { esRegions } from "@/lib/seeds/es/esRegions";

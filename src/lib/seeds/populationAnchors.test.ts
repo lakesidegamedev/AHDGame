@@ -1,19 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { getRegionPopulationAnchor, type PopulationAnchor } from "./populationAnchors";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { State } from "@/lib/db/types/state";
 import { ieStateMetrics } from "@/lib/seeds/ie/ieStateMetrics";
 import { ieRegions1991 } from "@/lib/seeds/ie/ieRegions1991";
 import {
   iePopulationAnchors2019,
   iePopulationAnchors1991,
-} from "@/lib/seeds/ie/iePopulationAnchors";
+} from "@/lib/countries/ie/data/iePopulationAnchors";
 import { deStateMetrics } from "@/lib/seeds/de/deStateMetrics";
 import { deRegions1991 } from "@/lib/seeds/de/deRegions1991";
 import {
   dePopulationAnchors2019,
   dePopulationAnchors1991,
-} from "@/lib/seeds/de/dePopulationAnchors";
+} from "@/lib/countries/de/data/dePopulationAnchors";
 import { jpStateMetrics } from "@/lib/countries/jp/data/jpStateMetrics";
 import { jpRegions1991 } from "@/lib/countries/jp/data/jpRegions1991";
 import {
@@ -25,24 +25,24 @@ import { brRegions1991 } from "@/lib/seeds/br/brRegions1991";
 import {
   brPopulationAnchors2019,
   brPopulationAnchors1991,
-} from "@/lib/seeds/br/brPopulationAnchors";
+} from "@/lib/countries/br/data/brPopulationAnchors";
 import { cnStateMetrics } from "@/lib/seeds/cn/cnStateMetrics";
 import { cnRegions1991 } from "@/lib/seeds/cn/cnRegions1991";
 import {
   cnPopulationAnchors2019,
   cnPopulationAnchors1991,
-} from "@/lib/seeds/cn/cnPopulationAnchors";
+} from "@/lib/countries/cn/data/cnPopulationAnchors";
 import { ukStateMetrics } from "@/lib/seeds/uk/ukStateMetrics";
 import { ukRegions1991 } from "@/lib/seeds/uk/ukRegions1991";
 import {
   ukPopulationAnchors2019,
   ukPopulationAnchors1991,
-} from "@/lib/seeds/uk/ukPopulationAnchors";
+} from "@/lib/countries/uk/data/ukPopulationAnchors";
 import { stateMetrics as usStateMetrics } from "@/lib/seeds/reference/stateMetrics";
 import {
   usPopulationAnchors2019,
   usPopulationAnchors1991,
-} from "@/lib/seeds/reference/usPopulationAnchors";
+} from "@/lib/countries/us/data/usPopulationAnchors";
 
 type Anchors = Record<string, PopulationAnchor>;
 

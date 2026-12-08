@@ -10,7 +10,8 @@
 
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { Election, ElectionCandidate, NPP } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
 import { getAllCountryAccess } from "@/lib/countryAccess";
 import { getElectionsCollection } from "@/lib/db/collections/elections";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";

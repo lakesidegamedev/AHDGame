@@ -1,5 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { isHexObjectIdString } from "@/lib/utils/objectIdHex";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 

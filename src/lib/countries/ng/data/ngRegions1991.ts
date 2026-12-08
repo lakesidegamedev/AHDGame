@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { allocateRegionalGdp } from "@/lib/seeds/reference/rules/allocateRegionalGdp";
 import { NG_1991_NOMINAL_GDP_NGN } from "./ngGdp1991";
 import { allocatePopulationTotal } from "@/lib/seeds/rules/populationAllocation";

@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export interface CabinetSetting {
   /** Composite key: "{countryId}_{positionId}" e.g., "UK_home_secretary" */

@@ -17,7 +17,7 @@ import { getGameState } from "@/lib/gameState";
 import { commandEconomyOffices } from "@/lib/constants/commandEconomyOffices";
 import { isPlannedEconomy, scheduledMarketizationLevel } from "@/lib/constants/commandEconomy";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import {
   resolveCommandEconomyRoles,
   type CommandEconomyRoles,

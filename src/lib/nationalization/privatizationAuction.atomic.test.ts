@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
-import type { NationalizationAuction } from "@/lib/db/types";
+import type { NationalizationAuction } from "@/lib/db/types/nationalizationAuction";
 import { placeAuctionBid, resolveNationalizationAuction } from "./privatizationAuction";
 vi.mock("@/lib/currency/featureFlag", () => ({ isForexEnabled: vi.fn(async () => false) }));
 vi.mock("./treasuryLedger", () => ({

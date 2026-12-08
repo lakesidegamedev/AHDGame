@@ -10,7 +10,8 @@ import {
   type HuModernByElectionBallot,
   type HuModernByElectionCount,
 } from "./rules/constituencyByElection2011";
-import type { Election, ElectionCandidate, ElectedOfficial } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { yearOfTurn } from "@/lib/utils/gameDate";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";

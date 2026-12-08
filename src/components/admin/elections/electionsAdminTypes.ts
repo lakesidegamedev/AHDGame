@@ -4,7 +4,7 @@ import {
   getCycleAnchors,
   type CycleAnchorContext,
 } from "@/lib/elections/cycleAnchorContext";
-import { getLandtagAnchor } from "@/lib/seeds/de/deLandtag";
+import { getLandtagAnchor } from "@/lib/countries/de/data/deLandtag";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 export type ElectionTypeFilter =

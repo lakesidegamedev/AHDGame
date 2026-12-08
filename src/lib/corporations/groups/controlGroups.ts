@@ -8,7 +8,7 @@
  * Tax groups (`resolveFormalizedGroups`) still require formalization; this is
  * a separate, wider grouping used only for size costs.
  */
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import { resolveMembershipRows } from "./rules/membership";
 

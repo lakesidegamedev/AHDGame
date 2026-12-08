@@ -15,7 +15,7 @@ import { captureOfficeTransition } from "@/lib/analytics/officeTransitionAnalyti
  * an admin endpoint and UI.
  */
 import type { Db, ObjectId } from "mongodb";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { CountryId } from "@/lib/constants/countries";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";

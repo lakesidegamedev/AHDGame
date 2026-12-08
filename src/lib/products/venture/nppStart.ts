@@ -34,7 +34,7 @@
  * new ones. No per-corporation database round trips.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { corpLiquidCapitalToAnchor, fxRateForCorpFromMap } from "@/lib/currency/corporationCapital";
 import type { ManufacturingProductEligibilityOptions } from "../rules/manufacturingEligibility";

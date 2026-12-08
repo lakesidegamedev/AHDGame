@@ -24,20 +24,16 @@ import { DE_LANDTAG_SPEC } from "./chamberSpecs";
 import { pickNextCanonicalCycle, turnToWallClock } from "@/lib/elections/canonicalCycle";
 import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
 import { getSeatIdFromElection } from "@/lib/seats";
-import { getLandtagAnchor } from "@/lib/seeds/de/deLandtag";
+import { getLandtagAnchor } from "@/lib/countries/de/data/deLandtag";
 import { electionToLarpYear } from "@/lib/utils/formatters";
 import { allocateViaSainteLague } from "@/lib/elections/resolution/sainteLagueAllocation";
-import type {
-  State,
-  Election,
-  ElectionStatus,
-  ElectionVoteTally,
-  ElectionCandidate,
-  ElectedOfficial,
-  GameState,
-  NPP,
-  Character,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionStatus, ElectionCandidate } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { State } from "@/lib/db/types/state";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import type { CareerEvent } from "@/lib/db/types/character";
 import { logger } from "@/lib/observability/logger";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";

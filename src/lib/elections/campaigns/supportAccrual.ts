@@ -14,7 +14,7 @@
 
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { Election, ElectionCandidate } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import {
   RALLY_IMMEDIATE_SHARE,
   RALLY_SPREAD_TURNS,

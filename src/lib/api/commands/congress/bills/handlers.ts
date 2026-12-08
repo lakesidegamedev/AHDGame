@@ -24,7 +24,8 @@ import {
 } from "@/lib/congress/vetoOverrideTally";
 import { NATIONAL_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
 import { canonicalizeLegislationTypeId } from "@/lib/legislationTypeAliases";
-import type { Bill, Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Bill } from "@/lib/db/types/legislation";
 import { isPolicyProvision } from "@/lib/db/types/legislation";
 import type { BillDisplay, BillsResponse } from "@/lib/legislature/dto/billDisplay";
 import { mayRuleByDecree } from "@/lib/singleplayerHeadOfState";

@@ -1,5 +1,6 @@
 import type { PartyActivityFeedItem, PartyActivityFeedResponse } from "@/lib/parties/dto/partyView";
-import type { RecruitmentSlate, SlateCandidate, TreasuryTransaction } from "@/lib/db/types";
+import type { RecruitmentSlate, SlateCandidate } from "@/lib/db/types/recruitmentSlate";
+import type { TreasuryTransaction } from "@/lib/db/types/treasuryTransaction";
 import type { CountryId } from "@/lib/constants/countries";
 import { CURRENCY_SYMBOLS } from "@/lib/constants/currencies";
 import { TREASURY_CATEGORY_LABEL } from "@/lib/parties/treasuryCategoryLabels";

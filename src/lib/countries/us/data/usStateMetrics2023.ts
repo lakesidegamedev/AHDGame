@@ -6,7 +6,7 @@
  * alter 2023. Same-era imports (states2023 for region IDs) and type-only
  * imports are allowed.
  */
-import type { StateMetrics, StateMetricValue } from "@/lib/db/types";
+import type { StateMetrics, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import { states2023 } from "./usStates2023";
 import { withUniformMetricSet } from "@/lib/seeds/shared/uniformStateMetrics";
 

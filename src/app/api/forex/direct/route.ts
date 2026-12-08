@@ -23,8 +23,9 @@ import { getGameTime } from "@/lib/time/gameTime";
 import {
   getNewCharacterTransferBarrier,
   NEW_CHARACTER_TRANSFER_BARRIER_TURNS,
-} from "@/lib/character/newCharacterTransferBarrier";
-import type { CurrencyOrder, PlayerMail } from "@/lib/db/types";
+} from "@/lib/character/rules/newCharacterTransferBarrier";
+import type { CurrencyOrder } from "@/lib/db/types/currencyOrder";
+import type { PlayerMail } from "@/lib/db/types/playerMail";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { currencyOrdersCollection } from "@/lib/db/repositories/currencyOrders";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";

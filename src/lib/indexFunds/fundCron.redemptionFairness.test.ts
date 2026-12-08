@@ -10,7 +10,7 @@ import { ObjectId, type Db, type Document, type UpdateOneModel } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 const createInMemoryDb = () => createTransactionalMemoryDb().memory;
 import { getDb } from "@/lib/mongodb";
-import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types";
+import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types/indexFund";
 import { runIndexFundCron } from "./fundCron";
 import { orderQueuedRedemptionFunds } from "./rules/queuedRedemptionRotation";
 

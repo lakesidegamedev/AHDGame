@@ -61,6 +61,8 @@ const eslintConfig = defineConfig([
     // Card, etc.) rather than importing — no value in linting them.
     "docs/design-handoffs/**",
     ".design-bundle/**",
+    // Typecheck declaration cache and local lint/prettier caches
+    ".cache/**",
   ]),
   // Project-level rule overrides
   {

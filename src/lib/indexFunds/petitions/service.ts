@@ -12,7 +12,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
  */
 
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CountryId } from "@/lib/constants/countries";
 import type {
   IndexListingPetition,

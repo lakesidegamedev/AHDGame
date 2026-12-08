@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { isPartyValidForPreset } from "@/lib/seeds/ensureDefaultParties";
 import { huParties } from "@/lib/seeds/hu/huParties";
-import { roParties } from "@/lib/seeds/ro/roParties";
+import { roParties } from "@/lib/countries/ro/data/roParties";
 import { deParties } from "@/lib/seeds/de/deParties";
 import { jpParties } from "@/lib/countries/jp/data/jpParties";
 import { esParties } from "@/lib/seeds/es/esParties";

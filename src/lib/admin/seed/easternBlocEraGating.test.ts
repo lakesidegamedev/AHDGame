@@ -9,10 +9,10 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Db } from "mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { EasternBlocSeedConfig } from "./seedEasternBloc";
 import { seedEasternBlocCountry } from "./seedEasternBloc";
-import { seedRuStatePartyOrg } from "./seedRuStatePartyOrg";
+import { seedRuStatePartyOrg } from "@/lib/countries/ru/seedRuStatePartyOrg";
 import { seedDdStatePartyOrg } from "./seedDdStatePartyOrg";
 import { isEasternBlocEra } from "@/lib/seeds/presetSelector";
 

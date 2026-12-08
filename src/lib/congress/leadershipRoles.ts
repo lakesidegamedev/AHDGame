@@ -2,7 +2,7 @@
  * Congress leadership role definitions.
  * Shared between API routes and wiki/search modules.
  */
-import type { LeadershipRole } from "@/lib/db/types";
+import type { LeadershipRole } from "@/lib/db/types/leadership";
 
 export const LEADERSHIP_ROLES: {
   role: LeadershipRole;

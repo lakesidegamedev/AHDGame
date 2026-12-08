@@ -19,7 +19,9 @@ import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { AuthUser, AuthUserWithCharacter } from "@/lib/auth";
-import type { Bill, Character, StateBill } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { StateBill } from "@/lib/db/types/stateBill";
 
 vi.mock("@/lib/db/runRequiredTransaction", () => ({
   runRequiredTransaction: vi.fn(async (body) => body({})),

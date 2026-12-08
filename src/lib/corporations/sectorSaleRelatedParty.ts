@@ -1,5 +1,6 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation, ShareListing, ShareOrder } from "@/lib/db/types";
+import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
+import type { ShareListing } from "@/lib/db/types/shareListings";
 import { resolveRelatedParty } from "@/lib/corporations/supplyExchange/relatedParty";
 import { getControllingCorporateParent } from "./corporateOwnership";
 import { shareholderVotingPower, totalVotingPower } from "./superShares";

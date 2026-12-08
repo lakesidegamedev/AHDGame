@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 
 const BILL_STAGE_DURATION_MS = 24 * 60 * 60 * 1000;

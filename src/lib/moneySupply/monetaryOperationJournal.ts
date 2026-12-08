@@ -4,7 +4,9 @@
  * a refused QT asset exchange refunds the original market payment before releasing the command.
  */
 import { ObjectId, type Db, type Document } from "mongodb";
-import type { Bond, CentralBank, MonetaryOperationRecord } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { CentralBank } from "@/lib/db/types/centralBank";
+import type { MonetaryOperationRecord } from "@/lib/db/types/moneySupply";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { getBankId } from "@/lib/centralBank/helpers";

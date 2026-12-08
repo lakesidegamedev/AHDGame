@@ -13,7 +13,7 @@ import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
 import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
 export { settleFundedTreasuryCompensation } from "@/lib/nationalization/treasuryCompensation";
 import type { Db, ObjectId } from "mongodb";
-import type { FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";

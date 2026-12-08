@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { scoRegions } from "@/lib/seeds/sco/scoRegions";
 import { walRegions } from "@/lib/seeds/wal/walRegions";
 

@@ -12,7 +12,7 @@ import { getEnabledCountryIds } from "@/lib/countryAccess";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getReferendumCollection } from "@/lib/db/collections/referendum";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { desktopNavigationLayout } from "@/lib/navigation/desktopNavigationLayout";
 import {
   applySavedOrder,

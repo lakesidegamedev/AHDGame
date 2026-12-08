@@ -13,7 +13,8 @@
 
 import type { ClientSession, Db, Filter, UpdateFilter } from "mongodb";
 import { SETTLED_KEYS_CAP, SETTLED_KEYS_FIELD } from "@/lib/banking/moneyMove";
-import type { Bond, BondMarketPool, BondMarketPoolFlowKind } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { BondMarketPool, BondMarketPoolFlowKind } from "@/lib/db/types/bondMarketPool";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import { witnessBondPoolCash, type BondPoolLedgerContext } from "./marketPoolLedger";

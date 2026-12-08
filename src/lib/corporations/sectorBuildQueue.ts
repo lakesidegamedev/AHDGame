@@ -12,7 +12,7 @@
  * lives here, once, as a pure function.
  */
 
-import type { SectorBuildOrder } from "@/lib/db/types";
+import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 import {
   nextArrivalTurn as orderNextArrivalTurn,
   steadyUnitsPerTurn,

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { deRegionCensusData2027 } from "./deRegionCensusData2027";
-import { deRegionCensusData2023 } from "./deRegionCensusData2023";
+import { deRegionCensusData2027 } from "@/lib/countries/de/data/deRegionCensusData2027";
+import { deRegionCensusData2023 } from "@/lib/countries/de/data/deRegionCensusData2023";
 import { deRegions2027 } from "./deRegions2027";
 
 describe("deRegionCensusData2027", () => {

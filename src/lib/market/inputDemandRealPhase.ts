@@ -1,4 +1,4 @@
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 
 /**
  * Input demand follows real output, not the price level.

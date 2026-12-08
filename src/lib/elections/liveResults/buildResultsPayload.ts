@@ -47,7 +47,9 @@ import {
   type ElectionResultSnapshot,
 } from "@/lib/db/types/electionResultSnapshot";
 import type { CountryId } from "@/lib/constants/countries";
-import type { Election, ElectionCandidate, ElectionVoteTally, GameState } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { statesCollection } from "@/lib/db/repositories/states";

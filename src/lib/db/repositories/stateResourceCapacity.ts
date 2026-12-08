@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { StateResourceCapacity } from "../types";
+import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import type { CollectionSource } from "./source";
 
 /**

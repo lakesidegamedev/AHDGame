@@ -15,7 +15,8 @@ import { withSessionDb } from "@/lib/db/sessionDb";
  */
 
 import { ObjectId, type Db } from "mongodb";
-import type { GameConfig, IndexFund } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { getRegisteredCountryIds } from "@/lib/country/registeredCountries";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";

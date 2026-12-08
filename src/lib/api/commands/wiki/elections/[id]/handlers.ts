@@ -8,7 +8,7 @@ import { resolveElectionYear } from "@/lib/utils/formatters";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { cycleAnchorContextFromGameState } from "@/lib/elections/cycleAnchorContext";
 import { getPrimaryWinnersForElection, type CountryId } from "@/lib/constants/countries";
-import type { PrimarySnapshot } from "@/lib/db/types";
+import type { PrimarySnapshot } from "@/lib/db/types/primarySnapshot";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

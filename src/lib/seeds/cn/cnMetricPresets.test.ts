@@ -3,7 +3,7 @@ import {
   cnMetricPresets2019,
   cnMetricPresets1991,
   CN_AUTHORED_METRIC_PATHS,
-} from "@/lib/seeds/cn/cnMetricPresets";
+} from "@/lib/countries/cn/data/cnMetricPresets";
 import { metricCategories } from "@/lib/constants/metricDefinitions";
 
 const CN_REGIONS = ["DB", "HB", "HD", "HZ", "HN", "XN", "XB"];

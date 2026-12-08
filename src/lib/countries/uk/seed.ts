@@ -1,19 +1,15 @@
 import { statePopulationUpdate } from "@/lib/admin/seed/rules/statePopulationUpdate";
 import { withCampaignRules } from "@/lib/campaignTargeting/rules";
 import { ObjectId, type Db } from "mongodb";
-import type {
-  State,
-  PoliticalParty,
-  StateDemographics,
-  StateDemographicTurnout,
-  StatePartyOrg,
-  StateMetrics,
-  Election,
-  ElectedOfficial,
-  NPP,
-  NPPGender,
-  NPPEthnicity,
-} from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { Election } from "@/lib/db/types/election";
+import type { NPP, NPPGender, NPPEthnicity } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { resolveSeedPartyTier } from "@/lib/seeds/defaultPartyTiers";
 import { selectPoliticianImage, weightedRandomEthnicity } from "@/lib/npp/generator";

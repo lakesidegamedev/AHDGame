@@ -1,5 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
-import type { MonetaryOperationRecord, MonetaryOperationType } from "@/lib/db/types";
+import type { MonetaryOperationRecord, MonetaryOperationType } from "@/lib/db/types/moneySupply";
 import type { CountryId } from "@/lib/constants/countries";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { executeLiquidityAdvance } from "./liquidityAdvance";

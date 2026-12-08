@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 /** Romania regions (1979; Ceaușescu era) — the seven historic provinces:
  *  Bucharest, Muntenia, Oltenia, Transylvania proper, the Banat & Crișana-
  *  Maramureș west, Moldavia, and Dobruja. pop ≈ 22M; gdp in millions of lei.

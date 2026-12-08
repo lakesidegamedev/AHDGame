@@ -21,7 +21,7 @@ import {
 } from "@/lib/constants/commandEconomy";
 import { runWithDbSession } from "@/lib/db/sessionDb";
 import { newCharacterTransferBarrierResponse } from "@/lib/api/newCharacterTransferBarrier";
-import type { CurrencyOrder, CurrencyOrderStatus } from "@/lib/db/types";
+import type { CurrencyOrder, CurrencyOrderStatus } from "@/lib/db/types/currencyOrder";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

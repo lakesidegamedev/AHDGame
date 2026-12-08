@@ -1,7 +1,8 @@
 import type { Db } from "mongodb";
 import { censusStateLean } from "@/lib/demographics/censusLean";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
-import type { State, StateDemographics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { State } from "@/lib/db/types/state";
 import { eraYearContextFromGameState } from "@/lib/era/context";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getDisplayLean } from "@/lib/utils/demographics";

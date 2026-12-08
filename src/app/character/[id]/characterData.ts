@@ -8,19 +8,16 @@ import { resolveGeneralEra } from "@/lib/military/currentGeneralEra";
 import { getDb } from "@/lib/mongodb";
 import { resolveGameYear } from "@/lib/era/era";
 import type { Filter } from "mongodb";
-import type {
-  Character,
-  Election,
-  ElectionCandidate,
-  GameConfig,
-  GameState,
-  NPP,
-  State,
-  User,
-  PoliticalParty,
-  StatePartyOrg,
-} from "@/lib/db/types";
-import { isPatreonActive } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { User } from "@/lib/db/types/user";
+import { isPatreonActive } from "@/lib/db/types/patreon";
 import {
   fetchPartyHistory,
   fetchPartyNameChanges,

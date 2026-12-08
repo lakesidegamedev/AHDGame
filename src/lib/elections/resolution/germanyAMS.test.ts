@@ -15,7 +15,7 @@ import {
   type LandListAllocation,
   type ListOfficialDraft,
 } from "./germanyAMS";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { captureElectionWon } from "@/lib/analytics/electionAnalytics";
 
 vi.mock("@/lib/analytics/electionAnalytics", () => ({

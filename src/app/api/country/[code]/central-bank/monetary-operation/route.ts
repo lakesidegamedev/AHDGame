@@ -7,7 +7,7 @@ import { getDb } from "@/lib/mongodb";
 import { getGameState } from "@/lib/gameState";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getBankId, getMonetaryPolicyScope } from "@/lib/centralBank/helpers";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import {
   DIRECT_ADVANCE_GDP_CAP,

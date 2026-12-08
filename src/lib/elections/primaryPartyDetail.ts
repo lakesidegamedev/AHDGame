@@ -19,20 +19,16 @@ import { loadPrimaryFieldOffices } from "@/lib/elections/primaryRegional/fieldOf
 import { loadCampaignProjectionContext } from "@/lib/campaignTargeting/audience";
 
 import { ObjectId, type Db } from "mongodb";
-import type {
-  Campaign,
-  Character,
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  NPP,
-  NPPEndorsement,
-  PlayerEndorsement,
-  PoliticalParty,
-  State,
-  StateDemographics,
-  StatePartyOrg,
-} from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Character } from "@/lib/db/types/character";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { NPPEndorsement, PlayerEndorsement } from "@/lib/db/types/nppInfluence";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { projectPrimaryByState, type ProjectionResult } from "@/lib/primaryProjection";
 import { loadRegionalBonusMaps } from "@/lib/primaryRegionalBonusLoader";
 import { fetchEnrichedCandidates } from "@/lib/elections/engine";

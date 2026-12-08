@@ -3,7 +3,7 @@
  * loadPublicSubsidiaryGroups converts public cash, revenue and equity into anchor currency.
  */
 import type { Db } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { getControllingCorporateParent } from "../corporateOwnership";
 import { shouldRedactCorporation } from "../redaction";
 import {

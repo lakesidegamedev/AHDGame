@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { PendingTreasuryTransaction } from "../types";
+import type { PendingTreasuryTransaction } from "@/lib/db/types/pendingTreasuryTransaction";
 import type { CollectionSource } from "./source";
 
 /**

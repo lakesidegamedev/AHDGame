@@ -20,19 +20,17 @@ import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getGameStateCore } from "@/lib/gameState";
 import { getDb } from "@/lib/mongodb";
-import type {
-  CentralBank,
-  Character,
-  ExchangeRate,
-  GameConfig,
-  MoneySupplySnapshot,
-  NPP,
-} from "@/lib/db/types";
+import type { CentralBank } from "@/lib/db/types/centralBank";
+import type { Character } from "@/lib/db/types/character";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { MoneySupplySnapshot } from "@/lib/db/types/moneySupply";
+import type { NPP } from "@/lib/db/types/npp";
 import type { LocLedgerEntry } from "@/lib/db/types/locLedger";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { SavingsLedgerEntry } from "@/lib/db/types/savingsLedger";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
-import { getRateScale } from "@/lib/db/types";
+import { getRateScale } from "@/lib/db/types/centralBank";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import {
   getHomeCurrency,

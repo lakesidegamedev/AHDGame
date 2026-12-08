@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 /** One district's electorate as 16 voter squares. left + right + grey === 16. */
 export interface DistrictSquares {

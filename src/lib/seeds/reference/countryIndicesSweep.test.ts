@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import { legislationTypes } from "./legislationTypes";
-import { ieLegislationTypes } from "../ie/ieLegislationTypes";
+import { ieLegislationTypes } from "@/lib/countries/ie/data/ieLegislationTypes";
 
 // NOTE: reference `legislationTypes` already spreads the country files — dedupe
 // by _id so count-sensitive checks (the socialCredit primaries) aren't doubled.

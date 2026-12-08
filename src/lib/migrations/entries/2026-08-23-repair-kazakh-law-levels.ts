@@ -1,5 +1,7 @@
 import type { Db, Filter } from "mongodb";
-import type { GovernorExecutiveOrder, LegislationType, StatePolicy } from "@/lib/db/types";
+import type { GovernorExecutiveOrder } from "@/lib/db/types/governorExecutiveOrder";
+import type { LegislationType } from "@/lib/db/types/legislation";
+import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import type { EnactedLaw } from "@/lib/db/types/budget";
 import {
   buildOrderRevertPolicyFields,

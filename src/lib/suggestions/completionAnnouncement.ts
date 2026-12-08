@@ -1,5 +1,5 @@
 import type { Db, Filter } from "mongodb";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import type { Suggestion } from "@/lib/db/types/suggestion";
 import { getSuggestionsCollection } from "@/lib/db/collections/suggestions";
 import {

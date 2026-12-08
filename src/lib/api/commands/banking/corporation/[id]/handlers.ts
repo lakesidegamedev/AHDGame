@@ -40,7 +40,7 @@ import {
   requiredReserves,
   upstreamCapacity,
 } from "@/lib/banking/bankCash";
-import { buildRiskReadout } from "@/lib/banking/riskReadout";
+import { buildRiskReadout } from "@/lib/banking/rules/riskReadout";
 import { bankBalanceSheet, explainBankCaps } from "@/lib/banking/balanceSheet";
 import { buildBankOutlook } from "@/lib/banking/outlook";
 import { isDepositTakingCharter } from "@/lib/banking/charterKinds";

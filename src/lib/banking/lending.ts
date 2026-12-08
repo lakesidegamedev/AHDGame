@@ -6,7 +6,8 @@
 import { afterCommit, unboundDb, withSessionDb } from "@/lib/db/sessionDb";
 import { ObjectId, type Db } from "mongodb";
 import type { BankLoan } from "@/lib/db/types/bank";
-import type { Character, Corporation } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CorporationHistory } from "@/lib/db/types/corporationHistory";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { isBlockedBorrower, type ResolveFundConstituents } from "@/lib/banking/blacklist";

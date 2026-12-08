@@ -8,7 +8,7 @@
  * one year's cells for another year.
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import type { CensusGroupView } from "@/lib/db/types";
+import type { CensusGroupView } from "@/lib/db/types/demographics";
 import type { EnrichedCandidate } from "@/lib/elections/engine/types";
 import {
   buildGranularElectorateSubstrate,

@@ -1,6 +1,10 @@
 import type { Db } from "mongodb";
-import type { StatePartyOrg, PoliticalParty } from "@/lib/db/types";
-import { getCnRegionOrg, getCnPartyTreasury } from "@/lib/seeds/cn/cnStatePartyOrgCalculations";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import {
+  getCnRegionOrg,
+  getCnPartyTreasury,
+} from "@/lib/countries/cn/data/cnStatePartyOrgCalculations";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import type { Document } from "mongodb";

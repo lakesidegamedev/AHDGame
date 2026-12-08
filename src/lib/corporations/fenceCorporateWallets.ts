@@ -1,4 +1,4 @@
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { Db, ObjectId, AnyBulkWriteOperation } from "mongodb";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";

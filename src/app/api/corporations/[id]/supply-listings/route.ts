@@ -13,7 +13,9 @@ import {
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { supplyAgreementRequiresState } from "@/lib/market/commodityMarketScope";
 import { COMMODITY_LABELS, COMMODITY_TYPES } from "@/lib/constants/commodities";
-import type { CorporateSector, GameConfig, State } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { State } from "@/lib/db/types/state";
 import type { SupplyListing, SupplyListingView } from "@/lib/db/types/supplyListing";
 import {
   PUBLISHER_PROJECTION,

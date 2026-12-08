@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError, notFound } from "@/lib/api/errors";
-import type { NewsPost } from "@/lib/db/types";
+import type { NewsPost } from "@/lib/db/types/newsPost";
 import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 import { newsReactionsCollection } from "@/lib/db/repositories/newsReactions";
 import type { Document } from "mongodb";

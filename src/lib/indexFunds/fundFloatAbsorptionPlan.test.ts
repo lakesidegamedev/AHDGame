@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { planFloatAbsorptionAcrossFunds } from "./fundFloatAbsorptionPlan";
 import { calculateHourlyPublicFloatAbsorptionCap } from "./publicFloatAbsorption";
 

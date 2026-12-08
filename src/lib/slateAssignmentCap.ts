@@ -15,7 +15,7 @@
  *
  * Slots count per candidate: a filed row and its candidacy are one slot.
  */
-import type { SlateCandidateStatus } from "@/lib/db/types";
+import type { SlateCandidateStatus } from "@/lib/db/types/recruitmentSlate";
 
 /** Maximum candidates one party may have assigned to a single race. */
 export const SLATE_ASSIGNMENT_CAP = 3;

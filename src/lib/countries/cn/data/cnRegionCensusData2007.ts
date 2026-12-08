@@ -5,7 +5,7 @@
  * Income uses era-neutral relative tiers, not RMB thresholds.
  */
 
-import type { CNRegionLayer1 } from "@/lib/seeds/cn/cnRegionCensusData";
+import type { CNRegionLayer1 } from "@/lib/countries/cn/data/cnRegionCensusData";
 
 export const cnRegionCensusData2007: Record<string, CNRegionLayer1> = {
   // Dongbei (Northeast) — post-restructuring stabilization under the 2003

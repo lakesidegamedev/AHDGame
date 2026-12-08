@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
 import { computeAccountedShares } from "./shareInvariant";
-import type { Corporation, ShareListing, ShareOrder } from "@/lib/db/types";
+import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
+import type { ShareListing } from "@/lib/db/types/shareListings";
 
 // Build a minimal corp test fixture. Only the fields read by
 // computeAccountedShares matter; others are cast for test math only.

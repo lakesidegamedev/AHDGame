@@ -1,4 +1,5 @@
-import type { Bond, Corporation } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/constants/bonds";
 import { getPublicShareQuote } from "@/lib/corporations/marketQuote";
 import {

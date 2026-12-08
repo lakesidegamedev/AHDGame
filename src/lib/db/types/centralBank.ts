@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
-import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import type { ChairAlignment } from "@/lib/centralBank/chairAlignment";
 import type { IterationStampFields } from "./gameState";
 
@@ -292,7 +292,7 @@ export interface ChairSelectionPending {
 }
 
 /** Individual lobbying contribution (aggregated for public display) */
-interface CentralBankLobbyEntry {
+export interface CentralBankLobbyEntry {
   targetCharacterId: ObjectId;
   targetCharacterName: string;
   lobbyistCharacterId: ObjectId;

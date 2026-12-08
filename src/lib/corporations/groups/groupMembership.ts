@@ -20,7 +20,7 @@ import {
   corporationWithReservedHoldings,
   loadReservedCorporatePositionsByTarget,
 } from "@/lib/corporations/reservedCorporateHoldings";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { resolveMembershipRows } from "./rules/membership";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 

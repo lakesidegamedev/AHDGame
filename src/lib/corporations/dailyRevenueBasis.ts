@@ -1,4 +1,4 @@
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { getRevenueMultiplier } from "@/lib/utils/productionPolicy";
 
 type RevenueSector = Pick<

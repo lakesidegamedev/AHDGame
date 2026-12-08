@@ -2,7 +2,7 @@ import { ensureGovernmentApproval } from "@/lib/approval/ensureGovernmentApprova
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import { approvalDeltaUpdate } from "@/lib/approval/rules/adjustment";
 import { type Db } from "mongodb";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import type { CrisisAidCommitment } from "@/lib/db/types/crisisAid";
 import { AID_FAILED_PENALTY, AID_PENALTY_TURNS } from "@/lib/constants/crises";
 import { refundTreasurySpend } from "@/lib/budget/treasurySpend";

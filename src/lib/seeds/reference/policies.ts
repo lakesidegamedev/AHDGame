@@ -1,4 +1,4 @@
-import type { Policy } from "@/lib/db/types";
+import type { Policy } from "@/lib/db/types/policy";
 
 export const policies: Policy[] = [
   {

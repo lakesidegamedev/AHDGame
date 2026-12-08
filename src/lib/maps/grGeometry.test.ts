@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { GR_GEO_URL, GR_LABEL_OVERRIDES, GR_REGION_CODES, isGreeceRegion } from "./grGeometry";
+import {
+  GR_GEO_URL,
+  GR_LABEL_OVERRIDES,
+  GR_REGION_CODES,
+  isGreeceRegion,
+} from "@/lib/countries/gr/data/grGeometry";
 import { grRegions } from "@/lib/seeds/gr/grRegions";
 import { grRegions1953 } from "@/lib/seeds/gr/grRegions1953";
 

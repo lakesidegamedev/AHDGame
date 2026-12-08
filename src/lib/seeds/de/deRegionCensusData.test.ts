@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { deRegionCensusData } from "./deRegionCensusData";
+import { deRegionCensusData } from "@/lib/countries/de/data/deRegionCensusData";
 import { deRegions } from "./deRegions";
 
 describe("deRegionCensusData", () => {

@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 
 /**
  * Weekly contest definitions. Each kind runs one round at a time; the winner is

@@ -5,7 +5,8 @@ import {
   DEFAULT_OPS_VOTE_MULTIPLIERS,
   type CountryId,
 } from "@/lib/constants/countries";
-import type { ElectedOfficial, PoliticalParty } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { updateCountryState } from "@/lib/countryState";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { recordCountryEvent } from "@/lib/turn/history/recordCountryEvent";

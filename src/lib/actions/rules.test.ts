@@ -4,7 +4,8 @@
  * the same names so existing quote/effect callers need no rewrite.
  */
 import { describe, it, expect } from "vitest";
-import type { Character, State } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { State } from "@/lib/db/types/state";
 import type { CharacterStats } from "@/lib/stats/statsConstants";
 import { statMultiplier } from "@/lib/stats/statMultiplier";
 import { rollDebatePrep } from "../stats/debatePrep";

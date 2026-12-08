@@ -8,7 +8,7 @@
  *
  * Both are no-ops for every election without `conversionTerms`.
  */
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import type { RankedCandidate, SeatAllocationResult } from "./seatAllocation";
 
 export type ConversionTerms = NonNullable<Election["conversionTerms"]>;

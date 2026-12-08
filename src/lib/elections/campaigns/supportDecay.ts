@@ -7,7 +7,7 @@
 
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { Election, ElectionCandidate } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import {
   DEFAULT_CANDIDATE_SUPPORT,
   SUPPORT_DECAY_PER_TURN,

@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { Caucus, CaucusMembership, CaucusPolicyPosition } from "@/lib/db/types";
+import type { Caucus, CaucusMembership, CaucusPolicyPosition } from "@/lib/db/types/caucus";
 import type { CountryId } from "@/lib/constants/countries";
 import { caucusesCollection } from "@/lib/db/repositories/caucuses";
 import { caucusMembershipsCollection } from "@/lib/db/repositories/caucusMemberships";

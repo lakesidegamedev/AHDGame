@@ -3,7 +3,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireModerator } from "@/lib/api/requireModerator";
 import { handleRouteError } from "@/lib/api/errors";
 import { parseBoundedIntParam } from "@/lib/api/validate";
-import type { PlayerContentReport } from "@/lib/db/types";
+import type { PlayerContentReport } from "@/lib/db/types/playerMail";
 import { playerContentReportsCollection } from "@/lib/db/repositories/playerContentReports";
 
 // GET /api/admin/player-reports — List player content reports (paginated, filterable by status)

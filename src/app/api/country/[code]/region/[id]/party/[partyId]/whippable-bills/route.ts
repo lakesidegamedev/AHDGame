@@ -4,7 +4,11 @@ import { NextResponse } from "next/server";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
-import type { Bill, StatePartyOrg, BillWhip, StateBill, ElectedOfficial } from "@/lib/db/types";
+import type { BillWhip } from "@/lib/db/types/billWhip";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { StateBill } from "@/lib/db/types/stateBill";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import {
   findPartyBySequentialId,
   getPartyIdString,

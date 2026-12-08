@@ -1,5 +1,5 @@
-import type { CorporationType } from "@/lib/constants/corporations";
-import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { CorporationType } from "@/lib/constants/corporationsClient";
+import type { CurrencyCode } from "./currencyCodes";
 import type { EraSeedModels } from "@/lib/constants/economicModels";
 import {
   type CountryId,
@@ -642,3 +642,40 @@ export interface CountryConfig {
    * "Found Corp" button.
    */
 }
+
+/** Institutional fields that may diverge by historical era for a CountryId. */
+export type EraCountryConfigOverride = Partial<
+  Pick<
+    CountryConfig,
+    | "name"
+    | "flagEmoji"
+    | "executiveTitle"
+    | "headOfStateTitle"
+    | "executiveRealmPhrase"
+    | "governmentType"
+    | "governmentTypeLabel"
+    | "coalitionThreshold"
+    | "legislature"
+    | "subNationalChamber"
+    | "lowerElectionSystem"
+    | "upperElectionSystem"
+    | "electionSystems"
+    | "officeTypes"
+    | "tagline"
+    | "descriptor"
+    | "executiveLabel"
+    | "regionLabel"
+    | "regionLabelPlural"
+    | "rulingPartyId"
+    | "headOfStateSelection"
+    | "majorPartyIds"
+    | "currencyCode"
+    | "usdExchangeRate"
+    | "centralGovernmentLabel"
+    | "exchangeName"
+    | "exchangeKind"
+    | "onePartyRegionalBudget"
+    | "federalEqualizationGrantPerCapita"
+    | "priorityProfile"
+  >
+>;

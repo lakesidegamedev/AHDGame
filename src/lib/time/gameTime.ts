@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/mongodb";
-import type { GameState, TurnLog } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { TurnLog } from "@/lib/db/types/turnLog";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { calendarTurn } from "@/lib/utils/gameDate";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

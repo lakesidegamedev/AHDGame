@@ -1,5 +1,6 @@
 import { ObjectId, type Db, type Document } from "mongodb";
-import type { ElectionCandidate, PlayerEndorsement } from "@/lib/db/types";
+import type { ElectionCandidate } from "@/lib/db/types/election";
+import type { PlayerEndorsement } from "@/lib/db/types/nppInfluence";
 import { boundSession } from "@/lib/db/sessionDb";
 import { SUPPORT_ENDORSEMENT_BUMP } from "@/lib/elections/engine/electionFormulaFactors";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";

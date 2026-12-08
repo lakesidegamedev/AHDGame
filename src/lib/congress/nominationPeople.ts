@@ -1,5 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
-import type { NPP, PoliticalParty } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { getPartyHex } from "@/lib/utils/politics";
 import { buildCharacterHref, buildNppHref } from "@/lib/utils/profileUrls";

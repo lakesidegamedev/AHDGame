@@ -7,7 +7,7 @@
  * + ex-mining, Tayside mixed. Each category sums to 100; the population-weighted
  * average tracks the national Scotland census.
  */
-import type { UKRegionLayer1 } from "@/lib/seeds/uk/ukRegionCensusData";
+import type { UKRegionLayer1 } from "@/lib/countries/uk/data/ukRegionCensusData";
 
 export const scoRegionCensusData: Record<string, UKRegionLayer1> = {
   GLA: {

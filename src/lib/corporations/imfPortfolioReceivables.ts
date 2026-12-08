@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 /** IMF bailout loans owed to a lender corporation (anchor ₳ principal outstanding). */

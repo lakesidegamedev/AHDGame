@@ -1,6 +1,7 @@
 /** Income-tax seed policies use the live budget target, including tier-specific laws. */
 import type { Db } from "mongodb";
-import type { FederalBudget, StateBudget, LegislationType } from "@/lib/db/types";
+import type { FederalBudget, StateBudget } from "@/lib/db/types/budget";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import { incomeTierForTaxKey, incomeTaxRate } from "./rules/incomeTaxTiers";
 import { capitalGainsTierForTaxKey, capitalGainsTaxRate } from "./rules/capitalGainsTax";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";

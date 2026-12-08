@@ -1,5 +1,6 @@
 import type { Db } from "@/lib/mongodb";
-import type { CongressLeader, ElectedOfficial } from "@/lib/db/types";
+import type { CongressLeader } from "@/lib/db/types/leadership";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { openSpeakerElection } from "./openSpeakerElection";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";

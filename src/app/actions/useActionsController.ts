@@ -7,7 +7,7 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 import { useToast } from "@/contexts/ToastContext";
 import { useGameEvents } from "@/hooks/useGameEvents";
 import { useWorldFlags } from "@/hooks/useWorldFlags";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import {
   getCampaignActionCost,
   getAdvertiseActionCost,

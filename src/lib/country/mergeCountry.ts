@@ -25,7 +25,7 @@ import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { recordCorporationExit } from "@/lib/corporations/exits/recordCorporationExit";
 import type { CorporationExitSnapshot } from "@/lib/corporations/exits/rules";
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { BillStatus } from "@/lib/db/types/legislation";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { officeRemapFor } from "@/lib/country/dissolvingOfficeRemap";

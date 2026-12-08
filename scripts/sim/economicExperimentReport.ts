@@ -1,5 +1,9 @@
 import { MongoClient } from "mongodb";
-import type { Bond, CommodityFlow, EconomicVitalSigns, GameState, IndexFund } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { CommodityFlow } from "@/lib/db/types/commodityFlow";
+import type { EconomicVitalSigns } from "@/lib/db/types/economicVitalSigns";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import type {
   BalanceSnapshot,
   LedgerEntry,

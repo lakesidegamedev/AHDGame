@@ -6,7 +6,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { executeActionSchema } from "@/lib/api/schemas/actions";
 import { ACTIONS, BATCHABLE_ACTION_TYPES } from "@/lib/actions";
 import { executeCharacterAction } from "@/lib/actions/commands/executeAction";
-import type { ActionType } from "@/lib/db/types";
+import type { ActionType } from "@/lib/db/types/gameState";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { recordApiRequestTimingSafely } from "@/lib/observability/requestTimings";

@@ -7,17 +7,13 @@ import { clamp } from "@/lib/numeric/rules";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type {
-  NPP,
-  NPPPersonality,
-  PolicyPositions,
-  OfficeType,
-  PoliticalParty,
-  LegislationType,
-} from "@/lib/db/types";
+import type { PolicyPositions, OfficeType } from "@/lib/db/types/character";
+import type { LegislationType } from "@/lib/db/types/legislation";
+import type { NPP, NPPPersonality } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { generateUniqueNPPNameAndGender } from "./nameGenerator";
 import { portraitAvatarPath } from "./portraitTokens";
-import type { NPPGender, NPPEthnicity } from "@/lib/db/types";
+import type { NPPGender, NPPEthnicity } from "@/lib/db/types/npp";
 import type { CountryId } from "@/lib/constants/countries";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { deriveDomainPositions } from "./domainPositions";

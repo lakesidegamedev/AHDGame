@@ -12,7 +12,7 @@ import { getDb } from "@/lib/mongodb";
 import { badRequest, notFound, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
-import type { Tariff } from "@/lib/db/types";
+import type { Tariff } from "@/lib/db/types/tariff";
 import { ZOD_COUNTRY_ENUM, type CountryId } from "@/lib/constants/countries";
 import { tariffsCollection } from "@/lib/db/repositories/tariffs";
 

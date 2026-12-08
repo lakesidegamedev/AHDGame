@@ -5,11 +5,9 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
-import type {
-  StatePartyElection,
-  NationalPartyElection,
-  NationalCommitteeElection,
-} from "@/lib/db/types";
+import type { NationalCommitteeElection } from "@/lib/db/types/nationalCommitteeElection";
+import type { NationalPartyElection } from "@/lib/db/types/nationalPartyElection";
+import type { StatePartyElection } from "@/lib/db/types/statePartyElection";
 import type {
   CommitteeElectionIssue,
   ElectionIssue,

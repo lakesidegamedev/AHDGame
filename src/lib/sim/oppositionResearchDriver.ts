@@ -28,7 +28,9 @@
 
 import { ObjectId, type Db } from "mongodb";
 import type { AuthUserWithCharacter } from "@/lib/auth";
-import type { Campaign, Character, Election } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Character } from "@/lib/db/types/character";
+import type { Election } from "@/lib/db/types/election";
 import type { GameTimeContext } from "@/lib/time/gameTime";
 import { upgradeCampaign } from "@/lib/campaigns/commands/campaignCommands";
 import { campaignAnchorToLocal, loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";

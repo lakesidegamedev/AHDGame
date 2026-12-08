@@ -4,7 +4,7 @@ import { handleRouteError } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { getAchievementDocsForSeed, ACHIEVEMENT_SEED } from "@/lib/seeds/achievements";
 import { invalidateDefinitionsCache } from "@/lib/achievements/cache";
-import type { Achievement } from "@/lib/db/types";
+import type { Achievement } from "@/lib/db/types/achievement";
 import { logWarning } from "@/lib/utils/errorLog";
 import { ObjectId } from "mongodb";
 import { achievementsCollection } from "@/lib/db/repositories/achievements";

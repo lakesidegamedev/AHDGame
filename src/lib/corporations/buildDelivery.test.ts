@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SectorBuildOrder } from "@/lib/db/types";
+import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 import {
   orderedOnTurnCost,
   firstDeliveryTurn,

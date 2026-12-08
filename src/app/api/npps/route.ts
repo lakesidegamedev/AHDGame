@@ -3,7 +3,7 @@ import { handleRouteError } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
-import type { NPP, NPPDisplay } from "@/lib/db/types";
+import type { NPP, NPPDisplay } from "@/lib/db/types/npp";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 

@@ -29,7 +29,7 @@ import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { governorAddressesCollection } from "@/lib/db/repositories/governorAddresses";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
-import type { GovernorAddress } from "@/lib/db/types";
+import type { GovernorAddress } from "@/lib/db/types/governorAddress";
 import type { LongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
 import {
   belligerentsOf,

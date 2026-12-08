@@ -1,6 +1,8 @@
 import type { Db, Filter } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { ElectedOfficial, PoliticalParty, Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS, isParliamentarySystemForGovernmentType } from "@/lib/constants/countries";
 import { getCountryState } from "@/lib/countryState";

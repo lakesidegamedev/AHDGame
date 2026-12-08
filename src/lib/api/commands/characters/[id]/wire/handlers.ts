@@ -14,7 +14,7 @@ import { afterCommit } from "@/lib/db/sessionDb";
 import {
   getNewCharacterTransferBarrier,
   NEW_CHARACTER_TRANSFER_BARRIER_TURNS,
-} from "@/lib/character/newCharacterTransferBarrier";
+} from "@/lib/character/rules/newCharacterTransferBarrier";
 import { z } from "zod";
 
 import { getCharacterByUserId } from "@/lib/db/characterLookup";

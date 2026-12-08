@@ -8,7 +8,7 @@
  * counts (Scottish Parliament 129, Senedd 60, NI Assembly 90), none of which
  * existed in 1979; `stateSenateSeats` is era-invariant in this model.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const ukRegions1979: State[] = [
   // ── England (516 Westminster seats) ──────────────────────────────────────

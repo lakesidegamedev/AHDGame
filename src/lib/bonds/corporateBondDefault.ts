@@ -13,7 +13,9 @@ import { roundFaceToBondUnits } from "./rules/units";
  */
 
 import type { ObjectId } from "mongodb";
-import type { Bond, CentralBank, Corporation, CorporateSector } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { CentralBank } from "@/lib/db/types/centralBank";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { type BondMaturityTurns } from "@/lib/db/types/bond";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CorpCapitalCurrencyInfo } from "@/lib/currency/corporationCapital";

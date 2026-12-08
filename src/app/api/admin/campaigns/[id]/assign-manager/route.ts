@@ -6,7 +6,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { schemas } from "@/lib/api/validate";
-import type { Campaign } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 

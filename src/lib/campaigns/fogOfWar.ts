@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/mongodb";
-import type { Campaign, CampaignFogOfWar } from "@/lib/db/types";
+import type { Campaign, CampaignFogOfWar } from "@/lib/db/types/campaign";
 import { getMaxLevel } from "./upgradeCosts";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 

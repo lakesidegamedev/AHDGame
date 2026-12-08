@@ -21,7 +21,7 @@ import { calculateQualityBonus } from "@/lib/npp/generator";
 import { NPP_ECONOMY_DEFAULTS } from "@/lib/npp/economyDefaults";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { getStateLean } from "@/lib/utils/demographics";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { runWithDbSession } from "@/lib/db/sessionDb";

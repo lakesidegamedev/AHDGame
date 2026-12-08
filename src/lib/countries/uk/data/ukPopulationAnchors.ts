@@ -1,5 +1,5 @@
 import { ukStateMetrics } from "@/lib/countries/uk/data/ukStateMetrics";
-import type { PopulationAnchor } from "@/lib/seeds/ie/iePopulationAnchors";
+import type { PopulationAnchor } from "@/lib/countries/ie/data/iePopulationAnchors";
 
 /** Per-region population pyramid drivers for the UK, by reset preset. See
  *  iePopulationAnchors for the contract. `birthRate` is the 0–100 seed index. */

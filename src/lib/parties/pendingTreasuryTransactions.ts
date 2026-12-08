@@ -29,7 +29,8 @@ import { committeeProposalsCollection } from "@/lib/db/repositories/committeePro
 import { exceedsRequestFundsThreshold } from "./rules/requestFundsThreshold";
 import { fundsApprovalsComplete, type FundsApprovalMethod } from "./rules/fundsApprovals";
 import type { CountryId } from "@/lib/constants/countries";
-import type { PendingTreasuryTransaction, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PendingTreasuryTransaction } from "@/lib/db/types/pendingTreasuryTransaction";
 import { PENDING_TXN_EXPIRY_TURNS } from "./proposalConstants";
 import { pendingTreasuryTransactionsCollection } from "@/lib/db/repositories/pendingTreasuryTransactions";
 

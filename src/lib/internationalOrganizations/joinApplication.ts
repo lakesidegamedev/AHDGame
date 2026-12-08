@@ -1,7 +1,7 @@
 import { ObjectId, type Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { WorldEntityId } from "@/lib/world/worldEntityManifest";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import type { BillStatus } from "@/lib/db/types/legislation";
 import {
   getOrganizationLegislationCollection,

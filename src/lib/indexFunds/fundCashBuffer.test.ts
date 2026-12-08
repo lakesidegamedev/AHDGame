@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { restoreFundCashBuffer } from "./fundCron";
 import { sellFundBondHoldingsForCash } from "@/lib/bonds/sellFundBondUnits";

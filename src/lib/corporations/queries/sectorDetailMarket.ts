@@ -1,13 +1,10 @@
 /** Market position and margin sections of the sector detail view. */
-import type {
-  State,
-  CorporateSector,
-  Corporation,
-  StateMetrics,
-  GameState,
-  Tariff,
-  Subsidy,
-} from "@/lib/db/types";
+import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+import type { Subsidy } from "@/lib/db/types/subsidy";
+import type { Tariff } from "@/lib/db/types/tariff";
 import {
   loadValuationFxRates,
   resolveSectorHostCurrencyCode,

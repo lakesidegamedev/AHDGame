@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { AltCluster, AltClusterStatus, AltSignal } from "@/lib/db/types/altDetection";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { DEFAULT_ALT_SCORING_WEIGHTS, resolveAltScoringConfig } from "./config";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { altClustersCollection } from "@/lib/db/repositories/altClusters";

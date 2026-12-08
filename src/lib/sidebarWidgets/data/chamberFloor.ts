@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { Bill, BillStatus } from "@/lib/db/types/legislation";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { CountryId } from "@/lib/constants/countries";
 import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import { getVotingUpperChamberKey } from "@/lib/countries/rules/officeLayout";

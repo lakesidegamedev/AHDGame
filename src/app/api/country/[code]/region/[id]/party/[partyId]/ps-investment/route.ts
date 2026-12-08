@@ -12,7 +12,8 @@ import {
   PS_INVESTMENT_MAX_TIERS,
   psInvestmentRate,
 } from "@/lib/turn/politicalStrength/strengthConstants";
-import type { State, StatePartyOrg } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 

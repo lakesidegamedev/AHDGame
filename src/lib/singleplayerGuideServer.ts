@@ -1,5 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { SINGLEPLAYER_USER_ID } from "@/lib/singleplayer";
 import { loadOnboardingSignals } from "@/lib/onboarding/checklist";
 import {

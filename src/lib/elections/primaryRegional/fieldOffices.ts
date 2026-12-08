@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { ElectionCandidate } from "@/lib/db/types";
+import type { ElectionCandidate } from "@/lib/db/types/election";
 import {
   buildFieldOfficeMultiplier,
   loadFieldOfficesForElection,

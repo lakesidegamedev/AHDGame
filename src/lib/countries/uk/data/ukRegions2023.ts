@@ -11,7 +11,7 @@
  * (England 533 / Scotland 59 / Wales 40 / NI 18). `stateSenateSeats` holds the
  * devolved/regional-council seat count.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const ukRegions2023: State[] = [
   // ── England (533 Westminster seats) ──────────────────────────────────────

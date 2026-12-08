@@ -13,7 +13,10 @@
  * a play lands.
  */
 import type { Db, ObjectId } from "mongodb";
-import type { Character, GameState, PoliticalParty, State } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import type { SettlementPlayDoc } from "@/lib/db/types/settlementPlay";

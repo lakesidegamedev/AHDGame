@@ -1,5 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 
 const REDEMPTION_LOCK_TTL_MS = 20 * 60 * 1000;

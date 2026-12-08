@@ -16,7 +16,7 @@
 import { getElectionMethod, isMultiSeatMethod } from "@/lib/elections/electionMethod";
 import { MULTI_SEAT_TYPES } from "@/lib/utils/electionLabels";
 import type { CountryId, ElectionMethod } from "@/lib/constants/countries";
-import type { ElectionDisplay } from "@/lib/db/types";
+import type { ElectionDisplay } from "@/lib/db/types/display";
 import { raceHref } from "@/lib/campaignManager/links";
 
 /** Where a race sits on the ballot. Drives the card kicker. */

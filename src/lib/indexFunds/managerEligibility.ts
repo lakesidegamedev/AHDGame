@@ -1,6 +1,6 @@
 /** Active investment and universal bank charters can accept managed fund investments. */
 import type { Db } from "mongodb";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { bankMayManageFunds } from "./sponsorship/rules/eligibility";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 

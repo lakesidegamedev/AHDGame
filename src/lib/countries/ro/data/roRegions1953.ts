@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /** Romania 1953 — Gheorghiu-Dej era. Pop ~16.6M; GDP in millions of lei.
  *  Ploiești oil fields significant; Canal Dunăre–Marea Neagră under construction

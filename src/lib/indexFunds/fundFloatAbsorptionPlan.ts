@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { IndexFund, IndexFundTargetConstituent } from "@/lib/db/types";
+import type { IndexFund, IndexFundTargetConstituent } from "@/lib/db/types/indexFund";
 import { resolveShareExecutionPrice } from "@/lib/corporations/marketExecution";
 import {
   allocatePublicFloatAbsorption,

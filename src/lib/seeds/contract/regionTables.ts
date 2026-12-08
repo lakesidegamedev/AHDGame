@@ -11,7 +11,7 @@
  * Server-only: imports every era's region data as values.
  */
 
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { SEED_PRESET_IDS, type SeedPresetId } from "@/lib/constants/turnTime";
 import { atRegions } from "@/lib/seeds/at/atRegions";
 import { atRegions1953 } from "@/lib/seeds/at/atRegions1953";

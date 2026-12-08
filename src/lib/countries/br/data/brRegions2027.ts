@@ -3,7 +3,7 @@
  * and not derived from another era. Population and GDP (BRL millions) are
  * game projections from the 2022 census, IBGE estimates and regional accounts.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const brRegions2027: State[] = [
   {

@@ -12,7 +12,7 @@
  *
  * Broadband/internet did not exist.
  */
-import type { MetricPresetBundle } from "@/lib/seeds/ie/ieMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/ie/data/ieMetricPresets";
 
 const FR_REGIONS = [
   "FR_IDF",

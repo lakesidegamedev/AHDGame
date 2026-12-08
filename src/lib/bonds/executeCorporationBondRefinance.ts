@@ -1,6 +1,7 @@
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import type { Db } from "mongodb";
-import type { Bond, BondMaturityTurns, Corporation } from "@/lib/db/types";
+import type { Bond, BondMaturityTurns } from "@/lib/db/types/bond";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE, BOND_MATURITY_LABELS } from "@/lib/db/types/bond";
 import {
   buildPrimeRateMap,

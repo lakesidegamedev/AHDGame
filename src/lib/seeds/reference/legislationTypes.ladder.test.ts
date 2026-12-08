@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { legislationTypes } from "./legislationTypes";
 import { isMonotoneLadder } from "@/lib/legislature/optionIntensity";
 import { getMetricDefinition } from "@/lib/constants/metricDefinitions";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 
 /**
  * Ladders whose effectDirection is INTENTIONALLY non-monotone (documented design),

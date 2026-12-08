@@ -6,7 +6,7 @@
  * reported by NBS in 1954). All tiers are era-neutral relative values.
  */
 
-import type { CNRegionLayer1 } from "@/lib/seeds/cn/cnRegionCensusData";
+import type { CNRegionLayer1 } from "@/lib/countries/cn/data/cnRegionCensusData";
 
 export const cnRegionCensusData1953: Record<string, CNRegionLayer1> = {
   // Dongbei — Soviet-aided Anshan steel, Fushun coal; most urban region.

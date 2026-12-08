@@ -1,6 +1,8 @@
 /** Link opening House delegations to districts without replacing live incumbents. */
 import type { Db } from "mongodb";
-import type { CongressionalDistrict, ElectedOfficial, PoliticalParty } from "@/lib/db/types";
+import type { CongressionalDistrict } from "@/lib/db/types/congressionalDistrict";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { openingDistrictHolderPlan } from "./rules/openingHolders";
 import { seatGroupsFor, US_HOUSE_2020 } from "@/lib/constants/historicalSeats";
 import snapshot from "@/lib/countries/us/data/us2026ResultsSnapshot.json";
