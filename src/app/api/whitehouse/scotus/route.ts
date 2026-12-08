@@ -16,8 +16,6 @@ import { getAuthUser } from "@/lib/auth"; // Optional auth — anyone can view; 
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolvePresidentialCountry } from "@/lib/executive/presidentialCountry";
 import { getScotusComposition } from "@/lib/scotus/queries";
-import type { ScotusNomination, SupremeCourtSeat } from "@/lib/db/types/scotus";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtSeats";
@@ -61,7 +59,10 @@ export async function GET(request: Request) {
         characterId: { $ne: null },
       }),
       authUser
-        ? charactersCollection(db).findOne({ userId: new ObjectId(authUser.userId) })
+        ? charactersCollection(db).findOne(
+            { userId: new ObjectId(authUser.userId) },
+            { projection: { _id: 1 } }
+          )
         : Promise.resolve(null),
     ]);
 

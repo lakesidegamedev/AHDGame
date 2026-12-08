@@ -37,7 +37,10 @@ export async function POST(_request: Request, { params }: RouteParams) {
     if (!fund.sponsorCorporationId)
       return errorResponse(400, "This is a system fund. It has no sponsor and cannot be wound up.");
 
-    const sponsor = await corporationsCollection(db).findOne({ _id: fund.sponsorCorporationId });
+    const sponsor = await corporationsCollection(db).findOne(
+      { _id: fund.sponsorCorporationId },
+      { projection: { userId: 1 } }
+    );
     if (!sponsor || !sponsor.userId || sponsor.userId.toString() !== auth.user.userId)
       return errorResponse(403, "Only the sponsoring corporation's CEO can wind up this fund.");
 
