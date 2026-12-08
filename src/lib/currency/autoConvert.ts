@@ -2,6 +2,8 @@
  * Automatic purchase conversion estimates required currency and trades available
  * balances. Euro settlement fixes internal rates and uses common external quotes.
  */
+import { charactersCollection } from "@/lib/db/repositories/characters";
+import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 import { resolveEuroConversionQuotes } from "./euro/quotes";
 import { euroLedgerCrossRate } from "./euro/rules";
 import { loadEuroMonetaryUnion } from "./euro/service";
@@ -11,7 +13,6 @@ import {
   purchaseConversionSpend,
 } from "./rules/purchaseConversion";
 import type { Db, ObjectId } from "mongodb";
-import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { TradeHistoryEntry } from "@/lib/db/types/tradeHistory";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
@@ -124,8 +125,9 @@ async function topUpPersonalBalanceInCurrency(
     return { success: true, needed: false, spreadChargedTotal: 0, fromAmountTotal: 0 };
   }
 
-  const initialDoc = (await db.collection(collectionName).findOne({ _id: character._id })) as
-    (PersonalWealthHolder & { _id: ObjectId }) | null;
+  const initialDoc = await personalWealthCollection(db, collectionName).findOne({
+    _id: character._id,
+  });
 
   // No DB row (e.g. unit tests without collection mocks) — skip consolidation safely.
   if (!initialDoc) {
@@ -142,8 +144,9 @@ async function topUpPersonalBalanceInCurrency(
 
   const union = await loadEuroMonetaryUnion(db);
   for (let iter = 0; iter < 48; iter++) {
-    const doc = (await db.collection(collectionName).findOne({ _id: character._id })) as
-      (PersonalWealthHolder & { _id: ObjectId }) | null;
+    const doc = await personalWealthCollection(db, collectionName).findOne({
+      _id: character._id,
+    });
     if (!doc) {
       return { success: true, needed, spreadChargedTotal, fromAmountTotal };
     }
@@ -159,8 +162,9 @@ async function topUpPersonalBalanceInCurrency(
     for (const code of FOREX_ACTIVE_CURRENCIES) {
       if (code === targetCurrency) continue;
 
-      const fresh = (await db.collection(collectionName).findOne({ _id: character._id })) as
-        (PersonalWealthHolder & { _id: ObjectId }) | null;
+      const fresh = await personalWealthCollection(db, collectionName).findOne({
+        _id: character._id,
+      });
       if (!fresh) break;
 
       const sourceBal = getPersonalBalance(fresh, code, true);
@@ -278,9 +282,9 @@ export async function autoConvertForPurchase(
     }
     topUpFromTotal = topUp.fromAmountTotal;
     topUpSpreadTotal = topUp.spreadChargedTotal;
-    const fresh = (await db
-      .collection(params.collectionName ?? "characters")
-      .findOne({ _id: character._id })) as (PersonalWealthHolder & { _id: ObjectId }) | null;
+    const fresh = await personalWealthCollection(db, params.collectionName ?? "characters").findOne(
+      { _id: character._id }
+    );
     if (fresh) character = fresh;
   }
 
@@ -599,12 +603,10 @@ export async function reverseExplicitPayConversion(
   if (!conversion || conversion.received <= 0) return true;
   const { characterId, collectionName, payCurrency, requiredCurrency, paid, received } = conversion;
   const requiredField = `currencyBalances.personal.${requiredCurrency}`;
-  const result = await db
-    .collection(collectionName)
-    .updateOne(
-      { _id: characterId, [requiredField]: { $gte: received } },
-      { $inc: { [requiredField]: -received, [`currencyBalances.personal.${payCurrency}`]: paid } }
-    );
+  const result = await personalWealthCollection(db, collectionName).updateOne(
+    { _id: characterId, [requiredField]: { $gte: received } },
+    { $inc: { [requiredField]: -received, [`currencyBalances.personal.${payCurrency}`]: paid } }
+  );
   if (result.modifiedCount === 0) return false;
   await tradeHistoryCollection(db).insertOne({
     buyerCharacterId: characterId,
@@ -621,4 +623,12 @@ export async function reverseExplicitPayConversion(
     ...(conversion.tradeHistoryId ? { sourceRef: conversion.tradeHistoryId.toString() } : {}),
   } as TradeHistoryEntry);
   return true;
+}
+
+type PersonalWealthDocument = PersonalWealthHolder & { _id: ObjectId };
+
+function personalWealthCollection(db: Db, name: "characters" | "imperialCharacters") {
+  return name === "characters"
+    ? charactersCollection<PersonalWealthDocument>(db)
+    : imperialCharactersCollection<PersonalWealthDocument>(db);
 }
