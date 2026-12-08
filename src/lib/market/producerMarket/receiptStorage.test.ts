@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createHash } from "node:crypto";
+import { createCipheriv, createHash } from "node:crypto";
 import { gunzipSync, gzipSync, zstdDecompressSync } from "node:zlib";
 import { Binary, MongoNetworkError, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
@@ -97,6 +97,29 @@ describe("chunked producer receipts", () => {
     expect(peak).toBeLessThanOrEqual(4);
     expect(encoded.chunks).toHaveLength(71);
     expect(await decodeReceipt(db, encoded)).toStrictEqual(source);
+  });
+
+  it("shares the insert byte budget across wide streamed chunks", async () => {
+    const cipher = createCipheriv("aes-128-ctr", Buffer.alloc(16), Buffer.alloc(16));
+    const targets = Array.from({ length: 129 }, (_, id) => ({
+      id,
+      ...(id < 4 ? { data: cipher.update(Buffer.alloc(2_230_000)).toString("base64") } : {}),
+    }));
+    const memory = createInMemoryDb();
+    const db = asMongoDb(memory);
+    const writes = vi
+      .spyOn(memory.collection("producerEconomyTurnChunks"), "insertMany")
+      .mockResolvedValue({ insertedCount: 4, insertedIds: {} });
+    const encoded = await encodeReceiptAsync({ targets }, undefined, {
+      trustedPlain: true,
+      stageBatchSize: 64,
+      onCompressedBatch: (chunks) => stageReceiptChunks(db, chunks),
+    });
+
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(writes.mock.calls[0][0].map(({ _id }) => _id).sort()).toEqual(
+      encoded.chunks.map(({ _id }) => _id).sort()
+    );
   });
 
   it("round trips chunked sector tail fields and binary close transfers", async () => {
