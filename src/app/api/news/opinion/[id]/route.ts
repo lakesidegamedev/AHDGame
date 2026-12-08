@@ -9,6 +9,7 @@ import { getAuthUser } from "@/lib/auth";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import type { NewsPost } from "@/lib/db/types";
+import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 
 const decisionSchema = z.object({
   status: z.enum(["approved", "rejected"]),
@@ -28,7 +29,7 @@ export async function PATCH(request: Request, { params }: Params) {
 
     const db = await getDb();
     const now = new Date();
-    const updated = await db.collection<NewsPost>("newsPosts").updateOne(
+    const updated = await newsPostsCollection(db).updateOne(
       { _id: new ObjectId(id), "opinion.status": { $in: ["pending", "approved", "rejected"] } },
       {
         $set: {

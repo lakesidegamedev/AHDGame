@@ -661,7 +661,7 @@ function BulkBar({
               title="Sets every sector in the chosen scope. Auto lets the market set the price."
               value={posture}
               onChange={(e) => setPosture(e.target.value)}
-              className="h-7 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-1 text-xs text-foreground focus:border-foreground focus:outline-none"
+              className="h-7 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-1 text-body-sm text-foreground focus:border-foreground focus:outline-none"
             >
               <option value="auto">Auto</option>
               {POSTURE_STEPS.map((p) => (

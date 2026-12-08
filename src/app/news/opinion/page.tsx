@@ -29,7 +29,6 @@ export default function OpinionDeskPage() {
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial approved list load
     void load();
   }, [load]);
 

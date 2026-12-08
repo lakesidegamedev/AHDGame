@@ -18,7 +18,10 @@ import { getGameState } from "@/lib/gameState";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import type { Election, ElectionCandidate, ElectionResultSnapshot } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types";
+import { electionsCollection } from "@/lib/db/repositories/elections";
+import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import { electionResultSnapshotsCollection } from "@/lib/db/repositories/electionResultSnapshots";
 import {
   brierScore,
   buildForecastLeaderboard,
@@ -50,22 +53,27 @@ async function loadState(
   id: string,
   viewer?: string | null
 ) {
-  const election = await db.collection<Election>("elections").findOne({ _id: new ObjectId(id) });
+  const election = await electionsCollection(db).findOne(
+    { _id: new ObjectId(id) },
+    { projection: { forecastLeague: 1, status: 1, endTurn: 1, electionType: 1 } }
+  );
   if (!election) return null;
   const [candidates, snapshot, game, completed] = await Promise.all([
-    db
-      .collection<ElectionCandidate>("electionCandidates")
+    electionCandidatesCollection(db)
       .find({ electionId: election._id }, { projection: { characterName: 1, party: 1 } })
       .limit(60)
       .toArray(),
-    db
-      .collection<ElectionResultSnapshot>("electionResultSnapshots")
-      .findOne({ electionId: election._id }),
+    electionResultSnapshotsCollection(db).findOne(
+      { electionId: election._id },
+      { projection: { candidates: 1 } }
+    ),
     getGameState(db),
-    db
-      .collection<Election>("elections")
+    electionsCollection(db)
       .find(
-        { status: { $in: ["completed", "resolved"] }, forecastLeague: { $exists: true } },
+        {
+          status: { $in: ["completed", "resolved"] },
+          forecastLeague: { $exists: true },
+        },
         { projection: { forecastLeague: 1, electionType: 1 } }
       )
       .limit(60)
@@ -81,8 +89,7 @@ async function loadState(
   // One read for every frozen result in the league, then score in memory.
   const snapshots =
     completed.length > 0
-      ? await db
-          .collection<ElectionResultSnapshot>("electionResultSnapshots")
+      ? await electionResultSnapshotsCollection(db)
           .find(
             { electionId: { $in: completed.map((race) => race._id) } },
             { projection: { electionId: 1, candidates: 1 } }
@@ -173,7 +180,10 @@ export async function POST(request: Request, { params }: Params) {
     const character = await getCharacterByUserId(db, user.userId);
     if (!character) return errorResponse(403, "A character is required to enter a forecast");
 
-    const election = await db.collection<Election>("elections").findOne({ _id: new ObjectId(id) });
+    const election = await electionsCollection(db).findOne(
+      { _id: new ObjectId(id) },
+      { projection: { forecastLeague: 1, status: 1, endTurn: 1, electionType: 1 } }
+    );
     if (!election) return errorResponse(404, "Election not found");
     const game = await getGameState(db);
     const currentTurn = game?.currentTurn ?? 0;
@@ -181,8 +191,7 @@ export async function POST(request: Request, { params }: Params) {
       return errorResponse(409, "Forecasts are locked once the race closes");
     }
 
-    const candidates = await db
-      .collection<ElectionCandidate>("electionCandidates")
+    const candidates = await electionCandidatesCollection(db)
       .find({ electionId: election._id }, { projection: { _id: 1 } })
       .limit(60)
       .toArray();
@@ -195,7 +204,7 @@ export async function POST(request: Request, { params }: Params) {
       return errorResponse(400, "Name at least two candidates with a positive chance");
 
     const key = `forecastLeague.${character._id.toHexString()}`;
-    const updated = await db.collection<Election>("elections").updateOne(
+    const updated = await electionsCollection(db).updateOne(
       {
         _id: election._id,
         status: { $nin: ["completed", "resolved", "cancelled"] },

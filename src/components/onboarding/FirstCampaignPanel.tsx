@@ -29,7 +29,7 @@ export function FirstCampaignPanel({ chain }: { chain: FirstCampaignChain }) {
               <div className="flex items-center gap-2">
                 <span
                   aria-hidden
-                  className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px] ${
+                  className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-body-sm ${
                     step.done
                       ? "border-primary bg-primary text-primary-foreground"
                       : "border-card-border text-muted"

@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { trackAction } from "@/lib/observability/actionBreadcrumb";
 import { captureProductEvent } from "@/lib/analytics/capture";
-import { useAuthMe } from "@/contexts/AuthDataContext";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useToast } from "@/contexts/ToastContext";
@@ -45,7 +44,6 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
   const params = useParams<{ id: string }>();
   const id = typeof params?.id === "string" ? params.id : undefined;
   const { showToast } = useToast();
-  const { user } = useAuthMe();
   const preset = useActivePreset();
   const [bill, setBill] = useState<BillDetail | null>(initialBill);
   const [loading, setLoading] = useState(initialBill === null);

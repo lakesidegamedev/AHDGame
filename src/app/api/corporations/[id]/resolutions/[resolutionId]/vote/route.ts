@@ -13,6 +13,7 @@ import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import type { Corporation } from "@/lib/db/types";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { isResolutionOpen, tallyResolution } from "@/lib/corporations/resolutions/rules";
 
 const voteSchema = z.object({ vote: z.enum(["yes", "no"]) });
@@ -32,7 +33,10 @@ export async function POST(request: Request, { params }: Params) {
 
     const db = await getDb();
     const [corp, character, game] = await Promise.all([
-      db.collection<Corporation>("corporations").findOne({ _id: new ObjectId(id) }),
+      corporationsCollection(db).findOne(
+        { _id: new ObjectId(id) },
+        { projection: { resolutions: 1 } }
+      ),
       getCharacterByUserId(db, user.userId),
       getGameState(db),
     ]);
@@ -49,7 +53,7 @@ export async function POST(request: Request, { params }: Params) {
       return errorResponse(403, "Only shareholders at the snapshot may vote");
     }
 
-    const updated = await db.collection<Corporation>("corporations").updateOne(
+    const updated = await corporationsCollection(db).updateOne(
       {
         _id: corp._id,
         resolutions: {

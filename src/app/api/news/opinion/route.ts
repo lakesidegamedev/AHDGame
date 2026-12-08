@@ -11,6 +11,7 @@ import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import type { NewsPost } from "@/lib/db/types";
+import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 import { validateOpinionDraft } from "@/lib/news/opinion/rules";
 
 const submitSchema = z.object({
@@ -37,8 +38,7 @@ export async function GET(request: Request) {
     }
     const filter: Record<string, unknown> = { "opinion.status": status };
     if (countryId) filter["opinion.countryId"] = countryId;
-    const posts = await db
-      .collection<NewsPost>("newsPosts")
+    const posts = await newsPostsCollection(db)
       .find(filter, {
         projection: {
           title: 1,
@@ -104,7 +104,7 @@ export async function POST(request: Request) {
       createdAt: now,
       updatedAt: now,
     };
-    const inserted = await db.collection<Omit<NewsPost, "_id">>("newsPosts").insertOne(post);
+    const inserted = await newsPostsCollection<Omit<NewsPost, "_id">>(db).insertOne(post);
     return NextResponse.json({ ok: true, id: inserted.insertedId.toHexString() });
   } catch (error) {
     return handleRouteError(error);

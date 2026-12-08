@@ -20,6 +20,7 @@ import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import type { Corporation, CorporationResolution } from "@/lib/db/types";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import {
   RESOLUTION_KINDS,
   RESOLUTION_OPEN_TURNS,
@@ -80,16 +81,20 @@ export async function GET(_request: Request, { params }: Params) {
     if (!ObjectId.isValid(id)) return errorResponse(400, "Invalid corporation id");
     const db = await getDb();
     const [corp, game] = await Promise.all([
-      db.collection<Corporation>("corporations").findOne({ _id: new ObjectId(id) }),
+      corporationsCollection(db).findOne(
+        { _id: new ObjectId(id) },
+        { projection: { shareholders: 1, resolutions: 1 } }
+      ),
       getGameState(db),
     ]);
     if (!corp) return errorResponse(404, "Corporation not found");
     const currentTurn = game?.currentTurn ?? 0;
     const closed = closeExpiredResolutions(corp.resolutions ?? [], currentTurn);
     if (closed.changed) {
-      await db
-        .collection<Corporation>("corporations")
-        .updateOne({ _id: corp._id }, { $set: { resolutions: closed.resolutions } });
+      await corporationsCollection(db).updateOne(
+        { _id: corp._id },
+        { $set: { resolutions: closed.resolutions } }
+      );
     }
     return NextResponse.json({ resolutions: view(closed.resolutions, currentTurn) });
   } catch (error) {
@@ -110,7 +115,10 @@ export async function POST(request: Request, { params }: Params) {
 
     const db = await getDb();
     const [corp, character, game] = await Promise.all([
-      db.collection<Corporation>("corporations").findOne({ _id: new ObjectId(id) }),
+      corporationsCollection(db).findOne(
+        { _id: new ObjectId(id) },
+        { projection: { shareholders: 1, resolutions: 1 } }
+      ),
       getCharacterByUserId(db, user.userId),
       getGameState(db),
     ]);
@@ -119,9 +127,10 @@ export async function POST(request: Request, { params }: Params) {
     const currentTurn = game?.currentTurn ?? 0;
     const closed = closeExpiredResolutions(corp.resolutions ?? [], currentTurn);
     if (closed.changed) {
-      await db
-        .collection<Corporation>("corporations")
-        .updateOne({ _id: corp._id }, { $set: { resolutions: closed.resolutions } });
+      await corporationsCollection(db).updateOne(
+        { _id: corp._id },
+        { $set: { resolutions: closed.resolutions } }
+      );
     }
 
     const characterId = character._id.toHexString();
@@ -159,9 +168,10 @@ export async function POST(request: Request, { params }: Params) {
       snapshotShares: shares,
       snapshotTotalShares: Object.values(shares).reduce((sum, n) => sum + n, 0),
     };
-    const updated = await db
-      .collection<Corporation>("corporations")
-      .updateOne({ _id: corp._id }, { $push: { resolutions: resolution } });
+    const updated = await corporationsCollection(db).updateOne(
+      { _id: corp._id },
+      { $push: { resolutions: resolution } }
+    );
     if (updated.modifiedCount !== 1) return errorResponse(409, "Could not open the resolution");
     return NextResponse.json({
       ok: true,

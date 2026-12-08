@@ -1,6 +1,9 @@
 /** First-campaign chain: pure derivation plus a read-only loader. */
 import type { Db, ObjectId } from "mongodb";
 import type { Character } from "@/lib/db/types";
+import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
+import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import { electionsCollection } from "@/lib/db/repositories/elections";
 
 export const FIRST_CAMPAIGN_DAYS = 30;
 export const FIRST_CAMPAIGN_CAMPAIGN_GOAL = 3;
@@ -108,34 +111,31 @@ export async function loadFirstCampaignChain(
   }
 
   const [candidacies, campaigns, fundraisers, advertisements] = await Promise.all([
-    db
-      .collection<CandidacyRow>("electionCandidates")
+    electionCandidatesCollection<CandidacyRow>(db)
       .find({ characterId: character._id }, { projection: { electionId: 1 } })
       .limit(20)
       .toArray(),
-    db
-      .collection("actionLogs")
-      .countDocuments(
-        { characterId: character._id, actionType: "campaign" },
-        { limit: FIRST_CAMPAIGN_CAMPAIGN_GOAL }
-      ),
-    db
-      .collection("actionLogs")
-      .countDocuments({ characterId: character._id, actionType: "fundraise" }, { limit: 1 }),
-    db
-      .collection("actionLogs")
-      .countDocuments({ characterId: character._id, actionType: "advertise" }, { limit: 1 }),
+    actionLogsCollection(db).countDocuments(
+      { characterId: character._id, actionType: "campaign" },
+      { limit: FIRST_CAMPAIGN_CAMPAIGN_GOAL }
+    ),
+    actionLogsCollection(db).countDocuments(
+      { characterId: character._id, actionType: "fundraise" },
+      { limit: 1 }
+    ),
+    actionLogsCollection(db).countDocuments(
+      { characterId: character._id, actionType: "advertise" },
+      { limit: 1 }
+    ),
   ]);
 
   const electionIds = candidacies.map((c) => c.electionId);
   const completed =
     electionIds.length > 0
-      ? await db
-          .collection("elections")
-          .countDocuments(
-            { _id: { $in: electionIds }, status: { $in: ["completed", "resolved"] } },
-            { limit: 1 }
-          )
+      ? await electionsCollection(db).countDocuments(
+          { _id: { $in: electionIds }, status: { $in: ["completed", "resolved"] } },
+          { limit: 1 }
+        )
       : 0;
   const won = (character.careerHistory ?? []).some((event) => event.type === "elected");
 

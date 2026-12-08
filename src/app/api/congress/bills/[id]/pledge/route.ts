@@ -14,7 +14,9 @@ import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import type { Bill, BillStatus, Character } from "@/lib/db/types";
+import type { Bill, BillStatus } from "@/lib/db/types";
+import { billsCollection } from "@/lib/db/repositories/bills";
+import { charactersCollection } from "@/lib/db/repositories/characters";
 import { brokenPledges, tallyPledges } from "@/lib/congress/pledges";
 
 const pledgeSchema = z.object({
@@ -34,7 +36,7 @@ type Params = { params: Promise<{ id: string }> };
 
 async function loadBill(db: Awaited<ReturnType<typeof getDb>>, id: string) {
   if (!ObjectId.isValid(id)) return null;
-  return db.collection<Bill>("bills").findOne({ _id: new ObjectId(id) });
+  return billsCollection(db).findOne({ _id: new ObjectId(id) });
 }
 
 function publicState(bill: Bill, characterId?: string) {
@@ -57,7 +59,10 @@ export async function GET(_request: Request, { params }: Params) {
     if (!bill) return errorResponse(404, "Bill not found");
     const user = await getAuthUser().catch(() => null);
     const character = user
-      ? await db.collection<Character>("characters").findOne({ userId: new ObjectId(user.userId) })
+      ? await charactersCollection(db).findOne(
+          { userId: new ObjectId(user.userId) },
+          { projection: { _id: 1 } }
+        )
       : null;
     return NextResponse.json(publicState(bill, character?._id.toHexString()));
   } catch (error) {
@@ -83,12 +88,10 @@ export async function POST(request: Request, { params }: Params) {
     if (!character) return errorResponse(403, "A character is required to pledge");
 
     const key = `pledges.${character._id.toHexString()}`;
-    const updated = await db
-      .collection<Bill>("bills")
-      .updateOne(
-        { _id: bill._id, status: { $nin: [...FINAL_STATUSES] } },
-        { $set: { [key]: { stance: parsed.data.stance, at: new Date() } } }
-      );
+    const updated = await billsCollection(db).updateOne(
+      { _id: bill._id, status: { $nin: [...FINAL_STATUSES] } },
+      { $set: { [key]: { stance: parsed.data.stance, at: new Date() } } }
+    );
     if (updated.matchedCount !== 1) return errorResponse(409, "This bill is closed");
     const fresh = await loadBill(db, id);
     return NextResponse.json({
