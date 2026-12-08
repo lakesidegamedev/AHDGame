@@ -11,6 +11,7 @@
  * `producerMarketShadowState`, nothing else. It never moves live money, never
  * touches a sector or corporation, and a failure is logged, never thrown.
  */
+import { logger } from "@/lib/observability/logger";
 import { currentTurnBuild } from "@/lib/turn/turnBuild";
 import type { Db } from "mongodb";
 import { runProducerShadowDetailed } from "@/lib/market/producerMarket/shadowRules";
@@ -441,17 +442,16 @@ export async function runProducerMarketShadowPhase(
         try {
           await settle(detached, true);
         } catch (error) {
-          console.warn(
-            "[producerMarketShadow] deferred shadow run failed (telemetry only):",
-            error
-          );
+          logger.warn("producerMarketShadow", "deferred shadow run failed (telemetry only)", {
+            error,
+          });
         }
       });
       return;
     }
     await settle(shadowDemand, false);
   } catch (error) {
-    console.warn("[producerMarketShadow] shadow run failed (telemetry only):", error);
+    logger.warn("producerMarketShadow", "shadow run failed (telemetry only)", { error });
   }
 }
 
@@ -508,13 +508,13 @@ export function pickShadowDemand(demand: DemandBuild): ShadowDemand {
 export function detachShadowDemand<T extends { states: unknown }>(demand: T): T | null {
   const { states, ...rest } = demand;
   if (!isPlainData(rest)) {
-    console.warn("[producerMarketShadow] demand is not plain data; running inline");
+    logger.warn("producerMarketShadow", "demand is not plain data; running inline");
     return null;
   }
   try {
     return { ...(structuredClone(rest) as Omit<T, "states">), states } as T;
   } catch (error) {
-    console.warn("[producerMarketShadow] demand could not be cloned; running inline", error);
+    logger.warn("producerMarketShadow", "demand could not be cloned; running inline", { error });
     return null;
   }
 }
@@ -548,8 +548,9 @@ export const SHADOW_RESERVED_MS = 120_000;
 export function shadowFitsPhaseBudget(elapsedMs: number, phaseTimeoutMs: number): boolean {
   const ok = elapsedMs + SHADOW_RESERVED_MS <= phaseTimeoutMs;
   if (!ok)
-    console.warn(
-      `[producerMarketShadow] skipped: corporation phase at ${Math.round(elapsedMs / 1000)}s of ${Math.round(phaseTimeoutMs / 1000)}s`
-    );
+    logger.warn("producerMarketShadow", "Skipped shadow run near corporation phase timeout", {
+      elapsedMs,
+      phaseTimeoutMs,
+    });
   return ok;
 }
