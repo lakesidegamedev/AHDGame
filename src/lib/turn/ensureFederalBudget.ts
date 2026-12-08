@@ -16,6 +16,24 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 /** Per-process dedup so the unexpected-miss warning fires once, not every turn. */
 const warnedUnexpectedMisses = new Set<string>();
 
+function warnUnexpectedMiss(countryId: CountryId, preset: string): void {
+  const dedupKey = `${preset}:${countryId}`;
+  if (warnedUnexpectedMisses.has(dedupKey)) return;
+  warnedUnexpectedMisses.add(dedupKey);
+  console.warn(
+    `[ensureFederalBudget] no default budget seed for ${countryId} under preset "${preset}"; ` +
+      `cannot self-heal (unexpected; see #2073 monetary coverage)`
+  );
+}
+
+function warnSeededDefault(countryId: string, budgetId: string, preset: string): void {
+  console.warn(
+    `[ensureFederalBudget] ${countryId} had a centralBanks doc but no federalBudget ` +
+      `(_id="${budgetId}") — seeded default from preset "${preset}". This world was ` +
+      `likely bootstrapped via a partial seed path; check scripts/seed-sandbox.ts.`
+  );
+}
+
 export async function ensureFederalBudget(
   db: Db,
   countryId: CountryId,
@@ -32,14 +50,7 @@ export async function ensureFederalBudget(
   if (!defaultBudget) {
     // Preset-aware central-bank seeding (#2073) keeps known currency-only
     // countries out of this path. A miss here is therefore always unexpected.
-    const dedupKey = `${preset}:${countryId}`;
-    if (!warnedUnexpectedMisses.has(dedupKey)) {
-      warnedUnexpectedMisses.add(dedupKey);
-      console.warn(
-        `[ensureFederalBudget] no default budget seed for ${countryId} under preset "${preset}"; ` +
-          `cannot self-heal (unexpected; see #2073 monetary coverage)`
-      );
-    }
+    warnUnexpectedMiss(countryId, preset);
     return null;
   }
 
@@ -51,11 +62,7 @@ export async function ensureFederalBudget(
     { $setOnInsert: { ...budgetData, updatedAt: new Date() } },
     { upsert: true }
   );
-  console.warn(
-    `[ensureFederalBudget] ${countryId} had a centralBanks doc but no federalBudget ` +
-      `(_id="${budgetId}") — seeded default from preset "${preset}". This world was ` +
-      `likely bootstrapped via a partial seed path; check scripts/seed-sandbox.ts.`
-  );
+  warnSeededDefault(countryId, budgetId, preset);
   return (await getFederalBudgetCollection(db)).findOne({ _id: budgetId });
 }
 
@@ -82,16 +89,11 @@ export async function ensureFederalBudgets(
   const { getInitialNationalBudgetsForPreset } = await import("@/lib/seeds/reference/budgets");
   const defaults = getInitialNationalBudgetsForPreset(preset);
   const updates: AnyBulkWriteOperation<FederalBudget>[] = [];
+  const seededTargets: Array<{ countryId: CountryId; budgetId: string }> = [];
   for (const countryId of missing) {
     const seed = defaults.find((budget) => budget.countryId === countryId);
     if (!seed) {
-      const dedupKey = `${preset}:${countryId}`;
-      if (!warnedUnexpectedMisses.has(dedupKey)) {
-        warnedUnexpectedMisses.add(dedupKey);
-        console.warn(
-          `[ensureFederalBudget] no default budget seed for ${countryId} under preset "${preset}"; cannot self-heal`
-        );
-      }
+      warnUnexpectedMiss(countryId, preset);
       continue;
     }
     const { _id, ...budgetData } = seed;
@@ -102,14 +104,12 @@ export async function ensureFederalBudgets(
         upsert: true,
       },
     });
+    seededTargets.push({ countryId, budgetId: String(_id) });
   }
   if (updates.length)
     await (await getFederalBudgetCollection(db)).bulkWrite(updates, { ordered: false });
-  for (const op of updates) {
-    if ("updateOne" in op)
-      console.warn(
-        `[ensureFederalBudget] ${op.updateOne.filter._id} had a centralBanks doc but no federalBudget; seeded default from preset "${preset}"`
-      );
+  for (const target of seededTargets) {
+    warnSeededDefault(target.countryId, target.budgetId, preset);
   }
 }
 
