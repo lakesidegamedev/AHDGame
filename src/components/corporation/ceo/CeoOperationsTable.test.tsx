@@ -220,7 +220,7 @@ describe("CeoOperationsTable: per-sector levers", () => {
     expect(await screen.findByText("Union floor")).toBeTruthy();
   });
 
-  it("hides pricing and wage columns when the payload has no CEO levers", () => {
+  it("keeps bulk market price available when the payload has no per-sector pricing data", () => {
     render(
       <CeoOperationsTable
         corporation={corporation}
@@ -234,7 +234,7 @@ describe("CeoOperationsTable: per-sector levers", () => {
       />
     );
     expect(screen.queryByLabelText("Pricing, California Energy")).toBeNull();
-    expect(screen.queryByLabelText("Bulk market price")).toBeNull();
+    expect(screen.getByLabelText("Bulk market price")).toBeTruthy();
   });
 
   it("previews a sector's growth target, then applies it on confirm", async () => {
