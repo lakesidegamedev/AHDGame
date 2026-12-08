@@ -39,7 +39,10 @@ export const GET = withNoStore(async function GET(
 
     const authUser = await getAuthUser();
     const myCharacter = authUser
-      ? await charactersCollection(db).findOne({ userId: new ObjectId(authUser.userId) })
+      ? await charactersCollection(db).findOne(
+          { userId: new ObjectId(authUser.userId) },
+          { projection: { _id: 1 } }
+        )
       : null;
     const senatorOfficial = myCharacter
       ? await electedOfficialsCollection(db).findOne({

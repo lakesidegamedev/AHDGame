@@ -136,7 +136,10 @@ export async function POST(request: Request, context: RouteContext) {
         status: 400,
       });
 
-    const target = await charactersCollection(db).findOne({ _id: targetId });
+    const target = await charactersCollection(db).findOne(
+      { _id: targetId },
+      { projection: { userId: 1, countryId: 1, "currentOffice.type": 1, name: 1, avatarUrl: 1 } }
+    );
     if (!target)
       return NextResponse.json(badRequest("Character not found").toJson(), { status: 400 });
 

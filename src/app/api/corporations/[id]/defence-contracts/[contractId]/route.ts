@@ -79,7 +79,10 @@ export async function POST(request: Request, { params }: RouteParams) {
     // the sweep will refuse forever: accepting it would hold the country's appropriation
     // encumbered against materiel that can never arrive.
     if (accept) {
-      const sector = await corporateSectorsCollection(db).findOne({ _id: contract.sectorId });
+      const sector = await corporateSectorsCollection(db).findOne(
+        { _id: contract.sectorId },
+        { projection: { strategyId: 1, revenue: 1 } }
+      );
       if (!sector) {
         return errorResponse(409, "This contract's plant no longer exists.");
       }
