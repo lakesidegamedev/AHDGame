@@ -514,6 +514,7 @@ function BulkBar({
   const scope = scopes.find((s) => s.key === scopeKey) ?? scopes[0];
   const [policy, setPolicy] = useState("0");
   const [growth, setGrowth] = useState("0");
+  const [posture, setPosture] = useState("auto");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [preview, setPreview] = useState<{
@@ -653,28 +654,33 @@ function BulkBar({
 
         {pricingEnabled && (
           <span className={fieldLabel}>
-            Market price
-            {POSTURE_STEPS.map((p) => (
-              <SmallButton
-                key={p}
-                disabled={busy}
-                onClick={() => {
-                  void apply(
-                    { pricingPosture: p },
-                    (n) => `Market price ${postureLabel(p)} on ${n} sectors`
-                  );
-                }}
-              >
-                {postureLabel(p)}
-              </SmallButton>
-            ))}
+            <label htmlFor="bulk-pricing">Market price</label>
+            <select
+              id="bulk-pricing"
+              aria-label="Bulk market price"
+              title="Sets every sector in the chosen scope. Auto lets the market set the price."
+              value={posture}
+              onChange={(e) => setPosture(e.target.value)}
+              className="h-7 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-1 text-body-sm text-foreground focus:border-foreground focus:outline-none"
+            >
+              <option value="auto">Auto</option>
+              {POSTURE_STEPS.map((p) => (
+                <option key={p} value={String(p)}>
+                  {postureLabel(p)}
+                </option>
+              ))}
+            </select>
             <SmallButton
               disabled={busy}
               onClick={() => {
-                void apply({ pricingPosture: null }, (n) => `Market price Auto on ${n} sectors`);
+                const value = posture === "auto" ? null : Number(posture);
+                void apply(
+                  { pricingPosture: value },
+                  (n) => `Market price ${postureLabel(value)} on ${n} sectors`
+                );
               }}
             >
-              Auto
+              Set price
             </SmallButton>
           </span>
         )}
