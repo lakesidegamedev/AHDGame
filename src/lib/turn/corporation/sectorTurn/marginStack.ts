@@ -743,9 +743,6 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
         economicModel: economicModelAlignmentMod,
         strategy: strategyMarginMod,
         typeSwitch: typeSwitchMod,
-        // The funded market already charges import tariffs when its stage is on.
-        ...(lookups.fundedTariffs ? {} : { domesticTariff: domesticTariffMod }),
-        ...(lookups.fundedTariffs ? {} : { foreignTariff: foreignTariffMod }),
         exportPremium: exportPremiumMod,
         expropriationRisk: expropriationRiskMod,
         disaster: disasterMarginMod,
@@ -753,6 +750,10 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
         strike: strikeMarginMod,
       }
     : {};
+  if (revenueEffectsOn && !lookups.fundedTariffs) {
+    revenueEffectLegs.domesticTariff = domesticTariffMod;
+    revenueEffectLegs.foreignTariff = foreignTariffMod;
+  }
   if (monopolyChargePp !== 0) revenueEffectLegs.regulatoryBurden = monopolyChargePp;
   const totalMarginMod = skipLegacyMargin
     ? 0
