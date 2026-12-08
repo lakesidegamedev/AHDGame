@@ -4,6 +4,7 @@ import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemor
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { deriveLedgerEntries } from "@/lib/ledger/deriveFromTx";
 import type { FinancialTxLogEntry } from "@/lib/db/types";
+import { systemSettingsCollection } from "@/lib/db/repositories/systemSettings";
 import { toMoneyHistoryRow } from "@/lib/character/moneyHistory/rules";
 import { getTotalPersonalLiquidWealth } from "@/lib/currency/characterFunds";
 import { GET, POST } from "./route";
@@ -164,11 +165,12 @@ it("rolls back both balance and claim when the financial receipt fails", async (
 });
 
 it("disables the campaign until a valid launch time is configured", async () => {
-  await world.db.collection("systemSettings").deleteOne({ _id: "walletStimulus" });
+  const settings = systemSettingsCollection<{ _id: "walletStimulus"; startsAt?: unknown }>(
+    world.db
+  );
+  await settings.deleteOne({ _id: "walletStimulus" });
   expect(await (await GET()).json()).toEqual({ stimulus: null });
-  await world.db
-    .collection("systemSettings")
-    .insertOne({ _id: "walletStimulus", startsAt: "December" });
+  await settings.insertOne({ _id: "walletStimulus", startsAt: "December" });
   expect(await (await GET()).json()).toEqual({ stimulus: null });
   expect((await claim(1)).status).toBe(404);
 });
