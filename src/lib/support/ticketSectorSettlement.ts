@@ -32,7 +32,7 @@ export async function ticketSectorSettlement(
     { _id: JSON.stringify([epoch, turn]), status: "settled" },
     { projection: { payload: 1, digest: 1 } }
   );
-  if (!record) return null;
+  if (!record || !record.payload) return null;
   const selected = (await decodeReceipt(db, record, (root) => {
     const receipt = root as Envelope;
     if (receipt.worldEpoch !== epoch || receipt.request.turn !== turn)
