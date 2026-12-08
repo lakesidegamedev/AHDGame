@@ -99,8 +99,8 @@ export function WorldBlocMap({
         ]);
         if (cancelled || !mapRef.current) return;
         const ownership: Record<string, string> = ownResp?.ownership ?? {};
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const pc: any = (pcMod as any).default ?? pcMod;
+
+        const pc = (pcMod.default ?? pcMod) as Parameters<typeof computeRegionBlobs>[3];
         const { blobs, coveredBases } = computeRegionBlobs(
           REGION_SHARDS.map((s, i) => ({
             baseCountryIds: s.baseCountryIds,
