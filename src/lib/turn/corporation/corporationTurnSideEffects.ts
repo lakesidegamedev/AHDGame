@@ -1,9 +1,10 @@
+import { sectorIdHex } from "./sectorTurnSharedCache";
 import { readTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 /** Post-market side effects of the corporation turn: shadow phase, media, ventures, contracts, FX spreads and strike pulses. */
 import { workerConfig } from "@/lib/config/worker";
 import { runFundedProducerTurn } from "./fundedProducerTurn";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
-import type { GameState, State } from "@/lib/db/types";
+import type { CorporateSector, GameState, State, TxThresholds } from "@/lib/db/types";
 import { type AnyBulkWriteOperation, ObjectId } from "mongodb";
 import type { LabourContext } from "@/lib/labour/laborCost";
 import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
@@ -300,50 +301,16 @@ export async function runNppCorporationDecisionsSubhour(
 }
 
 /** Runs the side effects that follow sector processing and the bulk writes; returns the NPP sectors founded this turn. */
-export async function runCorporationTurnSideEffects({
-  db,
-  funded,
-  marketGovernorConfig,
-  phaseStartedAt,
-  turn,
-  gameState,
-  lookups,
-  sectorTurnEnv,
-  sectorOps,
-  now,
-  techTreesEnabled,
-  groupMembership,
-  corpSnapshots,
-  treasuryCashLedgerEnabled,
-  mark,
-  corpOps,
-  market,
-  brandLoyaltyUpdates,
-  qualityCorpUpdates,
-  labour,
-  labourWageIndexByState,
-  automationIndexByState,
-  labourDemandByState,
-  labourDemandWageIndexByState,
-  automationDisplacedByState,
-  manufacturingDevelopmentCashOps,
-  mediaProductSlatesEnabled,
-  productVentureDomainsEnabled,
-  plantsEnabledForMarketShare,
-  corpAuditEntries,
-  equityPoolDividendAccruals,
-  mediaOperatingModelsEnabled,
-  currentYear,
-  advertisingDeliveredAnchorBySellerId,
-  settledMarketingSpendAnchorByBuyerId,
-  politicalMediaMarketEnabled,
-  politicalMediaOrders,
-  plannedPoliticalMediaOrders,
-  mediaEditorialEnabled,
-  newCommodityQuality,
-  sectorFxSpreadFees,
-  strikeEvents,
-}: {
+export async function runCorporationTurnSideEffects(args: CorporationTurnSideEffectInputs) {
+  const sideEffects: Promise<unknown>[] = [];
+  try {
+    return await runCorporationTurnSideEffectsWork(args, sideEffects);
+  } finally {
+    await Promise.allSettled(sideEffects);
+  }
+}
+
+type CorporationTurnSideEffectInputs = {
   db: Db;
   funded: Awaited<ReturnType<typeof runFundedProducerTurn>> | undefined;
   marketGovernorConfig: WithId<GameConfig> | null;
@@ -393,6 +360,7 @@ export async function runCorporationTurnSideEffects({
   mediaEditorialEnabled: boolean;
   newCommodityQuality: Map<CommodityType, number> | null;
   sectorFxSpreadFees: { fromCurrency: CurrencyCode; toCurrency: CurrencyCode; fee: number }[];
+  thresholds?: TxThresholds;
   strikeEvents: {
     sectorId: string;
     sectorType: string;
@@ -404,7 +372,57 @@ export async function runCorporationTurnSideEffects({
       | "resolved_banned"
       | "resolved_agreement";
   }[];
-}) {
+};
+
+async function runCorporationTurnSideEffectsWork(
+  args: CorporationTurnSideEffectInputs,
+  sideEffects: Promise<unknown>[]
+) {
+  const {
+    db,
+    funded,
+    marketGovernorConfig,
+    phaseStartedAt,
+    turn,
+    gameState,
+    lookups,
+    sectorTurnEnv,
+    sectorOps,
+    now,
+    techTreesEnabled,
+    groupMembership,
+    corpSnapshots,
+    treasuryCashLedgerEnabled,
+    mark,
+    corpOps,
+    market,
+    brandLoyaltyUpdates,
+    qualityCorpUpdates,
+    labour,
+    labourWageIndexByState,
+    automationIndexByState,
+    labourDemandByState,
+    labourDemandWageIndexByState,
+    automationDisplacedByState,
+    manufacturingDevelopmentCashOps,
+    mediaProductSlatesEnabled,
+    productVentureDomainsEnabled,
+    plantsEnabledForMarketShare,
+    corpAuditEntries,
+    equityPoolDividendAccruals,
+    mediaOperatingModelsEnabled,
+    currentYear,
+    advertisingDeliveredAnchorBySellerId,
+    settledMarketingSpendAnchorByBuyerId,
+    politicalMediaMarketEnabled,
+    politicalMediaOrders,
+    plannedPoliticalMediaOrders,
+    mediaEditorialEnabled,
+    newCommodityQuality,
+    sectorFxSpreadFees,
+    strikeEvents,
+    thresholds,
+  } = args;
   const journal: JournalContext = {
     db,
     stage: resilienceStageOf(marketGovernorConfig),
@@ -644,7 +662,7 @@ export async function runCorporationTurnSideEffects({
     return sectorPlan.promise;
   };
   const writeSectors = async () => {
-    await applyJournaledOps(
+    const applied = await applyJournaledOps(
       journal,
       "sectorWrites",
       sectorOps as AnyBulkWriteOperation<Document>[],
@@ -668,6 +686,7 @@ export async function runCorporationTurnSideEffects({
       );
     }
     mark("sectorBulkWrite");
+    return applied;
   };
   const writeCash = async () => {
     const mediaAdvertisingPushedBuyerIds: string[] = [];
@@ -758,46 +777,144 @@ export async function runCorporationTurnSideEffects({
       mark("developmentCash");
     } else await waitForSectorPlan();
   };
-  // Both journals freeze their plans before either bulk applies, so recovery
-  // can replay both even if one lane has already changed the opening data.
-  const [sectorWrites, cashWrites] = await Promise.allSettled([
-    writeSectors().catch((error: unknown) => {
-      sectorPlan.reject(error);
-      throw error;
-    }),
-    writeCash().catch((error: unknown) => {
-      cashPlan.reject(error);
-      throw error;
-    }),
-  ]);
-  if (sectorWrites.status === "rejected") throw sectorWrites.reason;
-  if (cashWrites.status === "rejected") throw cashWrites.reason;
-  if (productVentureDomainsEnabled.media || productVentureDomainsEnabled.manufacturing) {
-    try {
-      // Computer-run companies start their own products first; the debit,
-      // events and outcome then run through the same path as a player's.
-      await runJournaledStep(journal, "nppVentureStarts", "refuse", () =>
-        startNppVentures(db, {
-          turn: typeof turn === "number" ? turn : 1,
-          corporations: lookups.corporations,
-          sectorsByCorp: lookups.sectorsByCorp,
-          exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
-          enabled: productVentureDomainsEnabled,
-          reserveAnchor: getNppCashFloorAnchor(
-            plantsEnabledForMarketShare ? lookups.preset : undefined
-          ),
-          priceRatioOf: (commodity, countryId) =>
-            lookups.reachablePriceRatioByCountry?.get(countryId)?.get(commodity as never) ??
-            lookups.priceRatioByCommodity.get(commodity as never),
-          currentYear: gameState?.currentYear,
-          techTreesEnabled: true,
+  const startSideEffect = <T>(task: Promise<T>) => {
+    sideEffects.push(task);
+    void task.catch(() => undefined);
+    return task;
+  };
+  const publishEditorial = async (settledOrders: SettledPoliticalAttentionOrder[]) => {
+    if (mediaEditorialEnabled && mediaOperatingModelsEnabled && market.editorialOutletsByState) {
+      const outletsByState = addSettledPoliticalAttention({
+        commercialOutletsByState: new Map(
+          [...market.editorialOutletsByState].map(([stateId, outlets]) => [
+            stateId,
+            outlets.map((outlet) => ({
+              ...outlet,
+              attentionUnits: outlet.attentionUnits ?? 0,
+            })),
+          ])
+        ),
+        settledOrders,
+        stanceByCorporationId: new Map(
+          [...lookups.corpById].map(([corporationId, corporation]) => [
+            corporationId,
+            {
+              economic: corporation.editorialStance?.economic ?? 0,
+              social: corporation.editorialStance?.social ?? 0,
+            },
+          ])
+        ),
+      });
+      await runJournaledStep(journal, "mediaEditorialSettled", "refuse", () =>
+        applyMediaEditorialEffects({
+          db,
+          turn: turn ?? gameState?.currentTurn ?? 0,
+          outletsByState,
         })
       );
-    } catch (error) {
-      if (error instanceof CorporationTurnStepRefusedError) throw error;
-      logger.error("corporationTurn", "NPP product venture start failed", error);
     }
-    mark("nppVentureStarts");
+  };
+  const ventureStarts = startSideEffect(
+    (async () => {
+      if (productVentureDomainsEnabled.media || productVentureDomainsEnabled.manufacturing) {
+        try {
+          // Computer-run companies start their own products first; the debit,
+          // events and outcome then run through the same path as a player's.
+          await runJournaledStep(journal, "nppVentureStarts", "refuse", () =>
+            startNppVentures(db, {
+              turn: typeof turn === "number" ? turn : 1,
+              corporations: lookups.corporations,
+              sectorsByCorp: lookups.sectorsByCorp,
+              exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
+              enabled: productVentureDomainsEnabled,
+              reserveAnchor: getNppCashFloorAnchor(
+                plantsEnabledForMarketShare ? lookups.preset : undefined
+              ),
+              priceRatioOf: (commodity, countryId) =>
+                lookups.reachablePriceRatioByCountry?.get(countryId)?.get(commodity as never) ??
+                lookups.priceRatioByCommodity.get(commodity as never),
+              currentYear: gameState?.currentYear,
+              techTreesEnabled: true,
+            })
+          );
+        } catch (error) {
+          if (error instanceof CorporationTurnStepRefusedError) throw error;
+          logger.error("corporationTurn", "NPP product venture start failed", error);
+        }
+        mark("nppVentureStarts");
+      }
+    })()
+  );
+  startSideEffect(
+    (async () => {
+      // Persist per-commodity output quality for next turn's input pillar (quality
+      // propagation). Upsert by commodity so the lagged read above stays one turn behind.
+      if (newCommodityQuality && newCommodityQuality.size > 0) {
+        await commodityQualityCollection<Document>(db).bulkWrite(
+          [...newCommodityQuality].map(([commodity, quality]) => ({
+            updateOne: {
+              filter: { commodity },
+              update: { $set: { commodity, quality, turn: turn ?? 0, updatedAt: now } },
+              upsert: true,
+            },
+          }))
+        );
+      }
+    })()
+  );
+  startSideEffect(
+    (async () => {
+      // Route the reduced FX spreads skimmed from foreign operating income into the
+      // CB system (reserve slice → corp's home CB in the source currency; revenue →
+      // source-currency CB). Already deducted from the corp's credited income above.
+      await runJournaledStep(journal, "conversionSpreads", "rerun", () =>
+        distributeConversionSpreadsBatch(db, sectorFxSpreadFees, {
+          key: `corporation-operating-fx:${turn ?? 0}`,
+          turn: turn ?? 0,
+        })
+      );
+    })()
+  );
+  const earlyEditorial = !politicalMediaMarketEnabled
+    ? startSideEffect(publishEditorial([]))
+    : undefined;
+  // Both journals freeze their plans before either bulk applies, so recovery
+  // can replay both even if one lane has already changed the opening data.
+  const sectorWrites = writeSectors().catch((error: unknown) => {
+    sectorPlan.reject(error);
+    throw error;
+  });
+  const cashWrites = writeCash().catch((error: unknown) => {
+    cashPlan.reject(error);
+    throw error;
+  });
+  const cashAndSectorWrites = Promise.allSettled([sectorWrites, cashWrites]);
+  startSideEffect(
+    sectorWrites.then(async () => {
+      // Contracts read the post-bulkWrite snapshot, so this turn's mothball and
+      // production-policy writes are visible to matching.
+      if (
+        !gameState ||
+        turn === undefined ||
+        !nppPhaseCompletedSubhour(
+          { gameState, config: marketGovernorConfig, newTurn: turn },
+          "nppSupplyAgreements"
+        )
+      ) {
+        await runJournaledStep(journal, "nppSupplyAgreements", "refuse", () =>
+          processNppSupplyAgreements(db, turn ?? 0, now, market.plantsEnabled, {
+            config: marketGovernorConfig ?? null,
+            gameState,
+          })
+        );
+      }
+      mark("nppSupplyAgreements");
+    })
+  );
+  for (const result of await cashAndSectorWrites)
+    if (result.status === "rejected") throw result.reason;
+  if (productVentureDomainsEnabled.media || productVentureDomainsEnabled.manufacturing) {
+    await ventureStarts;
     try {
       await runJournaledStep(journal, "productVentures", "refuse", () =>
         processProductVentures({
@@ -846,14 +963,53 @@ export async function runCorporationTurnSideEffects({
       },
     });
   }
-  // Emit only for NPP unlocks proven applied above; the flush dedupes and
-  // refunds any debit whose ledger row cannot be persisted.
-  if (nppTechLedger.length > 0) {
-    const techFlush = await flushNppTechUnlockLedger(db, nppTechLedger);
-    const techAudit = buildTechUnlockFlushAudit(techFlush);
-    if (techAudit) corpAuditEntries.push(techAudit);
-  }
-  mark("nppTechLedger");
+  const techLedger = startSideEffect(
+    (async () => {
+      // Emit only for NPP unlocks proven applied above; the flush dedupes and
+      // refunds any debit whose ledger row cannot be persisted.
+      if (nppTechLedger.length > 0) {
+        const techFlush = await flushNppTechUnlockLedger(db, nppTechLedger);
+        const techAudit = buildTechUnlockFlushAudit(techFlush);
+        if (techAudit) corpAuditEntries.push(techAudit);
+      }
+      mark("nppTechLedger");
+    })()
+  );
+  const startProspectingAndTreasury = () =>
+    startSideEffect(
+      techLedger.then(async () => {
+        const nppProspects = await runJournaledStepWithOutput(
+          journal,
+          "nppProspecting",
+          "refuse",
+          () =>
+            processNppProspecting(db, turn ?? 0, now, {
+              prospectingEnabled: marketGovernorConfig?.prospectingEnabled === true,
+            })
+        );
+        if (nppProspects > 0) mark("nppProspecting");
+
+        const settledSectorWrites = await sectorWrites;
+        const treasurySectors =
+          settledSectorWrites === "planned" || settledSectorWrites === "direct"
+            ? projectTreasurySectors(lookups.sectorsByCorp, sectorOps, nppDivestedSectorIds)
+            : undefined;
+        const nppTreasury = await runJournaledStepWithOutput(
+          journal,
+          "nppCorpTreasury",
+          "refuse",
+          () =>
+            processNppCorpTreasury(db, turn ?? 0, now, {
+              exchangeRates: lookups.observedExchangeRatesByCurrency,
+              sectorsByCorp: treasurySectors,
+              thresholds,
+              ledgerShadow: marketGovernorConfig?.ledgerShadow === true,
+            })
+        );
+        if (nppTreasury > 0) mark("nppCorpTreasury");
+      })
+    );
+  if (!politicalMediaMarketEnabled) startProspectingAndTreasury();
   // One read plus one bulk write, instead of two serial round trips per
   // accrual against a collection holding one document per currency. Missing
   // pools are still skipped rather than upserted, preserving the legacy sink
@@ -961,102 +1117,71 @@ export async function runCorporationTurnSideEffects({
     );
   }
 
-  if (mediaEditorialEnabled && mediaOperatingModelsEnabled && market.editorialOutletsByState) {
-    const outletsByState = addSettledPoliticalAttention({
-      commercialOutletsByState: new Map(
-        [...market.editorialOutletsByState].map(([stateId, outlets]) => [
-          stateId,
-          outlets.map((outlet) => ({
-            ...outlet,
-            attentionUnits: outlet.attentionUnits ?? 0,
-          })),
-        ])
-      ),
-      settledOrders: settledPoliticalMediaOrders,
-      stanceByCorporationId: new Map(
-        [...lookups.corpById].map(([corporationId, corporation]) => [
-          corporationId,
-          {
-            economic: corporation.editorialStance?.economic ?? 0,
-            social: corporation.editorialStance?.social ?? 0,
-          },
-        ])
-      ),
-    });
-    await runJournaledStep(journal, "mediaEditorialSettled", "refuse", () =>
-      applyMediaEditorialEffects({
-        db,
-        turn: turn ?? gameState?.currentTurn ?? 0,
-        outletsByState,
-      })
-    );
-  }
-
-  // Contracts read the post-bulkWrite snapshot, so this turn's mothball and
-  // production-policy writes are visible to matching.
-  if (
-    !gameState ||
-    turn === undefined ||
-    !nppPhaseCompletedSubhour(
-      { gameState, config: marketGovernorConfig, newTurn: turn },
-      "nppSupplyAgreements"
-    )
-  ) {
-    await runJournaledStep(journal, "nppSupplyAgreements", "refuse", () =>
-      processNppSupplyAgreements(db, turn ?? 0, now, market.plantsEnabled, {
-        config: marketGovernorConfig ?? null,
-        gameState,
-      })
-    );
-  }
-  mark("nppSupplyAgreements");
-
-  const nppProspects = await runJournaledStepWithOutput(journal, "nppProspecting", "refuse", () =>
-    processNppProspecting(db, turn ?? 0, now, {
-      prospectingEnabled: marketGovernorConfig?.prospectingEnabled === true,
+  const editorial =
+    earlyEditorial ?? startSideEffect(publishEditorial(settledPoliticalMediaOrders));
+  if (politicalMediaMarketEnabled) startProspectingAndTreasury();
+  startSideEffect(
+    editorial.then(async () => {
+      for (const { sectorType, countryId, event } of strikeEvents) {
+        if (event === "started") {
+          await fireStrikeStartedPulse(db, sectorType, countryId);
+        } else {
+          await fireStrikeResolvedPulse(db, sectorType, countryId);
+        }
+      }
     })
   );
-  if (nppProspects > 0) mark("nppProspecting");
-
-  const nppTreasury = await runJournaledStepWithOutput(journal, "nppCorpTreasury", "refuse", () =>
-    processNppCorpTreasury(db, turn ?? 0, now)
-  );
-  if (nppTreasury > 0) mark("nppCorpTreasury");
-
-  // Persist per-commodity output quality for next turn's input pillar (quality
-  // propagation). Upsert by commodity so the lagged read above stays one turn behind.
-  if (newCommodityQuality && newCommodityQuality.size > 0) {
-    await commodityQualityCollection<Document>(db).bulkWrite(
-      [...newCommodityQuality].map(([commodity, quality]) => ({
-        updateOne: {
-          filter: { commodity },
-          update: { $set: { commodity, quality, turn: turn ?? 0, updatedAt: now } },
-          upsert: true,
-        },
-      }))
-    );
-  }
-
-  // Route the reduced FX spreads skimmed from foreign operating income into the
-  // CB system (reserve slice → corp's home CB in the source currency; revenue →
-  // source-currency CB). Already deducted from the corp's credited income above.
-  await runJournaledStep(journal, "conversionSpreads", "rerun", () =>
-    distributeConversionSpreadsBatch(db, sectorFxSpreadFees, {
-      key: `corporation-operating-fx:${turn ?? 0}`,
-      turn: turn ?? 0,
-    })
-  );
-
-  // v3 Phase 6: translate this turn's strike trigger/resolution events into
-  // sentiment pulses. Fired after the bulk writes above, on the now-persisted
-  // state, same as every other side effect in this function.
-  for (const { sectorType, countryId, event } of strikeEvents) {
-    if (event === "started") {
-      await fireStrikeStartedPulse(db, sectorType, countryId);
-    } else {
-      await fireStrikeResolvedPulse(db, sectorType, countryId);
-    }
-  }
+  await Promise.all(sideEffects);
   await dividendHoldingsTask?.catch(() => undefined);
   return { nppNewSectors };
+}
+
+// Treasury sizes the cash buffer from closing sector revenue, including divestitures.
+function projectTreasurySectors(
+  sectorsByCorp: CorporationLookups["sectorsByCorp"],
+  operations: SectorUpdateOp[],
+  divested: readonly ObjectId[]
+): (
+  corpId: string
+) =>
+  | readonly Pick<CorporateSector, "stateId" | "countryId" | "revenue" | "realizedRevenue">[]
+  | undefined {
+  const removed = new Set(divested.map(sectorIdHex));
+  const changes = new Map<string, Partial<CorporateSector>>();
+  for (const { updateOne } of operations) {
+    const id = updateOne.filter._id;
+    const set = updateOne.update.$set;
+    if (!(id instanceof ObjectId) || !set) continue;
+    const { revenue, realizedRevenue, countryId } = set;
+    if (revenue === undefined && realizedRevenue === undefined && countryId === undefined) continue;
+    const key = sectorIdHex(id);
+    changes.set(key, {
+      ...changes.get(key),
+      ...(typeof revenue === "number" ? { revenue } : {}),
+      ...(typeof realizedRevenue === "number" ? { realizedRevenue } : {}),
+      ...(typeof countryId === "string"
+        ? { countryId: countryId as CorporateSector["countryId"] }
+        : {}),
+    });
+  }
+  return (corpId: string) =>
+    sectorsByCorp
+      .get(corpId)
+      ?.flatMap<Pick<CorporateSector, "stateId" | "countryId" | "revenue" | "realizedRevenue">>(
+        (sector) => {
+          const id = sectorIdHex(sector._id);
+          if (removed.has(id)) return [];
+          const set = changes.get(id);
+          return set
+            ? [
+                {
+                  stateId: sector.stateId,
+                  countryId: set.countryId ?? sector.countryId,
+                  revenue: set.revenue ?? sector.revenue,
+                  realizedRevenue: set.realizedRevenue ?? sector.realizedRevenue,
+                },
+              ]
+            : [sector];
+        }
+      );
 }

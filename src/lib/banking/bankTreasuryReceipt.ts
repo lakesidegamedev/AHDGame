@@ -29,6 +29,7 @@ import {
   roundLocal,
   type BankTreasuryTradeResult,
   bankCashFloor,
+  type CashFloorContext,
 } from "./bankTreasuryShared";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -766,7 +767,8 @@ export async function runReceipt(
   db: Db,
   receipt: BankTreasuryTradeReceipt,
   policy: BankingPolicySnapshot,
-  skipMark = false
+  skipMark = false,
+  cashFloorContext?: CashFloorContext
 ): Promise<BankTreasuryTradeResult> {
   if (!policy.bankTreasury)
     return {
@@ -944,7 +946,13 @@ export async function runReceipt(
 
   if (!receipt.primary) await ensurePoolExists(db, receipt.currency, receipt.createdAt);
   const overviewFloor = exactActive
-    ? await bankCashFloor(db, charter!, savingsReadsAuthoritative(policy, receipt.currency), bankId)
+    ? await bankCashFloor(
+        db,
+        charter!,
+        savingsReadsAuthoritative(policy, receipt.currency),
+        bankId,
+        cashFloorContext
+      )
     : {
         floorLocal: 0,
         requiredReserves: 0,

@@ -285,6 +285,7 @@ export interface CorporationLookups {
    * or 0 = strength upkeep off.
    */
   strengthUpkeepStage?: number;
+  formalizedGroupMembership?: import("@/lib/corporations/groups/groupMembership").GroupMembership;
   /**
    * World starting year and `gameConfig.legacyTechMode`, read once per turn.
    * Together they say how pre-start-decade tech counts (see
@@ -397,6 +398,7 @@ export interface CorporationLookups {
   // FX rates (local per 1 ₳ internal unit). Used by share-price to bring ₳-denominated
   // income/NPV into the same currency as corp.liquidCapital (migrated to local on forex enable).
   exchangeRatesByCurrency: Map<CurrencyCode, number>;
+  observedExchangeRatesByCurrency?: ReadonlyMap<CurrencyCode, number>;
   // stateId → countryId. Used to convert per-state income contributions into the correct
   // local currency before blending into state budget tax bases (Gap C fix).
   stateCountryMap: Map<string, string>;
