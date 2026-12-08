@@ -226,8 +226,6 @@
     "a50e41d941a0b4b65e868cbde795af7570f3a6fa70052118ffd2358ddf508258": 1,
     "6755addd7c02a5576a049b1a6430076da04fecda00bd1cb8fb89ecf0301a4026": 1,
     "b646c9b760b7dc201c29439cd6d933274018d343c0495f0b18a646c96694b124": 1,
-    "a5c1f8a59bffd356b150e396525e1732f645890343f31eae5f95079883518cbe": 1,
-    "5248815bc9ce1133db54da3c0d93ba20f1f0a60e9958b6e59a9ee585e8a23320": 1,
     "6cfe39acafabb1b8346557d0f07713d83df1ab323c328e0f4c3387b99a901cea": 1,
     "346358399e9d9a95f2576b5ca5a20f53d3b7024fff3775a7ed4d8b286c22802b": 1,
     "b832c6bcb45c524ae80c71ea461d8ffed7f5d532c5351dc9a0e15f5b9bad7bb4": 1,
@@ -2991,20 +2989,6 @@
       "owner": "processBankSupervision",
       "expression": "db.collection<Corporation>(\"corporations\").updateOne({ _id: corp._id, \"bankCharter.status\": \"active\" }, { $set: { \"bankCharter.capitalStanding\": standing, \"bankCharter.capitalRatio\": Math.round(position.capitalRatio * 10000) / 10000, \"bankCharter.stressedCapitalRatio\": Math.round(position.stressedCapitalRatio * 10000) / 10000, \"bankCharter.appliedStressLossFraction\": Math.round(position.appliedStressLossFraction * 10000) / 10000, \"bankCharter.lastSupervisionTurn\": turn, ...(since !== undefined ? { \"bankCharter.undercapitalizedSinceTurn\": since } : {}), updatedAt: new Date(), }, ...(since === undefined ? { $unset: { \"bankCharter.undercapitalizedSinceTurn\": \"\" } } : {}), })",
       "fingerprint": "e9def6a6d14e945194257855a1f3c08a9c1fb4a63839b1e44e9df6f707d0d31d"
-    },
-    {
-      "file": "src/lib/turn/bankSolvencyTurn.ts",
-      "operation": "updateOne",
-      "owner": "processBankSolvencyTurn",
-      "expression": "db.collection<Corporation>(\"corporations\").updateOne({ _id: row.corpId, \"bankCharter.status\": \"active\", $or: [ { \"bankCharter.lastSolvencyTurn\": { $ne: turn } }, { \"bankCharter.lastSolvencyTurn\": { $exists: false } }, ], }, { $set: { \"bankCharter.confidence\": row.confidence, \"bankCharter.warningBand\": row.warningBand, \"bankCharter.npcDeposits\": row.npcDeposits, \"bankCharter.totalDeposits\": row.totalDeposits, \"bankCharter.panicTurns\": panicTurns, \"bankCharter.lastSolvencyTurn\": turn, updatedAt: new Date(), }, })",
-      "fingerprint": "eb3d142b771005e67372a98af3b87c1833aef8776af6825a9af69216dd8e62e8"
-    },
-    {
-      "file": "src/lib/turn/bankSolvencyTurn.ts",
-      "operation": "updateOne",
-      "owner": "processBankSolvencyTurn",
-      "expression": "db.collection<Corporation>(\"corporations\").updateOne({ _id: new ObjectId(hex), \"bankCharter.status\": \"active\" }, { $set: { \"bankCharter.panicTurns\": panicTurns, updatedAt: new Date(), }, })",
-      "fingerprint": "dd6797c1402c0b28f622fb79ccffb3c89d5adaeec65231a6564ffd800677262f"
     },
     {
       "file": "src/lib/crises/financialCrisisGuarantees.ts",

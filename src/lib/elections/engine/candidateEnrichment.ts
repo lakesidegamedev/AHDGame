@@ -56,6 +56,32 @@ export interface EnrichmentParty {
   regimeStatus?: PoliticalParty["regimeStatus"];
 }
 
+const ENRICHMENT_PARTY_PROJECTION = {
+  sequentialId: 1,
+  countryId: 1,
+  abbreviation: 1,
+  economicPosition: 1,
+  socialPosition: 1,
+  chairId: 1,
+  regimeStatus: 1,
+} as const;
+
+/** Load the party table once for every country sharing a vote sweep. */
+export async function preloadEnrichmentParties(
+  db: Db,
+  countryIds: readonly CountryId[]
+): Promise<Map<string, Promise<EnrichmentParty[]>>> {
+  if (countryIds.length === 0) return new Map();
+  const parties = await politicalPartiesCollection<EnrichmentParty>(db)
+    .find({ countryId: { $in: countryIds } }, { projection: ENRICHMENT_PARTY_PROJECTION })
+    .toArray();
+  const byCountry = new Map<string, EnrichmentParty[]>(countryIds.map((id) => [id, []]));
+  for (const party of parties) {
+    if (party.countryId) byCountry.get(party.countryId)?.push(party);
+  }
+  return new Map([...byCountry].map(([id, rows]) => [id, Promise.resolve(rows)]));
+}
+
 export interface CandidateEnrichmentPreload {
   charactersById: Map<string, Character>;
   nppsById: Map<string, NPP>;
@@ -188,7 +214,7 @@ export async function loadCandidateEnrichmentPreload(
  */
 async function loadEnrichmentParties(db: Db, countryId?: CountryId): Promise<EnrichmentParty[]> {
   return politicalPartiesCollection<EnrichmentParty>(db)
-    .find(countryId ? { countryId } : {})
+    .find(countryId ? { countryId } : {}, { projection: ENRICHMENT_PARTY_PROJECTION })
     .toArray();
 }
 

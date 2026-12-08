@@ -333,6 +333,24 @@ describe("processBankSolvencyTurn", () => {
     }
   });
 
+  it("publishes healthy banks in one batch and preserves replay stamps", async () => {
+    const banks = Array.from({ length: 4 }, () =>
+      makeBankCorp(makeCharter({ cashReserves: 2_000_000, panicTurns: 2 }))
+    );
+    seedBanks(banks);
+    const summary = await processBankSolvencyTurn(db as unknown as Db, TURN);
+    expect(summary.banksEvaluated).toBe(4);
+    expect(summary.failures).toBe(0);
+    expect(db.collectionMocks.corporations!.bulkWrite).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks.corporations!.updateOne).not.toHaveBeenCalled();
+    for (const bank of liveCorps.values()) {
+      expect(bank.bankCharter?.lastSolvencyTurn).toBe(TURN);
+      expect(bank.bankCharter?.panicTurns).toBe(1);
+    }
+    expect((await processBankSolvencyTurn(db as unknown as Db, TURN)).banksEvaluated).toBe(0);
+    expect(db.collectionMocks.corporations!.bulkWrite).toHaveBeenCalledTimes(1);
+  });
+
   it("reads the feature policy exactly once per turn", async () => {
     await processBankSolvencyTurn(db as unknown as Db, TURN);
     // Other readers (the ledger shadow flag, tx-log settings) share the
@@ -575,13 +593,12 @@ describe("processBankSolvencyTurn", () => {
       })
     );
     const riskPublicationOrder =
-      db.collectionMocks.corporations!.updateOne.mock.invocationCallOrder.find(
-        (_order, index) =>
-          (
-            db.collectionMocks.corporations!.updateOne.mock.calls[index]![1] as {
-              $set?: Record<string, unknown>;
-            }
-          ).$set?.["bankCharter.warningBand"] === "red"
+      db.collectionMocks.corporations!.bulkWrite.mock.invocationCallOrder.find((_order, index) =>
+        (
+          db.collectionMocks.corporations!.bulkWrite.mock.calls[index]![0] as {
+            updateOne: { update: { $set?: Record<string, unknown> } };
+          }[]
+        ).some((op) => op.updateOne.update.$set?.["bankCharter.warningBand"] === "red")
       );
     expect(riskPublicationOrder).toBeDefined();
     expect(vi.mocked(ensureBankFailureResponseWindow).mock.invocationCallOrder[0]).toBeLessThan(
