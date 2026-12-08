@@ -15,12 +15,15 @@ import { getDb } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import { didPass } from "@/lib/billLifecycleHelpers";
-import { computeCabinetNominationTally } from "@/lib/congress/governmentVoteBreakdown";
+import {
+  loadNominationTurnPreloads,
+  loadNominationTurnTallies,
+  type NominationTurnPreload,
+} from "@/lib/congress/nominationTurnPreload";
 import { nppCabinetVote } from "@/lib/cabinetNominationLifecycle";
 import { getGameState } from "@/lib/gameState";
-import type { ElectedOfficial, NPP, Character } from "@/lib/db/types";
-import type { ScotusNomination } from "@/lib/db/types/scotus";
-import { loadNomineePersonalPositions } from "@/lib/scotus/nominateJustice";
+import type { Character } from "@/lib/db/types";
+import type { ScotusNomination, SupremeCourtSeat } from "@/lib/db/types/scotus";
 import { computeJusticeIdeology } from "@/lib/scotus/ideology";
 import { DIVERGENT_TENURE_FLOOR_TURNS } from "@/lib/scotus/tenure";
 import { initialJusticeActionFields } from "@/lib/constants/justiceActions";
@@ -29,9 +32,9 @@ import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { awardAchievement } from "@/lib/achievements";
 import { SCOTUS_CONFIRMED_SLUG } from "@/lib/scotus/achievementDefinitions";
 import { buildScotusConfirmationCareerEvent } from "@/lib/scotus/careerEvents";
-import { getPoliticalPartiesCollection } from "@/lib/db/collections/politicalParties";
+import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import type { PoliticalParty } from "@/lib/db/types";
 import { charactersCollection } from "@/lib/db/repositories/characters";
-import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtSeats";
 import { scotusNominationsCollection } from "@/lib/db/repositories/scotusNominations";
@@ -42,19 +45,10 @@ export interface ScotusNominationLifecycleResult {
   rejected: number;
 }
 
-interface NppPreload {
-  nppOfficials: ElectedOfficial[];
-  nppMap: Map<string, NPP>;
-  presidentParty: string | undefined;
-}
-
-async function castNPPScotusVotes(
-  db: Db,
+function castNPPScotusVotes(
   nomination: ScotusNomination,
-  preload: NppPreload
-): Promise<void> {
-  if (preload.nppOfficials.length === 0) return;
-
+  preload: NominationTurnPreload
+): AnyBulkWriteOperation<ScotusNomination>[] {
   const existingVotes = nomination.votes ?? {};
   let incFor = 0,
     incAgainst = 0,
@@ -81,38 +75,36 @@ async function castNPPScotusVotes(
     else incAbstain += weight;
   }
 
-  if (Object.keys(voteUpdates).length === 0) return;
+  if (Object.keys(voteUpdates).length === 0) return [];
 
   const setFields: Record<string, unknown> = { updatedAt: new Date() };
   for (const [k, v] of Object.entries(voteUpdates)) {
     setFields[`votes.${k}`] = v;
   }
 
-  await scotusNominationsCollection(db).updateOne(
-    { _id: nomination._id },
+  return [
     {
-      $set: setFields,
-      $inc: { votesFor: incFor, votesAgainst: incAgainst, votesAbstain: incAbstain },
-    }
-  );
+      updateOne: {
+        filter: { _id: nomination._id },
+        update: {
+          $set: setFields,
+          $inc: { votesFor: incFor, votesAgainst: incAgainst, votesAbstain: incAbstain },
+        },
+      },
+    },
+  ];
 }
 
-async function seatConfirmedJustice(
-  db: Db,
+function confirmedJusticeWrite(
   nomination: ScotusNomination,
   now: Date,
-  currentTurn: number
-): Promise<void> {
-  const personal = await loadNomineePersonalPositions(db, nomination);
+  currentTurn: number,
+  personal: { economic: number; social: number } | null,
+  party: PoliticalParty | undefined
+): AnyBulkWriteOperation<SupremeCourtSeat> {
   let economicLean: number | null = null;
   let socialLean: number | null = null;
   if (personal && nomination.nomineeParty) {
-    const seqId = parseInt(nomination.nomineeParty, 10);
-    const party = Number.isFinite(seqId)
-      ? await (
-          await getPoliticalPartiesCollection(db)
-        ).findOne({ sequentialId: seqId, countryId: nomination.countryId })
-      : null;
     if (party) {
       const ideology = computeJusticeIdeology(personal, {
         economicPosition: party.economicPosition,
@@ -123,29 +115,31 @@ async function seatConfirmedJustice(
     }
   }
 
-  await supremeCourtSeatsCollection(db).updateOne(
-    { countryId: nomination.countryId, seatNumber: nomination.seatNumber },
-    {
-      $set: {
-        justiceMode: nomination.nomineeMode,
-        justiceCharacterId: nomination.nomineeCharacterId,
-        justiceNppId: nomination.nomineeNppId,
-        justiceName: nomination.nomineeName,
-        justiceParty: nomination.nomineeParty ?? null,
-        economicLean,
-        socialLean,
-        seatedAt: now,
-        seatedAtTurn: currentTurn,
-        // Filling a seat via nomination/confirmation only ever happens once the
-        // the Original Roster occupant has departed (see scotusTenureTurn) —
-        // this is the Divergence Point by construction. Permanent once set.
-        isDivergent: true,
-        divergentHazardStartsTurn: currentTurn + DIVERGENT_TENURE_FLOOR_TURNS,
-        ...initialJusticeActionFields(now),
-        updatedAt: now,
+  return {
+    updateOne: {
+      filter: { countryId: nomination.countryId, seatNumber: nomination.seatNumber },
+      update: {
+        $set: {
+          justiceMode: nomination.nomineeMode,
+          justiceCharacterId: nomination.nomineeCharacterId,
+          justiceNppId: nomination.nomineeNppId,
+          justiceName: nomination.nomineeName,
+          justiceParty: nomination.nomineeParty ?? null,
+          economicLean,
+          socialLean,
+          seatedAt: now,
+          seatedAtTurn: currentTurn,
+          // Filling a seat via nomination/confirmation only ever happens once the
+          // the Original Roster occupant has departed (see scotusTenureTurn) —
+          // this is the Divergence Point by construction. Permanent once set.
+          isDivergent: true,
+          divergentHazardStartsTurn: currentTurn + DIVERGENT_TENURE_FLOOR_TURNS,
+          ...initialJusticeActionFields(now),
+          updatedAt: now,
+        },
       },
-    }
-  );
+    },
+  };
 }
 
 export async function processScotusNominationLifecycle(
@@ -163,28 +157,6 @@ async function processScotusNominationsInTransaction(
   const gameState = await getGameState();
   const currentTurn = gameState?.currentTurn ?? 1;
 
-  const [nppOfficials, president] = await Promise.all([
-    electedOfficialsCollection(database)
-      .find({
-        countryId: "US",
-        officeType: "senate",
-        isNPP: true,
-        nppId: { $exists: true },
-      })
-      .toArray(),
-    electedOfficialsCollection(database).findOne({ countryId: "US", officeType: "president" }),
-  ]);
-  const nppIds = nppOfficials
-    .map((o) => o.nppId)
-    .filter((id): id is ObjectId => id instanceof ObjectId);
-  const npps = nppIds.length
-    ? await nppsCollection(database)
-        .find({ _id: { $in: nppIds } }, { projection: { party: 1 } })
-        .toArray()
-    : [];
-  const nppMap = new Map(npps.map((n) => [n._id.toString(), n]));
-  const preload: NppPreload = { nppOfficials, nppMap, presidentParty: president?.party };
-
   const activeNominations = await scotusNominationsCollection(database)
     .find({
       status: "active",
@@ -195,9 +167,15 @@ async function processScotusNominationsInTransaction(
     })
     .toArray();
 
-  for (const nom of activeNominations) {
-    await castNPPScotusVotes(database, nom, preload);
-  }
+  const preloads = await loadNominationTurnPreloads(
+    database,
+    activeNominations.map((nom) => nom.countryId),
+    { includeNppPresident: true }
+  );
+  const voteOps = activeNominations.flatMap((nom) =>
+    castNPPScotusVotes(nom, preloads.get(nom.countryId)!)
+  );
+  if (voteOps.length > 0) await scotusNominationsCollection(database).bulkWrite(voteOps);
 
   const expired = await scotusNominationsCollection(database)
     .find({
@@ -230,12 +208,20 @@ async function processScotusNominationsInTransaction(
   const [characterPortraits, nppPortraits] = await Promise.all([
     nomineeCharacterIds.length
       ? charactersCollection(database)
-          .find({ _id: { $in: nomineeCharacterIds } }, { projection: { avatarUrl: 1, userId: 1 } })
+          .find(
+            { _id: { $in: nomineeCharacterIds } },
+            {
+              projection: { avatarUrl: 1, userId: 1, "policies.economic": 1, "policies.social": 1 },
+            }
+          )
           .toArray()
       : Promise.resolve([]),
     nomineeNppIds.length
       ? nppsCollection(database)
-          .find({ _id: { $in: nomineeNppIds } }, { projection: { avatarUrl: 1 } })
+          .find(
+            { _id: { $in: nomineeNppIds } },
+            { projection: { avatarUrl: 1, "policies.economic": 1, "policies.social": 1 } }
+          )
           .toArray()
       : Promise.resolve([]),
   ]);
@@ -247,6 +233,23 @@ async function processScotusNominationsInTransaction(
   const participants = new Map(
     characterPortraits.map((character) => [character._id.toString(), character])
   );
+  const nppById = new Map(nppPortraits.map((npp) => [npp._id.toString(), npp]));
+  const partyFilters = expired.flatMap((nom) => {
+    const sequentialId = parseInt(nom.nomineeParty ?? "", 10);
+    return Number.isFinite(sequentialId) ? [{ countryId: nom.countryId, sequentialId }] : [];
+  });
+  const parties = partyFilters.length
+    ? await politicalPartiesCollection(database)
+        .find(
+          { $or: partyFilters },
+          { projection: { countryId: 1, sequentialId: 1, economicPosition: 1, socialPosition: 1 } }
+        )
+        .toArray()
+    : [];
+  const partyById = new Map(
+    parties.map((party) => [`${party.countryId}:${party.sequentialId}`, party])
+  );
+  const seatWrites: AnyBulkWriteOperation<SupremeCourtSeat>[] = [];
   const statusWrites: AnyBulkWriteOperation<ScotusNomination>[] = [];
   const notificationInputs: NotificationInput[] = [];
   const confirmationCareerWrites: AnyBulkWriteOperation<Character>[] = [];
@@ -254,8 +257,9 @@ async function processScotusNominationsInTransaction(
   let confirmed = 0;
   let rejected = 0;
 
+  const tallies = await loadNominationTurnTallies(database, expired);
   for (const nom of expired) {
-    const reTally = await computeCabinetNominationTally(database, nom.countryId, nom.votes);
+    const reTally = tallies.get(nom._id.toString())!;
     const passed = didPass(reTally.votesFor, reTally.votesAgainst);
 
     // Optional card portraits are preloaded in two projected reads above.
@@ -290,7 +294,19 @@ async function processScotusNominationsInTransaction(
       }).catch(() => {});
 
     if (passed) {
-      await seatConfirmedJustice(database, nom, now, currentTurn);
+      const personal =
+        nom.nomineeMode === "character"
+          ? participants.get(nom.nomineeCharacterId?.toString() ?? "")?.policies
+          : nppById.get(nom.nomineeNppId?.toString() ?? "")?.policies;
+      seatWrites.push(
+        confirmedJusticeWrite(
+          nom,
+          now,
+          currentTurn,
+          personal ?? null,
+          partyById.get(`${nom.countryId}:${parseInt(nom.nomineeParty ?? "", 10)}`)
+        )
+      );
       statusWrites.push({
         updateOne: {
           filter: { _id: nom._id, status: "active" },
@@ -396,6 +412,7 @@ async function processScotusNominationsInTransaction(
     }
   }
 
+  if (seatWrites.length > 0) await supremeCourtSeatsCollection(database).bulkWrite(seatWrites);
   if (statusWrites.length > 0) {
     const closed = await scotusNominationsCollection(database).bulkWrite(statusWrites);
     if (closed.matchedCount !== statusWrites.length)

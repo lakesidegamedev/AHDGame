@@ -355,7 +355,9 @@ export async function computeCabinetNominationTallies(
     nominations.map((nomination) => {
       const tally = tallyVotes(nomination.votes, senate.weightMap);
       const houseTally = tallyVotes(nomination.houseVotes, house.weightMap);
-      const hasHouseVotes = Object.keys(nomination.houseVotes ?? {}).length > 0;
+      const hasHouseVotes =
+        Object.keys(nomination.votes ?? {}).length > 0 &&
+        Object.keys(nomination.houseVotes ?? {}).length > 0;
       return [
         nomination._id.toString(),
         {

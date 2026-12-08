@@ -88,12 +88,15 @@ export async function processBoardTurn(
       const seatCandidates = candidates.filter((c) => c.seat === seat);
       if (seatCandidates.length === 0) continue;
 
-      // Build a map of voter -> shares for vote weighting
-      const shareholderByCharId = new Map(
-        (corp.shareholders ?? [])
-          .filter((sh) => sh.characterId)
-          .map((sh) => [sh.characterId!.toString(), sh.shares ?? 0])
-      );
+      // Build a map of voter -> shares for vote weighting (character and corp)
+      const shareholderByVoterId = new Map<string, number>();
+      for (const sh of corp.shareholders ?? []) {
+        if (sh.characterId) {
+          shareholderByVoterId.set(sh.characterId.toString(), sh.shares ?? 0);
+        } else if (sh.corporationId) {
+          shareholderByVoterId.set(`corp:${sh.corporationId.toString()}`, sh.shares ?? 0);
+        }
+      }
 
       // Tally votes per candidate, weighted by voter's shares
       const tally = new Map<string, number>();
@@ -104,7 +107,7 @@ export async function processBoardTurn(
       const seatVotes = votes[String(seat)] ?? {};
       for (const [voterId, candidateId] of Object.entries(seatVotes)) {
         if (!tally.has(candidateId)) continue;
-        const voterShares = shareholderByCharId.get(voterId) ?? 0;
+        const voterShares = shareholderByVoterId.get(voterId) ?? 0;
         const weight = Math.max(1, voterShares); // at least 1 vote per shareholder
         tally.set(candidateId, (tally.get(candidateId) ?? 0) + weight);
       }
@@ -164,16 +167,19 @@ export async function processBoardTurn(
       const seatObj = board.find((s) => s.seat === seat);
       if (!seatObj || !seatObj.directorName) continue;
 
-      // Weight recall votes by shareholder shares
-      const shareholderByCharId = new Map(
-        (corp.shareholders ?? [])
-          .filter((sh) => sh.characterId)
-          .map((sh) => [sh.characterId!.toString(), sh.shares ?? 0])
-      );
+      // Weight recall votes by shareholder shares (character and corp)
+      const shareholderByVoterId2 = new Map<string, number>();
+      for (const sh of corp.shareholders ?? []) {
+        if (sh.characterId) {
+          shareholderByVoterId2.set(sh.characterId.toString(), sh.shares ?? 0);
+        } else if (sh.corporationId) {
+          shareholderByVoterId2.set(`corp:${sh.corporationId.toString()}`, sh.shares ?? 0);
+        }
+      }
       let yesCount = 0;
       let noCount = 0;
       for (const [voterId, vote] of Object.entries(seatRecallVotes)) {
-        const weight = Math.max(1, shareholderByCharId.get(voterId) ?? 0);
+        const weight = Math.max(1, shareholderByVoterId2.get(voterId) ?? 0);
         if (vote === "yes") yesCount += weight;
         else if (vote === "no") noCount += weight;
       }

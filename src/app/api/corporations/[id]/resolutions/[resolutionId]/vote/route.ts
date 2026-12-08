@@ -33,7 +33,9 @@ export async function POST(request: Request, { params }: Params) {
 
     const db = await getDb();
     const [corp, character, game] = await Promise.all([
-      corporationsCollection(db).findOne(query, { projection: { resolutions: 1 } }),
+      corporationsCollection(db).findOne(query, {
+        projection: { resolutions: 1, shareholders: 1 },
+      }),
       getCharacterByUserId(db, user.userId),
       getGameState(db),
     ]);
@@ -45,8 +47,29 @@ export async function POST(request: Request, { params }: Params) {
     if (!isResolutionOpen(resolution, currentTurn)) {
       return errorResponse(409, "This resolution is closed");
     }
-    const characterId = character._id.toHexString();
-    if (!((resolution.snapshotShares?.[characterId] ?? 0) > 0)) {
+
+    // Determine voter identity: character shareholder first, then corporate
+    // shareholder (CEO of a corporation that holds shares in this corp).
+    let voterKey = character._id.toHexString();
+    const charShareholding = (corp.shareholders ?? []).some(
+      (sh) => sh.characterId?.equals(character._id) && (sh.shares ?? 0) > 0
+    );
+    if (!charShareholding) {
+      const managedCorps = await corporationsCollection(db)
+        .find({ ceoId: character._id, ceoType: { $ne: "npp" } }, { projection: { _id: 1 } })
+        .toArray();
+      const holdingCorp = managedCorps.find((mc) =>
+        (corp.shareholders ?? []).some(
+          (sh) => sh.corporationId?.equals(mc._id) && (sh.shares ?? 0) > 0
+        )
+      );
+      if (holdingCorp) {
+        voterKey = `corp:${holdingCorp._id.toHexString()}`;
+      } else if (!((resolution.snapshotShares?.[voterKey] ?? 0) > 0)) {
+        return errorResponse(403, "Only shareholders at the snapshot may vote");
+      }
+    }
+    if (!((resolution.snapshotShares?.[voterKey] ?? 0) > 0)) {
       return errorResponse(403, "Only shareholders at the snapshot may vote");
     }
 
@@ -59,13 +82,13 @@ export async function POST(request: Request, { params }: Params) {
       },
       {
         $set: {
-          [`resolutions.$.votes.${characterId}`]: parsed.data.vote,
+          [`resolutions.$.votes.${voterKey}`]: parsed.data.vote,
         },
       }
     );
     if (updated.modifiedCount !== 1) return errorResponse(409, "This resolution is closed");
 
-    const votes = { ...resolution.votes, [characterId]: parsed.data.vote };
+    const votes = { ...resolution.votes, [voterKey]: parsed.data.vote };
     return NextResponse.json({
       ok: true,
       tally: tallyResolution({ ...resolution, votes }),
