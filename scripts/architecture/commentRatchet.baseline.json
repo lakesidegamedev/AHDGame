@@ -5145,14 +5145,6 @@
       "longBlocks": 1,
       "narrativeLines": null
     },
-    "src/lib/corporations/queries/sectorDetail.ts": {
-      "longBlocks": null,
-      "narrativeLines": 1
-    },
-    "src/lib/corporations/queries/sectorDetailCommodities.ts": {
-      "longBlocks": null,
-      "narrativeLines": 1
-    },
     "src/lib/corporations/queries/sectorDetailPlants.test.ts": {
       "longBlocks": null,
       "narrativeLines": 1

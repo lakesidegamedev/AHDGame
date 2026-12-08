@@ -1,9 +1,4 @@
 import { receiptProductLanePrices } from "./receiptLanePrices";
-/**
- * Commodity supply/demand rows and market-system panel sections for the
- * sector detail query. Extracted verbatim from sectorDetail.ts (pure code
- * motion; no behavior change).
- */
 import type { FundedBuyerDemandRow } from "@/lib/market/producerMarket/fundedBuyerDemandRules";
 import {
   outsideBuyerRows,
@@ -14,15 +9,13 @@ import {
 import { ownSiteDeliveries } from "@/lib/corporations/ownSiteDeliveries";
 import { settledProductSales } from "@/lib/corporations/rules/settledProductSales";
 import { unsoldReadingsFor } from "@/lib/corporations/rules/unsoldReason";
-import { fundedClearingReading } from "@/lib/corporations/fundedClearingReading";
 import { fundedSaleRecord } from "@/lib/corporations/rules/fundedSaleRecord";
-import { laneKeyOf } from "@/lib/market/producerMarket/laneKey";
 import { applyPrecursorRecipePull } from "@/lib/market/producerMarket/consumerEconomyRules";
 import { buildMarketContext } from "@/lib/market/marketContext";
 import { getMarketSystemMode } from "@/lib/market/featureFlag";
 import { billedInputUnitPrice } from "@/lib/corporations/rules/inputBoughtUnits";
 import { inputShortageReading } from "@/lib/corporations/rules/inputShortageReading";
-import { computeThroughput, inputAvailability, THROUGHPUT_MIN } from "@/lib/market/throughput";
+import { computeThroughput, inputAvailability } from "@/lib/market/throughput";
 import {
   commodityBookScope,
   isStateScopedCommodity,
@@ -52,192 +45,32 @@ import type { EffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { applyExtractionResourceCapacityToSupply } from "@/lib/corporations/extractionResourceSupply";
 
-type CommodityBalance = { supply: number; demand: number };
+import type { CommodityBalance } from "@/lib/commodity-map/nationalBalances";
+import {
+  appliedThroughputFloor,
+  computeCapitalUsage,
+  perUnitAnchorAmount,
+  resolveThroughputBindingInput,
+} from "@/lib/corporations/rules/sectorCommodityCapacity";
+import {
+  outputRevenueShares,
+  pricingAsks,
+  pricingSalesReading,
+  type PricingAsk,
+} from "@/lib/corporations/rules/sectorCommodityPricing";
 
-export function perUnitAnchorAmount(amountAnchor: number | null, units: number): number | null {
-  return amountAnchor != null && units > 0 ? amountAnchor / units : null;
-}
+export {
+  appliedThroughputFloor,
+  computeCapitalUsage,
+  outputRevenueShares,
+  perUnitAnchorAmount,
+  pricingAsks,
+  pricingSalesReading,
+  resolveThroughputBindingInput,
+  type PricingAsk,
+};
 
-export function computeCapitalUsage(
-  stock: number | null,
-  impliedUnits: number
-): { utilization: number | null; capacityUsed: number | null } {
-  if (stock == null) return { utilization: null, capacityUsed: null };
-  if (stock <= 0) return { utilization: 0, capacityUsed: 0 };
-  return {
-    utilization: Math.min(1, Math.max(0, impliedUnits) / stock),
-    capacityUsed: Math.min(stock, Math.max(0, impliedUnits)),
-  };
-}
-
-/**
- * Pair the bottleneck with the throttle it explains. When an applied throttle
- * exists, its persisted input is authoritative; the current world projection
- * may differ after regional delivery or internal supply.
- */
-export function resolveThroughputBindingInput(
-  applied: number | null,
-  recorded: string | null | undefined,
-  projected: string | null
-): string | null {
-  return applied == null ? projected : (recorded ?? null);
-}
-
-/**
- * The lowest throttle an input shortage can apply, matching the turn engine
- * (sectorTurn/marketTiers): the raw Leontief factor floors at THROUGHPUT_MIN
- * and the launch-safety governor then floors the applied factor at
- * `1 - governorCap`. The page used to quote THROUGHPUT_MIN alone, telling a
- * plant pinned at the governor floor that shortages could still cut it to 50%.
- */
-export function appliedThroughputFloor(governorCap: number): number {
-  const cap = Number.isFinite(governorCap) ? Math.min(1, Math.max(0, governorCap)) : 1;
-  return Math.max(THROUGHPUT_MIN, 1 - cap);
-}
-
-/**
- * Build the supplies/demands rows and the price-realization, pricing,
- * capital, and throughput sections for a sector. Reads the market-system
- * mode (one gameConfig read) at the same point the inline code did.
- */
-/**
- * Each output's share of last turn's revenue. A settled plant was paid per
- * product on its receipt, so its split comes from there; the clearing split is
- * only for plants with no current receipt.
- */
-export function outputRevenueShares(
-  receiptSales: ReadonlyMap<string, { revenue: number }> | null,
-  clearingShares: Partial<Record<string, number>> | null | undefined
-): Partial<Record<string, number>> {
-  if (!receiptSales)
-    return clearingShares && typeof clearingShares === "object" ? clearingShares : {};
-  let total = 0;
-  for (const sale of receiptSales.values()) total += Math.max(0, sale.revenue);
-  if (!(total > 0)) return {};
-  const shares: Partial<Record<string, number>> = {};
-  for (const [commodity, sale] of receiptSales)
-    shares[commodity] = Math.max(0, sale.revenue) / total;
-  return shares;
-}
-
-/**
- * The Pricing panel's sales figures. The legacy pass still stamps its own fill,
- * posture and factor, which a funded plant was not paid on; the settlement is
- * what actually sold. The legacy figures are sent only for a plant with no
- * funded sale record, labelled as an estimate.
- */
-/**
- * One output's posted asking price, the average this plant was actually paid
- * per unit sold, and the price that cleared its lane, anchor per unit.
- */
-export interface PricingAsk {
-  commodity: string;
-  askingUnitPrice: number;
-  /** Revenue over units sold outside, null when nothing sold. */
-  paidUnitPrice: number | null;
-  /** The lane's clearing price: a market reading, not this plant's own sales. */
-  marketUnitPrice: number | null;
-  /** Cost-plus basis of the ask; no unitCost = no cost history, so it asked the market. */
-  costPlus?: { markup: number; unitCost?: number; capped?: true };
-}
-
-/** Offer-weighted ask per output, beside what this plant was paid and its lane's clearing price. */
-export function pricingAsks(
-  products:
-    | readonly {
-        commodity: string;
-        book: string;
-        offeredUnits: number;
-        askingUnitPrice?: number;
-        soldUnits?: number;
-        revenue?: number;
-        costPlus?: { markup: number; unitCost?: number; capped?: true };
-      }[]
-    | undefined,
-  laneClearingPrices: Readonly<Record<string, number | undefined>> | undefined
-): PricingAsk[] {
-  const rows = new Map<
-    string,
-    {
-      offered: number;
-      askValue: number;
-      sold: number;
-      revenue: number;
-      market: number | null;
-      costPlus?: PricingAsk["costPlus"];
-    }
-  >();
-  for (const product of products ?? []) {
-    const ask = product.askingUnitPrice;
-    if (!(product.offeredUnits > 0) || typeof ask !== "number" || !(ask > 0)) continue;
-    const market = laneClearingPrices?.[laneKeyOf(product.commodity, product.book)];
-    const row = rows.get(product.commodity) ?? {
-      offered: 0,
-      askValue: 0,
-      sold: 0,
-      revenue: 0,
-      market: null,
-    };
-    row.offered += product.offeredUnits;
-    row.askValue += ask * product.offeredUnits;
-    if (typeof product.soldUnits === "number" && product.soldUnits > 0) {
-      row.sold += product.soldUnits;
-      row.revenue +=
-        typeof product.revenue === "number" && product.revenue > 0 ? product.revenue : 0;
-    }
-    if (row.market == null && typeof market === "number" && market > 0) row.market = market;
-    if (!row.costPlus && product.costPlus) row.costPlus = product.costPlus;
-    rows.set(product.commodity, row);
-  }
-  return [...rows]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([commodity, row]) => ({
-      commodity,
-      askingUnitPrice: row.askValue / row.offered,
-      paidUnitPrice: row.sold > 0 ? row.revenue / row.sold : null,
-      marketUnitPrice: row.market,
-      ...(row.costPlus ? { costPlus: row.costPlus } : {}),
-    }));
-}
-
-export function pricingSalesReading(
-  sector: Pick<
-    CorporateSector,
-    | "producerSettlement"
-    | "soldByCommodityTurn"
-    | "effectivePosture"
-    | "soldFraction"
-    | "clearingFactor"
-  >,
-  isCeo: boolean
-): {
-  salesBasis: "settlement" | "estimate";
-  effectivePosture: number | null;
-  soldFraction: number | null;
-  ownSiteFraction?: number | null;
-  clearingFactor: number | null;
-} {
-  const record = fundedSaleRecord(sector.producerSettlement, sector.soldByCommodityTurn);
-  if (record) {
-    const funded = fundedClearingReading(record, record.turn);
-    return {
-      salesBasis: "settlement",
-      effectivePosture: null,
-      soldFraction: funded?.soldFraction ?? null,
-      // Own-site deliveries are CEO-only intel, like the per-output rows.
-      ...(funded && isCeo ? { ownSiteFraction: funded.ownSiteFraction } : {}),
-      clearingFactor: funded?.clearingFactor ?? null,
-    };
-  }
-  const finiteOrNull = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
-  return {
-    salesBasis: "estimate",
-    effectivePosture: finiteOrNull(sector.effectivePosture),
-    soldFraction: finiteOrNull(sector.soldFraction),
-    clearingFactor: finiteOrNull(sector.clearingFactor),
-  };
-}
-
+/** Builds commodity rows and reads the market mode for pricing, capital and throughput. */
 export async function buildSectorCommoditySections(args: {
   sector: CorporateSector;
   /**
