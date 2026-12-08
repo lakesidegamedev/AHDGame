@@ -3,19 +3,20 @@
 import { useState } from "react";
 import Link from "next/link";
 import { CorporationLogo } from "@/components/corporation/CorporationLogo";
+import { CountryFlag } from "@/components/CountryFlag";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import { formatUnits } from "../lib/helpers";
 import { PER_TURN } from "@/lib/commodities/perTurnUnits";
-import { listRowsWithOthers, type MarketRow } from "../lib/marketRows";
+import { buildRankedConsumers, buildRankedProducers } from "../lib/marketRows";
 import type { FundedCountryMarket } from "@/lib/market/producerMarket/fundedCountryViewRules";
 import { formatCurrencyFull } from "@/lib/utils/formatters";
 import type { MarketingBudget, CorpVolume, SyntheticDemandSource } from "../types";
-import { COMMODITY_LABELS, EXTRACTABLE_RESOURCES } from "@/lib/constants/commoditiesCore";
-import {
-  governmentBudgetLineLabels,
-  governmentBuysCommodity,
-} from "@/lib/market/governmentCommodityDemand";
+import { EXTRACTABLE_RESOURCES } from "@/lib/constants/commoditiesCore";
 
 const PAGE_SIZE = 10;
+
+type ConsumerFilter = "all" | "households" | "company";
 
 interface TopProducersConsumersProps {
   topProducers: CorpVolume[];
@@ -25,67 +26,22 @@ interface TopProducersConsumersProps {
   unit: string;
   commodity: string;
   consumerNote?: string;
-  /** Units supplied to this market, so listed buyer receipts can be reconciled against it. */
-  marketSupply?: number;
-  /** Recorded demand for this market, so the listed buyers can be reconciled against it. */
+  /** Recorded demand for this market, so estimated buyers can reconcile to it. */
   marketDemand?: number;
   marketLabel?: string;
   /** The funded market in scope; with its split the lists add up to its totals. */
   market?: FundedCountryMarket | null;
+  /** Per-country funded books so global views list households and governments by country. */
+  fundedCountryBooks?: Record<string, FundedCountryMarket>;
+  activeCountry?: CountryId | null;
   /** True when company rows are what each company offered and ordered on the market. */
   settled?: boolean;
 }
 
-/** Says governments do not buy this good, naming the budget lines that buy goods. Null when they buy it. */
-export function governmentDemandNote(commodity: string): string | null {
-  if (governmentBuysCommodity(commodity)) return null;
-  const lines = governmentBudgetLineLabels().map((l) => l.toLowerCase());
-  const list = `${lines.slice(0, -1).join(", ")} and ${lines.at(-1)}`;
-  return `Governments do not buy this good. Their ${list} budget lines each buy a mix of other goods.`;
-}
-
-/**
- * Demand the listed buyers do not account for, so the list sums to the market
- * total. Only meaningful when buyers carry recorded orders (funded markets).
- * `unlisted` is the positive remainder; `over` is how far the listed buyers
- * exceed recorded demand when company figures (estimated from plant output)
- * overshoot it.
- */
-export function unlistedDemand(
-  demand: number | undefined,
-  consumers: readonly { units: number }[],
-  sources: readonly SyntheticDemandSource[]
-): { unlisted: number; over: number } | null {
-  if (demand == null || !(demand > 0)) return null;
-  if (!sources.some((s) => s.receivedUnits != null)) return null;
-  const listed =
-    consumers.reduce((sum, c) => sum + Math.max(0, c.units), 0) +
-    sources.reduce((sum, s) => sum + Math.max(0, s.units), 0);
-  const gap = Math.round((demand - listed) * 100) / 100;
-  return gap >= 0 ? { unlisted: gap, over: 0 } : { unlisted: 0, over: -gap };
-}
-
-/** Non-company buyer receipts against market supply. Null without received figures. */
-export function buyerFillNotes(
-  sources: readonly SyntheticDemandSource[],
-  supply: number | undefined,
-  unit: string
-): { totals: string; sharing: string | null } | null {
-  const funded = sources.filter((s) => s.receivedUnits != null);
-  if (funded.length === 0) return null;
-  const ordered = funded.reduce((sum, s) => sum + s.units, 0);
-  const received = funded.reduce((sum, s) => sum + (s.receivedUnits ?? 0), 0);
-  const rest =
-    supply != null && supply >= received
-      ? ` The rest of the ${formatUnits(supply, unit)} supplied went to the companies listed or was not sold.`
-      : "";
-  return {
-    totals: `These buyers ordered ${formatUnits(ordered, unit)} and received ${formatUnits(received, unit)}.${rest}`,
-    sharing:
-      received < ordered
-        ? "When supply is short, company plant orders are filled first. Government orders at the same price share what is left in proportion to what each asked for. Households and other buyers follow in a fixed order. Each buyer can also only spend its budget, so fill rates differ."
-        : null,
-  };
+function shareText(units: number, total: number): string | null {
+  if (!(total > 0)) return null;
+  const pct = Math.round((Math.max(0, units) / total) * 100);
+  return pct > 0 ? `${pct}%` : "<1%";
 }
 
 function Pagination({
@@ -104,24 +60,26 @@ function Pagination({
   const start = (page - 1) * PAGE_SIZE + 1;
   const end = Math.min(page * PAGE_SIZE, total);
   return (
-    <div className="flex items-center justify-between mt-3 pt-3 border-t border-card-border">
-      <span className="text-body-sm text-muted tabular-nums">
-        {start}–{end} of {total}
+    <div className="mt-3 flex items-center justify-between border-t border-card-border pt-3">
+      <span className="text-body-sm tabular-nums text-muted">
+        {start}-{end} of {total}
       </span>
       <div className="flex gap-1">
         <button
+          type="button"
           onClick={onPrev}
           disabled={page === 1}
-          className="px-2 py-1 text-body-sm rounded-md border border-card-border text-muted hover:text-foreground disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          className="rounded-md border border-card-border px-2 py-1 text-body-sm text-muted transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
         >
-          ‹ Prev
+          Prev
         </button>
         <button
+          type="button"
           onClick={onNext}
           disabled={page === totalPages}
-          className="px-2 py-1 text-body-sm rounded-md border border-card-border text-muted hover:text-foreground disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          className="rounded-md border border-card-border px-2 py-1 text-body-sm text-muted transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
         >
-          Next ›
+          Next
         </button>
       </div>
     </div>
@@ -139,13 +97,10 @@ function MarketingBudgets({
   const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / PAGE_SIZE)));
   return (
     <div className="rounded-xl border border-card-border bg-card p-6 sm:col-span-2">
-      <h2 className="text-heading font-bold text-foreground mb-1">Marketing budgets by company</h2>
-      <p className="text-body-sm text-muted mb-3">
-        Current configured daily budgets in ₳, the game&apos;s shared accounting unit (not pegged to
-        any currency)
-        {marketLabel ? `; companies by headquarters in the ${marketLabel.toLowerCase()}` : ""}.{" "}
-        These are not settled spending or recorded demand. Budgets may be limited by funding and
-        delivery.
+      <h2 className="mb-1 text-heading font-bold text-foreground">Marketing budgets by company</h2>
+      <p className="mb-3 text-body-sm text-muted">
+        Configured daily budgets in ₳ (not settled spend)
+        {marketLabel ? ` · ${marketLabel}` : ""}.
       </p>
       {rows.length === 0 && (
         <p className="text-body text-muted">
@@ -157,10 +112,10 @@ function MarketingBudgets({
           <Link
             key={c.corpId}
             href={`/corporation/${c.sequentialId ?? c.corpId}`}
-            className="flex items-center justify-between text-body hover:bg-card-elevated/50 -mx-2 px-2 py-1 rounded-lg transition-colors"
+            className="-mx-2 flex items-center justify-between rounded-lg px-2 py-1 text-body transition-colors hover:bg-card-elevated/50"
           >
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-body-sm text-muted tabular-nums font-mono w-4 text-right shrink-0">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="w-4 shrink-0 text-right font-mono text-body-sm tabular-nums text-muted">
                 {(currentPage - 1) * PAGE_SIZE + i + 1}
               </span>
               <CorporationLogo
@@ -169,12 +124,12 @@ function MarketingBudgets({
                 size="h-5 w-5"
                 className="rounded border border-card-border bg-card-elevated"
               />
-              <span className="text-foreground font-medium truncate">{c.name}</span>
+              <span className="truncate font-medium text-foreground">{c.name}</span>
               {c.typeLabel && (
-                <span className="text-body-sm text-muted shrink-0">{c.typeLabel}</span>
+                <span className="shrink-0 text-body-sm text-muted">{c.typeLabel}</span>
               )}
             </div>
-            <span className="text-foreground font-medium tabular-nums shrink-0 ml-2">
+            <span className="ml-2 shrink-0 font-medium tabular-nums text-foreground">
               {formatCurrencyFull(c.dailyBudgetAnchor, "₳")} per day (24 turns)
             </span>
           </Link>
@@ -198,269 +153,302 @@ export default function TopProducersConsumers({
   unit,
   commodity,
   consumerNote,
-  marketSupply,
   marketDemand,
   marketLabel,
   market,
+  fundedCountryBooks,
+  activeCountry,
   settled = false,
 }: TopProducersConsumersProps) {
+  const resolveCountryName = useCountryDisplayName();
   const [producerPage, setProducerPage] = useState(1);
   const [consumerPage, setConsumerPage] = useState(1);
+  const [consumerFilter, setConsumerFilter] = useState<ConsumerFilter>("all");
 
   const showMarketingBudgets = commodity === "advertising" && marketingBudgets !== undefined;
-  // Mining supply on this surface is the nameplate/state-capacity basis, not the
-  // units actually dug, so the caption must not call it output volume.
   const extractionBasis = (EXTRACTABLE_RESOURCES as readonly string[]).includes(commodity);
+
+  const rankedProducers = buildRankedProducers({
+    producers: topProducers,
+    market,
+    settled,
+  });
+  const rankedConsumers = buildRankedConsumers({
+    consumers: topConsumers,
+    market,
+    countryBooks: fundedCountryBooks,
+    activeCountry,
+    countryName: (code) => resolveCountryName(code as CountryId),
+    syntheticDemandSources,
+    marketDemand,
+    settled,
+  });
 
   if (
     !showMarketingBudgets &&
-    topProducers.length === 0 &&
-    topConsumers.length === 0 &&
-    syntheticDemandSources.length === 0
-  )
+    rankedProducers.rows.length === 0 &&
+    rankedConsumers.rows.length === 0
+  ) {
     return null;
+  }
 
-  // Shares are of the corporate producers listed, not of total market supply.
-  const producerTotalUnits = topProducers.reduce((sum, c) => sum + Math.max(0, c.units), 0);
-  const pagedProducers = topProducers.slice(
-    (producerPage - 1) * PAGE_SIZE,
-    producerPage * PAGE_SIZE
+  const hasHouseholds = rankedConsumers.rows.some((r) => r.kind === "households");
+  const activeFilter: ConsumerFilter = hasHouseholds ? consumerFilter : "all";
+  const visibleConsumerPool = rankedConsumers.rows.filter((r) => {
+    if (activeFilter === "all") return true;
+    return r.kind === activeFilter;
+  });
+
+  const producerTotalPages = Math.max(1, Math.ceil(rankedProducers.rows.length / PAGE_SIZE));
+  const safeProducerPage = Math.min(producerPage, producerTotalPages);
+  const pagedProducers = rankedProducers.rows.slice(
+    (safeProducerPage - 1) * PAGE_SIZE,
+    safeProducerPage * PAGE_SIZE
   );
-  const fillNotes = buyerFillNotes(syntheticDemandSources, marketSupply, unit);
-  const governmentNote = governmentDemandNote(commodity);
-  const demandGap = unlistedDemand(marketDemand, topConsumers, syntheticDemandSources);
-  // With a settled split, each list ends with every other seller or buyer so
-  // the rows add up to the market's supply and demand.
-  const producerExtra =
-    settled && market ? listRowsWithOthers(topProducers, market.supplyBy, "sellers") : null;
-  const consumerExtra =
-    settled && market ? listRowsWithOthers(topConsumers, market.demandBy, "buyers") : null;
-  const pagedConsumers = topConsumers.slice(
-    (consumerPage - 1) * PAGE_SIZE,
-    consumerPage * PAGE_SIZE
+
+  const consumerTotalPages = Math.max(1, Math.ceil(visibleConsumerPool.length / PAGE_SIZE));
+  const safeConsumerPage = Math.min(consumerPage, consumerTotalPages);
+  const pagedConsumers = visibleConsumerPool.slice(
+    (safeConsumerPage - 1) * PAGE_SIZE,
+    safeConsumerPage * PAGE_SIZE
   );
+
+  const producerSubtitle = settled
+    ? `Settled offers, ${PER_TURN}`
+    : extractionBasis
+      ? "Production capacity"
+      : "Estimated output";
+  const consumerSubtitle = settled
+    ? `Ranked by volume, ${PER_TURN}`
+    : commodity === "advertising"
+      ? "Plant inputs only (excludes marketing)"
+      : "Estimated demand";
 
   return (
-    <div className="grid sm:grid-cols-2 gap-6 mb-6">
-      {topProducers.length > 0 && (
-        <div className="rounded-xl border border-card-border bg-card p-6">
-          <h2 className="text-heading font-bold text-foreground mb-1">Top producers</h2>
-          <p className="text-body-sm text-muted mb-3">
-            {settled
-              ? "Companies by units offered on the market, with their share of what companies offered. With the rows below they add up to the market's supply"
-              : extractionBasis
-                ? "Largest corporations by production capacity, not dug output, with their share of the capacity listed here. Not market share: it leaves out any other supply"
-                : "Largest corporations by estimated output, with their share of the corporate output listed here. These are model estimates, not in the same unit as the market totals, and not market share"}
-            {marketLabel ? ` in the ${marketLabel.toLowerCase()}` : ""}
-            {settled ? `. Figures are ${PER_TURN}.` : "."}
-          </p>
-          <div className="space-y-2">
-            {pagedProducers.map((c, i) => (
-              <Link
-                key={c.corpId}
-                href={`/corporation/${c.sequentialId ?? c.corpId}`}
-                className="flex items-center justify-between text-body hover:bg-card-elevated/50 -mx-2 px-2 py-1 rounded-lg transition-colors"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-body-sm text-muted tabular-nums font-mono w-4 text-right shrink-0">
-                    {(producerPage - 1) * PAGE_SIZE + i + 1}
-                  </span>
-                  <CorporationLogo
-                    logoUrl={c.logoUrl}
-                    name={c.name}
-                    size="h-5 w-5"
-                    className="rounded border border-card-border bg-card-elevated"
-                  />
-                  <span className="text-foreground font-medium truncate">{c.name}</span>
-                  {c.typeLabel && (
-                    <span className="text-body-sm text-muted shrink-0">{c.typeLabel}</span>
-                  )}
-                </div>
-                <span className="text-success font-medium tabular-nums shrink-0 ml-2">
-                  {formatUnits(c.units, unit)}
-                  {producerTotalUnits > 0 && (
-                    <span className="ml-1.5 text-body-sm text-muted">
-                      {Math.round((Math.max(0, c.units) / producerTotalUnits) * 100)}%
-                    </span>
-                  )}
-                </span>
-              </Link>
-            ))}
+    <div className="mb-6 grid gap-6 sm:grid-cols-2">
+      {rankedProducers.rows.length > 0 && (
+        <div className="flex flex-col rounded-xl border border-card-border bg-card p-6">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h2 className="text-heading font-bold text-foreground">Top producers</h2>
+              <p className="text-body-sm text-muted">{producerSubtitle}</p>
+            </div>
+            {rankedProducers.total > 0 && (
+              <span className="rounded-full bg-card-elevated px-2.5 py-0.5 text-body-sm font-medium tabular-nums text-muted">
+                {formatUnits(rankedProducers.total, unit)}
+              </span>
+            )}
           </div>
-          {producerExtra && market && (
-            <ListTotals
-              rows={producerExtra}
-              totalLabel="Total offered"
-              total={market.supply}
-              unit={unit}
+          <div className="space-y-1.5">
+            {pagedProducers.map((row, i) => {
+              const rank = (safeProducerPage - 1) * PAGE_SIZE + i + 1;
+              const share = shareText(row.units, rankedProducers.total);
+              if (row.kind === "company") {
+                return (
+                  <Link
+                    key={row.key}
+                    href={`/corporation/${row.sequentialId ?? row.corpId}`}
+                    className="-mx-2 flex items-center justify-between rounded-lg px-2 py-1 text-body transition-colors hover:bg-card-elevated/50"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="w-4 shrink-0 text-right font-mono text-body-sm tabular-nums text-muted">
+                        {rank}
+                      </span>
+                      <CorporationLogo
+                        logoUrl={row.logoUrl}
+                        name={row.name}
+                        size="h-5 w-5"
+                        className="rounded border border-card-border bg-card-elevated"
+                      />
+                      <span className="truncate font-medium text-foreground">{row.name}</span>
+                      {row.typeLabel && (
+                        <span className="shrink-0 text-body-sm text-muted">{row.typeLabel}</span>
+                      )}
+                    </div>
+                    <span className="ml-2 shrink-0 font-medium tabular-nums text-success">
+                      {formatUnits(row.units, unit)}
+                      {share && <span className="ml-1.5 text-body-sm text-muted">{share}</span>}
+                    </span>
+                  </Link>
+                );
+              }
+              return (
+                <div
+                  key={row.key}
+                  className="-mx-2 flex items-center justify-between rounded-lg px-2 py-1 text-body"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="w-4 shrink-0 text-right font-mono text-body-sm tabular-nums text-muted">
+                      {rank}
+                    </span>
+                    <span className="truncate font-medium text-muted">{row.label}</span>
+                    <span className="shrink-0 rounded bg-card-elevated px-1.5 py-0.5 text-body-sm text-muted">
+                      {row.badge}
+                    </span>
+                  </div>
+                  <span className="ml-2 shrink-0 font-medium tabular-nums text-success">
+                    {formatUnits(row.units, unit)}
+                    {share && <span className="ml-1.5 text-body-sm text-muted">{share}</span>}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-auto">
+            <Pagination
+              page={safeProducerPage}
+              total={rankedProducers.rows.length}
+              onPrev={() => setProducerPage((p) => Math.max(1, p - 1))}
+              onNext={() => setProducerPage((p) => Math.min(producerTotalPages, p + 1))}
             />
-          )}
-          <Pagination
-            page={producerPage}
-            total={topProducers.length}
-            onPrev={() => setProducerPage((p) => Math.max(1, p - 1))}
-            onNext={() =>
-              setProducerPage((p) => Math.min(Math.ceil(topProducers.length / PAGE_SIZE), p + 1))
-            }
-          />
+          </div>
         </div>
       )}
 
-      {(topConsumers.length > 0 || syntheticDemandSources.length > 0) && (
-        <div className="rounded-xl border border-card-border bg-card p-6">
-          <h2 className="text-heading font-bold text-foreground mb-1">Top consumers</h2>
-          <p className="text-body-sm text-muted mb-3">
-            {settled
-              ? "Companies by units ordered on the market (plant inputs and marketing). With the rows below they add up to the market's demand"
-              : "Largest corporations by estimated input demand (model estimates, not in the same unit as the market totals)"}
-            {!settled &&
-              commodity === "advertising" &&
-              " (plant inputs only; excludes marketing budgets)"}
-            {marketLabel ? ` in the ${marketLabel.toLowerCase()}` : ""}
-            {settled ? `. Figures are ${PER_TURN}.` : "."}
-          </p>
-          {consumerNote && <p className="text-body-sm text-muted mb-3">{consumerNote}</p>}
-          {governmentNote && <p className="text-body-sm text-muted mb-3">{governmentNote}</p>}
-          {fillNotes && (
-            <p className="text-body-sm text-muted mb-3">
-              {fillNotes.totals}
-              {fillNotes.sharing ? ` ${fillNotes.sharing}` : ""}
-            </p>
-          )}
-          {demandGap && (
-            <p className="text-body-sm text-muted mb-3">
-              Company figures are estimated from plant output and utilisation, not recorded orders.
-              {demandGap.over > 0
-                ? ` The listed buyers add up to ${formatUnits(demandGap.over, unit)} more than the recorded demand of ${formatUnits(marketDemand ?? 0, unit)}.`
-                : ""}
-            </p>
-          )}
-          <div className="space-y-2">
-            {pagedConsumers.map((c, i) => (
-              <Link
-                key={c.corpId}
-                href={`/corporation/${c.sequentialId ?? c.corpId}`}
-                className="flex items-center justify-between text-body hover:bg-card-elevated/50 -mx-2 px-2 py-1 rounded-lg transition-colors"
+      {rankedConsumers.rows.length > 0 && (
+        <div className="flex flex-col rounded-xl border border-card-border bg-card p-6">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-heading font-bold text-foreground">Top consumers</h2>
+              <p className="text-body-sm text-muted" title={consumerNote}>
+                {consumerSubtitle}
+              </p>
+            </div>
+            {hasHouseholds ? (
+              <div
+                className="inline-flex rounded-lg border border-card-border bg-card-elevated p-0.5"
+                role="group"
+                aria-label="Filter consumers"
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-body-sm text-muted tabular-nums font-mono w-4 text-right shrink-0">
-                    {(consumerPage - 1) * PAGE_SIZE + i + 1}
-                  </span>
-                  <CorporationLogo
-                    logoUrl={c.logoUrl}
-                    name={c.name}
-                    size="h-5 w-5"
-                    className="rounded border border-card-border bg-card-elevated"
-                  />
-                  <span className="text-foreground font-medium truncate">{c.name}</span>
-                  {c.typeLabel && (
-                    <span className="text-body-sm text-muted shrink-0">{c.typeLabel}</span>
-                  )}
-                </div>
-                <span className="text-error font-medium tabular-nums shrink-0 ml-2">
-                  {formatUnits(c.units, unit)}
+                {(
+                  [
+                    ["all", "All"],
+                    ["households", "Households"],
+                    ["company", "Companies"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => {
+                      setConsumerFilter(value);
+                      setConsumerPage(1);
+                    }}
+                    className={`rounded-md px-2 py-0.5 text-body-sm font-medium transition-colors ${
+                      activeFilter === value
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted hover:text-foreground"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              rankedConsumers.total > 0 && (
+                <span className="rounded-full bg-card-elevated px-2.5 py-0.5 text-body-sm font-medium tabular-nums text-muted">
+                  {formatUnits(rankedConsumers.total, unit)}
                 </span>
-              </Link>
-            ))}
-            {!consumerExtra &&
-              consumerPage === Math.max(1, Math.ceil(topConsumers.length / PAGE_SIZE)) &&
-              syntheticDemandSources?.map((source) => (
-                <div
-                  key={source.name}
-                  className="flex items-center justify-between text-body -mx-2 px-2 py-1 rounded-lg bg-card-elevated/30 border border-dashed border-card-border"
-                  title={source.description}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-body-sm text-muted tabular-nums font-mono w-4 text-right shrink-0">
-                      ⚙
-                    </span>
-                    <span className="text-muted font-medium truncate">{source.name}</span>
-                    <span className="text-body-sm text-muted shrink-0">
-                      {source.receivedUnits != null ? "Buyer" : "System"}
-                    </span>
-                  </div>
-                  <span className="text-muted font-medium tabular-nums shrink-0 ml-2 text-right">
-                    {formatUnits(source.units, unit)}
-                    {source.receivedUnits != null && (
-                      <span className="block text-body-sm font-normal">
-                        {formatUnits(source.receivedUnits, unit)} received
-                      </span>
-                    )}
-                  </span>
-                </div>
-              ))}
-            {!consumerExtra &&
-              consumerPage === Math.max(1, Math.ceil(topConsumers.length / PAGE_SIZE)) &&
-              demandGap &&
-              demandGap.unlisted > 0 && (
-                <div
-                  className="flex items-center justify-between text-body -mx-2 px-2 py-1 rounded-lg bg-card-elevated/30 border border-dashed border-card-border"
-                  title="Recorded demand that is not matched to a listed company or buyer group."
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-body-sm text-muted tabular-nums font-mono w-4 text-right shrink-0">
-                      ⚙
-                    </span>
-                    <span className="text-muted font-medium truncate">Other buyers</span>
-                    <span className="text-body-sm text-muted shrink-0">Unlisted</span>
-                  </div>
-                  <span className="text-muted font-medium tabular-nums shrink-0 ml-2 text-right">
-                    {formatUnits(demandGap.unlisted, unit)}
-                  </span>
-                </div>
-              )}
+              )
+            )}
           </div>
-          {consumerExtra && market && (
-            <ListTotals
-              rows={consumerExtra}
-              totalLabel="Total ordered"
-              total={market.demand}
-              unit={unit}
+          <div className="space-y-1.5">
+            {pagedConsumers.map((row, i) => {
+              const rank = (safeConsumerPage - 1) * PAGE_SIZE + i + 1;
+              const share = shareText(row.units, rankedConsumers.total);
+              if (row.kind === "company") {
+                return (
+                  <Link
+                    key={row.key}
+                    href={`/corporation/${row.sequentialId ?? row.corpId}`}
+                    className="-mx-2 flex items-center justify-between rounded-lg px-2 py-1 text-body transition-colors hover:bg-card-elevated/50"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="w-4 shrink-0 text-right font-mono text-body-sm tabular-nums text-muted">
+                        {rank}
+                      </span>
+                      <CorporationLogo
+                        logoUrl={row.logoUrl}
+                        name={row.name}
+                        size="h-5 w-5"
+                        className="rounded border border-card-border bg-card-elevated"
+                      />
+                      <span className="truncate font-medium text-foreground">{row.name}</span>
+                      {row.typeLabel && (
+                        <span className="shrink-0 text-body-sm text-muted">{row.typeLabel}</span>
+                      )}
+                    </div>
+                    <span className="ml-2 shrink-0 font-medium tabular-nums text-error">
+                      {formatUnits(row.units, unit)}
+                      {share && <span className="ml-1.5 text-body-sm text-muted">{share}</span>}
+                    </span>
+                  </Link>
+                );
+              }
+              if (row.kind === "households") {
+                return (
+                  <div
+                    key={row.key}
+                    className="-mx-2 flex items-center justify-between rounded-lg px-2 py-1 text-body"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="w-4 shrink-0 text-right font-mono text-body-sm tabular-nums text-muted">
+                        {rank}
+                      </span>
+                      {row.countryId && (
+                        <CountryFlag country={row.countryId as CountryId} size="sm" />
+                      )}
+                      <span className="truncate font-medium text-foreground">{row.label}</span>
+                      <span className="shrink-0 rounded bg-info/15 px-1.5 py-0.5 text-body-sm text-info">
+                        Households
+                      </span>
+                    </div>
+                    <span className="ml-2 shrink-0 font-medium tabular-nums text-info">
+                      {formatUnits(row.units, unit)}
+                      {share && <span className="ml-1.5 text-body-sm text-muted">{share}</span>}
+                    </span>
+                  </div>
+                );
+              }
+              return (
+                <div
+                  key={row.key}
+                  className="-mx-2 flex items-center justify-between rounded-lg px-2 py-1 text-body"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="w-4 shrink-0 text-right font-mono text-body-sm tabular-nums text-muted">
+                      {rank}
+                    </span>
+                    {row.countryId && (
+                      <CountryFlag country={row.countryId as CountryId} size="sm" />
+                    )}
+                    <span className="truncate font-medium text-muted">{row.label}</span>
+                    <span className="shrink-0 rounded bg-card-elevated px-1.5 py-0.5 text-body-sm text-muted">
+                      {row.badge}
+                    </span>
+                  </div>
+                  <span className="ml-2 shrink-0 font-medium tabular-nums text-error">
+                    {formatUnits(row.units, unit)}
+                    {share && <span className="ml-1.5 text-body-sm text-muted">{share}</span>}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-auto">
+            <Pagination
+              page={safeConsumerPage}
+              total={visibleConsumerPool.length}
+              onPrev={() => setConsumerPage((p) => Math.max(1, p - 1))}
+              onNext={() => setConsumerPage((p) => Math.min(consumerTotalPages, p + 1))}
             />
-          )}
-          <Pagination
-            page={consumerPage}
-            total={topConsumers.length}
-            onPrev={() => setConsumerPage((p) => Math.max(1, p - 1))}
-            onNext={() =>
-              setConsumerPage((p) => Math.min(Math.ceil(topConsumers.length / PAGE_SIZE), p + 1))
-            }
-          />
+          </div>
         </div>
       )}
+
       {showMarketingBudgets && (
         <MarketingBudgets key={marketLabel} rows={marketingBudgets} marketLabel={marketLabel} />
       )}
-    </div>
-  );
-}
-
-/** The rows after the listed companies, then the total they all add up to. */
-function ListTotals({
-  rows,
-  totalLabel,
-  total,
-  unit,
-}: {
-  rows: readonly MarketRow[];
-  totalLabel: string;
-  total: number;
-  unit: string;
-}) {
-  return (
-    <div className="mt-2 space-y-1 border-t border-card-border pt-2" data-testid="list-totals">
-      {rows.map((r) => (
-        <div key={r.key} className="flex items-center justify-between text-body">
-          <span className="text-muted">{r.label}</span>
-          <span className="tabular-nums text-muted">{formatUnits(r.units, unit)}</span>
-        </div>
-      ))}
-      <div className="flex items-center justify-between text-body font-semibold">
-        <span className="text-foreground">{totalLabel}</span>
-        <span className="tabular-nums text-foreground">
-          {formatUnits(total, unit)} {PER_TURN}
-        </span>
-      </div>
     </div>
   );
 }

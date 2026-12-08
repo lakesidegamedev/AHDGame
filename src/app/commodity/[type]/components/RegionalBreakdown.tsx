@@ -11,7 +11,7 @@ import {
   formatCommodityPrice,
   getCommodityDisplayCurrency,
 } from "@/lib/commodity-map/commodityPriceDisplay";
-import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
+import { useCountryDisplayName, useEnabledCountries } from "@/contexts/RegisteredCountriesContext";
 
 /** Regions shown per country before the list folds. */
 const REGION_PREVIEW_ROWS = 8;
@@ -31,6 +31,8 @@ interface RegionalBreakdownProps {
   /** Each country's market total (its funded book), so the regions add up to it. */
   countryTotals?: Record<string, { supply: number; demand: number }>;
   nationalPrices?: Record<string, number>;
+  /** Override player-enabled countries (defaults to runtime RegisteredCountriesContext). */
+  enabledCountries?: readonly string[];
   governmentPurchases?: {
     turn: number;
     byState: Record<string, number>;
@@ -39,6 +41,14 @@ interface RegionalBreakdownProps {
   } | null;
   showGovernmentPurchases?: boolean;
   worldView?: boolean;
+}
+
+interface CountryGroup {
+  country: string;
+  ids: string[];
+  supply: number;
+  demand: number;
+  volume: number;
 }
 
 export default function RegionalBreakdown({
@@ -54,14 +64,19 @@ export default function RegionalBreakdown({
   nationalDemand = {},
   nationalPrices = {},
   countryTotals,
+  enabledCountries,
   governmentPurchases,
   showGovernmentPurchases = false,
   worldView = true,
 }: RegionalBreakdownProps) {
   const resolveCountryName = useCountryDisplayName();
+  const contextEnabled = useEnabledCountries();
+  const enabledSet = new Set<string>(enabledCountries ?? contextEnabled);
   const [isOpen, setIsOpen] = useState(true);
-
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  // Tracks expanded "Show all N regions" lists for active countries and open econ-only countries.
+  const [expandedRegions, setExpandedRegions] = useState<Record<string, boolean>>({});
+  // Tracks which individual economy-only countries have been toggled open.
+  const [openEconCountries, setOpenEconCountries] = useState<Record<string, boolean>>({});
 
   const stateIds = Object.keys(stateCountryMap);
   const byCountry = new Map<string, string[]>();
@@ -71,25 +86,36 @@ export default function RegionalBreakdown({
     list.push(stateId);
     byCountry.set(country, list);
   }
-  // Largest market first, and the biggest regions first inside each one.
+
   const volume = (id: string) => (stateSupply[id] ?? 0) + (stateDemand[id] ?? 0);
-  const groups = [...byCountry.entries()]
-    .map(([country, ids]) => ({
-      country,
-      ids: ids.sort((a, b) => volume(b) - volume(a)),
-      total: ids.reduce((sum, id) => sum + volume(id), 0),
-    }))
-    .sort((a, b) => b.total - a.total);
-  // Countries with no regions on the map (economy-only countries, and plant
-  // countries without regional data) get one row each from the national totals.
-  const nationalVolume = (c: string) => (nationalSupply[c] ?? 0) + (nationalDemand[c] ?? 0);
-  const economyOnly = [...new Set([...Object.keys(nationalSupply), ...Object.keys(nationalDemand)])]
-    .filter((c) => !byCountry.has(c) && nationalVolume(c) > 0)
-    .sort((a, b) => nationalVolume(b) - nationalVolume(a));
-  const economyOnlyExpanded = expanded["__economyOnly"] ?? false;
-  const economyOnlyVisible = economyOnlyExpanded
-    ? economyOnly
-    : economyOnly.slice(0, REGION_PREVIEW_ROWS);
+  const allCountries = new Set<string>([
+    ...byCountry.keys(),
+    ...Object.keys(nationalSupply),
+    ...Object.keys(nationalDemand),
+  ]);
+
+  const activeGroups: CountryGroup[] = [];
+  const econGroups: CountryGroup[] = [];
+
+  for (const country of allCountries) {
+    const ids = (byCountry.get(country) ?? []).sort((a, b) => volume(b) - volume(a));
+    const regionSupply = ids.reduce((sum, id) => sum + (stateSupply[id] ?? 0), 0);
+    const regionDemand = ids.reduce((sum, id) => sum + (stateDemand[id] ?? 0), 0);
+    const supply = countryTotals?.[country]?.supply ?? nationalSupply[country] ?? regionSupply;
+    const demand = countryTotals?.[country]?.demand ?? nationalDemand[country] ?? regionDemand;
+    const totalVol = supply + demand;
+    if (ids.length === 0 && !(totalVol > 0)) continue;
+
+    const entry: CountryGroup = { country, ids, supply, demand, volume: totalVol };
+    // In single-country drilldown show the selected country expanded; in world view
+    // keep player-enabled countries with regions expanded and collapse economy-only countries.
+    const isActive = (!worldView && ids.length > 0) || (enabledSet.has(country) && ids.length > 0);
+    if (isActive) activeGroups.push(entry);
+    else econGroups.push(entry);
+  }
+
+  activeGroups.sort((a, b) => b.volume - a.volume);
+  econGroups.sort((a, b) => b.volume - a.volume);
 
   const balanceCells = (supply: number, demand: number) => {
     const balance = supply - demand;
@@ -100,7 +126,7 @@ export default function RegionalBreakdown({
         <td className="py-1.5 text-right tabular-nums text-success">{formatUnits(supply, unit)}</td>
         <td className="py-1.5 text-right tabular-nums text-error">{formatUnits(demand, unit)}</td>
         <td
-          className={`py-1.5 text-right tabular-nums font-medium ${
+          className={`py-1.5 text-right font-medium tabular-nums ${
             balance > 0 ? "text-success" : balance < 0 ? "text-error" : "text-muted"
           }`}
         >
@@ -122,21 +148,114 @@ export default function RegionalBreakdown({
     );
   };
 
+  const renderRegionRows = (group: CountryGroup, indented: boolean) => {
+    const { country, ids } = group;
+    const currencyCode = getCommodityDisplayCurrency(country as CountryId);
+    const isExpanded = expandedRegions[country] ?? false;
+    const visible = isExpanded ? ids : ids.slice(0, REGION_PREVIEW_ROWS);
+    const hidden = ids.length - visible.length;
+
+    return (
+      <>
+        {visible.map((stateId) => {
+          const supply = stateSupply[stateId] ?? 0;
+          const demand = stateDemand[stateId] ?? 0;
+          const name = getStateDisplayName(country as CountryId, stateId);
+          return (
+            <tr
+              key={stateId}
+              className={`border-b border-card-border/30 ${indented ? "bg-card-elevated/35" : ""}`}
+            >
+              <td
+                className={`max-w-[12rem] truncate py-1.5 pr-3 font-medium text-foreground ${indented ? "pl-7 text-muted" : ""}`}
+                title={name}
+              >
+                {name}
+                {showGovernmentPurchases && governmentPurchases && (
+                  <span className="block text-body-sm text-muted">
+                    Government bought {formatUnits(governmentPurchases.byState[stateId] ?? 0, unit)}
+                  </span>
+                )}
+              </td>
+              <td className="py-1.5 text-right font-mono tabular-nums text-foreground">
+                {formatCommodityPrice(
+                  statePrices[stateId] ?? globalPrice,
+                  currencyCode,
+                  forexEnabled,
+                  exchangeRates
+                )}
+              </td>
+              {balanceCells(supply, demand)}
+            </tr>
+          );
+        })}
+        {regionFooterRows({
+          ids,
+          visible,
+          stateSupply,
+          stateDemand,
+          total: countryTotals?.[country],
+        })
+          // For collapsed-then-opened econ countries, the header row already shows the country total.
+          .filter((row) => !(indented && row.key === "total"))
+          .map((row) => (
+            <tr
+              key={row.key}
+              className={`border-b border-card-border/30 ${
+                row.key === "total" ? "font-semibold" : "text-muted"
+              } ${indented ? "bg-card-elevated/35" : ""}`}
+            >
+              <td
+                className={`py-1.5 pr-3 ${indented ? "pl-7" : ""}`}
+                title={
+                  row.key === "countryWide"
+                    ? "Difference between regional rows and country total (includes national-level orders and market basis differences)."
+                    : undefined
+                }
+              >
+                {row.label}
+              </td>
+              <td />
+              {balanceCells(row.supply, row.demand)}
+            </tr>
+          ))}
+        {(hidden > 0 || isExpanded) && ids.length > REGION_PREVIEW_ROWS && (
+          <tr className={indented ? "bg-card-elevated/35" : ""}>
+            <td colSpan={6} className={`pt-1.5 pb-1 ${indented ? "pl-7" : ""}`}>
+              <button
+                type="button"
+                onClick={() => setExpandedRegions((prev) => ({ ...prev, [country]: !isExpanded }))}
+                className="text-body-sm font-medium text-primary hover:underline"
+              >
+                {isExpanded ? "Show fewer" : `Show all ${ids.length} regions`}
+              </button>
+            </td>
+          </tr>
+        )}
+      </>
+    );
+  };
+
+  const badgeText =
+    worldView && econGroups.length > 0
+      ? `${activeGroups.length} active · ${econGroups.length} economy-only`
+      : `${stateIds.length} regions`;
+
   return (
-    <div className="rounded-xl border border-card-border bg-card mb-6 overflow-hidden">
+    <div className="mb-6 overflow-hidden rounded-xl border border-card-border bg-card">
       <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center justify-between px-6 py-4 hover:bg-card-elevated/50 transition-colors"
+        className="flex w-full items-center justify-between px-6 py-4 transition-colors hover:bg-card-elevated/50"
       >
         <div className="flex items-center gap-2">
           <h2 className="text-heading font-bold text-foreground">Regional breakdown</h2>
-          <span className="text-body-sm text-muted px-2 py-0.5 rounded-full bg-card-elevated">
-            {stateIds.length} regions
-            {economyOnly.length > 0 ? ` + ${economyOnly.length} countries` : ""}
+          <span className="rounded-full bg-card-elevated px-2 py-0.5 text-body-sm text-muted">
+            {badgeText}
           </span>
         </div>
         <svg
-          className={`w-5 h-5 text-muted transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+          className={`h-5 w-5 text-muted transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
           fill="none"
           viewBox="0 0 24 24"
           strokeWidth="2"
@@ -152,7 +271,7 @@ export default function RegionalBreakdown({
               {governmentPurchases ? (
                 <>
                   Government purchases by regional market, turn {governmentPurchases.turn} (units
-                  per turn). These are settled purchases, separate from modelled demand.
+                  per turn).
                 </>
               ) : (
                 <>Government purchases by regional market: unavailable for this turn.</>
@@ -172,172 +291,67 @@ export default function RegionalBreakdown({
                 </th>
               </tr>
             </thead>
-            {groups.map(({ country, ids }) => {
-              const currencyCode = getCommodityDisplayCurrency(country as CountryId);
-              const isExpanded = expanded[country] ?? false;
-              const visible = isExpanded ? ids : ids.slice(0, REGION_PREVIEW_ROWS);
-              const hidden = ids.length - visible.length;
-
-              return (
-                <tbody key={country}>
-                  <tr>
-                    <td colSpan={6} className="pb-1 pt-4">
-                      <span className="flex items-center gap-1.5 text-body-sm font-bold uppercase tracking-wider text-muted-foreground">
-                        <CountryFlag country={country as CountryId} size="sm" />
-                        {resolveCountryName(country as CountryId)}
-                        <span className="font-normal normal-case tracking-normal text-muted">
-                          {ids.length} regions
-                        </span>
-                      </span>
-                    </td>
-                  </tr>
-                  {visible.map((stateId) => {
-                    const supply = stateSupply[stateId] ?? 0;
-                    const demand = stateDemand[stateId] ?? 0;
-                    const stateBalance = supply - demand;
-                    const stateTotal = supply + demand;
-                    const stateSupplyPct = stateTotal > 0 ? (supply / stateTotal) * 100 : 50;
-                    const name = getStateDisplayName(country as CountryId, stateId);
-
-                    return (
-                      <tr key={stateId} className="border-b border-card-border/30">
-                        <td
-                          className="max-w-[12rem] truncate py-1.5 pr-3 font-medium text-foreground"
-                          title={name}
-                        >
-                          {name}
-                          {showGovernmentPurchases && governmentPurchases && (
-                            <span className="block text-body-sm text-muted">
-                              Government bought{" "}
-                              {formatUnits(governmentPurchases.byState[stateId] ?? 0, unit)}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-1.5 text-right font-mono tabular-nums text-foreground">
-                          {formatCommodityPrice(
-                            statePrices[stateId] ?? globalPrice,
-                            currencyCode,
-                            forexEnabled,
-                            exchangeRates
-                          )}
-                        </td>
-                        <td className="py-1.5 text-right tabular-nums text-success">
-                          {formatUnits(supply, unit)}
-                        </td>
-                        <td className="py-1.5 text-right tabular-nums text-error">
-                          {formatUnits(demand, unit)}
-                        </td>
-                        <td
-                          className={`py-1.5 text-right tabular-nums font-medium ${
-                            stateBalance > 0
-                              ? "text-success"
-                              : stateBalance < 0
-                                ? "text-error"
-                                : "text-muted"
-                          }`}
-                        >
-                          {stateBalance > 0 ? "+" : ""}
-                          {formatUnits(stateBalance, unit)}
-                        </td>
-                        <td className="py-1.5 pl-4">
-                          {stateTotal > 0 && (
-                            <div
-                              className="flex h-1.5 w-full overflow-hidden rounded-full bg-card-elevated"
-                              title={`${Math.round(stateSupplyPct)}% of local volume is supply`}
-                            >
-                              <div
-                                className="h-full bg-success/60"
-                                style={{ width: `${stateSupplyPct}%` }}
-                              />
-                              <div className="h-full flex-1 bg-error/60" />
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {regionFooterRows({
-                    ids,
-                    visible,
-                    stateSupply,
-                    stateDemand,
-                    total: countryTotals?.[country],
-                  }).map((row) => (
-                    <tr
-                      key={row.key}
-                      className={`border-b border-card-border/30 ${row.key === "total" ? "font-semibold" : "text-muted"}`}
-                    >
-                      <td className="py-1.5 pr-3">{row.label}</td>
-                      <td />
-                      {balanceCells(row.supply, row.demand)}
-                    </tr>
-                  ))}
-                  {(hidden > 0 || isExpanded) && ids.length > REGION_PREVIEW_ROWS && (
-                    <tr>
-                      <td colSpan={6} className="pt-1.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpanded((prev) => ({ ...prev, [country]: !isExpanded }))
-                          }
-                          className="text-body-sm font-medium text-primary hover:underline"
-                        >
-                          {isExpanded ? "Show fewer" : `Show all ${ids.length} regions`}
-                        </button>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              );
-            })}
-            {economyOnly.length > 0 && (
-              <tbody>
+            {activeGroups.map((group) => (
+              <tbody key={group.country}>
                 <tr>
                   <td colSpan={6} className="pb-1 pt-4">
                     <span className="flex items-center gap-1.5 text-body-sm font-bold uppercase tracking-wider text-muted-foreground">
-                      Other countries
+                      <CountryFlag country={group.country as CountryId} size="sm" />
+                      {resolveCountryName(group.country as CountryId)}
                       <span className="font-normal normal-case tracking-normal text-muted">
-                        national totals, no regional data
+                        {group.ids.length} regions
                       </span>
                     </span>
                   </td>
                 </tr>
-                {economyOnlyVisible.map((country) => (
-                  <tr key={country} className="border-b border-card-border/30">
-                    <td className="max-w-[12rem] truncate py-1.5 pr-3 font-medium text-foreground">
-                      <span className="flex items-center gap-1.5">
-                        <CountryFlag country={country as CountryId} size="sm" />
-                        {resolveCountryName(country as CountryId)}
+                {renderRegionRows(group, false)}
+              </tbody>
+            ))}
+            {econGroups.length > 0 && (
+              <tbody>
+                <tr className="border-b border-card-border">
+                  <td colSpan={6} className="pb-1.5 pt-5">
+                    <span className="flex items-center gap-2 text-body-sm font-bold uppercase tracking-wider text-muted">
+                      Economy-only countries ({econGroups.length})
+                      <span className="font-normal normal-case tracking-normal">
+                        click a country to view regions
                       </span>
-                    </td>
-                    <td className="py-1.5 text-right font-mono tabular-nums text-foreground">
-                      {formatCommodityPrice(
-                        nationalPrices[country] ?? globalPrice,
+                    </span>
+                  </td>
+                </tr>
+                {econGroups.map((group) => {
+                  const { country, ids } = group;
+                  const hasRegions = ids.length > 0;
+                  const isCountryOpen = openEconCountries[country] ?? false;
+                  const price =
+                    nationalPrices[country] ??
+                    (ids[0] != null ? statePrices[ids[0]] : undefined) ??
+                    globalPrice;
+                  const countryName = resolveCountryName(country as CountryId);
+
+                  return (
+                    <EconCountryRows
+                      key={country}
+                      country={country}
+                      countryName={countryName}
+                      regionCount={ids.length}
+                      hasRegions={hasRegions}
+                      isOpen={isCountryOpen}
+                      onToggle={() =>
+                        setOpenEconCountries((prev) => ({ ...prev, [country]: !isCountryOpen }))
+                      }
+                      priceCell={formatCommodityPrice(
+                        price,
                         getCommodityDisplayCurrency(country as CountryId),
                         forexEnabled,
                         exchangeRates
                       )}
-                    </td>
-                    {balanceCells(nationalSupply[country] ?? 0, nationalDemand[country] ?? 0)}
-                  </tr>
-                ))}
-                {economyOnly.length > REGION_PREVIEW_ROWS && (
-                  <tr>
-                    <td colSpan={6} className="pt-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpanded((prev) => ({ ...prev, __economyOnly: !economyOnlyExpanded }))
-                        }
-                        className="text-body-sm font-medium text-primary hover:underline"
-                      >
-                        {economyOnlyExpanded
-                          ? "Show fewer"
-                          : `Show all ${economyOnly.length} countries`}
-                      </button>
-                    </td>
-                  </tr>
-                )}
+                      balanceCells={balanceCells(group.supply, group.demand)}
+                    >
+                      {hasRegions && isCountryOpen ? renderRegionRows(group, true) : null}
+                    </EconCountryRows>
+                  );
+                })}
               </tbody>
             )}
           </table>
@@ -368,10 +382,68 @@ export default function RegionalBreakdown({
   );
 }
 
+function EconCountryRows({
+  country,
+  countryName,
+  regionCount,
+  hasRegions,
+  isOpen,
+  onToggle,
+  priceCell,
+  balanceCells,
+  children,
+}: {
+  country: string;
+  countryName: string;
+  regionCount: number;
+  hasRegions: boolean;
+  isOpen: boolean;
+  onToggle: () => void;
+  priceCell: string;
+  balanceCells: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <>
+      <tr className="border-b border-card-border/40 hover:bg-card-elevated/40">
+        <td className="max-w-[14rem] py-2 pr-3 font-medium text-foreground">
+          {hasRegions ? (
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              onClick={onToggle}
+              className="flex w-full items-center gap-1.5 text-left"
+            >
+              <span
+                className={`inline-block w-3.5 text-body-sm ${isOpen ? "text-primary" : "text-muted"}`}
+                aria-hidden
+              >
+                {isOpen ? "▾" : "▸"}
+              </span>
+              <CountryFlag country={country as CountryId} size="sm" />
+              <span className="truncate">{countryName}</span>
+              <span className="shrink-0 text-body-sm font-normal text-muted">
+                {regionCount} regions
+              </span>
+            </button>
+          ) : (
+            <span className="flex items-center gap-1.5 pl-5">
+              <CountryFlag country={country as CountryId} size="sm" />
+              <span className="truncate">{countryName}</span>
+            </span>
+          )}
+        </td>
+        <td className="py-2 text-right font-mono tabular-nums text-foreground">{priceCell}</td>
+        {balanceCells}
+      </tr>
+      {children}
+    </>
+  );
+}
+
 /**
  * Rows under a country's listed regions so the column adds up to the
- * country's market total: regions not shown yet, the difference from the country total, then the total. The difference can
- * also reflect different market bases, so it is not attributed to a region. Without a total only the hidden regions row.
+ * country's market total: hidden regions, national-level difference, then total.
  */
 export function regionFooterRows(input: {
   ids: readonly string[];
@@ -400,7 +472,7 @@ export function regionFooterRows(input: {
   if (Math.abs(wideSupply) > 0.005 || Math.abs(wideDemand) > 0.005)
     rows.push({
       key: "countryWide",
-      label: "Difference from country total (includes different market bases)",
+      label: "Other national volume",
       supply: wideSupply,
       demand: wideDemand,
     });
