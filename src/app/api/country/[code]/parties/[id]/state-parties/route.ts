@@ -47,7 +47,12 @@ export async function GET(
       return errorResponse(403, "Not authorized");
     }
 
-    const states = await statesCollection(db).find({ countryId }).toArray();
+    const states = await statesCollection(db)
+      .find(
+        { countryId },
+        { projection: { _id: 1, name: 1, cachedEconomicLean: 1, cachedSocialLean: 1 } }
+      )
+      .toArray();
     const orgRows = await statePartyOrgCollection(db)
       .find({ partyId: partyIdStr, countryId })
       .toArray();
@@ -66,7 +71,7 @@ export async function GET(
       .filter((c): c is NonNullable<typeof c> => c != null);
     const chairs = chairIds.length
       ? await charactersCollection(db)
-          .find({ _id: { $in: chairIds } })
+          .find({ _id: { $in: chairIds } }, { projection: { _id: 1, name: 1 } })
           .toArray()
       : [];
     const chairNameById: Record<string, string> = {};

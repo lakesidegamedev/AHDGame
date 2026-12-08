@@ -108,7 +108,24 @@ export async function POST(request: Request) {
     const characterQuery = userDoc?.activeCharacterId
       ? { _id: userDoc.activeCharacterId, userId: new ObjectId(user.userId) }
       : { userId: new ObjectId(user.userId) };
-    const character = await charactersCollection(db).findOne(characterQuery);
+    const character = await charactersCollection(db).findOne(characterQuery, {
+      projection: {
+        _id: 1,
+        name: 1,
+        countryId: 1,
+        homeState: 1,
+        actions: 1,
+        politicalInfluence: 1,
+        favorability: 1,
+        funds: 1,
+        donorBaseLevel: 1,
+        infamy: 1,
+        cashOnHand: 1,
+        currencyBalances: 1,
+        stats: 1,
+        policies: 1,
+      },
+    });
     timings.characterReadMs += Date.now() - stageStartedAt;
 
     if (!character) {

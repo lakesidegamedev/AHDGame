@@ -84,13 +84,16 @@ export async function POST(request: Request) {
       // Corporation: caller must be the active CEO of the requested corp.
       // The optional public ID keeps older callers working while allowing a
       // CEO of several corporations to claim the page they are viewing.
-      const corp = await corporationsCollection(db).findOne({
-        ceoId: user.character._id,
-        userId: userObjectId,
-        ...(parsed.data.corporationSequentialId != null
-          ? { sequentialId: parsed.data.corporationSequentialId }
-          : {}),
-      });
+      const corp = await corporationsCollection(db).findOne(
+        {
+          ceoId: user.character._id,
+          userId: userObjectId,
+          ...(parsed.data.corporationSequentialId != null
+            ? { sequentialId: parsed.data.corporationSequentialId }
+            : {}),
+        },
+        { projection: { sequentialId: 1, name: 1 } }
+      );
       if (!corp) {
         return errorResponse(403, "You are not the CEO of any corporation");
       }
@@ -105,13 +108,16 @@ export async function POST(request: Request) {
       category = "corporations";
     } else {
       // Party: caller must currently be chair/vice-chair/treasurer of a party.
-      const party = await politicalPartiesCollection(db).findOne({
-        $or: [
-          { chairId: user.character._id },
-          { viceChairId: user.character._id },
-          { treasurerId: user.character._id },
-        ],
-      });
+      const party = await politicalPartiesCollection(db).findOne(
+        {
+          $or: [
+            { chairId: user.character._id },
+            { viceChairId: user.character._id },
+            { treasurerId: user.character._id },
+          ],
+        },
+        { projection: { countryId: 1, sequentialId: 1, name: 1 } }
+      );
       if (!party) {
         return errorResponse(
           403,
