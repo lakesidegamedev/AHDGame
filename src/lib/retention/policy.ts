@@ -31,7 +31,7 @@ export enum RetentionMode {
 
 export type GuardKind = "MAX_PER_GROUP" | "MIN_PER_GROUP";
 
-export interface RetentionPolicy {
+interface RetentionPolicyOptions {
   collection: string;
   /** Field holding the turn number the row belongs to. */
   timeKey: string;
@@ -49,11 +49,13 @@ export interface RetentionPolicy {
    */
   createdAtFallback?: boolean | string;
   note?: string;
+  batchLimit?: number;
 }
 
 export const DEFAULT_KEEP_EVERY_K = 6;
+export const BOUNDED_RETENTION_ROWS_PER_PASS = 20_000;
 
-export const RETENTION_POLICIES: RetentionPolicy[] = [
+const policies = [
   // ── Money / audit LOGS — no chart or display reads these ──────────────────
   {
     collection: "financialTxLog",
@@ -95,6 +97,7 @@ export const RETENTION_POLICIES: RetentionPolicy[] = [
   },
   {
     collection: "securityTelemetry",
+    batchLimit: 256,
     timeKey: "turn",
     windowTurns: RESEARCH_TELEMETRY_RETENTION_TURNS,
     mode: RetentionMode.ARCHIVE_DELETE,
@@ -117,22 +120,37 @@ export const RETENTION_POLICIES: RetentionPolicy[] = [
     guard: { groupField: "characterId", kind: "MIN_PER_GROUP" },
     note: "Per-character earliest row is the capital-gains cost-basis baseline.",
   },
-  // ── Downsample chart series (keep ~1/K of old points) ─────────────────────
+  {
+    collection: "analyticsRecords",
+    timeKey: "value",
+    windowTurns: 2160,
+    mode: RetentionMode.ARCHIVE_DELETE,
+    batchLimit: BOUNDED_RETENTION_ROWS_PER_PASS,
+    note: "Old PostHog delivery claims. Activation anchors and wealth records are live state.",
+  },
+  {
+    collection: "turnLogs",
+    timeKey: "turn",
+    windowTurns: 2160,
+    mode: RetentionMode.ARCHIVE_DELETE,
+    batchLimit: BOUNDED_RETENTION_ROWS_PER_PASS,
+    note: "Keep recent diagnostics and the current iteration's clock recovery anchor.",
+  },
   {
     collection: "corporationPortfolioHistory",
     timeKey: "turn",
-    windowTurns: 168,
-    mode: RetentionMode.DOWNSAMPLE,
-    keepEveryK: DEFAULT_KEEP_EVERY_K,
-    note: "Corp net-worth recomputed live; charts + 168-turn reconcile window.",
+    windowTurns: 720,
+    mode: RetentionMode.ARCHIVE_DELETE,
+    batchLimit: BOUNDED_RETENTION_ROWS_PER_PASS,
+    note: "Keep the latest 500 chart rows per corporation and all recent reconciliation rows.",
   },
   {
     collection: "wealthListHistory",
     timeKey: "turn",
-    windowTurns: 72,
-    mode: RetentionMode.DOWNSAMPLE,
-    keepEveryK: DEFAULT_KEEP_EVERY_K,
-    note: "Leaderboard 24h-delta lookback is inside the window; older points chart-only.",
+    windowTurns: 168,
+    mode: RetentionMode.ARCHIVE_DELETE,
+    batchLimit: BOUNDED_RETENTION_ROWS_PER_PASS,
+    note: "Keep the comparison snapshot even when an exchange has sparse history.",
   },
   {
     collection: "indexFundSnapshots",
@@ -168,4 +186,8 @@ export const RETENTION_POLICIES: RetentionPolicy[] = [
   },
   // NOTE: primarySnapshots keys on `recordedAt` (no `turn`) — deferred until a
   //       date-based policy is added.
-];
+] as const satisfies readonly RetentionPolicyOptions[];
+
+export type RetentionCollection = (typeof policies)[number]["collection"];
+export type RetentionPolicy = RetentionPolicyOptions & { collection: RetentionCollection };
+export const RETENTION_POLICIES: readonly RetentionPolicy[] = policies;

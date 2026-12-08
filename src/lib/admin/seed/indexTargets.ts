@@ -94,7 +94,7 @@ export const INDEX_TARGETS = [
   {
     id: "indexesObservability",
     label: "Indexes — Observability",
-    description: "gameHealthSnapshots (TTL + query indexes)",
+    description: "Game health, wire TTL, and bounded history maintenance indexes",
   },
   {
     id: "indexesFinancialTxLog",

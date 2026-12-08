@@ -1,3 +1,4 @@
+import { CORPORATION_PORTFOLIO_CHART_ROWS } from "@/lib/retention/rules/historyWindows";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { loadCorporationFundPortfolio } from "@/lib/indexFunds/corporationPortfolio";
 import { NextResponse } from "next/server";
@@ -342,7 +343,7 @@ export async function GET(request: Request, { params }: RouteParams) {
     const historyDescending = await corporationPortfolioHistoryCollection(db)
       .find({ corporationId: corporation._id })
       .sort({ turn: -1 })
-      .limit(500)
+      .limit(CORPORATION_PORTFOLIO_CHART_ROWS)
       .project({
         _id: 0,
         turn: 1,
