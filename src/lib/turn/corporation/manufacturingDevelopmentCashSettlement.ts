@@ -81,6 +81,8 @@ export async function applyOperatingCashThenDevelopmentCash(
   args: OperatingThenDevelopmentCashArgs
 ): Promise<{ paidReceipts: number; paidAmountAnchor: number }> {
   await args.applyOperatingCashWrites();
+  if (!args.mediaProductSlatesEnabled && !args.productLinesV2Enabled)
+    return settleManufacturingDevelopmentCash(args);
   const missingMedia =
     args.mediaProductSlatesEnabled &&
     !args.advertisingFieldsProjected &&
@@ -166,6 +168,8 @@ export async function applyOperatingCashThenDevelopmentCash(
         ).values(),
       ]
     : [];
+  if (!mediaCorporationIds.length && !manufacturingCorporationIds.length)
+    return settleManufacturingDevelopmentCash(args);
   const settlementQueue = new KeyedQueue();
   const options = { exchangeRatesByCurrency: args.exchangeRatesByCurrency, settlementQueue };
   const settleMedia = (skipClearing: boolean) =>
@@ -242,6 +246,8 @@ export async function settleManufacturingDevelopmentCash(
   args: ManufacturingDevelopmentCashSettlementArgs,
   additionalCorporationIds: readonly ObjectId[] = []
 ): Promise<{ paidReceipts: number; paidAmountAnchor: number }> {
+  if (!args.operations.length && !additionalCorporationIds.length)
+    return { paidReceipts: 0, paidAmountAnchor: 0 };
   const corporationIds = args.operations.flatMap((operation) => {
     if (!("updateOne" in operation)) return [];
     const id = operation.updateOne.filter._id;

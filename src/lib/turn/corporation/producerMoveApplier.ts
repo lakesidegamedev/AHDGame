@@ -21,6 +21,7 @@ import { runInLanes } from "../settlementLanes";
 class ProducerMoveDeliveryError extends Error {}
 
 interface ProducerMoveOptions {
+  ledgerBatch?: LedgerEntry[];
   tolerateRejected?: boolean;
   onApplied?: (move: MoneyMove) => void;
   statePublicBatchWorldEpoch?: string;
@@ -42,6 +43,7 @@ export function producerMoveApplier(db: Db, turn: number) {
             await apply([rows[0].move], {
               tolerateRejected: options.tolerateRejected,
               onApplied: options.onApplied,
+              ledgerBatch: options.ledgerBatch,
             });
             return;
           }
@@ -218,19 +220,36 @@ export function producerMoveApplier(db: Db, turn: number) {
     } else {
       for (const move of moves) await applyOne(move);
     }
-    if (entries.length > 0)
-      await ledgerEntriesCollection(db)
-        .insertMany(entries, { ordered: false })
-        .catch((error: unknown) => {
-          // Duplicate ids are replays already witnessed; anything else is real.
-          const { code, writeErrors } = error as {
-            code?: number;
-            writeErrors?: { code?: number }[];
-          };
-          if (writeErrors ? writeErrors.some((e) => e.code !== 11000) : code !== 11000) throw error;
-        });
+    if (options.ledgerBatch) options.ledgerBatch.push(...entries);
+    else await insertProducerMoveLedger(db, entries);
   };
-  return apply;
+  type ApplyProducerMoves = typeof apply;
+  return Object.assign(apply, {
+    async withLedgerBatch<T>(work: (run: ApplyProducerMoves) => Promise<T>): Promise<T> {
+      const ledgerBatch: LedgerEntry[] = [];
+      try {
+        const run: ApplyProducerMoves = (moves, options) =>
+          apply(moves, { ...options, ledgerBatch });
+        return await work(run);
+      } finally {
+        await insertProducerMoveLedger(db, ledgerBatch);
+      }
+    },
+  });
+}
+
+async function insertProducerMoveLedger(db: Db, entries: LedgerEntry[]) {
+  if (entries.length > 0)
+    await ledgerEntriesCollection(db)
+      .insertMany(entries, { ordered: false })
+      .catch((error: unknown) => {
+        // Duplicate ids are replays already witnessed; anything else is real.
+        const { code, writeErrors } = error as {
+          code?: number;
+          writeErrors?: { code?: number }[];
+        };
+        if (writeErrors ? writeErrors.some((e) => e.code !== 11000) : code !== 11000) throw error;
+      });
 }
 
 interface SharedCashBatching {

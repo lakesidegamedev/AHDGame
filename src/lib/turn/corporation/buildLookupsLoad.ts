@@ -261,6 +261,58 @@ const SECTOR_NON_FUNDED_PROJECTION = {
   sprawlMarginPp: 1,
 } as const;
 
+const FUNDED_SECTOR_SETTLEMENT_PROJECTION = {
+  "producerSettlement.worldEpoch": 1,
+  "producerSettlement.turn": 1,
+  "producerSettlement.activeUnits": 1,
+  "producerSettlement.capacityUnits": 1,
+  "producerSettlement.plannedRunShare": 1,
+  "producerSettlement.plannedUnits": 1,
+  "producerSettlement.runCutBy": 1,
+  "producerSettlement.priorGlutTurns": 1,
+  "producerSettlement.restartProbeFailures": 1,
+  "producerSettlement.producedUnits": 1,
+  "producerSettlement.offeredUnits": 1,
+  "producerSettlement.soldUnits": 1,
+  "producerSettlement.revenue": 1,
+  "producerSettlement.profit": 1,
+  "producerSettlement.inputsConsumed": 1,
+  "producerSettlement.minorInputPremium": 1,
+  "producerSettlement.labourPaid": 1,
+  "producerSettlement.labourArrears": 1,
+  "producerSettlement.otherOperatingPaid": 1,
+  "producerSettlement.otherOperatingArrears": 1,
+  "producerSettlement.idleOperatingCost": 1,
+  "producerSettlement.products.commodity": 1,
+  "producerSettlement.products.book": 1,
+  "producerSettlement.products.producedUnits": 1,
+  "producerSettlement.products.offeredUnits": 1,
+  "producerSettlement.products.soldUnits": 1,
+  "producerSettlement.products.deliveredUnits": 1,
+  "producerSettlement.products.internalDeliveredUnits": 1,
+  "producerSettlement.products.revenue": 1,
+  "producerSettlement.products.askingUnitPrice": 1,
+  "producerSettlement.products.askBracket": 1,
+  "producerSettlement.products.captiveUnitValue": 1,
+  "producerSettlement.products.ownSiteDemandUnits": 1,
+} as const;
+
+const FUNDED_SECTOR_PNL_PROJECTION = {
+  "plantsPnl.turn": 1,
+  "plantsPnl.source": 1,
+  "plantsPnl.managementOverhead": 1,
+  "plantsPnl.dominanceCost": 1,
+  "plantsPnl.compliance": 1,
+  "plantsPnl.revenueEffects.amount": 1,
+} as const;
+
+const LEGACY_SECTOR_SETTLEMENT_PROJECTION = {
+  "producerSettlement.billedRunShare": 1,
+  "producerSettlement.bindingInput": 1,
+  "producerSettlement.deliveredUnits": 1,
+  "producerSettlement.internalSupplyIncome": 1,
+} as const;
+
 const SECTOR_TURN_BASE_PROJECTION = {
   _id: 1,
   absorbedAtTurn: 1,
@@ -357,43 +409,6 @@ const SECTOR_TURN_BASE_PROJECTION = {
   producerCapacity: 1,
   producerInventory: 1,
   producerQuotes: 1,
-  "producerSettlement.worldEpoch": 1,
-  "producerSettlement.turn": 1,
-  "producerSettlement.activeUnits": 1,
-  "producerSettlement.capacityUnits": 1,
-  "producerSettlement.plannedRunShare": 1,
-  "producerSettlement.plannedUnits": 1,
-  "producerSettlement.billedRunShare": 1,
-  "producerSettlement.runCutBy": 1,
-  "producerSettlement.bindingInput": 1,
-  "producerSettlement.priorGlutTurns": 1,
-  "producerSettlement.restartProbeFailures": 1,
-  "producerSettlement.producedUnits": 1,
-  "producerSettlement.offeredUnits": 1,
-  "producerSettlement.soldUnits": 1,
-  "producerSettlement.deliveredUnits": 1,
-  "producerSettlement.revenue": 1,
-  "producerSettlement.profit": 1,
-  "producerSettlement.inputsConsumed": 1,
-  "producerSettlement.minorInputPremium": 1,
-  "producerSettlement.labourPaid": 1,
-  "producerSettlement.labourArrears": 1,
-  "producerSettlement.otherOperatingPaid": 1,
-  "producerSettlement.otherOperatingArrears": 1,
-  "producerSettlement.idleOperatingCost": 1,
-  "producerSettlement.internalSupplyIncome": 1,
-  "producerSettlement.products.commodity": 1,
-  "producerSettlement.products.book": 1,
-  "producerSettlement.products.producedUnits": 1,
-  "producerSettlement.products.offeredUnits": 1,
-  "producerSettlement.products.soldUnits": 1,
-  "producerSettlement.products.deliveredUnits": 1,
-  "producerSettlement.products.internalDeliveredUnits": 1,
-  "producerSettlement.products.revenue": 1,
-  "producerSettlement.products.askingUnitPrice": 1,
-  "producerSettlement.products.askBracket": 1,
-  "producerSettlement.products.captiveUnitValue": 1,
-  "producerSettlement.products.ownSiteDemandUnits": 1,
   producerZeroSalesTurns: 1,
   productionPolicy: 1,
   productionPolicyLevel: 1,
@@ -497,13 +512,19 @@ export function loadCorporationFederalBudgets(db: Db, politicalMediaMarketEnable
 export interface CorporationProductInputs {
   corporations: Corporation[];
   allSectors: CorporateSector[];
-  sectorsByCorp: Map<string, CorporateSector[]>;
+  indexSectors: (
+    visit?: (sector: CorporateSector, corpId: string) => void
+  ) => Map<string, CorporateSector[]>;
   manufacturingProductByCorpId: Map<string, ManufacturingProductProject>;
   mediaProductProjectsByCorpId: Map<string, MediaProductProject[]>;
 }
 
 export interface CorporationProductReads {
-  sites: Promise<Pick<CorporationProductInputs, "corporations" | "sectorsByCorp">>;
+  sites: Promise<{
+    corporations: Corporation[];
+    sectorsByCorp: Map<string, CorporateSector[]>;
+    allSectors?: CorporateSector[];
+  }>;
   manufacturing: Promise<CorporationProductInputs["manufacturingProductByCorpId"] | undefined>;
   media: Promise<CorporationProductInputs["mediaProductProjectsByCorpId"] | undefined>;
 }
@@ -678,10 +699,12 @@ export async function loadCorporationLookupInputs({
           {
             projection: {
               ...SECTOR_TURN_BASE_PROJECTION,
+              ...FUNDED_SECTOR_SETTLEMENT_PROJECTION,
               ...(options?.funded
-                ? {}
+                ? FUNDED_SECTOR_PNL_PROJECTION
                 : {
                     ...SECTOR_NON_FUNDED_PROJECTION,
+                    ...LEGACY_SECTOR_SETTLEMENT_PROJECTION,
                     productLineOutputUnitsByCommodity: 1,
                     productLineProjectId: 1,
                     foldedCapitalStock: 1,
@@ -764,15 +787,22 @@ export async function loadCorporationLookupInputs({
       : Promise.resolve([] as MediaProductProject[]);
   const sites = Promise.all([corporationsRead, sectorsRead]).then(([corporations, sectors]) => {
     const { firms, facilities } = excludePendingFederationFirms(corporations, sectors);
-    const sectorsByCorp = new Map<string, CorporateSector[]>();
-    for (const sector of facilities) {
-      sectorIdHex(sector._id);
-      const key = sectorIdHex(sector.corporationId);
-      const list = sectorsByCorp.get(key);
-      if (list) list.push(sector);
-      else sectorsByCorp.set(key, [sector]);
-    }
-    return { corporations: firms, allSectors: facilities, sectorsByCorp };
+    let groups: Map<string, CorporateSector[]> | undefined;
+    const indexSectors: CorporationProductInputs["indexSectors"] = (visit) => {
+      if (groups && !visit) return groups;
+      const result = groups ?? new Map<string, CorporateSector[]>();
+      for (const sector of facilities) {
+        const corpId = sectorIdHex(sector.corporationId);
+        if (!groups) {
+          const list = result.get(corpId);
+          if (list) list.push(sector);
+          else result.set(corpId, [sector]);
+        }
+        visit?.(sector, corpId);
+      }
+      return (groups = result);
+    };
+    return { corporations: firms, allSectors: facilities, indexSectors };
   });
   const manufacturing = manufacturingRead.then(
     (projects) => new Map(projects.map((project) => [project.corporationId, project]))
@@ -797,7 +827,18 @@ export async function loadCorporationLookupInputs({
       mediaProductProjectsByCorpId,
     })
   );
-  onProductInputs?.({ sites, manufacturing, media });
+  if (onProductInputs)
+    onProductInputs({
+      sites: sites.then(({ corporations, allSectors, indexSectors }) => ({
+        allSectors,
+        corporations,
+        get sectorsByCorp() {
+          return indexSectors();
+        },
+      })),
+      manufacturing,
+      media,
+    });
   const [
     loadedCorporations,
     ceoChars,
