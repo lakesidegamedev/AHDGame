@@ -48,7 +48,7 @@ import { resolveCabinetRoster } from "@/lib/cabinet/rosterEra";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 
 import { getHeadOfGovernmentReference } from "@/lib/api/headOfGovernmentReference";
-import type { GovernmentFormation } from "@/lib/db/collections/governmentFormation";
+import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import {
   ACTING_APPOINTMENT_PENALTY,
   PUBLIC_EXPECTATIONS_FULL_EFFECT,
@@ -847,10 +847,7 @@ export const APPROVAL_SNAPSHOT_PROJECTION = {
 } as const;
 
 export interface ApprovalSnapshotWorldReads {
-  gameStateDoc: Pick<
-    GameState,
-    "currentYear" | "currentTurn" | "startingYear" | "manuallyEnabledSeats" | "preset"
-  > | null;
+  gameStateDoc: GameState | null;
   statesByCountry: Map<
     string,
     {

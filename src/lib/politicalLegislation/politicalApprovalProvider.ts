@@ -27,6 +27,8 @@ import { approvalComponent, approvalNeutralFor, electorateLean } from "./politic
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
 
 /**
  * Every country whose political metrics come from the board: the four
@@ -78,21 +80,7 @@ const round1 = (v: number) => Math.round(v * 10) / 10;
 const clamp100 = (v: number) => Math.max(0, Math.min(100, v));
 
 export interface PoliticalApprovalPreload {
-  gameState?:
-    | (Parameters<typeof resolveGameYear>[0] & {
-        preset?: string | null;
-        currentTurn?: number;
-        currentYear?: number;
-        startingYear?: number;
-        resetWorldId?: string | null;
-        resetVersionSeeds?: Record<string, unknown>;
-        metricsSystemVersion?: number;
-        cabinetSystemVersion?: number;
-        isProcessing?: boolean;
-        processingKind?: string;
-        processingTargetTurn?: number;
-      })
-    | null;
+  gameState?: GameState | null;
   statesByCountry?: ReadonlyMap<
     string,
     Array<{
@@ -107,7 +95,7 @@ export interface PoliticalApprovalPreload {
   groupsByState?: Awaited<ReturnType<typeof loadElectorateGroups>>;
   politicalMetricsByCountry?: ReadonlyMap<
     string,
-    Array<{ _id: string; countryId?: string; values: Record<string, number> }>
+    Pick<PoliticalMetricsDoc, "_id" | "countryId" | "values">[]
   >;
 }
 

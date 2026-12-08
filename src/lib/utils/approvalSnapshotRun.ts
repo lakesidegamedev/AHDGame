@@ -135,6 +135,13 @@ export async function snapshotApprovalsForTurn(
           startingYear: 1,
           manuallyEnabledSeats: 1,
           preset: 1,
+          resetWorldId: 1,
+          resetVersionSeeds: 1,
+          metricsSystemVersion: 1,
+          cabinetSystemVersion: 1,
+          isProcessing: 1,
+          processingKind: 1,
+          processingTargetTurn: 1,
         },
       }
     ),
@@ -217,11 +224,7 @@ export async function snapshotApprovalsForTurn(
         }
       )
       .toArray(),
-    politicalMetricsCollection<{ _id: string; countryId?: string; values: Record<string, number> }>(
-      db
-    )
-      .find({})
-      .toArray(),
+    politicalMetricsCollection(db).find({}).toArray(),
     congressionalDistrictsCollection(db).find({}).toArray() as Promise<CongressionalDistrict[]>,
     statePoliciesCollection<{
       stateId?: string;
