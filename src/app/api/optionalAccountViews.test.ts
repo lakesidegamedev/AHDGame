@@ -35,6 +35,12 @@ vi.mock("@/lib/government/queries/parliamentaryGovernment", () => ({
   getNoConfidenceVoteView: vi.fn().mockResolvedValue({ myVote: null }),
   getPmAppointmentVoteView: vi.fn().mockResolvedValue({ myVote: null }),
 }));
+vi.mock("@/lib/time/gameTime", () => ({
+  getGameTime: vi.fn().mockResolvedValue({ currentTurn: 1, effectiveNow: new Date() }),
+}));
+vi.mock("@/lib/congress/nominationPeople", () => ({
+  loadNominationPeople: vi.fn().mockResolvedValue([]),
+}));
 vi.mock("@/lib/congress/governmentVoteBreakdown", () => ({
   computeCabinetNominationTally: vi
     .fn()
@@ -98,6 +104,10 @@ const routes = [
       (await import("./suggestions/public/[issueNumber]/route")).GET(request, {
         params: Promise.resolve({ issueNumber: "1" }),
       }),
+  },
+  {
+    name: "central bank list",
+    run: async () => (await import("./congress/fomc-nominations/route")).GET(),
   },
 ];
 

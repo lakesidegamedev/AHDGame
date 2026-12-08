@@ -74,6 +74,44 @@ describe("NominationCard", () => {
     expect(screen.getByText("Closes in 4h 12m")).toBeTruthy();
   });
 
+  it("routes central bank rows to the bank page on a turn-clock countdown", () => {
+    render(
+      <NominationCard
+        nom={nomination({
+          kind: "fomc",
+          countryCode: "us",
+          positionName: "Federal Reserve Chair",
+          seatNumber: undefined,
+          votingEndsAt: null,
+          votingEndsOnTurn: 517,
+          currentTurn: 505,
+        })}
+      />
+    );
+    expect(
+      screen
+        .getByRole("link", { name: "Low Thia Khiang, nominated for Federal Reserve Chair" })
+        .getAttribute("href")
+    ).toBe("/country/us/central-bank");
+    expect(screen.getByText("Central bank nomination")).toBeTruthy();
+    // FOMC votes close on the turn clock, not a wall-clock timestamp.
+    expect(screen.getByText("Closes in 12 turns")).toBeTruthy();
+  });
+
+  it("closes the central bank countdown on the final turn", () => {
+    render(
+      <NominationCard
+        nom={nomination({
+          kind: "fomc",
+          votingEndsAt: null,
+          votingEndsOnTurn: 506,
+          currentTurn: 505,
+        })}
+      />
+    );
+    expect(screen.getByText("Closes in 1 turn")).toBeTruthy();
+  });
+
   it("routes cabinet nominations to the cabinet page and degrades without resolved people", () => {
     render(
       <NominationCard

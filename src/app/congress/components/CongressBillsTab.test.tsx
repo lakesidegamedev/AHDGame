@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 describe("CongressBillsTab proposal browsing", () => {
-  it("opens directly to cabinet confirmations with other nominations filtered out", async () => {
+  it("opens directly to every Senate confirmation, whatever the office", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => ({
@@ -48,9 +48,32 @@ describe("CongressBillsTab proposal browsing", () => {
       />
     );
     expect(await screen.findByText("Secretary of State")).toBeTruthy();
-    expect(screen.queryByText("Supreme Court nominee")).toBeNull();
+    // Confirmations covers every office the Senate votes on, not just cabinet.
+    expect(screen.getByText("Supreme Court nominee")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^All/ }));
     expect(screen.getByText("Supreme Court nominee")).toBeTruthy();
+  });
+
+  it("lists central bank nominations with the other Senate confirmations", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => ({
+        ok: true,
+        json: async () =>
+          url.includes("fomc-nominations")
+            ? { nominations: [{ id: "9", positionName: "Federal Reserve Chair" }] }
+            : { nominations: [], bills: [] },
+      }))
+    );
+    render(
+      <CongressBillsTab
+        activeTab="senate"
+        canPropose={false}
+        countryId="US"
+        initialStatusFilter="confirmations"
+      />
+    );
+    expect(await screen.findByText("Federal Reserve Chair")).toBeTruthy();
   });
 
   it("lets a seated member open the proposal modal while an active bill blocks submission", async () => {

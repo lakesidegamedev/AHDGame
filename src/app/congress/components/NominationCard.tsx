@@ -12,9 +12,11 @@ import type { NominationPerson } from "@/lib/congress/nominationPeople";
 
 export interface NominationDisplay {
   id: string;
-  kind: "cabinet" | "scotus";
+  kind: "cabinet" | "scotus" | "fomc";
   positionName: string;
   seatNumber?: number;
+  /** ISO country whose office page a central bank row links to. */
+  countryCode?: string;
   nomineeCharacterName: string;
   proposedByPresidentName?: string;
   /** Resolved portrait/profile/party; absent on responses from older deploys. */
@@ -24,6 +26,10 @@ export interface NominationDisplay {
   votesAgainst: number;
   votesAbstain: number;
   votingEndsAt: string | null;
+  /** Turn-based deadline (FOMC rows); `votingEndsAt` is null for those. */
+  votingEndsOnTurn?: number | null;
+  /** Turn the list was rendered at, so the turn countdown has a "now". */
+  currentTurn?: number | null;
   proposedAt?: string;
   myVote: "for" | "against" | "abstain" | null;
 }
@@ -74,19 +80,31 @@ export function NominationCard({ nom }: { nom: NominationDisplay }) {
   const href =
     nom.kind === "scotus"
       ? `/congress/scotus-nominations/${nom.id}`
-      : `/congress/nominations/${nom.id}`;
+      : nom.kind === "fomc"
+        ? `/country/${nom.countryCode ?? "us"}/central-bank`
+        : `/congress/nominations/${nom.id}`;
   const nominee = nom.nominee;
   const nominator = nom.nominator;
   const nomineeName = nominee?.name ?? nom.nomineeCharacterName;
   const nominatorName = nominator?.name ?? nom.proposedByPresidentName ?? "President";
-  const kicker = nom.kind === "scotus" ? "Supreme Court nomination" : "Cabinet nomination";
+  const kicker =
+    nom.kind === "scotus"
+      ? "Supreme Court nomination"
+      : nom.kind === "fomc"
+        ? "Central bank nomination"
+        : "Cabinet nomination";
   const office =
     nom.kind === "scotus" && nom.seatNumber != null
       ? `Supreme Court Seat ${nom.seatNumber}`
       : nom.positionName;
 
   const remaining = clock.formatRemaining(nom.votingEndsAt);
-  const closed = remaining.urgency === "ended";
+  // FOMC votes close on the turn clock rather than wall-clock time, so those
+  // rows carry a turn deadline instead of a timestamp.
+  const turnDeadline = nom.votingEndsOnTurn ?? null;
+  const turnsLeft =
+    turnDeadline != null && nom.currentTurn != null ? turnDeadline - nom.currentTurn : null;
+  const closed = turnsLeft != null ? turnsLeft <= 0 : remaining.urgency === "ended";
   const votes = { for: nom.votesFor, against: nom.votesAgainst, abstain: nom.votesAbstain };
   const cast = votes.for + votes.against + votes.abstain;
 
@@ -173,20 +191,26 @@ export function NominationCard({ nom }: { nom: NominationDisplay }) {
 
       <div className="pointer-events-none relative">
         <TheCountRail votes={votes} eligible={cast || 1} />
-        {nom.votingEndsAt && (
+        {(nom.votingEndsAt || turnsLeft != null) && (
           <p
             className={`mt-2 text-body-sm font-medium ${
               closed
                 ? "text-muted"
-                : remaining.urgency === "critical"
+                : (turnsLeft != null ? turnsLeft <= 1 : remaining.urgency === "critical")
                   ? "text-error"
                   : "text-warning"
             }`}
           >
-            {closed ? "Voting closed" : `Closes in ${remaining.text}`}
-            <span className="block text-body-sm font-normal text-muted/70">
-              <LocalTime value={nom.votingEndsAt} />
-            </span>
+            {closed
+              ? "Voting closed"
+              : turnsLeft != null
+                ? `Closes in ${turnsLeft} turn${turnsLeft === 1 ? "" : "s"}`
+                : `Closes in ${remaining.text}`}
+            {nom.votingEndsAt && (
+              <span className="block text-body-sm font-normal text-muted/70">
+                <LocalTime value={nom.votingEndsAt} />
+              </span>
+            )}
           </p>
         )}
       </div>
