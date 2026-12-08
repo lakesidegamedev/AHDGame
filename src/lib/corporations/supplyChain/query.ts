@@ -75,7 +75,7 @@ async function readCompany(
     { _id: record._id, digest: record.digest, status: "settled" },
     { projection: { payload: 1, digest: 1 } }
   );
-  if (!stored) throw new Error("Settled supply-chain receipt is unavailable");
+  if (!stored || !stored.payload) throw new Error("Settled supply-chain receipt is unavailable");
   const view = (await decodeReceipt(db, stored, (root) => {
     const frozen = root as {
       version: number;
