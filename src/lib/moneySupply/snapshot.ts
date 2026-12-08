@@ -55,17 +55,24 @@ type SnapshotMoneySupplyConfig = GameConfig & {
 };
 
 export async function snapshotMoneySupply(db: Db, turn: number): Promise<number> {
-  const config = await gameConfigCollection<SnapshotMoneySupplyConfig>(db).findOne(
-    { _id: "default" },
-    {
-      projection: {
-        moneySupplyEnabled: 1,
-        treasuryCashLedgerEnabled: 1,
-        privateBankingEnabled: 1,
-        bankConstructionFinanceEnabled: 1,
-      },
-    }
-  );
+  const [config, gameState] = await Promise.all([
+    gameConfigCollection<SnapshotMoneySupplyConfig>(db).findOne(
+      { _id: "default" },
+      {
+        projection: {
+          moneySupplyEnabled: 1,
+          treasuryCashLedgerEnabled: 1,
+          privateBankingEnabled: 1,
+          bankConstructionFinanceEnabled: 1,
+        },
+      }
+    ),
+    gameStateCollection<{
+      _id: string;
+      preset?: string;
+      worldEpochId?: string;
+    }>(db).findOne({ _id: "current" }, { projection: { preset: 1, worldEpochId: 1 } }),
+  ]);
   if (!isMoneySupplyEnabledFromConfig(config)) return 0;
   const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
   const constructionCashEnabled =
@@ -73,11 +80,6 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     config?.privateBankingEnabled === true &&
     config?.bankConstructionFinanceEnabled === true;
 
-  const gameState = await gameStateCollection<{
-    _id: string;
-    preset?: string;
-    worldEpochId?: string;
-  }>(db).findOne({ _id: "current" }, { projection: { preset: 1, worldEpochId: 1 } });
   const preset = gameState?.preset ?? DEFAULT_SEED_PRESET;
   const currencyFor = (countryId: CountryId) => homeCurrency(countryId, preset);
   const bankProjection = {
@@ -400,6 +402,22 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
 
   const now = new Date();
   let written = 0;
+  const priorByCurrency = new Map<CurrencyCode, Promise<{ turn: number; m2: number } | null>>();
+  const loadPrior = (currencyCode: CurrencyCode) => {
+    let pending = priorByCurrency.get(currencyCode);
+    if (!pending) {
+      pending = moneySupplySnapshotsCollection<MoneySupplySnapshot>(db).findOne(
+        {
+          currencyCode,
+          accountingVersion: MONEY_ACCOUNTING_VERSION,
+          turn: { $lte: Math.max(0, turn - 12) },
+        },
+        { sort: { turn: -1 }, projection: { turn: 1, m2: 1 } }
+      );
+      priorByCurrency.set(currencyCode, pending);
+    }
+    return pending;
+  };
 
   // Writes one moneySupplySnapshot row for a currency, reading whatever this
   // turn's byCurrency pass already accumulated for it (household/government/
@@ -413,14 +431,7 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
   ): Promise<void> {
     const currencyCode = currencyFor(countryId);
     const aggregates = aggregatesForCurrency(byCurrency, currencyCode);
-    const prior = await moneySupplySnapshotsCollection<MoneySupplySnapshot>(db).findOne(
-      {
-        currencyCode,
-        accountingVersion: MONEY_ACCOUNTING_VERSION,
-        turn: { $lte: Math.max(0, turn - 12) },
-      },
-      { sort: { turn: -1 }, projection: { turn: 1, m2: 1 } }
-    );
+    const prior = await loadPrior(currencyCode);
     const doc: MoneySupplySnapshot = {
       _id: `${turn}:${currencyCode}`,
       turn,
