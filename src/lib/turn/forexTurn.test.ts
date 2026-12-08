@@ -473,7 +473,11 @@ describe("processForexTurn", () => {
     // accrues to the *destination* (GBP→UK) central bank as a foreign reserve,
     // while forexRevenue stays with the source (US) bank.
     const bankIncOps: Array<[Record<string, unknown>, Record<string, unknown>]> = [
-      ...db.collectionMocks.centralBanks.updateOne.mock.calls,
+      ...db.collectionMocks.centralBanks.updateOne.mock.calls.map(
+        (
+          call: Array<Record<string, unknown>>
+        ): [Record<string, unknown>, Record<string, unknown>] => [call[0], call[1]]
+      ),
       ...db.collectionMocks.centralBanks.bulkWrite.mock.calls.flatMap(
         (
           call: Array<
