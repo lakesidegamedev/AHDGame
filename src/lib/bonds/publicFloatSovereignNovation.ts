@@ -491,7 +491,7 @@ export async function batchSovereignPublicFloatNovations(
   }
   const verified = new Set<string>();
   await runInLanes([...groups.values()], 8, async (rows) => {
-    if (rows.length < 2) return;
+    if (!rows.length) return;
     const first = rows[0]!.disposition;
     if (
       rows.some(

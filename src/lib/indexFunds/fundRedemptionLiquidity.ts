@@ -51,6 +51,7 @@ import { equityMarketPoolsCollection } from "@/lib/db/repositories/equityMarketP
 import { indexFundTransactionsCollection } from "@/lib/db/repositories/indexFundTransactions";
 import { shareTradeHistoryCollection } from "@/lib/db/repositories/shareTradeHistory";
 import { emitTxBulk, type TxInput } from "@/lib/financialTxLog/emit";
+import { stageTurnFinancialLog } from "@/lib/turn/bondTurnLedger";
 import { cashDeltaIsRepresented } from "@/lib/banking/rules/representedCashDelta";
 import { quoteFloatCustody } from "./rules/floatCustody";
 import { splitEquityPoolCashLeg } from "./rules/equityPoolCashLegs";
@@ -428,7 +429,8 @@ class EquitySaleGuardMiss extends Error {}
 export async function sellQueuedEquityWaves(
   db: Db,
   requests: readonly QueuedEquitySale[],
-  pools: Map<CurrencyCode, EquityMarketPool>
+  pools: Map<CurrencyCode, EquityMarketPool>,
+  deferReporting = false
 ) {
   const groups: { currencies: Set<CurrencyCode>; indices: number[] }[] = [];
   for (const [index, request] of requests.entries()) {
@@ -454,7 +456,7 @@ export async function sellQueuedEquityWaves(
     const wave = indices.sort((a, b) => a - b).map((index) => requests[index]!);
     const poolSlice = new Map([...pools].filter(([currency]) => currencies.has(currency)));
     try {
-      const settled = await sellQueuedEquityWave(db, wave, poolSlice);
+      const settled = await sellQueuedEquityWave(db, wave, poolSlice, deferReporting);
       if (settled) {
         for (const [id, sale] of settled) raised.set(id, sale);
       } else {
@@ -470,7 +472,8 @@ export async function sellQueuedEquityWaves(
 export async function sellQueuedEquityWave(
   db: Db,
   requests: readonly QueuedEquitySale[],
-  pools: Map<CurrencyCode, EquityMarketPool>
+  pools: Map<CurrencyCode, EquityMarketPool>,
+  deferReporting = false
 ): Promise<Map<string, SellHoldingsForRedemptionResult> | undefined> {
   const first = requests[0];
   if (!first) return new Map();
@@ -772,10 +775,21 @@ export async function sellQueuedEquityWave(
       if (fundUpdate.matchedCount !== fundOps.length) throw new EquitySaleGuardMiss();
       await indexFundTransactionsCollection(tx).insertMany(receipts);
       await shareTradeHistoryCollection(tx).insertMany(trades);
-      await emitTxBulk(tx, entries, first.input.audit.thresholds, {
-        turnLengthMinutes: first.input.audit.turnLength,
-        ratesByCurrency: first.input.fxByCurrency,
-      });
+      if (deferReporting && first.input.turn !== undefined) {
+        await stageTurnFinancialLog(tx, {
+          source: "fund",
+          turn: first.input.turn,
+          entries,
+          thresholds: first.input.audit.thresholds,
+          turnLengthMinutes: first.input.audit.turnLength,
+          ...(first.input.fxByCurrency ? { rates: [...first.input.fxByCurrency] } : {}),
+        });
+      } else {
+        await emitTxBulk(tx, entries, first.input.audit.thresholds, {
+          turnLengthMinutes: first.input.audit.turnLength,
+          ratesByCurrency: first.input.fxByCurrency,
+        });
+      }
       return results;
     });
     for (const currency of poolSales.keys()) {

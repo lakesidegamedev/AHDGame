@@ -52,7 +52,7 @@ import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { indexFundRedemptionQueueCollection } from "@/lib/db/repositories/indexFundRedemptionQueue";
 
 /** Members per batch receipt. Bounds the journal record and its receipt writes. */
-export const QUEUED_PAYOUT_BATCH_MAX = 250;
+export const QUEUED_PAYOUT_BATCH_MAX = 1000;
 
 /** Collections a batched payout can credit. Anything else needs reconciliation. */
 type BatchCreditCollection = "npps" | "characters" | "imperialCharacters";

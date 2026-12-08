@@ -948,19 +948,8 @@ export async function prepareBankSovereignClaimPass(
     grouped.flatMap(({ claims }) => claims)
   );
   const batched = new Set<string>();
-  const groups = new Map<string, FreshClaimBudget[]>();
-  for (const budget of grouped) {
-    const key = [...new Set(budget.claims.map(({ currencyCode }) => currencyCode))]
-      .sort()
-      .join(":");
-    const rows = groups.get(key) ?? [];
-    rows.push(budget);
-    groups.set(key, rows);
-  }
-  const waves = [...groups.values()].flatMap((rows) =>
-    Array.from({ length: Math.ceil(rows.length / 24) }, (_, index) =>
-      rows.slice(index * 24, (index + 1) * 24)
-    )
+  const waves = Array.from({ length: Math.ceil(grouped.length / 48) }, (_, index) =>
+    grouped.slice(index * 48, (index + 1) * 48)
   );
   const locks = new KeyedQueue();
   await runInLanes(waves, 8, async (wave) => {
