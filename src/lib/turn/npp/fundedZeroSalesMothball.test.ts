@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 import { resolveOperatorPermissions } from "@/lib/corporations/rules/operatorPolicy";
-import { ceoArchetypeModifiers } from "@/lib/turn/ceoArchetype";
+import { AUTOPILOT_MODIFIERS } from "@/lib/corporations/autopilot";
 import type { NppCorpDecision, NppCorpDecisionContext } from "./corpDecisionTypes";
 import { pushFundedZeroSalesMothballs } from "./fundedZeroSalesMothball";
 import { AI_ZERO_SALES_MOTHBALL_TURNS } from "./rules/transitionConversion";
@@ -69,7 +69,7 @@ function runMothballPass(
     sectors,
     turn: TURN,
     now: NOW,
-    modifiers: ceoArchetypeModifiers("cautious"),
+    modifiers: AUTOPILOT_MODIFIERS,
     transitionFirstFundedTurn: 100,
     fundedWorldEpoch: EPOCH,
     captiveDeliveryStage: 1,
