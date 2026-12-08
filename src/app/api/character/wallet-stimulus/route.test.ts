@@ -34,11 +34,11 @@ const claim = (stage: number, recipient = characterId, extra = {}) =>
 
 beforeEach(() => {
   vi.spyOn(Date, "now").mockReturnValue(Date.parse(startsAt));
-  vi.stubEnv("AHD_WALLET_STIMULUS_STARTS_AT", startsAt);
   vi.stubEnv("SINGLEPLAYER", "0");
   world = createTransactionalMemoryDb();
   host.db = world.db;
   host.userId = userId.toHexString();
+  world.memory.seed("systemSettings", [{ _id: "walletStimulus", startsAt: new Date(startsAt) }]);
   world.memory.seed("users", [{ _id: userId, activeCharacterId: characterId }]);
   world.memory.seed("characters", [
     {
@@ -46,7 +46,7 @@ beforeEach(() => {
       userId,
       countryId: "IE",
       name: "Test wallet",
-      currencyBalances: { personal: { EUR: 200 }, savings: { EUR: 50 } },
+      currencyBalances: { campaign: 400, personal: { EUR: 200 }, savings: { EUR: 50 } },
     },
   ]);
   world.memory.seed("gameState", [{ _id: "current", currentTurn: 25, preset: "2027-default" }]);
@@ -73,6 +73,7 @@ it("shows private claim state and pays a racing claim once at the shared currenc
 
   const character = await world.db.collection("characters").findOne({ _id: characterId });
   expect(character?.currencyBalances).toEqual({
+    campaign: 400,
     personal: { EUR: 50_000_200 },
     savings: { EUR: 50 },
   });
@@ -163,7 +164,11 @@ it("rolls back both balance and claim when the financial receipt fails", async (
 });
 
 it("disables the campaign until a valid launch time is configured", async () => {
-  vi.stubEnv("AHD_WALLET_STIMULUS_STARTS_AT", "December");
+  await world.db.collection("systemSettings").deleteOne({ _id: "walletStimulus" });
+  expect(await (await GET()).json()).toEqual({ stimulus: null });
+  await world.db
+    .collection("systemSettings")
+    .insertOne({ _id: "walletStimulus", startsAt: "December" });
   expect(await (await GET()).json()).toEqual({ stimulus: null });
   expect((await claim(1)).status).toBe(404);
 });
@@ -172,4 +177,10 @@ it("requires a signed-in account", async () => {
   host.userId = "";
   expect((await GET()).status).toBe(401);
   expect((await claim(1)).status).toBe(401);
+});
+
+it("keeps the multiplayer campaign disabled in singleplayer", async () => {
+  vi.stubEnv("SINGLEPLAYER", "1");
+  expect(await (await GET()).json()).toEqual({ stimulus: null });
+  expect((await claim(1)).status).toBe(404);
 });

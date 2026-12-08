@@ -7,7 +7,7 @@ import { parseJsonBody, schemas } from "@/lib/api/validate";
 import { getDb } from "@/lib/mongodb";
 import {
   claimWalletStimulus,
-  configuredWalletStimulusStart,
+  loadWalletStimulusStart,
   readWalletStimulus,
 } from "@/lib/walletStimulus/claims";
 
@@ -18,12 +18,13 @@ const claimSchema = z.strictObject({
 });
 
 export async function GET() {
-  const startsAt = configuredWalletStimulusStart();
-  if (startsAt === null) return NextResponse.json({ stimulus: null }, { headers });
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
-    const stimulus = await readWalletStimulus(await getDb(), auth.user.userId, startsAt);
+    const db = await getDb();
+    const startsAt = await loadWalletStimulusStart(db);
+    const stimulus =
+      startsAt === null ? null : await readWalletStimulus(db, auth.user.userId, startsAt);
     return NextResponse.json({ stimulus }, { headers });
   } catch (error) {
     return handleRouteError(error);
@@ -31,8 +32,6 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const startsAt = configuredWalletStimulusStart();
-  if (startsAt === null) return errorResponse(404, "Wallet stimulus is unavailable.", { headers });
   try {
     const auth = await requireHumanSession(request);
     if (!auth.ok) return auth.response;
@@ -45,8 +44,12 @@ export async function POST(request: Request) {
 
     const parsed = await parseJsonBody(request, claimSchema, { maxBytes: 1024 });
     if (!parsed.success) return errorResponse(parsed.status, parsed.error, { headers });
+    const db = await getDb();
+    const startsAt = await loadWalletStimulusStart(db);
+    if (startsAt === null)
+      return errorResponse(404, "Wallet stimulus is unavailable.", { headers });
     const claim = await claimWalletStimulus(
-      await getDb(),
+      db,
       auth.user.userId,
       parsed.data.characterId,
       parsed.data.stage,

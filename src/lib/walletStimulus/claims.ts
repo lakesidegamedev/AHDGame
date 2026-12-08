@@ -1,5 +1,4 @@
 import { ObjectId, type Db } from "mongodb";
-import { z } from "zod";
 import { runtimeConfig } from "@/lib/config/runtime";
 import {
   buildPersonalBalanceInc,
@@ -11,6 +10,7 @@ import { eraRateForCurrency } from "@/lib/currency/rules/currencyRates";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
+import { systemSettingsCollection } from "@/lib/db/repositories/systemSettings";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import type { Character, ImperialCharacter } from "@/lib/db/types";
@@ -86,12 +86,13 @@ function view(wallet: StimulusWallet, startsAt: number, now: number) {
 
 export type WalletStimulusView = ReturnType<typeof view>;
 
-const startTime = z.iso.datetime();
-
-export function configuredWalletStimulusStart(): number | null {
+export async function loadWalletStimulusStart(db: Db): Promise<number | null> {
   if (runtimeConfig.singleplayer()) return null;
-  const parsed = startTime.safeParse(runtimeConfig.walletStimulusStartsAt());
-  return parsed.success ? Date.parse(parsed.data) : null;
+  const settings = await systemSettingsCollection<{ _id: "walletStimulus"; startsAt?: Date }>(
+    db
+  ).findOne({ _id: "walletStimulus" }, { projection: { startsAt: 1 } });
+  const startsAt = settings?.startsAt instanceof Date ? settings.startsAt.getTime() : NaN;
+  return Number.isFinite(startsAt) ? startsAt : null;
 }
 
 export async function readWalletStimulus(db: Db, userId: string, startsAt: number) {
