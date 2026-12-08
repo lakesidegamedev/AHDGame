@@ -23,7 +23,9 @@ vi.mock("@/contexts/CurrencyContext", () => ({
     toInternalFrom: (n: number, code: string) => (code === "CAD" ? n / 2 : n),
   }),
 }));
-vi.mock("./GroupOverviewCard", () => ({ GroupOverviewCard: () => null }));
+vi.mock("./GroupOverviewCard", () => ({
+  GroupOverviewCard: () => <div data-testid="group-overview-card">Group Overview</div>,
+}));
 vi.mock("@/contexts/RegisteredCountriesContext", () => ({
   useCountryDisplayName: () => (id: string) =>
     ({ US: "United States", UK: "United Kingdom", JP: "Japan" })[id] ?? id,
@@ -273,11 +275,15 @@ describe("corporation income statement", () => {
     expect(screen.getByText("Income, as recorded")).toBeTruthy();
     expect(screen.queryByText("Cash at the previous recorded close")).toBeNull();
 
-    // Switching to Cash flow shows the opening-to-closing cash bridge without P&L lines.
+    // Switching to Cash flow shows grouped Operating/Investing/Financing + Cash position sidebar without GroupOverviewCard.
+    expect(screen.getByTestId("group-overview-card")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Cash flow (Turn 505)" }));
     expect(screen.getByText("Cash at the previous recorded close")).toBeTruthy();
+    expect(screen.getByText("Operating activities")).toBeTruthy();
     expect(screen.getByText("Fines")).toBeTruthy();
+    expect(screen.getByText("Cash position")).toBeTruthy();
     expect(screen.queryByText("Income, as recorded")).toBeNull();
+    expect(screen.queryByTestId("group-overview-card")).toBeNull();
   });
   it("labels a fogged statement as an estimate in the header, not only in a tooltip", () => {
     const props = {

@@ -9,11 +9,13 @@ import { SmallButton } from "../dense/DenseKit";
 export function BulkWageControl({
   country,
   sectorType,
+  sectorIds,
   onBulkOperations,
   fmtMoney,
 }: {
-  country: string;
+  country: string | null;
   sectorType: OperatingSectorType | null;
+  sectorIds?: string[];
   onBulkOperations: BulkOperationsFn;
   fmtMoney: (n: number) => string;
 }) {
@@ -27,6 +29,7 @@ export function BulkWageControl({
     setMessage("");
     try {
       const result = await onBulkOperations(country, sectorType, {
+        ...(sectorIds?.length ? { sectorIds } : {}),
         wageLevel: apply ? preview!.wages!.wageLevel : wage,
         preview: !apply,
       });

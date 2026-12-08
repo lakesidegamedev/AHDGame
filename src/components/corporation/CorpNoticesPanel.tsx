@@ -8,9 +8,11 @@ import { announceCharacterSwitch } from "@/lib/characterSwitchSignal";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
   buildAutopilotNotice,
+  buildBargainingNotices,
   buildBondMaturityNotice,
   buildCashArrearsNotice,
   formatTurnsLeftLabel,
+  type BargainingNoticeCampaign,
   type CorpNoticeTone,
 } from "@/lib/corporations/rules/corpNotices";
 import { fetchJson } from "@/lib/observability/fetchJson";
@@ -203,6 +205,10 @@ export function CorpNoticesPanel({
     orders: AntitrustOrdersView | null;
     currentTurn?: number;
   } | null>(null);
+  const [bargaining, setBargaining] = useState<{
+    corpId: string;
+    campaigns: BargainingNoticeCampaign[];
+  } | null>(null);
   const [antitrustBusy, setAntitrustBusy] = useState(false);
   const [antitrustError, setAntitrustError] = useState("");
   const [switchingChar, setSwitchingChar] = useState(false);
@@ -228,7 +234,44 @@ export function CorpNoticesPanel({
     };
   }, [corpId]);
 
+  useEffect(() => {
+    if (!isCeo) return;
+    let cancelled = false;
+    fetchJson<{ campaigns?: BargainingNoticeCampaign[] }>(
+      `/api/corporations/${corpId}/bargaining`,
+      {
+        feature: "corp-bargaining-notices",
+      }
+    )
+      .then((data) => {
+        if (cancelled || !data) return;
+        setBargaining({
+          corpId,
+          campaigns: Array.isArray(data.campaigns) ? data.campaigns : [],
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [corpId, isCeo]);
+
   const activeAntitrust = antitrust?.corpId === corpId ? antitrust : null;
+  const activeBargaining = isCeo && bargaining?.corpId === corpId ? bargaining.campaigns : null;
+
+  function jumpToIndustrialRelations() {
+    if (activeTab !== "ceo") onTabChange("ceo");
+    const scrollToSection = () => {
+      document
+        .getElementById("ceo-industrial-relations")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    if (activeTab === "ceo") {
+      scrollToSection();
+    } else {
+      window.setTimeout(scrollToSection, 150);
+    }
+  }
 
   async function decideAntitrust(decision: "order" | "dismiss") {
     setAntitrustBusy(true);
@@ -510,6 +553,28 @@ export function CorpNoticesPanel({
           className="text-body-sm font-semibold text-primary hover:underline"
         >
           Structure &rarr;
+        </button>
+      ),
+    });
+  }
+
+  for (const unionNotice of buildBargainingNotices({ isCeo, campaigns: activeBargaining })) {
+    items.push({
+      key: unionNotice.key,
+      tone: unionNotice.tone,
+      tag: unionNotice.tag,
+      content: (
+        <span>
+          <span className="font-medium">{unionNotice.unionName}</span>: {unionNotice.summary}
+        </span>
+      ),
+      action: (
+        <button
+          type="button"
+          onClick={jumpToIndustrialRelations}
+          className="text-body-sm font-semibold text-primary hover:underline"
+        >
+          {unionNotice.actionLabel} &rarr;
         </button>
       ),
     });

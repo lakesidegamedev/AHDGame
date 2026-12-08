@@ -197,3 +197,103 @@ export function formatTurnsLeftLabel({ dueTurn, currentTurn }: AntitrustOrderSum
   if (left <= 0) return `by turn ${dueTurn} (due now)`;
   return `by turn ${dueTurn} (${left} ${left === 1 ? "turn" : "turns"} left)`;
 }
+
+export interface BargainingNoticeCampaign {
+  campaignId: string;
+  unionName: string;
+  status: "negotiating" | "dispute" | "settled" | "withdrawn" | "lapsed";
+  escalationLevel: "none" | "overtime_ban" | "selective_strike" | "industry_strike";
+  sectorCount: number;
+  deadlineTurn: number;
+  currentOffer: {
+    revision: number;
+    proposedBy: "union" | "employer";
+    wageLevel: number;
+    agreementDurationTurns: number;
+  };
+  mediation: {
+    status: "pending" | "rejected" | "expired";
+    employerAccepted: boolean;
+    expiresAtTurn: number;
+  } | null;
+}
+
+export interface BargainingNoticeModel {
+  key: string;
+  campaignId: string;
+  tone: CorpNoticeTone;
+  tag: string;
+  unionName: string;
+  summary: string;
+  actionLabel: string;
+}
+
+/**
+ * Surface actionable union disputes, pending mediation packages, and incoming
+ * union offers in the top Corporation Notices panel so CEOs cannot miss them.
+ */
+export function buildBargainingNotices(input: {
+  isCeo: boolean;
+  campaigns: readonly BargainingNoticeCampaign[] | null | undefined;
+}): BargainingNoticeModel[] {
+  if (!input.isCeo || !input.campaigns?.length) return [];
+
+  const notices: BargainingNoticeModel[] = [];
+  for (const campaign of input.campaigns) {
+    if (campaign.status !== "negotiating" && campaign.status !== "dispute") continue;
+
+    const pendingMediation =
+      campaign.mediation?.status === "pending" && !campaign.mediation.employerAccepted;
+    const unionOfferWaiting = campaign.currentOffer.proposedBy === "union";
+
+    if (!pendingMediation && !unionOfferWaiting && campaign.status !== "dispute") {
+      continue;
+    }
+
+    const locals = `${campaign.sectorCount} ${campaign.sectorCount === 1 ? "local" : "locals"}`;
+    const wage = `${campaign.currentOffer.wageLevel.toFixed(2)}x`;
+    const term = `${campaign.currentOffer.agreementDurationTurns}T`;
+
+    if (pendingMediation && campaign.mediation) {
+      notices.push({
+        key: `bargaining-${campaign.campaignId}`,
+        campaignId: campaign.campaignId,
+        tone: "error",
+        tag: "Union mediation",
+        unionName: campaign.unionName,
+        summary: `mediation package on ${locals} open through turn ${campaign.mediation.expiresAtTurn}.`,
+        actionLabel: "Respond",
+      });
+      continue;
+    }
+
+    if (campaign.status === "dispute") {
+      const action =
+        campaign.escalationLevel !== "none"
+          ? ` (${campaign.escalationLevel.replaceAll("_", " ")})`
+          : "";
+      notices.push({
+        key: `bargaining-${campaign.campaignId}`,
+        campaignId: campaign.campaignId,
+        tone: "error",
+        tag: "Union dispute",
+        unionName: campaign.unionName,
+        summary: `dispute on ${locals}${action}: ${wage} wage, ${term}, deadline turn ${campaign.deadlineTurn}.`,
+        actionLabel: "Respond",
+      });
+      continue;
+    }
+
+    notices.push({
+      key: `bargaining-${campaign.campaignId}`,
+      campaignId: campaign.campaignId,
+      tone: "warning",
+      tag: "Union offer",
+      unionName: campaign.unionName,
+      summary: `Offer ${campaign.currentOffer.revision} on ${locals} (${wage} wage, ${term}, deadline turn ${campaign.deadlineTurn}).`,
+      actionLabel: "Review offer",
+    });
+  }
+
+  return notices;
+}
