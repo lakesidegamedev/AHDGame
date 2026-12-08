@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ToastProvider } from "@/contexts/ToastContext";
 import WhiteHouseClient, { deskDeadlineLabel } from "./WhiteHouseClient";
 import { formatRemainingTurns } from "@/lib/time/formatRemainingTurns";
@@ -262,5 +262,46 @@ describe("WhiteHouseClient desk deadlines and explainers", () => {
     expect(screen.queryByText("Country announcement")).toBeNull();
     const urls = vi.mocked(global.fetch).mock.calls.map(([u]) => String(u));
     expect(urls.some((u) => u.includes("/executive/announcements"))).toBe(false);
+  });
+
+  it("opens the veto message modal and submits vetoMessage when vetoing a desk bill", async () => {
+    mockWhiteHouseFetch({ ...adminData, isAdmin: false, isPresident: true }, [
+      {
+        id: "b1",
+        title: "Federal Budget Act",
+        summary: "Annual budget.",
+        sentToPresidentAt: null,
+        presidentActionDeadline: null,
+        presidentActionDeadlineOnTurn: 103,
+      },
+    ]);
+    render(
+      <ToastProvider>
+        <WhiteHouseClient chrome={usChrome} />
+      </ToastProvider>
+    );
+    await waitFor(() => expect(screen.getByText("Federal Budget Act")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: "Veto" }));
+
+    const textarea = await screen.findByLabelText("Veto message");
+    const submitBtn = screen.getByRole("button", { name: "Veto with message" });
+    expect((submitBtn as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(textarea, { target: { value: "This budget increases the deficit too much." } });
+    expect((submitBtn as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      const actionCall = vi.mocked(global.fetch).mock.calls.find(([u]) =>
+        String(u).includes("/api/whitehouse/bills/b1/action")
+      );
+      expect(actionCall).toBeTruthy();
+      expect(JSON.parse(String(actionCall?.[1]?.body))).toEqual({
+        decision: "veto",
+        vetoMessage: "This budget increases the deficit too much.",
+      });
+    });
   });
 });
