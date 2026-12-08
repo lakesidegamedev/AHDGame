@@ -67,7 +67,7 @@ export function curveSegments(input: {
   for (let pi = 0; pi < input.pools.length; pi++) {
     const [price, pool] = input.pools[pi];
     if (price > input.maximumUnitPrice) break;
-    if (!(pool.total > 0)) continue;
+    if (!(pool.total > 1e-11)) continue;
     const offers = input.offersByPool.get(pool) ?? [];
     if (!perOffer) {
       // Every seller weighs the same at one price: the pool is the group.
@@ -125,7 +125,7 @@ export function curveSegments(input: {
   });
   if (!units) return null;
   return groups.flatMap((group, i) =>
-    units[i] > 0
+    units[i] > 1e-11
       ? [
           {
             price: group.price,

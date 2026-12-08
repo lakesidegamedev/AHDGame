@@ -12,6 +12,8 @@ import { bookKey } from "@/lib/market/producerMarket/bookKey";
 import { reconcileWholeHouseholdPurchases } from "./wholeHouseholdPurchases";
 import { curveSegments, type CurveSegment } from "@/lib/market/producerMarket/curveSegments";
 
+const FAIR_DUST_EPS = 1e-11;
+
 import { sortFundedCountryBookRows } from "@/lib/market/producerMarket/fundedBookRules";
 import type {
   SettleProducerMarketStageContext,
@@ -84,9 +86,10 @@ export function settleProducerOrders(
       let wanted = carriedOrder
         ? carriedOrder.wanted
         : Math.min(order.units, quantityGroup?.remaining ?? order.units);
-      if (hasOwnOwners && wanted > 0 && ownOwners.has(order.accountId)) {
+      if (hasOwnOwners && wanted > FAIR_DUST_EPS && ownOwners.has(order.accountId)) {
         const ownTake = (0, context.fillOwnStock)(order, wanted);
-        wanted = Math.max(0, wanted - ownTake);
+        const remWanted = wanted - ownTake;
+        wanted = remWanted > FAIR_DUST_EPS ? remWanted : 0;
         if (quantityGroup && ownTake > 0)
           quantityGroup.remaining = Math.max(0, quantityGroup.remaining - ownTake);
       }
@@ -147,14 +150,14 @@ export function settleProducerOrders(
         capAtOpen: 0,
         capStamp: 0,
       };
-      if (wanted > 0) {
+      if (wanted > FAIR_DUST_EPS) {
         initialWanted += wanted;
         if (order.maximumUnitPrice > maxMemberLimitPrice)
           maxMemberLimitPrice = order.maximumUnitPrice;
       }
     }
     type Member = (typeof members)[number];
-    if (!(initialWanted > 0)) return;
+    if (!(initialWanted > FAIR_DUST_EPS)) return;
     let priceRow = context.prices.get(key);
     let priceRowInserted = priceRow !== undefined;
     if (!priceRow) {
@@ -299,13 +302,13 @@ export function settleProducerOrders(
     for (let segIdx = 0; segIdx < segments.length; segIdx++) {
       const { price, pool, curve } = segments[segIdx];
       context.input.checkBudget?.();
-      if (!(pool.total > 0)) continue;
+      if (!(pool.total > FAIR_DUST_EPS)) continue;
       if (!curve && price > maxMemberLimitPrice) break;
       let anyEligibleAtPrice = false;
       let anyWantedLeft = false;
       for (let i = 0; i < activeMembers.length; i++) {
         const m = activeMembers[i];
-        if (m.wanted > 0) {
+        if (m.wanted > FAIR_DUST_EPS) {
           anyWantedLeft = true;
           if (price <= m.order.maximumUnitPrice) {
             anyEligibleAtPrice = true;
@@ -316,9 +319,9 @@ export function settleProducerOrders(
       if (!anyEligibleAtPrice) continue;
       const invPrice = price > 0 ? 1 / price : 0;
       const capOf = (m: Member): number => {
-        if (!(m.wanted > 0) || price > m.order.maximumUnitPrice) return 0;
+        if (!(m.wanted > FAIR_DUST_EPS) || price > m.order.maximumUnitPrice) return 0;
         const units = m.quantityGroup ? Math.min(m.wanted, m.quantityGroup.remaining) : m.wanted;
-        if (!(units > 0)) return 0;
+        if (!(units > FAIR_DUST_EPS)) return 0;
         if (!(price > 0)) return units;
         const sb = m.spendBox ? m.spendBox.left : Number.MAX_VALUE;
         let budget = m.acct.budget;
@@ -326,7 +329,8 @@ export function settleProducerOrders(
         if (sb < budget) budget = sb;
         if (!(budget > 0)) return 0;
         const maxUnits = budget / price;
-        return maxUnits < units ? maxUnits : units;
+        const out = maxUnits < units ? maxUnits : units;
+        return out > FAIR_DUST_EPS ? out : 0;
       };
       // Unrestricted books retain their lazy pooled path. With routes, propose
       // shares at each reachable supplier simultaneously, so the first buyer
@@ -425,12 +429,12 @@ export function settleProducerOrders(
           const rp = level.routedPool;
           const poolAvail = level.suppliers ? rp!.stock.total : pool.total;
           const supply = poolAvail < segmentLeft ? poolAvail : segmentLeft;
-          if (!(supply > 0)) continue;
+          if (!(supply > FAIR_DUST_EPS)) continue;
           const candidates = level.live;
           let liveCount = 0;
           for (let ci = 0; ci < candidates.length; ci++) {
             const m = candidates[ci];
-            if (!(m.wanted > 0)) continue;
+            if (!(m.wanted > FAIR_DUST_EPS)) continue;
             let cap: number;
             if (m.capStamp === stamp) {
               cap = m.capAtOpen;
@@ -587,7 +591,7 @@ export function settleProducerOrders(
               if (cap < take) take = cap;
               if (supply < take) take = supply;
               if (take < propUnits[i] - 1e-9 * Math.max(1, propUnits[i])) short = true;
-              if (!(take > 0)) continue;
+              if (!(take > FAIR_DUST_EPS)) continue;
               const amount = (0, context.buyFromPoolFair)(
                 m.order,
                 m.orderResult,
@@ -606,8 +610,12 @@ export function settleProducerOrders(
                 priceRowInserted = true;
               }
               moved += take;
-              if (hasSegmentLimit) segmentLeft = Math.max(0, segmentLeft - take);
-              m.wanted = Math.max(0, m.wanted - take);
+              if (hasSegmentLimit) {
+                const nextSeg = segmentLeft - take;
+                segmentLeft = nextSeg > FAIR_DUST_EPS ? nextSeg : 0;
+              }
+              const nextWanted = m.wanted - take;
+              m.wanted = nextWanted > FAIR_DUST_EPS ? nextWanted : 0;
               if (m.quantityGroup)
                 m.quantityGroup.remaining = Math.max(0, m.quantityGroup.remaining - take);
               m.orderBudget = Math.max(0, m.orderBudget - amount);
@@ -621,7 +629,7 @@ export function settleProducerOrders(
             if (cap < take) take = cap;
             if (supply < take) take = supply;
             if (take < units - 1e-9 * Math.max(1, units)) short = true;
-            if (!(take > 0)) continue;
+            if (!(take > FAIR_DUST_EPS)) continue;
             const amount = take * price;
             if (!Number.isFinite(amount)) throw new Error("Non-finite trade value");
             context.tradeCount += pool.activeCount;
@@ -639,8 +647,12 @@ export function settleProducerOrders(
               priceRowInserted = true;
             }
             moved += take;
-            if (hasSegmentLimit) segmentLeft = Math.max(0, segmentLeft - take);
-            m.wanted = Math.max(0, m.wanted - take);
+            if (hasSegmentLimit) {
+              const nextSeg = segmentLeft - take;
+              segmentLeft = nextSeg > FAIR_DUST_EPS ? nextSeg : 0;
+            }
+            const nextWanted = m.wanted - take;
+            m.wanted = nextWanted > FAIR_DUST_EPS ? nextWanted : 0;
             if (m.quantityGroup)
               m.quantityGroup.remaining = Math.max(0, m.quantityGroup.remaining - take);
             m.orderBudget = Math.max(0, m.orderBudget - amount);
@@ -658,7 +670,7 @@ export function settleProducerOrders(
             if (cap < take) take = cap;
             if (supply < take) take = supply;
             if (take < units - 1e-9 * Math.max(1, units)) short = true;
-            if (!(take > 0)) continue;
+            if (!(take > FAIR_DUST_EPS)) continue;
             const amount = (0, context.buyFromPoolFair)(
               m.order,
               m.orderResult,
@@ -677,14 +689,18 @@ export function settleProducerOrders(
               priceRowInserted = true;
             }
             moved += take;
-            if (hasSegmentLimit) segmentLeft = Math.max(0, segmentLeft - take);
-            m.wanted = Math.max(0, m.wanted - take);
+            if (hasSegmentLimit) {
+              const nextSeg = segmentLeft - take;
+              segmentLeft = nextSeg > FAIR_DUST_EPS ? nextSeg : 0;
+            }
+            const nextWanted = m.wanted - take;
+            m.wanted = nextWanted > FAIR_DUST_EPS ? nextWanted : 0;
             if (m.quantityGroup)
               m.quantityGroup.remaining = Math.max(0, m.quantityGroup.remaining - take);
             m.orderBudget = Math.max(0, m.orderBudget - amount);
           }
         }
-        if (!short || !(moved > 0)) break;
+        if (!short || !(moved > FAIR_DUST_EPS)) break;
       }
       if (hasRoutedSuppliers) {
         // Flush buyer cash debits before crediting sellers in routedPools.
@@ -721,14 +737,14 @@ export function settleProducerOrders(
       if (activeMembers.length > 0) {
         let alive = 0;
         for (let i = 0; i < activeMembers.length; i++) {
-          if (activeMembers[i].wanted > 0 && activeMembers[i].orderBudget > 0) alive++;
+          if (activeMembers[i].wanted > FAIR_DUST_EPS && activeMembers[i].orderBudget > 0) alive++;
         }
         if (alive < activeMembers.length) {
           const compacted: Member[] = new Array(alive);
           let w = 0;
           for (let i = 0; i < activeMembers.length; i++) {
             const m = activeMembers[i];
-            if (m.wanted > 0 && m.orderBudget > 0) compacted[w++] = m;
+            if (m.wanted > FAIR_DUST_EPS && m.orderBudget > 0) compacted[w++] = m;
           }
           activeMembers = compacted;
           if (routed && cohortMembers.size > 0) {
@@ -736,7 +752,7 @@ export function settleProducerOrders(
               let cw = 0;
               for (let j = 0; j < list.length; j++) {
                 const m = list[j];
-                if (m.wanted > 0 && m.orderBudget > 0) list[cw++] = m;
+                if (m.wanted > FAIR_DUST_EPS && m.orderBudget > 0) list[cw++] = m;
               }
               list.length = cw;
             }
