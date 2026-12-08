@@ -40,7 +40,7 @@ export async function seedATRegions(
 }
 
 export async function seedATParties(db: Db, log: (msg: string) => void, preset?: string) {
-  const { atParties } = await import("@/lib/seeds/at/atParties");
+  const { atParties } = await import("@/lib/countries/at/data/atParties");
   const { selectPartyRosterForPreset, prunePresetMismatchedDefaultParties } =
     await import("@/lib/seeds/ensureDefaultParties");
 

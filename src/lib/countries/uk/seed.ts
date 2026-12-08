@@ -170,8 +170,8 @@ export async function seedUKDemographics(
     await stateDemographicTurnoutCollection<Document>(db).deleteMany({ countryId: "UK" });
   }
   const { default: ukRegionDemographicsStatic } =
-    await import("@/lib/seeds/uk/ukRegionDemographics");
-  const { ukDemographicTurnout } = await import("@/lib/seeds/uk/ukDemographicTurnout");
+    await import("@/lib/countries/uk/data/ukRegionDemographics");
+  const { ukDemographicTurnout } = await import("@/lib/countries/uk/data/ukDemographicTurnout");
   const { calculateStateLeanForCache } = await import("@/lib/demographics/cachedStateLean");
   const is1991 = preset === "1991-default";
   const { ukRegionDemographics1991 } = is1991
@@ -252,7 +252,8 @@ export async function seedUKStatePartyOrg(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateUKStatePartyOrgs } = await import("@/lib/seeds/uk/ukStatePartyOrgCalculations");
+  const { calculateUKStatePartyOrgs } =
+    await import("@/lib/countries/uk/data/ukStatePartyOrgCalculations");
   const now = new Date();
   const orgs = await calculateUKStatePartyOrgs(db, activePreset);
   for (const org of orgs) {
@@ -286,7 +287,8 @@ export async function ensureMissingUKStatePartyOrgRows(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateUKStatePartyOrgs } = await import("@/lib/seeds/uk/ukStatePartyOrgCalculations");
+  const { calculateUKStatePartyOrgs } =
+    await import("@/lib/countries/uk/data/ukStatePartyOrgCalculations");
   const now = new Date();
   const orgs = await calculateUKStatePartyOrgs(db, activePreset);
 
@@ -415,7 +417,7 @@ export async function seedUKBaselines(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await stateBaselinesCollection<Document>(db).deleteMany({ _id: { $in: UK_REGION_IDS as any } });
   }
-  const { ukStateBaselines } = await import("@/lib/seeds/uk/ukStateBaselines");
+  const { ukStateBaselines } = await import("@/lib/countries/uk/data/ukStateBaselines");
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
   const is1991 = preset === "1991-default";

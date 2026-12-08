@@ -117,8 +117,8 @@ export async function seedDEDemographics(
   }
 
   const { deRegionDemographics: deRegionDemographicsStatic } =
-    await import("@/lib/seeds/de/deRegionDemographics");
-  const { deDemographicTurnout } = await import("@/lib/seeds/de/deDemographicTurnout");
+    await import("@/lib/countries/de/data/deRegionDemographics");
+  const { deDemographicTurnout } = await import("@/lib/countries/de/data/deDemographicTurnout");
   const { calculateStateLeanForCache } = await import("@/lib/demographics/cachedStateLean");
   const is1991 = preset === "1991-default";
   const { applyEra1991DemographicAdjustments } = is1991
@@ -362,7 +362,7 @@ export async function seedDEGovernmentFormation(
   log: (msg: string) => void,
   preset: string
 ) {
-  const { deGovernmentFormation } = await import("@/lib/seeds/de/deGovernmentFormation");
+  const { deGovernmentFormation } = await import("@/lib/countries/de/data/deGovernmentFormation");
   const now = new Date();
   // 1953 Bundestag had 402 seats (pre-1957 electoral reform expanded it).
   // Majority threshold: 202 (floor(402/2) + 1).

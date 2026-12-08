@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { deRegionDemographics } from "./deRegionDemographics";
+import { deRegionDemographics } from "@/lib/countries/de/data/deRegionDemographics";
 import { deRegions } from "./deRegions";
 import { getCountryLayer1Model } from "@/lib/seeds/international";
 
