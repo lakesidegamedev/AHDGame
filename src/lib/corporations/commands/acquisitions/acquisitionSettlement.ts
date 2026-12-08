@@ -250,6 +250,11 @@ export async function claimAcquisitionSettlement(
 
 export type LegApplyResult = "applied" | "replayed" | "guard_failed" | "unpayable";
 
+interface AcquisitionLegTarget {
+  [SETTLED_KEYS_FIELD]?: string[];
+  pendingStockTaxReceipts?: NonNullable<AcquisitionSettlement["legs"][number]["stockTaxReceipt"]>[];
+}
+
 /**
  * Apply one pinned leg: idempotent cleanup first (fund holding pull), then the
  * stamped credit. Returns `replayed` when the stamp shows the money already
@@ -267,15 +272,12 @@ export async function applyAcquisitionLeg(
   if (leg.applied) return "replayed";
 
   const stamp = legStamp(settlement.key, index);
-  const collection = db.collection(leg.collection);
+  const collection = db.collection<AcquisitionLegTarget>(leg.collection);
 
   if (leg.pull) {
-    const pulled = await collection.updateOne(
-      leg.filter as Filter<Document>,
-      {
-        $pull: { [leg.pull.path]: leg.pull.selector },
-      } as unknown as UpdateFilter<Document>
-    );
+    const pulled = await collection.updateOne(leg.filter as Filter<Document>, {
+      $pull: { [leg.pull.path]: leg.pull.selector },
+    });
     if (pulled.matchedCount !== 1) return "unpayable";
   }
 
@@ -300,7 +302,7 @@ export async function applyAcquisitionLeg(
       [SETTLED_KEYS_FIELD]: { $each: [stamp], $slice: -SETTLED_KEYS_CAP },
       ...(leg.stockTaxReceipt ? { pendingStockTaxReceipts: leg.stockTaxReceipt } : {}),
     },
-  } as unknown as UpdateFilter<Document>;
+  };
   const res = await collection.updateOne(filter, update);
   if (res.matchedCount === 1) {
     await markLegApplied(db, settlement._id, index);

@@ -1,3 +1,5 @@
+import type { State } from "@/lib/db/types/state";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { ensureGovernmentApproval } from "@/lib/approval/ensureGovernmentApproval";
 import { ObjectId, type Collection, type Db, type Document, type UpdateManyModel } from "mongodb";
 import { logWireEvent } from "@/lib/wireEvent";
@@ -346,12 +348,12 @@ type ApprovalRow = Document & { _id: string };
 function newCrisisEffectBatch() {
   return {
     board: new Map<string, BoardDelta[]>(),
-    macro: [] as UpdateManyModel<Document>[],
+    macro: [] as UpdateManyModel<StateMetrics>[],
     budgets: [] as UpdateManyModel<Document>[],
     approvals: [] as UpdateManyModel<ApprovalRow>[],
     approvalCountries: new Set<string>(),
     sectors: [] as UpdateManyModel<Document>[],
-    states: [] as UpdateManyModel<Document>[],
+    states: [] as UpdateManyModel<State>[],
     stats: [] as StatChange[],
   };
 }
@@ -453,11 +455,11 @@ async function writeCrisisEffectBatch(db: Db, batch: CrisisEffectBatch): Promise
   };
   await Promise.all([
     applyBoardValueDeltasByRegion(db, batch.board),
-    writeOrderedUpdates(() => macroMetricsCollection<Document>(db), batch.macro),
+    writeOrderedUpdates(() => macroMetricsCollection(db), batch.macro),
     writeOrderedUpdates(() => federalBudgetCollection<Document>(db), batch.budgets),
     writeApprovals(),
     writeOrderedUpdates(() => corporateSectorsCollection<Document>(db), batch.sectors),
-    writeOrderedUpdates(() => statesCollection<Document>(db), batch.states),
+    writeOrderedUpdates(() => statesCollection(db), batch.states),
     applyStatChanges(db, batch.stats),
   ]);
 }
@@ -510,7 +512,7 @@ export function tickDecayFactor(turn: number, startTurn: number, duration: numbe
 function gdpLossUpdate(
   targetStateIds: string[],
   effects: CrisisEffect[]
-): UpdateManyModel<Document> | undefined {
+): UpdateManyModel<State> | undefined {
   if (effects.length === 0 || targetStateIds.length === 0) return;
 
   let factor = 1;
@@ -521,7 +523,7 @@ function gdpLossUpdate(
   if (factor >= 1) return;
 
   return {
-    filter: { _id: { $in: targetStateIds.map((id) => id as unknown as ObjectId) } },
+    filter: { _id: { $in: targetStateIds } },
     update: { $mul: { gdp: factor } },
   };
 }
@@ -682,7 +684,7 @@ function collectMetricEffects(
 
   if (Object.keys(macroDeltas).length > 0) {
     batch.macro.push({
-      filter: { _id: { $in: targetStateIds.map((id) => id as unknown as ObjectId) } },
+      filter: { _id: { $in: targetStateIds } },
       update: [{ $set: clampedSet(macroDeltas) }],
     });
   }

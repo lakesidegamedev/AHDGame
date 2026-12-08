@@ -21,6 +21,11 @@ import { nationalPartyElectionsCollection } from "@/lib/db/repositories/national
 import { statePartyElectionsCollection } from "@/lib/db/repositories/statePartyElections";
 import { nationalCommitteeElectionsCollection } from "@/lib/db/repositories/nationalCommitteeElections";
 
+type LegacyElectionField = "startTurn" | "endTurn" | "durationTurns" | "countryId";
+type LegacyElection<T> = Omit<T, LegacyElectionField> & {
+  [K in keyof T & LegacyElectionField]?: T[K] | null;
+};
+
 /**
  * GET /api/admin/heal/party-elections
  * Diagnose both state and national party elections with missing turn fields
@@ -33,7 +38,9 @@ export async function GET() {
     const db = await getDb();
 
     // Find state elections missing fields
-    const stateElectionsWithIssues = (await statePartyElectionsCollection<Document>(db)
+    const stateElectionsWithIssues = await statePartyElectionsCollection<
+      LegacyElection<StatePartyElection>
+    >(db)
       .find({
         $or: [
           { startTurn: { $exists: false } },
@@ -44,10 +51,12 @@ export async function GET() {
           { durationTurns: null },
         ],
       })
-      .toArray()) as unknown as StatePartyElection[];
+      .toArray();
 
     // Find national elections missing fields (including countryId)
-    const nationalElectionsWithIssues = (await nationalPartyElectionsCollection<Document>(db)
+    const nationalElectionsWithIssues = await nationalPartyElectionsCollection<
+      LegacyElection<NationalPartyElection>
+    >(db)
       .find({
         $or: [
           { startTurn: { $exists: false } },
@@ -60,7 +69,7 @@ export async function GET() {
           { countryId: null },
         ],
       })
-      .toArray()) as unknown as NationalPartyElection[];
+      .toArray();
 
     const stateIssues: StateElectionIssue[] = stateElectionsWithIssues.map((e) => ({
       _id: e._id.toString(),
@@ -88,7 +97,9 @@ export async function GET() {
     }));
 
     // Find committee elections missing fields (including countryId)
-    const committeeElectionsWithIssues = (await nationalCommitteeElectionsCollection<Document>(db)
+    const committeeElectionsWithIssues = await nationalCommitteeElectionsCollection<
+      LegacyElection<NationalCommitteeElection>
+    >(db)
       .find({
         $or: [
           { startTurn: { $exists: false } },
@@ -101,7 +112,7 @@ export async function GET() {
           { countryId: null },
         ],
       })
-      .toArray()) as unknown as NationalCommitteeElection[];
+      .toArray();
 
     const committeeIssues: CommitteeElectionIssue[] = committeeElectionsWithIssues.map((e) => ({
       _id: e._id.toString(),
@@ -155,7 +166,9 @@ export async function POST() {
     let nationalFixed = 0;
 
     // Fix state elections
-    const stateElectionsToFix = (await statePartyElectionsCollection<Document>(db)
+    const stateElectionsToFix = await statePartyElectionsCollection<
+      LegacyElection<StatePartyElection>
+    >(db)
       .find({
         $or: [
           { startTurn: { $exists: false } },
@@ -166,7 +179,7 @@ export async function POST() {
           { durationTurns: null },
         ],
       })
-      .toArray()) as unknown as StatePartyElection[];
+      .toArray();
 
     for (const election of stateElectionsToFix) {
       let startTurn: number | null = null;
@@ -174,13 +187,15 @@ export async function POST() {
       let durationTurns: number = defaultDuration;
 
       // Try to find a sibling election with valid turn fields
-      const siblingElection = (await statePartyElectionsCollection<Document>(db).findOne({
+      const siblingElection = await statePartyElectionsCollection<
+        LegacyElection<StatePartyElection>
+      >(db).findOne({
         stateId: election.stateId,
         partyId: election.partyId,
         position: { $ne: election.position },
         startTurn: { $exists: true, $ne: null },
         endTurn: { $exists: true, $ne: null },
-      })) as StatePartyElection | null;
+      });
 
       if (siblingElection && siblingElection.startTurn != null && siblingElection.endTurn != null) {
         startTurn = siblingElection.startTurn;
@@ -211,7 +226,9 @@ export async function POST() {
     }
 
     // Fix national elections
-    const nationalElectionsToFix = (await nationalPartyElectionsCollection<Document>(db)
+    const nationalElectionsToFix = await nationalPartyElectionsCollection<
+      LegacyElection<NationalPartyElection>
+    >(db)
       .find({
         $or: [
           { startTurn: { $exists: false } },
@@ -224,7 +241,7 @@ export async function POST() {
           { countryId: null },
         ],
       })
-      .toArray()) as unknown as NationalPartyElection[];
+      .toArray();
 
     for (const election of nationalElectionsToFix) {
       let startTurn: number | null = null;
@@ -241,9 +258,10 @@ export async function POST() {
         endTurn: { $exists: true, $ne: null },
       };
       if (election.countryId) siblingQuery.countryId = election.countryId;
-      const siblingElection = (await nationalPartyElectionsCollection<Document>(db).findOne(
-        siblingQuery
-      )) as NationalPartyElection | null;
+      const siblingElection =
+        await nationalPartyElectionsCollection<LegacyElection<NationalPartyElection>>(db).findOne(
+          siblingQuery
+        );
 
       if (siblingElection && siblingElection.startTurn != null && siblingElection.endTurn != null) {
         startTurn = siblingElection.startTurn;
@@ -304,7 +322,9 @@ export async function POST() {
     }
 
     // Fix committee elections
-    const committeeElectionsToFix = (await nationalCommitteeElectionsCollection<Document>(db)
+    const committeeElectionsToFix = await nationalCommitteeElectionsCollection<
+      LegacyElection<NationalCommitteeElection>
+    >(db)
       .find({
         $or: [
           { startTurn: { $exists: false } },
@@ -317,7 +337,7 @@ export async function POST() {
           { countryId: null },
         ],
       })
-      .toArray()) as unknown as NationalCommitteeElection[];
+      .toArray();
 
     let committeeFixed = 0;
     const committeeDuration = 168; // Committee elections are 168 turns (1 week)

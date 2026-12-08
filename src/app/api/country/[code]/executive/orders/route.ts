@@ -9,13 +9,12 @@ import { getNationalStateId } from "@/lib/policy/nationalStateId";
 import { issueOrder } from "@/lib/governorOffice/orders/issueOrder";
 import { isSittingLeader } from "@/lib/governorOffice/isSittingLeader";
 import { officePoolTopUpStatus } from "@/lib/actions/officePoolTopUpRules";
-import type { GameState } from "@/lib/db/types/gameState";
-import type { GovernorOfficeState } from "@/lib/db/types/governorOfficeState";
 import type { LegislationType } from "@/lib/db/types/legislation";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { governorExecutiveOrdersCollection } from "@/lib/db/repositories/governorExecutiveOrders";
-import type { Document } from "mongodb";
+import type { WithId } from "mongodb";
+import type { GovernorExecutiveOrder } from "@/lib/db/types/governorExecutiveOrder";
 import { governorOfficeStateCollection } from "@/lib/db/repositories/governorOfficeState";
 
 /**
@@ -110,10 +109,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     // active orders, history, AP balance, current turn, and national
     // legislation types (id + name + policyOptions for from/to display).
     const [active, history, officeState, gameStateDoc, legislationTypes] = await Promise.all([
-      governorExecutiveOrdersCollection<Document>(db)
+      governorExecutiveOrdersCollection(db)
         .find({ countryId, stateId, status: "active" })
         .toArray(),
-      governorExecutiveOrdersCollection<Document>(db)
+      governorExecutiveOrdersCollection(db)
         .find({ countryId, stateId, status: { $in: ["expired", "rescinded", "superseded"] } })
         .sort({ issuedAtTurn: -1 })
         .limit(10)
@@ -143,20 +142,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
 
     const typeById = new Map(legislationTypes.map((t) => [t._id, t]));
 
-    type RawOrder = {
-      _id: import("mongodb").ObjectId;
-      legislationTypeId: string;
-      effectDirection: 1 | -1;
-      policyOptionIndexBefore: number;
-      policyOptionIndexAfter: number;
-      expiresAtTurn: number;
-      issuedByName: string;
-      issuedAtTurn: number;
-      status: "active" | "expired" | "rescinded" | "superseded";
-      rescindedAtTurn?: number;
-    };
-
-    function shapeOrder(o: RawOrder) {
+    function shapeOrder(o: WithId<GovernorExecutiveOrder>) {
       const type = typeById.get(o.legislationTypeId);
       return {
         _id: o._id.toString(),
@@ -174,8 +160,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     }
 
     return NextResponse.json({
-      active: (active as unknown as RawOrder[]).map(shapeOrder),
-      history: (history as unknown as RawOrder[]).map(shapeOrder),
+      active: active.map(shapeOrder),
+      history: history.map(shapeOrder),
       gubernatorialActions: officeState?.gubernatorialActions ?? 0,
       currentTurn: gameStateDoc?.currentTurn ?? 0,
       legislationTypes: legislationTypes.map((t) => ({ id: t._id, name: t.name })),
