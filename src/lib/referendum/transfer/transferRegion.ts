@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { refundConversionConstruction } from "../refundConversionConstruction";
 import { updateParliamentaryGovernmentSeats } from "@/lib/turn/parliamentaryGovernment";
 import { withSessionDb, afterCommit, unboundDb, boundSession } from "@/lib/db/sessionDb";
@@ -227,7 +228,11 @@ async function transferRegionInTransaction(
   if (boundSession(db)) await budgetShift();
   else
     await budgetShift().catch((err) =>
-      console.error(`${regionId} budget reapportion failed:`, err)
+      logger.error("transferRegion", `${regionId} budget reapportion failed:`, err, {
+        regionId,
+        fromCountryId,
+        toCountryId,
+      })
     );
 
   if (currencyPair.kind === "convert") {
@@ -255,7 +260,12 @@ async function transferRegionInTransaction(
     );
   else
     await convertTransferredResidentsCurrency(db, regionId, fromCountryId, toCountryId).catch(
-      (err) => console.error(`${regionId} currency conversion failed:`, err)
+      (err) =>
+        logger.error("transferRegion", `${regionId} currency conversion failed:`, err, {
+          regionId,
+          fromCountryId,
+          toCountryId,
+        })
     );
 
   if (reunifyingNorthernIreland) {
@@ -272,14 +282,23 @@ async function transferRegionInTransaction(
       // Recompute every country's national figures (drops NI from the old country,
       // adds it to the new) before recording history.
       await computeNationalMetrics(originalDb).catch((err) =>
-        console.error(`${regionId} metrics recompute failed:`, err)
+        logger.error("transferRegion", `${regionId} metrics recompute failed:`, err, {
+          regionId,
+          fromCountryId,
+          toCountryId,
+        })
       );
 
       // Seed the joined region's races + grow its new chamber NOW, so the transfer's
       // full effects are visible immediately rather than next turn. Best-effort: the
       // turn's election phase re-runs the same idempotent spawners as a safety net.
       await reseedJoinedRegionElections(originalDb, toCountryId, new Date()).catch((err) =>
-        console.error(`${regionId} election re-seed failed (retries next turn):`, err)
+        logger.error(
+          "transferRegion",
+          `${regionId} election re-seed failed (retries next turn):`,
+          err,
+          { regionId, fromCountryId, toCountryId }
+        )
       );
     }
   });
@@ -291,14 +310,26 @@ async function transferRegionInTransaction(
     eventType: "region_transferred",
     title: `${regionId} leaves ${fromCountryId} to join ${toCountryId}`,
     details,
-  }).catch((err) => console.error(`${regionId} transfer history (from) failed:`, err));
+  }).catch((err) =>
+    logger.error("transferRegion", `${regionId} transfer history (from) failed:`, err, {
+      regionId,
+      fromCountryId,
+      toCountryId,
+    })
+  );
   await recordCountryEvent(db, {
     countryId: toCountryId,
     turn: currentTurn,
     eventType: "region_transferred",
     title: `${regionId} joins ${toCountryId}`,
     details,
-  }).catch((err) => console.error(`${regionId} transfer history (to) failed:`, err));
+  }).catch((err) =>
+    logger.error("transferRegion", `${regionId} transfer history (to) failed:`, err, {
+      regionId,
+      fromCountryId,
+      toCountryId,
+    })
+  );
 
   return { ok: true, report: { evacuated, rescoped } };
 }
