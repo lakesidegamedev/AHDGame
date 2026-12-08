@@ -35,7 +35,11 @@ export const GET = withNoStore(async function GET() {
       .toArray();
 
     const myCharacter = authUser
-      ? await charactersCollection(db).findOne({ userId: new ObjectId(authUser.userId) })
+      ? await charactersCollection(db).findOne(
+          { userId: new ObjectId(authUser.userId) },
+          // Only the id is used: it keys the viewer's ballot and senator lookup.
+          { projection: { _id: 1 } }
+        )
       : null;
 
     const senatorOfficial = myCharacter
