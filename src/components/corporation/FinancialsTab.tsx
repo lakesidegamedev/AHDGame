@@ -2,11 +2,14 @@
 
 import { resolveCreditStanding } from "@/lib/corporations/creditStanding";
 import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
+import {
+  computeIncomeStatementWaterfall,
+  hasActiveCashArrears,
+} from "@/lib/corporations/rules/incomeStatementWaterfall";
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import Link from "next/link";
 import {
   MONEY_PERIODS,
   MONEY_PERIOD_FACTOR,
@@ -27,7 +30,7 @@ import { TaxReformNotice } from "./finance/TaxReformNotice";
 import { TariffRestrictions } from "./TariffRestrictions";
 import { SubsidyBenefits } from "./SubsidyBenefits";
 import { GroupOverviewCard } from "./GroupOverviewCard";
-import { BalanceSheetRings } from "./finance/BalanceSheetRings";
+import { BalanceSheetView } from "./finance/BalanceSheetView";
 import { LastTurnReconciliation } from "./finance/LastTurnReconciliation";
 import { CountryRevenueRing } from "./finance/CountryRevenueRing";
 import { CountryStatement } from "./finance/CountryStatement";
@@ -38,7 +41,6 @@ import {
   cashAfterContracts,
   corpIncomeBasis,
   netMarginPct,
-  valuation,
 } from "./financials/financialsModel";
 import {
   DenseSection,
@@ -49,7 +51,6 @@ import {
   StatementGroup,
   StatementLine,
   StatementTable,
-  TableScroll,
   Td,
   Th,
   signTone,
@@ -68,14 +69,10 @@ interface FinancialsTabProps {
   financialFogOfWar?: FinancialFogMeta | null;
 }
 
-type StatementView = "income" | "balance";
+type StatementView = "income" | "cash" | "balance";
+type IncomeBasis = "forecast" | "recorded";
 
 const PERIOD_OPTIONS = MONEY_PERIODS.map((p) => ({ value: p, label: MONEY_PERIOD_LABEL[p] }));
-const VIEW_OPTIONS = [
-  { value: "income" as const, label: "Income statement" },
-  { value: "balance" as const, label: "Balance sheet" },
-];
-const NPV_PAGE_SIZE = 10;
 
 /** Share of revenue as a figure and a thin monochrome bar. */
 function MixBar({ pct }: { pct: number }) {
@@ -117,12 +114,12 @@ export default function FinancialsTab({
   );
   const tArrears = useTranslations("corporations.arrears");
   const [view, setView] = useState<StatementView>("income");
+  const [incomeBasis, setIncomeBasis] = useState<IncomeBasis>("forecast");
   // "all" or a country id. A country the corporation has left falls back to All.
   const [country, setCountry] = useState("all");
   const displayCountry = useCountryDisplayName();
   // Country ids arrive from sector rows as plain strings.
   const countryName = (id: string) => displayCountry(id as CountryId);
-  const [npvPage, setNpvPage] = useState(0);
 
   const fogged = financialFogOfWar != null;
   const est = (text: string) => (fogged ? `~${text}` : text);
@@ -138,17 +135,25 @@ export default function FinancialsTab({
   const revenue = financials.totalRevenue;
   const pctOf = (daily: number) =>
     revenue > 0 ? `${((daily / revenue) * 100).toFixed(1)}%` : null;
-  const grossProfit =
-    revenue -
-    financials.maintenanceCosts -
-    financials.laborCosts -
-    financials.growthCosts -
-    (financials.freightCosts ?? 0) -
-    (financials.storeGoodsCost ?? 0);
+  const waterfall = computeIncomeStatementWaterfall(financials);
+  const grossProfit = waterfall.grossProfit;
   const basis = corpIncomeBasis(financials);
   const settlement = financials.supplyAgreementSettlementDaily ?? 0;
   const unpaidSettlement = financials.supplyAgreementUnpaidAnchor ?? 0;
   const hasContracts = Math.abs(settlement) > 0 || unpaidSettlement > 0;
+  const recordedTurn = !fogged ? (financials.lastTurnReconciliation ?? null) : null;
+  const activeView: StatementView = view === "cash" && !recordedTurn ? "income" : view;
+  const showActiveArrears = !fogged && hasActiveCashArrears(financials.arrears);
+  const viewOptions = recordedTurn
+    ? [
+        { value: "income" as const, label: "Income statement" },
+        { value: "cash" as const, label: `Cash flow (Turn ${recordedTurn.turn})` },
+        { value: "balance" as const, label: "Balance sheet" },
+      ]
+    : [
+        { value: "income" as const, label: "Income statement" },
+        { value: "balance" as const, label: "Balance sheet" },
+      ];
 
   // Cost mix, largest first, from the same reconciling allocation the engine
   // books against (an "Other" row appears if the lines fail to add up).
@@ -186,23 +191,32 @@ export default function FinancialsTab({
   const operatingCountries = [...new Set(sectors.map((s) => s.countryId ?? corporation.countryId))];
   const hasForeignOperations = operatingCountries.some((c) => c !== corporation.countryId);
 
-  const npvRows = balanceSheet?.assets.sectorNPVs ?? [];
-  const npvPages = Math.max(1, Math.ceil(npvRows.length / NPV_PAGE_SIZE));
-  const npvSlice = npvRows.slice(npvPage * NPV_PAGE_SIZE, (npvPage + 1) * NPV_PAGE_SIZE);
-
   const lastQ = financialFogOfWar?.lastQuarterly;
+
+  const activeIncomeBasis: IncomeBasis =
+    recordedTurn && !selectedCountry ? incomeBasis : "forecast";
+  const showPeriodControl =
+    activeView !== "cash" && !(activeView === "income" && activeIncomeBasis === "recorded");
+  const hasConstructionMemo = constructionOrderedAnchor > 0 || constructionPaidAnchor > 0;
 
   return (
     <div className="space-y-6">
       <TaxReformNotice corporation={corporation} />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segmented ariaLabel="Statement" options={VIEW_OPTIONS} value={view} onChange={setView} />
         <Segmented
-          ariaLabel="Money period"
-          options={PERIOD_OPTIONS}
-          value={periodView}
-          onChange={onPeriodViewChange}
+          ariaLabel="Statement"
+          options={viewOptions}
+          value={activeView}
+          onChange={setView}
         />
+        {showPeriodControl && (
+          <Segmented
+            ariaLabel="Money period"
+            options={PERIOD_OPTIONS}
+            value={periodView}
+            onChange={onPeriodViewChange}
+          />
+        )}
       </div>
 
       {fogged && (
@@ -214,27 +228,6 @@ export default function FinancialsTab({
           Estimate from the last quarterly report, within about{" "}
           {Math.round((financialFogOfWar?.maxDeviation ?? 0.1) * 100)}%. Not the live books.
         </p>
-      )}
-
-      {!fogged && financials.arrears && (
-        <DenseSection
-          title={tArrears("title")}
-          meta={tArrears("turn", { turn: financials.arrears.turn })}
-        >
-          <KVList>
-            <KVRow label={tArrears("paid")} value={money.fmt(financials.arrears.paidLastTurn)} />
-            <KVRow label={tArrears("remaining")} value={money.fmt(financials.arrears.remaining)} />
-          </KVList>
-          <p className="mt-2 text-body-sm text-muted">{tArrears("explanation")}</p>
-        </DenseSection>
-      )}
-
-      {!fogged && view === "income" && financials.lastTurnReconciliation && (
-        <LastTurnReconciliation
-          data={financials.lastTurnReconciliation}
-          fmt={money.fmt}
-          fmtSigned={money.fmtSigned}
-        />
       )}
 
       {fogged && financialFogOfWar && (
@@ -300,29 +293,51 @@ export default function FinancialsTab({
         </DenseSection>
       )}
 
-      {view === "income" && (
+      {activeView === "income" && (
         <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_300px]">
           <DenseSection
             title={fogged ? "Income statement (estimate)" : "Income statement"}
-            meta={MONEY_PERIOD_PER_LABEL[periodView]}
+            meta={
+              activeIncomeBasis === "recorded" && recordedTurn
+                ? `turn ${recordedTurn.turn}, recorded`
+                : MONEY_PERIOD_PER_LABEL[periodView]
+            }
             actions={
-              showCountries ? (
-                <label className="flex items-center gap-1.5 text-body-sm text-muted">
-                  Country
-                  <select
-                    aria-label="Country"
-                    value={selectedCountry ? selectedCountry.countryId : "all"}
-                    onChange={(e) => setCountry(e.target.value)}
-                    className="h-7 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none"
-                  >
-                    <option value="all">All</option>
-                    {countryRows.map((r) => (
-                      <option key={r.countryId} value={r.countryId}>
-                        {countryName(r.countryId)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+              (recordedTurn && !selectedCountry) || showCountries ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {recordedTurn && !selectedCountry && (
+                    <Segmented
+                      ariaLabel="Income statement basis"
+                      options={[
+                        { value: "forecast" as const, label: "Forecast (next turn)" },
+                        {
+                          value: "recorded" as const,
+                          label: `Recorded (Turn ${recordedTurn.turn})`,
+                        },
+                      ]}
+                      value={activeIncomeBasis}
+                      onChange={setIncomeBasis}
+                    />
+                  )}
+                  {showCountries && (
+                    <label className="flex items-center gap-1.5 text-body-sm text-muted">
+                      Country
+                      <select
+                        aria-label="Country"
+                        value={selectedCountry ? selectedCountry.countryId : "all"}
+                        onChange={(e) => setCountry(e.target.value)}
+                        className="h-7 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none"
+                      >
+                        <option value="all">All</option>
+                        {countryRows.map((r) => (
+                          <option key={r.countryId} value={r.countryId}>
+                            {countryName(r.countryId)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
               ) : undefined
             }
           >
@@ -334,6 +349,25 @@ export default function FinancialsTab({
                 cost={cost}
                 signed={(daily) => fmtSigned(scale(daily))}
               />
+            ) : activeIncomeBasis === "recorded" && recordedTurn ? (
+              <>
+                <LastTurnReconciliation
+                  data={recordedTurn}
+                  fmt={money.fmt}
+                  fmtSigned={money.fmtSigned}
+                  section="income"
+                  bare
+                />
+                <div className="pt-3 text-right">
+                  <button
+                    type="button"
+                    onClick={() => setView("cash")}
+                    className="text-body-sm font-medium text-primary hover:underline"
+                  >
+                    See Turn {recordedTurn.turn} cash flow bridge &rarr;
+                  </button>
+                </div>
+              </>
             ) : (
               <>
                 {showCountries && (
@@ -347,8 +381,10 @@ export default function FinancialsTab({
                 )}
                 <p className="py-2 text-body-sm text-muted">
                   Forecast figures use today&apos;s sectors and budgets, so they describe the next
-                  turn. The last recorded turn is shown separately and can differ after changes to
-                  capacity, production or spending.
+                  turn.
+                  {recordedTurn
+                    ? ` Switch to Recorded (Turn ${recordedTurn.turn}) for settled actuals.`
+                    : ""}
                 </p>
                 <StatementTable>
                   <StatementGroup>Forecast, next turn</StatementGroup>
@@ -379,15 +415,6 @@ export default function FinancialsTab({
                       title="A revenue effect that applied to your sectors on the last recorded turn. Sales plus these effects make gross revenue."
                     />
                   ))}
-                  {(financials.subsidyReceived ?? 0) > 0 && (
-                    <StatementLine
-                      indent
-                      label="Subsidy received"
-                      amount={fmt(scale(financials.subsidyReceived ?? 0))}
-                      note="Paid by the government, not in gross revenue"
-                      title="Money the government paid you from its sector subsidy budget for the sectors a subsidy covers. It is added to operating income and is not counted as sales revenue."
-                    />
-                  )}
                   <StatementLine
                     indent
                     label="Sector maintenance"
@@ -460,22 +487,6 @@ export default function FinancialsTab({
                     />
                   )}
                   <StatementLine
-                    indent
-                    label="Construction ordered on the latest turn"
-                    amount={formatAnchor(constructionOrderedAnchor)}
-                    amountClass="text-muted"
-                    note="Paid up front, not in the costs above"
-                    title="Cash paid in full when builds were ordered on the latest recorded turn. It is spent on capacity, so it is not part of this period's growth cost or profit. It reads 0 on a turn with no new orders."
-                  />
-                  <StatementLine
-                    indent
-                    label="Construction in progress (paid, still to arrive)"
-                    amount={formatAnchor(constructionPaidAnchor)}
-                    amountClass="text-muted"
-                    note="Memo, not in the costs above"
-                    title="The unfinished share of builds you have already paid for. It was charged in full when each build was ordered. It reads 0 when nothing is under way."
-                  />
-                  <StatementLine
                     strong
                     label="Gross profit"
                     amount={fmtSigned(scale(grossProfit))}
@@ -483,7 +494,22 @@ export default function FinancialsTab({
                     pct={pctOf(grossProfit)}
                   />
 
-                  <StatementGroup>Operating expenses</StatementGroup>
+                  <StatementGroup>
+                    {waterfall.subsidyReceived > 0
+                      ? "Government subsidies and operating expenses"
+                      : "Operating expenses"}
+                  </StatementGroup>
+                  {waterfall.subsidyReceived > 0 && (
+                    <StatementLine
+                      indent
+                      label="Subsidy received"
+                      amount={fmtSigned(scale(waterfall.subsidyReceived))}
+                      amountClass="text-success"
+                      pct={pctOf(waterfall.subsidyReceived)}
+                      note="Paid by the government"
+                      title="Money paid from the government's sector subsidy budget for covered sectors. Added after gross profit to reach operating income."
+                    />
+                  )}
                   <StatementLine
                     indent
                     label="Marketing"
@@ -771,6 +797,31 @@ export default function FinancialsTab({
                       />
                     </>
                   )}
+                  {hasConstructionMemo && (
+                    <>
+                      <StatementGroup>Capital expenditure (memo)</StatementGroup>
+                      {constructionOrderedAnchor > 0 && (
+                        <StatementLine
+                          indent
+                          label="Construction ordered on the latest turn"
+                          amount={formatAnchor(constructionOrderedAnchor)}
+                          amountClass="text-muted"
+                          note="Paid up front, outside operating costs"
+                          title="Cash paid in full when builds were ordered on the latest recorded turn."
+                        />
+                      )}
+                      {constructionPaidAnchor > 0 && (
+                        <StatementLine
+                          indent
+                          label="Construction in progress (paid, still to arrive)"
+                          amount={formatAnchor(constructionPaidAnchor)}
+                          amountClass="text-muted"
+                          note="Unfinished capacity already paid for"
+                          title="The unfinished share of builds you have already paid for. Charged when each build was ordered."
+                        />
+                      )}
+                    </>
+                  )}
                 </StatementTable>
               </>
             )}
@@ -841,318 +892,59 @@ export default function FinancialsTab({
         </div>
       )}
 
-      {view === "balance" && balanceSheet && (
-        <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <DenseSection
-            title={fogged ? "Balance sheet (estimate)" : "Balance sheet"}
+      {activeView === "cash" && recordedTurn && (
+        <div className="space-y-6">
+          <LastTurnReconciliation
+            data={recordedTurn}
+            fmt={money.fmt}
+            fmtSigned={money.fmtSigned}
+            section="cash"
             actions={
-              !corporation.countryOwnerId ? (
-                <Link
-                  href={`/portfolio/corporation/${corpId}`}
-                  className="text-body-sm text-foreground underline decoration-card-border underline-offset-2 hover:decoration-foreground"
-                >
-                  Investment portfolio
-                </Link>
-              ) : undefined
+              <SmallButton
+                onClick={() => {
+                  setView("income");
+                  setIncomeBasis("recorded");
+                }}
+              >
+                Recorded income (Turn {recordedTurn.turn})
+              </SmallButton>
             }
-          >
-            <BalanceSheetRings sheet={balanceSheet} fmt={fmt} />
-            <details className="group mt-5 border-t border-card-border pt-3">
-              <summary className="cursor-pointer list-none text-body-sm [&::-webkit-details-marker]:hidden font-semibold text-muted hover:text-foreground">
-                <span className="group-open:hidden">Every line</span>
-                <span className="hidden group-open:inline">Hide lines</span>
-              </summary>
-              <div className="mt-3">
-                <StatementTable>
-                  <StatementGroup>Assets</StatementGroup>
-                  <StatementLine
-                    indent
-                    label="Cash"
-                    amount={fmt(balanceSheet.assets.cashOnHand)}
-                    note={
-                      fogged && lastQ?.liquidCapital != null
-                        ? `last report ${money.fmt(lastQ.liquidCapital)}`
-                        : undefined
-                    }
-                  />
-                  {(corporation.shareEscrowBalance ?? 0) > 0 && (
-                    <StatementLine
-                      indent
-                      label="Share buyback escrow"
-                      amount={money.fmt(corporation.shareEscrowBalance ?? 0)}
-                      note="funds sell-backs, not spendable"
-                    />
-                  )}
-                  {balanceSheet.assets.bankEquity != null && (
-                    <>
-                      <StatementLine
-                        indent
-                        label="Bank valuation"
-                        amount={fmtSigned(balanceSheet.assets.bankValuation ?? 0)}
-                        note="75% of book equity"
-                        title="The ring-fenced bank's residual equity at the same 75% haircut the share-price model uses. Deposits belong to the bank."
-                      />
-                      <StatementLine
-                        indent
-                        label="Bank book equity"
-                        amount={fmtSigned(balanceSheet.assets.bankEquity)}
-                      />
-                      {(balanceSheet.assets.bankNPV ?? 0) !== 0 && (
-                        <StatementLine
-                          indent
-                          label="Banking NPV"
-                          amount={fmt(balanceSheet.assets.bankNPV ?? 0)}
-                        />
-                      )}
-                    </>
-                  )}
-                  <StatementLine
-                    indent
-                    label="Sector NPV"
-                    amount={fmt(balanceSheet.assets.totalSectorNPV)}
-                    note={`${npvRows.length} sector${npvRows.length === 1 ? "" : "s"}, discounted at 15% a year`}
-                  />
-                  {balanceSheet.assets.stockHoldingsValue > 0 && (
-                    <StatementLine
-                      indent
-                      label="Stock holdings"
-                      amount={fmt(balanceSheet.assets.stockHoldingsValue)}
-                      note="at market price"
-                    />
-                  )}
-                  {balanceSheet.assets.bondHoldingsValue > 0 && (
-                    <StatementLine
-                      indent
-                      label="Bond holdings"
-                      amount={fmt(balanceSheet.assets.bondHoldingsValue)}
-                      note="at market price"
-                    />
-                  )}
-                  {(balanceSheet.assets.fundHoldingsValue ?? 0) > 0 && (
-                    <StatementLine
-                      indent
-                      label="Index fund holdings"
-                      amount={fmt(balanceSheet.assets.fundHoldingsValue ?? 0)}
-                      note="at current fund NAV"
-                    />
-                  )}
-                  {(balanceSheet.assets.heldFunds ?? []).map((holding) => (
-                    <StatementLine
-                      key={holding.fundId}
-                      indent
-                      label={
-                        holding.slug ? (
-                          <Link
-                            href={`/stockmarket/global/fund/${holding.slug}`}
-                            className="text-primary hover:underline"
-                          >
-                            {holding.name}
-                          </Link>
-                        ) : (
-                          holding.name
-                        )
-                      }
-                      amount={`${holding.units.toLocaleString("en-US")} units`}
-                    />
-                  ))}
-                  {(balanceSheet.assets.imfFacilityReceivablesValue ?? 0) > 0 && (
-                    <StatementLine
-                      indent
-                      label="IMF facility loans"
-                      amount={fmt(balanceSheet.assets.imfFacilityReceivablesValue)}
-                    />
-                  )}
-                  {balanceSheet.assets.techAssetValue > 0 && (
-                    <StatementLine
-                      indent
-                      label="Technology"
-                      amount={fmt(balanceSheet.assets.techAssetValue)}
-                      note="unlocked tech nodes, older decades discounted"
-                    />
-                  )}
-                  <StatementLine
-                    strong
-                    label="Total assets"
-                    amount={fmt(balanceSheet.assets.totalAssets)}
-                  />
-
-                  <StatementGroup>Liabilities</StatementGroup>
-                  {balanceSheet.liabilities.totalDebt > 0 ? (
-                    <>
-                      {(balanceSheet.liabilities.bondCount > 0 ||
-                        (balanceSheet.liabilities.debtBreakdown?.bonds ?? 0) > 0 ||
-                        !balanceSheet.liabilities.debtBreakdown) && (
-                        <StatementLine
-                          indent
-                          label={`Bond debt, ${balanceSheet.liabilities.bondCount} issue${balanceSheet.liabilities.bondCount === 1 ? "" : "s"}`}
-                          amount={fmt(
-                            balanceSheet.liabilities.debtBreakdown?.bonds ??
-                              balanceSheet.liabilities.totalDebt
-                          )}
-                          note={`interest ${money.fmt(scaleMoney(balanceSheet.liabilities.dailyInterestCost, "turn"))} a turn`}
-                        />
-                      )}
-                      {Object.entries(balanceSheet.liabilities.debtBreakdown ?? {})
-                        .filter(([key, value]) => key !== "bonds" && value > 0)
-                        .map(([key, value]) => {
-                          const loanCount = balanceSheet.liabilities.bankLoanCount ?? 0;
-                          const loanTurnPayment = scaleMoney(
-                            (balanceSheet.liabilities.dailyBankLoanInterestCost ?? 0) +
-                              (balanceSheet.liabilities.dailyBankLoanPrincipalCost ?? 0),
-                            "turn"
-                          );
-                          return (
-                            <StatementLine
-                              key={key}
-                              indent
-                              label={
-                                key === "loans"
-                                  ? loanCount > 0
-                                    ? `Bank loans, ${loanCount} ${loanCount === 1 ? "loan" : "loans"}`
-                                    : "Bank loans"
-                                  : key === "arrears"
-                                    ? "Operating and tax payables"
-                                    : "IMF facility principal"
-                              }
-                              amount={fmt(value)}
-                              note={
-                                key === "loans" && loanTurnPayment > 0
-                                  ? `payment ${money.fmt(Math.round(loanTurnPayment))} a turn (P+I)`
-                                  : undefined
-                              }
-                            />
-                          );
-                        })}
-                      <StatementLine
-                        strong
-                        label="Total liabilities"
-                        amount={fmt(balanceSheet.liabilities.totalDebt)}
-                      />
-                    </>
-                  ) : (
-                    <StatementLine indent label="No outstanding debt" amount={money.fmt(0)} />
-                  )}
-
-                  <StatementGroup>Equity</StatementGroup>
-                  <StatementLine
-                    strong
-                    label="Book value"
-                    amount={fmt(balanceSheet.equity.bookValue)}
-                    title="Assets minus liabilities: the net worth attributable to shareholders."
-                  />
-                </StatementTable>
-              </div>
-            </details>
-          </DenseSection>
-
-          <aside className="min-w-0 space-y-6">
-            <DenseSection title="Valuation">
+          />
+          {showActiveArrears && financials.arrears && (
+            <DenseSection
+              title={tArrears("title")}
+              meta={tArrears("turn", { turn: financials.arrears.turn })}
+            >
               <KVList>
                 <KVRow
-                  label="Market cap"
-                  value={money.fmt(balanceSheet.equity.marketCapitalization)}
+                  label={tArrears("paid")}
+                  value={money.fmt(financials.arrears.paidLastTurn)}
                 />
-                {(() => {
-                  const v = valuation(
-                    balanceSheet.equity.marketCapitalization,
-                    balanceSheet.equity.bookValue
-                  );
-                  return (
-                    <KVRow
-                      label="Price to book"
-                      value={v.ratio > 0 ? `${v.ratio.toFixed(2)}x` : "N/A"}
-                      hint={v.ratio > 0 ? v.label.toLowerCase() : undefined}
-                      title="Above 1 the market values the corporation above its book value."
-                    />
-                  );
-                })()}
-                {creditRating && bondInfo && bondInfo.totalDebt > 0 && (
-                  <KVRow
-                    label="Leverage rating"
-                    title="Measures debt load and the ability to service it, not profitability: a company with no debt rates AAA."
-                    value={creditRating}
-                    hint={creditScore != null ? `${creditScore}/100` : undefined}
-                  />
-                )}
+                <KVRow
+                  label={tArrears("remaining")}
+                  value={money.fmt(financials.arrears.remaining)}
+                />
               </KVList>
+              <p className="mt-2 text-body-sm text-muted">{tArrears("explanation")}</p>
             </DenseSection>
-
-            {npvRows.length > 0 && (
-              <DenseSection
-                title="Sector NPV"
-                actions={
-                  npvPages > 1 ? (
-                    <>
-                      <SmallButton
-                        onClick={() => setNpvPage((p) => Math.max(0, p - 1))}
-                        disabled={npvPage === 0}
-                      >
-                        Prev
-                      </SmallButton>
-                      <span className="font-mono text-body-sm text-muted">
-                        {npvPage + 1}/{npvPages}
-                      </span>
-                      <SmallButton
-                        onClick={() => setNpvPage((p) => Math.min(npvPages - 1, p + 1))}
-                        disabled={npvPage >= npvPages - 1}
-                      >
-                        Next
-                      </SmallButton>
-                    </>
-                  ) : undefined
-                }
-              >
-                <TableScroll>
-                  <table className="w-full border-collapse">
-                    <thead>
-                      <tr>
-                        <Th>Region</Th>
-                        <Th
-                          align="right"
-                          title="The outside-sales earnings basis used for valuation. Internal site allocations are excluded."
-                        >
-                          Outside-sales margin
-                        </Th>
-                        <Th align="right">NPV</Th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {npvSlice.map((row) => {
-                        const margin = row.effectiveProfitMargin;
-                        return (
-                          <tr key={row.sectorId} className="hover:bg-card-elevated/40">
-                            <Td className="max-w-[10rem] truncate">
-                              <Link
-                                href={`/corporation/${corpId}/sector/${row.sectorId}`}
-                                className="text-foreground hover:underline"
-                              >
-                                {row.stateName}
-                              </Link>
-                            </Td>
-                            <Td align="right" className={margin <= 0 ? "text-error" : "text-muted"}>
-                              {margin}%
-                            </Td>
-                            <Td
-                              align="right"
-                              className={row.npv > 0 ? "text-foreground" : "text-muted"}
-                              title={
-                                row.npv === 0
-                                  ? "Zero because the margin is zero or less."
-                                  : undefined
-                              }
-                            >
-                              {fmt(row.npv)}
-                            </Td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </TableScroll>
-              </DenseSection>
-            )}
-          </aside>
+          )}
         </div>
+      )}
+
+      {activeView === "balance" && balanceSheet && (
+        <BalanceSheetView
+          corporation={corporation}
+          balanceSheet={balanceSheet}
+          bondInfo={bondInfo}
+          corpId={corpId}
+          fogged={fogged}
+          lastQ={lastQ}
+          creditRating={creditRating}
+          creditScore={creditScore}
+          fmt={fmt}
+          fmtSigned={fmtSigned}
+          fmtRaw={money.fmt}
+        />
       )}
 
       <GroupOverviewCard corpId={corpId} />
