@@ -27,6 +27,7 @@ import {
 } from "@/lib/corporations/tickerSymbol";
 import { openCeoTenure } from "@/lib/corporations/ceoHistory";
 import { randomBrandColor } from "@/lib/corporations/brandColor";
+import { boardSeatCount, initialBoardSeats } from "@/lib/corporations/board/rules";
 import { getDefaultLegalStructureId } from "@/lib/corporations/legalStructure";
 import {
   anchorToCorpLiquidCapital,
@@ -304,6 +305,8 @@ async function spinOffInTransaction(
     // would open a 1953 subsidiary at a modern-sized market cap (~70x its
     // era). Deflating the base keeps the opening cap era-correct.
     totalShares: subsidiaryShares,
+    boardSeatCount: boardSeatCount(subsidiaryShares),
+    boardOfDirectors: initialBoardSeats(boardSeatCount(subsidiaryShares), turn),
     sharePrice: DEFAULT_SHARE_PRICE,
     shareholders: [{ corporationId: parent._id, shares: subsidiaryShares }],
     publicFloat: 0,

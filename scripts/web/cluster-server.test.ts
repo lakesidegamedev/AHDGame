@@ -117,7 +117,7 @@ describe("cluster-server end to end", () => {
       await new Promise((r) => setTimeout(r, 200));
     }
     // Let the router's own readiness poll see both servers.
-    await new Promise((r) => setTimeout(r, 1_500));
+    await new Promise((r) => setTimeout(r, 5_000));
   }, 30_000);
 
   afterAll(() => {

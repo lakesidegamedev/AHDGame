@@ -169,6 +169,8 @@ export async function GET(_request: Request, { params }: RouteParams) {
 
     const seatCount = corporation.boardSeatCount ?? boardSeatCount(corporation.totalShares);
     let board = corporation.boardOfDirectors ?? [];
+    // Migrate legacy corporations that predate creation-time board init: persist
+    // the generated roster once so subsequent requests don't re-derive it.
     if (board.length !== seatCount) {
       board = Array.from({ length: seatCount }, (_, i) => ({
         seat: i,
@@ -179,6 +181,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
         votesReceived: 0,
         upForElection: false,
       }));
+      await corporationsCollection(db).updateOne(
+        { _id: corporation._id },
+        { $set: { boardOfDirectors: board, boardSeatCount: seatCount } }
+      );
     }
 
     const upForElection = seatsUpForElection(
