@@ -5030,104 +5030,6 @@
       "fingerprint": "cd852ee885bfe9a915cdf69feec76c5907d1509a0c9839583ee8128eaef07819"
     },
     {
-      "file": "src/lib/turn/scotusNominationLifecycle.ts",
-      "operation": "updateOne",
-      "owner": "processScotusNominationLifecycle",
-      "expression": "database.collection<ScotusNomination>(\"scotusNominations\").updateOne({ _id: nom._id, status: \"active\" }, { $set: { status: \"confirmed\", confirmedAt: now, updatedAt: now, votesFor: reTally.votesFor, votesAgainst: reTally.votesAgainst, votesAbstain: reTally.votesAbstain, }, })",
-      "fingerprint": "c92518afad791dfc0c89553d973530b1e5969fe809b5232f07a063b620c0cc3d"
-    },
-    {
-      "file": "src/lib/turn/scotusNominationLifecycle.ts",
-      "operation": "findOne",
-      "owner": "processScotusNominationLifecycle",
-      "expression": "database .collection<Character>(\"characters\") .findOne({ _id: nom.proposedByPresidentId })",
-      "fingerprint": "91c6ab7ba0427bca9ad81d8596cbdc5b9175922567530384cf022e059cabdc6d"
-    },
-    {
-      "file": "src/lib/turn/scotusNominationLifecycle.ts",
-      "operation": "findOne",
-      "owner": "processScotusNominationLifecycle",
-      "expression": "database .collection<Character>(\"characters\") .findOne({ _id: nom.nomineeCharacterId })",
-      "fingerprint": "0306cd93a1e61ce2521598a5d4fd9a24da9acecab2ea5f4d7afeef32f2400725"
-    },
-    {
-      "file": "src/lib/turn/scotusNominationLifecycle.ts",
-      "operation": "updateOne",
-      "owner": "processScotusNominationLifecycle",
-      "expression": "database.collection<ScotusNomination>(\"scotusNominations\").updateOne({ _id: nom._id, status: \"active\" }, { $set: { status: \"rejected\", rejectedAt: now, updatedAt: now, votesFor: reTally.votesFor, votesAgainst: reTally.votesAgainst, votesAbstain: reTally.votesAbstain, }, })",
-      "fingerprint": "0cf64d9c87557f179ac62b2e34967460dba3fab9be5e269a2f620162eafa0182"
-    },
-    {
-      "file": "src/lib/turn/scotusNominationLifecycle.ts",
-      "operation": "findOne",
-      "owner": "processScotusNominationLifecycle",
-      "expression": "database .collection<Character>(\"characters\") .findOne({ _id: nom.proposedByPresidentId })",
-      "fingerprint": "91c6ab7ba0427bca9ad81d8596cbdc5b9175922567530384cf022e059cabdc6d"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "deleteOne",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db .collection<CabinetMember>(\"cabinetMembers\") .deleteOne({ countryId: nom.countryId, positionId: nom.positionId })",
-      "fingerprint": "0e461c1b1a90948a2babf5a29b97b67571d80ee2d09cafef8b2c407b41c6d6d3"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "deleteMany",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db .collection<CabinetMember>(\"cabinetMembers\") .deleteMany({ countryId: nom.countryId, characterId: nom.nomineeCharacterId })",
-      "fingerprint": "29a294e1dc6b88b0df54843000e1486da3c5c4873796946f4703ddbce5e8f95a"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "insertOne",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db .collection<CabinetMember>(\"cabinetMembers\") .insertOne(member as unknown as CabinetMember)",
-      "fingerprint": "c67165b1e35ff8d8542fb015e7755166df6a1774fe3c9553a63cbb64cd500f9c"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "updateOne",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db .collection<Character>(\"characters\") .updateOne({ _id: nom.nomineeCharacterId }, { $push: { careerHistory: careerEvent } })",
-      "fingerprint": "0a049b7b8d460eb9af0aa5ae4fb0a936de363733c12b11c75b33fc7b4dab0065"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "updateOne",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db.collection<CabinetNomination>(\"cabinetNominations\").updateOne({ _id: nom._id }, { $set: { status: \"confirmed\", confirmedAt: now, updatedAt: now, votesFor: reTally.votesFor, votesAgainst: reTally.votesAgainst, votesAbstain: reTally.votesAbstain, ...(nom.positionId === \"vicePresident\" && { houseVotesFor: reTally.houseVotesFor, houseVotesAgainst: reTally.houseVotesAgainst, houseVotesAbstain: reTally.houseVotesAbstain, }), }, })",
-      "fingerprint": "fd28692264e223475aa2056bdc818c9e0e705c02245075a2a68a674d82280856"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "findOne",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db .collection<Character>(\"characters\") .findOne({ _id: nom.proposedByPresidentId })",
-      "fingerprint": "5b0e09a5da67ebef674ccb527166d32ea29e6cec63ace330215efe00adc996f2"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "findOne",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db.collection<Character>(\"characters\").findOne({ _id: nom.nomineeCharacterId })",
-      "fingerprint": "fe5e6dbe6c60365e29de91d9d08ae6c64c8016257c5da86b55c69752a258e1e9"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "updateOne",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db.collection<CabinetNomination>(\"cabinetNominations\").updateOne({ _id: nom._id }, { $set: { status: \"rejected\", rejectedAt: now, updatedAt: now, votesFor: reTally.votesFor, votesAgainst: reTally.votesAgainst, votesAbstain: reTally.votesAbstain, ...(nom.positionId === \"vicePresident\" && { houseVotesFor: reTally.houseVotesFor, houseVotesAgainst: reTally.houseVotesAgainst, houseVotesAbstain: reTally.houseVotesAbstain, }), }, })",
-      "fingerprint": "a5e2e60ed8afe66c614c8c7cf6812317cc45e028d6012aaa3b8cdf5b79b2d721"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "findOne",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db .collection<Character>(\"characters\") .findOne({ _id: nom.proposedByPresidentId })",
-      "fingerprint": "5b0e09a5da67ebef674ccb527166d32ea29e6cec63ace330215efe00adc996f2"
-    },
-    {
       "file": "src/lib/turn/scotusDocketTurn.ts",
       "operation": "updateOne",
       "owner": "processScotusDocketTurn",
@@ -5168,20 +5070,6 @@
       "owner": "reverseNationalizationTaking",
       "expression": "sectorsCol.updateOne({ _id: sector._id }, { $unset: { absorbedAtTurn: \"\", nationalizationProvenance: \"\" }, $set: { updatedAt: now } })",
       "fingerprint": "9a34a41e465abd0c573380fd66dc3fc32bb998f96994ea90ad1dbe18d36f6863"
-    },
-    {
-      "file": "src/lib/fomcNominationLifecycle.ts",
-      "operation": "updateOne",
-      "owner": "processFomcNominationLifecycle",
-      "expression": "db .collection<FomcNomination>(\"fomcNominations\") .updateOne({ _id: nom._id }, { $set: { status: \"confirmed\", confirmedAt: now, updatedAt: now } })",
-      "fingerprint": "b10923cb39140180f4d10ec8e879917201404591b87f7f795f9e20d137060774"
-    },
-    {
-      "file": "src/lib/fomcNominationLifecycle.ts",
-      "operation": "updateOne",
-      "owner": "processFomcNominationLifecycle",
-      "expression": "db .collection<FomcNomination>(\"fomcNominations\") .updateOne({ _id: nom._id }, { $set: { status: \"rejected\", rejectedAt: now, updatedAt: now } })",
-      "fingerprint": "8425cc180d72aea91201a2ded75d0adf78aed0273443b90296cb03111ba29c87"
     },
     {
       "file": "src/lib/turn/billLifecycle/regionalEngine.ts",

@@ -1125,6 +1125,21 @@ describe("stockExchangeSnapshot", () => {
       ...overrides,
     });
 
+    it("filters out corporations without shareholders and projects only valuation inputs", async () => {
+      const chain = createMockChain([]);
+      mockCollections({ corporations: chain });
+      await generateInvestorRankingSnapshot(100, mockDb);
+      expect(chain.find).toHaveBeenCalledWith({ "shareholders.0": { $exists: true } });
+      expect(chain.project).toHaveBeenCalledWith({
+        _id: 1,
+        "shareholders.characterId": 1,
+        "shareholders.shares": 1,
+        sharePrice: 1,
+        liquidCurrencyCode: 1,
+        countryId: 1,
+      });
+    });
+
     it("writes empty rankings when no corporations have shareholders", async () => {
       await generateInvestorRankingSnapshot(100, mockDb);
 
