@@ -79,6 +79,41 @@ describe("processGovernorLegislationQueue — NPP-office officer authority", () 
     expect(mockCanManageOffice).toHaveBeenCalledWith(expect.anything(), "US", "TX", QUEUER);
   });
 
+  it("refunds a queued bill when a competing proposal takes its NPP sponsor", async () => {
+    mockCanManageOffice.mockResolvedValue(true);
+    const entry = pendingEntry();
+    db.collection("governorLegislationQueue").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([entry]),
+    });
+    db.collection("stateBills").insertOne.mockRejectedValueOnce(
+      Object.assign(
+        new Error("E11000 duplicate key error index: stateBills_active_party_npp dup key: {}"),
+        {
+          code: 11000,
+        }
+      )
+    );
+
+    const { processGovernorLegislationQueue } = await import("./governorLegislationQueue");
+    const result = await processGovernorLegislationQueue(db as unknown as Db, 201);
+
+    expect(result).toEqual({ fired: 0, cancelled: 1 });
+    expect(mockCancelQueue).toHaveBeenCalledWith(db, entry._id, "npp_already_has_active_bill");
+    expect(db.collection("governorLegislationQueue").updateOne).not.toHaveBeenCalled();
+  });
+
+  it("propagates duplicate errors from unrelated indexes", async () => {
+    mockCanManageOffice.mockResolvedValue(true);
+    const error = Object.assign(new Error("E11000 duplicate key error index: _id_ dup key: {}"), {
+      code: 11000,
+    });
+    db.collection("stateBills").insertOne.mockRejectedValueOnce(error);
+
+    const { processGovernorLegislationQueue } = await import("./governorLegislationQueue");
+    await expect(processGovernorLegislationQueue(db as unknown as Db, 201)).rejects.toBe(error);
+    expect(mockCancelQueue).not.toHaveBeenCalled();
+  });
+
   it("cancels (refunds) when the queuer can no longer manage the office", async () => {
     mockCanManageOffice.mockResolvedValue(false);
     const { processGovernorLegislationQueue } = await import("./governorLegislationQueue");
