@@ -65,7 +65,9 @@ describe("compiled lane quotes in price-only mode", () => {
       const input = { ...opening, buyerTieBreak };
       const full = quoteProducerOnLaneBook(input, book, "seller", own.unitPrice, own.units, exact);
       expect(full.unitPrice).toBe(10);
-      expect(supplyReads).toBeGreaterThan(asks.length);
+      // Full quotes also reuse compiled prefixes instead of scanning fractional supply.
+      expect(supplyReads).toBeLessThan(12);
+      expect(full).toStrictEqual(exactQuote("seller", own, input));
       supplyReads = 0;
       const price = quoteProducerOnLaneBook(
         { ...input, priceOnly: true },

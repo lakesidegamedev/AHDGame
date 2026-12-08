@@ -1,3 +1,4 @@
+import { createProductionOrderRouter } from "./productionOrderRouting";
 import { markTrustedPlainRows, MAX_INLINE_RECEIPT_ROWS } from "./receiptPlainRows";
 import { productionOrderOutcomes } from "./productionOrderOutcomes";
 import {
@@ -38,7 +39,6 @@ import { spilloverOrderOutcomes } from "./productionSpillover";
 import {
   residualWideEconomyBuyers,
   wideEconomyFallbackOffers,
-  wideEconomyFallbackOrder,
   wideEconomySales,
   withWideEconomyFills,
 } from "./wideEconomyRules";
@@ -624,100 +624,14 @@ export function advanceProducerEconomy(
   // Trial orders reuse the landed-price and wide-economy routes for their fixed order ids.
   const seedInputOrders = orders.slice(consumerOrders.length);
   const inputIds = new Set(seedInputOrders.map((o) => o.id));
-  const hasWideFallback = wideOffers.length + wideBoostOffers.length > 0;
-  const routeBuyer = wideEconomyFallbackOrder(
-    [...wideOffers, ...wideBoostOffers],
-    laneKeyOf,
-    wideExportTo
-  );
-  const routePlant = wideEconomyFallbackOrder(wideOffers, laneKeyOf);
-  const buyerRoutes = new Map<
-    string,
-    {
-      gated: PurchaseOrder;
-      first?: PurchaseOrder;
-      fallback?: PurchaseOrder;
-    }
-  >();
-  const plantRoutes = new Map<
-    string,
-    {
-      eligible: PurchaseOrder["eligibleOfferIds"];
-      fallback?: PurchaseOrder["fallbackOfferIds"];
-      routed?: true;
-    }
-  >();
-  const routeOrders = (orders: readonly PurchaseOrder[]) => {
-    const buyers: PurchaseOrder[] = [];
-    const plants: PurchaseOrder[] = [];
-    for (const order of orders) {
-      if (inputIds.has(order.id)) {
-        let route = plantRoutes.get(order.id);
-        if (!route) {
-          route = {
-            eligible: (landedGate?.(order) ?? order).eligibleOfferIds,
-            fallback: undefined,
-          };
-          plantRoutes.set(order.id, route);
-        }
-        let current =
-          landedGate && route.eligible !== order.eligibleOfferIds
-            ? { ...order, eligibleOfferIds: route.eligible }
-            : order;
-        if (excludedBuyers.has(current.accountId)) continue;
-        if (hasWideFallback) {
-          if (!route.routed) {
-            route.fallback = routePlant(current).fallbackOfferIds;
-            route.routed = true;
-          }
-          if (route.fallback && route.fallback !== current.fallbackOfferIds)
-            current = { ...current, fallbackOfferIds: route.fallback };
-        }
-        (hasWideFallback ? plants : buyers).push(current);
-      } else {
-        let route = buyerRoutes.get(order.id);
-        if (!route) {
-          route = { gated: landedGate?.(order) ?? order };
-          buyerRoutes.set(order.id, route);
-        }
-        const { gated } = route;
-        const current =
-          !landedGate ||
-          (Object.is(gated.units, order.units) &&
-            (order.maximumSpend === undefined ||
-              Object.is(gated.maximumSpend, order.maximumSpend)) &&
-            (!order.spendGroup || gated.spendGroup === order.spendGroup))
-            ? landedGate
-              ? gated
-              : order
-            : {
-                ...gated,
-                units: order.units,
-                ...(order.maximumSpend !== undefined ? { maximumSpend: order.maximumSpend } : {}),
-                ...(order.spendGroup ? { spendGroup: order.spendGroup } : {}),
-              };
-        if (excludedBuyers.has(current.accountId)) continue;
-        if (!hasWideFallback) {
-          buyers.push(current);
-          continue;
-        }
-        if (!route.fallback) {
-          const fallback = routeBuyer(current);
-          route.first = current;
-          route.fallback =
-            fallback.fallbackOfferIds && !fallback.fallbackCashOnly
-              ? { ...fallback, fallbackCashOnly: true }
-              : fallback;
-        }
-        buyers.push(
-          current === route.first && route.fallback === route.first
-            ? current
-            : { ...route.fallback, ...current }
-        );
-      }
-    }
-    return buyers.concat(plants);
-  };
+  const routeOrders = createProductionOrderRouter({
+    inputIds,
+    excludedBuyers,
+    landedGate,
+    wideOffers,
+    wideBoostOffers,
+    wideExportTo,
+  });
   const staticOffers: ProducerOffer[] = [
     ...(input.externalOffers ?? []),
     ...wideOffers,
