@@ -475,7 +475,9 @@ function AwardedSummary({ summary }: { summary: AwardedBoardSummary }) {
                   cx="50%"
                   cy="50%"
                   outerRadius={90}
-                  label={(props: { value?: number }) => formatCompactContractValue(props.value ?? 0)}
+                  label={(props: { value?: number }) =>
+                    formatCompactContractValue(props.value ?? 0)
+                  }
                 >
                   {contractors.map((_, i) => (
                     <Cell
@@ -497,7 +499,9 @@ function AwardedSummary({ summary }: { summary: AwardedBoardSummary }) {
                     />
                   ))}
                 </Pie>
-                <Tooltip formatter={(value: unknown) => formatCompactContractValue(Number(value))} />
+                <Tooltip
+                  formatter={(value: unknown) => formatCompactContractValue(Number(value))}
+                />
                 <Legend />
               </PieChart>
             </ResponsiveContainer>
