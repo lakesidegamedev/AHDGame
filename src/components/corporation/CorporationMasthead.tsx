@@ -369,6 +369,22 @@ export function CorporationMasthead({
                 </SmallButton>
               )}
               <WatchButton kind="corporation" id={corporation.sequentialId} />
+              <SmallButton
+                onClick={() => router.push(`/corporation/${corpId}/resolutions`)}
+                ariaLabel="Shareholder resolutions"
+                className="h-10 px-4 text-body"
+              >
+                Resolutions
+              </SmallButton>
+              {isCeo && (
+                <SmallButton
+                  onClick={() => router.push(`/corporation/${corpId}?tab=ceo#ceo-operations`)}
+                  ariaLabel="Bulk sector pricing in the CEO office"
+                  className="h-10 px-4 text-body"
+                >
+                  Bulk pricing
+                </SmallButton>
+              )}
               {isCeo && (
                 <SmallButton
                   onClick={() => setSettingsOpen(true)}
