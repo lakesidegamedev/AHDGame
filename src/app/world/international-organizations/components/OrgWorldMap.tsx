@@ -79,7 +79,14 @@ export function OrgWorldMap({ orgs }: { orgs: OrgSummary[] }) {
           shards.map((s) => fetch(s.url, { cache: "no-store" }).then((r) => r.json()))
         );
 
-        const pc = (pcMod.default ?? pcMod) as Parameters<typeof computeRegionBlobs>[3];
+        const pcRaw = pcMod.default ?? pcMod;
+        const pc: Parameters<typeof computeRegionBlobs>[3] = {
+          union: (poly, ...rest) =>
+            pcRaw.union(
+              poly as import("polygon-clipping").Polygon,
+              ...(rest as import("polygon-clipping").Polygon[])
+            ),
+        };
         return computeRegionBlobs(
           shards.map((s, i) => ({
             baseCountryIds: s.baseCountryIds,
@@ -105,7 +112,8 @@ export function OrgWorldMap({ orgs }: { orgs: OrgSummary[] }) {
         // are computed once, so the map never flashes Russia before the USSR.
         const [resp, overlay] = await Promise.all([fetch(WORLD_GEO_URL), loadOverlay()]);
         if (!resp.ok) throw new Error(`geo ${resp.status}`);
-        const topo: Topology<{ countries: GeometryCollection }> = await resp.json();
+        const topo: Topology<{ countries: GeometryCollection<{ name?: string }> }> =
+          await resp.json();
         if (cancelled) return;
 
         const geojson = topojson.feature(topo, topo.objects.countries);

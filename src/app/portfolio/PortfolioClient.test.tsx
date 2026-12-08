@@ -41,7 +41,12 @@ it("deducts loan debt from the portfolio payload when the loan-controls endpoint
         totalFundValue: 250,
         cashOnHand: 1000,
         locDebtValue: 300,
-        incomeTax: { unpaidTaxAnchor: 50 },
+        incomeTax: {
+          initialTier: "low",
+          currentTier: "low",
+          unpaidTaxAnchor: 50,
+          assessments: [],
+        },
         history: [],
       }}
     />

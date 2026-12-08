@@ -291,7 +291,7 @@ export default function CommodityWorldMapView({
     if (viewModeRef.current === "map") {
       proj = d3
         .geoEqualEarth()
-        .rotate([mapRotateRef.current, 0])
+        .rotate([mapRotateRef.current, 0, 0])
         .scale(eeScaleRef.current * z)
         .translate([TRANSLATE[0] + mapPanRef.current[0], TRANSLATE[1] + mapPanRef.current[1]]);
     } else {
@@ -337,7 +337,7 @@ export default function CommodityWorldMapView({
     if (viewModeRef.current === "map") {
       proj = d3
         .geoEqualEarth()
-        .rotate([mapRotateRef.current, 0])
+        .rotate([mapRotateRef.current, 0, 0])
         .scale(eeScaleRef.current * z)
         .translate([TRANSLATE[0] + mapPanRef.current[0], TRANSLATE[1] + mapPanRef.current[1]]);
     } else {
@@ -484,7 +484,7 @@ export default function CommodityWorldMapView({
     const rotation = -framingLongitude(intervals);
     const baseProj = d3
       .geoEqualEarth()
-      .rotate([rotation, 0])
+      .rotate([rotation, 0, 0])
       .scale(eeScaleRef.current)
       .translate(TRANSLATE);
     const pathGen = d3.geoPath(baseProj);

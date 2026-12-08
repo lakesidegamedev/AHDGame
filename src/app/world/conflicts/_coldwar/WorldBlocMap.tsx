@@ -100,7 +100,14 @@ export function WorldBlocMap({
         if (cancelled || !mapRef.current) return;
         const ownership: Record<string, string> = ownResp?.ownership ?? {};
 
-        const pc = (pcMod.default ?? pcMod) as Parameters<typeof computeRegionBlobs>[3];
+        const pcRaw = pcMod.default ?? pcMod;
+        const pc: Parameters<typeof computeRegionBlobs>[3] = {
+          union: (poly, ...rest) =>
+            pcRaw.union(
+              poly as import("polygon-clipping").Polygon,
+              ...(rest as import("polygon-clipping").Polygon[])
+            ),
+        };
         const { blobs, coveredBases } = computeRegionBlobs(
           REGION_SHARDS.map((s, i) => ({
             baseCountryIds: s.baseCountryIds,
