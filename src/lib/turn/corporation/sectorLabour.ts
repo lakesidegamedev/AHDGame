@@ -541,14 +541,13 @@ export function resolveSectorLabourEconomics(
     !sector.transitionFromStrategyId &&
     sector.strikeStartedAtTurn == null &&
     (unionsBanned || newUnionization <= unionizationThreshold)
-  )
-    return {
-      ...result,
-      newUnionization,
-      newWorkerExpectationIndex,
-      newStrikeStartedAtTurn: null,
-      newStrikeCooldownUntilTurn: sector.strikeCooldownUntilTurn ?? null,
-    };
+  ) {
+    result.newUnionization = newUnionization;
+    result.newWorkerExpectationIndex = newWorkerExpectationIndex;
+    result.newStrikeStartedAtTurn = null;
+    result.newStrikeCooldownUntilTurn = sector.strikeCooldownUntilTurn ?? null;
+    return result;
+  }
   // Union dues v1: service programmes damp the strike trigger's gap for
   // sectors the running union represents. 0 when unrepresented or every
   // service is off, so an unheld sector's strike math is unchanged.
@@ -583,11 +582,9 @@ export function resolveSectorLabourEconomics(
     });
   }
 
-  return {
-    ...result,
-    newUnionization,
-    newWorkerExpectationIndex,
-    newStrikeStartedAtTurn: strikeStep.next.strikeStartedAtTurn,
-    newStrikeCooldownUntilTurn: strikeStep.next.strikeCooldownUntilTurn,
-  };
+  result.newUnionization = newUnionization;
+  result.newWorkerExpectationIndex = newWorkerExpectationIndex;
+  result.newStrikeStartedAtTurn = strikeStep.next.strikeStartedAtTurn;
+  result.newStrikeCooldownUntilTurn = strikeStep.next.strikeCooldownUntilTurn;
+  return result;
 }

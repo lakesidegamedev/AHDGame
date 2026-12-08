@@ -684,6 +684,16 @@ async function processCorporationTurnWithProducts(
   });
   contractedByCorpCommodity = clearingContractedByCorpCommodity;
   mark("marketContext");
+  if (producerPath === "funded") {
+    createSectorTurnSharedCache({
+      lookups,
+      currentTurn: producerTurn,
+      currentYear,
+      techTreesEnabled: true,
+      labour,
+      plantsEnabled: market.plantsEnabled,
+    });
+  }
   let mediaEditorialTask: Promise<PromiseSettledResult<void>[]> = Promise.resolve([]);
   if (mediaEditorialEnabled && !mediaOperatingModelsEnabled && market.editorialOutletsByState) {
     const outletsByState = market.editorialOutletsByState;
@@ -708,29 +718,42 @@ async function processCorporationTurnWithProducts(
     for (const d of await commodityQualityRead) {
       if (typeof d.quality === "number") laggedQ.set(d.commodity, d.quality);
     }
+    const qTurn = turn ?? 0;
+    const qRatesCache = new Map<string, { outputs: CommodityType[]; inputs: CommodityType[] }>();
     const qCorps: import("./brandQualityTurn").QualityCorpInput[] = [];
     for (const [corpId, sectors] of lookups.sectorsByCorp) {
       const corp = lookups.corpById.get(corpId);
       const qSectors = sectors.map((sector) => {
-        const rates = getEffectiveStrategyRates(
-          sector.sectorType,
-          sector.strategyId ?? "standard",
-          sector.transitionFromStrategyId,
-          sector.transitionStartTurn,
-          turn ?? 0
-        );
-        const outputs = (Object.keys(rates.supply ?? {}) as CommodityType[]).filter(
-          (c) => (rates.supply?.[c] ?? 0) > 0
-        );
-        const inputs = (Object.keys(rates.demand ?? {}) as CommodityType[]).filter(
-          (c) => (rates.demand?.[c] ?? 0) > 0
-        );
+        const transitioning =
+          sector.transitionFromStrategyId != null && sector.transitionStartTurn != null;
+        const rateKey = transitioning
+          ? null
+          : `${sector.sectorType}|${sector.strategyId ?? "standard"}`;
+        let cached = rateKey ? qRatesCache.get(rateKey) : undefined;
+        if (!cached) {
+          const rates = getEffectiveStrategyRates(
+            sector.sectorType,
+            sector.strategyId ?? "standard",
+            sector.transitionFromStrategyId,
+            sector.transitionStartTurn,
+            qTurn
+          );
+          cached = {
+            outputs: (Object.keys(rates.supply ?? {}) as CommodityType[]).filter(
+              (c) => (rates.supply?.[c] ?? 0) > 0
+            ),
+            inputs: (Object.keys(rates.demand ?? {}) as CommodityType[]).filter(
+              (c) => (rates.demand?.[c] ?? 0) > 0
+            ),
+          };
+          if (rateKey) qRatesCache.set(rateKey, cached);
+        }
         return {
           sectorId: sector._id.toString(),
           revenueWeight: Math.max(0, sector.revenue),
           wageLevel: typeof sector.wageLevel === "number" ? sector.wageLevel : 1,
-          outputs,
-          inputs,
+          outputs: cached.outputs,
+          inputs: cached.inputs,
         };
       });
       qCorps.push({
@@ -936,16 +959,6 @@ async function processCorporationTurnWithProducts(
         : undefined,
       marketGovernorConfig?.producerTransitionPackageEnabled
     );
-    // A failed funded settlement must stop the turn: advancing would leave every
-    // plant a generation behind, so no later funded turn could reconcile.
-    createSectorTurnSharedCache({
-      lookups,
-      currentTurn: producerTurn,
-      currentYear,
-      techTreesEnabled: true,
-      labour,
-      plantsEnabled: market.plantsEnabled,
-    });
     funded = await runFundedProducerTurn(db, {
       withholdCorporateTax: treasuryCashLedgerEnabled,
       turn: producerTurn,
