@@ -14,6 +14,7 @@
  */
 
 import { plantBuildProgress } from "@/lib/corporations/rules/plantBuildProgress";
+import { formatCount } from "@/lib/ui/numbers";
 import { ownSiteLabel } from "@/lib/corporations/ownSiteDeliveries";
 import { OWN_TRUCK_HAUL_TITLE, ownTruckHaulLabel } from "@/lib/corporations/ownTruckHaul";
 import { type FillRateBand } from "@/lib/corporations/financialFogOfWar";
@@ -202,6 +203,7 @@ export function BuildQueueBadge({
   plantUnits,
   plantSingular = "plant",
   plantPlural = "plants",
+  compact = false,
 }: {
   queue: BuildQueueSummary | null | undefined;
   className?: string;
@@ -209,12 +211,27 @@ export function BuildQueueBadge({
   plantUnits?: number;
   plantSingular?: string;
   plantPlural?: string;
+  /** Single-line summary for dense tables; full arrival breakdown stays in the tooltip. */
+  compact?: boolean;
 }) {
   if (!queue || queue.unitsOrdered <= 0) return null;
   const turns = queue.turnsRemaining;
   if (plantUnits != null) {
     const p = buildProgressInPlants(queue, plantUnits);
     const label = buildProgressLabel(queue, plantUnits, plantSingular, plantPlural);
+    if (compact) {
+      const countText =
+        p.remaining >= 10_000 ? formatUnits(p.remaining) : formatPlantCount(p.remaining);
+      return (
+        <span
+          className={`block whitespace-nowrap text-body-sm font-medium tabular-nums text-primary ${className}`.trim()}
+          aria-label={label}
+          title={label}
+        >
+          +{countText} bldg
+        </span>
+      );
+    }
     return (
       <span
         className={`flex flex-col text-body-sm font-medium tabular-nums text-primary ${className}`.trim()}
@@ -298,17 +315,20 @@ export function plantCountTitle(sector: PlantReadingSector): string {
 export function PlantCount({
   sector,
   className = "",
+  compact = false,
 }: {
   sector: PlantReadingSector;
   className?: string;
+  /** Numeric count only for dense tables; full facility noun and output remain in the tooltip. */
+  compact?: boolean;
 }) {
   const count = sectorPlantCount(sector);
   return (
     <span
-      className={`tabular-nums ${count <= 0 ? "text-muted" : ""} ${className}`.trim()}
+      className={`whitespace-nowrap tabular-nums ${count <= 0 ? "text-muted" : ""} ${className}`.trim()}
       title={plantCountTitle(sector)}
     >
-      {plantCountLabel(count, sector.sectorType)}
+      {compact ? formatCount(count) : plantCountLabel(count, sector.sectorType)}
     </span>
   );
 }
@@ -359,6 +379,7 @@ export function RunningSoldReading({
   ownSiteShare,
   ownTruckHaulTeu,
   className = "",
+  compact = false,
 }: {
   produced: number | null | undefined;
   capacity: number | null | undefined;
@@ -371,6 +392,8 @@ export function RunningSoldReading({
   /** TEU the company's own trucks hauled out of this state last turn. */
   ownTruckHaulTeu?: number | null;
   className?: string;
+  /** Single-line "87% / 66%" reading for dense overview tables. */
+  compact?: boolean;
 }) {
   const soldWhole = fill != null && Number.isFinite(fill) ? Math.round(fill * 100) / 100 : null;
   const ownSite = ownSiteLabel(
@@ -383,15 +406,42 @@ export function RunningSoldReading({
   if (plantCount === 0) {
     return (
       <span
-        className={`text-body-sm text-muted ${className}`.trim()}
+        className={`whitespace-nowrap text-body-sm text-muted ${className}`.trim()}
         title="No plants are built yet, so nothing was made or sold."
       >
-        Not running yet
+        {compact ? "Idle" : "Not running yet"}
       </span>
     );
   }
   const used = capacityUsedFraction(produced, capacity);
   const exactFill = fill != null && Number.isFinite(fill);
+  if (compact) {
+    const soldText =
+      band == null ? "n/a" : exactFill ? formatFillPercent(fill) : fillBandShort(band);
+    const runText = used != null ? `${Math.round(used * 100)}%` : "n/a";
+    const summaryParts = [
+      used != null ? `Running: ${runText} of capacity.` : null,
+      band != null ? `Sold: ${soldText} (${fillBandSentence(band)}).` : "Sold: n/a.",
+      ownSite,
+      ownTrucks,
+    ].filter(Boolean);
+    return (
+      <span
+        className={`inline-flex items-center justify-end gap-1 whitespace-nowrap font-mono text-body-sm tabular-nums ${className}`.trim()}
+        title={summaryParts.join(" ")}
+      >
+        <span
+          className={used != null && used < 0.5 ? "font-medium text-warning" : "text-foreground"}
+        >
+          {runText}
+        </span>
+        <span className="text-muted">/</span>
+        <span className={band == null ? "text-muted" : `font-medium ${FILL_BAND_TEXT[band]}`}>
+          {soldText}
+        </span>
+      </span>
+    );
+  }
   return (
     <span className={`inline-flex flex-col text-body-sm leading-tight ${className}`.trim()}>
       {used != null && (
