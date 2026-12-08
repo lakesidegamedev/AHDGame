@@ -74,7 +74,37 @@ export async function GET(request: Request) {
     }
 
     const corporations = await corporationsCollection(db)
-      .find(corpFilter)
+      .find(corpFilter, {
+        projection: {
+          _id: 1,
+          ceoId: 1,
+          ceoVacant: 1,
+          userId: 1,
+          countryOwnerId: 1,
+          isNationalized: 1,
+          ceoType: 1,
+          autopilot: 1,
+          caretakerCeo: 1,
+          shareholders: 1,
+          superShareMultiplier: 1,
+          publicFloat: 1,
+          pendingShareIssuance: 1,
+          pendingIpoShares: 1,
+          headquartersState: 1,
+          marketingBudget: 1,
+          ceoSalary: 1,
+          sequentialId: 1,
+          name: 1,
+          description: 1,
+          type: 1,
+          liquidCapital: 1,
+          liquidCurrencyCode: 1,
+          logoUrl: 1,
+          sharePrice: 1,
+          totalShares: 1,
+          isPrivate: 1,
+        },
+      })
       .sort({ createdAt: -1 })
       .limit(20)
       .toArray();
@@ -118,7 +148,18 @@ export async function GET(request: Request) {
     const allSectors =
       corpIds.length > 0
         ? await corporateSectorsCollection(db)
-            .find({ corporationId: { $in: corpIds } })
+            .find(
+              { corporationId: { $in: corpIds } },
+              {
+                projection: {
+                  corporationId: 1,
+                  realizedRevenue: 1,
+                  revenue: 1,
+                  profitMargin: 1,
+                  currentGrowthCost: 1,
+                },
+              }
+            )
             .toArray()
         : [];
 

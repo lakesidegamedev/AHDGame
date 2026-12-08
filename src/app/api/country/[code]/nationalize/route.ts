@@ -92,13 +92,50 @@ export async function POST(request: Request, { params }: RouteParams) {
       let targetCorp: Corporation | null = null;
       let targetSector: CorporateSector | null = null;
       if (corporationId) {
-        targetCorp = await corps.findOne({ _id: new ObjectId(corporationId) });
+        targetCorp = await corps.findOne(
+          { _id: new ObjectId(corporationId) },
+          {
+            projection: {
+              _id: 1,
+              countryId: 1,
+              countryOwnerId: 1,
+              ownershipState: 1,
+              privatizedAtTurn: 1,
+              userId: 1,
+              ceoVacant: 1,
+              ceoVacantSinceTurn: 1,
+              financialDistressSinceTurn: 1,
+              liquidCapital: 1,
+              producerPayables: 1,
+            },
+          }
+        );
       } else if (sectorId) {
-        targetSector = await corporateSectorsCollection(db).findOne({
-          _id: new ObjectId(sectorId),
-        });
+        targetSector = await corporateSectorsCollection(db).findOne(
+          {
+            _id: new ObjectId(sectorId),
+          },
+          { projection: { _id: 1, corporationId: 1, countryId: 1 } }
+        );
         if (targetSector) {
-          targetCorp = await corps.findOne({ _id: targetSector.corporationId });
+          targetCorp = await corps.findOne(
+            { _id: targetSector.corporationId },
+            {
+              projection: {
+                _id: 1,
+                countryId: 1,
+                countryOwnerId: 1,
+                ownershipState: 1,
+                privatizedAtTurn: 1,
+                userId: 1,
+                ceoVacant: 1,
+                ceoVacantSinceTurn: 1,
+                financialDistressSinceTurn: 1,
+                liquidCapital: 1,
+                producerPayables: 1,
+              },
+            }
+          );
         }
       }
       if (!targetCorp) {
