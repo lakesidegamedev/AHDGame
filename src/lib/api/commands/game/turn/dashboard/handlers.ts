@@ -41,6 +41,7 @@ import type { Document } from "mongodb";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { portfolioHistoryCollection } from "@/lib/db/repositories/portfolioHistory";
+import { nextScheduledTurnAfter, resolveTurnCronMinute } from "@/lib/cron/turnCronMinute";
 
 const MIN_BASE_ACTIONS_PER_TURN = 4;
 
@@ -84,11 +85,10 @@ async function handleGET() {
       return errorResponse(404, "Game state not initialized");
     }
 
-    // Compute next cron fire (top of the next hour, UTC)
+    // Next scheduled fire from the shared schedule helper, so the countdown
+    // matches the cron a world on TURN_CRON_MINUTE=30 actually runs.
     const now = new Date();
-    const nextCron = new Date(now);
-    nextCron.setUTCMinutes(0, 0, 0);
-    nextCron.setUTCHours(nextCron.getUTCHours() + 1);
+    const nextCron = nextScheduledTurnAfter(now, resolveTurnCronMinute(), gameState.fastMode);
 
     // If no character, return minimal game state
     if (!character) {
