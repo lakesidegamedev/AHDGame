@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { ObjectId } from "mongodb";
 import type { Campaign } from "@/lib/db/types/campaign";
 import type { CharacterStateOrg } from "@/lib/db/types/characterStateOrg";
@@ -38,7 +39,6 @@ import {
 import { getGameStateCollection } from "@/lib/db/collections";
 import { loadApportionment } from "@/lib/elections/apportionment";
 import { captureElectionResultSnapshot } from "@/lib/elections/liveResults/captureResultSnapshot";
-import { logger } from "@/lib/observability/logger";
 import { captureOfficeTransition } from "@/lib/analytics/officeTransitionAnalytics";
 import { captureElectionWon } from "@/lib/analytics/electionAnalytics";
 import { loadSurvivingPartyResolver } from "@/lib/parties/survivingParty";
@@ -163,7 +163,7 @@ async function vacatePresidency(
       })
     )
   );
-  console.log(`[Turn] Vacated presidency — election ${election._id} ${reason}`);
+  logger.info("Turn", `Vacated presidency - election ${election._id} ${reason}`);
 }
 
 async function resolveVpIds(
@@ -280,8 +280,9 @@ async function runPostFinalizeCleanup(
     },
   ]);
   if (orgReset.modifiedCount > 0) {
-    console.log(
-      `[Turn] President election ${election._id}: partial-25% state-org reset applied to ${orgReset.modifiedCount} row(s)`
+    logger.info(
+      "Turn",
+      `President election ${election._id}: partial-25% state-org reset applied to ${orgReset.modifiedCount} row(s)`
     );
   }
 
@@ -356,8 +357,9 @@ export async function resolvePresidentElection(
     if (totalVotesByUnitIsEmpty) {
       const recovered = recoverUnitVotesFromSnapshots(tally.unitTurnSnapshots, activeCandidateIds);
       if (recovered) {
-        console.warn(
-          `[Turn] President election ${election._id}: totalVotesByUnit was empty — recovered ${Object.keys(recovered).length} unit(s) from last unitTurnSnapshot entries`
+        logger.warn(
+          "Turn",
+          `President election ${election._id}: totalVotesByUnit was empty - recovered ${Object.keys(recovered).length} unit(s) from last unitTurnSnapshot entries`
         );
         totalVotesByUnit = recovered;
       }
@@ -392,8 +394,9 @@ export async function resolvePresidentElection(
   }
 
   if (!electoralVotesByCandidate) {
-    console.error(
-      `[Turn] President election ${election._id}: missing electoral vote data during seating retry`
+    logger.error(
+      "Turn",
+      `President election ${election._id}: missing electoral vote data during seating retry`
     );
     return false;
   }
@@ -423,8 +426,9 @@ export async function resolvePresidentElection(
       contingentResult
     );
     if (!retryWinnerId) {
-      console.error(
-        `[Turn] President election ${election._id}: seating retry could not resolve winner from finalized tally`
+      logger.error(
+        "Turn",
+        `President election ${election._id}: seating retry could not resolve winner from finalized tally`
       );
       return false;
     }
@@ -449,8 +453,9 @@ export async function resolvePresidentElection(
           now
         );
       } catch (err) {
-        console.error(
-          `[Turn] President election ${election._id}: contingent resolution failed — will retry next turn`,
+        logger.error(
+          "Turn",
+          `President election ${election._id}: contingent resolution failed - will retry next turn`,
           err
         );
         await markContingentResolutionPending(db, election._id, now);
@@ -460,15 +465,17 @@ export async function resolvePresidentElection(
       winnerId = contingentResult.presidentWinnerId;
       winnerEV = electoralVotesByCandidate[winnerId] ?? ranked[0][1];
       resolutionMode = contingentResult.resolutionMode;
-      console.log(
-        `[Turn] President election ${election._id}: no EV majority (${tiedEv > 0 ? `${tiedEv}–${tiedEv} tie` : "pluralities"}), House contingent winner ${winnerId} (${contingentResult.houseVoteTotals[winnerId] ?? 0} state delegations)`
+      logger.info(
+        "Turn",
+        `President election ${election._id}: no EV majority (${tiedEv > 0 ? `${tiedEv}-${tiedEv} tie` : "pluralities"}), House contingent winner ${winnerId} (${contingentResult.houseVoteTotals[winnerId] ?? 0} state delegations)`
       );
     }
 
     const winnerCandidateCheck = candidateMap.get(winnerId);
     if (!winnerCandidateCheck) {
-      console.error(
-        `[Turn] President election ${election._id}: winner ${winnerId} has no ElectionCandidate document — recording terminal resolution failure.`
+      logger.error(
+        "Turn",
+        `President election ${election._id}: winner ${winnerId} has no ElectionCandidate document - recording terminal resolution failure.`
       );
       await terminalizeMissingWinner(
         db,
@@ -491,8 +498,9 @@ export async function resolvePresidentElection(
       now
     );
     if (concurrentWinner) {
-      console.log(
-        `[Turn] President election ${election._id} — tally already finalized by concurrent process, skipping duplicate resolution`
+      logger.info(
+        "Turn",
+        `President election ${election._id} - tally already finalized by concurrent process, skipping duplicate resolution`
       );
       return true;
     }
@@ -512,8 +520,9 @@ export async function resolvePresidentElection(
         now,
         turn: currentTurn,
       });
-      console.log(
-        `[Turn] President election ${election._id}: House deadlocked, ${vote.actingPresidentName} is acting president; the House votes until turn ${vote.closesTurn}`
+      logger.info(
+        "Turn",
+        `President election ${election._id}: House deadlocked, ${vote.actingPresidentName} is acting president; the House votes until turn ${vote.closesTurn}`
       );
       // Announce once: a seating retry reuses the existing vote record.
       if (!tally.contingentHouseVote) {
@@ -526,8 +535,9 @@ export async function resolvePresidentElection(
       }
       return true;
     } catch (err) {
-      console.error(
-        `[Turn] President election ${election._id}: acting presidency seating failed — will retry next turn`,
+      logger.error(
+        "Turn",
+        `President election ${election._id}: acting presidency seating failed - will retry next turn`,
         err
       );
       await electionVoteTalliesCollection(db).updateOne(
@@ -540,8 +550,9 @@ export async function resolvePresidentElection(
 
   const winnerCandidate = candidateMap.get(winnerId);
   if (!winnerCandidate) {
-    console.error(
-      `[Turn] President election ${election._id}: winner ${winnerId} has no ElectionCandidate document — recording terminal resolution failure.`
+    logger.error(
+      "Turn",
+      `President election ${election._id}: winner ${winnerId} has no ElectionCandidate document - recording terminal resolution failure.`
     );
     await terminalizeMissingWinner(
       db,
@@ -586,8 +597,9 @@ export async function resolvePresidentElection(
       election._id.toString()
     );
   } catch (err) {
-    console.error(
-      `[Turn] President election ${election._id}: executive seating failed — will retry next turn`,
+    logger.error(
+      "Turn",
+      `President election ${election._id}: executive seating failed - will retry next turn`,
       err
     );
     await electionVoteTalliesCollection(db).updateOne(
@@ -668,8 +680,9 @@ export async function resolvePresidentElection(
     evNeeded,
   });
 
-  console.log(
-    `[Turn] President election ${election._id} resolved — ${winnerCandidate.characterName} wins with ${winnerEV} EV`
+  logger.info(
+    "Turn",
+    `President election ${election._id} resolved - ${winnerCandidate.characterName} wins with ${winnerEV} EV`
   );
 
   return true;
