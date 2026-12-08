@@ -111,6 +111,18 @@ describe("advertising commodity detail", () => {
       params: Promise.resolve({ type: "advertising" }),
     });
     expect(response.status).toBe(200);
+    expect(db.collection("corporateSectors").find).toHaveBeenCalledWith(
+      {},
+      {
+        projection: expect.objectContaining({
+          corporationId: 1,
+          sectorType: 1,
+          producedUnits: 1,
+          operatingCapacityUnits: 1,
+          revenue: 1,
+        }),
+      }
+    );
     const data: Awaited<ReturnType<typeof getCommodityDetailData>> = await response.json();
     const plantDemand = data.topConsumers.reduce((sum, row) => sum + row.units, 0);
     const residual = data.demandDriver?.sourceUnits ?? -1;
