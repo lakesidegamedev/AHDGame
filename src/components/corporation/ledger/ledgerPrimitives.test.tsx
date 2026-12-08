@@ -116,6 +116,21 @@ describe("RingChart", () => {
     );
     expect(container.firstChild).toBeNull();
   });
+
+  it("places ring beside the legend in row layout", () => {
+    const { container } = render(
+      <RingChart
+        segments={segments}
+        centreLabel="Holders"
+        centreValue="2"
+        label="Ownership"
+        layout="row"
+      />
+    );
+    expect(container.firstElementChild!.className).toContain("sm:flex");
+    expect(screen.getByText("74.6%")).toBeTruthy();
+    expect(screen.getByText("25.4%")).toBeTruthy();
+  });
 });
 
 describe("RatingScale", () => {
