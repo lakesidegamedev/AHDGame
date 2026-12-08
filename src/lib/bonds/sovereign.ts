@@ -945,40 +945,11 @@ type ScheduledSovereignSeries = Omit<
 >;
 type ScheduledPool = NonNullable<Parameters<typeof fundSovereignSeries>[1]["scheduledPool"]>;
 
-type ScheduledCurrencyWavePlan = {
-  currency: CurrencyCode;
-  opening: number;
-  closing: number;
-  total: number;
-  budgets: AnyBulkWriteOperation<FederalBudget>[];
-  issues: Bond[];
-  members: ReturnType<typeof poolPrimaryBatchMember>[];
-  shortfalls: Parameters<typeof handleSovereignShortfall>[1][];
-  ledger: Record<string, unknown>[];
-  receipts: Record<string, unknown>[];
-  plans: ScheduledSovereignSeries[];
-};
-
 function buildScheduledCurrencyWavePlan(
   currency: CurrencyCode,
   plans: ScheduledSovereignSeries[],
   pool: ScheduledPool | null
-): ScheduledCurrencyWavePlan | undefined {
-  if (!plans.length) {
-    return {
-      currency,
-      opening: 0,
-      closing: 0,
-      total: 0,
-      budgets: [],
-      issues: [],
-      members: [],
-      shortfalls: [],
-      ledger: [],
-      receipts: [],
-      plans,
-    };
-  }
+) {
   if (
     plans.some(
       ({ accounting, centralBank }) =>
@@ -1140,6 +1111,8 @@ function buildScheduledCurrencyWavePlan(
     plans,
   };
 }
+
+type ScheduledCurrencyWavePlan = NonNullable<ReturnType<typeof buildScheduledCurrencyWavePlan>>;
 
 async function commitScheduledWaves(
   db: Db,
