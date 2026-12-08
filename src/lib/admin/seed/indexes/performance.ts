@@ -2,6 +2,7 @@ import { NATIONAL_PARTY_NPP_INDEX } from "@/lib/legislature/nationalPartyNppInde
 import { STATE_BILL_PARTY_NPP_INDEX } from "@/lib/legislature/stateBillPartyNppIndex";
 import type { CreateIndexesOptions, Db, IndexSpecification } from "mongodb";
 import { ensureIndex } from "./helpers";
+import { seedLegacyCollectionIndexes } from "./legacyCollections";
 
 const HOT_LEGACY_INDEX_SPECS: readonly {
   collection: string;
@@ -897,5 +898,6 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     await ensureIndex(db, collection, key, options, log);
   }
 
+  await seedLegacyCollectionIndexes(db, log);
   log("Performance indexes ensured");
 }
