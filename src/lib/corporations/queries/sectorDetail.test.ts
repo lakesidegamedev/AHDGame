@@ -22,6 +22,66 @@ beforeEach(async () => {
 });
 
 describe("getCorporationSectorDetail", () => {
+  it.each([false, true])(
+    "applies the media and pricing projections with flags set to %s",
+    async (enabled) => {
+      const corporationId = new ObjectId();
+      const sectorId = new ObjectId();
+      const editorialStance = { economic: 0.4, social: -0.2 };
+      db.collectionMocks.corporations.findOne
+        .mockResolvedValueOnce({
+          _id: corporationId,
+          sequentialId: 6,
+          name: "News Corp",
+          type: "media",
+          countryId: "US",
+        })
+        .mockResolvedValueOnce({ editorialStance });
+      db.collectionMocks.corporateSectors.findOne.mockResolvedValue({
+        _id: sectorId,
+        corporationId,
+        stateId: "CA",
+        countryId: "US",
+        sectorType: "media",
+        revenue: 1_000_000,
+      });
+      db.collection("gameConfig").findOne.mockResolvedValue({
+        explicitPlantCostsEnabled: enabled,
+        mediaEditorialEnabled: enabled,
+      });
+
+      const response = await getCorporationSectorDetail(
+        new Request(`http://localhost/api/corporations/6/sectors/${sectorId}`),
+        { params: Promise.resolve({ id: "6", sectorId: sectorId.toHexString() }) }
+      );
+      const data = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(db.collectionMocks.corporateSectors.findOne).toHaveBeenNthCalledWith(
+        1,
+        { _id: sectorId, corporationId },
+        { projection: enabled ? {} : { pricingMode: 0, costPlusCostBasis: 0 } }
+      );
+      expect(db.collectionMocks.corporations.findOne).toHaveBeenNthCalledWith(
+        1,
+        { sequentialId: 6 },
+        { projection: { editorialStance: 0 } }
+      );
+      if (enabled) {
+        expect(db.collectionMocks.corporations.findOne).toHaveBeenNthCalledWith(
+          2,
+          { _id: corporationId },
+          { projection: { editorialStance: 1 } }
+        );
+        expect(data.corporation).toMatchObject({ editorialStance, mediaEditorialEnabled: true });
+      } else {
+        expect(db.collectionMocks.corporations.findOne).toHaveBeenCalledTimes(1);
+        expect(data.corporation).not.toHaveProperty("editorialStance");
+        expect(data.corporation).not.toHaveProperty("mediaEditorialEnabled");
+      }
+    }
+  );
+
   it("returns the vehicle industry model on the public sector row", async () => {
     const corporationId = new ObjectId();
     const sectorId = new ObjectId();
@@ -52,6 +112,7 @@ describe("getCorporationSectorDetail", () => {
     expect(response.status).toBe(200);
     expect(data.sector).toMatchObject({
       sectorType: "manufacturing",
+      bustingCooldownUntilTurn: null,
     });
     expect(db.collectionMocks.exchangeRates.find).toHaveBeenCalledExactlyOnceWith({});
     expect(db.collectionMocks.sourcingNetworkLoad).toBeUndefined();
