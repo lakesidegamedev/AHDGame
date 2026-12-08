@@ -1110,14 +1110,14 @@ async function prepareRunFundedProducerTurn(
         (lookups.sectorsByCorp.get(corp._id.toString()) ?? []).flatMap((sector) => {
           const retiredBook =
             (sector.capacityBookAnchor ?? 0) *
-            idleRetireSectorShare(
-              sector,
-              turn,
-              input.firstFundedTurn != null
-                ? input.firstFundedTurn + TRANSITION_WINDOW_TURNS
-                : undefined,
-              corp.ceoType === "npp"
-            );
+            idleRetireSectorShare(sector, turn, {
+              windowEndTurn:
+                input.firstFundedTurn != null
+                  ? input.firstFundedTurn + TRANSITION_WINDOW_TURNS
+                  : undefined,
+              isNpc: corp.ceoType === "npp",
+              captive: (input.env.captiveDeliveryStage ?? 0) >= 1,
+            });
           if (!(retiredBook > 0)) return [];
           retiredBookBySector[sector._id.toHexString()] = retiredBook;
           return [

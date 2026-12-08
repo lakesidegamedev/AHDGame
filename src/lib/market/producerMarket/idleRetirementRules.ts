@@ -13,6 +13,8 @@
  * Pure: last receipt and streak in, share to retire this turn out.
  */
 
+import { offtakeUnits, type CaptiveProduct } from "./captiveDeliveryRules";
+
 /** Consecutive zero-sales turns a plant may run before any capacity retires. */
 export const IDLE_RETIRE_GRACE_TURNS = 6;
 /** Consecutive low-sale turns before an AI/NPC plant retires chronically unused excess. */
@@ -81,30 +83,51 @@ export function idleRetireActive(
  * window, as the transition review suggests, gets the full grace after it
  * before any parked capacity retires.
  */
+export interface IdleRetireSectorOptions {
+  windowEndTurn?: number;
+  isNpc?: boolean;
+  captive?: boolean;
+}
+
 export function idleRetireSectorShare(
   sector: {
     mothballed?: boolean;
     producerZeroSalesTurns?: number;
     fundedLowSaleTurns?: number;
-    producerSettlement?: { turn: number; soldUnits: number; activeUnits: number } | null;
+    producerSettlement?: {
+      turn: number;
+      soldUnits: number;
+      activeUnits: number;
+      products?: readonly CaptiveProduct[] | null;
+    } | null;
   },
   currentTurn: number,
-  windowEndTurn?: number,
-  isNpc?: boolean
+  options: IdleRetireSectorOptions = {}
 ): number {
+  const { windowEndTurn, isNpc, captive } = options;
   const receipt = sector.producerSettlement;
   if (!receipt || receipt.turn !== currentTurn - 1) return 0;
   const mothballed = sector.mothballed === true;
-  const streak =
+  const soldUnits = captive
+    ? offtakeUnits({
+        soldUnits: receipt.soldUnits,
+        products: receipt.products ?? undefined,
+      })
+    : receipt.soldUnits;
+  const rawStreak =
     mothballed && windowEndTurn != null
       ? Math.min(sector.producerZeroSalesTurns ?? 0, Math.max(0, currentTurn - windowEndTurn))
       : sector.producerZeroSalesTurns;
+  // When captive deliveries count as sales, any non-mothballed plant with
+  // own-site offtake on the prior turn is not on a zero-sales streak (including
+  // plants whose stored streak drifted upward before captive offtake was counted).
+  const streak = captive && !mothballed && soldUnits > 0 ? 0 : rawStreak;
   return idleRetireFraction({
     mothballed,
     zeroSalesTurns: streak,
     lowSaleTurns: sector.fundedLowSaleTurns,
     isNpc,
-    soldUnits: receipt.soldUnits,
+    soldUnits,
     activeUnits: receipt.activeUnits,
   });
 }
