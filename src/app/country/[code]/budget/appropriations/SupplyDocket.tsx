@@ -455,7 +455,9 @@ export function SupplyForm({
                 (kind === "annual" ? (
                   <p className="text-body-sm">
                     Set annual program rates from 0 to {MAX_SUPPLY_PERCENT}% of their enacted
-                    levels. Leave the rates as they are to renew funding.
+                    levels. With enough staff and cash, a program at 50% funding delivers about 58%
+                    of its normal direct effect. At 150% it delivers 125%, and at 200% it delivers
+                    about 133%. Leave rates as they are to renew current funding.
                   </p>
                 ) : (
                   <p className="text-body-sm">

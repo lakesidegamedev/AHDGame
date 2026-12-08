@@ -493,6 +493,7 @@ export interface DepartmentProgramState {
   coverageRatio: number;
   rampFactor: number;
   implementationFactor: number;
+  metricEffectMultiplier?: number;
   bindingConstraint: "funding" | "capacity" | "coverage" | "ramp" | "none";
   jurisdictionMode?: JurisdictionMode;
   implementationMode?: LawImplementationMode;
@@ -528,6 +529,8 @@ export interface DepartmentAccount {
 /** Durable witness stored atomically with signed cash, recoverable on the next invocation. */
 export interface TreasuryAccrualReceipt {
   turn: number;
+  /** Direct law effects for funded programs that differ from their normal spending. */
+  programMetricEffects?: { programId: string; multiplier: number }[];
   openingCash: number;
   cashDelta: number;
   currencyCode: import("@/lib/constants/currencies").CurrencyCode;

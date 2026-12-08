@@ -1,11 +1,17 @@
 import type { Db } from "mongodb";
 import { findMergedRegionMetrics, mergeRegionMetrics } from "@/lib/macroMetrics/merge";
 import { isMacroMetricPath } from "@/lib/macroMetrics/paths";
-import type { State, StateMetrics, LegislationType, CorporateSector } from "@/lib/db/types";
+import type { State, StateMetrics, LegislationType } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import type { MetricCategoryId, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import type { StatePolicy } from "@/lib/db/types/statePolicy";
-import { computeTickRates } from "@/lib/policyEffects";
+import { computeTickRates, resolvePolicyDeliveryMultiplier } from "@/lib/policyEffects";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import {
+  loadDepartmentDeliveryMultipliersByCountry,
+  loadRegionalDeliveryMultipliersByRegion,
+} from "@/lib/governmentFinance/deliveryMultipliers";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { MIRROR_CONTROLLED_METRIC_IDS } from "@/lib/metricEngine/fiscalMirror";
 import { NATIONAL_SCOPE, getNationalDocId } from "@/lib/constants/nationalScope";
 import {
@@ -99,6 +105,21 @@ function boardReferenceValue(
   return legacyValueFromPoliticalScore(category, metricId, score);
 }
 
+async function loadTickRateDelivery(db: Db, countryId: CountryId, regionIds: string[]) {
+  const start = appropriationsStartTurn();
+  if (start === null) return;
+  const world = await gameStateCollection(db).findOne(
+    { _id: "current" },
+    { projection: { currentTurn: 1 } }
+  );
+  if (!world || world.currentTurn < start) return;
+  const [national, regional] = await Promise.all([
+    loadDepartmentDeliveryMultipliersByCountry(db, world.currentTurn, true, [countryId]),
+    loadRegionalDeliveryMultipliersByRegion(db, world.currentTurn, true, regionIds),
+  ]);
+  return { national: national.get(countryId), regional };
+}
+
 /**
  * Shared helper: compute per-turn tick rates from active state + national policies.
  * Used by both the state metrics API and the single-metric detail API.
@@ -118,6 +139,7 @@ export async function computeStateTickRates(
     stateDoc: State | null;
     stateMetricsDoc: StateMetrics | null;
     legTypeMap: ReadonlyMap<string, LegislationType>;
+    delivery?: Awaited<ReturnType<typeof loadTickRateDelivery>>;
     /** Per-turn desire drift by registry region id, loaded once for the country. */
     desireDriftByRegion?: ReadonlyMap<string, number>;
   }
@@ -158,7 +180,7 @@ export async function computeStateTickRates(
     // multiplier scopes the TICK path; the decay projection re-normalizes it via
     // nationalDecayScope in syntheticTickRate.
     const nationalScopeMultiplier = getFederalMultiplier(countryId);
-    const activePolicies = [
+    const scopedPolicies = [
       ...statePolicies.map((p: StatePolicy) => ({ ...p, scopeMultiplier: 1.0 as number })),
       ...nationalPolicies.map((p: StatePolicy) => ({
         ...p,
@@ -167,7 +189,7 @@ export async function computeStateTickRates(
     ];
 
     const uniqueLegTypeIds = [
-      ...new Set(activePolicies.map((p: StatePolicy) => p.legislationTypeId)),
+      ...new Set(scopedPolicies.map((p: StatePolicy) => p.legislationTypeId)),
     ];
     let legTypeMap: Map<string, LegislationType>;
     if (preloaded) {
@@ -180,6 +202,20 @@ export async function computeStateTickRates(
         : [];
       legTypeMap = new Map(legTypes.map((lt) => [lt._id, lt] as [string, LegislationType]));
     }
+
+    const delivery = preloaded
+      ? preloaded.delivery
+      : await loadTickRateDelivery(db, countryId, [stateId]);
+    const activePolicies = scopedPolicies.map((policy) => ({
+      ...policy,
+      deliveryMultiplier: delivery
+        ? resolvePolicyDeliveryMultiplier(
+            policy,
+            legTypeMap,
+            policy.stateId === stateId ? delivery.regional.get(stateId) : delivery.national
+          )
+        : 1,
+    }));
 
     // Primary: admin-defined metricEffects
     const rates = computeTickRates(activePolicies, legTypeMap);
@@ -231,16 +267,17 @@ export async function computeStateTickRates(
 
         // Graded synthetic rate must match the decay path's magnitude so the forward
         // projection reflects "Maximum" vs "Moderate" and scales for large-range metrics.
-        const rate = syntheticTickRate({
-          options,
-          optionIndex: optIdx,
-          weight: target.weight,
-          scopeMultiplier: policy.scopeMultiplier,
-          isHigherBetter: metricDef?.isHigherBetter ?? true,
-          minValue: metricDef?.minValue ?? 0,
-          maxValue: metricDef?.maxValue ?? 100,
-          referenceValue,
-        });
+        const rate =
+          syntheticTickRate({
+            options,
+            optionIndex: optIdx,
+            weight: target.weight,
+            scopeMultiplier: policy.scopeMultiplier,
+            isHigherBetter: metricDef?.isHigherBetter ?? true,
+            minValue: metricDef?.minValue ?? 0,
+            maxValue: metricDef?.maxValue ?? 100,
+            referenceValue,
+          }) * policy.deliveryMultiplier;
 
         if (Math.abs(rate) < 0.0001) continue;
 
@@ -342,7 +379,7 @@ export async function computeAllNationalMetricTickRates(
   const stateIds = countryStates.map((state) => state._id);
   const nationalScopeId = getNationalDocId(countryId);
   const policyScopeIds = [...stateIds, ...(nationalScopeId ? [nationalScopeId] : [])];
-  const [politicalDocs, policyDocs, macroDocs] = await Promise.all([
+  const [politicalDocs, policyDocs, macroDocs, delivery] = await Promise.all([
     politicalMetricsCollection(db)
       .find({ _id: { $in: stateIds } })
       .toArray(),
@@ -352,6 +389,7 @@ export async function computeAllNationalMetricTickRates(
     macroMetricsCollection<MacroMetricsDoc>(db)
       .find({ _id: { $in: stateIds } })
       .toArray(),
+    loadTickRateDelivery(db, countryId, stateIds),
   ]);
   const legislationTypeIds = [...new Set(policyDocs.map((policy) => policy.legislationTypeId))];
   const legislationTypes = legislationTypeIds.length
@@ -386,9 +424,9 @@ export async function computeAllNationalMetricTickRates(
     countryStates.map(async (state): Promise<StateTickRateEntry> => {
       const localPolicies = policiesByScope.get(state._id) ?? [];
       const nationalPolicies = nationalScopeId ? (policiesByScope.get(nationalScopeId) ?? []) : [];
-      const activePolicies = [...localPolicies, ...nationalPolicies];
+      const scopedPolicies = [...localPolicies, ...nationalPolicies];
       const stateLegTypeMap = new Map(
-        activePolicies.flatMap((policy) => {
+        scopedPolicies.flatMap((policy) => {
           const type = legTypeMap.get(policy.legislationTypeId);
           return type ? [[type._id, type] as const] : [];
         })
@@ -399,11 +437,12 @@ export async function computeAllNationalMetricTickRates(
         hasSectors: statesWithSectors.has(state._id),
         tickRates: await computeStateTickRates(db, state._id, countryId, {
           politicalDoc: politicalByState.get(state._id) ?? null,
-          allPolicyDocs: activePolicies,
+          allPolicyDocs: scopedPolicies,
           stateDoc: state,
           stateMetricsDoc: metricsByState.get(state._id) ?? null,
           legTypeMap: stateLegTypeMap,
           desireDriftByRegion,
+          delivery,
         }),
       };
     })
@@ -422,47 +461,5 @@ export async function computeNationalMetricTickRate(
   category: MetricCategoryId,
   metricId: string
 ): Promise<number | undefined> {
-  const countryId = NATIONAL_SCOPE[nationalStateId];
-  if (!countryId) return undefined;
-
-  const useGdpWeight = category === "economic" && metricId === "gdpGrowth";
-  const [countryStates, sectorDocs] = await Promise.all([
-    statesCollection(db).find({ countryId }).toArray(),
-    useGdpWeight
-      ? corporateSectorsCollection(db)
-          .find({}, { projection: { stateId: 1 } })
-          .toArray()
-      : Promise.resolve([] as CorporateSector[]),
-  ]);
-
-  if (countryStates.length === 0) return undefined;
-
-  const statesWithSectors = new Set(sectorDocs.map((sector) => sector.stateId));
-  const tickRatesByState = await Promise.all(
-    countryStates.map(async (state) => ({
-      state,
-      tickRates: await computeStateTickRates(db, state._id, state.countryId),
-    }))
-  );
-
-  let weightedSum = 0;
-  let totalWeight = 0;
-
-  for (const { state, tickRates } of tickRatesByState) {
-    const rate = tickRates[category]?.[metricId];
-    if (typeof rate !== "number") continue;
-
-    const weight = useGdpWeight
-      ? statesWithSectors.has(state._id)
-        ? (state.gdp ?? 0)
-        : 0
-      : (state.population ?? 0);
-
-    if (weight <= 0) continue;
-
-    weightedSum += rate * weight;
-    totalWeight += weight;
-  }
-
-  return totalWeight > 0 ? weightedSum / totalWeight : undefined;
+  return (await computeAllNationalMetricTickRates(db, nationalStateId))[category]?.[metricId];
 }

@@ -46,9 +46,15 @@ const CHANNEL_SOURCE_KEYS: Record<SpendingCategory, readonly string[]> = {
   defense: ["defense"],
 };
 
-const channelSpend = (byCat: Record<string, number>, cat: SpendingCategory): number => {
+const FUNDED_CHANNEL_SOURCE_KEYS = {
+  ...CHANNEL_SOURCE_KEYS,
+  healthcare: [...CHANNEL_SOURCE_KEYS.healthcare, "health"],
+  infrastructure: [...CHANNEL_SOURCE_KEYS.infrastructure, "publicTransit"],
+};
+
+const channelSpend = (byCat: Record<string, number>, keys: readonly string[]): number => {
   let sum = 0;
-  for (const key of CHANNEL_SOURCE_KEYS[cat]) {
+  for (const key of keys) {
     const v = byCat[key];
     if (typeof v === "number" && Number.isFinite(v)) sum += v;
   }
@@ -111,6 +117,8 @@ export async function spendingProvider(
 ): Promise<SpendingRollup> {
   const turn = preloaded?.turn ?? 0;
   const start = appropriationsStartTurn();
+  const sourceKeys =
+    start !== null && turn >= start ? FUNDED_CHANNEL_SOURCE_KEYS : CHANNEL_SOURCE_KEYS;
   const [states, federalBudgets, stateBudgets, regionalBudgets] = await Promise.all([
     preloaded?.states ??
       statesCollection(db)
@@ -165,7 +173,8 @@ export async function spendingProvider(
     );
     federalCapitalPerCapita.set(cid, publicCapitalSpend(byCat) / pop);
     const rec: Partial<Record<SpendingCategory, number>> = {};
-    for (const cat of SPENDING_CHANNEL_CATEGORIES) rec[cat] = channelSpend(byCat, cat) / pop;
+    for (const cat of SPENDING_CHANNEL_CATEGORIES)
+      rec[cat] = channelSpend(byCat, sourceKeys[cat]) / pop;
     federalPerCapita.set(cid, rec);
   }
 
@@ -183,7 +192,8 @@ export async function spendingProvider(
     if (pop <= 0) continue;
     stateCapitalPerCapita.set(stateId, publicCapitalSpend(byCat) / pop);
     const rec: Partial<Record<SpendingCategory, number>> = {};
-    for (const cat of SPENDING_CHANNEL_CATEGORIES) rec[cat] = channelSpend(byCat, cat) / pop;
+    for (const cat of SPENDING_CHANNEL_CATEGORIES)
+      rec[cat] = channelSpend(byCat, sourceKeys[cat]) / pop;
     statePerCapita.set(stateId, rec);
   }
 

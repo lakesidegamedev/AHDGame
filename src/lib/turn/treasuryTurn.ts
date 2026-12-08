@@ -91,6 +91,7 @@ const bankClaimKey = (bankId: string) => `bankSovereignClaims:${bankId}`;
 const bankInsuranceKey = (currencyCode: string) => `bankInsurance:${currencyCode}`;
 
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { treasuryProgramEffects } from "@/lib/appropriations/rules/treasuryProgramEffects";
 import { fiscalSupply, suppliedSpendingTotal } from "@/lib/appropriations/rules/programFunding";
 
 /**
@@ -647,8 +648,12 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       enforcement: enforcementCost,
     };
     const accrualReceipt = treasuryAccrualWithBankCouponReserve(accrualInput, bankCouponAmount);
+    const programMetricEffects = primaryFiscalSliceOwnedByV2
+      ? []
+      : treasuryProgramEffects(spending?.supplyPrograms, supply);
     const receipt: TreasuryAccrualReceipt = {
       ...accrualReceipt,
+      ...(programMetricEffects.length ? { programMetricEffects } : {}),
       ...(treasuryCashLedgerEnabled ? { treasuryCashLedgerEnabled: true } : {}),
       ...(bankTreasury
         ? {

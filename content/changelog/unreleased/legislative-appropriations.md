@@ -17,6 +17,8 @@ annual programs in the affected bills. Legislators can track each bill and file 
 bills for the same fiscal year. States and other countries retain their own supply process.
 The spending statement includes unchanged programs, protected payments, transfers and
 interest. Compare each amendment with an unchanged renewal before filing. Voters see
-the same figures the sponsor filed.
+the same figures the sponsor filed. Additional funding has diminishing returns. With enough
+staff and cash, a program at 50% funding delivers about 58% of its normal direct effect.
+At 150% funding it delivers 125%, and at 200% it delivers about 133%.
 Fully NPP governments renew their budgets. NPP legislatures with a player executive
 send a bill for assent. This feature is optional and defaults off.

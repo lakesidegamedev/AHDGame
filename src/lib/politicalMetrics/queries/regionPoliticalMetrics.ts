@@ -283,6 +283,7 @@ export async function loadRegionPoliticalMetrics(
       nationalLevels,
       nationalContributionMultipliers,
       regionalLevels,
+      regionalContributionMultipliers,
       nationalPoints: nationalPoints[metricId],
       regionalSupplementPoints: regionalPoints[metricId],
       residual,

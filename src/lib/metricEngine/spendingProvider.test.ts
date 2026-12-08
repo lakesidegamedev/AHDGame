@@ -121,6 +121,34 @@ describe("spendingProvider", () => {
     });
   });
 
+  it("feeds annual health and public transit allocations into their spending channels once", async () => {
+    const { appropriationsStartTurn } = await import("@/lib/appropriations/config");
+    vi.mocked(appropriationsStartTurn).mockReturnValueOnce(1);
+    const result = await spendingProvider(db as unknown as Db, {
+      turn: 1,
+      states: [{ _id: "LON", countryId: "UK", population: 10 }],
+      federalBudgets: [
+        {
+          _id: "UK",
+          countryId: "UK",
+          gdp: 0,
+          spending: { byCategory: { health: 60, publicTransit: 30 } },
+        },
+      ],
+      stateBudgets: [
+        {
+          _id: "LON",
+          countryId: "UK",
+          spending: {
+            byCategory: { health: 10, healthcare: 20, transport: 30, publicTransit: 10 },
+          },
+        },
+      ],
+      regionalBudgets: [],
+    });
+    expect(result.perCapitaByRegion.get("LON")).toMatchObject({ healthcare: 9, infrastructure: 7 });
+  });
+
   it("the social channel SUMS the social/welfare/socialSecurity byCategory keys (P3a)", async () => {
     db.collectionMocks.states!.find = vi.fn().mockReturnValue({
       project: vi.fn().mockReturnThis(),

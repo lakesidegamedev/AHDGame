@@ -1,6 +1,7 @@
 import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import type { LegislationType } from "@/lib/db/types/legislation";
 import type { RegionalBudget } from "@/lib/db/types/regionalBudget";
+import { appropriationEffectStrength } from "./effectStrength";
 import { legacyProgramProtected, programPercent, type FiscalSupply } from "./programFunding";
 
 export function regionalFundedCosts(
@@ -49,6 +50,13 @@ export function regionalPolicyReceipts(
       fundedAmount,
       unfundedAmount: Math.max(0, authorizedCost - fundedAmount),
       implementationFactor: Math.min(1, percent / 100),
+      ...(percent !== 100 && authorizedCost > 0
+        ? {
+            metricEffectMultiplier: appropriationEffectStrength(
+              Math.min(percent / 100, fundedAmount / authorizedCost)
+            ),
+          }
+        : {}),
       obligationPriority: option?.implementation?.obligationPriority ?? 5,
       lastSettledTurn: turn,
       validThroughTurn: turn,

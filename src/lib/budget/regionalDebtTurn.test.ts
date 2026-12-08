@@ -72,6 +72,36 @@ it.each([false, true])(
       expect(reopened?.spending.byCategory.healthcare).toBe(1680);
       expect(reopened?.balance).toBe(945);
       expect(reopened?.authorizedSpending).toEqual(base);
+      expect(reopened?.regionalProgramSettlements.clinic).toMatchObject({
+        fundedAmount: 720,
+        authorizedCost: 480,
+        implementationFactor: 1,
+        metricEffectMultiplier: 1.25,
+      });
+      expect(reopened?.regionalProgramSettlements.medicaid).not.toHaveProperty(
+        "metricEffectMultiplier"
+      );
+      await states.updateOne(id, {
+        $set: { "legislativeSupply.grants.0.lines.0.percent": 100 },
+      });
+      await processRegionalDebt(db, 42);
+      const renewed = await states.findOne(id);
+      expect(renewed?.regionalProgramSettlements.clinic).not.toHaveProperty(
+        "metricEffectMultiplier"
+      );
+      expect(renewed?.regionalProgramSettlements.clinic.fundedAmount).toBe(480);
+      await states.updateOne(id, { $set: { "legislativeSupply.grants.0.lines.0.percent": 50 } });
+      await processRegionalDebt(db, 43);
+      const reduced = await states.findOne(id);
+      expect(reduced?.regionalProgramSettlements.clinic).toMatchObject({
+        authorizedCost: 480,
+        fundedAmount: 240,
+        implementationFactor: 0.5,
+      });
+      expect(reduced?.regionalProgramSettlements.clinic.metricEffectMultiplier).toBeCloseTo(
+        7 / 12,
+        12
+      );
     } finally {
       vi.unstubAllEnvs();
     }

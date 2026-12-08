@@ -212,6 +212,7 @@ export interface StateBudget {
       fundedAmount: number;
       unfundedAmount: number;
       implementationFactor: number;
+      metricEffectMultiplier?: number;
       obligationPriority: number;
       lastSettledTurn: number;
       /** Inclusive turn through which this cadence-based settlement is current. */

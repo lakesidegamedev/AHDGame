@@ -279,7 +279,12 @@ function fundPrograms(
     result.programs.map((p) => [
       p.programId,
       {
-        ...programs[p.programId],
+        ...(programs[p.programId]?.supplyProgramId && {
+          supplyProgramId: programs[p.programId].supplyProgramId,
+        }),
+        ...(programs[p.programId]?.standingSupply !== undefined && {
+          standingSupply: programs[p.programId].standingSupply,
+        }),
         ...p,
         lastSettledTurn: turn,
         validThroughTurn: turn,

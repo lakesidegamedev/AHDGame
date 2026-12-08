@@ -58,6 +58,9 @@ describe("treasury accrual stock-flow ownership", () => {
         };
         await processTreasuryTurn(40);
         expect(budget.treasuryBalance).toBe(980);
+        expect(budget.treasuryAccrual.programMetricEffects).toEqual([
+          { programId: "clinic", multiplier: 0 },
+        ]);
         await processTreasuryTurn(40);
         expect(budget.treasuryBalance).toBe(980);
         budget.legislativeSupply = {
@@ -75,6 +78,9 @@ describe("treasury accrual stock-flow ownership", () => {
         };
         await processTreasuryTurn(41);
         expect(budget.treasuryBalance).toBe(945);
+        expect(budget.treasuryAccrual.programMetricEffects).toEqual([
+          { programId: "clinic", multiplier: 1.25 },
+        ]);
         expect(budget.spending.total).toBe(1440);
       } finally {
         vi.unstubAllEnvs();

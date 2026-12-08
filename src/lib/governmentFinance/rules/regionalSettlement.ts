@@ -21,6 +21,7 @@ export interface RegionalProgramSettlement {
   fundedAmount: number;
   unfundedAmount: number;
   implementationFactor: number;
+  metricEffectMultiplier?: number;
   obligationPriority: number;
 }
 

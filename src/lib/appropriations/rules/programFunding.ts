@@ -148,6 +148,14 @@ export function fiscalSupply(
   };
 }
 
+export function hasStandingProgramSupply(
+  supply: FiscalSupply | undefined,
+  id: string,
+  protectedProgram: boolean
+): boolean {
+  return protectedProgram && !(supply?.usFederal && usAnnualSecurityProgram(id));
+}
+
 export function programPercent(
   supply: FiscalSupply | undefined,
   id: string,
@@ -160,7 +168,7 @@ export function programPercent(
         supply.start,
         supply.fiscalStart,
         id,
-        protectedProgram && !(supply.usFederal && usAnnualSecurityProgram(id))
+        hasStandingProgramSupply(supply, id, protectedProgram)
       )
     : 100;
 }

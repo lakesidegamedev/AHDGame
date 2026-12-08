@@ -227,9 +227,42 @@ describe("v2 treasury and paid Cabinet turn integration", () => {
         requested: 5,
         outlaid: 5,
         implementationFactor: 0.5,
+        metricEffectMultiplier: expect.closeTo(7 / 12, 8),
       });
       expect(us.lastProgramDelivery.L16?.outlaid).toBe(10);
       expect(us.unpaidAuthority).toBe(0);
+      for (const [turn, percent, strength] of [
+        [42, 150, 1.25],
+        [43, 200, 4 / 3],
+        [44, 100, 1],
+      ] as const) {
+        Object.assign(budgets[0]!, {
+          legislativeSupply: {
+            revision: turn,
+            grants: [
+              {
+                periodStart: 40,
+                effectiveTurn: turn,
+                through: 87,
+                kind: "annual",
+                packageId: "labor-hhs-education",
+                billId: String(turn),
+                lines: [{ programId: "L18", percent }],
+              },
+            ],
+          },
+        });
+        us.programAllocationPercents.L18 = 100;
+        await at(turn);
+        const service = us.lastProgramDelivery.L18!;
+        expect(service.outlaid).toBe(percent / 10);
+        expect(service.implementationFactor).toBe(1);
+        expect(service.metricEffectMultiplier ?? service.implementationFactor).toBeCloseTo(
+          strength
+        );
+        expect(us.lastProgramDelivery.L16).toMatchObject({ outlaid: 10, implementationFactor: 1 });
+        expect(us.lastProgramDelivery.L16).not.toHaveProperty("metricEffectMultiplier");
+      }
     } finally {
       vi.unstubAllEnvs();
     }

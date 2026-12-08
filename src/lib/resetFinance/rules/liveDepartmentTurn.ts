@@ -112,7 +112,8 @@ export function settleLiveDepartmentTurn(input: {
       });
     const percent =
       fundingControl === "adjustable" ? (account.programAllocationPercents[familyId] ?? 100) : 100;
-    const supply = input.supplyByFamily?.[familyId] ?? 100;
+    const votedSupply = input.supplyByFamily?.[familyId];
+    const supply = votedSupply ?? 100;
     const suppliedAnnual = annualProgramFundingRequest(baseAnnual, supply);
     const requestedAnnual = annualProgramFundingRequest(
       suppliedAnnual,
@@ -134,6 +135,12 @@ export function settleLiveDepartmentTurn(input: {
       periodDemand: requestedPeriod,
       requestedOutlay: requestedPeriod,
       requestedEncumbrance: 0,
+      ...(fundingControl === "adjustable" &&
+      votedSupply !== undefined &&
+      votedSupply > 0 &&
+      basePeriod > 0
+        ? { metricFundingBaseline: basePeriod, metricFundingLimit: votedSupply / 100 }
+        : {}),
       capacity: {
         capacityType: "1991-existing-service-proxy",
         maintenanceDemand: 0,
@@ -175,6 +182,9 @@ export function settleLiveDepartmentTurn(input: {
                 requested: program.requested,
                 outlaid: program.outlaid,
                 implementationFactor: program.implementation.implementationFactor,
+                ...(program.implementation.metricEffectMultiplier !== undefined && {
+                  metricEffectMultiplier: program.implementation.metricEffectMultiplier,
+                }),
               },
             ])
           ),

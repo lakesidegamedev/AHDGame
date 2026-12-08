@@ -75,6 +75,9 @@ function generalizedProgramStateFrom(
     coverageRatio: settlement.implementation.coverageRatio,
     rampFactor: settlement.implementation.rampFactor,
     implementationFactor: settlement.implementation.implementationFactor,
+    ...(settlement.implementation.metricEffectMultiplier !== undefined && {
+      metricEffectMultiplier: settlement.implementation.metricEffectMultiplier,
+    }),
     bindingConstraint: settlement.implementation.bindingConstraint,
     ...(settlement.jurisdictionMode ? { jurisdictionMode: settlement.jurisdictionMode } : {}),
     ...(settlement.implementationMode ? { implementationMode: settlement.implementationMode } : {}),

@@ -221,6 +221,9 @@ async function loadPoliticalMetricsInputs(db: Db, turnNumber: number, cadence = 
           "spending.byCategory": 1,
           departmentAccounts: 1,
           ...supplyProjection(turnNumber, supplyStart, false),
+          ...(supplyStart !== null && turnNumber >= supplyStart
+            ? { "treasuryAccrual.turn": 1, "treasuryAccrual.programMetricEffects": 1 }
+            : {}),
         },
       }
     )

@@ -5,8 +5,16 @@ import type { RegionalBudget } from "@/lib/db/types/regionalBudget";
 import type { LegislationType } from "@/lib/db/types/legislation";
 import { resolvePolicyOptionJurisdiction } from "@/lib/legislature/jurisdiction";
 import { withLawAdministration } from "./lawAdministrationCatalog";
-import { clampRatio } from "./rules/implementation";
-import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import {
+  clampMetricEffectStrength,
+  readMetricEffectMultiplier,
+} from "@/lib/appropriations/rules/effectStrength";
+import {
+  federalBudgetCollection,
+  nationalBudgetCountryFilter,
+  withNationalBudgetCountry,
+} from "@/lib/db/repositories/federalBudget";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { enactedLawsCollection } from "@/lib/db/repositories/enactedLaws";
@@ -19,6 +27,7 @@ export interface DepartmentDeliveryMultiplierInput {
   expectedLawIds?: ReadonlySet<string>;
   /** Laws whose selected responsibility model excludes a national program. */
   nationalDeliveryExcludedLawIds?: ReadonlySet<string>;
+  treasuryEffects?: NonNullable<FederalBudget["treasuryAccrual"]>["programMetricEffects"];
 }
 
 /**
@@ -37,7 +46,7 @@ export function resolveDepartmentDeliveryMultipliers(
       const multiplier =
         program.lastSettledTurn === input.currentTurn &&
         Number.isFinite(program.implementationFactor)
-          ? clampRatio(program.implementationFactor)
+          ? readMetricEffectMultiplier(program.implementationFactor, program.metricEffectMultiplier)
           : 0;
       // One enacted option should own one program. Max makes the resolver safe
       // during migrations where an old department account may still coexist.
@@ -46,6 +55,10 @@ export function resolveDepartmentDeliveryMultipliers(
     }
   }
   for (const lawId of input.nationalDeliveryExcludedLawIds ?? []) multipliers.set(lawId, 0);
+  for (const { programId, multiplier } of input.treasuryEffects ?? []) {
+    if (!multipliers.has(programId))
+      multipliers.set(programId, clampMetricEffectStrength(multiplier));
+  }
   return multipliers;
 }
 
@@ -89,10 +102,14 @@ export async function loadDepartmentDeliveryMultipliersByCountry(
   currentTurn: number,
   enabled: boolean,
   countryIds?: readonly string[],
-  preloadedBudgets?: PromiseLike<readonly Pick<FederalBudget, "countryId" | "departmentAccounts">[]>
+  preloadedBudgets?: PromiseLike<
+    readonly Pick<FederalBudget, "_id" | "countryId" | "departmentAccounts" | "treasuryAccrual">[]
+  >
 ): Promise<Map<string, Map<string, number>>> {
   if (!enabled) return new Map();
-  const countryFilter = countryIds?.length ? { countryId: { $in: [...countryIds] } } : {};
+  const start = appropriationsStartTurn();
+  const supplyActive = start !== null && currentTurn >= start;
+  const countryFilter = countryIds?.length ? nationalBudgetCountryFilter(countryIds) : {};
   const lawCountryFilter = countryIds?.length
     ? {
         $or: [
@@ -104,7 +121,16 @@ export async function loadDepartmentDeliveryMultipliersByCountry(
   const [budgets, activeLaws] = await Promise.all([
     preloadedBudgets ??
       federalBudgetCollection(db)
-        .find(countryFilter, { projection: { countryId: 1, departmentAccounts: 1 } })
+        .find(countryFilter, {
+          projection: {
+            countryId: 1,
+            departmentAccounts: 1,
+            ...(supplyActive && {
+              "treasuryAccrual.turn": 1,
+              "treasuryAccrual.programMetricEffects": 1,
+            }),
+          },
+        })
         .toArray(),
     enactedLawsCollection(db)
       .find(
@@ -127,7 +153,7 @@ export async function loadDepartmentDeliveryMultipliersByCountry(
       : await legislationTypesCollection(db)
           .find(
             { _id: { $in: activeTypeIds } },
-            { projection: { _id: 1, administration: 1, policyOptions: 1 } }
+            { projection: { _id: 1, countryScope: 1, administration: 1, policyOptions: 1 } }
           )
           .toArray();
   // Keep the outcome path compatible with worlds that enable the feature
@@ -139,12 +165,17 @@ export async function loadDepartmentDeliveryMultipliersByCountry(
   );
   const byCountry = new Map(
     budgets
+      .map(withNationalBudgetCountry)
       .filter((budget) => !countryIds?.length || countryIds.includes(budget.countryId))
       .map((budget) => [
         budget.countryId,
         resolveDepartmentDeliveryMultipliers({
           currentTurn,
           accounts: budget.departmentAccounts ?? {},
+          treasuryEffects:
+            supplyActive && budget.treasuryAccrual?.turn === currentTurn
+              ? budget.treasuryAccrual.programMetricEffects
+              : undefined,
           expectedLawIds: expectations.expectedByCountry.get(budget.countryId),
           nationalDeliveryExcludedLawIds: expectations.excludedByCountry.get(budget.countryId),
         }),
@@ -178,7 +209,7 @@ export function resolveRegionalDeliveryMultipliers(
       currentTurn <= (program.validThroughTurn ?? program.lastSettledTurn);
     const multiplier =
       isCurrent && Number.isFinite(program.implementationFactor)
-        ? clampRatio(program.implementationFactor)
+        ? readMetricEffectMultiplier(program.implementationFactor, program.metricEffectMultiplier)
         : 0;
     const lawId = program.legislationTypeId;
     multipliers.set(lawId, Math.max(multipliers.get(lawId) ?? 0, multiplier));
@@ -209,6 +240,8 @@ export async function loadRegionalDeliveryMultipliersByRegion(
         .find(filter, { projection: { regionalProgramSettlements: 1 } })
         .toArray(),
   ]);
+  const start = appropriationsStartTurn();
+  const supplyActive = start !== null && currentTurn >= start;
   const byRegion = new Map<string, Map<string, number>>();
   for (const budget of regionalBudgets) {
     byRegion.set(
@@ -218,7 +251,9 @@ export async function loadRegionalDeliveryMultipliersByRegion(
   }
   for (const budget of stateBudgets) {
     if (regionIds?.length && !regionIds.includes(String(budget._id))) continue;
-    const existing = byRegion.get(String(budget._id)) ?? new Map<string, number>();
+    const regional = byRegion.get(String(budget._id));
+    if (supplyActive && regional) continue;
+    const existing = regional ?? new Map<string, number>();
     for (const [lawId, factor] of resolveRegionalDeliveryMultipliers(
       budget.regionalProgramSettlements ?? {},
       currentTurn
