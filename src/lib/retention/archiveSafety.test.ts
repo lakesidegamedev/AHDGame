@@ -81,7 +81,12 @@ it("removes old claims in capped commands and is a no-op on a second pass", asyn
     expect.anything(),
     expect.objectContaining({ limit: BOUNDED_RETENTION_ROWS_PER_PASS })
   );
-  expect(remove.mock.calls.map(([filter]) => filter.$and.at(-1).$or.length)).toEqual([100, 1]);
+  expect(
+    remove.mock.calls.map(([filter]) => {
+      const andClauses = (filter as { $and?: Array<{ $or?: unknown[] }> }).$and;
+      return andClauses?.at(-1)?.$or?.length;
+    })
+  ).toEqual([100, 1]);
   expect(col.docs).toEqual(protectedRows);
   const retry = await runRetention(options);
   expect(retry.results[0]).toMatchObject({ matchCount: 0, wouldDelete: 0 });
