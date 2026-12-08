@@ -1,3 +1,4 @@
+import type { Document } from "mongodb";
 import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { ObjectId } from "mongodb";
 import type { Db, Filter } from "mongodb";
@@ -121,18 +122,20 @@ async function resolveLeadershipElectionInTransaction(
   type ChamberNomination = SenateLeadershipNomination | HouseLeadershipNomination;
 
   const electionCollection =
-    chamber === "senate" ? "senateLeadershipElections" : "houseLeadershipElections";
+    chamber === "senate" ? senateLeadershipElectionsCollection : houseLeadershipElectionsCollection;
   const nominationCollection =
-    chamber === "senate" ? "senateLeadershipNominations" : "houseLeadershipNominations";
+    chamber === "senate"
+      ? senateLeadershipNominationsCollection
+      : houseLeadershipNominationsCollection;
 
   const nominationFilter = {
     role,
     status: { $in: ["open", "voting"] as const },
   } as Filter<ChamberNomination>;
 
-  const election = await db
-    .collection<SenateLeadershipElection | HouseLeadershipElection>(electionCollection)
-    .findOne({ _id: role });
+  const election = await electionCollection<SenateLeadershipElection | HouseLeadershipElection>(
+    db
+  ).findOne({ _id: role });
 
   if (!election || election.status !== "voting") return false;
   if (!force) {
@@ -142,8 +145,7 @@ async function resolveLeadershipElectionInTransaction(
   }
 
   const now = new Date();
-  const candidacies = await db
-    .collection<ChamberNomination>(nominationCollection)
+  const candidacies = await nominationCollection<ChamberNomination>(db)
     .find(nominationFilter)
     .sort({ votesFor: -1 })
     .toArray();
@@ -152,9 +154,10 @@ async function resolveLeadershipElectionInTransaction(
   if (candidacies.length === 0) {
     await vacateCongressLeadershipRole(db, leaderRole, now);
 
-    await db
-      .collection<SenateLeadershipElection | HouseLeadershipElection>(electionCollection)
-      .updateOne({ _id: role }, { $set: { status: "closed", updatedAt: now } });
+    await electionCollection<SenateLeadershipElection | HouseLeadershipElection>(db).updateOne(
+      { _id: role },
+      { $set: { status: "closed", updatedAt: now } }
+    );
     return true;
   }
 
@@ -173,11 +176,12 @@ async function resolveLeadershipElectionInTransaction(
   );
   const winner = countedCandidacies[0]!.nom;
 
-  await db
-    .collection<ChamberNomination>(nominationCollection)
-    .updateOne({ _id: winner._id }, { $set: { status: "confirmed", updatedAt: now } });
+  await nominationCollection<ChamberNomination>(db).updateOne(
+    { _id: winner._id },
+    { $set: { status: "confirmed", updatedAt: now } }
+  );
 
-  await db.collection<ChamberNomination>(nominationCollection).updateMany(
+  await nominationCollection<ChamberNomination>(db).updateMany(
     {
       role,
       _id: { $ne: winner._id },
@@ -228,7 +232,7 @@ async function resolveLeadershipElectionInTransaction(
   // announce this result. Only the caller that flips voting→closed posts.
   const claimed = await claimStatusTransition(
     db,
-    electionCollection,
+    chamber === "senate" ? "senateLeadershipElections" : "houseLeadershipElections",
     { _id: role, status: "voting" },
     { $set: { status: "closed", updatedAt: now } }
   );
@@ -292,14 +296,16 @@ async function autoNominateIncumbent(
   if (!isPartyEligible(policy, incumbentParty, ctx)) return;
 
   const nominationCol =
-    officeType === "senate" ? "senateLeadershipNominations" : "houseLeadershipNominations";
+    officeType === "senate"
+      ? senateLeadershipNominationsCollection
+      : houseLeadershipNominationsCollection;
 
   // Idempotent: runs once per resolved seat, so a single general election
   // triggers it multiple times with the same game-clock `now`; a bare insert
   // produced duplicate incumbent nominations. Upsert on the active
   // (role, nominee) so a second call is a no-op. A partial unique index on
   // {role, nomineeId} (status open/voting) is the concurrency backstop.
-  await db.collection(nominationCol).updateOne(
+  await nominationCol<Document>(db).updateOne(
     { role, nomineeId: leader.characterId, status: { $in: ["open", "voting"] } },
     {
       $setOnInsert: {
@@ -360,7 +366,11 @@ async function autoNominateStandingIncumbent(
   // Idempotent: dedup on the active nominee, scoped by `role` for
   // senateLeadershipNominations which shares the collection across roles.
   const roleFilter = nominationCollection === "senateLeadershipNominations" ? { role } : {};
-  await db.collection(nominationCollection).updateOne(
+  await (
+    nominationCollection === "speakerNominations"
+      ? speakerNominationsCollection<Document>(db)
+      : senateLeadershipNominationsCollection<Document>(db)
+  ).updateOne(
     { ...roleFilter, nomineeId: speaker.characterId, status: { $in: ["open", "voting"] } },
     {
       $setOnInsert: {
