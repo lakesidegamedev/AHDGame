@@ -54,7 +54,7 @@ describe("computeIncomeStatementWaterfall", () => {
     expect(result.operatingIncome).toBe(58_000);
   });
 
-  it("clamps negative subsidy input to zero", () => {
+  it("preserves a negative subsidy clawback so operating income still ties to the engine", () => {
     const result = computeIncomeStatementWaterfall({
       totalRevenue: 50_000,
       maintenanceCosts: 20_000,
@@ -70,8 +70,60 @@ describe("computeIncomeStatementWaterfall", () => {
       ceoSalaryCost: 0,
     });
 
-    expect(result.subsidyReceived).toBe(0);
-    expect(result.operatingIncome).toBe(15_000);
+    expect(result.subsidyReceived).toBe(-500);
+    expect(result.grossProfit).toBe(20_000);
+    expect(result.operatingIncome).toBe(14_500);
+  });
+
+  it("matches the backend operatingIncome definition for buildFinancials output", () => {
+    // Mirrors incomeStatement.ts:258 and financials.ts:110 where maintenance is net of labour.
+    const totalRevenue = 368_420_000;
+    const totalMaintenanceCosts = 224_500_000;
+    const totalLaborCosts = 18_500_000;
+    const totalStoreGoodsCost = 4_100_000;
+    const totalFreightCosts = 41_200;
+    const totalGrowthCosts = 120_000;
+    const totalRegulatoryBurden = 85_000;
+    const totalSubsidyReceived = 33_800_000;
+    const marketingBudget = 1_000_000;
+    const logisticsBudget = 500_000;
+    const rdBudget = 1_000_000;
+    const ceoSalary = 250_000;
+    const pensionContributionCost = 300_000;
+    const pensionTopUpCost = 50_000;
+
+    const backendOperatingCosts =
+      totalMaintenanceCosts +
+      totalGrowthCosts +
+      totalRegulatoryBurden +
+      totalFreightCosts +
+      totalStoreGoodsCost +
+      marketingBudget +
+      logisticsBudget +
+      rdBudget +
+      ceoSalary +
+      pensionContributionCost +
+      pensionTopUpCost;
+    const backendOperatingIncome = totalRevenue + totalSubsidyReceived - backendOperatingCosts;
+
+    const result = computeIncomeStatementWaterfall({
+      totalRevenue,
+      maintenanceCosts: totalMaintenanceCosts - totalLaborCosts,
+      laborCosts: totalLaborCosts,
+      storeGoodsCost: totalStoreGoodsCost,
+      freightCosts: totalFreightCosts,
+      growthCosts: totalGrowthCosts,
+      subsidyReceived: totalSubsidyReceived,
+      marketingCosts: marketingBudget,
+      logisticsCosts: logisticsBudget,
+      rdCosts: rdBudget,
+      regulatoryBurden: totalRegulatoryBurden,
+      pensionContributionCost,
+      pensionTopUpCost,
+      ceoSalaryCost: ceoSalary,
+    });
+
+    expect(result.operatingIncome).toBe(backendOperatingIncome);
   });
 });
 

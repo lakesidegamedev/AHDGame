@@ -495,16 +495,16 @@ export default function FinancialsTab({
                   />
 
                   <StatementGroup>
-                    {waterfall.subsidyReceived > 0
+                    {waterfall.subsidyReceived !== 0
                       ? "Government subsidies and operating expenses"
                       : "Operating expenses"}
                   </StatementGroup>
-                  {waterfall.subsidyReceived > 0 && (
+                  {waterfall.subsidyReceived !== 0 && (
                     <StatementLine
                       indent
                       label="Subsidy received"
                       amount={fmtSigned(scale(waterfall.subsidyReceived))}
-                      amountClass="text-success"
+                      amountClass={signTone(waterfall.subsidyReceived)}
                       pct={pctOf(waterfall.subsidyReceived)}
                       note="Paid by the government"
                       title="Money paid from the government's sector subsidy budget for covered sectors. Added after gross profit to reach operating income."
@@ -888,6 +888,25 @@ export default function FinancialsTab({
                 />
               </KVList>
             </DenseSection>
+
+            {showActiveArrears && !recordedTurn && financials.arrears && (
+              <DenseSection
+                title={tArrears("title")}
+                meta={tArrears("turn", { turn: financials.arrears.turn })}
+              >
+                <KVList>
+                  <KVRow
+                    label={tArrears("paid")}
+                    value={money.fmt(financials.arrears.paidLastTurn)}
+                  />
+                  <KVRow
+                    label={tArrears("remaining")}
+                    value={money.fmt(financials.arrears.remaining)}
+                  />
+                </KVList>
+                <p className="mt-2 text-body-sm text-muted">{tArrears("explanation")}</p>
+              </DenseSection>
+            )}
           </aside>
         </div>
       )}

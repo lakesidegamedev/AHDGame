@@ -144,6 +144,39 @@ describe("corporation income statement", () => {
     expect(screen.queryByText("Arrears remaining")).toBeNull();
   });
 
+  it("falls back to showing active unscaled arrears on Income view when no recorded turn exists", () => {
+    const props = {
+      corporation: { countryId: "US", liquidCurrencyCode: "USD" } as CorporationDetail,
+      financials: {
+        ...financials,
+        arrears: { turn: 1, paidLastTurn: 123, remaining: 456 },
+      },
+      balanceSheet: null,
+      bondInfo: null,
+      corpId: "test",
+      periodView: "daily" as const,
+      onPeriodViewChange: vi.fn(),
+      sectors: [],
+    };
+    const view = render(<FinancialsTab {...props} />);
+    expect(screen.getByText("Arrears paid last turn")).toBeTruthy();
+    expect(screen.getByText("Arrears remaining")).toBeTruthy();
+    expect(screen.getByText("M123")).toBeTruthy();
+    expect(screen.getByText("M456")).toBeTruthy();
+
+    view.rerender(<FinancialsTab {...props} periodView="annual" />);
+    expect(screen.getByText("M123")).toBeTruthy();
+    expect(screen.getByText("M456")).toBeTruthy();
+
+    view.rerender(
+      <FinancialsTab
+        {...props}
+        financials={{ ...financials, arrears: { turn: 1, paidLastTurn: 0, remaining: 0 } }}
+      />
+    );
+    expect(screen.queryByText("Arrears remaining")).toBeNull();
+  });
+
   it("places Subsidy received after Gross profit so the operating waterfall reconciles", () => {
     const withSubsidy: Financials = {
       ...financials,

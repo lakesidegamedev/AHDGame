@@ -47,7 +47,7 @@ export function computeIncomeStatementWaterfall(
     (f.freightCosts ?? 0) +
     (f.storeGoodsCost ?? 0);
   const grossProfit = grossRevenue - directCosts;
-  const subsidyReceived = Math.max(0, f.subsidyReceived ?? 0);
+  const subsidyReceived = f.subsidyReceived ?? 0;
   const operatingExpenses =
     f.marketingCosts +
     f.logisticsCosts +
