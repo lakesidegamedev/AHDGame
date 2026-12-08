@@ -216,13 +216,13 @@ export default function TopProducersConsumers({
   const producerSubtitle = settled
     ? `Settled offers, ${PER_TURN}`
     : extractionBasis
-      ? "Production capacity"
-      : "Estimated output";
+      ? "Production capacity · share of listed companies"
+      : "Estimated output · share of listed companies";
   const consumerSubtitle = settled
     ? `Ranked by volume, ${PER_TURN}`
     : commodity === "advertising"
       ? "Plant inputs only (excludes marketing)"
-      : "Estimated demand";
+      : "Estimated demand · share of listed";
 
   return (
     <div className="mb-6 grid gap-6 sm:grid-cols-2">
@@ -233,7 +233,7 @@ export default function TopProducersConsumers({
               <h2 className="text-heading font-bold text-foreground">Top producers</h2>
               <p className="text-body-sm text-muted">{producerSubtitle}</p>
             </div>
-            {rankedProducers.total > 0 && (
+            {settled && rankedProducers.total > 0 && (
               <span className="rounded-full bg-card-elevated px-2.5 py-0.5 text-body-sm font-medium tabular-nums text-muted">
                 {formatUnits(rankedProducers.total, unit)}
               </span>
@@ -345,6 +345,7 @@ export default function TopProducersConsumers({
                 ))}
               </div>
             ) : (
+              settled &&
               rankedConsumers.total > 0 && (
                 <span className="rounded-full bg-card-elevated px-2.5 py-0.5 text-body-sm font-medium tabular-nums text-muted">
                   {formatUnits(rankedConsumers.total, unit)}

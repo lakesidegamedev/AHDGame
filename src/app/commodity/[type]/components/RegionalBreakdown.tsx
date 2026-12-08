@@ -238,7 +238,7 @@ export default function RegionalBreakdown({
 
   const badgeText =
     worldView && econGroups.length > 0
-      ? `${activeGroups.length} active · ${econGroups.length} economy-only`
+      ? `${activeGroups.length} active · ${econGroups.length} other`
       : `${stateIds.length} regions`;
 
   return (
@@ -312,7 +312,7 @@ export default function RegionalBreakdown({
                 <tr className="border-b border-card-border">
                   <td colSpan={6} className="pb-1.5 pt-5">
                     <span className="flex items-center gap-2 text-body-sm font-bold uppercase tracking-wider text-muted">
-                      Economy-only countries ({econGroups.length})
+                      Other countries ({econGroups.length})
                       <span className="font-normal normal-case tracking-normal">
                         click a country to view regions
                       </span>

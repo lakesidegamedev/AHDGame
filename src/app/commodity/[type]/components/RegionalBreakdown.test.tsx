@@ -33,10 +33,10 @@ describe("RegionalBreakdown", () => {
         nationalDemand={{ US: 12, DE: 30, JP: 0 }}
       />
     );
-    expect(screen.getByText(/Economy-only countries \(2\)/)).toBeTruthy();
+    expect(screen.getByText(/Other countries \(2\)/)).toBeTruthy();
     expect(screen.getByText("Germany")).toBeTruthy();
     expect(screen.getByText("Japan")).toBeTruthy();
-    expect(screen.getByText("1 active · 2 economy-only")).toBeTruthy();
+    expect(screen.getByText("1 active · 2 other")).toBeTruthy();
     expect(screen.queryAllByText("United States")).toHaveLength(1);
   });
 
@@ -95,9 +95,9 @@ describe("RegionalBreakdown", () => {
     expect(screen.getByText("Country total")).toBeTruthy();
   });
 
-  it("shows no economy-only section when only enabled countries are present", () => {
+  it("shows no other-countries section when only enabled countries are present", () => {
     render(<RegionalBreakdown {...base} />);
-    expect(screen.queryByText(/Economy-only countries/)).toBeNull();
+    expect(screen.queryByText(/Other countries/)).toBeNull();
   });
 });
 

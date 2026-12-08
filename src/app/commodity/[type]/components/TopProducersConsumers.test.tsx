@@ -199,7 +199,7 @@ describe("marketing budget list", () => {
 describe("producer list basis caption", () => {
   const producer = { corpId: "miner", name: "Miner One", units: 1200 };
 
-  it("says mining figures are production capacity", () => {
+  it("says mining figures are production capacity and hides the market total chip when unsettled", () => {
     render(
       <TopProducersConsumers
         topProducers={[producer]}
@@ -209,7 +209,8 @@ describe("producer list basis caption", () => {
         commodity="iron"
       />
     );
-    expect(screen.getByText("Production capacity")).toBeTruthy();
+    expect(screen.getByText("Production capacity · share of listed companies")).toBeTruthy();
+    expect(screen.getAllByText(/1\.2K tonnes/)).toHaveLength(1);
   });
 
   it("uses estimated output for manufactured goods when not settled", () => {
@@ -222,6 +223,6 @@ describe("producer list basis caption", () => {
         commodity="steel"
       />
     );
-    expect(screen.getByText("Estimated output")).toBeTruthy();
+    expect(screen.getByText("Estimated output · share of listed companies")).toBeTruthy();
   });
 });

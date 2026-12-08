@@ -426,27 +426,15 @@ export function buildRankedConsumers(input: {
     }));
 
   if (input.settled && input.market?.demandBy) {
-    const split = input.market.demandBy;
-    const listedCompany = rows.reduce((sum, r) => sum + r.units, 0);
-    const companyTotal = split.company ?? 0;
-    const unlistedCompanies = companyTotal - listedCompany;
-    if (unlistedCompanies > 1e-6 * Math.max(1, companyTotal)) {
-      rows.push({
-        kind: "other",
-        key: "src-otherCompanies",
-        label: "Other companies",
-        badge: "Companies",
-        units: unlistedCompanies,
-      });
-    }
+    const extra = listRowsWithOthers(input.consumers, input.market.demandBy, "buyers") ?? [];
 
     const pushCountryAccount = (
       kind: "households" | "publicBuyer",
+      totalForKind: number,
       suffix: string,
       fallbackLabel: string,
       residualLabel: string
     ) => {
-      const totalForKind = split[kind] ?? 0;
       if (!(totalForKind > 0)) return;
       if (input.activeCountry) {
         if (kind === "households") {
@@ -528,19 +516,24 @@ export function buildRankedConsumers(input: {
       }
     };
 
-    pushCountryAccount("households", "Households", "Households", "Other households");
-    pushCountryAccount("publicBuyer", "Government", "Governments", "Other governments");
-
-    for (const kind of ["investmentBuyer", "backgroundEconomy", "wideEconomy", "other"] as const) {
-      const units = split[kind] ?? 0;
-      if (!(units > 0)) continue;
-      rows.push({
-        kind: "other",
-        key: `src-${kind}`,
-        label: MARKET_KIND_LABELS[kind].buyers,
-        badge: SHORT_KIND_BADGES[kind],
-        units,
-      });
+    for (const r of extra) {
+      if (!(r.units > 0)) continue;
+      if (r.key === "households") {
+        pushCountryAccount("households", r.units, "Households", r.label, "Other households");
+      } else if (r.key === "publicBuyer") {
+        pushCountryAccount("publicBuyer", r.units, "Government", r.label, "Other governments");
+      } else {
+        rows.push({
+          kind: "other",
+          key: `src-${r.key}`,
+          label: r.label,
+          badge:
+            r.key === "otherCompanies"
+              ? "Companies"
+              : (SHORT_KIND_BADGES[r.key as MarketAccountKind] ?? "Market"),
+          units: r.units,
+        });
+      }
     }
 
     rows.sort((a, b) => b.units - a.units);
