@@ -855,7 +855,11 @@ export default function CeoOperationsTable({
     }
   };
 
-  const pricingEnabled = sectors.some((s) => s.pricingPosture !== undefined);
+  // The bulk market-price lever works even when no sector has an explicit
+  // pricingPosture yet: the bulk endpoint writes the first posture. Hiding it
+  // until one sector happens to have the field made the control unreachable
+  // for most corporations.
+  const pricingEnabled = sectors.length > 0;
   const wagesEnabled = labourEnabled && sectors.some((s) => s.wageLevel !== undefined);
 
   const homeCountry = corporation.countryId;

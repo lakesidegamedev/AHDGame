@@ -16,3 +16,4 @@ areas: [frontend]
 - The news page now links to the opinion desk.
 - Corporation pages now link to shareholder resolutions.
 - The corporation masthead gives CEOs a bulk pricing shortcut that opens the CEO operations bulk bar.
+- The bulk market price control now appears even before a sector has a saved pricing posture, so it can set the first posture across all sectors.
