@@ -1,6 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
-import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 /**
  * Devolution Policy stance, chosen by UK First Ministers (SCO/WAL/NIR).

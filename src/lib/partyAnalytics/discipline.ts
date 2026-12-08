@@ -1,7 +1,10 @@
 import { regionPartyUrl } from "@/lib/urls";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Caucus, CaucusMembership, NPP, NPPRelationship, Character } from "@/lib/db/types";
+import type { Caucus, CaucusMembership } from "@/lib/db/types/caucus";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { NPPRelationship } from "@/lib/db/types/nppInfluence";
 import type { CountryId } from "@/lib/constants/countries";
 import { CAUCUS_NPP_RETENTION_MIN_RELATIONSHIP } from "@/lib/constants/partyOrg";
 import { COUNTRY_CONFIGS, getOfficeTypeConfig } from "@/lib/constants/countries";

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { escapeRegex } from "@/lib/utils/escapeRegex";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 

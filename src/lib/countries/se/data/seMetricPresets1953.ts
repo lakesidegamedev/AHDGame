@@ -10,7 +10,7 @@
  * exist; household electrification was already near-universal outside remote
  * Norrland.
  */
-import type { MetricPresetBundle } from "@/lib/seeds/ie/ieMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/ie/data/ieMetricPresets";
 
 const SE_REGIONS = [
   "SE_STH",

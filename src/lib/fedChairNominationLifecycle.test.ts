@@ -12,9 +12,23 @@ vi.mock("@/lib/elections/executiveOffice", () => ({
   isExecutiveOffice: vi.fn((office: { type?: string } | null) => office?.type === "president"),
   getExecutiveOfficeKeys: vi.fn(() => new Set(["president", "vicePresident"])),
 }));
-vi.mock("@/lib/congress/governmentVoteBreakdown", () => ({
-  computeCabinetNominationTally: vi.fn(),
-}));
+vi.mock("@/lib/congress/governmentVoteBreakdown", () => {
+  const computeCabinetNominationTally = vi.fn();
+  return {
+    computeCabinetNominationTally,
+    computeCabinetNominationTallies: vi.fn(
+      async (_db, _country, nominations) =>
+        new Map(
+          await Promise.all(
+            nominations.map(async (nom: { _id: ObjectId }) => [
+              nom._id.toString(),
+              await computeCabinetNominationTally(),
+            ])
+          )
+        )
+    ),
+  };
+});
 vi.mock("@/lib/notifications", () => ({ createNotifications: vi.fn(async () => {}) }));
 import { getDb } from "@/lib/mongodb";
 import { computeCabinetNominationTally } from "@/lib/congress/governmentVoteBreakdown";

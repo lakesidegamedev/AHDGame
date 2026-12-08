@@ -8,7 +8,7 @@
  * DC is a federal-district entity with 0 House districts and 0 senate seats.
  */
 
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const states1991: State[] = [
   // Northeast

@@ -51,7 +51,7 @@ import { atRegions1953 } from "@/lib/seeds/at/atRegions1953";
 import { fiRegions1953 } from "@/lib/seeds/fi/fiRegions1953";
 import { grRegions1953 } from "@/lib/seeds/gr/grRegions1953";
 import { ukRegions1953 } from "@/lib/seeds/uk/ukRegions1953";
-import { PERSONS_PER_HOUSEHOLD } from "@/lib/moneySupply/assemble";
+import { PERSONS_PER_HOUSEHOLD } from "@/lib/moneySupply/rules/assemble";
 import type { CountryId } from "@/lib/constants/countries";
 
 /** Income / GDP-per-capita. Wide enough to admit real cross-country spread. */

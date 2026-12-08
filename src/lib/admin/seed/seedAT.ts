@@ -1,6 +1,9 @@
 import { ObjectId, type Db } from "mongodb";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
-import type { State, PoliticalParty, StateDemographics, StateMetrics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
@@ -37,7 +40,7 @@ export async function seedATRegions(
 }
 
 export async function seedATParties(db: Db, log: (msg: string) => void, preset?: string) {
-  const { atParties } = await import("@/lib/seeds/at/atParties");
+  const { atParties } = await import("@/lib/countries/at/data/atParties");
   const { selectPartyRosterForPreset, prunePresetMismatchedDefaultParties } =
     await import("@/lib/seeds/ensureDefaultParties");
 

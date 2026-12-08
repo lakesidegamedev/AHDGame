@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { FinancialTxLogEntry } from "../types";
+import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import type { CollectionSource } from "./source";
 
 /**

@@ -5,7 +5,7 @@
  * winning that race writes the dead party back onto the winner.
  */
 import type { Db, ObjectId } from "mongodb";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 
 export type SurvivingPartyResolver = (

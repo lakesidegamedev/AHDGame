@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { resolveRegionBannerImage } from "./regionBanner";
-import { getIERegionImage } from "./ireland";
-import { getRURegionImage } from "./ruRegionImages";
-import { getDDRegionImage } from "./ddRegionImages";
-import { RU_REGION_CODES } from "../maps/ruGeometry";
+import { getIERegionImage } from "@/lib/countries/ie/data/ireland";
+import { getRURegionImage } from "@/lib/countries/ru/data/ruRegionImages";
+import { getDDRegionImage } from "@/lib/countries/dd/data/ddRegionImages";
+import { RU_REGION_CODES } from "@/lib/countries/ru/data/ruGeometry";
 import { ddRegions } from "../seeds/dd/ddRegions";
 
 // The 8 playable IE NUTS-III regions (ids match lib/seeds/ie/ieRegions.ts).

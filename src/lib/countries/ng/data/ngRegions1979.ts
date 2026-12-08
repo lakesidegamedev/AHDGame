@@ -8,7 +8,7 @@
  * Only era-scaled regions are modelled here. The historical 19-state
  * structure and five-party system are out of scope.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const ngRegions1979: State[] = [
   {

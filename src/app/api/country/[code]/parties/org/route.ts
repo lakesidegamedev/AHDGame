@@ -5,7 +5,8 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { StatePartyOrg, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";

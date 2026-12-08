@@ -12,8 +12,8 @@ import type {
   NationalCommitteeElection,
   NationalCommitteeVote,
   NationalCommitteeCandidate,
-  PoliticalParty,
-} from "@/lib/db/types";
+} from "@/lib/db/types/nationalCommitteeElection";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import { createTurnBackedWindow } from "@/lib/time/turnBackedWindow";

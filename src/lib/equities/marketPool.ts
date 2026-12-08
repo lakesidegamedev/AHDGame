@@ -7,7 +7,8 @@
  */
 
 import type { ClientSession, Db } from "mongodb";
-import type { Corporation, EquityMarketPool, EquityMarketPoolFlowKind } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { EquityMarketPool, EquityMarketPoolFlowKind } from "@/lib/db/types/equityMarketPool";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import { resolveShareExecutionPrice } from "@/lib/corporations/marketExecution";
 import { quoteEquityPrices, type EquityPoolQuote } from "@/lib/equities/marketPoolQuotes";

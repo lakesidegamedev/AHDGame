@@ -4,7 +4,7 @@ import { handleRouteError } from "@/lib/api/errors";
 import { getAuthUser } from "@/lib/auth";
 import { shouldRedactCorporationForViewer } from "@/lib/corporations/reservedCorporateHoldings";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { getBondCouponRate } from "@/lib/constants/bonds";
 import { getCountryConfig } from "@/lib/constants/countries";
 import { CREDIT_RATINGS, type CreditRating } from "@/lib/db/types/centralBank";

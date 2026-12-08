@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { loadValuationFxRates } from "@/lib/currency/corporationCapital";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { bankEquity, getCashReserves } from "@/lib/banking/rules/balanceSheet";

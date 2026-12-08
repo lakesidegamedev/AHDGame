@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
 import type { Migration, MigrationResult } from "../types";
 import type { StatePolicy } from "@/lib/db/types/statePolicy";
-import type { CongressionalDistrict } from "@/lib/db/types";
+import type { CongressionalDistrict } from "@/lib/db/types/congressionalDistrict";
 import { REDISTRICT_AUTHORITY_LAW } from "@/lib/redistricting/caps";
 import { legislativeAuthorityPolicy } from "@/lib/redistricting/seedRedistrictingAuthority";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";

@@ -26,15 +26,12 @@ import {
   PRIMARY_VOTE_SUPPRESSION_COST_FUNDS,
   PRIMARY_VOTE_SUPPRESSION_PCT,
 } from "@/lib/elections/engine/constants";
-import type {
-  Campaign,
-  Character,
-  ElectionCandidate,
-  GameState,
-  PrimaryStateAction,
-  PrimaryStateActionKind,
-  State,
-} from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectionCandidate } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { PrimaryStateAction, PrimaryStateActionKind } from "@/lib/db/types/primaryStateAction";
+import type { State } from "@/lib/db/types/state";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

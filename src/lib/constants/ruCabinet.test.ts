@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { RU_CABINET_POSITIONS } from "./ruCabinet";
+import { RU_CABINET_POSITIONS } from "@/lib/countries/ru/cabinet/ruCabinet";
 
 describe("RU_CABINET_POSITIONS (Council of Ministers, spec §3 / D7)", () => {
   it("has 17 uniquely-identified seats with contiguous orders", () => {

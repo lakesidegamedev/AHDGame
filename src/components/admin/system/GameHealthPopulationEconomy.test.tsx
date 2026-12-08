@@ -11,7 +11,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { GameHealthPopulationEconomy } from "./GameHealthPopulationEconomy";
-import type { GameHealthSnapshot } from "@/lib/db/types";
+import type { GameHealthSnapshot } from "@/lib/db/types/gameHealthSnapshot";
 
 function makeSnapshot(
   economyByCountry: GameHealthSnapshot["economy"]["byCountry"]

@@ -5,7 +5,9 @@
  */
 import { createHash } from "node:crypto";
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type { Election, ElectionCandidate, NPP, PoliticalParty } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { BgFoundingAssemblyRecord } from "./foundingCount1990";
 import {
   addBgFoundingRenewedNpcSlate,

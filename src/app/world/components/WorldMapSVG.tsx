@@ -24,7 +24,7 @@ import { isTierInteractive } from "@/components/landing/countryTiers";
 
 import { REGION_SHARDS, SOVIET_REPUBLIC_LOOKUP_SHARD } from "@/lib/maps/regionManifest";
 import { computeRegionBlobs, selectStructuralOverlayShards } from "@/lib/maps/regionOverlay";
-import { WORLD_OVERLAY_OWNER_FOLD } from "@/lib/maps/germanyGeometry";
+import { WORLD_OVERLAY_OWNER_FOLD } from "@/lib/countries/de/data/germanyGeometry";
 import { VIETNAM_BASE_FEATURE_ID, VIETNAM_GEO_URL } from "@/lib/maps/vietnamGeometry";
 import { HISTORICAL_GEO_URL } from "@/lib/maps/historicalGeometry";
 import { simplifyForGlobe } from "@/lib/maps/simplifyForGlobe";

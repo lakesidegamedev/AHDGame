@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { EquityMarketPool } from "@/lib/db/types";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
 import { EQUITY_POOL_M2_SHARE } from "@/lib/equities/marketPool";
 import type { Migration, MigrationContext, MigrationResult } from "../types";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";

@@ -24,24 +24,22 @@
  */
 
 import { connectDb, closeDb } from "../utils/db";
-import type {
-  State,
-  PoliticalParty,
-  CensusGroupView,
-  StateDemographicTurnout,
-  StatePartyOrg,
-  StateMetrics,
-} from "../../src/lib/db/types";
+import type { CensusGroupView } from "@/lib/db/types/demographics";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { StateMetricBaseline } from "../../src/lib/db/types/statePolicy";
 import type { GovernmentFormation } from "../../src/lib/db/types/governmentFormation";
 import { deRegions } from "../../src/lib/seeds/de/deRegions";
 import { deParties } from "../../src/lib/seeds/de/deParties";
-import { deRegionDemographics } from "../../src/lib/seeds/de/deRegionDemographics";
-import { deDemographicTurnout } from "../../src/lib/seeds/de/deDemographicTurnout";
+import { deRegionDemographics } from "@/lib/countries/de/data/deRegionDemographics";
+import { deDemographicTurnout } from "@/lib/countries/de/data/deDemographicTurnout";
 import { calculateDEStatePartyOrgs } from "../../src/lib/seeds/de/deStatePartyOrgCalculations";
 import { deStateMetrics } from "../../src/lib/seeds/de/deStateMetrics";
 import { deStateBaselines } from "../../src/lib/seeds/de/deStateBaselines";
-import { deGovernmentFormation } from "../../src/lib/seeds/de/deGovernmentFormation";
+import { deGovernmentFormation } from "@/lib/countries/de/data/deGovernmentFormation";
 import { calculateStateLeanForCache } from "../../src/lib/demographics/cachedStateLean";
 import { ObjectId } from "mongodb";
 import { getNextSequentialId } from "../../src/lib/db/sequentialId";

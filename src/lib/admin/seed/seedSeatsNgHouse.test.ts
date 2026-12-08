@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { expect, it, vi } from "vitest";
-import type { Seat } from "@/lib/db/types";
+import type { Seat } from "@/lib/db/types/seat";
 import { buildSeatId } from "@/lib/seats";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { collectSeatIntegrity } from "@/lib/turn/gameHealthSnapshot";

@@ -13,7 +13,7 @@ import type {
   LeadershipPartyFamily,
   UKPartyLeadership,
 } from "@/lib/countries/uk/leadership/leadershipTypes";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { getUKPartyLeadershipCollection } from "@/lib/db/collections/ukPartyLeadership";
 

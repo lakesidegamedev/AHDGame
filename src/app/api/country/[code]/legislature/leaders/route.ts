@@ -9,11 +9,12 @@ import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, isParliamentarySystem, type CountryId } from "@/lib/constants/countries";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
-import type { ParliamentaryGovernment, PoliticalParty } from "@/lib/db/types";
+import type { ParliamentaryGovernment } from "@/lib/db/types/parliamentaryGovernment";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import {
   resolveGoverningPartyIdsFromDocuments,
   resolveOppositionLeader,
-} from "@/lib/turn/parliamentaryGovernment";
+} from "@/lib/parliament/queries";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
@@ -53,7 +54,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
       ? (govFormation?.pmCharacterId ?? null)
       : (govDoc?.pmCharacterId ?? null);
     let hogChar = pmCharacterId
-      ? await charactersCollection(db).findOne({ _id: pmCharacterId })
+      ? await charactersCollection(db).findOne(
+          { _id: pmCharacterId },
+          { projection: { _id: 1, name: 1, party: 1, sequentialId: 1, avatarUrl: 1, updatedAt: 1 } }
+        )
       : null;
 
     // Keep legacy and presidential callers working when there is no canonical
@@ -63,10 +67,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
       !formationHasPmField &&
       (govDoc === null || !Object.prototype.hasOwnProperty.call(govDoc, "pmCharacterId"));
     if (!hogChar && (!isParliamentarySystem(config) || noCanonicalPmField)) {
-      hogChar = await charactersCollection(db).findOne({
-        countryId,
-        "currentOffice.type": executiveKey,
-      });
+      hogChar = await charactersCollection(db).findOne(
+        {
+          countryId,
+          "currentOffice.type": executiveKey,
+        },
+        { projection: { _id: 1, name: 1, party: 1, sequentialId: 1, avatarUrl: 1, updatedAt: 1 } }
+      );
     }
 
     const hogNpp = govFormation?.pmNppId
@@ -82,10 +89,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
       const partySeqId = hog.party ? Number.parseInt(hog.party, 10) : Number.NaN;
       let partyLabel: string | null = hog.party || null;
       if (!Number.isNaN(partySeqId)) {
-        const partyDoc = await politicalPartiesCollection(db).findOne({
-          sequentialId: partySeqId,
-          countryId,
-        });
+        const partyDoc = await politicalPartiesCollection(db).findOne(
+          {
+            sequentialId: partySeqId,
+            countryId,
+          },
+          { projection: { name: 1 } }
+        );
         if (partyDoc) partyLabel = partyDoc.name;
       }
 
@@ -120,7 +130,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
         .filter((n) => !Number.isNaN(n));
       const partyDocs = partySeqNums.length
         ? await politicalPartiesCollection(db)
-            .find({ countryId, sequentialId: { $in: partySeqNums } })
+            .find(
+              { countryId, sequentialId: { $in: partySeqNums } },
+              { projection: { sequentialId: 1, name: 1, chairId: 1, viceChairId: 1 } }
+            )
             .toArray()
         : [];
       const partyBySeq = new Map(partyDocs.map((p) => [String(p.sequentialId), p]));
@@ -135,7 +148,19 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
 
       if (result) {
         const oppositionChar = result.chairId
-          ? await charactersCollection(db).findOne({ _id: result.chairId })
+          ? await charactersCollection(db).findOne(
+              { _id: result.chairId },
+              {
+                projection: {
+                  _id: 1,
+                  name: 1,
+                  party: 1,
+                  sequentialId: 1,
+                  avatarUrl: 1,
+                  updatedAt: 1,
+                },
+              }
+            )
           : null;
         const oppositionNpp = result.nppId
           ? await nppsCollection(db).findOne(

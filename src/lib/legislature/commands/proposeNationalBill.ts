@@ -27,7 +27,7 @@ import {
   type BillProposalOriginChamber,
 } from "@/lib/legislature/billAutoFailWarning";
 import { buildActiveNationalBillFilter } from "@/lib/legislature/nationalBillScope";
-import type { Bill, BillChamber, BillStatus } from "@/lib/db/types";
+import type { Bill, BillChamber, BillStatus } from "@/lib/db/types/legislation";
 import { isBannedParty } from "@/lib/turn/onePartyConstraints";
 import { getCountryState } from "@/lib/countryState";
 import {

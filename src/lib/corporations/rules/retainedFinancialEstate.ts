@@ -1,4 +1,4 @@
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 /** Retain an accountable owner until every deferred cash or creditor book can follow it. */
 export function hasRetainedFinancialEstate(

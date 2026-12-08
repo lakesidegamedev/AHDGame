@@ -1,12 +1,9 @@
 import type { Db } from "mongodb";
-import type {
-  Election,
-  ElectionStatus,
-  ElectionVoteTally,
-  ElectedOfficial,
-  NPP,
-  OfficeType,
-} from "@/lib/db/types";
+import type { OfficeType } from "@/lib/db/types/character";
+import type { Election, ElectionStatus } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import {
   MULTI_SEAT_TYPES,
   isCommonsGeneralElection,

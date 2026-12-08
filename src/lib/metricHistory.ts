@@ -1,6 +1,6 @@
 import { appendTurnHistory, uniqueTurnHistory } from "@/lib/turn/rules/turnHistory";
 import type { Db, AnyBulkWriteOperation } from "mongodb";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { NATIONAL_SCOPE } from "@/lib/constants/nationalScope";
 import { isMacroMetricPath } from "@/lib/macroMetrics/paths";
 import { macroMetricsHistoryCollection } from "@/lib/db/repositories/macroMetricsHistory";
@@ -47,7 +47,10 @@ export async function snapshotMetricHistory(db: Db, turn: number): Promise<numbe
   const docs = await macroMetricsCollection(db)
     .find(
       {},
-      { projection: Object.fromEntries(METRIC_CATEGORIES.map((category) => [category, 1])) }
+      {
+        projection: Object.fromEntries(METRIC_CATEGORIES.map((category) => [category, 1])),
+        batchSize: 10_000,
+      }
     )
     .toArray();
 

@@ -1,9 +1,24 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import type { Db } from "mongodb";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { snapshotMoneySupply, MONEY_SUPPLY_SNAPSHOTS_COLLECTION } from "./snapshot";
 
+import type { MoneySupplySnapshot } from "@/lib/db/types/moneySupply";
+
+import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { annualizedMoneyGrowthPct, MONEY_ACCOUNTING_VERSION } from "./calculate";
+
 let db: MockDb;
+
+function snapshotWrites() {
+  const batches = db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].bulkWrite.mock.calls;
+  return batches.flatMap(([operations]) => {
+    const ops: AnyBulkWriteOperation<MoneySupplySnapshot>[] = operations;
+    return ops.flatMap((op) =>
+      "replaceOne" in op ? [[op.replaceOne.filter, op.replaceOne.replacement] as const] : []
+    );
+  });
+}
 
 function cursorWith(docs: unknown[]) {
   return {
@@ -68,10 +83,85 @@ beforeEach(() => {
   db.collectionMocks.macroMetrics.find.mockReturnValue(
     cursorWith([{ _id: "CA", economic: { medianIncome: { value: 3_900 } } }])
   );
-  db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].findOne.mockResolvedValue(null);
+  db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].aggregate.mockReturnValue(cursorWith([]));
 });
 
 describe("snapshotMoneySupply", () => {
+  it("batches history and preserves shared-currency metadata, totals and retry output", async () => {
+    const memory = createInMemoryDb();
+    const database = memory as unknown as Db;
+    memory.seed("gameConfig", [{ _id: "default", moneySupplyEnabled: true }]);
+    memory.seed("gameState", [{ _id: "current", preset: "2027-default" }]);
+    memory.seed("centralBanks", [
+      { _id: "DE", countryId: "DE", externalBroadMoney: 100, netMoneyCreatedLifetime: 1 },
+      { _id: "FR", countryId: "FR", externalBroadMoney: 200, netMoneyCreatedLifetime: 2 },
+      { _id: "US", countryId: "US", externalBroadMoney: 400, netMoneyCreatedLifetime: 3 },
+    ]);
+    memory.seed("federalBudget", [{ _id: "UK", countryId: "UK", treasuryBalance: 50 }]);
+    memory.seed("characters", [
+      { _id: "character", countryId: "FR", funds: 10, savingsOnHand: 20 },
+    ]);
+    memory.seed("moneySupplySnapshots", [
+      {
+        _id: "older",
+        currencyCode: "EUR",
+        turn: 1,
+        m2: 100,
+        accountingVersion: MONEY_ACCOUNTING_VERSION,
+      },
+      {
+        _id: "latest",
+        currencyCode: "EUR",
+        turn: 12,
+        m2: 300,
+        accountingVersion: MONEY_ACCOUNTING_VERSION,
+      },
+      {
+        _id: "too-new",
+        currencyCode: "EUR",
+        turn: 13,
+        m2: 1000,
+        accountingVersion: MONEY_ACCOUNTING_VERSION,
+      },
+      { _id: "wrong-version", currencyCode: "EUR", turn: 12, m2: 2000, accountingVersion: 0 },
+    ]);
+    const snapshots = memory.collection("moneySupplySnapshots");
+    const read = vi.spyOn(snapshots, "aggregate");
+    const write = vi.spyOn(snapshots, "bulkWrite");
+    expect(await snapshotMoneySupply(database, 24)).toBe(4);
+    expect(read).toHaveBeenCalledOnce();
+    expect(write).toHaveBeenCalledOnce();
+    expect(write.mock.calls[0][0]).toHaveLength(4);
+    const rows = snapshots.docs.filter((row) => row.turn === 24);
+    expect(rows).toHaveLength(3);
+    const euro = rows.find((row) => row.currencyCode === "EUR")!;
+    expect(euro).toMatchObject({
+      countryId: "FR",
+      bankId: "FR",
+      netMoneyCreatedLifetime: 2,
+      campaignLiquid: 10,
+      householdSavings: 20,
+      externalBroadMoney: 300,
+      m2: 330,
+    });
+    expect(euro.m2).toBe(
+      Number(euro.externalBroadMoney) + Number(euro.campaignLiquid) + Number(euro.householdSavings)
+    );
+    expect(euro.annualizedM2GrowthPct).toBe(annualizedMoneyGrowthPct(300, 330, 12));
+    expect(rows.find((row) => row.currencyCode === "GBP")).toMatchObject({
+      bankId: "UK",
+      m2: 50,
+      annualizedM2GrowthPct: null,
+    });
+    const values = () =>
+      snapshots.docs
+        .filter((row) => row.turn === 24)
+        .map(({ createdAt: _createdAt, ...row }) => row);
+    const beforeRetry = values();
+    expect(await snapshotMoneySupply(database, 24)).toBe(4);
+    expect(values()).toEqual(beforeRetry);
+  });
+
   it("counts 2027 euro-member money in EUR rather than legacy currency snapshots", async () => {
     db.collectionMocks.gameState.findOne.mockResolvedValue({ preset: "2027-default" });
     db.collectionMocks.centralBanks.find.mockReturnValue(
@@ -95,7 +185,7 @@ describe("snapshotMoneySupply", () => {
     db.collectionMocks.states.find.mockReturnValue(cursorWith([]));
 
     await snapshotMoneySupply(db as unknown as Db, 12);
-    const writes = db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mock.calls;
+    const writes = snapshotWrites();
     expect(writes).toHaveLength(1);
     expect(writes[0]?.[1]).toMatchObject({
       currencyCode: "EUR",
@@ -119,7 +209,7 @@ describe("snapshotMoneySupply", () => {
       ])
     );
     await snapshotMoneySupply(db as unknown as Db, 12);
-    const doc = db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mock.calls[0][1];
+    const doc = snapshotWrites()[0][1];
     expect(doc.householdLiquid).toBe(40);
     expect(doc.governmentLiquid).toBe(30);
     expect(doc.corporateLiquid).toBe(20);
@@ -157,7 +247,7 @@ describe("snapshotMoneySupply", () => {
     );
     db.collectionMocks.states.find.mockReturnValue(cursorWith([]));
     await snapshotMoneySupply(db as unknown as Db, 12);
-    const doc = db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mock.calls[0][1];
+    const doc = snapshotWrites()[0][1];
     expect(doc.householdSavings).toBe(700);
     expect(doc.bankDeposits).toBe(300);
     expect(doc.bankVaultCash).toBe(700);
@@ -170,7 +260,7 @@ describe("snapshotMoneySupply", () => {
     );
 
     await snapshotMoneySupply(db as unknown as Db, 12);
-    const first = db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mock.calls[0][1];
+    const first = snapshotWrites()[0][1];
     expect(first.corporateLiquid).toBe(10_000_000_000);
     expect(first.governmentLiquid).toBe(0); // indebted treasury is not money
     expect(first.estimatedHouseholdLiquid).toBeGreaterThan(0);
@@ -180,15 +270,13 @@ describe("snapshotMoneySupply", () => {
     db.collectionMocks.corporations.find.mockReturnValue(
       cursorWith([{ countryId: "US", liquidCurrencyCode: "USD", liquidCapital: 25_000_000_000 }])
     );
-    db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mockClear();
-    db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].findOne.mockResolvedValue({
-      m2: first.m2,
-      turn: 0,
-    });
+    db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].bulkWrite.mockClear();
+    db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].aggregate.mockReturnValue(
+      cursorWith([{ _id: "USD", m2: first.m2, turn: 0 }])
+    );
 
     await snapshotMoneySupply(db as unknown as Db, 12);
-    const second =
-      db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mock.calls[0][1];
+    const second = snapshotWrites()[0][1];
     expect(second.m2).toBe(first.m2 + 15_000_000_000);
     expect(second.annualizedM2GrowthPct).toBeGreaterThan(0);
   });
@@ -212,8 +300,7 @@ describe("snapshotMoneySupply", () => {
 
     await snapshotMoneySupply(db as unknown as Db, 12);
 
-    const snapshot =
-      db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mock.calls[0]?.[1];
+    const snapshot = snapshotWrites()[0]?.[1];
     expect(snapshot.governmentLiquid).toBe(300);
     const options = db.collectionMocks.federalBudget.find.mock.calls[0]?.[1] as {
       projection: Record<string, unknown>;
@@ -240,9 +327,7 @@ describe("snapshotMoneySupply", () => {
 
     await snapshotMoneySupply(db as unknown as Db, 12);
 
-    const snapshots = db.collectionMocks[
-      MONEY_SUPPLY_SNAPSHOTS_COLLECTION
-    ].replaceOne.mock.calls.map((call) => call[1]);
+    const snapshots = snapshotWrites().map((call) => call[1]);
     const usd = snapshots.find((snapshot) => snapshot.currencyCode === "USD");
     const gbp = snapshots.find((snapshot) => snapshot.currencyCode === "GBP");
     expect(usd).toMatchObject({
@@ -288,8 +373,7 @@ describe("snapshotMoneySupply", () => {
 
     await snapshotMoneySupply(db as unknown as Db, 12);
 
-    const snapshot =
-      db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mock.calls[0][1];
+    const snapshot = snapshotWrites()[0][1];
     expect(snapshot.corporateLiquid).toBe(100);
     expect(snapshot.bankVaultCash).toBe(320);
     const options = db.collectionMocks.corporations.find.mock.calls[0]?.[1] as {
@@ -316,7 +400,7 @@ describe("snapshotMoneySupply", () => {
 
     await snapshotMoneySupply(db as unknown as Db, 12);
 
-    const snapshots = db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mock.calls;
+    const snapshots = snapshotWrites();
     const usd = snapshots.find((call) => call[1].currencyCode === "USD")?.[1];
     expect(usd?.corporateLiquid).toBe(130);
   });
@@ -349,16 +433,15 @@ describe("snapshotMoneySupply", () => {
 
     await snapshotMoneySupply(db as unknown as Db, 12);
 
-    const snapshots = db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mock.calls;
+    const snapshots = snapshotWrites();
     const usd = snapshots.find((call) => call[1].currencyCode === "USD")?.[1];
     const eur = snapshots.find((call) => call[1].currencyCode === "EUR")?.[1];
     expect(usd?.corporateLiquid).toBe(140);
     expect(eur?.corporateLiquid).toBe(25);
     db.collectionMocks.corporateSectors.find.mockReturnValue(cursorWith([]));
-    db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mockClear();
+    db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].bulkWrite.mockClear();
     await snapshotMoneySupply(db as unknown as Db, 13);
-    const withoutEscrow =
-      db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mock.calls;
+    const withoutEscrow = snapshotWrites();
     expect(usd!.m2 - withoutEscrow.find((call) => call[1].currencyCode === "USD")![1].m2).toBe(40);
     expect(eur!.m2 - withoutEscrow.find((call) => call[1].currencyCode === "EUR")![1].m2).toBe(25);
     const options = db.collectionMocks.corporateSectors.find.mock.calls[0]?.[1] as {
@@ -403,8 +486,7 @@ describe("snapshotMoneySupply", () => {
     );
     db.collectionMocks.states.find.mockReturnValue(cursorWith([]));
     await snapshotMoneySupply(db as unknown as Db, 12);
-    const before =
-      db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mock.calls[0][1];
+    const before = snapshotWrites()[0][1];
 
     db.collectionMocks.federalBudget.find.mockReturnValue(
       cursorWith([{ countryId: "US", currencyCode: "USD", treasuryCashLocal: 350 }])
@@ -419,12 +501,12 @@ describe("snapshotMoneySupply", () => {
         },
       ])
     );
-    db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mockClear();
+    db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].bulkWrite.mockClear();
     await snapshotMoneySupply(db as unknown as Db, 13);
-    const after = db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mock.calls[0][1];
+    const after = snapshotWrites()[0][1];
 
-    expect(after.governmentLiquid + after.bankVaultCash).toBe(
-      before.governmentLiquid + before.bankVaultCash
+    expect(after.governmentLiquid + (after.bankVaultCash ?? 0)).toBe(
+      before.governmentLiquid + (before.bankVaultCash ?? 0)
     );
     expect(after.m2).toBe(before.m2 - 50);
   });
@@ -447,8 +529,7 @@ describe("snapshotMoneySupply", () => {
     );
     db.collectionMocks.states.find.mockReturnValue(cursorWith([]));
     await snapshotMoneySupply(db as unknown as Db, 12);
-    const before =
-      db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mock.calls[0][1];
+    const before = snapshotWrites()[0][1];
 
     db.collectionMocks.centralBanks.find.mockReturnValue(
       cursorWith([{ _id: "US", countryId: "US", externalBroadMoney: 0 }])
@@ -461,9 +542,9 @@ describe("snapshotMoneySupply", () => {
         },
       ])
     );
-    db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mockClear();
+    db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].bulkWrite.mockClear();
     await snapshotMoneySupply(db as unknown as Db, 13);
-    const after = db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mock.calls[0][1];
+    const after = snapshotWrites()[0][1];
 
     expect(before.m2).toBe(100);
     expect(after.m2).toBe(100);
@@ -513,11 +594,10 @@ describe("snapshotMoneySupply", () => {
 
     const written = await snapshotMoneySupply(db as unknown as Db, 12);
 
-    const rows = db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mock.calls.map(
-      (call) => call[1]
-    );
+    const rows = snapshotWrites().map((call) => call[1]);
     const plRow = rows.find((r) => r.currencyCode === "PLZ");
     expect(plRow).toBeDefined();
+    if (!plRow) throw new Error("expected PLZ snapshot row");
     expect(plRow.countryId).toBe("PL");
     // Bank-less: no CB operations ledger behind this currency.
     expect(plRow.netMoneyCreatedLifetime).toBe(0);
@@ -535,13 +615,12 @@ describe("snapshotMoneySupply", () => {
       cursorWith([{ countryId: "US", liquidCurrencyCode: "USD", liquidCapital: 10_000_000_000 }])
     );
     // Prior at turn 0 with only 3 turns elapsed — the CNY/NGN preflight failure mode.
-    db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].findOne.mockResolvedValue({
-      m2: 58_855_462_500,
-      turn: 0,
-    });
+    db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].aggregate.mockReturnValue(
+      cursorWith([{ _id: "USD", m2: 58_855_462_500, turn: 0 }])
+    );
 
     await snapshotMoneySupply(db as unknown as Db, 3);
-    const doc = db.collectionMocks[MONEY_SUPPLY_SNAPSHOTS_COLLECTION].replaceOne.mock.calls[0][1];
+    const doc = snapshotWrites()[0][1];
     expect(doc.annualizedM2GrowthPct).toBeNull();
   });
 });

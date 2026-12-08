@@ -16,7 +16,7 @@ import type {
   IndexFundPosition,
   IndexFundRedemptionQueueEntry,
   IndexFundTransaction,
-} from "@/lib/db/types";
+} from "@/lib/db/types/indexFund";
 import {
   debitFundPosition,
   enqueueRedemption,

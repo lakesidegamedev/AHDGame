@@ -12,7 +12,9 @@
  */
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
-import type { Election, ElectionCandidate, ElectionVoteTally, NPP } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { createNotifications } from "@/lib/notifications";
 import { seatPresidentialExecutive } from "@/lib/elections/resolution/presidentExecutiveSeating";
 import { recordPresidentialTenure } from "@/lib/elections/resolution/presidentialTenureLedger";

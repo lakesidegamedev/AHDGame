@@ -31,7 +31,7 @@ import {
 } from "@/lib/tickets/contextNeeds";
 import { buildCharacterHref } from "@/lib/utils/profileUrls";
 import type { Ticket, TicketMessage } from "@/lib/db/types/ticket";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";

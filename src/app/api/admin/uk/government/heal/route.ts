@@ -11,7 +11,7 @@ import {
   getNoConfidenceVotesCollection,
 } from "@/lib/db/collections/governmentFormation";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 

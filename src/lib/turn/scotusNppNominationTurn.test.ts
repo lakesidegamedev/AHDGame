@@ -128,6 +128,19 @@ describe("processScotusNppNominations", () => {
     });
   });
 
+  it("reads only nomination deadlines that can still block the cooldown", async () => {
+    db.collectionMocks.supremeCourtSeats!.find.mockReturnValue(cursor([{ seatNumber: 3 }]));
+    db.collectionMocks.electedOfficials!.findOne.mockResolvedValue({
+      nppId: new ObjectId(),
+      party: "democrat",
+    });
+    await run(500);
+    expect(db.collectionMocks.scotusNominations!.find).toHaveBeenCalledWith(
+      { countryId: "US", seatNumber: { $in: [3] }, votingEndsOnTurn: { $gt: 452 } },
+      { projection: { seatNumber: 1, votingEndsOnTurn: 1, status: 1 } }
+    );
+  });
+
   it("skips a seat still cooling down after a rejected nomination and takes the next", async () => {
     db.collectionMocks.supremeCourtSeats!.find.mockReturnValue(
       cursor([{ seatNumber: 3 }, { seatNumber: 4 }])

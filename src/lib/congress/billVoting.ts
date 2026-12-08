@@ -1,5 +1,6 @@
 import { getPartyHex } from "@/lib/utils/politics";
-import type { ElectedOfficial, PoliticalParty } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 
 export interface VoteByParty {
   party: string;

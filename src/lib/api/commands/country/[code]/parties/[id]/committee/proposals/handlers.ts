@@ -25,7 +25,8 @@ import {
 import { requiredYesVotes } from "@/lib/parties/proposalConstants";
 import { proposalEarliestPassMs, proposalMayPass } from "@/lib/parties/rules/proposalOpenWindow";
 import { canRenameParty, DEFAULT_PARTY_RENAME_ERROR } from "@/lib/parties/rules/defaultIdentity";
-import type { CommitteeProposal, PoliticalParty } from "@/lib/db/types";
+import type { CommitteeProposal } from "@/lib/db/types/committeeProposal";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type {
   RemovalLockView,
   ProposalView,

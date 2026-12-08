@@ -8,6 +8,7 @@ vi.mock("@/lib/db/sessionDb", () => ({
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import type { BillVoteSnapshot } from "@/lib/db/types/voteSnapshot";
 import { processStateBillTimers } from "./regionalEngine";
 
@@ -109,6 +110,9 @@ describe("processStateBillTimers — passage threshold", () => {
     ["stateBills", "states", "electedOfficials", "characters", "gameState"].forEach((n) =>
       db.collection(n)
     );
+    db.collectionMocks.stateBills!.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: billId }]),
+    });
 
     // Chamber = 90 seats.
     db.collectionMocks.states!.findOne.mockResolvedValue({
@@ -141,6 +145,52 @@ describe("processStateBillTimers — passage threshold", () => {
       _id: new ObjectId(),
       userId: "gov-user",
     });
+  });
+
+  it("does not start claim transactions when no bill deadline is due", async () => {
+    db.collectionMocks.stateBills!.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([]),
+    });
+    expect(await processStateBillTimers(new Date())).toEqual({ billsProcessed: 0 });
+    expect(db.collectionMocks.stateBills!.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it("ignores old deadlines from other stages and date deadlines superseded by turns", async () => {
+    const memory = createInMemoryDb();
+    memory.seed("stateBills", [
+      {
+        _id: new ObjectId(),
+        status: "active",
+        votingEndsOnTurn: 99,
+        votingEndsAt: new Date(0),
+        governorActionDeadlineOnTurn: 1,
+      },
+      {
+        _id: new ObjectId(),
+        status: "passed",
+        votingEndsOnTurn: 1,
+        governorActionDeadlineOnTurn: 99,
+        governorActionDeadline: new Date(0),
+      },
+      {
+        _id: new ObjectId(),
+        status: "veto_override",
+        votingEndsOnTurn: 1,
+        overrideVotingEndsOnTurn: 99,
+        overrideVotingEndsAt: new Date(0),
+      },
+      { _id: new ObjectId(), status: "enacted", votingEndsOnTurn: 1 },
+    ]);
+    db.collectionMocks.stateBills!.find.mockImplementation((filter) =>
+      memory.collection("stateBills").find(filter)
+    );
+    expect(
+      await processStateBillTimers(new Date(), undefined, {
+        db: db as unknown as Db,
+        currentTurn: 10,
+      })
+    ).toEqual({ billsProcessed: 0 });
+    expect(db.collectionMocks.stateBills!.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it("routes an NPP-held executive's bill to assent instead of auto-enacting", async () => {

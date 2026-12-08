@@ -1,20 +1,16 @@
 import { ObjectId, type Db } from "mongodb";
 import { z } from "zod";
 import { badRequest } from "@/lib/api/errors";
-import type {
-  BillWhip,
-  Bill,
-  CabinetNomination,
-  Character,
-  ElectedOfficial,
-  GameState,
-  LegislationType,
-  NPP,
-  PoliticalParty,
-  SpeakerVacateMotion,
-  StateDemographics,
-  WhipIssuerRole,
-} from "@/lib/db/types";
+import type { BillWhip, WhipIssuerRole } from "@/lib/db/types/billWhip";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
+import type { Character } from "@/lib/db/types/character";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { SpeakerVacateMotion } from "@/lib/db/types/leadership";
+import type { Bill, LegislationType } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getGameTime } from "@/lib/time/gameTime";
 import { isLeadershipElectionClosed } from "@/lib/congress/leadershipElections";
 import { impeachmentStageChamberKey } from "@/lib/impeachment/impeachmentTally";

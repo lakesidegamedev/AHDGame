@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/mongodb";
-import type { GameState, TurnLog } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { TurnLog } from "@/lib/db/types/turnLog";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { calendarTurn } from "@/lib/utils/gameDate";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -43,7 +44,9 @@ let pendingGameTime: Promise<GameTimeContext> | null = null;
 let cacheGeneration = 0;
 const CACHE_TTL_MS = 5000; // 5 second cache
 
-function createTurnLogRepairFilter(gameState: GameState): Record<string, unknown> {
+export function createTurnLogRepairFilter(
+  gameState: Pick<GameState, "iteration">
+): Record<string, unknown> {
   const filter: Record<string, unknown> = { success: true };
 
   // Resets are expected to bump GameState.iteration. Restricting the repair scan

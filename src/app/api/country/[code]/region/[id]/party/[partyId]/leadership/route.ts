@@ -6,7 +6,8 @@ import { requireAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { statePartyAppointmentSchema } from "@/lib/api/schemas/leadership";
 import { createAdminLog } from "@/lib/adminLog";
-import type { StatePartyOrg, Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import {
   findPartyBySequentialId,
   getPartyIdString,

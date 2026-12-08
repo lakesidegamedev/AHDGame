@@ -15,12 +15,10 @@ import {
   type CountryId,
 } from "@/lib/constants/countries";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
-import type {
-  Character,
-  ElectedOfficial,
-  ParliamentaryGovernment,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { ParliamentaryGovernment } from "@/lib/db/types/parliamentaryGovernment";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

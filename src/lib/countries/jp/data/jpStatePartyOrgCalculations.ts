@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
-import type { StatePartyOrg, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { JP_REGION_VOTE_SHARES_1990 } from "./jpRegionVoteShares1990";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 

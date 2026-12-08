@@ -4,7 +4,10 @@
  * or office and do not prescribe historical election winners.
  */
 import type { Db } from "mongodb";
-import type { Counter, GameState, NPP, PoliticalParty } from "@/lib/db/types";
+import type { Counter } from "@/lib/db/types/counter";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { getAllCountryAccess } from "@/lib/countryAccess";
 import { generateNPP, type NPPGenerationContext } from "./generator";

@@ -1,4 +1,4 @@
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import {
   INDEX_FUND_MAX_EQUITY_ALLOCATION,
   INDEX_FUND_MIN_BOND_RESERVE_ALLOCATION,

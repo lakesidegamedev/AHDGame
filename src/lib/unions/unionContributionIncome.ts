@@ -8,7 +8,9 @@
 
 import type { Db } from "mongodb";
 import type { ObjectId } from "mongodb";
-import type { CorporateSector, GameConfig, Union } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { Union } from "@/lib/db/types/union";
 import type { UnionOrganizer } from "@/lib/db/types/union";
 import {
   averageAnnualWage,

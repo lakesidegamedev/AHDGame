@@ -4,7 +4,7 @@ import { applyDeclarativeEffects } from "@/lib/events/substrate/applyEffects";
 import { threeTierTable } from "./tiers";
 import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
 import { seededRoll } from "@/lib/events/substrate/rng";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { isUngatedStrategy } from "@/lib/constants/techTree/strategyAvailability";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";

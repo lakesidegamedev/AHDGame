@@ -6,7 +6,8 @@ import { formatElectionTypeLabel, ELECTION_TYPE_LABEL_MAP } from "@/lib/utils/el
 import { cycleAnchorContextFromGameState } from "@/lib/elections/cycleAnchorContext";
 import type { GameState } from "@/lib/db/types/gameState";
 import { resolveElectionYear } from "@/lib/utils/formatters";
-import type { Election, State } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { State } from "@/lib/db/types/state";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electionsCollection } from "@/lib/db/repositories/elections";

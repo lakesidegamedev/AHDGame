@@ -5,7 +5,7 @@ import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseFormData } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 import { canUploadGifAvatar } from "@/lib/patreon/avatarUpload";
 import { optimizeImage, IMAGE_PRESETS } from "@/lib/imageOptimize";

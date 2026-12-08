@@ -8,7 +8,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { findBlockingActiveCandidacy } from "@/lib/elections/activeCandidacy";
 import { foundingCooldownTurnsRemaining } from "@/lib/corporations/foundingCooldown";

@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { IndexFund, IndexFundHolding } from "@/lib/db/types";
+import type { IndexFund, IndexFundHolding } from "@/lib/db/types/indexFund";
 import {
   selectDeadHoldingIds,
   writeOffFundHoldingsInDissolvedCorporation,

@@ -16,11 +16,11 @@ import { CA_LAWS } from "@/lib/countries/ca/data/caLaws";
 import { JP_LAWS } from "@/lib/countries/jp/data/jpLaws";
 import { CN_LAWS } from "@/lib/countries/cn/data/cnLaws";
 import { DD_LAWS } from "./laws/ddLaws";
-import { DD_LAND_LAWS } from "./laws/ddLandLaws";
+import { DD_LAND_LAWS } from "@/lib/countries/dd/data/ddLandLaws";
 import { RU_LAWS } from "./laws/ruLaws";
 import { UK_LAWS } from "./laws/ukLaws";
 import { US_LAWS } from "./laws/usLaws";
-import { US_STATE_TAX_LAWS } from "./laws/usStateTaxLaws";
+import { US_STATE_TAX_LAWS } from "@/lib/countries/us/data/usStateTaxLaws";
 import {
   DD_MODERN_ERA_LAWS,
   RU_MODERN_ERA_LAWS,

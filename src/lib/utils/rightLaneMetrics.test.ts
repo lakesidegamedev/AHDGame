@@ -13,10 +13,10 @@ import {
   usMetricPresets2019,
   usMetricPresets1991,
   US_AUTHORED_METRIC_PATHS,
-} from "@/lib/seeds/reference/usMetricPresets";
-import { usMetricPresets1953 } from "@/lib/seeds/reference/usMetricPresets1953";
+} from "@/lib/countries/us/data/usMetricPresets";
+import { usMetricPresets1953 } from "@/lib/countries/us/data/usMetricPresets1953";
 import type { StateDemographicGroup } from "@/lib/db/types/demographics";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 
 /**
  * Right-lane axis metrics (firearmRights, borderSecurity): definitions, era

@@ -28,8 +28,10 @@ import { getGameTime } from "@/lib/time/gameTime";
 import {
   getNewCharacterTransferBarrier,
   NEW_CHARACTER_TRANSFER_BARRIER_TURNS,
-} from "@/lib/character/newCharacterTransferBarrier";
-import type { Character, TradeHistoryEntry, PlayerMail } from "@/lib/db/types";
+} from "@/lib/character/rules/newCharacterTransferBarrier";
+import type { Character } from "@/lib/db/types/character";
+import type { PlayerMail } from "@/lib/db/types/playerMail";
+import type { TradeHistoryEntry } from "@/lib/db/types/tradeHistory";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { currencyOrdersCollection } from "@/lib/db/repositories/currencyOrders";
 import { playerMailCollection } from "@/lib/db/repositories/playerMail";

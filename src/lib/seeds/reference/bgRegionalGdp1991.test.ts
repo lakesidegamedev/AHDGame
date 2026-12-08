@@ -3,7 +3,7 @@ import {
   BG_1991_ESTIMATED_REGION_GDP_BGL,
   BG_1991_REGION_OUTPUT_INDEX,
   BG_1992_OBLAST_INDUSTRIAL_OUTPUT_MILLION_LEV,
-} from "./bgRegionalGdp1991";
+} from "@/lib/countries/bg/data/bgRegionalGdp1991";
 import { BG_1991_MACROREGION_POPULATION } from "@/lib/countries/bg/data/bgPopulation1991";
 import { SUCCESSOR_NOMINAL_GDP_1991 } from "./successorGdp1991";
 

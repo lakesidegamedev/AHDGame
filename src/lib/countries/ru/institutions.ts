@@ -1,7 +1,7 @@
 import type { CountryInstitutions } from "../contract";
-import { RU_CABINET_POSITIONS } from "@/lib/constants/ruCabinet";
-import { RU_MINISTERIAL_ORDERS } from "@/lib/constants/ruCabinetOrders";
-import { RU_CABINET_MECHANICS } from "@/lib/constants/ruCabinetMechanics";
+import { RU_CABINET_POSITIONS } from "@/lib/countries/ru/cabinet/ruCabinet";
+import { RU_MINISTERIAL_ORDERS } from "@/lib/countries/ru/cabinet/ruCabinetOrders";
+import { RU_CABINET_MECHANICS } from "@/lib/countries/ru/cabinet/ruCabinetMechanics";
 import {
   RU_CABINET_GROUPS,
   RU_CABINET_SEAT_IDS,

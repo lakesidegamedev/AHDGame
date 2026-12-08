@@ -7,12 +7,9 @@ import { runInLanes } from "@/lib/turn/settlementLanes";
 import { randomUUID } from "node:crypto";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { ObjectId, type AnyBulkWriteOperation, type ClientSession, type Db } from "mongodb";
-import type {
-  Corporation,
-  IndexFundHolding,
-  IndexFundTransaction,
-  ShareTradeHistory,
-} from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { IndexFundHolding, IndexFundTransaction } from "@/lib/db/types/indexFund";
+import type { ShareTradeHistory } from "@/lib/db/types/shareTradeHistory";
 import {
   isOrderFlowPriceEligible,
   resolveShareExecutionPrice,
@@ -24,7 +21,7 @@ import {
   readEquityPool,
   loadEquityPoolsByCurrency,
 } from "@/lib/equities/marketPool";
-import type { EquityMarketPool } from "@/lib/db/types";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
   fxRateForCorpFromMap,

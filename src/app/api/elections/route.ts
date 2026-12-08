@@ -6,7 +6,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { ObjectId } from "mongodb";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { findBlockingActiveCandidacy } from "@/lib/elections/activeCandidacy";
 import { resolveElection, resolveElections } from "@/lib/elections/resolveElection";
 import { conditionalJson } from "@/lib/api/conditionalJson";

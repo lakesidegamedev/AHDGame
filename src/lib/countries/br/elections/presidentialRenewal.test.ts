@@ -7,12 +7,9 @@ vi.mock("@/lib/db/sessionDb", () => ({
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db, type Filter, type UpdateFilter } from "mongodb";
-import type {
-  ElectedOfficial,
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-} from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 

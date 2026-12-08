@@ -5,13 +5,14 @@
  * Tasks 4 implements the `_id`-keyed policies (cloneIdentical / scaleCounts /
  * copyDoc / scaleNumeric). Task 5 adds the bulk/composite/re-home policies.
  */
+import { regionScopedCollection } from "@/lib/db/collections/regionScoped";
 import { BSON, ObjectId } from "mongodb";
 import { splitExtractionFields } from "./rules/extraction";
 import { splitRegionalFinance } from "./rules/regionalFinance";
 import { ENERGY_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetEnergy";
 import { INFRA_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetInfra";
 import type { Db } from "mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { RegionCollectionName } from "../transfer/regionScopedCollections";
 import type { FanoutScope } from "./fanoutPolicy";
 import { CAPITAL_SUBREGION, secessionSource, type SecedingCountryId } from "./subRegions";
@@ -59,9 +60,9 @@ async function readAggregate(
   collection: RegionCollectionName,
   regionId: string
 ): Promise<AggDoc | null> {
-  return (await db
-    .collection<AggDoc>(collection)
-    .findOne({ _id: regionId } as AggDoc)) as AggDoc | null;
+  return (await regionScopedCollection<AggDoc>(db, collection).findOne({
+    _id: regionId,
+  } as AggDoc)) as AggDoc | null;
 }
 
 /** Clone the aggregate into one doc per sub-region, applying `mutate` to each. */
@@ -84,8 +85,10 @@ async function clonePerSubRegion(
     mutate(clone, s._id);
     return clone;
   });
-  await db.collection<AggDoc>(scope.collection).insertMany(docs);
-  await db.collection<AggDoc>(scope.collection).deleteOne({ _id: ctx.regionId } as AggDoc);
+  await regionScopedCollection<AggDoc>(db, scope.collection).insertMany(docs);
+  await regionScopedCollection<AggDoc>(db, scope.collection).deleteOne({
+    _id: ctx.regionId,
+  } as AggDoc);
   return docs.length;
 }
 
@@ -126,7 +129,7 @@ export async function applyFanout(db: Db, scope: FanoutScope, ctx: FanoutContext
 
     case "partitionGdp": {
       // Distribute the many sector docs across sub-regions by GDP weight (revenue).
-      const coll = db.collection<AggDoc>(scope.collection);
+      const coll = regionScopedCollection<AggDoc>(db, scope.collection);
       const field = scope.key === "regionIdField" ? "regionId" : "stateId";
       const docs = (await coll
         .find(
@@ -182,7 +185,7 @@ export async function applyFanout(db: Db, scope: FanoutScope, ctx: FanoutContext
 
     case "splitCapacity":
     case "splitContracts": {
-      const coll = db.collection<AggDoc>(scope.collection);
+      const coll = regionScopedCollection<AggDoc>(db, scope.collection);
       const docs = await coll.find({ stateId: ctx.regionId }).toArray();
       if (!docs.length) return 0;
       if (scope.policy === "splitContracts") {
@@ -254,7 +257,7 @@ export async function applyFanout(db: Db, scope: FanoutScope, ctx: FanoutContext
 
     case "rekeyCopyShares": {
       // Composite-keyed pool (`UK_SCO`): re-key per sub-region, copy the shares.
-      const coll = db.collection<AggDoc>(scope.collection);
+      const coll = regionScopedCollection<AggDoc>(db, scope.collection);
       const oldId = `${ctx.fromCountryId}_${ctx.regionId}`;
       const agg = (await coll.findOne({ _id: oldId } as AggDoc)) as AggDoc | null;
       if (!agg) return 0;
@@ -280,12 +283,10 @@ export async function applyFanout(db: Db, scope: FanoutScope, ctx: FanoutContext
           : scope.key === "stateField"
             ? "state"
             : "stateId";
-      const res = await db
-        .collection<AggDoc>(scope.collection)
-        .updateMany(
-          { [field]: ctx.regionId },
-          { $set: { [field]: ctx.capital, countryId: ctx.countryId, updatedAt: new Date() } }
-        );
+      const res = await regionScopedCollection<AggDoc>(db, scope.collection).updateMany(
+        { [field]: ctx.regionId },
+        { $set: { [field]: ctx.capital, countryId: ctx.countryId, updatedAt: new Date() } }
+      );
       return res.modifiedCount ?? 0;
     }
 

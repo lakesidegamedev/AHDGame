@@ -1,7 +1,10 @@
 /** Funding a newly issued sovereign series and handling a placement shortfall. */
 import { type Db, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { CentralBank, FederalBudget, Bond, BondMarketPool } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { CentralBank } from "@/lib/db/types/centralBank";
 import { createNotifications } from "@/lib/notifications";
 import {
   type PrimaryAccountingContext,

@@ -1,4 +1,4 @@
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 /**
  * Per-geography PS pressure track. One row per `(countryId, partyId, stateId)`.

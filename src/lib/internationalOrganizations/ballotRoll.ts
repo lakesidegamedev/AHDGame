@@ -20,7 +20,7 @@
 import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
-import type { NppForeignPolicyMode } from "@/lib/db/types";
+import type { NppForeignPolicyMode } from "@/lib/db/types/gameState";
 import { hasBillLifecycle } from "@/lib/legislature/hasBillLifecycle";
 import { foreignPolicyModeFrom } from "@/lib/nppAutonomy/foreignPolicyRollout";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { PeaceTerm } from "@/lib/military/peaceTerm";
 
 export type PeaceApplicationPhase = "claimed" | "term_applied" | "completed";

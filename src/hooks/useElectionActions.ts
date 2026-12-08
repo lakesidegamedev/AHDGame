@@ -1,6 +1,6 @@
 import { useState, useCallback, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import type { ElectionDisplay, CharacterBasic } from "@/lib/db/types";
+import type { ElectionDisplay, CharacterBasic } from "@/lib/db/types/display";
 import { useFeedback } from "@/contexts/FeedbackContext";
 import { useToast } from "@/contexts/ToastContext";
 import { buildWithdrawalConfirmMessage } from "@/lib/elections/withdrawalWarning";

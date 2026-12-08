@@ -5,7 +5,7 @@ import {
   compileLaneQuoteBooks,
   quoteProducerOnLaneBook,
   quoteProducersOnLaneBooks,
-  laneDemandExcept,
+  highestLaneBidExcept,
   type CompiledQuoteBook,
 } from "./laneQuoteBook";
 import { nativeLaneQuoter } from "./rustBridge";
@@ -673,9 +673,7 @@ export function buildProducerInputOrders({
     // so shortages compress margins rather than forcing prolonged below-cost sales.
     let postedPrice = rawPostedPrice;
     if (input.resilientProfitability && pending.quote.policy.kind === "automatic") {
-      const highestBuyerBid = book
-        ? laneDemandExcept(book, pending.offer.accountId).maxPositiveDemandPrice
-        : 0;
+      const highestBuyerBid = book ? highestLaneBidExcept(book, pending.offer.accountId) : 0;
       postedPrice = costPassthroughAskFloor({
         candidateAsk: rawPostedPrice,
         variableUnitCost: pending.marketVariableUnitCost,

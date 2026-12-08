@@ -1,6 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { NewsPost, NewsCategory } from "@/lib/db/types";
+import type { NewsPost, NewsCategory } from "@/lib/db/types/newsPost";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";

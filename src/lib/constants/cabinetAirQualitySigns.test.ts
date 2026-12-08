@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { US_CABINET_MECHANICS } from "./usCabinetMechanics";
 import { UK_CABINET_MECHANICS } from "./ukCabinetMechanics";
-import { DE_CABINET_MECHANICS } from "./deCabinetMechanics";
+import { DE_CABINET_MECHANICS } from "@/lib/countries/de/cabinet/deCabinetMechanics";
 import { CN_CABINET_MECHANICS } from "./cnCabinetMechanics";
-import { IE_CABINET_MECHANICS } from "./ieCabinetMechanics";
-import { JP_CABINET_MECHANICS } from "./jpCabinetMechanics";
-import { RU_CABINET_MECHANICS } from "./ruCabinetMechanics";
-import { DD_CABINET_MECHANICS } from "./ddCabinetMechanics";
+import { IE_CABINET_MECHANICS } from "@/lib/countries/ie/cabinet/ieCabinetMechanics";
+import { JP_CABINET_MECHANICS } from "@/lib/countries/jp/cabinet/mechanics";
+import { RU_CABINET_MECHANICS } from "@/lib/countries/ru/cabinet/ruCabinetMechanics";
+import { DD_CABINET_MECHANICS } from "@/lib/countries/dd/cabinet/ddCabinetMechanics";
 
 /**
  * P3c sign guard — airQuality is an AQI (LOWER is better), carbonEmissions is

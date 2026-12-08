@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
 import { missingPresetEntry } from "@/lib/seeds/contract/seedContractError";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
-import type { StatePartyOrg } from "@/lib/db/types";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   EASTERN_BLOC_STATE_PARTY_ORG,

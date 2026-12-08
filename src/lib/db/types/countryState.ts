@@ -1,4 +1,8 @@
-import type { CountryId, GovernmentType, OpsVoteMultipliers } from "@/lib/constants/countries";
+import type {
+  CountryId,
+  GovernmentType,
+  OpsVoteMultipliers,
+} from "@/lib/constants/countriesCoreTables";
 
 /**
  * Per-country runtime state. Mutable fields previously living in

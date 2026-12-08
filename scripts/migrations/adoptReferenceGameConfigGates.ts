@@ -64,7 +64,7 @@ import {
 import { MARKET_MODE_ORDER, type MarketSystemMode } from "../../src/lib/market/modes";
 import { TURNS_PER_DAY } from "../../src/lib/constants/corporations";
 import type { MigrationResult } from "../../src/lib/migrations/types";
-import type { GameConfig } from "../../src/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 
 const MARKER_ID = "2026-08-08-adopt-reference-gameconfig-gates";
 

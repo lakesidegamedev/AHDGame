@@ -7,7 +7,8 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { CabinetNomination, ElectedOfficial } from "@/lib/db/types";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { getCabinetPositionById } from "@/lib/constants";
 import {
   computeCabinetNominationBreakdown,

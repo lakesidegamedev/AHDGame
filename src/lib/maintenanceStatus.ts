@@ -1,7 +1,7 @@
 import { isSingleplayer } from "@/lib/singleplayer";
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 export type MaintenanceMode = "off" | "partial" | "full";

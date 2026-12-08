@@ -6,7 +6,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { UnifiedCabinetMember } from "@/lib/db/types";
+import type { UnifiedCabinetMember } from "@/lib/db/types/unifiedCabinetMember";
 import { bulkFetchCharacterNames } from "@/lib/db/characterLookup";
 import { getCabinetPositionGroup, getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { resolveCabinetRoster } from "@/lib/cabinet/rosterEra";
@@ -75,9 +75,14 @@ export async function GET(request: Request) {
         characterId: { $ne: null },
       }),
       authUser
-        ? charactersCollection(db).findOne({ userId: new ObjectId(authUser.userId) })
+        ? charactersCollection(db).findOne(
+            { userId: new ObjectId(authUser.userId) },
+            { projection: { _id: 1 } }
+          )
         : Promise.resolve(null),
-      politicalPartiesCollection(db).find({ countryId }).toArray(),
+      politicalPartiesCollection(db)
+        .find({ countryId }, { projection: { sequentialId: 1, name: 1, color: 1 } })
+        .toArray(),
     ]);
 
     // Build party lookup map using composite key for safety

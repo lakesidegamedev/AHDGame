@@ -25,12 +25,13 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("next/image", () => ({ default: () => null }));
 
-const corporation = {
+const baseCorporation = {
   _id: "c1",
   countryId: "US",
   liquidCurrencyCode: "USD",
   labourEnabled: true,
-} as never;
+};
+const corporation = baseCorporation as never;
 
 function sector(overrides: Record<string, unknown> = {}) {
   return {
@@ -50,7 +51,6 @@ function sector(overrides: Record<string, unknown> = {}) {
     currentGrowthCost: 50,
     productionPolicy: 0,
     productionPolicyLevel: 0,
-    // CEO payload: the levers only the CEO receives.
     pricingPosture: null,
     wageLevel: 1,
     ...overrides,
@@ -78,10 +78,10 @@ function renderTable(props: Partial<Parameters<typeof CeoOperationsTable>[0]> = 
 }
 
 function bulkBar() {
-  return screen.getByLabelText("Bulk scope").closest("div")!.parentElement!;
+  return screen.getByLabelText("Bulk action").closest("div")!.parentElement!;
 }
 
-describe("CeoOperationsTable: bulk bar", () => {
+describe("CeoOperationsTable: streamlined bulk bar", () => {
   it("bulk growth previews, then applies on confirm, for the chosen sector group", async () => {
     const onBulkOperations = vi
       .fn()
@@ -99,6 +99,7 @@ describe("CeoOperationsTable: bulk bar", () => {
     renderTable({ onBulkOperations });
 
     fireEvent.change(screen.getByLabelText("Bulk scope"), { target: { value: "US::energy" } });
+    fireEvent.change(screen.getByLabelText("Bulk action"), { target: { value: "growth" } });
     fireEvent.change(screen.getByLabelText("Bulk growth target"), { target: { value: "8" } });
     fireEvent.click(within(bulkBar()).getByText("Set growth"));
     await waitFor(() =>
@@ -108,7 +109,6 @@ describe("CeoOperationsTable: bulk bar", () => {
       })
     );
 
-    // The preview quotes per-turn costs (the API reports daily figures).
     expect(await screen.findByText(/about \$100\/turn once ramped, now \$50/)).toBeTruthy();
     fireEvent.click(screen.getByText("Confirm"));
     await waitFor(() =>
@@ -118,8 +118,9 @@ describe("CeoOperationsTable: bulk bar", () => {
 
   it("bulk output applies directly to every sector in the country by default", async () => {
     const { onBulkOperations } = renderTable();
+    fireEvent.change(screen.getByLabelText("Bulk action"), { target: { value: "output" } });
     fireEvent.change(screen.getByLabelText("Bulk output target"), { target: { value: "12" } });
-    fireEvent.click(screen.getByText("Set output"));
+    fireEvent.click(screen.getByRole("button", { name: /Set output/ }));
     await waitFor(() =>
       expect(onBulkOperations).toHaveBeenCalledWith("US", null, { productionPolicy: 12 })
     );
@@ -134,22 +135,43 @@ describe("CeoOperationsTable: bulk bar", () => {
         .getAllByRole("option")
         .map((o) => (o as HTMLOptionElement).value)
     ).toEqual(["auto", "-0.2", "-0.1", "-0.05", "0", "0.05", "0.1", "0.2"]);
-    // The steps live in the menu, not as a row of percentage buttons.
     expect(within(bulkBar()).queryByRole("button", { name: "-10%" })).toBeNull();
 
     fireEvent.change(menu, { target: { value: "-0.1" } });
-    fireEvent.click(screen.getByText("Set price"));
+    fireEvent.click(screen.getByRole("button", { name: /Set price/ }));
     await waitFor(() =>
       expect(onBulkOperations).toHaveBeenCalledWith("US", null, { pricingPosture: -0.1 })
     );
     expect(await screen.findByText("Market price -10% on 1 sectors")).toBeTruthy();
-    // No preview/confirm step for pricing.
     expect(screen.queryByText("Confirm")).toBeNull();
 
     fireEvent.change(menu, { target: { value: "auto" } });
-    fireEvent.click(screen.getByText("Set price"));
+    fireEvent.click(screen.getByRole("button", { name: /Set price/ }));
     await waitFor(() =>
       expect(onBulkOperations).toHaveBeenLastCalledWith("US", null, { pricingPosture: null })
+    );
+  });
+
+  it("targets explicit checked rows via sectorIds for bulk actions", async () => {
+    const onBulkOperations = vi.fn().mockResolvedValue({ ok: true, matchedCount: 1 });
+    renderTable({
+      onBulkOperations,
+      sectors: [
+        sector({ _id: "s1", stateName: "California" }),
+        sector({ _id: "s2", stateName: "Texas", stateId: "TX" }),
+      ] as never,
+    });
+
+    fireEvent.click(screen.getByLabelText("Select Texas Energy"));
+    expect(screen.getByText("Target: 1 selected")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Bulk market price"), { target: { value: "0.05" } });
+    fireEvent.click(screen.getByRole("button", { name: "Set price (1)" }));
+
+    await waitFor(() =>
+      expect(onBulkOperations).toHaveBeenCalledWith(null, null, {
+        sectorIds: ["s2"],
+        pricingPosture: 0.05,
+      })
     );
   });
 
@@ -185,7 +207,31 @@ describe("CeoOperationsTable: bulk bar", () => {
   });
 });
 
-describe("CeoOperationsTable: per-sector levers", () => {
+describe("CeoOperationsTable: per-sector levers & compact plants", () => {
+  it("renders compact Plants and non-red 100% internal Run / placed readings", () => {
+    renderTable({
+      corporation: { ...baseCorporation, plantsMode: true } as never,
+      sectors: [
+        sector({
+          _id: "s-int",
+          stateName: "Montana",
+          sectorType: "agriculture",
+          sectorLabel: "Agriculture",
+          plantCount: 13850,
+          capacityUnits: 1385000,
+          producedUnits: 1385000,
+          fillRate: 0,
+          fillRateBand: "low",
+          ownSiteShare: 1,
+        }),
+      ] as never,
+    });
+    expect(screen.getByText("13,850")).toBeTruthy();
+    expect(screen.getByText("100% int")).toBeTruthy();
+    expect(screen.queryByText("Sold 0%")).toBeNull();
+    expect(screen.getByRole("link", { name: "Build" })).toBeTruthy();
+  });
+
   it("commits an output target on Enter", async () => {
     const { onSavePolicy } = renderTable();
     const input = screen.getByLabelText("Output target, California Energy");

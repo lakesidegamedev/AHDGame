@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { CommodityPrice } from "@/lib/db/types";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
 import { withFundedNationalBalances } from "@/lib/market/producerMarket/loadFundedCountryBooks";
 import {
   worldFundedMarket,

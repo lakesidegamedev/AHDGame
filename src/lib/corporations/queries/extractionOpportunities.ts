@@ -13,7 +13,8 @@
  */
 import { loadExtractionRevenueAnchorOf } from "@/lib/extraction/revenueAnchor";
 import type { Db } from "mongodb";
-import type { CorporateSector, GameConfig } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
 import { EXTRACTABLE_RESOURCES } from "@/lib/constants/commodities";

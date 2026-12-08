@@ -4,7 +4,7 @@ import { transferFundedSite } from "./fundedSiteTransfer";
 import { producerDebtAnchor, producerStockBookAnchor } from "./rules/fundedOwnership";
 import type { Db, AnyBulkWriteOperation } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import { loadFxRatesByCurrency } from "@/lib/currency/corporationCapital";

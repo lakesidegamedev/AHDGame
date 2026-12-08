@@ -2,7 +2,7 @@ import { withSessionDb } from "@/lib/db/sessionDb";
 import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
 import { ApiError } from "@/lib/api/errors";
 import type { Db } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import {
   buildSectorStateCountryMap,
   getCorporateSectorLocationKey,

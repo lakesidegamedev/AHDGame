@@ -6,8 +6,8 @@
  * matching policy option. No random: tie-break by _id string comparison.
  */
 
-import type { LegislationType, LegislationPolicyOption } from "@/lib/db/types";
-import type { NPP } from "@/lib/db/types";
+import type { LegislationType, LegislationPolicyOption } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
 import type { GoverningAgendaItem } from "./governingAgenda";
 import {
   NPP_SPONSOR_PLATFORM_WEIGHT,

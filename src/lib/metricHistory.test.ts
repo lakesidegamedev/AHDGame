@@ -16,13 +16,14 @@ const mongoDb = (value: unknown): Db => value as Db;
 function makeDb(stateMetrics: unknown[]) {
   const bulkWrite = vi.fn().mockResolvedValue({ ok: 1 });
 
+  const findMetrics = vi.fn(() => ({ toArray: async () => stateMetrics }));
   return {
     collection: vi.fn((name: string) => {
       // SP5: economic fixtures live on macroMetrics; the political store is
       // empty here and both history collections share the captured bulkWrite.
       if (name === "macroMetrics") {
         return {
-          find: () => ({ toArray: async () => stateMetrics }),
+          find: findMetrics,
         };
       }
       if (name === "stateMetrics") {
@@ -38,6 +39,7 @@ function makeDb(stateMetrics: unknown[]) {
       throw new Error(`Unexpected collection: ${name}`);
     }),
     _bulkWrite: bulkWrite,
+    _findMetrics: findMetrics,
   };
 }
 
@@ -57,6 +59,10 @@ describe("snapshotMetricHistory", () => {
 
     const snapshots = await snapshotMetricHistory(mongoDb(db), 12);
     expect(snapshots).toBe(3);
+    expect(db._findMetrics).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ batchSize: 10_000 })
+    );
 
     expect(db._bulkWrite).toHaveBeenCalledTimes(1);
 

@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import { unstable_cache } from "next/cache";
 import { handleRouteError } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
-import type { GameConfig, LegislationType } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import {
   annotateMinimumWageLawOptions,
   minimumWageLawOn,

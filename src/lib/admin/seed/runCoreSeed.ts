@@ -11,7 +11,7 @@ import { STALE_PER_WORLD_GAME_CONFIG_UNSET, coreGameConfigUpdate } from "./coreG
 import { politicalParties } from "@/lib/seeds/reference/politicalParties";
 import { resolveSeedPartyTier } from "@/lib/seeds/defaultPartyTiers";
 import { generateStatePartyOrg } from "@/lib/seeds/reference/statePartyOrg";
-import { stateBaselines } from "@/lib/seeds/reference/stateBaselines";
+import { stateBaselines } from "@/lib/countries/us/data/usStateBaselines";
 import { legislationTypes } from "@/lib/seeds/reference/legislationTypes";
 import { adminLegislationTypes } from "@/lib/seeds/reference/legislationTypes.admin";
 import { getAchievementDocsForSeed } from "@/lib/seeds/achievements";
@@ -36,7 +36,8 @@ import { seedCabinetEstates } from "./seedCabinetEstates";
 import { seedEnergyPlants } from "./seedEnergyPlants";
 import { seedInfraProjects } from "./seedInfraProjects";
 import { seedCongressionalDistricts } from "@/lib/redistricting/seedDistricts";
-import type { PoliticalParty, Achievement } from "@/lib/db/types";
+import type { Achievement } from "@/lib/db/types/achievement";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";

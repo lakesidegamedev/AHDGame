@@ -7,6 +7,9 @@
  * purpose; the dust corner has its own named test.
  */
 
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import type { Document } from "mongodb";
 import { ObjectId, type Db } from "mongodb";
 import type { InMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
@@ -240,7 +243,7 @@ export interface WorldBalances {
   acquirerSectors: number;
 }
 
-/** The in-memory world is not a driver Db, so it is opened by name here rather than through the typed repositories. */
+/** Require a seeded collection before inspecting a fixture balance. */
 function memoryCollection(w: AcquisitionWorld, name: string) {
   const existing = w.memory.collections.get(name);
   if (!existing) throw new Error(`In-memory collection ${name} was never seeded`);
@@ -248,14 +251,14 @@ function memoryCollection(w: AcquisitionWorld, name: string) {
 }
 
 export async function readBalances(w: AcquisitionWorld): Promise<WorldBalances> {
-  const acquirer = await w.memory.collection("corporations").findOne({ _id: w.acq });
+  const acquirer = await corporationsCollection<Document>(w.db).findOne({ _id: w.acq });
   const charA = await memoryCollection(w, "characters").findOne({ _id: w.charA });
   const charB = await memoryCollection(w, "characters").findOne({ _id: w.charB });
   const imperial = await memoryCollection(w, "imperialCharacters").findOne({ _id: w.imperial });
-  const corpHolder = await w.memory.collection("corporations").findOne({ _id: w.corpHolder });
+  const corpHolder = await corporationsCollection<Document>(w.db).findOne({ _id: w.corpHolder });
   const fund = await memoryCollection(w, "indexFunds").findOne({ _id: w.fund });
-  const treasury = await w.memory.collection("federalBudget").findOne({ countryId: "US" });
-  const target = await w.memory.collection("corporations").findOne({ _id: w.tgt });
+  const treasury = await federalBudgetCollection<Document>(w.db).findOne({ countryId: "US" });
+  const target = await corporationsCollection<Document>(w.db).findOne({ _id: w.tgt });
   const acquirerSectors = await memoryCollection(w, "corporateSectors").countDocuments({
     corporationId: w.acq,
   });

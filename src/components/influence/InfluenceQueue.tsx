@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { InfluenceType } from "@/lib/db/types";
+import type { InfluenceType } from "@/lib/db/types/nppInfluence";
 import { formatLocalFunds } from "@/lib/actions";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 

@@ -35,7 +35,7 @@ import type {
   NgChamberLeadershipElection,
   NgChamberLeadershipNomination,
   NgChamberLeadershipRole,
-} from "@/lib/db/types";
+} from "@/lib/db/types/leadership";
 import { NG_ROLES, NG_ROLE_CONFIG } from "@/lib/congress/ngChamberLeadership/config";
 import { getNgChamberComposition } from "@/lib/congress/ngChamberLeadership/composition";
 import { resolveNgChamberLeadershipElection } from "@/lib/congress/ngChamberLeadership/resolveElection";

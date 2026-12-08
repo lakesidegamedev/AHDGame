@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { DE_CABINET_POSITIONS } from "./deCabinet";
-import { DE_CABINET_MECHANICS } from "./deCabinetMechanics";
-import { DE_MINISTERIAL_ORDERS } from "./deCabinetOrders";
+import { DE_CABINET_POSITIONS } from "@/lib/countries/de/cabinet/deCabinet";
+import { DE_CABINET_MECHANICS } from "@/lib/countries/de/cabinet/deCabinetMechanics";
+import { DE_MINISTERIAL_ORDERS } from "@/lib/countries/de/cabinet/deCabinetOrders";
 
 describe("DE cabinet", () => {
   it("has 11 cabinet positions", () => {

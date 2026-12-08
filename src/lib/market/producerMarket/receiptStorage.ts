@@ -42,6 +42,8 @@ import {
   decodeReceiptPayload as decode,
   newReceiptChunk as newChunk,
   RECEIPT_CHUNK_DECODE_LIMIT as CHUNK_DECODE_LIMIT,
+  RECEIPT_WRITE_MAX_BATCH_BYTES,
+  RECEIPT_WRITE_MAX_BATCH_CHUNKS,
   type ReceiptChunk,
 } from "./receiptChunks";
 export { stageReceiptChunks } from "./receiptChunks";
@@ -62,8 +64,7 @@ const NATIVE_BATCH_CHUNKS = 64;
 const NATIVE_MIN_CHUNK_BYTES = 64 * 1024;
 const NATIVE_CONCURRENCY = 2;
 const STAGE_BATCH_COUNT = 12;
-const STAGE_BATCH_BYTES = 4 * 1024 * 1024;
-const STAGE_MAX_BATCH_BYTES = 5 * 1024 * 1024;
+const STAGE_BATCH_BYTES = 9 * 1024 * 1024;
 const STAGE_LANES = 4;
 const ZSTD_CHUNK_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: -3 } };
 const ZSTD_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: -1 } };
@@ -813,17 +814,24 @@ function prepareReceipt(
     // One complete dependency manifest keeps decoding a single batched read,
     // even when a chunk contains references to another chunk.
     const ids = [...chunkIds];
-    const json = JSON.stringify({ $producerReceiptVersion: 2, chunks: ids, value: completed });
-    if (Buffer.byteLength(json) > ROOT_DECODE_LIMIT)
-      throw new Error("Producer receipt manifest exceeds limit");
+    const json = Buffer.from(
+      JSON.stringify({ $producerReceiptVersion: 2, chunks: ids, value: completed })
+    );
+    if (json.length > ROOT_DECODE_LIMIT) throw new Error("Producer receipt manifest exceeds limit");
     return { json, chunks, ids };
   };
 }
 
-function finishReceipt(json: string, payload: string, chunks: ReceiptChunk[]): EncodedReceipt {
+function finishReceipt(json: Buffer, payload: string, chunks: ReceiptChunk[]): EncodedReceipt {
   if (Buffer.byteLength(payload) > DOCUMENT_LIMIT)
     throw new Error("Producer receipt document exceeds limit");
   return { payload, digest: hash(json), chunks };
+}
+
+async function compressReceiptRoot(json: Buffer): Promise<string> {
+  const payload = (await compressAsync(json, ZSTD_OPTIONS)).toString("base64");
+  if (payload.length <= DOCUMENT_LIMIT) return payload;
+  return (await compressAsync(json, ZSTD_DOCUMENT_FALLBACK)).toString("base64");
 }
 
 export function encodeReceipt(value: unknown, checkBudget?: () => void): EncodedReceipt {
@@ -850,7 +858,10 @@ export async function encodeReceiptAsync(
     sectorTailFields?: Promise<Record<string, unknown> | undefined>;
   }
 ): Promise<EncodedReceipt> {
-  const stageBatchCount = Math.max(1, options?.stageBatchSize ?? STAGE_BATCH_COUNT);
+  const stageBatchCount = Math.min(
+    RECEIPT_WRITE_MAX_BATCH_CHUNKS,
+    Math.max(1, options?.stageBatchSize ?? STAGE_BATCH_COUNT)
+  );
   const chunks = new Map<string, ReceiptChunk>();
   const tail = options?.sectorTailFields;
   void tail?.catch(() => undefined);
@@ -868,7 +879,7 @@ export async function encodeReceiptAsync(
     while (completed.length && batch.length < stageBatchCount) {
       const next = completed[0]!;
       const size = chunkBytes(next);
-      if (batch.length > 0 && bytes + size > STAGE_MAX_BATCH_BYTES) break;
+      if (batch.length > 0 && bytes + size > RECEIPT_WRITE_MAX_BATCH_BYTES) break;
       completed.shift();
       completedBytes = Math.max(0, completedBytes - size);
       batch.push(next);
@@ -901,7 +912,8 @@ export async function encodeReceiptAsync(
   };
   const lanes: Promise<void>[] = Array.from({ length: COMPRESSION_LANES }, () => Promise.resolve());
   let failure: { index: number; error: unknown } | undefined;
-  let json: string;
+  let json: Buffer;
+  let rootEncoding: Promise<string> | undefined;
   let manifestIds: string[] = [];
   const pushCompletedChunk = async (id: string, compressed: Uint8Array) => {
     checkBudget?.();
@@ -936,7 +948,7 @@ export async function encodeReceiptAsync(
       });
   };
   const native = options?.trustedPlain && rustProducerMarketBackend() === "napi";
-  let pending: { bytes: Buffer; ids?: string[]; index: number; prehashed?: string }[] = [];
+  let pending: { bytes: Buffer; ids: string[]; index: number }[] = [];
   let pendingBytes = 0;
   const nativeInFlight = new Set<Promise<void>>();
   let nativeFailure: { error: unknown } | undefined;
@@ -958,10 +970,10 @@ export async function encodeReceiptAsync(
           )
         : null;
       for (let i = 0; i < batch.length; i++) {
-        const { bytes, ids, index, prehashed } = batch[i];
+        const { bytes, ids, index } = batch[i];
         const result = encoded?.[i];
-        const id = prehashed ?? result?.id ?? hash(bytes);
-        if (ids) ids[index] = id;
+        const id = result?.id ?? hash(bytes);
+        ids[index] = id;
         scheduleChunk(id, bytes, result?.data);
       }
     })()
@@ -979,18 +991,19 @@ export async function encodeReceiptAsync(
     while (nativeInFlight.size) await Promise.all([...nativeInFlight]);
     if (nativeFailure) throw nativeFailure.error;
   };
-  const saveStaged = (bytes: Buffer, ids?: string[], prehashed?: string) => {
-    if (!native) {
+  const saveStaged = (bytes: Buffer, ids: string[], prehashed?: string) => {
+    // Known IDs can deduplicate before compression and skip the native input copy and hash.
+    if (!native || prehashed !== undefined) {
       const id = prehashed ?? hash(bytes);
-      ids?.push(id);
+      ids.push(id);
       scheduleChunk(id, bytes);
       return;
     }
     if (pendingBytes + bytes.length > NATIVE_BATCH_BYTES || pending.length >= NATIVE_BATCH_CHUNKS)
       void compressPending();
-    const index = ids?.length ?? 0;
-    ids?.push("");
-    pending.push({ bytes, ids, index, prehashed });
+    const index = ids.length;
+    ids.push("");
+    pending.push({ bytes, ids, index });
     pendingBytes += bytes.length;
     if (pendingBytes >= NATIVE_BATCH_BYTES || pending.length >= NATIVE_BATCH_CHUNKS)
       void compressPending();
@@ -1232,28 +1245,26 @@ export async function encodeReceiptAsync(
       failedBinaryTables,
       failedBinaryTablePrefixes,
       preencodedObjects,
-      onChunk: (id, bytes) => saveStaged(bytes, undefined, id),
+      onChunk: scheduleChunk,
     });
-    void compressPending();
     const resolvedTail = await tail;
     if (options?.trustedPlain) await prepareObject(resolvedTail);
     await drainNative();
     ({ json, ids: manifestIds } = finish(resolvedTail));
-    await drainNative();
+    checkBudget?.();
+    rootEncoding = compressReceiptRoot(json);
+    void rootEncoding.catch(() => undefined);
   } finally {
     await Promise.allSettled(nativeEncodes);
     await Promise.allSettled([...nativeInFlight]);
     await Promise.all(lanes);
     await flush(1, 1);
-    await Promise.all(flushes);
+    await Promise.all([rootEncoding?.catch(() => undefined), ...flushes]);
   }
   if (failure) throw failure.error;
   if (writeFailure) throw writeFailure.error;
   const orderedChunks = manifestIds.map((id) => chunks.get(id)!);
-  checkBudget?.();
-  let payload = (await compressAsync(json, ZSTD_OPTIONS)).toString("base64");
-  if (payload.length > DOCUMENT_LIMIT)
-    payload = (await compressAsync(json, ZSTD_DOCUMENT_FALLBACK)).toString("base64");
+  const payload = await rootEncoding;
   checkBudget?.();
   return finishReceipt(json, payload, orderedChunks);
 }

@@ -1,8 +1,8 @@
 import type { Db } from "mongodb";
-import type { StatePartyOrg } from "@/lib/db/types";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { Migration, MigrationResult } from "../types";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
-import { calculateUKStatePartyOrgs } from "@/lib/seeds/uk/ukStatePartyOrgCalculations";
+import { calculateUKStatePartyOrgs } from "@/lib/countries/uk/data/ukStatePartyOrgCalculations";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 
 /**
@@ -35,10 +35,8 @@ async function backfillUKRegionalPartyOrg(db: Db, dryRun: boolean): Promise<Migr
 
   const ids = expected.map((o) => o._id);
   const existing = await statePartyOrgCollection(db)
-    // _id is a string composite ("REGION_partyId") — cast for the typed filter.
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    .find({ _id: { $in: ids as any } } as any)
-    /* eslint-enable @typescript-eslint/no-explicit-any */
+    .find({ _id: { $in: ids } })
+
     .project<{ _id: string }>({ _id: 1 })
     .toArray();
   const existingIds = new Set(existing.map((r) => String(r._id)));
@@ -72,8 +70,7 @@ async function backfillUKRegionalPartyOrg(db: Db, dryRun: boolean): Promise<Migr
     // a row that already exists, so the player's org survives either way.
     const { _id, ...fields } = org;
     const result = await statePartyOrgCollection(db).updateOne(
-      /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
-      { _id: _id as any },
+      { _id },
       { $setOnInsert: { ...fields, createdAt: now, updatedAt: now } },
       { upsert: true }
     );

@@ -7,7 +7,7 @@
  * - Seats: the 343 Commons seats of the Representation Order of 2023.
  * - `stateSenateSeats`: the 105 appointed Senate seats per region.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const caRegions2027: State[] = [
   {

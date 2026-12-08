@@ -1,6 +1,7 @@
 import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { Bill, NppForeignPolicyMode } from "@/lib/db/types";
+import type { NppForeignPolicyMode } from "@/lib/db/types/gameState";
+import type { Bill } from "@/lib/db/types/legislation";
 import type { OrganizationLegislation } from "@/lib/db/types/internationalOrganization";
 import { getOrganizationLegislationCollection } from "@/lib/db/collections";
 import { getConflictsCollection } from "@/lib/db/collections/conflicts";

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { inferCountryIdFromStateId, resolveBillCountryId } from "./resolveBillCountryId";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import type { Db } from "mongodb";
 
 describe("inferCountryIdFromStateId", () => {

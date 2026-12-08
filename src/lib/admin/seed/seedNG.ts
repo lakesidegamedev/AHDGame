@@ -1,16 +1,14 @@
 import { ObjectId, type Db } from "mongodb";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
-import {
-  State,
-  PoliticalParty,
-  StateDemographics,
-  StateDemographicTurnout,
-  StateMetrics,
-  StatePartyOrg,
-  ElectedOfficial,
-  NPP,
-} from "@/lib/db/types";
+import { StateDemographics } from "@/lib/db/types/demographics";
+import { NPP } from "@/lib/db/types/npp";
+import { ElectedOfficial } from "@/lib/db/types/officials";
+import { PoliticalParty } from "@/lib/db/types/party";
+import { State } from "@/lib/db/types/state";
+import { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import { StateMetrics } from "@/lib/db/types/stateMetrics";
+import { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
@@ -122,7 +120,7 @@ export async function seedNGDemographics(
   }
 
   const { ngRegionDemographics: ngRegionDemographicsStatic } =
-    await import("@/lib/seeds/ng/ngRegionDemographics");
+    await import("@/lib/countries/ng/data/ngRegionDemographics");
   const is1991 = preset === "1991-default";
   const { applyEra1991DemographicAdjustments } = is1991
     ? await import("@/lib/seeds/reference/stateDemographics1991")
@@ -153,7 +151,7 @@ export async function seedNGDemographics(
     await stateDemographicsCollection(db).updateOne({ _id }, { $set: demoData }, { upsert: true });
   }
 
-  const { ngDemographicTurnout } = await import("@/lib/seeds/ng/ngDemographicTurnout");
+  const { ngDemographicTurnout } = await import("@/lib/countries/ng/data/ngDemographicTurnout");
   for (const turnout of ngDemographicTurnout) {
     const { _id, ...turnoutData } = turnout;
     await stateDemographicTurnoutCollection(db).updateOne(
@@ -262,7 +260,7 @@ export async function seedNGBaselines(
 }
 
 export async function seedNGGovernmentFormation(db: Db, log: (msg: string) => void) {
-  const { ngGovernmentFormation } = await import("@/lib/seeds/ng/ngGovernmentFormation");
+  const { ngGovernmentFormation } = await import("@/lib/countries/ng/data/ngGovernmentFormation");
   const now = new Date();
   const { _id, ...formationData } = ngGovernmentFormation;
   await governmentFormationsCollection(db).updateOne(
@@ -288,7 +286,8 @@ export async function seedNGStatePartyOrg(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateNGStatePartyOrgs } = await import("@/lib/seeds/ng/ngStatePartyOrgCalculations");
+  const { calculateNGStatePartyOrgs } =
+    await import("@/lib/countries/ng/data/ngStatePartyOrgCalculations");
   const orgs = await calculateNGStatePartyOrgs(db, activePreset);
   const now = new Date();
   for (const org of orgs) {
@@ -318,7 +317,8 @@ export async function ensureMissingNGStatePartyOrgRows(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateNGStatePartyOrgs } = await import("@/lib/seeds/ng/ngStatePartyOrgCalculations");
+  const { calculateNGStatePartyOrgs } =
+    await import("@/lib/countries/ng/data/ngStatePartyOrgCalculations");
   const now = new Date();
   const orgs = await calculateNGStatePartyOrgs(db, activePreset);
 

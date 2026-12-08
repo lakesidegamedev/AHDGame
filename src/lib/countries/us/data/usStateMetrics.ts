@@ -1,4 +1,4 @@
-import type { StateMetrics, StateMetricValue } from "@/lib/db/types";
+import type { StateMetrics, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import { getStateLean } from "@/lib/utils/demographics";
 import { withUniformMetricSet } from "@/lib/seeds/shared/uniformStateMetrics";
 import { states } from "./usStates";

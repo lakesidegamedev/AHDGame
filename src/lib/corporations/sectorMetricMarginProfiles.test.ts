@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { metricCategories } from "@/lib/constants/metricDefinitions";
 import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
 import type { CorporationType } from "@/lib/constants/corporations";

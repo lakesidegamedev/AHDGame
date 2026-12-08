@@ -6,7 +6,7 @@ import { getAuthUser } from "@/lib/auth"; // Optional auth — intentionally use
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import type { UserSubscription } from "@/lib/db/types";
+import type { UserSubscription } from "@/lib/db/types/userSubscription";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { userSubscriptionsCollection } from "@/lib/db/repositories/userSubscriptions";

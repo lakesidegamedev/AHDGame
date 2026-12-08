@@ -1,7 +1,7 @@
 /** The plants section of the sector detail view. */
 import { storeLedgerView } from "@/lib/stores/rules/storeLedgerView";
 import type { PlantIdleCause, SectorPlantsSection, PlantBuildOrderView } from "./sectorPlantsTypes";
-import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types";
+import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types/corporation";
 import { COMMODITY_LABELS } from "@/lib/constants/commoditiesCore";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { SOLD_OUT_FILL } from "@/lib/turn/corporation/demandThrottle";

@@ -45,7 +45,7 @@
  * adjusted — the era shift is purely in the cohort composition.
  */
 
-import type { CensusGroupView } from "@/lib/db/types";
+import type { CensusGroupView } from "@/lib/db/types/demographics";
 import type { CountryId } from "@/lib/constants/countries";
 import { POPULATION_MULTIPLIERS } from "./era1991PopulationMultipliers";
 

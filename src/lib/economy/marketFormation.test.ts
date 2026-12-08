@@ -1,6 +1,7 @@
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
-import type { CommodityPrice, CorporateSector } from "@/lib/db/types";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { CorporationType } from "@/lib/constants/corporations";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { laneIdentities } from "@/lib/market/marketBuckets";

@@ -17,7 +17,7 @@
 import type { CountryId } from "@/lib/constants/countries";
 import { getIncomeStartVintage } from "@/lib/era/metricCatalog";
 import { getStartingYearForPreset } from "@/lib/constants/turnTime";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import { ngRegions1991 } from "@/lib/countries/ng/data/ngRegions1991";
 import { cnRegions1991 } from "@/lib/countries/cn/data/cnRegions1991";

@@ -4,7 +4,8 @@ import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
 import { seedFromSeats } from "@/lib/npp/seedHistorical";
 import type { HistoricalSeat } from "@/lib/constants/historicalSeats";
-import type { GameState, State } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
 import {
   STATE_SENATE_SEATS,
   subNationalChamberSeats,

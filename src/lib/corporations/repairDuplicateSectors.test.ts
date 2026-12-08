@@ -4,7 +4,8 @@ vi.mock("@/lib/db/sessionDb", async () =>
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
-import type { CorporateSector, State } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { State } from "@/lib/db/types/state";
 import { normalizeAndMergeCorporateSectors } from "./repairDuplicateSectors";
 
 describe("normalizeAndMergeCorporateSectors secured rows", () => {

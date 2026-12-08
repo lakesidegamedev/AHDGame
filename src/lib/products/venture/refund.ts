@@ -4,7 +4,7 @@
  * cancel route can both attempt it and exactly one wins.
  */
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 /**

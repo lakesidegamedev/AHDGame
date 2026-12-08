@@ -11,7 +11,7 @@ import {
 } from "@/lib/constants/countries";
 import { nationalOfficeTypes, officeLabel } from "@/lib/api/discordBotLabels";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
-import type { LeadershipRole } from "@/lib/db/types";
+import type { LeadershipRole } from "@/lib/db/types/leadership";
 import type { CountryId } from "@/lib/constants/countries";
 import { LEADERSHIP_ROLE_LABEL } from "@/lib/congress/leadership/electionRoleMap";
 import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";

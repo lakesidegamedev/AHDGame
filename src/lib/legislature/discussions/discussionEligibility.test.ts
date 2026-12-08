@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { canPostBillDiscussion } from "./discussionEligibility";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 
 function character(): Character {
   return { _id: new ObjectId(), party: "1", homeState: "CA" } as unknown as Character;

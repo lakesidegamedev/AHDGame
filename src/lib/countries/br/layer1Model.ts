@@ -23,14 +23,14 @@
 
 import { convertLayer1Census } from "@/lib/seeds/international/convertLayer1Census";
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
-import { brRegionCensusData } from "@/lib/seeds/br/brRegionCensusData";
-import { brRegionCensusData1953 } from "@/lib/seeds/br/brRegionCensusData1953";
-import { brRegionCensusData1979 } from "@/lib/seeds/br/brRegionCensusData1979";
-import { brRegionCensusData1991 } from "@/lib/seeds/br/brRegionCensusData1991";
-import { brRegionCensusData1999 } from "@/lib/seeds/br/brRegionCensusData1999";
-import { brRegionCensusData2007 } from "@/lib/seeds/br/brRegionCensusData2007";
-import { brRegionCensusData2023 } from "@/lib/seeds/br/brRegionCensusData2023";
-import type { BRRegionLayer1 } from "@/lib/seeds/br/brRegionCensusData";
+import { brRegionCensusData } from "@/lib/countries/br/data/brRegionCensusData";
+import { brRegionCensusData1953 } from "@/lib/countries/br/data/brRegionCensusData1953";
+import { brRegionCensusData1979 } from "@/lib/countries/br/data/brRegionCensusData1979";
+import { brRegionCensusData1991 } from "@/lib/countries/br/data/brRegionCensusData1991";
+import { brRegionCensusData1999 } from "@/lib/countries/br/data/brRegionCensusData1999";
+import { brRegionCensusData2007 } from "@/lib/countries/br/data/brRegionCensusData2007";
+import { brRegionCensusData2023 } from "@/lib/countries/br/data/brRegionCensusData2023";
+import type { BRRegionLayer1 } from "@/lib/countries/br/data/brRegionCensusData";
 import type { EraId } from "@/lib/seeds/presetSelector";
 
 // ── Constants ─────────────────────────────────────────────────────────────────

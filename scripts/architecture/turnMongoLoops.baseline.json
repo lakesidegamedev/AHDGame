@@ -23,8 +23,6 @@
     "ef03253777f3dfbee6887ed68815ecc68a7b575bef27f209f0a764b34edce82d": 1,
     "bf7291b84ae2531c66f929eedada1b5bb078e3c7b89e7ed05aa31ff2c0420a1f": 1,
     "170364b977c80d7f28035e091c016beecf8c36c2187155c28c00fb2e2d7f43f0": 1,
-    "48b9cdca4379a74d4c212035c941007a240a9fc1bf3fa08451ce9933042dee44": 1,
-    "f1cf01f822b3a08eca1047e13c1532d622805eea8436de06d51fa71696209af4": 1,
     "f26c4a107183395392e692ac31c931301e89202ed2d479a991e0ab0e5d14ec6a": 2,
     "a0f88ceff34177d17285267b4760231d38056c7b45395fcf5695a9ba98da32b5": 1,
     "dedec762bb8f8c5d5370928561f588f5530a9979b9f3ccbd7ff0671891714c08": 1,
@@ -103,7 +101,6 @@
     "e71e8c17b54faeddabf62c6b1ab91f43456aa0a4c625bbe5d137a91529799fc7": 1,
     "b9a15968518e916aa4826c918628a9769889bb4db490a53c4d9baa82de5d835f": 1,
     "06d955ef593dc2e50e848ab6bd595af6023b0338f36b398a60b16494c02defe4": 1,
-    "1bf79776be34a74e508504bd486baf188daa85ddfb2f0e3b4b721c8724a1ac24": 1,
     "15710a6c2e9ed82322ac7694f4d89c1b9e70a2011d80373cca2919e729afb8d3": 1,
     "def236a1305acb04515ffd426b196edf785ec913c0d213d32b912b5495098084": 1,
     "d81dbcd2060b0d326430f58d45e896810768dbefc53f67d6001647a5bd6f72b0": 1,
@@ -167,8 +164,6 @@
     "3cf41ffd8ac5ccd39b275bf713df35ae94e2ad2022d16199c475762acfb6a71d": 1,
     "7854b47db626843d30fa632369bd2f6dcf14d6fcbc5395804fd14a9d2abecade": 1,
     "066f9390b2c8bd60a8ab4e2f6d0a01501233e0ba59ec0a820382cf22ce61651f": 1,
-    "e54ef0dc8a1525b6ea8904bb3e860c6282b9e49f23a9f687633ba83328afd1ad": 1,
-    "a9ede6674d692d5180505a301712299bb9a0fadd03e15dd1923e2a5d29194472": 1,
     "b01237a2c973ff213cf09cc49ce278b0dbb5621444c05a102feffdf9545595fb": 1,
     "f6e4e007e284497de89989bfbcc709cfb4cfe43178451d166df52e809a3475a5": 1,
     "536dd328b2c41ae7dc2cfb54a3c9f516ce4ee4e8075899d8f907015448a9a1ba": 1,
@@ -226,8 +221,6 @@
     "a50e41d941a0b4b65e868cbde795af7570f3a6fa70052118ffd2358ddf508258": 1,
     "6755addd7c02a5576a049b1a6430076da04fecda00bd1cb8fb89ecf0301a4026": 1,
     "b646c9b760b7dc201c29439cd6d933274018d343c0495f0b18a646c96694b124": 1,
-    "a5c1f8a59bffd356b150e396525e1732f645890343f31eae5f95079883518cbe": 1,
-    "5248815bc9ce1133db54da3c0d93ba20f1f0a60e9958b6e59a9ee585e8a23320": 1,
     "6cfe39acafabb1b8346557d0f07713d83df1ab323c328e0f4c3387b99a901cea": 1,
     "346358399e9d9a95f2576b5ca5a20f53d3b7024fff3775a7ed4d8b286c22802b": 1,
     "b832c6bcb45c524ae80c71ea461d8ffed7f5d532c5351dc9a0e15f5b9bad7bb4": 1,
@@ -1144,20 +1137,6 @@
       "fingerprint": "2b223d59d19fff751467a928bb12627d8d6e7e7946de9eed5437c4b800536650"
     },
     {
-      "file": "src/lib/bonds/primaryMarket.ts",
-      "operation": "findOne",
-      "owner": "settlePlacementProceeds",
-      "expression": "db .collection<{ _id: ObjectId; liquidCurrencyCode?: string; countryId?: string; }>(\"corporations\") .findOne({ _id: new MongoObjectId(corpIdStr) }, { projection: { liquidCurrencyCode: 1, countryId: 1 } })",
-      "fingerprint": "748bcc1186094acbfb25ece4117429d44445197fbb238764b09856dc4aee74f6"
-    },
-    {
-      "file": "src/lib/bonds/primaryMarket.ts",
-      "operation": "updateOne",
-      "owner": "settlePlacementProceeds",
-      "expression": "db .collection(\"corporations\") .updateOne({ _id: corp._id }, { $inc: { liquidCapital: local }, $set: { updatedAt: now } })",
-      "fingerprint": "c4e90f29962482a2609fa7ab062e628a10270ab2f7d6baf5082e50dbd8c9800b"
-    },
-    {
       "file": "src/lib/banking/underwritingSettlement.ts",
       "operation": "findOne",
       "owner": "resumeFoundingUnderwritingPlans",
@@ -1661,13 +1640,6 @@
       "owner": "processLotteryAnnuities",
       "expression": "db.collection<Character>(\"characters\").updateOne({ _id: character._id }, { $inc: { politicalInfluence: annuity.piPerTurn }, $set: { preeLotteryAnnuity: { piPerTurn: annuity.piPerTurn, turnsRemaining: annuity.turnsRemaining - 1, }, updatedAt: new Date(), }, })",
       "fingerprint": "e1611b2a0531ae79e2838efe4b2f5bb3dc1d0b170bdcc31b543c7bce3c9ca8e2"
-    },
-    {
-      "file": "src/lib/turn/stockExchangeSnapshot.ts",
-      "operation": "updateOne",
-      "owner": "generateStockExchangeSnapshots",
-      "expression": "collection.updateOne({ _id: snapshot._id }, { $set: snapshot }, { upsert: true })",
-      "fingerprint": "1bf79776be34a74e508504bd486baf188daa85ddfb2f0e3b4b721c8724a1ac24"
     },
     {
       "file": "src/lib/indexFunds/fundRedemptionLiquidity.ts",
@@ -2991,20 +2963,6 @@
       "owner": "processBankSupervision",
       "expression": "db.collection<Corporation>(\"corporations\").updateOne({ _id: corp._id, \"bankCharter.status\": \"active\" }, { $set: { \"bankCharter.capitalStanding\": standing, \"bankCharter.capitalRatio\": Math.round(position.capitalRatio * 10000) / 10000, \"bankCharter.stressedCapitalRatio\": Math.round(position.stressedCapitalRatio * 10000) / 10000, \"bankCharter.appliedStressLossFraction\": Math.round(position.appliedStressLossFraction * 10000) / 10000, \"bankCharter.lastSupervisionTurn\": turn, ...(since !== undefined ? { \"bankCharter.undercapitalizedSinceTurn\": since } : {}), updatedAt: new Date(), }, ...(since === undefined ? { $unset: { \"bankCharter.undercapitalizedSinceTurn\": \"\" } } : {}), })",
       "fingerprint": "e9def6a6d14e945194257855a1f3c08a9c1fb4a63839b1e44e9df6f707d0d31d"
-    },
-    {
-      "file": "src/lib/turn/bankSolvencyTurn.ts",
-      "operation": "updateOne",
-      "owner": "processBankSolvencyTurn",
-      "expression": "db.collection<Corporation>(\"corporations\").updateOne({ _id: row.corpId, \"bankCharter.status\": \"active\", $or: [ { \"bankCharter.lastSolvencyTurn\": { $ne: turn } }, { \"bankCharter.lastSolvencyTurn\": { $exists: false } }, ], }, { $set: { \"bankCharter.confidence\": row.confidence, \"bankCharter.warningBand\": row.warningBand, \"bankCharter.npcDeposits\": row.npcDeposits, \"bankCharter.totalDeposits\": row.totalDeposits, \"bankCharter.panicTurns\": panicTurns, \"bankCharter.lastSolvencyTurn\": turn, updatedAt: new Date(), }, })",
-      "fingerprint": "eb3d142b771005e67372a98af3b87c1833aef8776af6825a9af69216dd8e62e8"
-    },
-    {
-      "file": "src/lib/turn/bankSolvencyTurn.ts",
-      "operation": "updateOne",
-      "owner": "processBankSolvencyTurn",
-      "expression": "db.collection<Corporation>(\"corporations\").updateOne({ _id: new ObjectId(hex), \"bankCharter.status\": \"active\" }, { $set: { \"bankCharter.panicTurns\": panicTurns, updatedAt: new Date(), }, })",
-      "fingerprint": "dd6797c1402c0b28f622fb79ccffb3c89d5adaeec65231a6564ffd800677262f"
     },
     {
       "file": "src/lib/crises/financialCrisisGuarantees.ts",
@@ -5030,104 +4988,6 @@
       "fingerprint": "cd852ee885bfe9a915cdf69feec76c5907d1509a0c9839583ee8128eaef07819"
     },
     {
-      "file": "src/lib/turn/scotusNominationLifecycle.ts",
-      "operation": "updateOne",
-      "owner": "processScotusNominationLifecycle",
-      "expression": "database.collection<ScotusNomination>(\"scotusNominations\").updateOne({ _id: nom._id, status: \"active\" }, { $set: { status: \"confirmed\", confirmedAt: now, updatedAt: now, votesFor: reTally.votesFor, votesAgainst: reTally.votesAgainst, votesAbstain: reTally.votesAbstain, }, })",
-      "fingerprint": "c92518afad791dfc0c89553d973530b1e5969fe809b5232f07a063b620c0cc3d"
-    },
-    {
-      "file": "src/lib/turn/scotusNominationLifecycle.ts",
-      "operation": "findOne",
-      "owner": "processScotusNominationLifecycle",
-      "expression": "database .collection<Character>(\"characters\") .findOne({ _id: nom.proposedByPresidentId })",
-      "fingerprint": "91c6ab7ba0427bca9ad81d8596cbdc5b9175922567530384cf022e059cabdc6d"
-    },
-    {
-      "file": "src/lib/turn/scotusNominationLifecycle.ts",
-      "operation": "findOne",
-      "owner": "processScotusNominationLifecycle",
-      "expression": "database .collection<Character>(\"characters\") .findOne({ _id: nom.nomineeCharacterId })",
-      "fingerprint": "0306cd93a1e61ce2521598a5d4fd9a24da9acecab2ea5f4d7afeef32f2400725"
-    },
-    {
-      "file": "src/lib/turn/scotusNominationLifecycle.ts",
-      "operation": "updateOne",
-      "owner": "processScotusNominationLifecycle",
-      "expression": "database.collection<ScotusNomination>(\"scotusNominations\").updateOne({ _id: nom._id, status: \"active\" }, { $set: { status: \"rejected\", rejectedAt: now, updatedAt: now, votesFor: reTally.votesFor, votesAgainst: reTally.votesAgainst, votesAbstain: reTally.votesAbstain, }, })",
-      "fingerprint": "0cf64d9c87557f179ac62b2e34967460dba3fab9be5e269a2f620162eafa0182"
-    },
-    {
-      "file": "src/lib/turn/scotusNominationLifecycle.ts",
-      "operation": "findOne",
-      "owner": "processScotusNominationLifecycle",
-      "expression": "database .collection<Character>(\"characters\") .findOne({ _id: nom.proposedByPresidentId })",
-      "fingerprint": "91c6ab7ba0427bca9ad81d8596cbdc5b9175922567530384cf022e059cabdc6d"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "deleteOne",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db .collection<CabinetMember>(\"cabinetMembers\") .deleteOne({ countryId: nom.countryId, positionId: nom.positionId })",
-      "fingerprint": "0e461c1b1a90948a2babf5a29b97b67571d80ee2d09cafef8b2c407b41c6d6d3"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "deleteMany",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db .collection<CabinetMember>(\"cabinetMembers\") .deleteMany({ countryId: nom.countryId, characterId: nom.nomineeCharacterId })",
-      "fingerprint": "29a294e1dc6b88b0df54843000e1486da3c5c4873796946f4703ddbce5e8f95a"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "insertOne",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db .collection<CabinetMember>(\"cabinetMembers\") .insertOne(member as unknown as CabinetMember)",
-      "fingerprint": "c67165b1e35ff8d8542fb015e7755166df6a1774fe3c9553a63cbb64cd500f9c"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "updateOne",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db .collection<Character>(\"characters\") .updateOne({ _id: nom.nomineeCharacterId }, { $push: { careerHistory: careerEvent } })",
-      "fingerprint": "0a049b7b8d460eb9af0aa5ae4fb0a936de363733c12b11c75b33fc7b4dab0065"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "updateOne",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db.collection<CabinetNomination>(\"cabinetNominations\").updateOne({ _id: nom._id }, { $set: { status: \"confirmed\", confirmedAt: now, updatedAt: now, votesFor: reTally.votesFor, votesAgainst: reTally.votesAgainst, votesAbstain: reTally.votesAbstain, ...(nom.positionId === \"vicePresident\" && { houseVotesFor: reTally.houseVotesFor, houseVotesAgainst: reTally.houseVotesAgainst, houseVotesAbstain: reTally.houseVotesAbstain, }), }, })",
-      "fingerprint": "fd28692264e223475aa2056bdc818c9e0e705c02245075a2a68a674d82280856"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "findOne",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db .collection<Character>(\"characters\") .findOne({ _id: nom.proposedByPresidentId })",
-      "fingerprint": "5b0e09a5da67ebef674ccb527166d32ea29e6cec63ace330215efe00adc996f2"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "findOne",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db.collection<Character>(\"characters\").findOne({ _id: nom.nomineeCharacterId })",
-      "fingerprint": "fe5e6dbe6c60365e29de91d9d08ae6c64c8016257c5da86b55c69752a258e1e9"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "updateOne",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db.collection<CabinetNomination>(\"cabinetNominations\").updateOne({ _id: nom._id }, { $set: { status: \"rejected\", rejectedAt: now, updatedAt: now, votesFor: reTally.votesFor, votesAgainst: reTally.votesAgainst, votesAbstain: reTally.votesAbstain, ...(nom.positionId === \"vicePresident\" && { houseVotesFor: reTally.houseVotesFor, houseVotesAgainst: reTally.houseVotesAgainst, houseVotesAbstain: reTally.houseVotesAbstain, }), }, })",
-      "fingerprint": "a5e2e60ed8afe66c614c8c7cf6812317cc45e028d6012aaa3b8cdf5b79b2d721"
-    },
-    {
-      "file": "src/lib/cabinetNominationLifecycle.ts",
-      "operation": "findOne",
-      "owner": "processCabinetNominationLifecycle",
-      "expression": "db .collection<Character>(\"characters\") .findOne({ _id: nom.proposedByPresidentId })",
-      "fingerprint": "5b0e09a5da67ebef674ccb527166d32ea29e6cec63ace330215efe00adc996f2"
-    },
-    {
       "file": "src/lib/turn/scotusDocketTurn.ts",
       "operation": "updateOne",
       "owner": "processScotusDocketTurn",
@@ -5168,20 +5028,6 @@
       "owner": "reverseNationalizationTaking",
       "expression": "sectorsCol.updateOne({ _id: sector._id }, { $unset: { absorbedAtTurn: \"\", nationalizationProvenance: \"\" }, $set: { updatedAt: now } })",
       "fingerprint": "9a34a41e465abd0c573380fd66dc3fc32bb998f96994ea90ad1dbe18d36f6863"
-    },
-    {
-      "file": "src/lib/fomcNominationLifecycle.ts",
-      "operation": "updateOne",
-      "owner": "processFomcNominationLifecycle",
-      "expression": "db .collection<FomcNomination>(\"fomcNominations\") .updateOne({ _id: nom._id }, { $set: { status: \"confirmed\", confirmedAt: now, updatedAt: now } })",
-      "fingerprint": "b10923cb39140180f4d10ec8e879917201404591b87f7f795f9e20d137060774"
-    },
-    {
-      "file": "src/lib/fomcNominationLifecycle.ts",
-      "operation": "updateOne",
-      "owner": "processFomcNominationLifecycle",
-      "expression": "db .collection<FomcNomination>(\"fomcNominations\") .updateOne({ _id: nom._id }, { $set: { status: \"rejected\", rejectedAt: now, updatedAt: now } })",
-      "fingerprint": "8425cc180d72aea91201a2ded75d0adf78aed0273443b90296cb03111ba29c87"
     },
     {
       "file": "src/lib/turn/billLifecycle/regionalEngine.ts",
@@ -5387,48 +5233,6 @@
       "fingerprint": "a1122fd23863488386dcd9c1c24b06265436056852ccf72ef85f07ee9bb003c1"
     },
     {
-      "file": "src/lib/turn/bankingTurn.ts",
-      "operation": "updateOne",
-      "owner": "processOneBank",
-      "expression": "corporations.updateOne(bankingTurnPublicationFilter({ bankId: corp._id, countryId: live.countryId, charteredTurn: live.bankCharter.charteredTurn, currency, turn, observedIncomeTurn: publicationCharter.lastBankingIncomeTurn, observedSovereignCouponIncome: publicationCharter.lastBankingSovereignCouponIncome, observedTreasuryRealizedGain: publicationCharter.lastBankingTreasuryRealizedGain, observedSovereignCouponPaidLifetime: publicationCharter.sovereignCouponIncomePaidLifetime, observedSovereignCouponBookedLifetime: publicationCharter.sovereignCouponIncomeBookedLifetime, observedTreasuryGainPaidLifetime: publicationCharter.treasuryRealizedGainPaidLifetime, observedTreasuryGainBookedLifetime: publicationCharter.treasuryRealizedGainBookedLifetime, observedUnderwritingFeesTurn: publicationCharter.lastBankingUnderwritingFeesTurn, observedUnderwritingFees: publicationCharter.lastBankingUnderwritingFees, }), { $set: { \"bankCharter.npcDeposits\": npcDeposits, \"bankCharter.totalDeposits\": totalDeposits, \"bankCharter.depositCeiling\": depositCeiling, \"bankCharter.lastBankingTurn\": turn, \"bankCharter.lastBankingIncome\": bankingIncome, \"bankCharter.lastBankingIncomeTurn\": turn, \"bankCharter.lastBankingDepositInterest\": result.depositInterestPaid, \"bankCharter.lastBankingLoanInterest\": result.loanInterestCollected, \"bankCharter.lastBankingSovereignCouponIncome\": sovereignCouponIncomeForTurn, \"bankCharter.lastBankingTreasuryRealizedGain\": treasuryRealizedGainForTurn, \"bankCharter.sovereignCouponIncomeBookedLifetime\": publicationCharter.sovereignCouponIncomePaidLifetime ?? 0, \"bankCharter.treasuryRealizedGainBookedLifetime\": publicationCharter.treasuryRealizedGainPaidLifetime ?? 0, \"bankCharter.lastBankingLoanOriginationFees\": result.loanOriginationFeesCollected, \"bankCharter.lastBankingUnderwritingFees\": underwritingFeesForTurn, \"bankCharter.lastBankingUnderwritingFeesTurn\": turn, \"bankCharter.lastBankingInterbankInterestPaid\": 0, \"bankCharter.lastBankingInterbankInterestReceived\": 0, \"bankCharter.lastBankingFacilityInterest\": 0, \"bankCharter.lastBankingInsurancePremium\": result.insurancePremiumPaid, \"bankCharter.lastBankingWriteoffs\": result.defaultsWrittenOff, updatedAt: new Date(), }, })",
-      "fingerprint": "94f1b2d981615fc3db41dc40a58a04631465db2eae47dc1b1db3655cb0fa9577"
-    },
-    {
-      "file": "src/lib/turn/bankingTurn.ts",
-      "operation": "findOne",
-      "owner": "processOneBank",
-      "expression": "corporations.findOne({ _id: corp._id }, { projection: { countryId: 1, bankCharter: 1 } })",
-      "fingerprint": "4b032f506d43563de28532b93be7d9978727393b7a4f0f201f0989e1955d688b"
-    },
-    {
-      "file": "src/lib/turn/bankingTurn.ts",
-      "operation": "findOne",
-      "owner": "processLoanBookOnlyBank",
-      "expression": "corporations.findOne({ _id: corp._id }, { projection: { countryId: 1, bankCharter: 1 } })",
-      "fingerprint": "e54ef0dc8a1525b6ea8904bb3e860c6282b9e49f23a9f687633ba83328afd1ad"
-    },
-    {
-      "file": "src/lib/turn/bankingTurn.ts",
-      "operation": "updateOne",
-      "owner": "processLoanBookOnlyBank",
-      "expression": "corporations.updateOne(bankingTurnPublicationFilter({ bankId: corp._id, countryId: corp.countryId, charteredTurn: charter.charteredTurn, currency, turn, observedIncomeTurn: publicationCharter.lastBankingIncomeTurn, observedSovereignCouponIncome: publicationCharter.lastBankingSovereignCouponIncome, observedTreasuryRealizedGain: publicationCharter.lastBankingTreasuryRealizedGain, observedSovereignCouponPaidLifetime: publicationCharter.sovereignCouponIncomePaidLifetime, observedSovereignCouponBookedLifetime: publicationCharter.sovereignCouponIncomeBookedLifetime, observedTreasuryGainPaidLifetime: publicationCharter.treasuryRealizedGainPaidLifetime, observedTreasuryGainBookedLifetime: publicationCharter.treasuryRealizedGainBookedLifetime, observedUnderwritingFeesTurn: publicationCharter.lastBankingUnderwritingFeesTurn, observedUnderwritingFees: publicationCharter.lastBankingUnderwritingFees, }), { $set: { \"bankCharter.lastBankingTurn\": turn, \"bankCharter.lastBankingIncome\": serviced.interestCollected - serviced.writtenOff + unbooked.couponIncome + unbooked.realizedGain + underwritingFeesForTurn, \"bankCharter.lastBankingIncomeTurn\": turn, \"bankCharter.lastBankingDepositInterest\": 0, \"bankCharter.lastBankingLoanInterest\": serviced.interestCollected, \"bankCharter.lastBankingSovereignCouponIncome\": unbooked.couponIncome, \"bankCharter.lastBankingTreasuryRealizedGain\": unbooked.realizedGain, \"bankCharter.sovereignCouponIncomeBookedLifetime\": publicationCharter.sovereignCouponIncomePaidLifetime ?? 0, \"bankCharter.treasuryRealizedGainBookedLifetime\": publicationCharter.treasuryRealizedGainPaidLifetime ?? 0, \"bankCharter.lastBankingLoanOriginationFees\": 0, \"bankCharter.lastBankingUnderwritingFees\": underwritingFeesForTurn, \"bankCharter.lastBankingUnderwritingFeesTurn\": turn, \"bankCharter.lastBankingInterbankInterestPaid\": 0, \"bankCharter.lastBankingInterbankInterestReceived\": 0, \"bankCharter.lastBankingFacilityInterest\": 0, \"bankCharter.lastBankingInsurancePremium\": 0, \"bankCharter.lastBankingWriteoffs\": serviced.writtenOff, updatedAt: new Date(), }, })",
-      "fingerprint": "a9ede6674d692d5180505a301712299bb9a0fadd03e15dd1923e2a5d29194472"
-    },
-    {
-      "file": "src/lib/turn/treasuryTurn.ts",
-      "operation": "updateOne",
-      "owner": "settleBudget",
-      "expression": "db.collection<FederalBudget>(\"federalBudget\").updateOne({ _id: b._id, treasuryBalance: b.treasuryBalance ?? null, $or: [ { \"treasuryAccrual.turn\": { $exists: false } }, { \"treasuryAccrual.turn\": { $lt: _turn } }, ], }, { $set: { treasuryBalance: next, treasuryAccrual: receipt, ...(bankSovereignClaims.length > 0 ? { bankSovereignClaims } : {}), ...rampSet, }, ...(Object.keys(rampUnset).length > 0 ? { $unset: rampUnset } : {}), })",
-      "fingerprint": "7879fff949225c0c8a92dc6f2d926e9d25779281386bf392cb351432446c3e47"
-    },
-    {
-      "file": "src/lib/turn/treasuryTurn.ts",
-      "operation": "findOne",
-      "owner": "settleBudget",
-      "expression": "db.collection<FederalBudget>(\"federalBudget\").findOne({ _id: b._id })",
-      "fingerprint": "28b8481843172e0158631aa352ca7c67afcc754f1e0bea52d53ea65d31eee37b"
-    },
-    {
       "file": "src/lib/turn/defenceDeliveryTurn.ts",
       "operation": "updateOne",
       "owner": "applyDefenceDeliveriesInner",
@@ -5451,10 +5255,5 @@
     }
   ],
   "adoptedReleaseCommit": "81812055b6",
-  "reviewedConcurrencyRetries": {
-    "94f1b2d981615fc3db41dc40a58a04631465db2eae47dc1b1db3655cb0fa9577": "Existing release fix #3264 bounds guarded bank publication to three compare-and-set attempts. A conflicting write must be reread before the next attempt; batching these dependent operations would invalidate the concurrency guard.",
-    "4b032f506d43563de28532b93be7d9978727393b7a4f0f201f0989e1955d688b": "Existing release fix #3264 bounds guarded bank publication to three compare-and-set attempts. A conflicting write must be reread before the next attempt; batching these dependent operations would invalidate the concurrency guard.",
-    "e54ef0dc8a1525b6ea8904bb3e860c6282b9e49f23a9f687633ba83328afd1ad": "Existing release fix #3264 bounds guarded bank publication to three compare-and-set attempts. A conflicting write must be reread before the next attempt; batching these dependent operations would invalidate the concurrency guard.",
-    "a9ede6674d692d5180505a301712299bb9a0fadd03e15dd1923e2a5d29194472": "Existing release fix #3264 bounds guarded bank publication to three compare-and-set attempts. A conflicting write must be reread before the next attempt; batching these dependent operations would invalidate the concurrency guard."
-  }
+  "reviewedConcurrencyRetries": {}
 }

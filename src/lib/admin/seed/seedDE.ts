@@ -1,15 +1,13 @@
 import { ObjectId, type Db } from "mongodb";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
-import type {
-  State,
-  PoliticalParty,
-  StateDemographics,
-  StateDemographicTurnout,
-  StatePartyOrg,
-  StateMetrics,
-  NPP,
-  ElectedOfficial,
-} from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { LegislationType } from "@/lib/db/types/legislation";
@@ -119,8 +117,8 @@ export async function seedDEDemographics(
   }
 
   const { deRegionDemographics: deRegionDemographicsStatic } =
-    await import("@/lib/seeds/de/deRegionDemographics");
-  const { deDemographicTurnout } = await import("@/lib/seeds/de/deDemographicTurnout");
+    await import("@/lib/countries/de/data/deRegionDemographics");
+  const { deDemographicTurnout } = await import("@/lib/countries/de/data/deDemographicTurnout");
   const { calculateStateLeanForCache } = await import("@/lib/demographics/cachedStateLean");
   const is1991 = preset === "1991-default";
   const { applyEra1991DemographicAdjustments } = is1991
@@ -245,9 +243,8 @@ export async function ensureMissingDEStatePartyOrgRows(
 
   const ids = orgs.map((o) => o._id);
   const existing = await statePartyOrgCollection(db)
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    .find({ _id: { $in: ids as any } } as any)
-    /* eslint-enable @typescript-eslint/no-explicit-any */
+    .find({ _id: { $in: ids } })
+
     .project<{ _id: string }>({ _id: 1 })
     .toArray();
   const existingIds = new Set(existing.map((r) => String(r._id)));
@@ -364,7 +361,7 @@ export async function seedDEGovernmentFormation(
   log: (msg: string) => void,
   preset: string
 ) {
-  const { deGovernmentFormation } = await import("@/lib/seeds/de/deGovernmentFormation");
+  const { deGovernmentFormation } = await import("@/lib/countries/de/data/deGovernmentFormation");
   const now = new Date();
   // 1953 Bundestag had 402 seats (pre-1957 electoral reform expanded it).
   // Majority threshold: 202 (floor(402/2) + 1).

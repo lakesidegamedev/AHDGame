@@ -10,6 +10,7 @@ export interface CompiledQuoteBook {
   demandOwners: ReadonlyMap<string, ReadonlyMap<number, number>>;
   supplyPrices: number[];
   supplyVolumes: Float64Array;
+  nonNegativeSupply: boolean;
   scalarSupplyExact: boolean;
   supplyBefore: Float64Array;
   supplyAfter: Float64Array;
@@ -31,6 +32,7 @@ export function compileLaneQuoteBooks(
     const demandVolumes = Float64Array.from(demandPrices, (price) => demand!.levels.get(price)!);
     const supplyPrices = supply.sortedPrices;
     const supplyVolumes = Float64Array.from(supplyPrices, (price) => supply.levels.get(price)!);
+    const nonNegativeSupply = supplyVolumes.every((units) => units >= 0);
     const scalarSupplyExact =
       supplyVolumes.every(Number.isSafeInteger) &&
       supplyVolumes.reduce((sum, units) => sum + units, 0) <= Number.MAX_SAFE_INTEGER;
@@ -77,6 +79,7 @@ export function compileLaneQuoteBooks(
       demandOwners: demand?.owners ?? new Map(),
       supplyPrices,
       supplyVolumes,
+      nonNegativeSupply,
       scalarSupplyExact,
       supplyBefore,
       supplyAfter,
@@ -113,6 +116,29 @@ export function laneDemandExcept(book: CompiledQuoteBook, sellerAccountId: strin
     bySeller.set(sellerAccountId, result);
   }
   return result;
+}
+
+export function highestLaneBidExcept(book: CompiledQuoteBook, sellerAccountId: string): number {
+  const cached = demandExceptByBook.get(book)?.get(sellerAccountId);
+  if (cached) return cached.maxPositiveDemandPrice;
+  const ownDemand = book.demandOwners.get(sellerAccountId);
+  if (!ownDemand?.size) return book.maxPositiveDemandPrice;
+  for (let i = book.demandPrices.length - 1; i >= 0; i--) {
+    const price = book.demandPrices[i];
+    if (price > 0 && book.demandVolumes[i] - (ownDemand.get(price) ?? 0) > 0) return price;
+  }
+  return 0;
+}
+
+function supplyIndex(book: CompiledQuoteBook, price: number): number {
+  let lo = 0;
+  let hi = book.supplyPrices.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (book.supplyPrices[mid] < price) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
 }
 
 let excludedBefore = new Float64Array(0);
@@ -280,13 +306,7 @@ function prepareLaneQuote({
       if (book.demandPrices[mid] < price) d = mid + 1;
       else end = mid;
     }
-    let s = 0;
-    end = book.supplyPrices.length;
-    while (s < end) {
-      const mid = (s + end) >>> 1;
-      if (book.supplyPrices[mid] < price) s = mid + 1;
-      else end = mid;
-    }
+    const s = supplyIndex(book, price);
     return [
       demandAfter[d],
       book.supplyBefore[s],
@@ -404,44 +424,50 @@ function prepareLaneQuote({
             : lookup(ownPrice)[1];
       if (Number.isFinite(floorReach) && cheaper >= floorReach) return noSaleQuote();
     }
-    let excludedSupplyReady = false;
+    let ownIndex: number | undefined;
+    let prefixEnd = 0;
+    let suffixStart = 0;
+    const supplyWithoutOwn = (index: number) =>
+      Math.max(
+        0,
+        book.supplyVolumes[index] - (book.supplyPrices[index] === ownPrice ? ownUnits : 0)
+      );
     const exactAt = (price: number, reach = lookup(price)[0]): ReturnType<typeof quoteProducer> => {
       const length = book.supplyPrices.length;
-      if (!excludedSupplyReady) {
+      if (ownIndex === undefined) {
+        ownIndex = supplyIndex(book, ownPrice);
         if (excludedBefore.length <= length) {
           const capacity = Math.max(length + 1, excludedBefore.length * 2);
           excludedBefore = new Float64Array(capacity);
           excludedAfter = new Float64Array(capacity);
         }
-        excludedBefore[0] = 0;
-        excludedAfter[length] = 0;
-        for (let i = 0; i < length; i++) {
-          const current = book.supplyPrices[i];
-          const volume = Math.max(0, book.supplyVolumes[i] - (current === ownPrice ? ownUnits : 0));
-          excludedBefore[i + 1] = excludedBefore[i] + volume;
-        }
-        for (let i = length - 1; i >= 0; i--) {
-          const current = book.supplyPrices[i];
-          excludedAfter[i] =
-            excludedAfter[i + 1] +
-            Math.max(0, book.supplyVolumes[i] - (current === ownPrice ? ownUnits : 0));
-        }
-        excludedSupplyReady = true;
+        // Sums before the adjustment retain their original floating-point order.
+        prefixEnd = book.nonNegativeSupply ? ownIndex : 0;
+        suffixStart =
+          book.nonNegativeSupply && book.supplyPrices[ownIndex] === ownPrice
+            ? ownIndex + 1
+            : length;
+        excludedBefore[prefixEnd] = book.supplyBefore[prefixEnd];
+        excludedAfter[suffixStart] = book.supplyAfter[suffixStart];
       }
-      let lo = 0;
-      let hi = book.supplyPrices.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >>> 1;
-        if (book.supplyPrices[mid] < price) lo = mid + 1;
-        else hi = mid;
+      const index = supplyIndex(book, price);
+      for (; prefixEnd < index; prefixEnd++)
+        excludedBefore[prefixEnd + 1] = excludedBefore[prefixEnd] + supplyWithoutOwn(prefixEnd);
+      const before =
+        book.nonNegativeSupply && index <= ownIndex
+          ? book.supplyBefore[index]
+          : excludedBefore[index];
+      let competition = book.supplyPrices[index] === price ? supplyWithoutOwn(index) : 0;
+      if (input.competitorsMatch) {
+        for (; suffixStart > index; suffixStart--)
+          excludedAfter[suffixStart - 1] =
+            excludedAfter[suffixStart] + supplyWithoutOwn(suffixStart - 1);
+        competition =
+          book.nonNegativeSupply && index > ownIndex
+            ? book.supplyAfter[index]
+            : excludedAfter[index];
       }
-      const before = excludedBefore[lo];
-      const after = excludedAfter[lo];
-      const tied =
-        book.supplyPrices[lo] === price
-          ? Math.max(0, book.supplyVolumes[lo] - (ownPrice === price ? ownUnits : 0))
-          : 0;
-      const sold = soldAt(reach, before, input.competitorsMatch ? after : tied);
+      const sold = soldAt(reach, before, competition);
       return {
         unitPrice: price,
         breakEvenUnitPrice: breakEven,

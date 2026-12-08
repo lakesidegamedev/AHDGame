@@ -22,7 +22,7 @@
  * market context, not attributed to the corp.
  */
 import { inputBoughtUnitsPerDay } from "@/lib/corporations/rules/inputBoughtUnits";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { CommodityFlow } from "@/lib/db/types/commodityFlow";
 import {
   COMMODITY_BASE_PRICES,

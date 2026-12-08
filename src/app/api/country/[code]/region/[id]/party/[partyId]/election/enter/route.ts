@@ -12,7 +12,7 @@ import {
   ALL_POSITIONS,
 } from "@/lib/elections/party/statePartyElections";
 import { isInNewCharacterCooldown } from "@/lib/auth/newCharacterCooldown";
-import type { StatePartyCandidate, StatePartyElection } from "@/lib/db/types";
+import type { StatePartyCandidate, StatePartyElection } from "@/lib/db/types/statePartyElection";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getGameTime } from "@/lib/time/gameTime";
 import { hasTurnBackedWindowClosed } from "@/lib/time/turnBackedWindow";

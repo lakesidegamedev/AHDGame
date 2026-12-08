@@ -1,4 +1,4 @@
-import type { ElectionDisplay } from "@/lib/db/types";
+import type { ElectionDisplay } from "@/lib/db/types/display";
 import { isPresidentialElectionType } from "@/lib/elections/nationwideExecutive";
 import { getMappableRegions, type RegionMapData } from "@/components/CountryMapPaths";
 import { isCompetitiveElection, leaderColor } from "../electionsHelpers";

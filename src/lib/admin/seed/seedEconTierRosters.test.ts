@@ -30,12 +30,12 @@ import { trRegions } from "@/lib/seeds/tr/trRegions";
 import { grRegions } from "@/lib/seeds/gr/grRegions";
 import { grParties } from "@/lib/seeds/gr/grParties";
 import { atRegions } from "@/lib/seeds/at/atRegions";
-import { atParties } from "@/lib/seeds/at/atParties";
+import { atParties } from "@/lib/countries/at/data/atParties";
 import { fiRegions } from "@/lib/seeds/fi/fiRegions";
 import { fiParties } from "@/lib/seeds/fi/fiParties";
 import { trParties } from "@/lib/seeds/tr/trParties";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 // seedFromSeats is DB-heavy (name-generation, sequential IDs, bulk inserts); the
 // orchestration test only needs to prove it's HANDED >0 seats. Its own behavior

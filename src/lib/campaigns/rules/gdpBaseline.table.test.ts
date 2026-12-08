@@ -35,7 +35,7 @@ import {
   computeStateGdpScalars,
   shouldReconcileStateGdpForPreset,
 } from "@/lib/admin/seed/reconcileStateGdp";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { getIncomeGdpScalar } from "@/lib/utils/fundGeneration";
 import { states } from "@/lib/seeds/reference/states";
@@ -51,17 +51,17 @@ import { deRegions } from "@/lib/seeds/de/deRegions";
 import { deRegions1953 } from "@/lib/seeds/de/deRegions1953";
 import { deRegions1979 } from "@/lib/seeds/de/deRegions1979";
 import { deRegions1991 } from "@/lib/seeds/de/deRegions1991";
-import { deRegions1999 } from "@/lib/seeds/de/deRegions1999";
-import { deRegions2007 } from "@/lib/seeds/de/deRegions2007";
+import { deRegions1999 } from "@/lib/countries/de/data/deRegions1999";
+import { deRegions2007 } from "@/lib/countries/de/data/deRegions2007";
 import { deRegions2023 } from "@/lib/seeds/de/deRegions2023";
 import { deRegions2027 } from "@/lib/seeds/de/deRegions2027";
 import { ieRegions } from "@/lib/seeds/ie/ieRegions";
 import { ieRegions1953 } from "@/lib/seeds/ie/ieRegions1953";
 import { ieRegions1979 } from "@/lib/seeds/ie/ieRegions1979";
 import { ieRegions1991 } from "@/lib/seeds/ie/ieRegions1991";
-import { ieRegions1999 } from "@/lib/seeds/ie/ieRegions1999";
-import { ieRegions2007 } from "@/lib/seeds/ie/ieRegions2007";
-import { ieRegions2023 } from "@/lib/seeds/ie/ieRegions2023";
+import { ieRegions1999 } from "@/lib/countries/ie/data/ieRegions1999";
+import { ieRegions2007 } from "@/lib/countries/ie/data/ieRegions2007";
+import { ieRegions2023 } from "@/lib/countries/ie/data/ieRegions2023";
 // Japan's seed data lives in its country folder; `src/lib/seeds/jp/` was
 // emptied by the conversion and left no forwarder, because the whole
 // directory moved rather than individual files.
@@ -77,25 +77,25 @@ import { ngRegions } from "@/lib/seeds/ng/ngRegions";
 import { ngRegions1953 } from "@/lib/seeds/ng/ngRegions1953";
 import { ngRegions1979 } from "@/lib/seeds/ng/ngRegions1979";
 import { ngRegions1991 } from "@/lib/seeds/ng/ngRegions1991";
-import { ngRegions1999 } from "@/lib/seeds/ng/ngRegions1999";
-import { ngRegions2007 } from "@/lib/seeds/ng/ngRegions2007";
-import { ngRegions2023 } from "@/lib/seeds/ng/ngRegions2023";
+import { ngRegions1999 } from "@/lib/countries/ng/data/ngRegions1999";
+import { ngRegions2007 } from "@/lib/countries/ng/data/ngRegions2007";
+import { ngRegions2023 } from "@/lib/countries/ng/data/ngRegions2023";
 import { cnRegions } from "@/lib/seeds/cn/cnRegions";
 import { cnRegions1953 } from "@/lib/seeds/cn/cnRegions1953";
 import { cnRegions1979 } from "@/lib/seeds/cn/cnRegions1979";
 import { cnRegions1991 } from "@/lib/seeds/cn/cnRegions1991";
-import { cnRegions1999 } from "@/lib/seeds/cn/cnRegions1999";
-import { cnRegions2007 } from "@/lib/seeds/cn/cnRegions2007";
+import { cnRegions1999 } from "@/lib/countries/cn/data/cnRegions1999";
+import { cnRegions2007 } from "@/lib/countries/cn/data/cnRegions2007";
 import { cnRegions2023 } from "@/lib/seeds/cn/cnRegions2023";
 import { cnRegions2027 } from "@/lib/seeds/cn/cnRegions2027";
 import { ukRegions } from "@/lib/seeds/uk/ukRegions";
 import { ukRegions1953 } from "@/lib/seeds/uk/ukRegions1953";
 import { ukRegions1979 } from "@/lib/seeds/uk/ukRegions1979";
 import { ukRegions1991 } from "@/lib/seeds/uk/ukRegions1991";
-import { ukRegions1999 } from "@/lib/seeds/uk/ukRegions1999";
-import { ukRegions2007 } from "@/lib/seeds/uk/ukRegions2007";
-import { ukRegions2023 } from "@/lib/seeds/uk/ukRegions2023";
-import { ukRegions2027 } from "@/lib/seeds/uk/ukRegions2027";
+import { ukRegions1999 } from "@/lib/countries/uk/data/ukRegions1999";
+import { ukRegions2007 } from "@/lib/countries/uk/data/ukRegions2007";
+import { ukRegions2023 } from "@/lib/countries/uk/data/ukRegions2023";
+import { ukRegions2027 } from "@/lib/countries/uk/data/ukRegions2027";
 // DD seeds only two bundles: 1953, and the Länder model used for 1979.
 import { ddRegions } from "@/lib/seeds/dd/ddRegions";
 import { ddRegions1953 } from "@/lib/seeds/dd/ddRegions1953";

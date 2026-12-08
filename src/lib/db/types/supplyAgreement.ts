@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
 import type { CommodityType } from "@/lib/constants/commodities";
-import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 
 /**
  * How a new agreement prices its deliveries. `"fixed"` settles the gap between

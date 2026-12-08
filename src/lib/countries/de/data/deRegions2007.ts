@@ -11,7 +11,7 @@
  * `houseDistricts` (Bundestag Wahlkreise, sum 299) and `stateSenateSeats`
  * (Landtag) are structural and held constant across eras (feed germanyAMS.ts).
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const deRegions2007: State[] = [
   // ── Süden ────────────────────────────────────────────────────────────────

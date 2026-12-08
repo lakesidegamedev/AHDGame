@@ -1,4 +1,4 @@
-import { type CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import { JP_ELECTIONS } from "@/lib/countries/jp/elections";
 import { UK_ELECTIONS } from "@/lib/countries/uk/elections";
 import { US_ELECTIONS } from "@/lib/countries/us/elections";
@@ -9,16 +9,9 @@ import { NG_ELECTIONS } from "@/lib/countries/ng/elections";
 import { BR_ELECTIONS } from "@/lib/countries/br/elections";
 import { CA_ELECTIONS } from "@/lib/countries/ca/elections";
 
-export interface SpawnElectionsResult {
-  message: string;
-  electionId?: string;
-  created?: boolean;
-}
+import type { SpawnElectionsHandler } from "./types";
 
-export type SpawnElectionsHandler = (
-  now: Date,
-  currentTurn?: number
-) => Promise<SpawnElectionsResult | void>;
+export type { SpawnElectionsResult, SpawnElectionsHandler } from "./types";
 
 export const SPAWN_ELECTIONS_REGISTRY: Partial<Record<CountryId, SpawnElectionsHandler>> = {
   US: US_ELECTIONS.spawn,

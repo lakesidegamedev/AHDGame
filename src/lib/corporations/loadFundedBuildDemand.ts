@@ -5,7 +5,7 @@
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import type { Db } from "mongodb";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import type {
   FundedCountryBookRow,
   FundedRegionalBookRow,

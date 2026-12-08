@@ -1,6 +1,9 @@
 import { ObjectId, type Db } from "mongodb";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
-import type { State, PoliticalParty, StateDemographics, StateMetrics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
@@ -166,7 +169,7 @@ export async function seedITBaselines(
       _id: { $in: IT_REGION_IDS } as never,
     });
   }
-  const { itStateBaselines } = await import("@/lib/seeds/it/itStateBaselines");
+  const { itStateBaselines } = await import("@/lib/countries/it/data/itStateBaselines");
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1953BaselineAdjustments } = is1953

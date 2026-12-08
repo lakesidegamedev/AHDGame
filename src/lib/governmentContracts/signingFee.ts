@@ -4,7 +4,9 @@
  */
 import type { Db } from "mongodb";
 import { createHash } from "node:crypto";
-import type { Corporation, ExtractionContract, StateBudget } from "@/lib/db/types";
+import type { StateBudget } from "@/lib/db/types/budget";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { ExtractionContract } from "@/lib/db/types/extractionContract";
 import {
   getCorpFxRate,
   anchorToCorpLiquidCapital,

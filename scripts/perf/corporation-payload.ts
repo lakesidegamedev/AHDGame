@@ -16,7 +16,7 @@
  */
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { MongoClient, ObjectId } from "mongodb";
-import type { Corporation } from "../../src/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { loadCorporationDetailView } from "../../src/lib/corporations/queries/corporationDetail";
 
 function kb(bytes: number): string {

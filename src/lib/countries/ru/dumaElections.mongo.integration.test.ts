@@ -1,6 +1,6 @@
 import { MongoClient, ObjectId } from "mongodb";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { Election, ElectionCandidate } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import { admitRussianDumaRepeatNpcNominees } from "./dumaRepeatNpcAdmission";
 import { admitRussianDumaNpcNominees } from "./dumaNpcAdmission";
 import { certifyRussianDumaRepeat } from "./dumaRepeatResult";

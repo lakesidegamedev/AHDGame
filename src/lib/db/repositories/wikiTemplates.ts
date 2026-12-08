@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { WikiTemplate } from "../types";
+import type { WikiTemplate } from "@/lib/db/types/wikiTemplate";
 import type { CollectionSource } from "./source";
 
 /**

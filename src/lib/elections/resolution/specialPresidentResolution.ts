@@ -7,7 +7,9 @@
 
 import { createHash } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
-import type { Campaign, Election, ElectionCandidate, ElectionVoteTally } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { getElectionsCollection } from "@/lib/db/collections/elections";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
 import { initElectionVoteTally } from "@/lib/elections/engine/tallyManagement";

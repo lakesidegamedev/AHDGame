@@ -4,7 +4,7 @@
  * Keys are the lever ids named by `taxPolicyIds` and `policyRevenueConfigs`.
  * Rungs keep `economic` and `social` because a config may pick by position.
  */
-import type { LegislationPolicyOption } from "@/lib/db/types";
+import type { LegislationPolicyOption } from "@/lib/db/types/legislation";
 
 export type SeedFiscalRung = Pick<LegislationPolicyOption, "id" | "rate" | "economic" | "social">;
 

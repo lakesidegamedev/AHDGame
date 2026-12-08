@@ -1,5 +1,5 @@
 import { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type {
   OfficeType,
   PolicyPositions,

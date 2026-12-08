@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Election, State } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { State } from "@/lib/db/types/state";
 import type { AccumulateVoteTurnPreload } from "@/lib/elections/engine/types";
 import { bindRussianPresidentialElectorate as bind } from "./presidentialElectoratePreload";
 function fixture() {

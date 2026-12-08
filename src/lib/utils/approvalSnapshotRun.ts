@@ -29,7 +29,7 @@ import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { governorAddressesCollection } from "@/lib/db/repositories/governorAddresses";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
-import type { GovernorAddress } from "@/lib/db/types";
+import type { GovernorAddress } from "@/lib/db/types/governorAddress";
 import type { LongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
 import {
   belligerentsOf,
@@ -167,7 +167,11 @@ export async function snapshotApprovalsForTurn(
         }
       )
       .toArray(),
-    findMergedRegionMetricsMany(db, { _id: { $nin: [...NATIONAL_SCOPE_IDS] } }),
+    findMergedRegionMetricsMany(
+      db,
+      { _id: { $nin: [...NATIONAL_SCOPE_IDS] } },
+      { projectFields: true }
+    ),
     loadElectorateGroups(db, {}),
     governorAddressesCollection<GovernorAddress>(db)
       .find(
@@ -224,8 +228,12 @@ export async function snapshotApprovalsForTurn(
         }
       )
       .toArray(),
-    politicalMetricsCollection(db).find({}).toArray(),
-    congressionalDistrictsCollection(db).find({}).toArray() as Promise<CongressionalDistrict[]>,
+    politicalMetricsCollection(db)
+      .find({}, { projection: { countryId: 1, values: 1 }, batchSize: 10_000 })
+      .toArray(),
+    congressionalDistrictsCollection(db)
+      .find({}, { projection: { countryId: 1, stateId: 1, squares: 1 }, batchSize: 10_000 })
+      .toArray() as Promise<CongressionalDistrict[]>,
     statePoliciesCollection<{
       stateId?: string;
       legislationTypeId?: string;

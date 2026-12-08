@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { PartyTenure } from "@/lib/parties/historyQuery";
 import { getOfficeCountry } from "@/lib/utils/politics";

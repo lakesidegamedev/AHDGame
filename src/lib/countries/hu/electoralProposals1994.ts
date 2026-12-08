@@ -4,7 +4,9 @@
  * capacity; rejected decisions remain visible and can be revised by legislators.
  */
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type { Bill, Character, GameState } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { Bill } from "@/lib/db/types/legislation";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { calendarTurn } from "@/lib/utils/gameDate";
 import { hu1994DecisionAvailability, passesHuElectoralAmendment } from "./rules/electoralLaw";

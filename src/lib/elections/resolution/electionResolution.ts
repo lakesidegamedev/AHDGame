@@ -44,7 +44,7 @@ import { resolveRussianCouncilGenerations } from "@/lib/countries/ru/councilReso
 import { certifyRussianDumaRepeat } from "@/lib/countries/ru/dumaRepeatResult";
 import { type RussianDumaRepeatOpeningRecord } from "@/lib/countries/ru/dumaRepeatOpening";
 import { certifyRussianDumaElection } from "@/lib/countries/ru/dumaElectionResult";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { generateElectionNews } from "@/lib/news";
 import { HOUSE_SEATS, UK_COMMONS_SEATS } from "@/lib/constants";
 import {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { FederalBudget, LegislationType } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import { backfillNationalTaxPolicyRecords, buildPolicyResponse } from "./nationalPolicyRecords";
 
 const modernIncomeTax = {

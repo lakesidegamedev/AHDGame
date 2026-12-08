@@ -12,7 +12,9 @@
  * `/elections/[id]/results` page and country-list embeds should go through.
  */
 import type { Db } from "mongodb";
-import type { ElectedOfficial, Election, ElectionVoteTally } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { resolveOfficeKeyForElectionType } from "@/lib/elections/officeResolution";
 import { computeSeatEstimates } from "@/lib/elections/buildPollingData";
 import { resolvedSeatsEstimate } from "@/lib/elections/resolvedSeatsEstimate";

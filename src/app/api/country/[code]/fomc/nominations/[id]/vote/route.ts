@@ -22,7 +22,7 @@ import { getGameTime } from "@/lib/time/gameTime";
 import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { FomcNomination } from "@/lib/db/types/centralBank";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { fomcNominationsCollection } from "@/lib/db/repositories/fomcNominations";

@@ -6,7 +6,8 @@ import { checkRateLimit, rateLimitResponse, BOT_READ_LIMITS } from "@/lib/api/ra
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { buildCharacterHref } from "@/lib/utils/profileUrls";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
-import type { User, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { User } from "@/lib/db/types/user";
 import type { CountryId } from "@/lib/constants/countries";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
@@ -69,7 +70,23 @@ export async function GET(request: Request) {
 
     // Fetch extra to account for banned user filtering
     const characters = await charactersCollection(db)
-      .find(query)
+      .find(query, {
+        projection: {
+          _id: 1,
+          userId: 1,
+          sequentialId: 1,
+          name: 1,
+          party: 1,
+          countryId: 1,
+          homeState: 1,
+          currentOffice: 1,
+          politicalInfluence: 1,
+          nationalInfluence: 1,
+          favorability: 1,
+          actions: 1,
+          funds: 1,
+        },
+      })
       .sort({ [sortField]: -1 })
       .limit(limit * 2)
       .toArray();
@@ -102,12 +119,15 @@ export async function GET(request: Request) {
     const parties =
       partyLookups.length > 0
         ? await politicalPartiesCollection(db)
-            .find({
-              $or: partyLookups.map((l) => ({
-                countryId: l.countryId,
-                sequentialId: l.sequentialId,
-              })),
-            })
+            .find(
+              {
+                $or: partyLookups.map((l) => ({
+                  countryId: l.countryId,
+                  sequentialId: l.sequentialId,
+                })),
+              },
+              { projection: { countryId: 1, sequentialId: 1, name: 1, color: 1 } }
+            )
             .toArray()
         : [];
     // Key by countryId:sequentialId

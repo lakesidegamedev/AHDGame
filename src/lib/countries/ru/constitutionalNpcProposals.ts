@@ -7,7 +7,7 @@
  */
 import type { Db } from "mongodb";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import {

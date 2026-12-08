@@ -13,7 +13,8 @@
  */
 import type { ConflictCapacityObligation } from "@/lib/db/types/conflictCapacity";
 import type { Db } from "mongodb";
-import type { State, GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
 import {
   SUB_REGION_SEEDS,
   CAPITAL_SUBREGION,

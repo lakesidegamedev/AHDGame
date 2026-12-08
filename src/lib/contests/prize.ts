@@ -7,7 +7,7 @@ import { afterCommit } from "@/lib/db/sessionDb";
  * attributed `contest_prize` mint and announced by notification.
  */
 import type { Db } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { ContestKind } from "@/lib/db/types/contestRound";
 import { getCountryIdForCurrency, type CurrencyCode } from "@/lib/constants/currencies";
 import { buildPersonalBalanceInc, getHomeCurrency } from "@/lib/currency/characterFunds";

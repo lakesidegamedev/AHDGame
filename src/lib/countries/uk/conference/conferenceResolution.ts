@@ -28,7 +28,7 @@ import type {
   ConferenceRulesMotion,
   UKPartyConference,
 } from "@/lib/countries/uk/conference/types";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   partySeqIdOf,

@@ -10,7 +10,7 @@ import { getDb } from "@/lib/mongodb";
 import { ownsConfiguredWebhooks } from "@/lib/deploymentIdentity";
 import { sendDiscordWebhookMultiple, type DiscordEmbed } from "@/lib/discordWebhooks";
 import { createNotification } from "@/lib/notifications";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { loadPublicPosts } from "@/lib/changelog/posts";
 import { compareVersionsDesc } from "@/lib/changelog/postUtils";
 import type { ChangelogPost } from "@/lib/changelog/types";

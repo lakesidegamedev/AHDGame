@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { createSystemNewsPost } from "@/lib/news";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 

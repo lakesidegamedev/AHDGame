@@ -32,7 +32,7 @@
 
 import { connectDb, closeDb } from "../../utils/db";
 import { COUNTRY_CURRENCY_MAP } from "../../../src/lib/constants/currencies";
-import type { Corporation } from "../../../src/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 const MARKER_ID = "legacy-corp-currency-code";
 const PREREQ_MARKER = "corp-economy-to-local-currency";

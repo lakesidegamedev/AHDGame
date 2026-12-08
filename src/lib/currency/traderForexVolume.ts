@@ -9,7 +9,8 @@
  */
 import type { Db, ObjectId } from "mongodb";
 import { VOLUME_LOOKBACK_TURNS } from "@/lib/constants/currencies";
-import type { ExchangeRate, TradeHistoryEntry, TradeSource } from "@/lib/db/types";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
+import type { TradeHistoryEntry, TradeSource } from "@/lib/db/types/tradeHistory";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { tradeHistoryCollection } from "@/lib/db/repositories/tradeHistory";
 

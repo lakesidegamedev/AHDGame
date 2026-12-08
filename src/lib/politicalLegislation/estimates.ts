@@ -20,6 +20,15 @@ import { isNewGenerationType } from "./project";
 import type { LawCountryId } from "./types";
 import { taxRateBoundsFromExistingOptions } from "@/lib/resetLegislation/rules/taxRate";
 
+type EstimateDocument = Record<string, unknown> &
+  Partial<Pick<LegislationType, "taxSlider" | "taxRateChange" | "policyOptions">>;
+
+function indexedTaxRates<T extends { [K in keyof T]: number | undefined }>(
+  rates: T | undefined
+): Partial<Record<string, number>> | undefined {
+  return rates;
+}
+
 export interface LawLevelEstimate {
   level: 0 | 1 | 2 | 3 | 4;
   cost: number;
@@ -75,7 +84,7 @@ import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
  */
 export async function attachPoliticalLegislationEstimates(
   db: Db,
-  docs: Array<Record<string, unknown>>,
+  docs: Array<EstimateDocument>,
   country: string | null | undefined,
   regionId: string | null | undefined,
   incomeBandIndexByCountry: Partial<Record<string, number>> | null,
@@ -84,11 +93,11 @@ export async function attachPoliticalLegislationEstimates(
   const cc = (country ?? "us").toLowerCase();
   if (!NEW_GENERATION_COUNTRIES.has(cc) && !includeLegacyExactTaxes) return docs;
   const countryId = cc.toUpperCase() as LawCountryId;
-  const hasNewGeneration = docs.some((d) => isNewGenerationType(d as unknown as LegislationType));
+  const hasNewGeneration = docs.some((d) => isNewGenerationType(d));
   const hasLegacyExactTax =
     includeLegacyExactTaxes &&
     docs.some((doc) => {
-      const type = doc as unknown as LegislationType;
+      const type = doc;
       return !type.taxSlider && Boolean(type.taxRateChange) && Boolean(type.policyOptions?.length);
     });
   if (!hasNewGeneration && !hasLegacyExactTax) return docs;
@@ -104,7 +113,7 @@ export async function attachPoliticalLegislationEstimates(
     { projection: { taxRates: 1, taxBases: 1, incomeTaxShares: 1 } }
   );
   const hasStateSlider = docs.some((d) => {
-    const lt = d as unknown as LegislationType;
+    const lt = d;
     return Boolean(
       (lt.taxSlider && lt.taxSlider.scope === "state") ||
       (includeLegacyExactTaxes && lt.taxRateChange?.scope === "state")
@@ -120,7 +129,7 @@ export async function attachPoliticalLegislationEstimates(
       : null;
 
   return docs.map((doc) => {
-    const lt = doc as unknown as LegislationType;
+    const lt = doc;
     if (!isNewGenerationType(lt)) {
       if (!includeLegacyExactTaxes || !lt.taxRateChange || !lt.policyOptions?.length) return doc;
       let bounds;
@@ -136,7 +145,7 @@ export async function attachPoliticalLegislationEstimates(
       const currentRate =
         tier && rates
           ? incomeTaxRate(rates, tier)
-          : (rates as unknown as Record<string, unknown> | undefined)?.[lt.taxRateChange.taxType];
+          : indexedTaxRates(rates)?.[lt.taxRateChange.taxType];
       if (typeof currentRate !== "number" || !Number.isFinite(currentRate)) return doc;
       const stateBaseKey = STATE_TAX_BASE_KEY[lt.taxRateChange.taxType];
       const federalBaseKey = TAX_BASE_KEY[lt.taxRateChange.taxType];
@@ -177,8 +186,7 @@ export async function attachPoliticalLegislationEstimates(
       const currentRate =
         tier && rates
           ? incomeTaxRate(rates, tier)
-          : ((rates as unknown as Record<string, number> | undefined)?.[lt.taxSlider.taxType] ??
-            lt.taxSlider.baselineRate);
+          : (indexedTaxRates(rates)?.[lt.taxSlider.taxType] ?? lt.taxSlider.baselineRate);
       const stateBaseKey = STATE_TAX_BASE_KEY[lt.taxSlider.taxType];
       const federalBaseKey = TAX_BASE_KEY[lt.taxSlider.taxType];
       const taxBase = useStateBudget

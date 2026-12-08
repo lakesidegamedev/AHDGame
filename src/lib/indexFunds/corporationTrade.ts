@@ -5,7 +5,7 @@ import { fundTradeCapabilities } from "./tradeCapabilities";
  * anchor values. Orders retain receipts and audit witnesses for safe retries.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { badRequest, errorResponse, handleRouteError } from "@/lib/api/errors";
 import { runTransactionWithSessionRetry } from "@/lib/db/transactionWithRetry";
 import {

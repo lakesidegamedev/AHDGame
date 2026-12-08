@@ -1,7 +1,7 @@
 import { withSessionDb } from "@/lib/db/sessionDb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { Db, ObjectId } from "mongodb";
-import type { ExecutiveEndorsement } from "@/lib/db/types";
+import type { ExecutiveEndorsement } from "@/lib/db/types/executiveEndorsement";
 import { applyEndorsementSupportBump } from "@/lib/elections/campaigns/supportEvents";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { executiveEndorsementsCollection } from "@/lib/db/repositories/executiveEndorsements";

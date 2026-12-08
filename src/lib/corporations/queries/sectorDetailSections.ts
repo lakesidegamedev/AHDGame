@@ -12,13 +12,9 @@ import { securedSaleMergeRefusal } from "@/lib/banking/constructionSaleMerge";
  */
 import { sectorFxSpreadBetween } from "@/lib/currency/sectorFxSpread";
 import type { Db } from "mongodb";
-import type {
-  CommodityPrice,
-  CorporateSector,
-  Corporation,
-  FederalBudget,
-  StateBudget,
-} from "@/lib/db/types";
+import type { FederalBudget, StateBudget } from "@/lib/db/types/budget";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
+import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import { sectorEconomicRevenue } from "@/lib/corporations/sectorRevenueBasis";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countries";

@@ -5,7 +5,7 @@ import { withAdminAuth } from "@/lib/api/withAdminAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
-import type { Achievement } from "@/lib/db/types";
+import type { Achievement } from "@/lib/db/types/achievement";
 import { listAchievementsWithEarnedCounts } from "@/lib/achievements/earnedCounts";
 import { invalidateDefinitionsCache } from "@/lib/achievements/cache";
 import { achievementsCollection } from "@/lib/db/repositories/achievements";

@@ -5,7 +5,7 @@
  * Income uses era-neutral relative tiers.
  */
 
-import type { CNRegionLayer1 } from "@/lib/seeds/cn/cnRegionCensusData";
+import type { CNRegionLayer1 } from "@/lib/countries/cn/data/cnRegionCensusData";
 
 export const cnRegionCensusData2023: Record<string, CNRegionLayer1> = {
   // Dongbei (Northeast) — demographic crisis zone: lowest fertility in China,

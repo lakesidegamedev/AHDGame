@@ -17,20 +17,18 @@
  */
 
 import { connectDb, closeDb } from "../utils/db";
-import type {
-  State,
-  PoliticalParty,
-  CensusGroupView,
-  StateDemographicTurnout,
-  StatePartyOrg,
-  StateMetrics,
-} from "../../src/lib/db/types";
+import type { CensusGroupView } from "@/lib/db/types/demographics";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { ukRegions } from "../../src/lib/seeds/uk/ukRegions";
 import { ukParties } from "../../src/lib/seeds/uk/ukParties";
-import { ukRegionDemographics } from "../../src/lib/seeds/uk/ukRegionDemographics";
-import { ukDemographicTurnout } from "../../src/lib/seeds/uk/ukDemographicTurnout";
+import { ukRegionDemographics } from "@/lib/countries/uk/data/ukRegionDemographics";
+import { ukDemographicTurnout } from "@/lib/countries/uk/data/ukDemographicTurnout";
 import { ukStateMetrics } from "../../src/lib/seeds/uk/ukStateMetrics";
-import { calculateUKStatePartyOrgs } from "../../src/lib/seeds/uk/ukStatePartyOrgCalculations";
+import { calculateUKStatePartyOrgs } from "@/lib/countries/uk/data/ukStatePartyOrgCalculations";
 import { calculateStateLeanForCache } from "../../src/lib/demographics/cachedStateLean";
 import { ObjectId } from "mongodb";
 import { getNextSequentialId } from "../../src/lib/db/sequentialId";

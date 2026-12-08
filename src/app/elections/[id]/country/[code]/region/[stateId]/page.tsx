@@ -18,7 +18,7 @@ import { useGameEvents, useGameTurnStatus } from "@/hooks/useGameEvents";
 import { useAuthMe } from "@/contexts/AuthDataContext";
 import { DEFAULT_CYCLE_ANCHOR_CONTEXT } from "@/lib/elections/cycleAnchorContext";
 import { UK_REGION_NAMES, RU_REGION_NAMES } from "@/lib/constants/states";
-import { US_STATE_AND_DC_NAMES } from "@/lib/constants/usStateNames";
+import { US_STATE_AND_DC_NAMES } from "@/lib/countries/us/data/usStateNames";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 interface Election {

@@ -14,11 +14,14 @@
  */
 
 import { plantBuildProgress } from "@/lib/corporations/rules/plantBuildProgress";
+import {
+  buildRunningSoldView,
+  type PlacementTone,
+} from "@/lib/corporations/rules/runningSoldReading";
 import { formatCount } from "@/lib/ui/numbers";
-import { ownSiteLabel } from "@/lib/corporations/ownSiteDeliveries";
 import { OWN_TRUCK_HAUL_TITLE, ownTruckHaulLabel } from "@/lib/corporations/ownTruckHaul";
 import { type FillRateBand } from "@/lib/corporations/financialFogOfWar";
-import { FILL_BAND_TEXT, fillBandSentence, fillBandShort, formatFillPercent } from "./fillBand";
+import { fillBandSentence, formatFillPercent } from "./fillBand";
 
 export { FILL_BAND_TEXT, fillBandSentence, fillBandShort, formatFillPercent } from "./fillBand";
 import type { BuildQueueSummary } from "@/lib/corporations/sectorBuildQueue";
@@ -356,19 +359,23 @@ export function roomInPlantsLabel(
   return `about ${plants.toLocaleString("en-US")} ${noun}`;
 }
 
-/** Column heading and its tooltip for the one running and sold reading. */
-export const RUNNING_SOLD_HEADING = "Running / sold";
+/** Column heading and its tooltip for the one running and placement reading. */
+export const RUNNING_SOLD_HEADING = "Run / placed";
 export const RUNNING_SOLD_HEADING_TITLE =
-  "Running: how much of what these plants could make they actually made last turn. Sold: how much of what they offered for sale found buyers.";
+  "Run: share of capacity actually produced last turn. Placed: share of offered output sold to buyers or sent to your own sites.";
+
+const PLACEMENT_TONE_TEXT: Record<PlacementTone, string> = {
+  success: "text-success",
+  warning: "text-warning",
+  error: "text-error",
+  internal: "text-info",
+  muted: "text-muted",
+};
 
 /**
- * The one reading of how a sector's plants did last turn, used by every table:
- * "Running 55%" (made over what the plants could make) and "Sold 45%" (sold
- * over made). Each figure carries its own label, because two bare percentages
- * side by side read as one number over another.
- *
- * `fill` is null and `band` set for a viewer without the exact rate (rivals):
- * the sold line then shows the band word, as the fill chip does.
+ * Shared reading of how a sector's plants ran and placed their output last turn.
+ * Internal deliveries to the company's own sites count as placed rather than
+ * failing at 0% sold.
  */
 export function RunningSoldReading({
   produced,
@@ -392,16 +399,9 @@ export function RunningSoldReading({
   /** TEU the company's own trucks hauled out of this state last turn. */
   ownTruckHaulTeu?: number | null;
   className?: string;
-  /** Single-line "87% / 66%" reading for dense overview tables. */
+  /** Single-line "87% / 66%" (or "100% / 100% int") reading for dense tables. */
   compact?: boolean;
 }) {
-  const soldWhole = fill != null && Number.isFinite(fill) ? Math.round(fill * 100) / 100 : null;
-  const ownSite = ownSiteLabel(
-    ownSiteShare != null && soldWhole != null
-      ? Math.min(ownSiteShare, Math.max(0, 1 - soldWhole))
-      : ownSiteShare,
-    "all output"
-  );
   const ownTrucks = ownTruckHaulLabel(ownTruckHaulTeu);
   if (plantCount === 0) {
     return (
@@ -414,31 +414,56 @@ export function RunningSoldReading({
     );
   }
   const used = capacityUsedFraction(produced, capacity);
-  const exactFill = fill != null && Number.isFinite(fill);
+  const view = buildRunningSoldView({ fill, band, ownSiteShare });
+  const toneClass = PLACEMENT_TONE_TEXT[view.tone];
+  const ownSiteTitle =
+    view.ownSitesPct != null && view.ownSitesPct > 0
+      ? `${view.ownSitesPct}% of all output (all products together) went to your company's other sites. It earns no revenue here and is not counted as sold. The plant is supplying the company, not failing. Goods your own trucks haul to other buyers are not part of this figure.`
+      : null;
+
+  const placementTitle =
+    view.kind === "none"
+      ? "Nothing was made last turn, so nothing could be sold."
+      : view.kind === "band"
+        ? `${fillBandSentence(view.band!)}. You do not have access to this corporation's exact sales.`
+        : view.kind === "internal"
+          ? `${view.ownSitesPct}% of all output went to your own sites (${view.unsoldPct}% unsold). ${ownSiteTitle}`
+          : view.kind === "mixed"
+            ? soldShareTitle(
+                `${view.placedPct}% placed: ${view.soldPct}% sold to outside buyers, ${view.ownSitesPct}% sent to your own sites, ${view.unsoldPct}% unsold. ${ownSiteTitle}`
+              )
+            : soldShareTitle(
+                `${fillBandSentence(view.band!)}. Share of what these plants offered for sale last turn, made plus stock, that found buyers.`
+              );
+
   if (compact) {
-    const soldText =
-      band == null ? "n/a" : exactFill ? formatFillPercent(fill) : fillBandShort(band);
     const runText = used != null ? `${Math.round(used * 100)}%` : "n/a";
     const summaryParts = [
       used != null ? `Running: ${runText} of capacity.` : null,
-      band != null ? `Sold: ${soldText} (${fillBandSentence(band)}).` : "Sold: n/a.",
-      ownSite,
+      placementTitle,
       ownTrucks,
     ].filter(Boolean);
     return (
       <span
-        className={`inline-flex items-center justify-end gap-1 whitespace-nowrap font-mono text-body-sm tabular-nums ${className}`.trim()}
+        className={`inline-flex flex-col items-end text-body-sm leading-tight ${className}`.trim()}
         title={summaryParts.join(" ")}
       >
-        <span
-          className={used != null && used < 0.5 ? "font-medium text-warning" : "text-foreground"}
-        >
-          {runText}
+        <span className="inline-flex items-center justify-end gap-1 whitespace-nowrap font-mono tabular-nums">
+          <span
+            className={used != null && used < 0.5 ? "font-medium text-warning" : "text-foreground"}
+          >
+            {runText}
+          </span>
+          <span className="text-muted">/</span>
+          <span className={view.kind === "none" ? "text-muted" : `font-medium ${toneClass}`}>
+            {view.compactValue}
+          </span>
         </span>
-        <span className="text-muted">/</span>
-        <span className={band == null ? "text-muted" : `font-medium ${FILL_BAND_TEXT[band]}`}>
-          {soldText}
-        </span>
+        {view.compactSub && (
+          <span className="whitespace-nowrap font-mono text-body-sm tabular-nums text-muted">
+            {view.compactSub}
+          </span>
+        )}
       </span>
     );
   }
@@ -457,33 +482,17 @@ export function RunningSoldReading({
           </span>
         </span>
       )}
-      <span
-        className="tabular-nums"
-        title={
-          band == null
-            ? "Nothing was made last turn, so nothing could be sold."
-            : exactFill
-              ? soldShareTitle(
-                  `${fillBandSentence(band)}. Share of what these plants offered for sale last turn, made plus stock, that found buyers.`
-                )
-              : `${fillBandSentence(band)}. You do not have access to this corporation's exact sales.`
-        }
-      >
-        <span className="text-muted">Sold </span>
-        {band == null ? (
+      <span className="tabular-nums" title={placementTitle}>
+        <span className="text-muted">{view.fullLabel} </span>
+        {view.kind === "none" ? (
           <span className="text-muted">n/a</span>
         ) : (
-          <span className={`font-mono font-medium ${FILL_BAND_TEXT[band]}`}>
-            {exactFill ? formatFillPercent(fill) : fillBandShort(band)}
-          </span>
+          <span className={`font-mono font-medium ${toneClass}`}>{view.fullValue}</span>
         )}
       </span>
-      {ownSite && (
-        <span
-          className="tabular-nums text-muted"
-          title="Share of everything this sector made, all products together, that went to your company's other sites. It earns no revenue here and is not counted as sold. The plant is supplying the company, not failing. Goods your own trucks haul to other buyers are not part of this figure."
-        >
-          {ownSite}
+      {view.fullSub && (
+        <span className="tabular-nums text-muted" title={ownSiteTitle ?? undefined}>
+          {view.fullSub}
         </span>
       )}
       {ownTrucks && (

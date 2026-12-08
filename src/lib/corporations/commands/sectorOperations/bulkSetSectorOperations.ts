@@ -5,7 +5,7 @@ import { estimateWageChange } from "@/lib/corporations/rules/bulkWagePreview";
 import { loadValuationFxRates } from "@/lib/currency/corporationCapital";
 import { buildSectorCurrencyRestatement } from "@/lib/corporations/queries/corporationDetail/currencyRestatement";
 import { NextResponse } from "next/server";
-import type { AnyBulkWriteOperation, Db } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
@@ -13,7 +13,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { bulkSectorOperationsSchema } from "@/lib/api/schemas/corporations";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import {
   OPERATING_SECTOR_TYPE_LABELS,
   type OperatingSectorType,
@@ -67,7 +67,7 @@ export async function bulkSetSectorOperations(request: Request, { params }: Rout
       return errorResponse(parsed.status, parsed.error);
     }
     const body = parsed.data;
-    const { countryId, sectorType, targetGrowthRate, preview } = body;
+    const { countryId, sectorType, sectorIds, targetGrowthRate, preview } = body;
     const productionPolicy = body.productionPolicy; // pragma: allowlist secret
     const { pricingPosture, wageLevel } = body;
 
@@ -86,6 +86,7 @@ export async function bulkSetSectorOperations(request: Request, { params }: Rout
       return bulkSetCapacity(db, corporation, auth.user.userId, body.capacity, {
         countryId,
         sectorType,
+        sectorIds,
         preview,
       });
     }
@@ -114,8 +115,12 @@ export async function bulkSetSectorOperations(request: Request, { params }: Rout
       );
     }
 
-    const filter: Record<string, unknown> = { corporationId: corporation._id, countryId };
+    const filter: Record<string, unknown> = { corporationId: corporation._id };
+    if (countryId) filter.countryId = countryId;
     if (sectorType) filter.sectorType = sectorType;
+    if (sectorIds?.length) {
+      filter._id = { $in: sectorIds.map((sectorId) => new ObjectId(sectorId)) };
+    }
 
     const sectors = await corporateSectorsCollection(db).find(filter).toArray();
 
@@ -144,7 +149,15 @@ export async function bulkSetSectorOperations(request: Request, { params }: Rout
     const persistedCostBySector = new Map<string, number>();
 
     if (targetGrowthRate !== undefined) {
-      const primeRate = await resolveCountryPrimeRate(db, countryId);
+      const primeRateByCountry = new Map<string, number>();
+      const resolvePrime = async (cid: CountryId) => {
+        const cached = primeRateByCountry.get(cid);
+        if (cached !== undefined) return cached;
+        const rate = await resolveCountryPrimeRate(db, cid);
+        primeRateByCountry.set(cid, rate);
+        return rate;
+      };
+      if (countryId) await resolvePrime(countryId);
       // CEO Business Acumen lowers growth cost — read once so persisted/projected
       // costs match what the turn engine charges.
       const ceoChar = corporation.ceoId
@@ -166,6 +179,9 @@ export async function bulkSetSectorOperations(request: Request, { params }: Rout
       let projectedTotal = 0;
       let currentTotal = 0;
       for (const s of sectors) {
+        const primeRate = await resolvePrime(
+          (countryId ?? s.countryId ?? corporation.countryId) as CountryId
+        );
         const marketSharePct = await fetchSectorMarketSharePercent(db, s, corporation);
         const activeRate = s.currentGrowthRate ?? s.growthRate ?? 0;
         const techGrowthMult = techMultFor(s);
@@ -279,17 +295,21 @@ export async function bulkSetSectorOperations(request: Request, { params }: Rout
           : `pricing ${clampedPosture > 0 ? "+" : ""}${Math.round(clampedPosture * 100)}%`
       );
     }
+    const logCountryId = (countryId ?? corporation.countryId) as CountryId;
+    const scopeSummary = sectorIds?.length
+      ? `${sectors.length} selected holdings`
+      : `${sectors.length} holdings in ${logCountryId}`;
     void logEconomicAction(db, {
       characterId: corporation.ceoId,
       userId: auth.user.userId,
       actionType: "growSector",
       turn: await getCurrentTurn(db).catch(() => 0),
       characterName: corporation.name,
-      countryId,
+      countryId: logCountryId,
       // Bulk growth / production / pricing: no immediate cash or MS. // pragma: allowlist secret
       result: {
         success: true,
-        message: `Bulk set ${typeLabel} ${parts.join(" + ")} across ${sectors.length} holdings in ${countryId}`,
+        message: `Bulk set ${typeLabel} ${parts.join(" + ")} across ${scopeSummary}`,
       },
     }).catch(() => {});
 
@@ -328,7 +348,12 @@ async function bulkSetCapacity(
   corporation: Corporation,
   userId: string,
   action: "mothball" | "reactivate",
-  scope: { countryId: CountryId; sectorType?: OperatingSectorType; preview?: boolean }
+  scope: {
+    countryId?: CountryId;
+    sectorType?: OperatingSectorType;
+    sectorIds?: string[];
+    preview?: boolean;
+  }
 ) {
   const mode = await getMarketSystemMode();
   if (!isMarketSystemMode(mode) || !marketAtLeast(mode, "plants")) {
@@ -340,9 +365,12 @@ async function bulkSetCapacity(
   const mothballed = action === "mothball";
   const filter: Record<string, unknown> = {
     corporationId: corporation._id,
-    countryId: scope.countryId,
   };
+  if (scope.countryId) filter.countryId = scope.countryId;
   if (scope.sectorType) filter.sectorType = scope.sectorType;
+  if (scope.sectorIds?.length) {
+    filter._id = { $in: scope.sectorIds.map((sectorId) => new ObjectId(sectorId)) };
+  }
   const sectors = await corporateSectorsCollection(db).find(filter).toArray();
   const needsChange = sectors.filter(
     (s) => (s.mothballed === true) !== mothballed || (s.activeCapacityPercent ?? 100) !== 100
@@ -386,16 +414,19 @@ async function bulkSetCapacity(
   const typeLabel = scope.sectorType
     ? OPERATING_SECTOR_TYPE_LABELS[scope.sectorType]
     : "all sectors";
+  const logCountryId = (scope.countryId ?? corporation.countryId) as CountryId;
   void logEconomicAction(db, {
     characterId: corporation.ceoId,
     userId,
     actionType: mothballed ? "mothballSector" : "reactivateSector",
     turn: currentTurn,
     characterName: corporation.name,
-    countryId: scope.countryId,
+    countryId: logCountryId,
     result: {
       success: true,
-      message: `Bulk ${action} ${typeLabel}: ${changedCount} holdings in ${scope.countryId}`,
+      message: scope.sectorIds?.length
+        ? `Bulk ${action} ${typeLabel}: ${changedCount} selected holdings`
+        : `Bulk ${action} ${typeLabel}: ${changedCount} holdings in ${logCountryId}`,
     },
   }).catch(() => {});
 

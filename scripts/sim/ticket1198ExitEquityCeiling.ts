@@ -15,7 +15,8 @@
  */
 import { MongoClient, ObjectId } from "mongodb";
 import * as dotenv from "dotenv";
-import type { Bond, Corporation, CorporateSector } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { corpExitEquityAnchor } from "@/lib/bonds/corpExitEquity";
 import { sumBondPrincipalAnchor } from "@/lib/bonds/bondPrincipalSum";

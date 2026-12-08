@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { EconomicMetric, EconomicVitalSigns } from "@/lib/db/types";
+import type { EconomicMetric, EconomicVitalSigns } from "@/lib/db/types/economicVitalSigns";
 import { economicVitalSignsCollection } from "@/lib/db/repositories/economicVitalSigns";
 export { GLOBAL_FINANCIAL_CRISIS_KEY } from "./financialCrisisKey";
 

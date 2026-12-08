@@ -14,7 +14,7 @@
  * 1979 Brazil had fewer states and a 67-seat Senate. The structural seat count
  * is era-invariant here.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const brRegions1979: State[] = [
   {

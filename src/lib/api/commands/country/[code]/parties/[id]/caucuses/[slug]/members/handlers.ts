@@ -16,7 +16,9 @@ import {
   CAUCUS_NPP_RECRUIT_MIN_RELATIONSHIP,
 } from "@/lib/constants/partyOrg";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
-import type { CaucusMembership, NPP, NPPRelationship } from "@/lib/db/types";
+import type { CaucusMembership } from "@/lib/db/types/caucus";
+import type { NPP } from "@/lib/db/types/npp";
+import type { NPPRelationship } from "@/lib/db/types/nppInfluence";
 import { isSameCountry } from "@/lib/api/sameCountry";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";

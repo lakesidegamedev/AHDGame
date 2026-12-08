@@ -5,7 +5,7 @@
  */
 import { loadEnactedRussianDumaLaw } from "./dumaElectoralProposals1995";
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
 import { calendarTurn, turnToGameMonth } from "@/lib/utils/gameDate";

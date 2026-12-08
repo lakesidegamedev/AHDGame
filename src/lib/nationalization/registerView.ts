@@ -1,11 +1,9 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type {
-  GovernmentApproval,
-  NationalizationLedgerEntry,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";
+import type { NationalizationLedgerEntry } from "@/lib/db/types/nationalizationLedger";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryLeaderState } from "@/lib/db/types/countryLeaderState";
 import { writeGovBudgetLocal } from "@/lib/currency/govBudgetFields";
 import {

@@ -4,7 +4,7 @@ import { requireModerator } from "@/lib/api/requireModerator";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { createWikiPageSchema } from "@/lib/api/schemas/wiki";
-import type { WikiPage } from "@/lib/db/types";
+import type { WikiPage } from "@/lib/db/types/wikiPage";
 import { getGameStamp } from "@/lib/wiki/gameConfig";
 import { revalidatePath } from "next/cache";
 import { ObjectId } from "mongodb";

@@ -1,15 +1,14 @@
 import { ObjectId, type Db } from "mongodb";
+import type { BillWhip } from "@/lib/db/types/billWhip";
+import type { Caucus, CaucusMembership } from "@/lib/db/types/caucus";
 import type {
-  Caucus,
   CaucusChairCandidate,
   CaucusChairElection,
   CaucusChairVote,
-  CaucusMembership,
-  BillWhip,
-  Character,
-  NPP,
-  NPPRelationship,
-} from "@/lib/db/types";
+} from "@/lib/db/types/caucusChairElection";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { NPPRelationship } from "@/lib/db/types/nppInfluence";
 import type { CountryId } from "@/lib/constants/countries";
 import { CAUCUS_NPP_RETENTION_MIN_RELATIONSHIP } from "@/lib/constants/partyOrg";
 import { buildWhipDefianceSnapshots } from "@/lib/partyWhips/whipDefiance";

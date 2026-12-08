@@ -1,12 +1,10 @@
 import { ObjectId, type Db } from "mongodb";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
-import type {
-  State,
-  PoliticalParty,
-  StateDemographics,
-  StateDemographicTurnout,
-  StateMetrics,
-} from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
@@ -87,7 +85,7 @@ export async function seedCNDemographics(
   }
 
   const { cnRegionDemographics: cnRegionDemographicsStatic } =
-    await import("@/lib/seeds/cn/cnRegionDemographics");
+    await import("@/lib/countries/cn/data/cnRegionDemographics");
   const is1991 = preset === "1991-default";
   const { applyEra1991DemographicAdjustments } = is1991
     ? await import("@/lib/seeds/reference/stateDemographics1991")
@@ -118,7 +116,7 @@ export async function seedCNDemographics(
     await stateDemographicsCollection(db).updateOne({ _id }, { $set: demoData }, { upsert: true });
   }
 
-  const { cnDemographicTurnout } = await import("@/lib/seeds/cn/cnDemographicTurnout");
+  const { cnDemographicTurnout } = await import("@/lib/countries/cn/data/cnDemographicTurnout");
   for (const turnout of cnDemographicTurnout) {
     const { _id, ...turnoutData } = turnout;
     await stateDemographicTurnoutCollection(db).updateOne(
@@ -181,7 +179,7 @@ export async function seedCNBaselines(
       _id: { $in: CN_REGION_IDS } as never,
     });
   }
-  const { cnStateBaselines } = await import("@/lib/seeds/cn/cnStateBaselines");
+  const { cnStateBaselines } = await import("@/lib/countries/cn/data/cnStateBaselines");
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
   const is1991 = preset === "1991-default";
@@ -215,7 +213,7 @@ export async function seedCNBaselines(
 }
 
 export async function seedCNGovernmentFormation(db: Db, log: (msg: string) => void) {
-  const { cnGovernmentFormation } = await import("@/lib/seeds/cn/cnGovernmentFormation");
+  const { cnGovernmentFormation } = await import("@/lib/countries/cn/data/cnGovernmentFormation");
   const now = new Date();
   const { _id, ...formationData } = cnGovernmentFormation;
   await governmentFormationsCollection(db).updateOne(

@@ -11,7 +11,7 @@ vi.mock("@/lib/turn/withTurnValueSettlement", () => ({
 }));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 
 const { proposeMock, upsertMock, imposeMock, liftMock, tradeBillMock, warMock } = vi.hoisted(

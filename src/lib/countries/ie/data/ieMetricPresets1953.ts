@@ -1,4 +1,4 @@
-import type { MetricPresetBundle } from "@/lib/seeds/ie/ieMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/ie/data/ieMetricPresets";
 
 /**
  * 1953 Ireland — Éamon de Valera / Fianna Fáil (returned to power 1951-54). Protectionist

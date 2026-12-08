@@ -1,6 +1,6 @@
 import type { CountryId } from "@/lib/constants/countries";
 import type { PartyCommitteeTitles, PartyLeadershipTitles } from "@/lib/db/types/party";
-import type { NationalPartyElectionPosition } from "@/lib/db/types";
+import type { NationalPartyElectionPosition } from "@/lib/db/types/nationalPartyElection";
 import type { PositionShiftAxis, RetiredPositionShiftAxis } from "@/lib/db/types/committeeProposal";
 import type { TreasuryPresetId } from "@/lib/treasury/partyTreasuryPresets";
 

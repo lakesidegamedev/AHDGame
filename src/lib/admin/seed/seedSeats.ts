@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { Seat } from "@/lib/db/types";
+import type { Seat } from "@/lib/db/types/seat";
 import type { CountryId } from "@/lib/constants/countries";
 import { buildSeatId, getLocalRegionId } from "@/lib/seats";
 import { SENATE_CLASSES, getCnPeoplesCongressSeats } from "@/lib/constants";
@@ -25,7 +25,7 @@ import { IE_GEOGRAPHY } from "@/lib/countries/ie/geography";
 import { NG_GEOGRAPHY } from "@/lib/countries/ng/geography";
 import { BR_GEOGRAPHY } from "@/lib/countries/br/geography";
 import { IE_LOCAL_COUNCIL_SEATS } from "@/lib/countries/ie/data/ieLocalCouncilSeats";
-import { US_STATE_NAMES } from "@/lib/constants/usStateNames";
+import { US_STATE_NAMES } from "@/lib/countries/us/data/usStateNames";
 import { CA_REGION_NAMES } from "@/lib/countries/ca/geographyFacts";
 import { CA_COMMONS_SEATS_PER_REGION } from "@/lib/countries/ca/data/caRegions2027";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";

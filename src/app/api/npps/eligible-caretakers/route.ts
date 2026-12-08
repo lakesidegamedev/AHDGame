@@ -12,7 +12,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import type { UnifiedCabinetMember } from "@/lib/db/types/unifiedCabinetMember";
 import { nppAutonomyAtLeast } from "@/lib/nppAutonomy/featureFlag";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";

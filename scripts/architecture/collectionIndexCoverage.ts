@@ -1,5 +1,7 @@
 /** New world collections need a bootstrap index plan or a reviewed primary-key policy. */
 export const PRIMARY_KEY_INDEX_POLICIES: Readonly<Record<string, string>> = {
+  fundFloatSettlements:
+    "Archived settlement proofs are upserted by settlement _id and recovered by that _id with a fundId ownership guard; no secondary scans.",
   bondMarketPools:
     "One pool per currency, keyed by currency _id. Lifecycle and accounting passes also read the entire bounded currency roster.",
   equityMarketPools:

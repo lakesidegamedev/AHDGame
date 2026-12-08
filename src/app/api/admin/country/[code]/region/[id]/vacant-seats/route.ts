@@ -12,7 +12,8 @@ import {
   type CountryId,
   type RegionAppointableSeatSpec,
 } from "@/lib/constants/countries";
-import type { ElectedOfficial, State, SenateClass } from "@/lib/db/types";
+import type { ElectedOfficial, SenateClass } from "@/lib/db/types/officials";
+import type { State } from "@/lib/db/types/state";
 import { SENATE_CLASSES } from "@/lib/constants";
 import { subNationalChamberSeats } from "@/lib/constants/states";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";

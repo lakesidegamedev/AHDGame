@@ -37,7 +37,7 @@ import {
   recoverShareFillMoneyByFillKey,
   type ShareFillMoneyPlan,
 } from "./shareFillMoney";
-import type { IndexFundTransaction } from "@/lib/db/types";
+import type { IndexFundTransaction } from "@/lib/db/types/indexFund";
 import type { ShareOrder } from "@/lib/db/types/corporation";
 import type { ShareListing } from "@/lib/db/types/shareListings";
 

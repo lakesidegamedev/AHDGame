@@ -1,18 +1,6 @@
 /** Loads the world and sibling-sector context the sector detail view is computed from. */
 import { flowToRatioGdp } from "@/lib/budget/gdpDenominator";
-import type {
-  Corporation,
-  CorporateSector,
-  User,
-  ImperialCharacter,
-  State,
-  CommodityPrice,
-  GameState,
-  StateBudget,
-  Union,
-  Tariff,
-  Subsidy,
-} from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import { canDirectSubsidiaryAsParent } from "@/lib/corporations/subsidiaries/authorization";
 import { ObjectId } from "mongodb";
@@ -29,7 +17,6 @@ import {
 } from "@/lib/currency/corporationCapital";
 import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import { isPoliticalApprovalCountry } from "@/lib/politicalLegislation/politicalApprovalProvider";
-import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
 import { findMergedRegionMetrics } from "@/lib/macroMetrics/merge";
 import { loadOwnedMetricInputs } from "@/lib/resetMetrics/loadOwnedInputs";
 import { ownedPoliticalModifiers } from "@/lib/resetMetrics/rules/ownedInputs";
@@ -492,3 +479,5 @@ export async function loadSectorDetailContext({
     parentDirection,
   };
 }
+
+export type SectorDetailContext = Awaited<ReturnType<typeof loadSectorDetailContext>>;

@@ -14,7 +14,7 @@ import {
 } from "./ukBudgets";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { UKBudget } from "../types/ukBudget";
+import type { UKBudget } from "@/lib/countries/uk/db/budgetTypes";
 
 /** In-memory ukBudgets + ukGovernment (for the confidence hit) fake. */
 function fakeDb(

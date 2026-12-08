@@ -11,7 +11,7 @@ import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
  * resolves and lapses those offers.
  */
 import type { AnyBulkWriteOperation, Db, ObjectId } from "mongodb";
-import type { CabinetNomination } from "@/lib/db/types";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import { getCabinetPositionById } from "@/lib/constants";
 import { vacateFomcChairSeat } from "@/lib/centralBank/helpers";

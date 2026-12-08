@@ -1,7 +1,7 @@
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import type { BankingTransition } from "@/lib/banking/rules/boundary";
 import type { AnyBulkWriteOperation } from "mongodb";
-import type { FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import {

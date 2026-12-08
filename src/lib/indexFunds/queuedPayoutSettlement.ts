@@ -1,7 +1,7 @@
 /** Queued redemptions freeze cash, units and receipts before either balance changes. */
 import { createHash } from "node:crypto";
 import { ObjectId, type Db, type Document, type Filter } from "mongodb";
-import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types";
+import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types/indexFund";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { buildPersonalBalanceInc } from "@/lib/currency/characterFunds";
 import { buildTxDocs, loadTxThresholds, type TxInput } from "@/lib/financialTxLog/emit";

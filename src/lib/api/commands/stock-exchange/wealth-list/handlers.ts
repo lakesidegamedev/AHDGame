@@ -1,9 +1,15 @@
+import { wealthListComparisonTurn } from "@/lib/retention/rules/historyWindows";
 import { loadUnpaidIncomeTaxByCharacter } from "@/lib/budget/playerIncomeTaxSummary";
 import { NextResponse } from "next/server";
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { Bond, Character, Corporation, State, User, WealthListSnapshot } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { State } from "@/lib/db/types/state";
+import type { User } from "@/lib/db/types/user";
+import type { WealthListSnapshot } from "@/lib/db/types/wealthListSnapshot";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getDiscordAvatarUrl } from "@/lib/discord";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
@@ -278,7 +284,7 @@ export async function GET(request: Request) {
     }
 
     // Look up the snapshot from 24 turns ago for change calculations
-    const turn24Ago = Math.max(1, snapshot.turn - 24);
+    const turn24Ago = wealthListComparisonTurn(snapshot.turn);
     const oldSnapshot = await wealthListHistoryCollection<{
       exchange: string;
       turn: number;

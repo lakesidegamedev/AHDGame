@@ -1,7 +1,7 @@
 "use client";
 
 import { isPremierLabel, PREMIER_ELECTION_NOTE } from "@/lib/states/premierElectionNote";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { isParliamentarySystem } from "@/lib/constants/countriesCore";
 import {
   getCountryOfficeConfig,

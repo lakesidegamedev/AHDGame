@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { getRegisteredCountryIds } from "@/lib/country/registeredCountries";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getUKPartyConferencesCollection } from "@/lib/db/collections/ukPartyConferences";
 import {
   applyConferencePayoff,

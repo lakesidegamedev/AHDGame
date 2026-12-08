@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError, badRequest, notFound, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { createAdminLog } from "@/lib/adminLog";
-import type { BannedIp } from "@/lib/db/types";
+import type { BannedIp } from "@/lib/db/types/bannedIp";
 import { bannedIpsCollection } from "@/lib/db/repositories/bannedIps";
 
 const patchSchema = z.object({
