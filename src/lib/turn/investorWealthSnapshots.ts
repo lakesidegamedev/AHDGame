@@ -65,7 +65,7 @@ export async function generateInvestorRankingSnapshot(currentTurn: number, db?: 
   // comparable USD-equivalent wealth.
   const [corporations, fxByCurrency] = await Promise.all([
     corporationsCollection(database)
-      .find({})
+      .find({ "shareholders.0": { $exists: true } })
       .project<{
         _id: ObjectId;
         shareholders: Array<{ characterId: ObjectId; shares: number }>;
@@ -74,7 +74,8 @@ export async function generateInvestorRankingSnapshot(currentTurn: number, db?: 
         countryId?: string;
       }>({
         _id: 1,
-        shareholders: 1,
+        "shareholders.characterId": 1,
+        "shareholders.shares": 1,
         sharePrice: 1,
         liquidCurrencyCode: 1,
         countryId: 1,
