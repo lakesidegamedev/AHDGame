@@ -288,15 +288,17 @@ describe("WhiteHouseClient desk deadlines and explainers", () => {
     const submitBtn = screen.getByRole("button", { name: "Veto with message" });
     expect((submitBtn as HTMLButtonElement).disabled).toBe(true);
 
-    fireEvent.change(textarea, { target: { value: "This budget increases the deficit too much." } });
+    fireEvent.change(textarea, {
+      target: { value: "This budget increases the deficit too much." },
+    });
     expect((submitBtn as HTMLButtonElement).disabled).toBe(false);
 
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
-      const actionCall = vi.mocked(global.fetch).mock.calls.find(([u]) =>
-        String(u).includes("/api/whitehouse/bills/b1/action")
-      );
+      const actionCall = vi
+        .mocked(global.fetch)
+        .mock.calls.find(([u]) => String(u).includes("/api/whitehouse/bills/b1/action"));
       expect(actionCall).toBeTruthy();
       expect(JSON.parse(String(actionCall?.[1]?.body))).toEqual({
         decision: "veto",
