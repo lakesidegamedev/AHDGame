@@ -18,15 +18,25 @@ export interface CouponCashWitnessContext {
   bondPoolBalances: ReadonlyMap<string, { cashLocal?: number; cashRemainderLocal?: number }>;
 }
 
+export async function loadCouponNppCurrencies(db: Db, nppIds?: readonly ObjectId[]) {
+  const npps = nppsCollection(db);
+  if (nppIds?.length === 0) return new Map<string, CurrencyCode>();
+  const rows = await npps
+    .find(nppIds ? { _id: { $in: [...nppIds] } } : {}, { projection: { countryId: 1 } })
+    .toArray();
+  return new Map(
+    rows.map((row) => [String(row._id), COUNTRY_CURRENCY_MAP[row.countryId as CountryId] ?? "USD"])
+  );
+}
+
 /** One thin metadata load for the whole Treasury pass, outside the country lanes. */
 export async function loadCouponCashWitnessContext(
   db: Db,
-  rates?: ReadonlyMap<string, number>
+  rates?: ReadonlyMap<string, number>,
+  nppIds?: readonly ObjectId[]
 ): Promise<CouponCashWitnessContext> {
-  const [npps, funds, quotes, pools] = await Promise.all([
-    nppsCollection(db)
-      .find({}, { projection: { countryId: 1 } })
-      .toArray(),
+  const [nppCurrencies, funds, quotes, pools] = await Promise.all([
+    loadCouponNppCurrencies(db, nppIds),
     indexFundsCollection(db)
       .find({}, { projection: { anchorCurrencyCode: 1 } })
       .toArray(),
@@ -41,12 +51,7 @@ export async function loadCouponCashWitnessContext(
   ]);
   return {
     rates: rates ?? new Map(quotes.map((row) => [row.currencyCode, row.rate])),
-    nppCurrencies: new Map(
-      npps.map((row) => [
-        String(row._id),
-        COUNTRY_CURRENCY_MAP[row.countryId as CountryId] ?? "USD",
-      ])
-    ),
+    nppCurrencies,
     fundCurrencies: new Map(funds.map((row) => [String(row._id), row.anchorCurrencyCode ?? "USD"])),
     bondPoolBalances: new Map(pools.map((row) => [row._id, row])),
   };

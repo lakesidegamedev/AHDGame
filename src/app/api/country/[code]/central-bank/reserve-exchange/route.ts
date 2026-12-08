@@ -1,3 +1,4 @@
+import { requireGameActive } from "@/lib/api/requireCorporationActions";
 import { reserveExchangeQuote } from "@/lib/centralBank/rules/reserveExchange";
 // POST /api/country/[code]/central-bank/reserve-exchange - Convert central-bank reserve balances between currencies.
 // Auth: requireAuth
@@ -64,6 +65,8 @@ export async function POST(request: Request, context: RouteContext) {
     if (!myChar) throw forbidden("Character required");
 
     const db = await getDb();
+    const paused = await requireGameActive(db);
+    if (paused) return paused;
     const bankId = getBankId(countryId);
     const bank = await centralBanksCollection(db).findOne({ _id: bankId });
     if (!bank) throw notFound("Central bank not found");

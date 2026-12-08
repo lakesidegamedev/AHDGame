@@ -18,7 +18,12 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import type { ContractType, TenderTab, TenderView } from "@/lib/governmentContracts/types";
+import type {
+  AwardedBoardSummary,
+  ContractType,
+  TenderTab,
+  TenderView,
+} from "@/lib/governmentContracts/types";
 import {
   PublishTenderForm,
   BidForm,
@@ -43,6 +48,8 @@ interface Listing {
   tenders: Omit<TenderView, "bids" | "canManage" | "bidCount">[];
   /** Open requirements the ministry is posting for this country. Absent on extraction-only views. */
   requirements?: DefenceBoardPostingView[];
+  /** Country-wide awarded figures, present only on the awarded tab. */
+  awardedSummary?: AwardedBoardSummary;
 }
 async function readJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, { signal, cache: "no-store" });
@@ -50,6 +57,13 @@ async function readJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   if (!res.ok) throw new Error(apiErrorText(data, "Government contracts could not be loaded."));
   return data as T;
 }
+function formatCompactContractValue(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)}B`;
+  if (abs >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  return value.toLocaleString();
+}
+
 export function GovernmentContractsBoard({
   countryId,
   countryName,
@@ -78,7 +92,6 @@ export function GovernmentContractsBoard({
     [refresh, setRefresh] = useState(0),
     [publishing, setPublishing] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const [showCharts, setShowCharts] = useState(false);
   const base = `/country/${countryId.toLowerCase()}/government-contracts`;
   const api = `/api/country/${countryId}/government-contracts`;
   useEffect(() => {
@@ -185,192 +198,11 @@ export function GovernmentContractsBoard({
       {listing?.requirements !== undefined && (
         <RequirementsBoardPanel countryName={countryName} postings={listing.requirements} />
       )}
-      {tab === "awarded" &&
-        listing &&
-        listing.tenders.length > 0 &&
-        (() => {
-          // Self-dealing awards: contracts the minister personally made to their own company.
-          const selfDealing = listing.tenders.filter((t) => t.selfDealing);
-          // Largest contractors: group awarded tenders by winning corporation, sum value, top 10.
-          const byCorp = new Map<string, { name: string; value: number; orders: number }>();
-          for (const t of listing.tenders) {
-            if (!t.winningCorporationId) continue;
-            const name = t.winningCorporationName ?? t.winningCorporationId;
-            const value = t.reservedAmount ?? 0;
-            const row = byCorp.get(t.winningCorporationId) ?? { name, value: 0, orders: 0 };
-            row.value += value;
-            row.orders += 1;
-            byCorp.set(t.winningCorporationId, row);
-          }
-          const contractors = [...byCorp.entries()]
-            .map(([id, row]) => ({ id, ...row }))
-            .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name))
-            .slice(0, 10);
-          return (
-            <div className="space-y-4">
-              {selfDealing.length > 0 && (
-                <div className="rounded-xl border border-card-border bg-card">
-                  <div className="border-b border-card-border px-4 py-2.5">
-                    <h3 className="text-body-lg font-semibold text-foreground">
-                      Contracts made by the minister
-                    </h3>
-                    <p className="mt-0.5 text-body-sm text-muted">
-                      Tenders the defence minister awarded to a corporation they own or hold a stake
-                      in. Each carries a public disclosure and a favorability cost.
-                    </p>
-                  </div>
-                  <div className="divide-y divide-card-border">
-                    {selfDealing.map((t) => (
-                      <div
-                        key={t._id}
-                        className="flex items-center justify-between gap-3 px-4 py-2.5"
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate text-body-sm font-medium text-foreground">
-                            {t.title}
-                          </div>
-                          <div className="text-body-sm text-muted">
-                            {t.winningCorporationName ?? t.winningCorporationId} ·{" "}
-                            {t.terms.type === "defence"
-                              ? `${t.terms.lots} lots, grade ${t.terms.grade}`
-                              : `${(t.terms.share * 100).toFixed(1)}% share`}
-                          </div>
-                        </div>
-                        <div className="shrink-0 text-right">
-                          <div className="text-body-sm text-muted">
-                            {t.selfDealing?.ministerName ?? "the minister"}
-                          </div>
-                          <div className="text-body-sm text-muted">
-                            {t.selfDealing?.favorabilityPenalty != null
-                              ? `${t.selfDealing.favorabilityPenalty.toFixed(1)} favorability`
-                              : ""}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {contractors.length > 0 && (
-                <div className="rounded-xl border border-card-border bg-card">
-                  <div className="border-b border-card-border px-4 py-2.5">
-                    <h3 className="text-body-lg font-semibold text-foreground">
-                      Largest contractors
-                    </h3>
-                    <p className="mt-0.5 text-body-sm text-muted">
-                      Awarded contracts grouped by corporation, by reserved value. Top 10 shown.
-                    </p>
-                  </div>
-                  <div className="divide-y divide-card-border">
-                    {contractors.map((c, i) => (
-                      <div
-                        key={c.id}
-                        className="flex items-center justify-between gap-3 px-4 py-2.5"
-                      >
-                        <div className="flex min-w-0 items-baseline gap-3">
-                          <span className="tabular w-4 shrink-0 text-body-sm text-muted">
-                            {i + 1}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="truncate text-body-sm font-medium text-foreground">
-                              {c.name}
-                            </div>
-                            <div className="text-body-sm text-muted">
-                              {c.orders} {c.orders === 1 ? "order" : "orders"}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="shrink-0 text-right">
-                          <div className="tabular text-body-sm text-foreground">
-                            {c.value.toLocaleString()}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              <div className="flex items-center gap-2 pt-2">
-                <button
-                  type="button"
-                  className={buttonClass}
-                  onClick={() => setShowCharts((v) => !v)}
-                >
-                  {showCharts ? "Hide charts" : "Show charts"}
-                </button>
-              </div>
-              {showCharts && contractors.length > 0 && (
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div className="rounded-xl border border-card-border bg-card p-4">
-                    <h4 className="mb-2 text-body font-semibold text-foreground">
-                      Contractor share (pie)
-                    </h4>
-                    <ResponsiveContainer width="100%" height={260}>
-                      <PieChart>
-                        <Pie
-                          data={contractors}
-                          dataKey="value"
-                          nameKey="name"
-                          cx="50%"
-                          cy="50%"
-                          outerRadius={90}
-                          label
-                        >
-                          {contractors.map((_, i) => (
-                            <Cell
-                              key={i}
-                              fill={
-                                [
-                                  "#3b82f6",
-                                  "#10b981",
-                                  "#f59e0b",
-                                  "#ef4444",
-                                  "#8b5cf6",
-                                  "#ec4899",
-                                  "#14b8a6",
-                                  "#f97316",
-                                  "#6366f1",
-                                  "#84cc16",
-                                ][i % 10]
-                              }
-                            />
-                          ))}
-                        </Pie>
-                        <Tooltip />
-                        <Legend />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                  <div className="rounded-xl border border-card-border bg-card p-4">
-                    <h4 className="mb-2 text-body font-semibold text-foreground">
-                      Contract values over time (line)
-                    </h4>
-                    <ResponsiveContainer width="100%" height={260}>
-                      <LineChart
-                        data={listing.tenders.map((t) => ({
-                          turn: t.publishedTurn,
-                          value: t.reservedAmount ?? 0,
-                          name: t.winningCorporationName ?? t.winningCorporationId ?? "",
-                        }))}
-                      >
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis dataKey="turn" />
-                        <YAxis />
-                        <Tooltip />
-                        <Line type="monotone" dataKey="value" stroke="#3b82f6" />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })()}
       <nav
         aria-label={t("tabsLabel")}
         className="grid grid-cols-2 gap-1 rounded-xl border border-card-border bg-card p-1 sm:flex sm:overflow-x-auto"
       >
-        {(["active", "closed", "awarded", "canceled"] as TenderTab[]).map((key) => (
+        {(["active", "closed", "awarded", "contractors", "canceled"] as TenderTab[]).map((key) => (
           <Link
             key={key}
             href={href(key, type, 1)}
@@ -420,6 +252,12 @@ export function GovernmentContractsBoard({
         )}
       </div>
       {supplier !== "all" && <p className="text-body text-muted">{t("viewerFilterHint")}</p>}
+      {tab === "awarded" && listing?.awardedSummary && (
+        <AwardedSummary summary={listing.awardedSummary} />
+      )}
+      {tab === "contractors" && listing?.awardedSummary && (
+        <ContractorsSummary summary={listing.awardedSummary} />
+      )}
       {error ? (
         <div role="alert" className="rounded-xl border border-error/30 bg-card p-5">
           <p>{error}</p>
@@ -431,7 +269,7 @@ export function GovernmentContractsBoard({
         <p role="status" className="p-6 text-body text-muted">
           {t("loading")}
         </p>
-      ) : !listing.tenders.length ? (
+      ) : tab === "contractors" ? null : !listing.tenders.length ? (
         <div className="rounded-xl border border-card-border bg-card p-8 text-center">
           <h2 className="font-semibold">{t(`empty.${tab}`)}</h2>
           <p className="mt-2 text-body text-muted">
@@ -510,7 +348,7 @@ export function GovernmentContractsBoard({
             ))}
         </div>
       )}
-      {listing && (
+      {listing && tab !== "contractors" && (
         <nav
           aria-label={t("paginationLabel")}
           className="flex items-center justify-between gap-3 border-t border-card-border pt-4"
@@ -535,6 +373,233 @@ export function GovernmentContractsBoard({
         </nav>
       )}
     </section>
+  );
+}
+function AwardedSummary({ summary }: { summary: AwardedBoardSummary }) {
+  const [showCharts, setShowCharts] = useState(false);
+  const { contractors, ministerAwards, awards, awardedCount } = summary;
+  if (!contractors.length && !ministerAwards.length) return null;
+  return (
+    <div className="space-y-4">
+      {contractors.length > 0 && (
+        <section className="rounded-xl border border-card-border bg-card">
+          <div className="border-b border-card-border px-4 py-2.5">
+            <h2 className="text-body-lg font-semibold text-foreground">
+              Top contractors by value signed
+            </h2>
+            <p className="mt-0.5 text-body-sm text-muted">
+              All {awardedCount} awarded contracts in this country, grouped by corporation and
+              ranked by signed value in national budget units. Top 10 shown.
+            </p>
+          </div>
+          <ol className="divide-y divide-card-border">
+            {contractors.map((c, i) => (
+              <li
+                key={c.corporationId}
+                className="flex items-center justify-between gap-3 px-4 py-2.5"
+              >
+                <div className="flex min-w-0 items-baseline gap-3">
+                  <span className="tabular w-4 shrink-0 text-body-sm text-muted">{i + 1}</span>
+                  <div className="min-w-0">
+                    <div className="truncate text-body-sm font-medium text-foreground">
+                      {c.name}
+                    </div>
+                    <div className="text-body-sm text-muted">
+                      {c.orders} {c.orders === 1 ? "contract" : "contracts"}
+                    </div>
+                  </div>
+                </div>
+                <div className="tabular shrink-0 text-right text-body-sm text-foreground">
+                  {c.value.toLocaleString()}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      {ministerAwards.length > 0 && (
+        <section className="rounded-xl border border-card-border bg-card">
+          <div className="border-b border-card-border px-4 py-2.5">
+            <h2 className="text-body-lg font-semibold text-foreground">
+              Contracts made by the minister
+            </h2>
+            <p className="mt-0.5 text-body-sm text-muted">
+              Tenders the defence minister awarded to a corporation they own or hold a stake in.
+              Each carries a public disclosure and a favorability cost.
+            </p>
+          </div>
+          <ul className="divide-y divide-card-border">
+            {ministerAwards.map((award) => (
+              <li
+                key={award.tenderId}
+                className="flex items-center justify-between gap-3 px-4 py-2.5"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-body-sm font-medium text-foreground">
+                    {award.title}
+                  </div>
+                  <div className="text-body-sm text-muted">
+                    {award.corporationName} · {award.ministerName ?? "the minister"}
+                  </div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className="tabular text-body-sm text-foreground">
+                    {award.value.toLocaleString()}
+                  </div>
+                  <div className="text-body-sm text-muted">
+                    {award.favorabilityPenalty.toFixed(1)} favorability
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {contractors.length > 0 && (
+        <div className="flex items-center gap-2">
+          <button type="button" className={buttonClass} onClick={() => setShowCharts((v) => !v)}>
+            {showCharts ? "Hide charts" : "Show charts"}
+          </button>
+        </div>
+      )}
+      {showCharts && contractors.length > 0 && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="rounded-xl border border-card-border bg-card p-4">
+            <h3 className="mb-2 font-semibold text-foreground">Contractor share (pie)</h3>
+            <ResponsiveContainer width="100%" height={260}>
+              <PieChart>
+                <Pie
+                  data={contractors}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  outerRadius={90}
+                  label={(props: { value?: number }) =>
+                    formatCompactContractValue(props.value ?? 0)
+                  }
+                >
+                  {contractors.map((_, i) => (
+                    <Cell
+                      key={i}
+                      fill={
+                        [
+                          "#3b82f6",
+                          "#10b981",
+                          "#f59e0b",
+                          "#ef4444",
+                          "#8b5cf6",
+                          "#ec4899",
+                          "#14b8a6",
+                          "#f97316",
+                          "#6366f1",
+                          "#84cc16",
+                        ][i % 10]
+                      }
+                    />
+                  ))}
+                </Pie>
+                <Tooltip
+                  formatter={(value: unknown) => formatCompactContractValue(Number(value))}
+                />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="rounded-xl border border-card-border bg-card p-4">
+            <h3 className="mb-2 font-semibold text-foreground">Awarded value over time (line)</h3>
+            <ResponsiveContainer width="100%" height={260}>
+              <LineChart data={awards}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="turn" />
+                <YAxis />
+                <Tooltip />
+                <Line type="monotone" dataKey="value" stroke="#3b82f6" />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+function ContractorsSummary({ summary }: { summary: AwardedBoardSummary }) {
+  const { contractors } = summary;
+  if (!contractors.length) return null;
+  const total = contractors.reduce((s, c) => s + c.value, 0);
+  return (
+    <div className="space-y-4">
+      <section className="rounded-xl border border-card-border bg-card">
+        <div className="border-b border-card-border px-4 py-2.5">
+          <h2 className="text-body-lg font-semibold text-foreground">
+            Top contractors by value signed
+          </h2>
+          <p className="mt-0.5 text-body-sm text-muted">
+            Top 10 corporations by total signed contract value. Total contracted across all shown:{" "}
+            {total.toLocaleString()}.
+          </p>
+        </div>
+        <ol className="divide-y divide-card-border">
+          {contractors.map((c, i) => (
+            <li
+              key={c.corporationId}
+              className="flex items-center justify-between gap-3 px-4 py-2.5"
+            >
+              <div className="flex min-w-0 items-baseline gap-3">
+                <span className="tabular w-4 shrink-0 text-body-sm text-muted">{i + 1}</span>
+                <div className="min-w-0">
+                  <div className="truncate text-body-sm font-medium text-foreground">{c.name}</div>
+                  <div className="text-body-sm text-muted">
+                    {c.orders} {c.orders === 1 ? "contract" : "contracts"}
+                  </div>
+                </div>
+              </div>
+              <div className="tabular shrink-0 text-right text-body-sm text-foreground">
+                {c.value.toLocaleString()}
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <div className="rounded-xl border border-card-border bg-card p-4">
+        <h3 className="mb-2 font-semibold text-foreground">Contractor share (pie)</h3>
+        <ResponsiveContainer width="100%" height={260}>
+          <PieChart>
+            <Pie
+              data={contractors}
+              dataKey="value"
+              nameKey="name"
+              cx="50%"
+              cy="50%"
+              outerRadius={90}
+              label={(props: { value?: number }) => formatCompactContractValue(props.value ?? 0)}
+            >
+              {contractors.map((_, i) => (
+                <Cell
+                  key={i}
+                  fill={
+                    [
+                      "#3b82f6",
+                      "#10b981",
+                      "#f59e0b",
+                      "#ef4444",
+                      "#8b5cf6",
+                      "#ec4899",
+                      "#14b8a6",
+                      "#f97316",
+                      "#6366f1",
+                      "#84cc16",
+                    ][i % 10]
+                  }
+                />
+              ))}
+            </Pie>
+            <Tooltip formatter={(value: unknown) => formatCompactContractValue(Number(value))} />
+            <Legend />
+          </PieChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
   );
 }
 function extractionMoney(amount: number, row: TenderView): string | null {

@@ -97,19 +97,16 @@ async function missingSettlementTargets(
     wanted.set(leg.collection, rows);
   });
 
-  const missing: Array<{ index: number; collection: string; id: unknown }> = [];
-  // This loop walks the target collections (at most five), not the legs: each
-  // read is already one `$in` per collection. Keeping the read in a helper
-  // also keeps the architecture rule's per-row heuristic from reading it as
-  // one query per leg.
-  for (const [collection, rows] of wanted) {
-    if (rows.length > MAX_PREFLIGHT_LEGS) continue;
-    const present = await existingTargetIds(db, collection, rows);
-    for (const row of rows) {
-      if (!present.has(targetIdentity(row.id))) missing.push({ ...row, collection });
-    }
-  }
-  return missing;
+  const checked = await Promise.all(
+    [...wanted].map(async ([collection, rows]) => {
+      if (rows.length > MAX_PREFLIGHT_LEGS) return [];
+      const present = await existingTargetIds(db, collection, rows);
+      return rows
+        .filter((row) => !present.has(targetIdentity(row.id)))
+        .map((row) => ({ ...row, collection }));
+    })
+  );
+  return checked.flat();
 }
 
 async function existingTargetIds(

@@ -44,6 +44,7 @@ export interface CoalitionAgreement {
  * Completed documents are archived with _id = countryId + "_" + cycle.
  */
 export interface ParliamentaryGovernment {
+  directiveRevision?: number;
   _id: string; // e.g. "UK" (active) or "UK_3" (archived)
   countryId: CountryId;
   cycle: number;

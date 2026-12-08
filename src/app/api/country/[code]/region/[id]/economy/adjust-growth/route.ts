@@ -5,7 +5,6 @@ import { requireAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { CorporateSector } from "@/lib/db/types/corporation";
 import {
   calculateDailyGrowthCost,
   GROWTH_ADJUST_COST_PER_PERCENT,
@@ -77,10 +76,13 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(404, "Character not found");
     }
 
-    const corporation = await corporationsCollection(db).findOne({
-      ceoId: character._id,
-      ceoVacant: { $ne: true },
-    });
+    const corporation = await corporationsCollection(db).findOne(
+      {
+        ceoId: character._id,
+        ceoVacant: { $ne: true },
+      },
+      { projection: { _id: 1, liquidCapital: 1, countryId: 1, liquidCurrencyCode: 1 } }
+    );
     if (!corporation) {
       return errorResponse(400, "You don't own a corporation");
     }
@@ -90,11 +92,28 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(400, "Invalid sector ID");
     }
 
-    const sector = await corporateSectorsCollection(db).findOne({
-      _id: new ObjectId(sectorId),
-      corporationId: corporation._id,
-      stateId,
-    });
+    const sector = await corporateSectorsCollection(db).findOne(
+      {
+        _id: new ObjectId(sectorId),
+        corporationId: corporation._id,
+        stateId,
+      },
+      {
+        projection: {
+          _id: 1,
+          corporationId: 1,
+          stateId: 1,
+          sectorType: 1,
+          countryId: 1,
+          revenue: 1,
+          realizedRevenue: 1,
+          capitalStock: 1,
+          plantCount: 1,
+          targetGrowthRate: 1,
+          currentGrowthCost: 1,
+        },
+      }
+    );
     if (!sector) {
       return errorResponse(404, "Sector not found or not yours");
     }

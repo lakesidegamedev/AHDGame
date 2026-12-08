@@ -33,6 +33,10 @@ import {
 import { releaseCarriedLines } from "@/lib/market/rules/publicCarryRelease";
 import { flooredPlantShare } from "@/lib/market/producerMarket/demandFloorRules";
 import {
+  groupAdvisoryBuyerFunding,
+  mergeCountryFundingRows,
+} from "@/lib/market/producerMarket/groupAdvisoryBuyerRules";
+import {
   investmentBuyerFunding,
   type BuildingSector,
 } from "@/lib/market/producerMarket/capitalSpendRules";
@@ -78,6 +82,7 @@ import { type MarketAccount } from "@/lib/market/producerMarket/rules";
 import type { ProductionPlan } from "@/lib/market/producerMarket/production";
 import { fundedFreightDispatchMultiplier } from "@/lib/market/producerMarket/fundedFreightDispatchRules";
 import { applyOversupplyCut } from "./producerOversupplyCut";
+import { createSectorPayrollRates } from "./sectorLabour";
 export { applyOversupplyCut } from "./producerOversupplyCut";
 import { gdpToAnchor } from "@/lib/currency/gdpAnchorRate";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
@@ -89,6 +94,7 @@ import {
 } from "./producerPhysicalPreparation";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import type { CorporationLookups } from "./types";
+import { getCachedLookupStates } from "./buildLookups";
 import { createRouteEligibility } from "@/lib/market/producerMarket/routeRules";
 import { inputOrderId } from "@/lib/market/producerMarket/productionInputOrders";
 import { importTariffTable, type ImportTariffTable } from "@/lib/market/producerMarket/tariffRules";
@@ -103,7 +109,8 @@ import {
 } from "@/lib/market/producerMarket/newHouseholdIncomeRules";
 import type { SpendingPowerPlant } from "@/lib/market/producerMarket/householdSpendingPowerRules";
 import { clampWageLevel } from "@/lib/labour/laborCost";
-import { producerWalletId } from "./producerWallets";
+import { producerWalletId, type ProducerWalletScope } from "./producerWallets";
+import { getSectorTurnSharedCache, sectorIdHex } from "./sectorTurnSharedCache";
 import { createSectorTechEffectsResolver } from "./sectorTurn/sectorTechEffects";
 import { isolatedShadowEnv } from "./producerShadowEnv";
 import { buildWorldRouteOffers } from "./producerWorldRouting";
@@ -177,6 +184,7 @@ export async function buildProducerTurnDemand(
     publicTransitReads?: PublicTransitReads;
     /** Optional timing hook, called at the end of each numbered step. */
     stage?: (name: string) => void;
+    onLocalWalletScopes?: (scopes: readonly ProducerWalletScope[]) => void;
     /** gameConfig.producerHouseholdIncomeFloor: target household income per turn (anchor); 0 or absent = off. */
     householdIncomeFloor?: number;
     /** Each country's plant-economy share at its first funded turn (see heldShares). */
@@ -201,11 +209,13 @@ export async function buildProducerTurnDemand(
     freightGapsByCountry?: ReadonlyMap<string, number>;
     /** Last turn's buyer pressure per lane (`commodity|book`: requested / delivered). */
     lastBookPressure?: Readonly<Record<string, number>>;
+    /** Authoritative pre-move household wallet cash by wallet id (anchor, live turns only). */
+    liveHouseholdWalletCashByWallet?: ReadonlyMap<string, number>;
     /** M4 demand-scale ramp prior state, prior books, and live household wallet balances. */
     demandScaleRampContext?: DemandScaleRampTurnContext;
   }
 ) {
-  const { worldEpoch, carry } = input;
+  const { worldEpoch, carry, lookups } = input;
   const publicAccountId = input.publicAccountId ?? ((countryId: string) => `public:${countryId}`);
   const statePublicAccountId =
     input.statePublicAccountId ??
@@ -219,41 +229,17 @@ export async function buildProducerTurnDemand(
   const headcountBySectorId = new Map<string, { desiredWorkers: number; workers: number }>();
   const walletScopes: ReturnType<typeof prepareProducerPhysicalSector>["walletScopes"][number][] =
     [];
+  const seenWalletScopes = new Set<string>();
   const legacyBySectorId = legacyPnlBySectorId(input.sectorOps);
   const env = isolatedShadowEnv(input.env);
-  const techEffectsFor = createSectorTechEffectsResolver({
-    lookups: env.lookups,
-    techTreesEnabled: env.techTreesEnabled,
-    currentYear: env.currentYear,
-  });
-  const strategyRatesCache = new Map<
-    string,
-    NonNullable<
-      Parameters<typeof prepareProducerPhysicalSector>[0]["strategyRatesCache"]
-    > extends Map<string, infer Rates>
-      ? Rates
-      : never
-  >();
-  const physicalScratch = createProducerPhysicalScratch(env.lookups?.automationPolicyByCountry);
-  const walletIds = new Map<string, string>();
-  const marketBaseCache = new Map<
-    string,
-    {
-      book: string;
-      referenceUnitPrice: number;
-      cleared?: number;
-    }
-  >();
-  const disasterCache = new Map<
-    string,
-    NonNullable<Parameters<typeof prepareProducerPhysicalSector>[0]["disasterCache"]> extends Map<
-      string,
-      infer Value
-    >
-      ? Value
-      : never
-  >();
+  const sharedCache = getSectorTurnSharedCache(lookups, env);
+  const techEffectsFor = sharedCache?.techEffectsFor ?? createSectorTechEffectsResolver(env);
   const wagesEnabledLabour = { ...env.labour, wagesEnabled: true };
+  const physicalScratch = createProducerPhysicalScratch(
+    env.lookups?.automationPolicyByCountry,
+    sharedCache?.payrollRates ??
+      createSectorPayrollRates(wagesEnabledLabour, env.currentTurn, env.currentYear)
+  );
   // Consumer-driven economy switches: all opt-in (default 0) and independently toggleable.
   const consumerShare =
     (env.consumerEconomyStage ?? 0) >= 1
@@ -279,16 +265,11 @@ export async function buildProducerTurnDemand(
   // Omit tags outside the funded book to preserve receipt compatibility.
   const tagCountry = (countryId: string | undefined) =>
     (env.fundedBookStage ?? 0) >= 1 && countryId ? { countryId } : {};
-  const { lookups } = input;
-  const statesRead = statesCollection<{
-    _id: unknown;
-    countryId?: string;
-    gdp?: number;
-    population?: number;
-    workingAgePopulation?: number;
-  }>(db)
-    .find({}, { projection: { countryId: 1, gdp: 1, population: 1, workingAgePopulation: 1 } })
-    .toArray();
+  const statesRead =
+    getCachedLookupStates(lookups) ??
+    statesCollection(db)
+      .find({}, { projection: { countryId: 1, gdp: 1, population: 1, workingAgePopulation: 1 } })
+      .toArray();
   const pricingPolicies = lookups.corporations.some(
     (c) =>
       c.internalSupplyPolicy?.transferPricing && c.internalSupplyPolicy.transferPricing !== "free"
@@ -350,7 +331,7 @@ export async function buildProducerTurnDemand(
   >();
   const wageBillByWallet = new Map<string, number>();
   const activePlantVaByState = new Map<string, number>();
-  const extractionCeilingBySector = new Map<string, number>();
+  const extractionCeilingBySector = new Map<string, { utilization: number; weight: number }>();
   const activeConsumerOutputByState = new Map<string, number>();
   const spendingPowerPlants = new Map<string, SpendingPowerPlant[]>();
   const planCountry = new Map<string, string>();
@@ -367,7 +348,9 @@ export async function buildProducerTurnDemand(
   const hostRateByCurrency = legacyBySectorId.size ? new Map<CurrencyCode, number>() : null;
   const buildingSectors: BuildingSector[] = [];
   for (const corp of lookups.corporations) {
-    for (const sector of lookups.sectorsByCorp.get(corp._id.toString()) ?? []) {
+    const corpId = sectorIdHex(corp._id);
+    const internalSupplyPolicy = pricingPolicies?.get(corpId)?.policy;
+    for (const sector of lookups.sectorsByCorp.get(corpId) ?? []) {
       const sectorCountry = String(sector.countryId ?? corp.countryId ?? "");
       if (sector.buildQueue?.length)
         buildingSectors.push({
@@ -375,8 +358,8 @@ export async function buildProducerTurnDemand(
           stateId: String(sector.stateId ?? ""),
           buildQueue: sector.buildQueue,
         });
+      const sectorId = sectorIdHex(sector._id);
       try {
-        const sectorId = sector._id.toString();
         const openedSector = shadowOpeningSector(
           sector,
           worldEpoch,
@@ -395,23 +378,25 @@ export async function buildProducerTurnDemand(
           worldEpoch,
           env,
           corporation: corp,
-          internalSupplyPolicy: pricingPolicies?.get(corp._id.toString())?.policy,
+          corpId,
+          internalSupplyPolicy,
           sector: openedSector,
+          sectorId,
+          sharedCache,
           inputPriceHeadroom: PRICE_HEADROOM,
           basePrices: base,
           resolvedTechEffects:
             env.currentYear != null ? techEffectsFor(corp, openedSector) : undefined,
-          strategyRatesCache,
-          ...physicalScratch,
-          marketBaseCache,
-          disasterCache,
-          walletIds,
+          scratch: physicalScratch,
           wagesEnabledLabour,
           countryBook: true,
         });
         const plan = prepared.plan;
         if (extractionCeilingFactor !== undefined)
-          extractionCeilingBySector.set(sectorId, extractionCeilingFactor);
+          extractionCeilingBySector.set(sectorId, {
+            utilization: extractionCeilingFactor,
+            weight: activeValueAddedAnchor,
+          });
         const freightGap = input.freightGapsByCountry?.get(sectorCountry);
         if (
           freightGap &&
@@ -458,7 +443,16 @@ export async function buildProducerTurnDemand(
           desiredWorkers: headcount.desiredWorkers,
           workers: headcount.workers,
         });
-        walletScopes.push(...scopes);
+        for (const scope of scopes) {
+          const id =
+            scope.kind === "households"
+              ? plan.labourRecipientAccountId
+              : plan.operatingRecipientAccountId;
+          if (!seenWalletScopes.has(id)) {
+            seenWalletScopes.add(id);
+            walletScopes.push(scope);
+          }
+        }
         {
           const list = spendingPowerPlants.get(sector.stateId) ?? [];
           list.push({
@@ -555,7 +549,7 @@ export async function buildProducerTurnDemand(
         skipped++;
         const reason = error instanceof Error ? error.message : String(error);
         skipReasons[reason] = (skipReasons[reason] ?? 0) + 1;
-        skippedSectors.push({ sectorId: sector._id.toString(), reason });
+        skippedSectors.push({ sectorId, reason });
       }
     }
   }
@@ -590,22 +584,21 @@ export async function buildProducerTurnDemand(
       stateId: String(s._id),
       currency,
     };
-    const walletKey = `${scope.kind}|${scope.countryId}|${scope.stateId}|${scope.currency}`;
-    let accountId = walletIds.get(walletKey);
-    if (!accountId) {
-      accountId = producerWalletId(worldEpoch, scope);
-      walletIds.set(walletKey, accountId);
-    }
+    const accountId = producerWalletId(worldEpoch, scope);
     if (householdWallets.has(accountId)) continue;
     householdWallets.set(accountId, { accountId, stateId: scope.stateId, countryId });
     walletScopes.push(scope);
   }
+  input.onLocalWalletScopes?.(walletScopes);
   // A new run opens household wallets with a few turns of wages.
   let householdSeed = 0;
   const householdOpening = new Map<string, number>();
+  const liveWallets = input.liveHouseholdWalletCashByWallet;
   for (const w of householdWallets.values()) {
     const carried = carry?.accounts[w.accountId];
+    const liveCash = carried == null ? liveWallets?.get(w.accountId) : undefined;
     if (carried != null) householdOpening.set(w.accountId, carried);
+    else if (liveCash != null) householdOpening.set(w.accountId, liveCash);
     else {
       const seed = HOUSEHOLD_OPENING_TURNS * (wageBillByWallet.get(w.accountId) ?? 0);
       householdOpening.set(w.accountId, seed);
@@ -688,6 +681,11 @@ export async function buildProducerTurnDemand(
     householdWallets,
     householdOpening,
     wageBillByWallet,
+    ownerKindByCompany,
+    cashByCorp,
+    firstWalletByCorp,
+    consumerOverlay,
+    stateBudgetsOn,
     ...input.demandScaleRampContext,
   });
   const effectivePublicPlantShareByCountry = new Map<string, number>();
@@ -911,10 +909,9 @@ export async function buildProducerTurnDemand(
   const budgetCountries = new Set(lookups.federalBudgets.map((b) => String(b.countryId)));
   // Construction work on outstanding build orders, bought from producers. The
   // builds were paid when placed; this gives that cash its destination.
-  const investmentFunding = investmentBuyerFunding(
-    buildingSectors,
-    input.turn,
-    extractionRebalance.capitalGoodsBasket
+  const investmentFunding = mergeCountryFundingRows(
+    investmentBuyerFunding(buildingSectors, input.turn, extractionRebalance.capitalGoodsBasket),
+    groupAdvisoryBuyerFunding(lookups.corporations, input.turn)
   )
     // A construction buyer settles in its country's budget currency.
     .filter((f) => budgetCountries.has(f.countryId))
@@ -1126,7 +1123,7 @@ export async function buildProducerTurnDemand(
   // corporation's own account (only corporations with plants hold one).
   const corpCountry = new Map<string, string>();
   const marketingBudgets = lookups.corporations.flatMap((corp) => {
-    const id = corp._id.toString();
+    const id = sectorIdHex(corp._id);
     const cash = cashByCorp.get(id);
     if (cash == null || !((corp.marketingBudget ?? 0) > 0)) return [];
     corpCountry.set(id, String(corp.countryId ?? ""));
@@ -1178,6 +1175,8 @@ export async function buildProducerTurnDemand(
     for (const o of backgroundOrders) o.eligibleOfferIds = eligible.get(o.id) ?? [];
   }
   let eligibleOffersByOrder: Record<string, readonly string[]> | undefined;
+  const tariffsOn = routes && (env.tariffStage ?? 0) >= 1 && (env.fundedBookStage ?? 0) >= 1;
+  const wideBuyerCountries = new Set<string>();
   if (routes) {
     const open = (c: string, from: string, to: string) =>
       routes.affinityFor(c as CommodityType, from as never, to as never) > 0;
@@ -1222,24 +1221,25 @@ export async function buildProducerTurnDemand(
       restrict(o, listFor(o.commodity, corpCountry.get(o.accountId) ?? ""));
     // Wider-economy buyers exclude background offers from their route lists.
     const backgroundOfferIds = new Set(backgroundOffers.map((o) => o.id));
-    const plantOffersByList = new WeakMap<readonly string[], readonly string[]>();
-    for (const o of wideEconomyOrders) {
-      if (o.book !== "world") continue;
-      const list = listFor(o.commodity, o.countryId ?? "");
-      if (!list) continue;
-      let plantOffers = plantOffersByList.get(list);
-      if (!plantOffers) {
-        plantOffers = list.filter((id) => !backgroundOfferIds.has(id));
-        plantOffersByList.set(list, plantOffers);
-      }
-      restrict(o, plantOffers);
+    const plantOffersByRoute = new Map<string, readonly string[] | undefined>();
+    for (const order of wideEconomyOrders) {
+      const country = order.countryId ?? "";
+      if (tariffsOn && country) wideBuyerCountries.add(country);
+      if (order.book !== "world") continue;
+      const key = `${order.commodity}|${country}`;
+      if (!plantOffersByRoute.has(key))
+        plantOffersByRoute.set(
+          key,
+          listFor(order.commodity, country)?.filter((id) => !backgroundOfferIds.has(id))
+        );
+      restrict(order, plantOffersByRoute.get(key));
     }
   }
 
   // Import tariffs (producerTariffStage): one rate per open route that can
   // carry a sale this turn. Needs the funded book's country tags.
   let importTariffs: ImportTariffTable | undefined;
-  if (routes && (env.tariffStage ?? 0) >= 1 && (env.fundedBookStage ?? 0) >= 1) {
+  if (tariffsOn && routes) {
     const sellerCountriesByCommodity = new Map<string, Set<string>>();
     for (const o of worldRouteOffers) {
       const set = sellerCountriesByCommodity.get(o.commodity) ?? new Set<string>();
@@ -1254,7 +1254,7 @@ export async function buildProducerTurnDemand(
         ...funding.map((f) => f.countryId),
         ...stateTransportFunding.map((s) => s.countryId),
         ...investmentFunding.map((f) => f.countryId),
-        ...wideEconomyOrders.flatMap((o) => (o.countryId ? [o.countryId] : [])),
+        ...wideBuyerCountries,
         ...backgroundOffers.flatMap((o) => (o.countryId ? [o.countryId] : [])),
         ...backgroundOrders.flatMap((o) => (o.countryId ? [o.countryId] : [])),
       ]),

@@ -162,8 +162,6 @@ export async function processBondMarketPoolTurn(
     appetitesRefreshed: 0,
   };
   if (pools.length === 0) return result;
-  const context =
-    ledgerContext === undefined ? await loadBondPoolLedgerContext(db, turn) : ledgerContext;
 
   const countriesByPool = pools.map((pool) => countriesForCurrency(pool._id));
   const activeBondsPromise = bondsCollection<Bond>(db)
@@ -181,7 +179,8 @@ export async function processBondMarketPoolTurn(
       }
     )
     .toArray();
-  const [latestByCurrency, activeBonds, snapshotByCountry] = await Promise.all([
+  const [context, latestByCurrency, activeBonds, snapshotByCountry] = await Promise.all([
+    ledgerContext === undefined ? loadBondPoolLedgerContext(db, turn) : ledgerContext,
     latestMoneySupplyByCurrency(
       db,
       pools.map((pool) => pool._id),

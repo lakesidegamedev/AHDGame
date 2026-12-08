@@ -773,6 +773,8 @@ export async function settleShareMarketTurn(args: {
   dividendTaxPaidByCountry: Map<string, Map<string, number>>;
   rng: () => number;
   mark: (phase: string) => void;
+  afterOrders?: () => void;
+  publishMarketCap?: Parameters<typeof snapshotMarketCap>[10];
 }): Promise<void> {
   const {
     db,
@@ -784,6 +786,8 @@ export async function settleShareMarketTurn(args: {
     dividendTaxPaidByCountry,
     rng,
     mark,
+    afterOrders,
+    publishMarketCap,
   } = args;
   // A company below its operating reserve gets escrow back from its unconfirmed
   // resting buy orders before they fill (shareOrderReserveTrim.ts).
@@ -791,6 +795,7 @@ export async function settleShareMarketTurn(args: {
   await fillPendingShareOrders(db, now, turn ?? 0, lookups.stockHoldingTaxStartTurn);
   await expireShareListings(db, now, turn ?? 0);
   mark("fillOrders+expireListings");
+  afterOrders?.();
   if (typeof turn === "number")
     await snapshotMarketCap(
       db,
@@ -803,7 +808,7 @@ export async function settleShareMarketTurn(args: {
       rng,
       dividendIncomeReceivedByCorpId,
       dividendTaxPaidByCountry,
-      deferAfterTurn
+      publishMarketCap ?? deferAfterTurn
     );
   mark("snapshotMarketCap");
 }

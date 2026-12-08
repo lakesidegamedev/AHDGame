@@ -21,6 +21,7 @@ import { cnParties } from "@/lib/seeds/cn/cnParties";
 import { cnRegions } from "@/lib/seeds/cn/cnRegions";
 import { ieParties } from "@/lib/seeds/ie/ieParties";
 import { ieRegions } from "@/lib/seeds/ie/ieRegions";
+import { formatMoney as formatUiMoney } from "@/lib/ui/numbers";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 export type StartingCountryId = Exclude<
@@ -85,10 +86,7 @@ export interface CountryStartingStateCopy {
 
 export const COUNTRY_ORDER: StartingCountryId[] = ["US", "UK", "DE", "JP", "BR", "CN", "IE"];
 
-// 2019-scenario party rosters. Filters out 1991-only defaults (UUP, PDS,
-// JSP, DSP) that wouldn't be seeded under the 2019-default preset — keeps
-// the "default parties" count and treasury totals honest about what a
-// 2019 new world actually creates.
+// Match the party roster seeded by the default starting preset.
 function filterFor2019(seeds: readonly PartySeed[]): readonly PartySeed[] {
   return seeds.filter((s) => !s.validForPresets || s.validForPresets.includes("2019-default"));
 }
@@ -337,21 +335,22 @@ export const COUNTRY_COPY: Record<StartingCountryId, CountryStartingStateCopy> =
 };
 
 export function formatMoney(value: number): string {
-  if (value >= 1_000_000) {
-    const millions = value / 1_000_000;
-    return `$${Number.isInteger(millions) ? millions.toFixed(0) : millions.toFixed(1)}M`;
-  }
-  return `$${Math.round(value / 1_000)}K`;
+  return formatUiMoney(value, { compact: true });
 }
 
 export function formatCompactCurrency(value: number, currencyCode: CurrencyCode): string {
-  return new Intl.NumberFormat("en-US", {
+  const formatter = new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: currencyCode,
     currencyDisplay: "narrowSymbol",
     notation: "compact",
-    maximumFractionDigits: value >= 1_000_000_000_000 ? 1 : 0,
-  }).format(value);
+    maximumFractionDigits: Math.abs(value) >= 1_000_000_000_000 ? 1 : 0,
+  });
+  if (!Number.isFinite(value)) {
+    const symbol = formatter.formatToParts(0).find((part) => part.type === "currency")?.value;
+    return formatUiMoney(value, { symbol });
+  }
+  return formatter.format(Math.abs(value) < 0.5 ? 0 : value);
 }
 
 export function formatCompactNumber(value: number): string {

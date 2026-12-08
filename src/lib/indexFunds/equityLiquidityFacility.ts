@@ -30,6 +30,15 @@ import { equityLiquidityFacilitySnapshotsCollection } from "@/lib/db/repositorie
 // A quote refresh touches few funds, so one chunk can fence their distinct
 // balances and orders together without paying for another transaction.
 export const EQUITY_LIQUIDITY_FUND_CONCURRENCY = 32;
+const FACILITY_CHUNK_CONCURRENCY = 4;
+
+function fundChunks<T>(groups: T[]): T[][] {
+  const chunks: T[][] = [];
+  for (let offset = 0; offset < groups.length; offset += EQUITY_LIQUIDITY_FUND_CONCURRENCY) {
+    chunks.push(groups.slice(offset, offset + EQUITY_LIQUIDITY_FUND_CONCURRENCY));
+  }
+  return chunks;
+}
 
 export {
   EQUITY_LIQUIDITY_HALF_SPREAD,
@@ -158,6 +167,7 @@ export async function refreshEquityLiquidityFacility(input: {
   bondValueByFundId?: Map<string, number>;
   thresholds?: TxThresholds;
   turnLengthMinutes?: number;
+  ratesByCurrency?: ReadonlyMap<string, number>;
 }): Promise<EquityLiquidityFacilitySnapshot> {
   const { db, turn } = input;
   const priorQuotes = await shareOrdersCollection(db)
@@ -285,9 +295,14 @@ export async function refreshEquityLiquidityFacility(input: {
     turnLengthMinutes = cadence;
     for (const fund of otherFunds) cancellationFunds.set(String(fund._id), fund);
   }
+  const quoteAudit = {
+    thresholds,
+    turnLengthMinutes,
+    ratesByCurrency: input.ratesByCurrency ?? new Map<string, number>(),
+  };
   const flushLedgerEntries = async (entries: TxInput[]): Promise<void> => {
     if (entries.length === 0) return;
-    if (thresholds) await emitTxBulk(db, entries, thresholds, { turnLengthMinutes });
+    if (thresholds) await emitTxBulk(db, entries, thresholds, quoteAudit);
     else for (const entry of entries) await emitTx(db, entry);
   };
   const cancellationsByFund = new Map<string, ShareOrder[]>();
@@ -299,41 +314,35 @@ export async function refreshEquityLiquidityFacility(input: {
     group.push(order);
     cancellationsByFund.set(key, group);
   }
-  const cancellationGroups = [...cancellationsByFund.values()];
-  for (
-    let offset = 0;
-    offset < cancellationGroups.length;
-    offset += EQUITY_LIQUIDITY_FUND_CONCURRENCY
-  ) {
-    const groups = cancellationGroups.slice(offset, offset + EQUITY_LIQUIDITY_FUND_CONCURRENCY);
-    const known = groups.flatMap((orders) => {
-      const fund = cancellationFunds.get(String(orders[0].placerFundId));
-      return fund ? [{ fund, orderIds: orders.map((order) => order._id) }] : [];
-    });
-    const batched =
-      !known.length ||
-      (await cancelFacilityQuoteChunk(db, known, turn, {
-        thresholds,
-        turnLengthMinutes,
-      }));
-    const ledgerEntries: TxInput[] = [];
-    try {
-      await boundedParallelMap(groups, EQUITY_LIQUIDITY_FUND_CONCURRENCY, async (orders) => {
+  await boundedParallelMap(
+    fundChunks([...cancellationsByFund.values()]),
+    FACILITY_CHUNK_CONCURRENCY,
+    async (groups) => {
+      const known = groups.flatMap((orders) => {
         const fund = cancellationFunds.get(String(orders[0].placerFundId));
-        if (batched && fund) return;
-        for (const order of orders) {
-          await cancelFundShareOrder(db, order._id, turn, {
-            thresholds,
-            turnLengthMinutes,
-            fund,
-            ledgerSink: ledgerEntries,
-          });
-        }
+        return fund ? [{ fund, orderIds: orders.map((order) => order._id) }] : [];
       });
-    } finally {
-      await flushLedgerEntries(ledgerEntries);
+      const batched =
+        !known.length || (await cancelFacilityQuoteChunk(db, known, turn, quoteAudit));
+      const ledgerEntries: TxInput[] = [];
+      try {
+        await boundedParallelMap(groups, EQUITY_LIQUIDITY_FUND_CONCURRENCY, async (orders) => {
+          const fund = cancellationFunds.get(String(orders[0].placerFundId));
+          if (batched && fund) return;
+          for (const order of orders) {
+            await cancelFundShareOrder(db, order._id, turn, {
+              thresholds,
+              turnLengthMinutes,
+              fund,
+              ledgerSink: ledgerEntries,
+            });
+          }
+        });
+      } finally {
+        await flushLedgerEntries(ledgerEntries);
+      }
     }
-  }
+  );
 
   const snapshot: EquityLiquidityFacilitySnapshot = {
     _id: new ObjectId(),
@@ -356,12 +365,15 @@ export async function refreshEquityLiquidityFacility(input: {
   };
 
   if (input.enabled) {
-    let quoteFunds = input.funds;
-    if (input.bondValueByFundId) {
-      const ids = input.funds.map((fund) => fund._id);
-      quoteFunds = await listFundsByIds(db, ids);
+    if (input.bondValueByFundId && cancellationsByFund.size) {
+      const ids = [...cancellationsByFund.keys()].flatMap((key) => {
+        const fund = fundById.get(key);
+        return fund ? [fund._id] : [];
+      });
+      const refreshed = await listFundsByIds(db, ids);
+      for (const id of ids) fundById.delete(String(id));
+      for (const fund of refreshed) fundById.set(String(fund._id), fund);
     }
-    for (const fund of quoteFunds) fundById.set(String(fund._id), fund);
     const plans = targetPlans;
     snapshot.bidQuotesPlanned = plans.length;
     snapshot.askQuotesPlanned = plans.filter((plan) => plan.askShares > 0).length;
@@ -407,19 +419,24 @@ export async function refreshEquityLiquidityFacility(input: {
       return placeable.map((plan) => {
         const listing = listingById.get(plan.corporationId.toString())!;
         const liquidityQuote = { turn, referencePrice: plan.referencePriceLocal };
+        const key = `${plan.fundId}:${plan.corporationId}`;
         return {
-          bid: {
-            fund,
-            corp: listing.corporation,
-            shares: plan.bidShares,
-            limitPriceLocal: plan.bidPriceLocal,
-            fxRate: listing.fxRate,
-            turn,
-            liquidityQuote,
-            thresholds,
-            turnLengthMinutes,
-          },
-          ...(plan.askShares > 0
+          ...(retainedBids.has(key)
+            ? {}
+            : {
+                bid: {
+                  fund,
+                  corp: listing.corporation,
+                  shares: plan.bidShares,
+                  limitPriceLocal: plan.bidPriceLocal,
+                  fxRate: listing.fxRate,
+                  turn,
+                  liquidityQuote,
+                  thresholds,
+                  turnLengthMinutes,
+                },
+              }),
+          ...(plan.askShares > 0 && !retainedAsks.has(key)
             ? {
                 ask: {
                   corp: listing.corporation,
@@ -433,6 +450,7 @@ export async function refreshEquityLiquidityFacility(input: {
       });
     };
 
+    type QuoteResult = { bid?: PlaceFundShareBuyOrderResult; ask?: PlaceFundShareBuyOrderResult };
     type PlacementOutcome = {
       quotePairsPlaced: number;
       quotePairsFailed: number;
@@ -445,7 +463,7 @@ export async function refreshEquityLiquidityFacility(input: {
     };
     const tallyPlacements = (
       placeable: readonly EquityLiquidityQuotePlan[],
-      results: readonly { bid: PlaceFundShareBuyOrderResult; ask?: PlaceFundShareBuyOrderResult }[],
+      results: readonly QuoteResult[],
       missing: number
     ): PlacementOutcome => {
       const outcome: PlacementOutcome = {
@@ -461,19 +479,24 @@ export async function refreshEquityLiquidityFacility(input: {
       results.forEach(({ bid, ask }, i) => {
         const plan = placeable[i];
         const listing = listingById.get(plan.corporationId.toString())!;
-        if (!bid.ok) {
+        const key = `${plan.fundId}:${plan.corporationId}`;
+        const priorBid = retainedBids.get(key);
+        const priorAsk = retainedAsks.get(key);
+        if (!priorBid && !bid?.ok) {
           outcome.quotePairsFailed++;
           return;
         }
         outcome.bidQuotesPlaced++;
-        outcome.bidDepthAnchor += (plan.bidShares * plan.bidPriceLocal) / listing.fxRate;
+        outcome.bidDepthAnchor +=
+          (plan.bidShares * (priorBid?.pricePerShare ?? plan.bidPriceLocal)) / listing.fxRate;
         if (plan.askShares > 0) {
-          if (!ask?.ok) {
+          if (!priorAsk && !ask?.ok) {
             outcome.quotePairsFailed++;
           } else {
             outcome.quotePairsPlaced++;
             outcome.askQuotesPlaced++;
-            outcome.askDepthAnchor += (plan.askShares * plan.askPriceLocal) / listing.fxRate;
+            outcome.askDepthAnchor +=
+              (plan.askShares * (priorAsk?.pricePerShare ?? plan.askPriceLocal)) / listing.fxRate;
           }
         }
         outcome.stressLossAtRiskAnchor += plan.stressLossAnchor;
@@ -482,254 +505,92 @@ export async function refreshEquityLiquidityFacility(input: {
       return outcome;
     };
 
-    const outcomes = new Map<EquityLiquidityQuotePlan[], PlacementOutcome>();
-    const fallbackGroups: EquityLiquidityQuotePlan[][] = [];
-    const groups = [...plansByFund.values()];
-    for (let offset = 0; offset < groups.length; offset += EQUITY_LIQUIDITY_FUND_CONCURRENCY) {
-      const chunk = groups.slice(offset, offset + EQUITY_LIQUIDITY_FUND_CONCURRENCY);
-      const ready = chunk.flatMap((fundPlans) => {
-        const fund = fundById.get(String(fundPlans[0].fundId));
-        if (!fund) {
-          fallbackGroups.push(fundPlans);
-          return [];
-        }
-        const placeable = fundPlans.filter((plan) => listingById.has(String(plan.corporationId)));
-        return [
-          {
-            fundId: fund._id,
-            placements: buildPlacements(fund, placeable),
-            placeable,
-            fundPlans,
-          },
-        ];
+    const placeGroups = async (
+      groups: EquityLiquidityQuotePlan[][],
+      partial: boolean
+    ): Promise<PlacementOutcome[]> => {
+      if (groups.length === 0) return [];
+      const ready = groups.map((group) => {
+        const fund = fundById.get(String(group[0].fundId));
+        const placeable = fund
+          ? group.filter((plan) => listingById.has(String(plan.corporationId)))
+          : [];
+        return { group, fund, placeable, placements: fund ? buildPlacements(fund, placeable) : [] };
       });
-      if (!ready.length) continue;
-      const settled = await placeFacilityQuoteChunk(db, ready, { thresholds, turnLengthMinutes });
-      if (!settled) {
-        fallbackGroups.push(...ready.map(({ fundPlans }) => fundPlans));
-        continue;
-      }
-      settled.forEach((rows, i) => {
-        const { placeable, fundPlans } = ready[i];
-        outcomes.set(
-          fundPlans,
-          tallyPlacements(placeable, rows, fundPlans.length - placeable.length)
+      const settled = await boundedParallelMap(
+        fundChunks(ready.filter(({ placements }) => placements.length)),
+        FACILITY_CHUNK_CONCURRENCY,
+        async (chunk) => {
+          const rows = await placeFacilityQuoteChunk(
+            db,
+            chunk.map(({ fund, placements }) => ({ fundId: fund!._id, placements })),
+            { ...quoteAudit, sequentialCashDebits: partial }
+          );
+          return rows?.map((row, i) => [chunk[i], row] as const) ?? [];
+        }
+      );
+      const rowsByGroup = new Map(settled.flat());
+      const passTransactions: Omit<IndexFundTransaction, "_id">[] = [];
+      const passLedgerEntries: TxInput[] = [];
+      try {
+        const fallback = ready.filter(
+          (group) => group.placements.length && !rowsByGroup.has(group)
         );
+        await boundedParallelMap(fallback, EQUITY_LIQUIDITY_FUND_CONCURRENCY, async (group) => {
+          const { fund, placements } = group;
+          if (!partial) {
+            const batch = await placeFundQuotesBatch(db, fund!, placements, new Map());
+            if (batch) {
+              passTransactions.push(...batch.escrowTxs);
+              passLedgerEntries.push(...batch.ledgerEntries);
+              rowsByGroup.set(group, batch.results);
+              return;
+            }
+          }
+          const rows: QuoteResult[] = [];
+          for (const placement of placements) {
+            const bid = placement.bid
+              ? await placeFundShareBuyOrder(db, {
+                  ...placement.bid,
+                  txSink: passTransactions,
+                  ledgerSink: passLedgerEntries,
+                })
+              : undefined;
+            const ask =
+              placement.ask && (!placement.bid || (bid?.ok && (partial || bid.orderId)))
+                ? await placeFundShareSellOrder(db, {
+                    ...placement.ask,
+                    fund: fund!,
+                    reservedOpenShares: 0,
+                  })
+                : undefined;
+            rows.push({ bid: bid?.ok && !partial && !bid.orderId ? { ok: false } : bid, ask });
+          }
+          rowsByGroup.set(group, rows);
+        });
+      } finally {
+        try {
+          if (passTransactions.length) await insertFundTransactionsBulk(db, passTransactions);
+        } finally {
+          if (passLedgerEntries.length) await flushLedgerEntries(passLedgerEntries);
+        }
+      }
+      return ready.flatMap((group) => {
+        const { placeable } = group;
+        const rows = rowsByGroup.get(group) ?? [];
+        const missing = group.group.length - placeable.length;
+        return partial
+          ? [
+              tallyPlacements([], [], missing),
+              ...rows.map((row, i) => tallyPlacements([placeable[i]], [row], 0)),
+            ]
+          : [tallyPlacements(placeable, rows, missing)];
       });
-    }
+    };
 
-    const passTransactions: Omit<IndexFundTransaction, "_id">[] = [];
-    const passLedgerEntries: TxInput[] = [];
-    try {
-      const fallbackOutcomes = await boundedParallelMap(
-        fallbackGroups,
-        EQUITY_LIQUIDITY_FUND_CONCURRENCY,
-        async (fundPlans) => {
-          const ledgerEntries: TxInput[] = [];
-          const transactions: Omit<IndexFundTransaction, "_id">[] = [];
-          const outcome = {
-            quotePairsPlaced: 0,
-            quotePairsFailed: 0,
-            bidQuotesPlaced: 0,
-            askQuotesPlaced: 0,
-            bidDepthAnchor: 0,
-            askDepthAnchor: 0,
-            stressLossAtRiskAnchor: 0,
-            participatingFundId: null as string | null,
-          };
-          try {
-            const fund = fundById.get(String(fundPlans[0].fundId));
-            if (fund) {
-              const placeable = fundPlans.filter((plan) =>
-                listingById.has(String(plan.corporationId))
-              );
-              const placed = await placeFundQuotesBatch(
-                db,
-                fund,
-                buildPlacements(fund, placeable),
-                new Map()
-              );
-              if (placed) {
-                transactions.push(...placed.escrowTxs);
-                ledgerEntries.push(...placed.ledgerEntries);
-                return tallyPlacements(
-                  placeable,
-                  placed.results,
-                  fundPlans.length - placeable.length
-                );
-              }
-            }
-            for (const plan of fundPlans) {
-              const listing = listingById.get(plan.corporationId.toString());
-              if (!fund || !listing) {
-                outcome.quotePairsFailed++;
-                continue;
-              }
-              const liquidityQuote = { turn, referencePrice: plan.referencePriceLocal };
-              const bid = await placeFundShareBuyOrder(db, {
-                fund,
-                corp: listing.corporation,
-                shares: plan.bidShares,
-                limitPriceLocal: plan.bidPriceLocal,
-                fxRate: listing.fxRate,
-                turn,
-                thresholds: thresholds ?? undefined,
-                turnLengthMinutes,
-                liquidityQuote,
-                txSink: transactions,
-                ledgerSink: ledgerEntries,
-              });
-              if (!bid.ok || !bid.orderId) {
-                outcome.quotePairsFailed++;
-                continue;
-              }
-              outcome.bidQuotesPlaced++;
-              outcome.bidDepthAnchor += (plan.bidShares * plan.bidPriceLocal) / listing.fxRate;
-
-              if (plan.askShares > 0) {
-                const ask = await placeFundShareSellOrder(db, {
-                  fund,
-                  corp: listing.corporation,
-                  shares: plan.askShares,
-                  limitPriceLocal: plan.askPriceLocal,
-                  liquidityQuote,
-                  reservedOpenShares: 0,
-                });
-                if (!ask.ok) {
-                  outcome.quotePairsFailed++;
-                } else {
-                  outcome.quotePairsPlaced++;
-                  outcome.askQuotesPlaced++;
-                  outcome.askDepthAnchor += (plan.askShares * plan.askPriceLocal) / listing.fxRate;
-                }
-              }
-
-              outcome.stressLossAtRiskAnchor += plan.stressLossAnchor;
-              outcome.participatingFundId = plan.fundId.toString();
-            }
-            return outcome;
-          } finally {
-            // Earlier bids may have committed before a later placement failed;
-            // the pass flushes these rows once every worker has finished.
-            passTransactions.push(...transactions);
-            passLedgerEntries.push(...ledgerEntries);
-          }
-        }
-      );
-      fallbackOutcomes.forEach((outcome, index) => outcomes.set(fallbackGroups[index], outcome));
-    } finally {
-      try {
-        await insertFundTransactionsBulk(db, passTransactions);
-      } finally {
-        await flushLedgerEntries(passLedgerEntries);
-      }
-    }
-    const partialTransactions: Omit<IndexFundTransaction, "_id">[] = [];
-    const partialLedgerEntries: TxInput[] = [];
-    let partialResults: PlacementOutcome[][] = [];
-    try {
-      partialResults = await boundedParallelMap(
-        [...partialPlansByFund.values()],
-        EQUITY_LIQUIDITY_FUND_CONCURRENCY,
-        async (fundPlans) => {
-          const transactions: Omit<IndexFundTransaction, "_id">[] = [];
-          const ledgerEntries: TxInput[] = [];
-          const results: PlacementOutcome[] = [];
-          try {
-            for (const plan of fundPlans) {
-              const key = `${plan.fundId}:${plan.corporationId}`;
-              const listing = listingById.get(String(plan.corporationId));
-              const fund = fundById.get(String(plan.fundId));
-              const result: PlacementOutcome = {
-                quotePairsPlaced: 0,
-                quotePairsFailed: 0,
-                bidQuotesPlaced: 0,
-                askQuotesPlaced: 0,
-                bidDepthAnchor: 0,
-                askDepthAnchor: 0,
-                stressLossAtRiskAnchor: 0,
-                participatingFundId: null,
-              };
-              if (!listing || !fund) {
-                result.quotePairsFailed++;
-                results.push(result);
-                continue;
-              }
-              const liquidityQuote = { turn, referencePrice: plan.referencePriceLocal };
-              const priorBid = retainedBids.get(key);
-              const bid =
-                priorBid ??
-                (await placeFundShareBuyOrder(db, {
-                  fund,
-                  corp: listing.corporation,
-                  shares: plan.bidShares,
-                  limitPriceLocal: plan.bidPriceLocal,
-                  fxRate: listing.fxRate,
-                  turn,
-                  thresholds,
-                  turnLengthMinutes,
-                  liquidityQuote,
-                  txSink: transactions,
-                  ledgerSink: ledgerEntries,
-                }));
-              if (priorBid || ("ok" in bid && bid.ok)) {
-                result.bidQuotesPlaced++;
-                result.bidDepthAnchor +=
-                  (plan.bidShares * (priorBid?.pricePerShare ?? plan.bidPriceLocal)) /
-                  listing.fxRate;
-                result.stressLossAtRiskAnchor += plan.stressLossAnchor;
-                result.participatingFundId = String(plan.fundId);
-                if (plan.askShares > 0) {
-                  const priorAsk = retainedAsks.get(key);
-                  const ask =
-                    priorAsk ??
-                    (await placeFundShareSellOrder(db, {
-                      fund,
-                      corp: listing.corporation,
-                      shares: plan.askShares,
-                      limitPriceLocal: plan.askPriceLocal,
-                      liquidityQuote,
-                      reservedOpenShares: 0,
-                    }));
-                  if (priorAsk || ("ok" in ask && ask.ok)) {
-                    result.askQuotesPlaced++;
-                    result.quotePairsPlaced++;
-                    result.askDepthAnchor +=
-                      (plan.askShares * (priorAsk?.pricePerShare ?? plan.askPriceLocal)) /
-                      listing.fxRate;
-                  } else result.quotePairsFailed++;
-                }
-              } else result.quotePairsFailed++;
-              results.push(result);
-            }
-          } finally {
-            partialTransactions.push(...transactions);
-            partialLedgerEntries.push(...ledgerEntries);
-          }
-          return results;
-        }
-      );
-    } finally {
-      try {
-        if (partialTransactions.length > 0) {
-          await insertFundTransactionsBulk(db, partialTransactions);
-        }
-      } finally {
-        await flushLedgerEntries(partialLedgerEntries);
-      }
-    }
-    for (const outcome of partialResults.flat()) {
-      snapshot.quotePairsPlaced += outcome.quotePairsPlaced;
-      snapshot.quotePairsFailed += outcome.quotePairsFailed;
-      snapshot.bidQuotesPlaced += outcome.bidQuotesPlaced;
-      snapshot.askQuotesPlaced += outcome.askQuotesPlaced;
-      snapshot.bidDepthAnchor += outcome.bidDepthAnchor;
-      snapshot.askDepthAnchor += outcome.askDepthAnchor;
-      snapshot.stressLossAtRiskAnchor += outcome.stressLossAtRiskAnchor;
-      if (outcome.participatingFundId) participatingFunds.add(outcome.participatingFundId);
-    }
-    for (const group of groups) {
-      const outcome = outcomes.get(group)!;
+    const fullOutcomes = await placeGroups([...plansByFund.values()], false);
+    const partialOutcomes = await placeGroups([...partialPlansByFund.values()], true);
+    for (const outcome of [...partialOutcomes, ...fullOutcomes]) {
       snapshot.quotePairsPlaced += outcome.quotePairsPlaced;
       snapshot.quotePairsFailed += outcome.quotePairsFailed;
       snapshot.bidQuotesPlaced += outcome.bidQuotesPlaced;

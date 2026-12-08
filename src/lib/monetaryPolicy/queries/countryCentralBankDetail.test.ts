@@ -421,6 +421,7 @@ describe("loadCountryCentralBankDetail money supply", () => {
       rateHistory: Array.from({ length: 20 }, (_, i) => ({ turn: 100 + i, rate: 1.4 })),
     };
 
+    const historyReads: unknown[] = [];
     const db = {
       collection: (name: string) => ({
         findOne: async (filter: Record<string, unknown>) => {
@@ -447,9 +448,13 @@ describe("loadCountryCentralBankDetail money supply", () => {
           toArray: async () => {
             if (name === "commodityPrices") return commodityPriceDocs;
             if (name === "commodityPriceHistory") {
-              return filter?.turn == null
-                ? commodityPriceHistoryDocs
-                : commodityPriceHistoryDocs.filter((doc) => doc.turn === filter.turn);
+              historyReads.push(filter);
+              const turns = filter?.turn;
+              return commodityPriceHistoryDocs.filter((doc) =>
+                typeof turns === "number"
+                  ? doc.turn === turns
+                  : (turns as { $in?: number[] } | undefined)?.$in?.includes(doc.turn)
+              );
             }
             return [];
           },
@@ -466,6 +471,7 @@ describe("loadCountryCentralBankDetail money supply", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error(result.error);
+    expect(historyReads).toEqual([{ turn: { $in: [120, 96, 108] } }]);
     // Falling commodity prices must show negative cost-push, never +3.00pp from 4x basePrice level.
     expect(result.body.inflationBreakdown.commodity).toBeLessThan(-1.5);
     expect(result.body.inflationBreakdown.commodity).toBeGreaterThanOrEqual(-2.0);

@@ -1,7 +1,11 @@
+import { formatScore } from "@/lib/ui/numbers";
+
 export function formatAmount(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  if (Number.isFinite(n)) {
+    if (n >= 1_000_000) return `${formatScore(n / 1_000_000, 2)}M`;
+    if (n >= 1_000) return `${formatScore(n / 1_000, 1)}K`;
+  }
+  return formatScore(n, 2).replace(/\.00$|(\.\d)0$/, "$1");
 }
 
 export function formatRate(v: number): string {

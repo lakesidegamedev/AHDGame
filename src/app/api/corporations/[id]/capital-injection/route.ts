@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
+import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
@@ -68,6 +69,8 @@ export async function POST(request: Request, { params }: RouteParams) {
       // CEO check
       const ceoCheck = requireCeo(corporation, auth.user);
       if (ceoCheck) return ceoCheck;
+      const pause = await requireCorporationActionsEnabled(db);
+      if (pause) return pause;
 
       // Private corps only
       if (!corporation.isPrivate) {

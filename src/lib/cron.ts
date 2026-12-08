@@ -24,6 +24,7 @@ import { sweepPlayerRandomEventsRealtime } from "@/lib/events/pree/driver";
 import { persistApiAbuseScan } from "@/lib/api/abuseDetection";
 import { runRetention } from "@/lib/retention/retention";
 import { pruneMoneyJournals } from "@/lib/retention/moneyJournalPrune";
+import { pruneProducerReceipts } from "@/lib/retention/producerReceiptPrune";
 import { runAltScoring } from "@/lib/altDetection/run";
 import { runAltDigest } from "@/lib/altDetection/digest";
 import { runShareFillRecoveryPass } from "@/lib/corporations/commands/shareTrading/shareFillAudit";
@@ -664,10 +665,21 @@ export async function initializeCronJobs() {
       try {
         const db = await getDb();
         const result = await pruneMoneyJournals(db);
-        if (result.ledgerEntries > 0 || result.bankMoneyMoves > 0) {
+        const receiptResult = await pruneProducerReceipts(db).catch((err) => {
+          Sentry.captureException(err, {
+            tags: { component: "cron", job: "producerReceiptPrune" },
+          });
+          return null;
+        });
+        if (
+          result.ledgerEntries > 0 ||
+          result.bankMoneyMoves > 0 ||
+          (receiptResult && (receiptResult.prunedTurns > 0 || receiptResult.deletedChunks > 0))
+        ) {
           console.log(
-            `[Cron] Money-journal prune < turn ${result.cutoff}: ` +
-              `${result.bankMoneyMoves} money move(s), ${result.ledgerEntries} ledger entr(ies)`
+            `[Cron] Retention prune < turn ${result.cutoff}: ` +
+              `${result.bankMoneyMoves} money move(s), ${result.ledgerEntries} ledger entr(ies), ` +
+              `${receiptResult?.prunedTurns ?? 0} receipt turn(s), ${receiptResult?.deletedChunks ?? 0} chunk(s)`
           );
         }
       } catch (error) {

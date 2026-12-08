@@ -88,34 +88,8 @@ type TradeBudgets = readonly (Pick<FederalBudget, "_id" | "countryId" | "taxRate
 })[];
 type TradeRates = readonly Pick<ExchangeRate, "_id" | "countryId" | "rate" | "baseRate">[];
 
-interface SectorRevenueTaxPreloads {
-  skipSalesTax?: boolean;
-  states?: PreloadedMetricInput<SectorStates>;
-  fxByCurrency?: PreloadedMetricInput<ReadonlyMap<CurrencyCode, number>>;
-  federalBudgets?: PreloadedMetricInput<
-    readonly Pick<FederalBudget, "_id" | "countryId" | "taxRates">[]
-  >;
-  stateBudgets?: PreloadedMetricInput<readonly Pick<StateBudget, "_id" | "taxRates">[]>;
-  gameConfig?: PreloadedMetricInput<Pick<GameConfig, "marketSystemMode" | "outputBasis"> | null>;
-  gameState?: PreloadedMetricInput<Pick<GameState, "preset"> | null>;
-}
-
-/** Prepare sector revenues, background economic activity and sales taxes for the engine. */
-export async function sectorRevenueTaxProvider(
-  db: Db,
-  turn = 0,
-  preloaded?: SectorRevenueTaxPreloads
-): Promise<SectorRevenueTax> {
-  const [
-    ownedSectors,
-    states,
-    corporations,
-    fxByCurrency,
-    federalBudgets,
-    stateBudgets,
-    marketConfig,
-    gameStatePreset,
-  ] = await Promise.all([
+export function loadSectorRevenueInputs(db: Db) {
+  return Promise.all([
     corporateSectorsCollection(db)
       .find({})
       .project<
@@ -139,11 +113,6 @@ export async function sectorRevenueTaxProvider(
         stateId: 1,
         countryId: 1,
         revenue: 1,
-        // P2/D7: the plants realized-revenue signal (and the baseline snapshot
-        // the phase persists) must read what the sector ACTUALLY earned. Under
-        // plants `revenue` is the capacity NAMEPLATE (capacity × mixPrice) and
-        // capacity only depreciates, so a nameplate-based delta reads a
-        // permanent ~-2.4%/yr recession that no player action caused.
         realizedRevenue: 1,
         producedUnits: 1,
         strategyId: 1,
@@ -158,10 +127,6 @@ export async function sectorRevenueTaxProvider(
         corporationId: 1,
       })
       .toArray(),
-    preloaded?.states ??
-      statesCollection(db)
-        .find({}, { projection: { _id: 1, gdp: 1, countryId: 1 } })
-        .toArray(),
     corporationsCollection(db)
       .find({})
       .project<Pick<Corporation, "_id" | "countryId">>({
@@ -169,6 +134,42 @@ export async function sectorRevenueTaxProvider(
         countryId: 1,
       })
       .toArray(),
+  ] as const);
+}
+
+interface SectorRevenueTaxPreloads {
+  sectorInputs?: ReturnType<typeof loadSectorRevenueInputs>;
+  skipSalesTax?: boolean;
+  states?: PreloadedMetricInput<SectorStates>;
+  fxByCurrency?: PreloadedMetricInput<ReadonlyMap<CurrencyCode, number>>;
+  federalBudgets?: PreloadedMetricInput<
+    readonly Pick<FederalBudget, "_id" | "countryId" | "taxRates">[]
+  >;
+  stateBudgets?: PreloadedMetricInput<readonly Pick<StateBudget, "_id" | "taxRates">[]>;
+  gameConfig?: PreloadedMetricInput<Pick<GameConfig, "marketSystemMode" | "outputBasis"> | null>;
+  gameState?: PreloadedMetricInput<Pick<GameState, "preset"> | null>;
+}
+
+/** Prepare sector revenues, background economic activity and sales taxes for the engine. */
+export async function sectorRevenueTaxProvider(
+  db: Db,
+  turn = 0,
+  preloaded?: SectorRevenueTaxPreloads
+): Promise<SectorRevenueTax> {
+  const [
+    [ownedSectors, corporations],
+    states,
+    fxByCurrency,
+    federalBudgets,
+    stateBudgets,
+    marketConfig,
+    gameStatePreset,
+  ] = await Promise.all([
+    preloaded?.sectorInputs ?? loadSectorRevenueInputs(db),
+    preloaded?.states ??
+      statesCollection(db)
+        .find({}, { projection: { _id: 1, gdp: 1, countryId: 1 } })
+        .toArray(),
     preloaded?.fxByCurrency ?? loadValuationFxRates(db),
     preloaded?.skipSalesTax
       ? []

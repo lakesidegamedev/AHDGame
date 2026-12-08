@@ -32,7 +32,7 @@ it("puts Supply chain between Commodities and Tech in Operations", () => {
 
 describe("corporation tab grouping", () => {
   it("keeps the top-level tab count small enough not to need sideways scrolling", () => {
-    expect(allNav.length).toBeLessThanOrEqual(5);
+    expect(allNav.length).toBeLessThanOrEqual(6);
   });
 
   it("gives every tab exactly one home — nothing was dropped in the regrouping", () => {

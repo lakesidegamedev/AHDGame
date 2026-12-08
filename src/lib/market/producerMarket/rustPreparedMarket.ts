@@ -47,8 +47,9 @@ type CompactBinding = PreparedBinMarketBinding & {
 };
 type PreparedKernel = new (u32s: Uint32Array, f64s: Float64Array) => CompactBinding;
 
-function byId<T extends { id: string }>(rows: T[], sorted: boolean): T[] {
-  return sorted ? rows : rows.sort((a, b) => compareId(a.id, b.id));
+function compactIndices(rows: readonly { id: string }[], sorted: boolean): number[] {
+  const indices = Array.from({ length: rows.length }, (_, i) => i);
+  return sorted ? indices : indices.sort((a, b) => compareId(rows[a].id, rows[b].id));
 }
 
 export function canPrepareRustSettleProducerMarket(
@@ -83,6 +84,7 @@ export function prepareRustSettleProducerMarket(
 }
 
 export class PreparedRustMarket {
+  private compactOrder?: { accounts: number[]; offers: number[]; orders: number[] };
   private readonly wholeOrderFlags: number[] = [];
   private readonly spilloverSlots = new Map<number, number>();
   private readonly offerUnits: Float64Array;
@@ -101,7 +103,7 @@ export class PreparedRustMarket {
   private cashDirty = false;
   private spilloverDirty = false;
   private wholeUnits = true;
-  private lastCompactOutput = false;
+  private lastCompactOutput: false | "store" | "storeWithSeededFills" = false;
   private planningValues: Float64Array = new Float64Array(0);
   private readonly buyerIds: Set<string>;
   private readonly buyerOrders = new Map<string, PurchaseOrder>();
@@ -109,6 +111,7 @@ export class PreparedRustMarket {
   private readonly snapshotOrderIndices = new Set<number>();
   private readonly snapshotQtyGroups = new Set<number>();
   private readonly ordersByQtyGroup = new Map<number, number[]>();
+  private tradeFlowKindsSet = false;
   private readonly orderKindIds: Uint32Array;
   private readonly kindLabels: string[] = [];
   private readonly wideBookIds: Uint32Array;
@@ -174,7 +177,6 @@ export class PreparedRustMarket {
       }
       return id;
     });
-    this.wasmMarket.set_trade_flow_kinds(this.orderKindIds, Math.max(1, this.kindLabels.length));
     this.wideBookIds = Uint32Array.from(
       packed.bookList.flatMap((book, index) => (book.startsWith("wide:") ? [index] : []))
     );
@@ -476,14 +478,20 @@ export class PreparedRustMarket {
     return this.planning;
   }
 
-  settleCreditPass() {
+  settleCreditPass(includeSeededFills?: boolean) {
     this.lastCompactOutput = false;
     this.setWholeUnits(true);
     const flags =
       (this.baseFlags & ~HF_TRACK_INTERNAL_DELIV) | HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES;
     this.flushPatches();
     this.wasmMarket.set_flags(flags, true);
-    const values = this.wasmMarket.settle_credit();
+    const values =
+      includeSeededFills === undefined
+        ? this.wasmMarket.settle_credit()
+        : (this.wasmMarket.settle_compact_credit?.(includeSeededFills) ??
+          this.wasmMarket.settle_store(includeSeededFills));
+    if (includeSeededFills !== undefined)
+      this.lastCompactOutput = includeSeededFills ? "storeWithSeededFills" : "store";
     return { accountCash: (index: number) => values[index] };
   }
 
@@ -505,15 +513,15 @@ export class PreparedRustMarket {
     return this.planning;
   }
 
-  settleStorePass() {
+  settleStorePass(recordCompactFallback = false) {
     this.lastCompactOutput = false;
     this.setWholeUnits(true);
     const flags =
       (this.baseFlags & ~HF_TRACK_INTERNAL_DELIV) | HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES;
     this.flushPatches();
     this.wasmMarket.set_flags(flags, true);
-    const values = this.wasmMarket.settle_store();
-    this.lastCompactOutput = true;
+    const values = this.wasmMarket.settle_store(recordCompactFallback);
+    this.lastCompactOutput = recordCompactFallback ? "storeWithSeededFills" : "store";
     return {
       cost: (index: number) => values[this.creditStart + index],
       accountCash: (index: number) => values[index],
@@ -534,6 +542,10 @@ export class PreparedRustMarket {
       (skipPrices ? HF_SKIP_PRICES : 0) |
       (!omitReceiptFills ? HF_TRACK_TRADE_FLOWS : 0);
     this.flushPatches();
+    if (!omitReceiptFills && !this.tradeFlowKindsSet) {
+      this.wasmMarket.set_trade_flow_kinds(this.orderKindIds, Math.max(1, this.kindLabels.length));
+      this.tradeFlowKindsSet = true;
+    }
     const bytes = this.wasmMarket.settle_full(flags);
     return this.decodeFullPass(bytes, { trackCountryBooks, omitReceiptFills, skipPrices });
   }
@@ -559,17 +571,25 @@ export class PreparedRustMarket {
 
   readLastCompactPreviewPass(): CompactPreview {
     if (!this.lastCompactOutput) throw new Error("No current compact store pass to read");
-    return this.wasmMarket.read_compact_preview
+    const result = this.wasmMarket.read_compact_preview
       ? this.decodeCompactPreview(this.wasmMarket.read_compact_preview())
       : this.readLastFullPass();
+    return this.lastCompactOutput === "storeWithSeededFills"
+      ? { ...result, seededFills: this.wideSeededFills() }
+      : result;
   }
 
   private decodeCompactPreview(values: Float64Array): CompactPreview {
     const { accounts, offers, orders } = this.input;
+    const indices = (this.compactOrder ??= {
+      accounts: compactIndices(accounts, this.packed.accountsSortedById),
+      offers: compactIndices(offers, this.packed.offersSortedById),
+      orders: compactIndices(orders, this.packed.ordersSortedById),
+    });
     const orderStart = accounts.length + offers.length;
     const costStart = orderStart + orders.length;
     const orderRows: CompactPreview["orders"] = [];
-    for (let i = 0; i < orders.length; i++) {
+    for (const i of indices.orders) {
       if (this.activeOrderMask[i])
         orderRows.push({
           id: orders[i].id,
@@ -578,19 +598,13 @@ export class PreparedRustMarket {
         });
     }
     return {
-      accounts: byId(
-        accounts.map(({ id }, i) => ({ id, cash: values[i] })),
-        this.packed.accountsSortedById
-      ),
-      offers: byId(
-        offers.map(({ id }, i) => ({
-          id,
-          offeredUnits: this.packed.f64s[marketOfferUnitsSlot(this.packed, i)],
-          deliveredUnits: values[accounts.length + i],
-        })),
-        this.packed.offersSortedById
-      ),
-      orders: byId(orderRows, this.packed.ordersSortedById),
+      accounts: indices.accounts.map((i) => ({ id: accounts[i].id, cash: values[i] })),
+      offers: indices.offers.map((i) => ({
+        id: offers[i].id,
+        offeredUnits: this.packed.f64s[marketOfferUnitsSlot(this.packed, i)],
+        deliveredUnits: values[accounts.length + i],
+      })),
+      orders: orderRows,
     };
   }
 
@@ -834,13 +848,19 @@ export function bindPreparedProductionMarket(
     }
     dirtyCreditIds.clear();
   };
+  let cashDirty = true;
   const patchCash = () => {
     patch();
+    if (!cashDirty) return;
     let index = 0;
     for (const value of cash.values()) market.setAccountCash(index++, value);
+    cashDirty = false;
   };
   return {
     dispose: () => market.dispose(),
+    invalidateOpeningCash: () => {
+      cashDirty = true;
+    },
     settlePlanningPass: () => {
       patch();
       return market.settlePlanningPass();
@@ -854,18 +874,18 @@ export function bindPreparedProductionMarket(
       return market.settleCompactPreviewPass(includeSeededFills);
     },
     readLastCompactPreviewPass: () => market.readLastCompactPreviewPass(),
-    settleCreditPass: () => {
+    settleCreditPass: (includeSeededFills?: boolean) => {
       patchCash();
-      return market.settleCreditPass();
+      return market.settleCreditPass(includeSeededFills);
     },
     settlePlanningCreditPass: () => {
       patchCash();
       return market.settlePlanningCreditPass();
     },
     readPlanningOutputs: () => market.readPlanningOutputs(),
-    settleStorePass: () => {
+    settleStorePass: (recordCompactFallback?: boolean) => {
       patchCash();
-      return market.settleStorePass();
+      return market.settleStorePass(recordCompactFallback);
     },
     patchBuyerOrdersIfCompatible: (orders: readonly PurchaseOrder[]) =>
       market.patchBuyerOrdersIfCompatible(orders),

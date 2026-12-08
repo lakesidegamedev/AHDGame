@@ -1,3 +1,4 @@
+import { withNoStore } from "@/lib/api/withNoStore";
 import { loadMethodOpeningYears } from "@/lib/corporations/techTree/diffusion";
 import {
   LICENSING_DISCOUNT_YEARS,
@@ -97,7 +98,7 @@ interface RouteParams {
   params: Promise<{ id: string }>;
 }
 
-export async function GET(_request: Request, { params }: RouteParams) {
+async function handleGET(_request: Request, { params }: RouteParams) {
   try {
     const { id } = await params;
     const db = await getDb();
@@ -495,3 +496,5 @@ export async function GET(_request: Request, { params }: RouteParams) {
     return handleRouteError(error);
   }
 }
+
+export const GET = withNoStore(handleGET);

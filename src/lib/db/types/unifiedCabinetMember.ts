@@ -8,6 +8,7 @@ import type { IterationStampFields } from "./gameState";
  * One document per active cabinet appointment.
  */
 export interface UnifiedCabinetMember extends IterationStampFields {
+  directiveRevision?: number;
   _id: ObjectId;
   countryId: CountryId;
   positionId: string;

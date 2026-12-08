@@ -2,10 +2,17 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import {
   rustProducerMarketMode,
+  rustProducerNativeEnabled,
   type RustProducerMarketMode,
 } from "@/lib/config/rustProducerMarket";
 import { bookKey } from "./bookKey";
-import { registerRustBinaryFills } from "./receiptBinaryFills";
+import {
+  registerRustBinaryFills,
+  type NativeFillSource,
+  type FillChunkOptions,
+} from "./receiptBinaryFills";
+import type { BinaryTableSegment } from "./receiptBinaryTables";
+import { markTrustedPlainRows } from "./receiptPlainRows";
 import { sortFundedCountryBookRows, type FundedCountryBookRow } from "./fundedBookRules";
 import {
   compareId,
@@ -19,7 +26,9 @@ export { rustProducerMarketMode, type RustProducerMarketMode };
 
 export type RustMarketInput = SettleProducerMarketStageContext["input"];
 
-interface ProducerMarketWasmModule {
+export type ReceiptChunkEncoding = { id: string; data: Uint8Array };
+
+interface ProducerMarketRustModule {
   feasible_production_json(inputJson: string): string;
   feasible_production_sparse_bin(
     colPtr: Uint32Array,
@@ -31,6 +40,27 @@ interface ProducerMarketWasmModule {
   ): Float64Array;
   settle_producer_market_json(inputJson: string): string;
   settle_producer_market_bin(u32s: Uint32Array, f64s: Float64Array): Uint8Array;
+  hash_and_compress_chunks?(chunks: Uint8Array[], level: number): ReceiptChunkEncoding[];
+  hash_and_compress_chunks_async?(
+    chunks: Uint8Array[],
+    level: number
+  ): Promise<ReceiptChunkEncoding[]>;
+  quote_lane_books?(
+    candidates: Float64Array,
+    demand: Float64Array,
+    jobs: Float64Array,
+    anchors: Float64Array,
+    buyerTieShare: number
+  ): Float64Array;
+  encode_binary_table_chunks?(
+    segments: BinaryTableSegment[],
+    level: number
+  ): Promise<ReceiptChunkEncoding[]>;
+  supports_packed_fill_strings?(): boolean;
+  encode_binary_fills_chunks?(
+    source: NativeFillSource | PackedNativeFillSource,
+    options: FillChunkOptions
+  ): Promise<ReceiptChunkEncoding[] | null>;
   PreparedBinMarket?: new (u32s: Uint32Array, f64s: Float64Array) => PreparedBinMarketBinding;
 }
 
@@ -49,7 +79,7 @@ export function runRustFeasibleProductionSparse(input: {
       input.maximumPivots > 0xffff_ffff)
   )
     throw new Error("Invalid production pivot limit");
-  const mod = loadWasmModule();
+  const mod = loadRustModule();
   if (!mod?.feasible_production_sparse_bin) return null;
   const result = mod.feasible_production_sparse_bin(
     input.colPtr,
@@ -77,31 +107,136 @@ export interface PreparedBinMarketBinding {
   patch_spillover(units: Float64Array): void;
   settle_planning(): Float64Array;
   settle_credit(): Float64Array;
-  settle_store(): Float64Array;
+  settle_compact_credit?(seededFills: boolean): Float64Array;
+  settle_store(recordCompactFallback: boolean): Float64Array;
   settle_full(flags: number): Uint8Array;
   encode_last_output(): Uint8Array;
   trade_flow_summary(orderKinds: Uint32Array, kindCount: number): Float64Array;
   set_trade_flow_kinds(orderKinds: Uint32Array, kindCount: number): void;
   wide_seeded_fills(wideBookIds: Uint32Array): Float64Array;
+  set_contract_pairs(pairs: Uint32Array): void;
+  contract_pair_flows(): Float64Array;
+  read_planning_outputs(): Float64Array;
+  settle_compact_preview?(seededFills: boolean): Float64Array;
+  read_compact_preview?(): Float64Array;
 }
 
-let cachedModule: ProducerMarketWasmModule | null | undefined;
+type RustBackend = "napi" | "wasm" | "none";
+let cachedModule: ProducerMarketRustModule | null | undefined;
+let backend: RustBackend = "none";
 
-function loadWasmModule(): ProducerMarketWasmModule | null {
+function loadRustModule(): ProducerMarketRustModule | null {
   if (cachedModule !== undefined) return cachedModule;
-  try {
-    const pkgPath = path.resolve(
+  const wasmPath = path.resolve(
+    process.cwd(),
+    "rust/producer-market-wasm/pkg/producer_market_wasm.js"
+  );
+  const req = createRequire(
+    typeof __filename === "string" ? __filename : import.meta.url || wasmPath
+  );
+  if (rustProducerNativeEnabled() && process.platform === "linux" && process.arch === "x64") {
+    const napiPath = path.resolve(
       process.cwd(),
-      "rust/producer-market-wasm/pkg/producer_market_wasm.js"
+      "rust",
+      "producer-market-napi",
+      "pkg",
+      "producer_market_napi.linux-x64-gnu.node"
     );
-    const req = createRequire(
-      typeof __filename === "string" ? __filename : import.meta.url || pkgPath
-    );
-    cachedModule = req(pkgPath) as ProducerMarketWasmModule;
+    try {
+      cachedModule = req(napiPath) as ProducerMarketRustModule;
+      backend = "napi";
+      return cachedModule;
+    } catch {
+      // The addon is optional in development and singleplayer.
+    }
+  }
+  try {
+    cachedModule = req(wasmPath) as ProducerMarketRustModule;
+    backend = "wasm";
   } catch {
     cachedModule = null;
   }
   return cachedModule;
+}
+
+export function rustProducerMarketBackend(): RustBackend {
+  loadRustModule();
+  return backend;
+}
+
+export function resetRustBridgeCacheForTest(): void {
+  cachedModule = undefined;
+  backend = "none";
+}
+
+export function hashAndCompressReceiptChunksNative(
+  chunks: Uint8Array[],
+  level: number
+): ReceiptChunkEncoding[] | null {
+  const mod = loadRustModule();
+  return backend === "napi" ? (mod?.hash_and_compress_chunks?.(chunks, level) ?? null) : null;
+}
+
+export function hashAndCompressReceiptChunksNativeAsync(
+  chunks: Uint8Array[],
+  level: number
+): Promise<ReceiptChunkEncoding[]> | null {
+  const mod = loadRustModule();
+  return backend === "napi" ? (mod?.hash_and_compress_chunks_async?.(chunks, level) ?? null) : null;
+}
+
+type PackedFillStrings = { bytes: Buffer; offsets: Uint32Array };
+type PackedNativeFillSource = {
+  [K in keyof NativeFillSource]: NativeFillSource[K] extends readonly string[]
+    ? NativeFillSource[K] | PackedFillStrings
+    : NativeFillSource[K];
+};
+
+function packFillStrings(strings: readonly string[]): readonly string[] | PackedFillStrings {
+  const offsets = new Uint32Array(strings.length + 1);
+  let length = 0;
+  for (let i = 0; i < strings.length; i++) {
+    const s = strings[i];
+    // UTF-8 cannot represent a lone surrogate. Keep the UTF-16 ABI for that dictionary.
+    if (typeof s.isWellFormed === "function" ? !s.isWellFormed() : /[\uD800-\uDFFF]/u.test(s))
+      return strings;
+    length += Buffer.byteLength(s);
+    if (length > 0xffffffff) return strings;
+    offsets[i + 1] = length;
+  }
+  const bytes = Buffer.allocUnsafe(length);
+  for (let i = 0; i < strings.length; i++)
+    bytes.write(strings[i], offsets[i], offsets[i + 1] - offsets[i], "utf8");
+  return { bytes, offsets };
+}
+
+export function nativeLaneQuoter() {
+  const mod = loadRustModule();
+  return backend === "napi" ? mod?.quote_lane_books : undefined;
+}
+
+export function nativeBinaryTableEncoder() {
+  const mod = loadRustModule();
+  return backend === "napi" ? mod?.encode_binary_table_chunks : undefined;
+}
+
+export function encodeBinaryFillsChunksNative(
+  source: NativeFillSource,
+  options: FillChunkOptions
+): Promise<ReceiptChunkEncoding[] | null> | null {
+  const mod = loadRustModule();
+  if (backend !== "napi" || !mod?.encode_binary_fills_chunks) return null;
+  const packed = mod.supports_packed_fill_strings?.()
+    ? {
+        ...source,
+        orderIds: packFillStrings(source.orderIds),
+        countryStrings: packFillStrings(source.countryStrings),
+        stateStrings: packFillStrings(source.stateStrings),
+        bookStrings: packFillStrings(source.bookStrings),
+        offerIds: packFillStrings(source.offerIds),
+      }
+    : source;
+  return mod.encode_binary_fills_chunks(packed, options);
 }
 
 export function runRustFeasibleProduction(input: {
@@ -109,7 +244,7 @@ export function runRustFeasibleProduction(input: {
   constraints: ReadonlyArray<{ available: number; coefficients: readonly number[] }>;
   maximumPivots?: number;
 }): { values: number[]; nonConverged: boolean } | null {
-  const mod = loadWasmModule();
+  const mod = loadRustModule();
   if (!mod) return null;
   const json = mod.feasible_production_json(JSON.stringify(input));
   return JSON.parse(json) as { values: number[]; nonConverged: boolean };
@@ -149,7 +284,7 @@ const FL_HOME_COUNTRY = 1 << 1;
 const FL_SKIP_OUTSIDE_FIRST = 1 << 2;
 const FL_HAS_OWN_TIER = 1 << 3;
 
-// The synchronous WASM binding copies its numeric inputs. No views escape settlement.
+// Neither synchronous binding retains a view of packed inputs.
 const newBinaryScratch = () => ({
   rowScratch: new Uint32Array(0),
   u32Scratch: new Uint32Array(0),
@@ -165,20 +300,33 @@ const ORDER_F64_WIDTH = 5;
 const OFFER_U32_WIDTH = 8;
 const ORDER_U32_WIDTH = 16;
 
-const sortByIdIfNeeded = <T extends { id: string }>(arr: T[], sorted = false): T[] => {
-  if (sorted) return arr;
-  for (let i = 1; i < arr.length; i++) {
-    if (compareId(arr[i - 1].id, arr[i].id) > 0) {
-      return arr.sort((a, b) => compareId(a.id, b.id));
-    }
-  }
-  return arr;
-};
+const sortById = <T extends { id: string }>(rows: T[], sorted: boolean): T[] =>
+  sorted ? rows : rows.sort((a, b) => compareId(a.id, b.id));
+
+function lazyRows<T>(backing: T[], materialize: (index: number) => T): T[] {
+  const { length } = backing;
+  const indexOf = (key: string | symbol): number => {
+    if (typeof key !== "string") return -1;
+    const index = Number(key);
+    return Number.isInteger(index) && index >= 0 && index < length && String(index) === key
+      ? index
+      : -1;
+  };
+  return new Proxy(backing, {
+    has(target, key) {
+      return indexOf(key) >= 0 || Reflect.has(target, key);
+    },
+    get(target, key, receiver) {
+      const index = indexOf(key);
+      return index >= 0 ? materialize(index) : Reflect.get(target, key, receiver);
+    },
+  });
+}
 
 export function rustMarketBinaryKernel(input: Pick<RustMarketInput, "electricityNetwork">) {
   // Enforced electricity grid uses the TS grid ledger path.
   if (input.electricityNetwork?.mode === "enforced") return null;
-  const mod = loadWasmModule();
+  const mod = loadRustModule();
   return typeof mod?.settle_producer_market_bin === "function"
     ? mod.settle_producer_market_bin
     : null;
@@ -186,7 +334,7 @@ export function rustMarketBinaryKernel(input: Pick<RustMarketInput, "electricity
 
 export function rustPreparedMarketKernel(input: Pick<RustMarketInput, "electricityNetwork">) {
   if (input.electricityNetwork?.mode === "enforced") return null;
-  return loadWasmModule()?.PreparedBinMarket ?? null;
+  return loadRustModule()?.PreparedBinMarket ?? null;
 }
 
 export function runRustSettleProducerMarket(input: RustMarketInput): ProducerMarketResult | null {
@@ -904,19 +1052,20 @@ export function unpackRustMarket(
   // Decode supplier offer sets table first so fills share exact array references
   const fillsU32Base = ru;
   ru += outNumFills * 8;
-  const supSetTable: string[][] = new Array(outNumSupSets);
   const supOffsetsBase = ru;
   ru += outNumSupSets + 1;
   const supElemsBase = ru;
-  for (let s = 0; s < outNumSupSets; s++) {
+  const supplierRows: string[][] = new Array(outNumSupSets);
+  const supplierIds = (s: number): string[] => {
+    const existing = supplierRows[s];
+    if (existing) return existing;
     const s0 = outU32[supOffsetsBase + s];
     const s1 = outU32[supOffsetsBase + s + 1];
     const ids: string[] = new Array(s1 - s0);
-    for (let k = s0; k < s1; k++) {
-      ids[k - s0] = offerIds[outU32[supElemsBase + k]];
-    }
-    supSetTable[s] = ids;
-  }
+    for (let k = s0; k < s1; k++) ids[k - s0] = offerIds[outU32[supElemsBase + k]];
+    return (supplierRows[s] = ids);
+  };
+  const supSetTable = outNumSupSets > 0 ? lazyRows(supplierRows, supplierIds) : supplierRows;
   ru += outTotalSupElems;
 
   const fillsF64 = outF64.subarray(rf, rf + outNumFills * 3);
@@ -953,41 +1102,11 @@ export function unpackRustMarket(
       if ((fl & FL_HAS_OWN_TIER) !== 0) fill.ownTier = ((fl >> 4) & 3) as 0 | 1 | 2;
       if ((fl & FL_SKIP_OUTSIDE_FIRST) !== 0) fill.skipOutsideFirst = true;
     }
-    if (supSetIdx !== NONE) fill.supplierOfferIds = supSetTable[supSetIdx];
+    if (supSetIdx !== NONE) fill.supplierOfferIds = supplierIds(supSetIdx);
     backing[i] = fill;
     return fill;
   };
-  const fills: ProducerTradeReceipt["fills"] =
-    outNumFills < 129
-      ? backing
-      : new Proxy(backing, {
-          has(target, key) {
-            if (typeof key === "string") {
-              const index = Number(key);
-              if (
-                Number.isInteger(index) &&
-                index >= 0 &&
-                index < outNumFills &&
-                String(index) === key
-              )
-                return true;
-            }
-            return Reflect.has(target, key);
-          },
-          get(target, key, receiver) {
-            if (typeof key === "string") {
-              const index = Number(key);
-              if (
-                Number.isInteger(index) &&
-                index >= 0 &&
-                index < outNumFills &&
-                String(index) === key
-              )
-                return materializeFill(index);
-            }
-            return Reflect.get(target, key, receiver);
-          },
-        });
+  const fills = outNumFills < 129 ? backing : lazyRows(backing, materializeFill);
   if (outNumFills < 129) for (let i = 0; i < outNumFills; i++) materializeFill(i);
   rf += outNumFills * 3;
   rustBinaryFillViews.set(fills, {
@@ -1006,6 +1125,17 @@ export function unpackRustMarket(
     states: stateList,
     books: bookList,
     supSetTable,
+    native: {
+      fillsU32,
+      fillsF64,
+      orderIds,
+      countryStrings: countryList,
+      stateStrings: stateList,
+      bookStrings: bookList,
+      offerIds,
+      supOffsets: outU32.subarray(supOffsetsBase, supElemsBase),
+      supElems: outU32.subarray(supElemsBase, supElemsBase + outTotalSupElems),
+    },
   });
 
   let internalDeliveries: ProducerMarketResult["internalDeliveries"];
@@ -1018,7 +1148,7 @@ export function unpackRustMarket(
       arr[i] = { offerId: offerIds[fi], orderId: orderIds[oi], units };
     }
     arr.sort((a, b) => compareId(a.offerId, b.offerId) || compareId(a.orderId, b.orderId));
-    internalDeliveries = arr;
+    internalDeliveries = markTrustedPlainRows(arr);
   }
 
   let countryBooks: FundedCountryBookRow[] | undefined;
@@ -1050,7 +1180,7 @@ export function unpackRustMarket(
       if (!Number.isNaN(spilloverRequested)) row.spilloverRequested = spilloverRequested;
       cRows[i] = row;
     }
-    countryBooks = sortFundedCountryBookRows(cRows);
+    countryBooks = markTrustedPlainRows(sortFundedCountryBookRows(cRows));
     if (outNumRBooks > 0) {
       const rRows: NonNullable<ProducerMarketResult["regionalBooks"]> = new Array(outNumRBooks);
       for (let i = 0; i < outNumRBooks; i++) {
@@ -1061,7 +1191,7 @@ export function unpackRustMarket(
         rRows[i] = { stateId: stateList[sIdx], commodity: commList[commIdx], funded, filled };
       }
       rRows.sort((a, b) => compareId(a.stateId, b.stateId) || compareId(a.commodity, b.commodity));
-      regionalBooks = rRows;
+      regionalBooks = markTrustedPlainRows(rRows);
     }
   }
 
@@ -1081,12 +1211,12 @@ export function unpackRustMarket(
   };
 
   return {
-    accounts: sortByIdIfNeeded(accountsOut, packed.accountsSortedById),
+    accounts: markTrustedPlainRows(sortById(accountsOut, packed.accountsSortedById)),
     tradeReceipt,
-    offers: sortByIdIfNeeded(offersOut, packed.offersSortedById),
-    orders: sortByIdIfNeeded(ordersOut, packed.ordersSortedById),
+    offers: markTrustedPlainRows(sortById(offersOut, packed.offersSortedById)),
+    orders: markTrustedPlainRows(sortById(ordersOut, packed.ordersSortedById)),
     ...(internalDeliveries ? { internalDeliveries } : {}),
-    prices: pricesOut,
+    prices: markTrustedPlainRows(pricesOut),
     ...(countryBooks ? { countryBooks } : {}),
     ...(regionalBooks ? { regionalBooks } : {}),
   };

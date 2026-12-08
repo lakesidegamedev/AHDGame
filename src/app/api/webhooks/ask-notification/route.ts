@@ -7,7 +7,6 @@ import { requireAskToken } from "@/lib/api/requireAskToken";
 import { BOT_READ_LIMITS, checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
-import type { User } from "@/lib/db/types/user";
 import { usersCollection } from "@/lib/db/repositories/users";
 
 // POST /api/webhooks/ask-notification
@@ -74,13 +73,41 @@ export async function POST(request: Request) {
 
     const db = await getDb();
     const users = usersCollection(db);
+    const userIds = new Set<string>();
+    const discordIds = new Set<string>();
+    for (const { userId, discordId } of parsed.data.events) {
+      if (userId) userIds.add(userId.toLowerCase());
+      else if (discordId) discordIds.add(discordId);
+    }
+    const [usersById, usersByDiscord] = await Promise.all([
+      userIds.size > 0
+        ? users
+            .find(
+              { _id: { $in: [...userIds].map((id) => new ObjectId(id)) } },
+              { projection: { _id: 1 } }
+            )
+            .toArray()
+        : [],
+      discordIds.size > 0
+        ? users
+            .find({ discordId: { $in: [...discordIds] } }, { projection: { _id: 1, discordId: 1 } })
+            .toArray()
+        : [],
+    ]);
+    const userById = new Map(usersById.map((user) => [String(user._id), user]));
+    const userByDiscord = new Map<string, (typeof usersByDiscord)[number]>();
+    for (const user of usersByDiscord) {
+      if (user.discordId && !userByDiscord.has(user.discordId)) {
+        userByDiscord.set(user.discordId, user);
+      }
+    }
+
     const results: Array<{ ok: true } | { error: "unknown_user" }> = [];
     const notifications: NotificationInput[] = [];
-
     for (const event of parsed.data.events) {
       const user = event.userId
-        ? await users.findOne({ _id: new ObjectId(event.userId) }, { projection: { _id: 1 } })
-        : await users.findOne({ discordId: event.discordId }, { projection: { _id: 1 } });
+        ? userById.get(event.userId.toLowerCase())
+        : userByDiscord.get(event.discordId ?? "");
       if (!user) {
         results.push({ error: "unknown_user" });
         continue;

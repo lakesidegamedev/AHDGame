@@ -1,8 +1,6 @@
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import type { Character } from "@/lib/db/types/character";
-import type { CorporateSector } from "@/lib/db/types/corporation";
-import type { Bill } from "@/lib/db/types/legislation";
 import type { Union } from "@/lib/db/types/union";
 import { clampWageLevel } from "@/lib/labour/laborCost";
 import { isUnionsBanned, UNIONS_BANNED_MESSAGE } from "@/lib/labour/unionLaws";
@@ -179,10 +177,13 @@ export async function setUnionDues(
   const clamped = Math.min(Math.max(0, duesPerWorkerAnnual), maxDues);
   const members = unionMembers(sectors);
 
-  await unionsCollection(db).updateOne(
-    { _id: union._id },
+  const updated = await unionsCollection(db).updateOne(
+    { _id: union._id, ownerId: character._id },
     { $set: { duesPerWorkerAnnual: clamped, updatedAt: new Date() } }
   );
+  if (updated.modifiedCount !== 1) {
+    return { ok: false, status: 409, error: "Union leadership changed. Please refresh." };
+  }
 
   return {
     ok: true,

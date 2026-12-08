@@ -589,14 +589,23 @@ function mergeProfile(
   return merged;
 }
 
+const STRATEGY_PROFILE_MEMO = new Map<string, Record<SectorMetricMarginChannel, number>>();
+
 export function getStrategyMetricMarginProfile(
   sectorType: OperatingSectorType,
   strategyId: string | null | undefined
 ): Record<SectorMetricMarginChannel, number> {
   const normalizedStrategy = strategyId ?? "standard";
-  const strategyExists = SECTOR_STRATEGIES[sectorType]?.some((s) => s.id === normalizedStrategy);
+  const strategyExists = STRATEGY_IDS_BY_SECTOR.get(sectorType)?.has(normalizedStrategy);
   const profileKey = `${sectorType}.${strategyExists ? normalizedStrategy : "standard"}`;
-  return mergeProfile(SECTOR_CHANNEL_PROFILES[sectorType], STRATEGY_CHANNEL_OVERRIDES[profileKey]);
+  let profile = STRATEGY_PROFILE_MEMO.get(profileKey);
+  if (!profile) {
+    profile = Object.freeze(
+      mergeProfile(SECTOR_CHANNEL_PROFILES[sectorType], STRATEGY_CHANNEL_OVERRIDES[profileKey])
+    );
+    STRATEGY_PROFILE_MEMO.set(profileKey, profile);
+  }
+  return profile;
 }
 
 export function getBlendedStrategyMetricMarginProfile(
@@ -826,11 +835,25 @@ function legacyStateMetricTotal(
  * treat the result as read-only.
  */
 const MARGIN_MEMO = new WeakMap<object, Map<object | null, Map<string, StateMetricMarginResult>>>();
-const TOTALS_MEMO = new WeakMap<
-  object,
-  Map<object | null, Map<string, { cappedTotal: number; legacyTotal: number }>>
->();
-const EMPTY_METRIC_TOTALS = Object.freeze({ cappedTotal: 0, legacyTotal: 0 });
+const TOTALS_MEMO = new WeakMap<object, Map<object | null, Map<string, MetricTotals>>>();
+type MetricTotals = { cappedTotal: number; legacyTotal: number };
+const EMPTY_METRIC_TOTALS: MetricTotals = Object.freeze({ cappedTotal: 0, legacyTotal: 0 });
+const COMPLETE_TOTALS_MEMO = new WeakMap<MetricTotals, MetricTotals>();
+const LEGACY_TOTALS_MEMO = new WeakMap<StateMetrics, Map<OperatingSectorType, number>>();
+
+function roundedLegacyStateMetricTotal(sectorType: OperatingSectorType, metrics: StateMetrics) {
+  let totals = LEGACY_TOTALS_MEMO.get(metrics);
+  if (!totals) {
+    totals = new Map();
+    LEGACY_TOTALS_MEMO.set(metrics, totals);
+  }
+  let total = totals.get(sectorType);
+  if (total === undefined) {
+    total = round(legacyStateMetricTotal(sectorType, metrics));
+    totals.set(sectorType, total);
+  }
+  return total;
+}
 const STRATEGY_IDS_BY_SECTOR = new Map(
   Object.entries(SECTOR_STRATEGIES).map(([sectorType, strategies]) => [
     sectorType,
@@ -932,7 +955,7 @@ function resolveStateMetricSignals(input: StateMetricMarginInput): ResolvedMetri
 }
 
 function memoKey(input: StateMetricMarginInput): string {
-  return `${input.sectorType}|${input.strategyId}|${input.transitionFromStrategyId ?? ""}|${input.transitionProgress ?? 0}|${input.countryId ?? ""}|${input.year ?? ""}`;
+  return `${input.sectorType}|${input.strategyId}|${input.transitionFromStrategyId ?? ""}|${input.transitionProgress ?? ""}|${input.countryId ?? ""}|${input.year ?? ""}`;
 }
 
 export function computeStateMetricMarginTotals(
@@ -945,10 +968,35 @@ export function computeStateMetricMarginTotals(
   const metrics = input.stateMetrics;
   if (!metrics) return EMPTY_METRIC_TOTALS;
   const overlay = input.politicalBaseModifiers ?? null;
-  const key = `${memoKey(input)}|${skipLegacyTotal ? 1 : 0}`;
-  const cached = metrics ? TOTALS_MEMO.get(metrics)?.get(overlay)?.get(key) : undefined;
-  if (cached) return cached;
+  let byOverlay = TOTALS_MEMO.get(metrics);
+  if (!byOverlay) {
+    byOverlay = new Map();
+    TOTALS_MEMO.set(metrics, byOverlay);
+  }
+  let byKey = byOverlay.get(overlay);
+  if (!byKey) {
+    byKey = new Map();
+    byOverlay.set(overlay, byKey);
+  }
+  const key = memoKey(input);
+  let capped = byKey.get(key);
+  if (!capped) {
+    capped = { cappedTotal: computeCappedStateMetricMargin(input), legacyTotal: 0 };
+    byKey.set(key, capped);
+  }
+  if (skipLegacyTotal) return capped;
+  let complete = COMPLETE_TOTALS_MEMO.get(capped);
+  if (!complete) {
+    complete = {
+      cappedTotal: capped.cappedTotal,
+      legacyTotal: roundedLegacyStateMetricTotal(input.sectorType, metrics),
+    };
+    COMPLETE_TOTALS_MEMO.set(capped, complete);
+  }
+  return complete;
+}
 
+function computeCappedStateMetricMargin(input: StateMetricMarginInput): number {
   const baseProfile = PACKED_SECTOR_PROFILES.get(input.sectorType);
   const targetStrategy = input.strategyId ?? "standard";
   const targetExists = STRATEGY_IDS_BY_SECTOR.get(input.sectorType)?.has(targetStrategy);
@@ -1026,24 +1074,7 @@ export function computeStateMetricMarginTotals(
     Math.abs(total) > STATE_METRIC_TOTAL_CAP ? STATE_METRIC_TOTAL_CAP / Math.abs(total) : 1;
   let capped = 0;
   for (let i = 0; i < count; i++) capped += marginValues[i] * scale;
-  const result = {
-    cappedTotal: round(clamp(capped, -STATE_METRIC_TOTAL_CAP, STATE_METRIC_TOTAL_CAP)),
-    legacyTotal: skipLegacyTotal ? 0 : round(legacyStateMetricTotal(input.sectorType, metrics)),
-  };
-  if (metrics) {
-    let byOverlay = TOTALS_MEMO.get(metrics);
-    if (!byOverlay) {
-      byOverlay = new Map();
-      TOTALS_MEMO.set(metrics, byOverlay);
-    }
-    let byKey = byOverlay.get(overlay);
-    if (!byKey) {
-      byKey = new Map();
-      byOverlay.set(overlay, byKey);
-    }
-    byKey.set(key, result);
-  }
-  return result;
+  return round(clamp(capped, -STATE_METRIC_TOTAL_CAP, STATE_METRIC_TOTAL_CAP));
 }
 
 export function computeStateMetricMarginModifier(
@@ -1079,7 +1110,9 @@ function computeStateMetricMarginModifierUncached(
     input.transitionProgress
   );
   const prepared: PreparedContribution[] = [];
-  const legacyTotal = legacyStateMetricTotal(input.sectorType, input.stateMetrics);
+  const legacyTotal = input.stateMetrics
+    ? roundedLegacyStateMetricTotal(input.sectorType, input.stateMetrics)
+    : 0;
 
   for (const signal of resolveStateMetricSignals(input)) {
     for (const [channel, channelWeight] of signal.channelWeights) {
@@ -1121,7 +1154,7 @@ function computeStateMetricMarginModifierUncached(
   return {
     total: round(total),
     cappedTotal,
-    legacyTotal: round(legacyTotal),
+    legacyTotal,
     contributions: capped
       .filter((contribution) => contribution.modifier !== 0)
       .sort((a, b) => Math.abs(b.modifier) - Math.abs(a.modifier)),

@@ -480,7 +480,13 @@ export async function settleBondPurchasesInTransaction(
   const debited = await indexFundsCollection(db).bulkWrite(debits, { ordered: false, session });
   if (debited.matchedCount !== debits.length) throw new BondBatchGuardMiss("fund cash");
 
-  const reserved = await bondsCollection(db).bulkWrite(reservations, { ordered: true, session });
+  const hasSharedBond =
+    new Set(purchases.map((purchase) => purchase.plan.bond._id.toString())).size !==
+    reservations.length;
+  const reserved = await bondsCollection(db).bulkWrite(reservations, {
+    ordered: hasSharedBond,
+    session,
+  });
   if (reserved.matchedCount !== reservations.length) throw new BondBatchGuardMiss("bond float");
 
   if (poolCredits.length > 0) {
@@ -494,15 +500,11 @@ export async function settleBondPurchasesInTransaction(
     const context = await currentBondPoolLedgerContext(db);
     const pendingEntries: LedgerEntryInput[] = [];
     const ledgerContext = context ? { ...context, pendingEntries } : null;
-    for (const { plan, now } of purchases) {
-      await witnessBondPoolCash(
-        db,
-        plan.currency,
-        Math.round(plan.costLocal * 100) / 100,
-        "purchasesIn",
-        now,
-        { ledgerContext }
-      );
+    for (const [currency, { amounts, updatedAt }] of poolCreditsByCurrency) {
+      const totalAmount = amounts.reduce((sum, value) => sum + value, 0);
+      await witnessBondPoolCash(db, currency, totalAmount, "purchasesIn", updatedAt, {
+        ledgerContext,
+      });
     }
     await emitLedgerEntries(db, pendingEntries, { session });
   }

@@ -148,29 +148,54 @@ export async function POST(request: Request, { params }: RouteParams) {
       });
     }
 
-    // Entering — check they aren't already running for another position in this election cycle
-    for (const otherPos of ALL_POSITIONS) {
-      if (otherPos === position) continue;
-      const otherElection = await statePartyElectionsCollection(db).findOne(
-        { stateId, partyId, position: otherPos, status: "voting" },
-        { sort: CANONICAL_VOTING_ELECTION_SORT }
-      );
-      if (
-        otherElection &&
-        !hasTurnBackedWindowClosed(otherElection, gameTime.currentTurn, gameTime.effectiveNow)
-      ) {
-        const otherCand = await statePartyCandidatesCollection(db).findOne({
-          electionId: otherElection._id,
-          characterId: character._id,
-          status: "active",
-        });
-        if (otherCand) {
-          logRequest("POST", path, 400, Date.now() - start);
-          return errorResponse(
-            400,
-            `You are already running for ${POSITION_LABELS[otherPos]}. Withdraw first.`
-          );
+    const otherPositions = ALL_POSITIONS.filter((otherPosition) => otherPosition !== position);
+    const otherElections = await statePartyElectionsCollection(db)
+      .find(
+        { stateId, partyId, position: { $in: otherPositions }, status: "voting" },
+        {
+          sort: CANONICAL_VOTING_ELECTION_SORT,
+          projection: { _id: 1, position: 1, endTurn: 1 },
         }
+      )
+      .toArray();
+    const canonicalElections = new Map<StatePartyElection["position"], StatePartyElection>();
+    for (const otherElection of otherElections) {
+      // The first row in canonical order owns the position, even if its window has closed.
+      if (!canonicalElections.has(otherElection.position)) {
+        canonicalElections.set(otherElection.position, otherElection);
+      }
+    }
+    const openElections = otherPositions
+      .map((otherPosition) => canonicalElections.get(otherPosition))
+      .filter(
+        (otherElection): otherElection is StatePartyElection =>
+          !!otherElection &&
+          !hasTurnBackedWindowClosed(otherElection, gameTime.currentTurn, gameTime.effectiveNow)
+      );
+
+    if (openElections.length > 0) {
+      const activeCandidates = await statePartyCandidatesCollection(db)
+        .find(
+          {
+            electionId: { $in: openElections.map((otherElection) => otherElection._id) },
+            characterId: character._id,
+            status: "active",
+          },
+          { projection: { electionId: 1 } }
+        )
+        .toArray();
+      const activeElectionIds = new Set(
+        activeCandidates.map((candidate) => String(candidate.electionId))
+      );
+      const conflict = openElections.find((otherElection) =>
+        activeElectionIds.has(String(otherElection._id))
+      );
+      if (conflict) {
+        logRequest("POST", path, 400, Date.now() - start);
+        return errorResponse(
+          400,
+          `You are already running for ${POSITION_LABELS[conflict.position]}. Withdraw first.`
+        );
       }
     }
 

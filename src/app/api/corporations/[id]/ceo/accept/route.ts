@@ -5,7 +5,6 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { createNotification } from "@/lib/notifications";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
-import type { State } from "@/lib/db/types/state";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { openCeoTenure } from "@/lib/corporations/ceoHistory";
@@ -75,7 +74,10 @@ export async function POST(_request: Request, { params }: RouteParams) {
     if (residencyFailure === "headquarters-state") {
       // Enforce CEO must reside in HQ state
       // Look up HQ state name for a friendly error message
-      const hqState = await statesCollection(db).findOne({ _id: corporation.headquartersState });
+      const hqState = await statesCollection(db).findOne(
+        { _id: corporation.headquartersState },
+        { projection: { name: 1 } }
+      );
       const hqName = hqState?.name ?? corporation.headquartersState;
       return errorResponse(
         400,
@@ -84,11 +86,14 @@ export async function POST(_request: Request, { params }: RouteParams) {
     }
 
     // Enforce one CEO per character: check if this character is already CEO of another active corporation
-    const existingCeo = await corporationsCollection(db).findOne({
-      ceoId: myChar._id,
-      ceoVacant: { $ne: true },
-      _id: { $ne: corporation._id },
-    });
+    const existingCeo = await corporationsCollection(db).findOne(
+      {
+        ceoId: myChar._id,
+        ceoVacant: { $ne: true },
+        _id: { $ne: corporation._id },
+      },
+      { projection: { name: 1 } }
+    );
     if (existingCeo) {
       return errorResponse(
         409,

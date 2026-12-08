@@ -187,6 +187,7 @@ export const ECONOMY_RESET_KEEP_COLLECTIONS: readonly string[] = Object.freeze([
   "bundestagspraesidentNominations",
   "cabinetEstates",
   "cabinetMembers",
+  "cabinetDirectives",
   "cabinetNominations",
   "cabinetSettings",
   "campaignFieldOffices",

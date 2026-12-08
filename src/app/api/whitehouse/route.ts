@@ -6,9 +6,6 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { CabinetNomination } from "@/lib/db/types/cabinet";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
-import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { getExecutiveTermsServed } from "@/lib/elections/executiveTermLimits";
 import { resolvePresidentialCountry } from "@/lib/executive/presidentialCountry";
@@ -93,15 +90,34 @@ export async function GET(request: Request) {
     let presidentCurrentTerm: number | null = null;
 
     if (presCharId) {
-      const char = await charactersCollection(db).findOne({ _id: presCharId });
+      const char = await charactersCollection(db).findOne(
+        { _id: presCharId },
+        {
+          projection: {
+            _id: 1,
+            name: 1,
+            party: 1,
+            countryId: 1,
+            sequentialId: 1,
+            avatarUrl: 1,
+            executiveTermsServed: 1,
+            "careerHistory.office.type": 1,
+            "careerHistory.type": 1,
+            "careerHistory.partyCountryId": 1,
+          },
+        }
+      );
       if (char) {
         presidentCurrentTerm = Math.max(1, getExecutiveTermsServed(char, countryId));
         const charCountry: CountryId = char.countryId ?? countryId;
         const party = char.party
-          ? await politicalPartiesCollection(db).findOne({
-              sequentialId: Number(char.party),
-              countryId: charCountry,
-            })
+          ? await politicalPartiesCollection(db).findOne(
+              {
+                sequentialId: Number(char.party),
+                countryId: charCountry,
+              },
+              { projection: { name: 1, color: 1 } }
+            )
           : null;
         president = {
           id: presidentOfficial!._id.toString(),
@@ -142,14 +158,20 @@ export async function GET(request: Request) {
     }
 
     if (vpCharId) {
-      const char = await charactersCollection(db).findOne({ _id: vpCharId });
+      const char = await charactersCollection(db).findOne(
+        { _id: vpCharId },
+        { projection: { _id: 1, name: 1, party: 1, countryId: 1, sequentialId: 1, avatarUrl: 1 } }
+      );
       if (char) {
         const charCountry: CountryId = char.countryId ?? countryId;
         const party = char.party
-          ? await politicalPartiesCollection(db).findOne({
-              sequentialId: Number(char.party),
-              countryId: charCountry,
-            })
+          ? await politicalPartiesCollection(db).findOne(
+              {
+                sequentialId: Number(char.party),
+                countryId: charCountry,
+              },
+              { projection: { name: 1, color: 1 } }
+            )
           : null;
         vicePresident = {
           id: vicePresidentOfficial!._id.toString(),
@@ -187,7 +209,10 @@ export async function GET(request: Request) {
     }
 
     const myCharacter = authUser
-      ? await charactersCollection(db).findOne({ userId: new ObjectId(authUser.userId) })
+      ? await charactersCollection(db).findOne(
+          { userId: new ObjectId(authUser.userId) },
+          { projection: { _id: 1 } }
+        )
       : null;
     const isPresident =
       !!presidentOfficial?.characterId &&

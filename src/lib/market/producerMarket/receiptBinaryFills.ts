@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { jsonStringByteLength } from "./receiptBinaryTables";
+import type { ReceiptChunkEncoding } from "./rustBridge";
 
 const MAGIC = Buffer.from([0, 0x50, 0x52, 0x46, 0x31]);
 const OMITTED = 0xffffffff;
@@ -7,6 +9,25 @@ const ROWS_PER_CHUNK = 60_000;
 const ROWS_PER_SEGMENT = 120_000;
 const MAX_DICTIONARY_BYTES = 3_500_000;
 const LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+
+export type NativeFillSource = {
+  fillsU32: Uint32Array;
+  fillsF64: Float64Array;
+  supOffsets: Uint32Array;
+  supElems: Uint32Array;
+  orderIds: readonly string[];
+  countryStrings: readonly string[];
+  stateStrings: readonly string[];
+  bookStrings: readonly string[];
+  offerIds: readonly string[];
+};
+
+export type FillChunkOptions = {
+  rowsPerChunk: number;
+  rowsPerSegment: number;
+  maxDictionaryBytes: number;
+  level: number;
+};
 
 type RustBinaryFillsSource = {
   count: number;
@@ -17,11 +38,35 @@ type RustBinaryFillsSource = {
   states: readonly string[];
   books: readonly string[];
   supSetTable: readonly string[][];
+  native?: NativeFillSource;
 };
 const rustBinaryFills = new WeakMap<readonly unknown[], RustBinaryFillsSource>();
 
 export function registerRustBinaryFills(fills: readonly unknown[], source: RustBinaryFillsSource) {
   rustBinaryFills.set(fills, source);
+}
+
+export function encodeRegisteredBinaryFillsNative(
+  fills: readonly unknown[],
+  encode: (
+    source: NativeFillSource,
+    options: FillChunkOptions
+  ) => Promise<ReceiptChunkEncoding[] | null> | null
+): Promise<ReceiptChunkEncoding[] | null> | null {
+  const source = rustBinaryFills.get(fills);
+  if (!source?.native || source.count !== fills.length || source.count < 129) return null;
+  const encoding = encode(source.native, {
+    rowsPerChunk: ROWS_PER_CHUNK,
+    rowsPerSegment: ROWS_PER_SEGMENT,
+    maxDictionaryBytes: MAX_DICTIONARY_BYTES,
+    level: -3,
+  });
+  return (
+    encoding?.then((chunks) => {
+      if (chunks && rustBinaryFills.get(fills) === source) rustBinaryFills.delete(fills);
+      return chunks;
+    }) ?? null
+  );
 }
 
 const FILL_KEYS = new Set([
@@ -49,32 +94,58 @@ type Dictionary = {
   supSetTable: string[][];
 };
 
+type EncodedDictionary = Omit<Dictionary, "supSetTable"> & { supSetTable: string[] };
+type EncodedSupplierList = { json: string; byteLength: number };
+
+function encodeFillHeader({ supSetTable, ...strings }: EncodedDictionary): Buffer {
+  const prefix = JSON.stringify(strings).slice(0, -1);
+  return Buffer.concat([
+    MAGIC,
+    Buffer.from(`\0${prefix},"supSetTable":[${supSetTable.join(",")}]}`),
+  ]);
+}
+
+function encodeSupplierList(
+  list: unknown[],
+  cache: WeakMap<readonly unknown[], EncodedSupplierList>
+): EncodedSupplierList | undefined {
+  let encoded = cache.get(list);
+  if (!encoded) {
+    if (!list.every((id) => typeof id === "string")) return undefined;
+    const json = JSON.stringify(list);
+    encoded = { json, byteLength: Buffer.byteLength(json) };
+    cache.set(list, encoded);
+  }
+  return encoded;
+}
+
 function encodeRustBinaryFills(
   source: RustBinaryFillsSource,
-  onChunk?: (chunk: Buffer) => void
+  onChunk?: (chunk: Buffer, id?: string) => void
 ): Buffer[] | null {
   const { count, fillsU32, fillsF64 } = source;
   if (fillsU32.length !== count * 8 || fillsF64.length !== count * 3) return null;
   const remap = (length: number) => ({
     epoch: new Int32Array(length),
     mappedId: new Uint32Array(length),
+    byteLengths: new Uint32Array(length),
   });
   const orders = remap(source.orderIds.length);
   const countries = remap(source.countries.length);
   const states = remap(source.states.length);
   const books = remap(source.books.length);
   const suppliers = remap(source.supSetTable.length);
-  const u32Scratch = new Uint32Array(ROWS_PER_CHUNK * 8);
-  const f64Scratch = new Float64Array(ROWS_PER_CHUNK * 3);
+  const bigEndianU32 = LITTLE_ENDIAN ? null : new Uint32Array(ROWS_PER_CHUNK * 8);
+  const bigEndianF64 = LITTLE_ENDIAN ? null : new Float64Array(ROWS_PER_CHUNK * 3);
   let epoch = 0;
-  const validStringLists = new WeakSet<readonly unknown[]>();
+  const listReferences = new WeakMap<readonly unknown[], EncodedSupplierList>();
   const encodeRange = (
     start: number,
     end: number
-  ): { chunks: Buffer[]; end: number } | "oversize" | null => {
+  ): { chunks: Buffer[]; headerId: string; end: number } | "oversize" | null => {
     const segmentEpoch = ++epoch;
     let dictionaryEstimate = 64;
-    const dictionary: Dictionary = {
+    const dictionary: EncodedDictionary = {
       orderIds: [],
       countries: [],
       states: [],
@@ -93,18 +164,29 @@ function encodeRustBinaryFills(
         ids.epoch[sourceId] = segmentEpoch;
         ids.mappedId[sourceId] = target.length;
         target.push(values[sourceId]);
-        dictionaryEstimate += Buffer.byteLength(JSON.stringify(values[sourceId])) + 1;
+        const bytes =
+          ids.byteLengths[sourceId] ||
+          (ids.byteLengths[sourceId] = jsonStringByteLength(values[sourceId]) + 1);
+        dictionaryEstimate += bytes;
       }
       return ids.mappedId[sourceId];
     };
     const chunks: Buffer[] = [];
     for (let chunkStart = start; chunkStart < end; chunkStart += ROWS_PER_CHUNK) {
       const sourceLength = Math.min(ROWS_PER_CHUNK, end - chunkStart);
+      // Six leading bytes align both columns while keeping the on-disk header at 42 bytes.
+      const storage = LITTLE_ENDIAN ? Buffer.allocUnsafeSlow(48 + sourceLength * ROW_BYTES) : null;
+      const u32Scratch = storage
+        ? new Uint32Array(storage.buffer, storage.byteOffset + 48, sourceLength * 8)
+        : bigEndianU32!;
+      const f64Scratch = storage
+        ? new Float64Array(
+            storage.buffer,
+            storage.byteOffset + 48 + sourceLength * 32,
+            sourceLength * 3
+          )
+        : bigEndianF64!;
       let length = sourceLength;
-      let chunk = Buffer.allocUnsafe(42 + length * ROW_BYTES);
-      MAGIC.copy(chunk);
-      chunk[5] = 1;
-      chunk.writeUInt32LE(length, 38);
       for (let row = 0; row < length; row++) {
         const sourceRow = chunkStart + row;
         const u = sourceRow * 8;
@@ -149,14 +231,12 @@ function encodeRustBinaryFills(
           if (suppliers.epoch[sup] !== segmentEpoch) {
             const value = source.supSetTable[sup];
             if (!Array.isArray(value)) return null;
-            if (!validStringLists.has(value)) {
-              if (!value.every((id) => typeof id === "string")) return null;
-              validStringLists.add(value);
-            }
+            const encoded = encodeSupplierList(value, listReferences);
+            if (!encoded) return null;
             suppliers.epoch[sup] = segmentEpoch;
             suppliers.mappedId[sup] = dictionary.supSetTable.length;
-            dictionary.supSetTable.push(value);
-            dictionaryEstimate += Buffer.byteLength(JSON.stringify(value)) + 1;
+            dictionary.supSetTable.push(encoded.json);
+            dictionaryEstimate += encoded.byteLength + 1;
           }
           supplier = suppliers.mappedId[sup];
         }
@@ -177,44 +257,36 @@ function encodeRustBinaryFills(
           break;
         }
       }
-      if (length !== sourceLength) {
-        const uints = new Uint32Array(length * 8);
-        const floats = new Float64Array(length * 3);
-        for (let column = 0; column < 8; column++)
-          uints.set(
-            u32Scratch.subarray(column * sourceLength, column * sourceLength + length),
-            column * length
-          );
-        for (let column = 0; column < 3; column++)
-          floats.set(
-            f64Scratch.subarray(column * sourceLength, column * sourceLength + length),
-            column * length
-          );
-        u32Scratch.set(uints);
-        f64Scratch.set(floats);
-        chunk = Buffer.allocUnsafe(42 + length * ROW_BYTES);
-        MAGIC.copy(chunk);
-        chunk[5] = 1;
-        chunk.writeUInt32LE(length, 38);
-      }
-      if (LITTLE_ENDIAN) {
-        Buffer.from(u32Scratch.buffer, 0, length * 32).copy(chunk, 42);
-        Buffer.from(f64Scratch.buffer, 0, length * 24).copy(chunk, 42 + length * 32);
-      } else {
-        for (let i = 0; i < length * 8; i++) chunk.writeUInt32LE(u32Scratch[i], 42 + i * 4);
-        for (let i = 0; i < length * 3; i++)
-          chunk.writeDoubleLE(f64Scratch[i], 42 + length * 32 + i * 8);
+      const direct = storage && length === sourceLength;
+      const chunk = direct ? storage.subarray(6) : Buffer.allocUnsafe(42 + length * ROW_BYTES);
+      MAGIC.copy(chunk);
+      chunk[5] = 1;
+      chunk.writeUInt32LE(length, 38);
+      if (!direct) {
+        for (let column = 0; column < 8; column++) {
+          const values = u32Scratch.subarray(column * sourceLength, column * sourceLength + length);
+          const offset = 42 + column * length * 4;
+          if (LITTLE_ENDIAN)
+            Buffer.from(values.buffer, values.byteOffset, values.byteLength).copy(chunk, offset);
+          else for (let i = 0; i < length; i++) chunk.writeUInt32LE(values[i], offset + i * 4);
+        }
+        for (let column = 0; column < 3; column++) {
+          const values = f64Scratch.subarray(column * sourceLength, column * sourceLength + length);
+          const offset = 42 + length * 32 + column * length * 8;
+          if (LITTLE_ENDIAN)
+            Buffer.from(values.buffer, values.byteOffset, values.byteLength).copy(chunk, offset);
+          else for (let i = 0; i < length; i++) chunk.writeDoubleLE(values[i], offset + i * 8);
+        }
       }
       chunks.push(chunk);
       if (dictionaryEstimate > MAX_DICTIONARY_BYTES - 64_000 && chunkStart + length < end)
         end = chunkStart + length;
     }
-    const encoded = Buffer.from(JSON.stringify(dictionary));
-    if (encoded.length + 6 > MAX_DICTIONARY_BYTES) return "oversize";
-    const header = Buffer.concat([MAGIC, Buffer.from([0]), encoded]);
+    const header = encodeFillHeader(dictionary);
+    if (header.length > MAX_DICTIONARY_BYTES) return "oversize";
     const id = createHash("sha256").update(header).digest();
     for (const chunk of chunks) id.copy(chunk, 6);
-    return { chunks: [header, ...chunks], end };
+    return { chunks: [header, ...chunks], headerId: id.toString("hex"), end };
   };
   const chunks: Buffer[] = [];
   const appendRange = (start: number, end: number): number | null => {
@@ -226,7 +298,10 @@ function encodeRustBinaryFills(
       return cursor === null ? null : appendRange(cursor, end);
     }
     if (!encoded || encoded === "oversize") return null;
-    if (onChunk) encoded.chunks.forEach(onChunk);
+    if (onChunk)
+      encoded.chunks.forEach((bytes, index) =>
+        onChunk(bytes, index === 0 ? encoded.headerId : undefined)
+      );
     else chunks.push(...encoded.chunks);
     return encoded.end;
   };
@@ -240,25 +315,24 @@ function encodeRustBinaryFills(
 
 export function encodeBinaryFills(
   fills: readonly unknown[],
-  onChunk?: (chunk: Buffer) => void
+  onChunk?: (chunk: Buffer, id?: string) => void
 ): Buffer[] | null {
   const source = rustBinaryFills.get(fills);
-  if (fills.length < 129) {
-    if (source) rustBinaryFills.delete(fills);
-    return null;
-  }
+  const length = fills.length;
   if (source) {
-    const encoded = source.count === fills.length ? encodeRustBinaryFills(source, onChunk) : null;
     rustBinaryFills.delete(fills);
-    if (source.count === fills.length) return encoded;
+    if (source.count === length)
+      return length < 129 ? null : encodeRustBinaryFills(source, onChunk);
   }
-  const validStringLists = new WeakSet<readonly unknown[]>();
+  if (length < 129) return null;
+  const orderByteLengths = new Map<string, number>();
+  const listReferences = new WeakMap<readonly unknown[], EncodedSupplierList>();
   const encodeRange = (
     start: number,
     end: number
-  ): { chunks: Buffer[]; end: number } | "oversize" | null => {
+  ): { chunks: Buffer[]; headerId: string; end: number } | "oversize" | null => {
     let dictionaryEstimate = 64;
-    const dictionary: Dictionary = {
+    const dictionary: EncodedDictionary = {
       orderIds: [],
       countries: [],
       states: [],
@@ -281,7 +355,12 @@ export function encodeBinaryFills(
         found = dictionary[name].length;
         dictionary[name].push(value);
         maps[name].set(value, found);
-        dictionaryEstimate += Buffer.byteLength(JSON.stringify(value)) + 1;
+        let bytes = name === "orderIds" ? orderByteLengths.get(value) : undefined;
+        if (bytes === undefined) {
+          bytes = jsonStringByteLength(value) + 1;
+          if (name === "orderIds") orderByteLengths.set(value, bytes);
+        }
+        dictionaryEstimate += bytes;
       }
       return found;
     };
@@ -290,18 +369,14 @@ export function encodeBinaryFills(
       if (!Array.isArray(value)) throw new Error("Invalid binary fill suppliers");
       const cached = supByReference.get(value);
       if (cached !== undefined) return cached;
-      if (!validStringLists.has(value)) {
-        if (!value.every((id) => typeof id === "string"))
-          throw new Error("Invalid binary fill suppliers");
-        validStringLists.add(value);
-      }
-      const key = JSON.stringify(value);
-      let found = supByValue.get(key);
+      const encoded = encodeSupplierList(value, listReferences);
+      if (!encoded) throw new Error("Invalid binary fill suppliers");
+      let found = supByValue.get(encoded.json);
       if (found === undefined) {
         found = dictionary.supSetTable.length;
-        dictionary.supSetTable.push(value);
-        supByValue.set(key, found);
-        dictionaryEstimate += Buffer.byteLength(key) + 1;
+        dictionary.supSetTable.push(encoded.json);
+        supByValue.set(encoded.json, found);
+        dictionaryEstimate += encoded.byteLength + 1;
       }
       supByReference.set(value, found);
       return found;
@@ -398,12 +473,11 @@ export function encodeBinaryFills(
         break;
       }
     }
-    const encoded = Buffer.from(JSON.stringify(dictionary));
-    if (encoded.length + 6 > MAX_DICTIONARY_BYTES) return "oversize";
-    const header = Buffer.concat([MAGIC, Buffer.from([0]), encoded]);
+    const header = encodeFillHeader(dictionary);
+    if (header.length > MAX_DICTIONARY_BYTES) return "oversize";
     const id = createHash("sha256").update(header).digest();
     for (const chunk of chunks) id.copy(chunk, 6);
-    return { chunks: [header, ...chunks], end };
+    return { chunks: [header, ...chunks], headerId: id.toString("hex"), end };
   };
   const chunks: Buffer[] = [];
   const appendRange = (start: number, end: number): number | null => {
@@ -415,12 +489,15 @@ export function encodeBinaryFills(
       return cursor === null ? null : appendRange(cursor, end);
     }
     if (!encoded || encoded === "oversize") return null;
-    if (onChunk) encoded.chunks.forEach(onChunk);
+    if (onChunk)
+      encoded.chunks.forEach((bytes, index) =>
+        onChunk(bytes, index === 0 ? encoded.headerId : undefined)
+      );
     else chunks.push(...encoded.chunks);
     return encoded.end;
   };
-  for (let start = 0; start < fills.length;) {
-    const next = appendRange(start, Math.min(start + ROWS_PER_SEGMENT, fills.length));
+  for (let start = 0; start < length;) {
+    const next = appendRange(start, Math.min(start + ROWS_PER_SEGMENT, length));
     if (next === null) return null;
     start = next;
   }

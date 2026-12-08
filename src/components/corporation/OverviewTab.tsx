@@ -49,13 +49,9 @@ import {
   signTone,
   useCorpMoney,
 } from "./dense/DenseKit";
-import { DataBar, DivergingBar, Meter } from "./dense/InlineViz";
-import { OverviewSimple, type SimpleFigures } from "./OverviewSimple";
-import { GrowthLeversPanel } from "./GrowthLeversPanel";
-import { AntitrustCaseCard } from "./AntitrustCaseCard";
+import { Meter } from "./dense/InlineViz";
 import { TransitionReviewCard } from "./TransitionReviewCard";
 import { KeyStatistics } from "./overview/KeyStatistics";
-import { perShareFigure } from "./overview/keyStatisticsModel";
 import { RevenueMixStrip } from "./overview/RevenueMixStrip";
 import { SectorCards } from "./overview/SectorCards";
 import { OwnershipRing } from "./overview/OwnershipRing";
@@ -63,13 +59,7 @@ import { VoteDocket, type OpenVote } from "./overview/VoteDocket";
 import { CollapsibleSection } from "./ledger/CollapsibleSection";
 import { LedgerTicket } from "./ledger/LedgerTicket";
 import { sectorTypeTones } from "./ledger/sectorTypeTone";
-import {
-  buildAttentionItems,
-  sectorMargin,
-  sectorRevenue,
-  RUNWAY_WARN_TURNS,
-} from "./overviewModel";
-import { useCorpOverviewMode, type CorpOverviewMode } from "./useCorpOverviewMode";
+import { sectorMargin, sectorRevenue, RUNWAY_WARN_TURNS } from "./overviewModel";
 import type {
   BalanceSheet,
   BondInfo,
@@ -99,13 +89,7 @@ interface OverviewTabProps {
   myCharacterId: string | null;
   /** Opens the trade ticket; omitted when the viewer cannot trade here. */
   onTrade?: () => void;
-  /**
-   * Open votes for this corporation, when the page has already asked for them.
-   *
-   * The page starts the request with its first paint, in parallel with the
-   * corporation payload, so the docket does not wait a second round trip after
-   * the page's own data arrives. Omitted, the tab fetches them itself.
-   */
+  /** Open votes pre-fetched by the page; when omitted, the tab fetches them. */
   openVotes?: OpenVote[];
 }
 
@@ -160,8 +144,7 @@ function SectorTable({
   };
   const sortState = (key: SectorSortKey) => (key === sortKey ? sortDir : null);
 
-  // Redacted rows (private corp, outsider) carry no revenue; hide money columns
-  // rather than print a column of dashes.
+  // Redacted rows (private corp, outsider) carry no revenue; hide money columns.
   const hasMoney = sectors.some((s) => typeof s.revenue === "number");
   const scale = (daily: number) => Math.round(scaleMoney(daily, periodView));
   const totals = sectors.reduce(
@@ -169,8 +152,9 @@ function SectorTable({
       revenue: acc.revenue + (sectorRevenue(s) ?? 0),
       profit: acc.profit + sectorDisplayProfit(s),
       workers: acc.workers + (s.workers ?? 0),
+      plants: acc.plants + sectorPlantCount(s),
     }),
-    { revenue: 0, profit: 0, workers: 0 }
+    { revenue: 0, profit: 0, workers: 0, plants: 0 }
   );
   const statements = sectors.flatMap((s) => (s.siteStatement ? [s.siteStatement] : []));
   if (statements.length === sectors.length && statements.length > 0) {
@@ -197,11 +181,11 @@ function SectorTable({
       </div>
       <div className="hidden md:block">
         <TableScroll>
-          <table className="w-full min-w-[640px] border-collapse">
+          <table className="w-full border-collapse">
             <thead>
               <tr className="bg-card-border/15">
-                <Th>Region</Th>
-                <Th>Sector</Th>
+                <Th align="left">Region</Th>
+                <Th align="left">Sector</Th>
                 {hasMoney && (
                   <Th align="right" onClick={() => sortBy("revenue")} sorted={sortState("revenue")}>
                     Revenue{MONEY_PERIOD_SUFFIX[periodView]}
@@ -223,6 +207,7 @@ function SectorTable({
                   onClick={() => sortBy("share")}
                   sorted={sortState("share")}
                   title="Share of this sector's market in the region."
+                  className="hidden lg:table-cell"
                 >
                   Share
                 </Th>
@@ -231,7 +216,7 @@ function SectorTable({
                     align="right"
                     onClick={() => sortBy("workers")}
                     sorted={sortState("workers")}
-                    className="hidden 2xl:table-cell"
+                    className="hidden xl:table-cell"
                   >
                     Workers
                   </Th>
@@ -240,8 +225,7 @@ function SectorTable({
                   <>
                     <Th
                       align="right"
-                      className="hidden md:table-cell"
-                      title="Plants built, and plants paid for and still being built."
+                      title="Active facilities built, plus facilities currently under construction."
                     >
                       Plants
                     </Th>
@@ -263,6 +247,7 @@ function SectorTable({
                 return (
                   <tr key={s._id} className="even:bg-card-border/[0.07] hover:bg-card-elevated/40">
                     <Td
+                      align="left"
                       className={`border-l-2 ${
                         typeof s.profit === "number" && sectorDisplayProfit(s) < 0
                           ? "border-l-error/70"
@@ -299,51 +284,43 @@ function SectorTable({
                         </span>
                       )}
                     </Td>
-                    <Td className="text-muted">{s.sectorLabel}</Td>
+                    <Td align="left" className="text-muted">
+                      {s.sectorLabel}
+                    </Td>
                     {hasMoney && (
                       <Td align="right">
                         {typeof s.revenue === "number" ? est(fmt(scale(sectorRevenue(s)))) : "n/a"}
-                        <DataBar
-                          value={sectorRevenue(s)}
-                          max={maxRevenue}
-                          className="ml-auto mt-0.5 w-16"
-                        />
                       </Td>
                     )}
                     <Td align="right" className={signTone(margin)}>
-                      <span className="inline-flex items-center gap-2">
-                        <DivergingBar value={margin} className="hidden w-10 2xl:inline-block" />
-                        {margin != null ? `${margin.toFixed(1)}%` : "n/a"}
-                      </span>
+                      {margin != null ? `${margin.toFixed(1)}%` : "n/a"}
                     </Td>
                     <Td align="right" className={signTone(sectorDisplayProfit(s))}>
                       {typeof s.profit === "number"
                         ? est(fmtSigned(scale(sectorDisplayProfit(s))))
                         : "n/a"}
                     </Td>
-                    <Td align="right" className="text-muted">
+                    <Td align="right" className="hidden text-muted lg:table-cell">
                       {typeof s.marketSharePercent === "number"
                         ? `${s.marketSharePercent.toFixed(1)}%`
                         : "n/a"}
                     </Td>
                     {hasMoney && (
-                      <Td align="right" className="hidden text-muted 2xl:table-cell">
+                      <Td align="right" className="hidden text-muted xl:table-cell">
                         {typeof s.workers === "number" ? s.workers.toLocaleString("en-US") : "n/a"}
                       </Td>
                     )}
                     {plantsMode ? (
                       <>
-                        {/* The build-queue note under the count ("+12 building · done
-                            turn 175") wraps inside a fixed width instead of widening
-                            the whole table past the overview column. */}
-                        <Td align="right" wrap className="hidden w-32 max-w-32 md:table-cell">
-                          <PlantCount sector={s} className="block" />
+                        <Td align="right">
+                          <PlantCount sector={s} compact className="block leading-tight" />
                           <BuildQueueBadge
                             queue={s.buildQueueSummary}
                             plantUnits={plantSizeForSector(s)}
                             plantSingular={facilitySingular(s.sectorType)}
                             plantPlural={facilityPlural(s.sectorType)}
-                            className="items-end"
+                            compact
+                            className="leading-tight"
                           />
                         </Td>
                         <Td align="right">
@@ -353,7 +330,9 @@ function SectorTable({
                             fill={s.fillRate}
                             band={s.fillRateBand}
                             plantCount={sectorPlantCount(s)}
-                            className="items-end"
+                            ownSiteShare={s.ownSiteShare}
+                            ownTruckHaulTeu={s.ownTruckHaulTeu}
+                            compact
                           />
                         </Td>
                       </>
@@ -369,8 +348,12 @@ function SectorTable({
             {hasMoney && sectors.length > 1 && (
               <tfoot>
                 <tr className="border-t-2 border-card-border bg-card-border/15 font-semibold">
-                  <Td className="text-muted">Total</Td>
-                  <Td className="text-muted">{sectors.length} sectors</Td>
+                  <Td align="left" className="text-muted">
+                    Total
+                  </Td>
+                  <Td align="left" className="text-muted">
+                    {sectors.length} sectors
+                  </Td>
                   <Td
                     align="right"
                     title="Company total excludes income and charges between its own sites."
@@ -385,17 +368,19 @@ function SectorTable({
                   <Td align="right" className={signTone(totals.profit)}>
                     {est(fmtSigned(scale(totals.profit)))}
                   </Td>
-                  <Td />
-                  <Td align="right" className="hidden 2xl:table-cell">
+                  <Td align="right" className="hidden lg:table-cell" />
+                  <Td align="right" className="hidden xl:table-cell">
                     {totals.workers.toLocaleString("en-US")}
                   </Td>
                   {plantsMode ? (
                     <>
-                      <Td className="hidden md:table-cell" />
-                      <Td />
+                      <Td align="right" className="text-muted">
+                        {totals.plants.toLocaleString("en-US")}
+                      </Td>
+                      <Td align="right" />
                     </>
                   ) : (
-                    <Td />
+                    <Td align="right" />
                   )}
                 </tr>
               </tfoot>
@@ -416,80 +401,81 @@ function SectorTable({
 
 const QUALITY_PILLAR_LABELS = {
   tech: "R&D",
-  inputs: "input quality",
-  wages: "wages",
-  operations: "operations strength",
+  inputs: "Input quality",
+  wages: "Wages",
+  operations: "Operations",
 } as const;
 
-/** The four pillar scores with their weights, and the mover when two rows recorded them. */
-function qualityPillarsHint(view: CorporationDetail["averageQualityPillars"]) {
-  if (!view) return null;
-  const { pillars, mover, previousTurn } = view;
-  const parts = (Object.keys(QUALITY_PILLAR_WEIGHTS) as (keyof typeof QUALITY_PILLAR_WEIGHTS)[])
-    .map(
-      (key) =>
-        `${QUALITY_PILLAR_LABELS[key]} ${Math.round(pillars[key] * 10) / 10} (weight ${QUALITY_PILLAR_WEIGHTS[key]})`
-    )
-    .join(", ");
-  return (
-    <span
-      className="block"
-      title="Quality blends four pillar scores. A weak pillar pulls the result down more than a strong one lifts it."
-    >
-      {parts}
-      {mover && previousTurn != null
-        ? `. Biggest move since turn ${previousTurn}: ${QUALITY_PILLAR_LABELS[mover.key]} (${mover.delta >= 0 ? "+" : ""}${mover.delta})`
-        : ""}
-    </span>
-  );
-}
-
-/** Where the last visible quality move came from, and what quality is built from. */
-function qualityChangeHint(change: CorporationDetail["averageQualityChange"]) {
-  if (!change) return undefined;
-  const pillar = change.biggestPillar;
-  return (
-    <span
-      className={signTone(change.delta)}
-      title={
-        pillar
-          ? "Quality blends R&D, the quality of the inputs you buy, wages and operations strength. The pillar named is the one whose own score moved most between the two turns."
-          : "Quality blends R&D, the quality of the inputs you buy, wages and operations strength. Turns recorded before pillar scores were kept cannot say which of them moved it."
-      }
-    >
-      {change.delta >= 0 ? "up" : "down"} {Math.abs(change.delta)} from {Math.round(change.from)} at
-      turn {change.fromTurn}
-      {pillar
-        ? `, mostly ${QUALITY_PILLAR_LABELS[pillar.key]} (${pillar.delta >= 0 ? "+" : ""}${pillar.delta})`
-        : ""}
-    </span>
-  );
+function signedDeltaText(value: number): string {
+  return `${value >= 0 ? "+" : ""}${value.toFixed(2)}`;
 }
 
 /**
- * Signed per-turn change for an operations metric. Absent when the route
- * redacts a private corporation's books for an outside viewer, which is
- * unknown rather than zero, so no hint is shown.
+ * Compact per-turn delta chip for Operations metrics. Absent when the route
+ * redacts a private corporation's books for an outside viewer.
  */
-function perTurnChangeHint(change: number | undefined, realized?: number | null) {
+function compactDeltaHint(change: number | undefined) {
   if (change == null || !Number.isFinite(change)) return undefined;
+  return <span className={signTone(change)}>{signedDeltaText(change)}</span>;
+}
+
+function strengthTitle(
+  label: string,
+  change: number | undefined,
+  realized?: number | null
+): string | undefined {
+  if (change == null || !Number.isFinite(change)) return undefined;
+  const parts = [`${label}: ${signedDeltaText(change)} forecast next turn`];
+  if (realized != null && Number.isFinite(realized)) {
+    parts.push(`last turn ${signedDeltaText(realized)}`);
+  }
+  return parts.join(" · ");
+}
+
+function QualityPillarsBreakdown({
+  pillarsView,
+  change,
+}: {
+  pillarsView?: CorporationDetail["averageQualityPillars"];
+  change?: CorporationDetail["averageQualityChange"];
+}) {
+  if (!pillarsView && !change) return null;
+  const mover = pillarsView?.mover;
   return (
-    <span>
-      <span className={signTone(change)}>
-        {change >= 0 ? "+" : ""}
-        {change.toFixed(2)}
-      </span>{" "}
-      forecast next turn
-      {realized != null && Number.isFinite(realized) && (
-        <>
-          {", last turn "}
-          <span className={signTone(realized)}>
-            {realized >= 0 ? "+" : ""}
-            {realized.toFixed(2)}
-          </span>
-        </>
+    <div className="mt-1.5 space-y-1 rounded border border-card-border bg-card-elevated/40 px-2.5 py-2 text-body-sm">
+      {pillarsView && (
+        <dl className="space-y-0.5">
+          {(Object.keys(QUALITY_PILLAR_WEIGHTS) as (keyof typeof QUALITY_PILLAR_WEIGHTS)[]).map(
+            (key) => (
+              <div key={key} className="flex items-center justify-between gap-2">
+                <dt className="text-muted">
+                  {QUALITY_PILLAR_LABELS[key]} ({Math.round(QUALITY_PILLAR_WEIGHTS[key] * 100)}%)
+                </dt>
+                <dd className="font-mono tabular-nums text-foreground">
+                  {Math.round(pillarsView.pillars[key] * 10) / 10}
+                  {mover && mover.key === key && (
+                    <span className={`ml-1.5 ${signTone(mover.delta)}`}>
+                      {mover.delta >= 0 ? "+" : ""}
+                      {mover.delta}
+                    </span>
+                  )}
+                </dd>
+              </div>
+            )
+          )}
+        </dl>
       )}
-    </span>
+      {change && (
+        <p className={`text-body-sm ${signTone(change.delta)}`}>
+          {change.delta >= 0 ? "Up" : "Down"} {Math.abs(change.delta)} from{" "}
+          {Math.round(change.from)} (turn {change.fromTurn}
+          {change.biggestPillar
+            ? `, ${QUALITY_PILLAR_LABELS[change.biggestPillar.key]} ${change.biggestPillar.delta >= 0 ? "+" : ""}${change.biggestPillar.delta}`
+            : ""}
+          )
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -512,15 +498,13 @@ export default function OverviewTab({
   openVotes: seededOpenVotes,
 }: OverviewTabProps) {
   const money = useCorpMoney(corporation.liquidCurrencyCode, corporation.countryId);
-  const { fmt, fmtSigned, fmtPrice } = money;
+  const { fmt, fmtSigned } = money;
   const fogged = financialFogOfWar != null;
-  const scale = (daily: number) => Math.round(scaleMoney(daily, periodView));
 
   const [fetchedVotes, setFetchedVotes] = useState<OpenVote[]>([]);
+  const [pillarsOpen, setPillarsOpen] = useState(false);
   const openVotes = seededOpenVotes ?? fetchedVotes;
   useEffect(() => {
-    // The page already asked for these with its first paint; fetching again
-    // would be the second round trip this prop exists to remove.
     if (seededOpenVotes !== undefined) return;
     let cancelled = false;
     fetchJson<unknown>(
@@ -530,7 +514,6 @@ export default function OverviewTab({
       .then((data) => {
         if (!cancelled && Array.isArray(data)) setFetchedVotes(data as OpenVote[]);
       })
-      // fetchJson has already reported the failure; the list just stays empty.
       .catch(() => undefined);
     return () => {
       cancelled = true;
@@ -560,7 +543,6 @@ export default function OverviewTab({
   const canTrade = !corporation.isPrivate || isCeo;
   const canSeeMarket = canTrade || !!corporation.viewerIsControllingParentCeo;
 
-  // Same destinations as the full shareholder register on the Shares tab.
   const holderHref = (sh: CorporationDetail["shareholders"][number]) =>
     sh.corporationId
       ? `/corporation/${sh.sequentialId ?? sh.corporationId}`
@@ -583,7 +565,6 @@ export default function OverviewTab({
     ? capacityUsedFraction(physical.producedUnits, physical.capacityUnits)
     : null;
 
-  const { mode, setMode } = useCorpOverviewMode();
   const leverageRating = creditStanding.rating;
   const perTurn = (daily: number) => scaleMoney(daily, "turn");
   const retainedPerTurn = basis ? perTurn(basis.retained) : null;
@@ -591,8 +572,6 @@ export default function OverviewTab({
     retainedPerTurn != null && retainedPerTurn < 0 && corporation.liquidCapital > 0
       ? corporation.liquidCapital / -retainedPerTurn
       : null;
-  // Cash carries a verdict only when it is short: below zero, or under the
-  // runway the Simple view warns about. A healthy balance stays neutral.
   const cashAccent = !financials
     ? undefined
     : corporation.liquidCapital < 0
@@ -600,6 +579,9 @@ export default function OverviewTab({
       : runwayTurns != null && runwayTurns < RUNWAY_WARN_TURNS
         ? ("warning" as const)
         : undefined;
+
+  const hasQualityDetails =
+    corporation.averageQualityPillars != null || corporation.averageQualityChange != null;
 
   const positionSection =
     myCharacterId && canTrade && !isCeo ? (
@@ -633,11 +615,6 @@ export default function OverviewTab({
       </LedgerTicket>
     ) : null;
 
-  const growthPanel =
-    isCeo && corporation.plantsMode === true ? (
-      <GrowthLeversPanel sectors={sectors} corpId={corpId} onTabChange={onTabChange} />
-    ) : null;
-
   const periodControl = (
     <Segmented
       ariaLabel="Money period"
@@ -646,87 +623,12 @@ export default function OverviewTab({
       onChange={onPeriodViewChange}
     />
   );
-  const modeBar = <OverviewModeBar mode={mode} onChange={setMode} />;
-
-  if (mode === "simple") {
-    const simplePerShare = perShareFigure({
-      isPrivate: corporation.isPrivate === true,
-      sharePrice: corporation.sharePrice,
-      bookValue: balanceSheet?.equity.bookValue ?? null,
-      totalShares: corporation.totalShares,
-    });
-    const figures: SimpleFigures = {
-      revenue: financials ? fmt(scale(financials.totalRevenue)) : null,
-      netIncome: basis ? { text: fmtSigned(scale(basis.netIncome)), raw: basis.netIncome } : null,
-      netMargin,
-      growth:
-        financials && currentGrowthRate != null
-          ? {
-              value: currentGrowthRate,
-              label: financials.growthRateIsRealized ? "Revenue growth" : "Growth rate",
-              unit: financials.growthRateIsRealized ? "past year" : "per turn",
-            }
-          : null,
-      cash: financials
-        ? { text: fmt(corporation.liquidCapital), raw: corporation.liquidCapital }
-        : null,
-      cashTone: cashAccent,
-      debt: bondInfo
-        ? { text: fmt(bondInfo.totalDebt), rating: leverageRating, bonds: activeBonds }
-        : null,
-      sharePrice:
-        simplePerShare.amount != null && canSeeMarket ? fmtPrice(simplePerShare.amount) : null,
-      sharePriceLabel: simplePerShare.label,
-      marketCap: canSeeMarket
-        ? `${corporation.isPrivate ? "valuation" : "cap"} ${fmt(corporation.marketCapitalization)}`
-        : null,
-      fillPct: physical?.settledSalesShare != null ? physical.settledSalesShare * 100 : null,
-    };
-    const attention = buildAttentionItems({
-      netIncomePerTurn: basis ? perTurn(basis.netIncome) : null,
-      retainedPerTurn,
-      cash: financials ? corporation.liquidCapital : null,
-      sectors,
-      bondInfo,
-      openVoteCount: openVotes.length,
-      leverageRating: bondInfo ? leverageRating : null,
-      fmt: (local) => fmt(Math.round(local)),
-    });
-    return (
-      <div className="space-y-5">
-        {modeBar}
-        {growthPanel}
-        {!financials && (
-          <p className="border-y border-card-border py-2 text-body-sm text-muted">
-            Privately held. Revenue, cash and the books are disclosed to the CEO only.
-          </p>
-        )}
-        <OverviewSimple
-          attention={attention}
-          figures={figures}
-          sectors={sectors}
-          corpId={corpId}
-          periodView={periodView}
-          periodControl={periodControl}
-          fogged={fogged}
-          fmt={fmt}
-          plantsMode={corporation.plantsMode === true}
-          scale={scale}
-          onTabChange={onTabChange}
-          aside={positionSection ?? undefined}
-        />
-      </div>
-    );
-  }
 
   return (
-    <div className="space-y-5">
-      {modeBar}
-      {growthPanel}
+    <div className="space-y-6">
       <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-6">
           <TransitionReviewCard corpId={corpId} sectors={sectors} isCeo={isCeo} />
-          <AntitrustCaseCard corpId={corpId} />
           {financials && (
             <DenseSection
               title="Key statistics"
@@ -763,42 +665,6 @@ export default function OverviewTab({
               Privately held. Revenue, cash and the books are disclosed to the CEO only.
             </p>
           )}
-
-          <DenseSection
-            title="Sectors"
-            meta={`${sectors.length} in ${stateCount} ${stateCount === 1 ? "region" : "regions"}`}
-            actions={
-              <>
-                <CorpEconomicModelBadge
-                  countryId={corporation.countryId}
-                  sectorType={primaryType}
-                />
-                <SmallButton onClick={() => onTabChange("sectors")}>
-                  {isCeo ? "Manage" : "Details"}
-                </SmallButton>
-              </>
-            }
-          >
-            {sectors.length === 0 ? (
-              <p className="py-2 text-body-sm text-muted">
-                No sectors yet.
-                {isCeo ? " Open Sectors to found the first plant." : ""}
-              </p>
-            ) : (
-              <>
-                <RevenueMixStrip sectors={sectors} tones={sectorTones} />
-                <SectorTable
-                  sectors={sectors}
-                  corpId={corpId}
-                  periodView={periodView}
-                  plantsMode={corporation.plantsMode === true}
-                  fogged={fogged}
-                  fmt={fmt}
-                  fmtSigned={fmtSigned}
-                />
-              </>
-            )}
-          </DenseSection>
         </div>
 
         <aside className="min-w-0 space-y-6">
@@ -819,16 +685,18 @@ export default function OverviewTab({
             title="Operations"
             summary={
               physical?.settledSalesShare != null
-                ? `${Math.round(physical.settledSalesShare * 100)}% of offers sold externally`
+                ? `${Math.round(physical.settledSalesShare * 100)}% sold externally`
                 : `Marketing ${formatMarketingStrength(corporation.marketingStrength)}`
             }
           >
-            <DenseSection title="Operations" meta="forecast and last turn">
+            <DenseSection title="Operations" meta="next turn delta">
               <KVList>
                 <KVRow
                   label="Marketing strength"
                   value={formatMarketingStrength(corporation.marketingStrength)}
-                  hint={perTurnChangeHint(
+                  hint={compactDeltaHint(corporation.marketingStrengthGrowth)}
+                  title={strengthTitle(
+                    "Marketing strength",
                     corporation.marketingStrengthGrowth,
                     corporation.lastTurnStrengthChange?.marketing
                   )}
@@ -836,7 +704,9 @@ export default function OverviewTab({
                 <KVRow
                   label="Logistics"
                   value={formatMarketingStrength(corporation.logisticsStrength)}
-                  hint={perTurnChangeHint(
+                  hint={compactDeltaHint(corporation.logisticsStrengthNetChange)}
+                  title={strengthTitle(
+                    "Logistics",
                     corporation.logisticsStrengthNetChange,
                     corporation.lastTurnStrengthChange?.logistics
                   )}
@@ -844,7 +714,9 @@ export default function OverviewTab({
                 <KVRow
                   label="R&D score"
                   value={formatMarketingStrength(corporation.rdScore)}
-                  hint={perTurnChangeHint(
+                  hint={compactDeltaHint(corporation.rdScoreNetChange)}
+                  title={strengthTitle(
+                    "R&D score",
                     corporation.rdScoreNetChange,
                     corporation.lastTurnStrengthChange?.rd
                   )}
@@ -853,30 +725,44 @@ export default function OverviewTab({
                 {(corporation.managementOverheadPp ?? 0) > 0 && (
                   <KVRow
                     label="Management overhead"
-                    value={`${(corporation.managementOverheadPp ?? 0).toFixed(1)} pts of margin`}
-                    title="Grows with every plant the whole group runs, subsidiaries included."
+                    value={`${(corporation.managementOverheadPp ?? 0).toFixed(1)} pts`}
+                    title="Margin overhead across the group. Grows with every plant the whole group runs, subsidiaries included."
                   />
                 )}
                 {corporation.averageQuality != null && (
-                  <KVRow
-                    label={
-                      <Link
-                        href="/wiki/output-quality"
-                        className="underline decoration-dotted underline-offset-2 hover:text-foreground"
-                        title="How quality is built from research, inputs, wages and operations"
-                      >
-                        Average quality
-                      </Link>
-                    }
-                    mark={<Meter pct={corporation.averageQuality} className="w-10" />}
-                    value={`${Math.round(corporation.averageQuality)} / 100`}
-                    hint={
-                      <>
-                        {qualityChangeHint(corporation.averageQualityChange)}
-                        {qualityPillarsHint(corporation.averageQualityPillars)}
-                      </>
-                    }
-                  />
+                  <div>
+                    <KVRow
+                      label={
+                        <span className="inline-flex items-center gap-1.5">
+                          <Link
+                            href="/wiki/output-quality"
+                            className="underline decoration-dotted underline-offset-2 hover:text-foreground"
+                            title="How quality is built from research, inputs, wages and operations"
+                          >
+                            Average quality
+                          </Link>
+                          {hasQualityDetails && (
+                            <button
+                              type="button"
+                              aria-expanded={pillarsOpen}
+                              onClick={() => setPillarsOpen((v) => !v)}
+                              className="rounded border border-card-border px-1 text-body-sm text-muted hover:text-foreground"
+                            >
+                              {pillarsOpen ? "hide" : "pillars"}
+                            </button>
+                          )}
+                        </span>
+                      }
+                      mark={<Meter pct={corporation.averageQuality} className="w-10" />}
+                      value={`${Math.round(corporation.averageQuality)} / 100`}
+                    />
+                    {pillarsOpen && (
+                      <QualityPillarsBreakdown
+                        pillarsView={corporation.averageQualityPillars}
+                        change={corporation.averageQualityChange}
+                      />
+                    )}
+                  </div>
                 )}
                 {physical && (
                   <>
@@ -884,14 +770,23 @@ export default function OverviewTab({
                       label="Plants"
                       value={totalPlants.toLocaleString("en-US")}
                       hint={
-                        runningShare != null
-                          ? `${Math.round(runningShare * 100)}% running`
-                          : `${formatUnits(physical.capacityUnits)} ${CAPACITY_UNIT_LABEL}`
+                        runningShare != null ? `${Math.round(runningShare * 100)}% run` : undefined
                       }
+                      title={`${totalPlants.toLocaleString("en-US")} facilities · ${formatUnits(physical.capacityUnits)} ${CAPACITY_UNIT_LABEL}`}
                     />
                     <KVRow
-                      label="External sales, last settled turn"
-                      title="External sales divided by units offered, including carried stock. Products and sectors are weighted by offered units, which can use different units."
+                      label="External sales"
+                      title={[
+                        "External sales divided by offered units on the last settled turn.",
+                        physical.ownSiteShare
+                          ? `${Math.round(physical.ownSiteShare * 100)}% sent to your own sites (internal use, not unsold).`
+                          : null,
+                        physical.buildingSectorCount > 0
+                          ? `${physical.buildingSectorCount} sectors building capacity.`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
                       mark={
                         physical.settledSalesShare != null ? (
                           <Meter pct={physical.settledSalesShare * 100} className="w-10" />
@@ -899,20 +794,13 @@ export default function OverviewTab({
                       }
                       value={
                         physical.settledSalesShare != null
-                          ? `${Math.round(physical.settledSalesShare * 100)}% of offers`
+                          ? `${Math.round(physical.settledSalesShare * 100)}%`
                           : "n/a"
                       }
                       hint={
-                        [
-                          physical.ownSiteShare
-                            ? `${Math.round(physical.ownSiteShare * 100)}% sent to your own sites, not unsold`
-                            : null,
-                          physical.buildingSectorCount > 0
-                            ? `${physical.buildingSectorCount} building`
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ") || undefined
+                        physical.ownSiteShare
+                          ? `+${Math.round(physical.ownSiteShare * 100)}% own`
+                          : undefined
                       }
                     />
                   </>
@@ -998,40 +886,40 @@ export default function OverviewTab({
           </CollapsibleSection>
         </aside>
       </div>
-    </div>
-  );
-}
 
-const MODE_OPTIONS: ReadonlyArray<{ value: CorpOverviewMode; label: string; title: string }> = [
-  {
-    value: "simple",
-    label: "Simple",
-    title: "What needs you, the core figures and the biggest sectors",
-  },
-  { value: "pro", label: "Pro", title: "Every figure and the full sector table" },
-];
-
-/** Simple / Pro switch for the Overview. The choice is saved to the account. */
-function OverviewModeBar({
-  mode,
-  onChange,
-}: {
-  mode: CorpOverviewMode;
-  onChange: (mode: CorpOverviewMode) => void;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-body-sm text-muted">
-        {mode === "simple"
-          ? "Simple view: what needs you, the core figures and your biggest sectors."
-          : "Pro view: every figure and the full sector table."}
-      </p>
-      <Segmented
-        ariaLabel="Overview view"
-        options={MODE_OPTIONS}
-        value={mode}
-        onChange={onChange}
-      />
+      {/* Full-width sectors table avoids desktop sideways scroll and the empty void below the sidebar. */}
+      <DenseSection
+        title="Sectors"
+        meta={`${sectors.length} in ${stateCount} ${stateCount === 1 ? "region" : "regions"}`}
+        actions={
+          <>
+            <CorpEconomicModelBadge countryId={corporation.countryId} sectorType={primaryType} />
+            <SmallButton onClick={() => onTabChange("sectors")}>
+              {isCeo ? "Manage" : "Details"}
+            </SmallButton>
+          </>
+        }
+      >
+        {sectors.length === 0 ? (
+          <p className="py-2 text-body-sm text-muted">
+            No sectors yet.
+            {isCeo ? " Open Sectors to found the first plant." : ""}
+          </p>
+        ) : (
+          <>
+            <RevenueMixStrip sectors={sectors} tones={sectorTones} />
+            <SectorTable
+              sectors={sectors}
+              corpId={corpId}
+              periodView={periodView}
+              plantsMode={corporation.plantsMode === true}
+              fogged={fogged}
+              fmt={fmt}
+              fmtSigned={fmtSigned}
+            />
+          </>
+        )}
+      </DenseSection>
     </div>
   );
 }

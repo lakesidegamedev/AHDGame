@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import RegionalBreakdown, { regionFooterRows } from "./RegionalBreakdown";
 
 vi.mock("@/contexts/RegisteredCountriesContext", () => ({
   useCountryDisplayName: () => (id: string) =>
-    ({ US: "United States", DE: "Germany", JP: "Japan" })[id] ?? id,
+    ({ US: "United States", DE: "Germany", JP: "Japan", CN: "China", AT: "Austria" })[id] ?? id,
+  useEnabledCountries: () => ["US"],
 }));
 vi.mock("@/components/CountryFlag", () => ({ CountryFlag: () => null }));
 
@@ -24,7 +25,7 @@ const base = {
 };
 
 describe("RegionalBreakdown", () => {
-  it("lists countries without regions from national totals, without repeating regional ones", () => {
+  it("lists countries without regions as economy-only rows without repeating active countries", () => {
     render(
       <RegionalBreakdown
         {...base}
@@ -32,33 +33,71 @@ describe("RegionalBreakdown", () => {
         nationalDemand={{ US: 12, DE: 30, JP: 0 }}
       />
     );
-    expect(screen.getByText("Other countries")).toBeTruthy();
+    expect(screen.getByText(/Other countries \(2\)/)).toBeTruthy();
     expect(screen.getByText("Germany")).toBeTruthy();
     expect(screen.getByText("Japan")).toBeTruthy();
-    expect(screen.getByText(/\+ 2 countries/)).toBeTruthy();
+    expect(screen.getByText("1 active · 2 other")).toBeTruthy();
     expect(screen.queryAllByText("United States")).toHaveLength(1);
   });
 
-  it("shows a recorded economy-only region alongside its country-wide difference", () => {
+  it("hides economy-only country regions by default and toggles each country individually", () => {
     render(
       <RegionalBreakdown
         {...base}
+        stateCountryMap={{ CA: "US", CN_GD: "CN", DE_BY: "DE" }}
+        stateSupply={{ CA: 50, CN_GD: 20, DE_BY: 15 }}
+        stateDemand={{ CA: 40, CN_GD: 30, DE_BY: 10 }}
+        countryTotals={{
+          US: { supply: 50, demand: 40 },
+          CN: { supply: 20, demand: 30 },
+          DE: { supply: 15, demand: 10 },
+        }}
+      />
+    );
+
+    // Active country (US) region is visible immediately
+    expect(screen.getByText("CA")).toBeTruthy();
+    // Economy-only country regions are hidden by default
+    expect(screen.queryByText("CN_GD")).toBeNull();
+    expect(screen.queryByText("DE_BY")).toBeNull();
+
+    const chinaBtn = screen.getByRole("button", { name: /China/ });
+    const germanyBtn = screen.getByRole("button", { name: /Germany/ });
+    expect(chinaBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(germanyBtn.getAttribute("aria-expanded")).toBe("false");
+
+    // Opening China shows only China's regions, keeping Germany collapsed
+    fireEvent.click(chinaBtn);
+    expect(chinaBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(germanyBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByText("CN_GD")).toBeTruthy();
+    expect(screen.queryByText("DE_BY")).toBeNull();
+
+    // Closing China hides its regions again
+    fireEvent.click(chinaBtn);
+    expect(chinaBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("CN_GD")).toBeNull();
+  });
+
+  it("expands an economy-only country automatically when drilled into single-country view", () => {
+    render(
+      <RegionalBreakdown
+        {...base}
+        worldView={false}
         stateCountryMap={{ AT_VIE: "AT" }}
         stateSupply={{ AT_VIE: 2 }}
         stateDemand={{ AT_VIE: 3 }}
         countryTotals={{ AT: { supply: 5, demand: 8 } }}
       />
     );
-    expect(screen.getByText("AT")).toBeTruthy();
-    expect(
-      screen.getByText("Difference from country total (includes different market bases)")
-    ).toBeTruthy();
+    expect(screen.getByText("Austria")).toBeTruthy();
+    expect(screen.getByText("Other national volume")).toBeTruthy();
     expect(screen.getByText("Country total")).toBeTruthy();
   });
 
-  it("shows no other-countries section without national totals", () => {
+  it("shows no other-countries section when only enabled countries are present", () => {
     render(<RegionalBreakdown {...base} />);
-    expect(screen.queryByText("Other countries")).toBeNull();
+    expect(screen.queryByText(/Other countries/)).toBeNull();
   });
 });
 

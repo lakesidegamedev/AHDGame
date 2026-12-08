@@ -705,10 +705,11 @@ describe("settlement phase registration", () => {
 // The stub resolves every phase on a macrotask and records start/end events, so
 // phases launched together record both starts before either end.
 describe("independent phase overlaps", () => {
-  function recordingRuntime() {
+  function recordingRuntime(onPhase?: (name: string) => Promise<void> | void) {
     const events: string[] = [];
     const runPhase = vi.fn(async (name: string) => {
       events.push(`start:${name}`);
+      await onPhase?.(name);
       await new Promise((resolve) => setTimeout(resolve, 0));
       events.push(`end:${name}`);
       return null;
@@ -729,25 +730,38 @@ describe("independent phase overlaps", () => {
   }
 
   it("runs caucusTax with treasuryTurn, and both before nppFundGeneration", async () => {
-    const { runtime, idx } = recordingRuntime();
-    await adapter("resourceAndFinanceStart").execute(
-      {
-        characters: [],
-        config: { baseActionsPerTurn: 4 },
-        engine: resolveTurnEngine({}).engine,
-        gameNow: new Date(),
-        stateMap: new Map(),
-        gameState: { corporationActionsPaused: false, forexEnabled: false },
-        newTurn: 5,
-        db: {} as never,
-        phaseResults: {} as Record<string, unknown>,
-        warnings: [],
-      } as never,
-      runtime
-    );
+    let marketStarted!: () => void;
+    const market = new Promise<void>((resolve) => {
+      marketStarted = resolve;
+    });
+    const { runtime, idx } = recordingRuntime((name) => {
+      if (name === "fundGeneration") return market;
+      if (name === "corporationTurn") marketStarted();
+    });
+    const registry = getTurnPhaseRegistry();
+    const resource = registry.find((phase) => phase.key === "resourceAndFinanceStart")!;
+    const party = registry.find((phase) => phase.key === "demographicsAndPartySetup")!;
+    const context = {
+      characters: [],
+      config: { baseActionsPerTurn: 4 },
+      engine: resolveTurnEngine({}).engine,
+      gameNow: new Date(),
+      stateMap: new Map(),
+      gameState: { corporationActionsPaused: false, forexEnabled: false },
+      newTurn: 5,
+      db: {} as never,
+      phaseResults: {} as Record<string, unknown>,
+      warnings: [],
+    } as never;
+    await resource.execute(context, runtime);
+    await party.execute(context, runtime);
 
     expect(idx("start:treasuryTurn")).toBeLessThan(idx("end:caucusTax"));
     expect(idx("start:caucusTax")).toBeLessThan(idx("end:treasuryTurn"));
+    expect(idx("end:actionRefresh")).toBeLessThan(idx("start:fundGeneration"));
+    expect(idx("end:actionRefresh")).toBeLessThan(idx("start:corporationTurn"));
+    expect(idx("start:corporationTurn")).toBeLessThan(idx("end:fundGeneration"));
+    expect(idx("end:fundGeneration")).toBeLessThan(idx("start:caucusTax"));
     expect(idx("end:partyInfluenceTurn")).toBeLessThan(idx("start:caucusTax"));
     expect(idx("end:corporationTurn")).toBeLessThan(idx("start:treasuryTurn"));
     expect(idx("start:macroCountryTurn")).toBeLessThan(idx("end:bankingTurn"));
@@ -763,7 +777,65 @@ describe("independent phase overlaps", () => {
     expect(idx("end:caucusTax")).toBeLessThan(idx("start:nppFundGeneration"));
     expect(idx("start:treasuryTurn")).toBeLessThan(idx("start:nppFundGeneration"));
     expect(idx("start:nppFundGeneration")).toBeLessThan(idx("end:bankingTurn"));
+    expect(idx("end:nppFundGeneration")).toBeLessThan(idx("start:turnoutDecay"));
+    expect(idx("start:turnoutDecay")).toBeLessThan(idx("end:bondTurn"));
   });
+
+  it.each([
+    { newTurn: 5, calendarTurn: 5, boundary: false },
+    { newTurn: 5, calendarTurn: 40, boundary: true },
+    { newTurn: 48, calendarTurn: 1, boundary: true },
+  ])(
+    "holds finance and political dependencies on turn $newTurn, calendar $calendarTurn",
+    async ({ newTurn, calendarTurn, boundary }) => {
+      const registry = getTurnPhaseRegistry();
+      const resource = registry.find((phase) => phase.key === "resourceAndFinanceStart")!;
+      const bills = registry.find((phase) => phase.key === "billsCampaignsAndActivity")!;
+      const nominations = Promise.withResolvers<void>();
+      const campaign = Promise.withResolvers<void>();
+      const { runtime, idx } = recordingRuntime((name) => {
+        if (!boundary && name === "bankingTurn") return nominations.promise;
+        if (!boundary && name === "bondTurn") return campaign.promise;
+        if (name === "cabinetNominations") nominations.resolve();
+        if (name === "campaignTurn") campaign.resolve();
+      });
+      const context = {
+        characters: [],
+        config: { baseActionsPerTurn: 4, politicalMediaMarketEnabled: true },
+        engine: resolveTurnEngine({}).engine,
+        gameNow: new Date(),
+        realNow: new Date(),
+        stateMap: new Map(),
+        gameState: { corporationActionsPaused: false, forexEnabled: false },
+        newTurn,
+        calendarTurn,
+        currentYear: 1960,
+        db: { collection: () => ({ find: () => ({ toArray: async () => [] }) }) },
+        phaseResults: {},
+        warnings: [],
+      } as never;
+      await resource.execute(context, runtime);
+      await bills.execute(context, runtime);
+
+      if (boundary) {
+        expect(idx("end:nppUnionBehavior")).toBeLessThan(idx("start:decolonization"));
+        expect(idx("end:decolonization")).toBeLessThan(idx("start:treasuryTurn"));
+        expect(idx("end:bondTurn")).toBeLessThan(idx("start:campaignTurn"));
+      } else {
+        expect(idx("start:treasuryTurn")).toBeLessThan(idx("end:unionsTurn"));
+        expect(idx("start:cabinetNominations")).toBeLessThan(idx("end:bankingTurn"));
+        expect(idx("start:campaignTurn")).toBeLessThan(idx("end:bondTurn"));
+      }
+      for (const phase of [
+        "billLifecycle",
+        "countryBillLifecycle",
+        "playerRandomEvents",
+        "nppActionProcessing",
+      ]) {
+        expect(idx("end:bondTurn")).toBeLessThan(idx(`start:${phase}`));
+      }
+    }
+  );
 
   it("overlaps the financial tail with party setup and executes setup once", async () => {
     const registry = getTurnPhaseRegistry();
@@ -779,7 +851,8 @@ describe("independent phase overlaps", () => {
       db: {} as never,
       phaseResults: {} as Record<string, unknown>,
     } as never;
-    await tail.execute(context, runtime);
+    await Promise.all([tail.execute(context, runtime), party.execute(context, runtime)]);
+    expect(runPhase.mock.calls.filter(([name]) => name === "turnoutDecay")).toHaveLength(1);
     expect(idx("start:turnoutDecay")).toBeLessThan(idx("end:recomputeSharePrices"));
     expect(idx("start:recomputeSharePrices")).toBeLessThan(idx("end:turnoutDecay"));
     const count = runPhase.mock.calls.length;

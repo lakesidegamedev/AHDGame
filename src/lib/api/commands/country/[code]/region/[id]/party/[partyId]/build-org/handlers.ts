@@ -344,13 +344,22 @@ async function buildOnce(
         loss: Math.abs(row.delta),
         newOrg: row.organization,
       }));
-    // Name each diluted party, so the panel never falls back to "Party #1".
-    const dilutions = await Promise.all(
-      dilutionRows.map(async (row) => {
-        const party = await findPartyBySequentialId(db, row.partyId, countryId).catch(() => null);
-        return party ? { ...row, partyName: party.name, abbreviation: party.abbreviation } : row;
-      })
-    );
+    const dilutedPartyIds = [
+      ...new Set(dilutionRows.map((row) => parseInt(row.partyId, 10)).filter(Number.isInteger)),
+    ];
+    const dilutedParties = dilutedPartyIds.length
+      ? await politicalPartiesCollection(db)
+          .find(
+            { countryId, sequentialId: { $in: dilutedPartyIds } },
+            { projection: { _id: 0, sequentialId: 1, name: 1, abbreviation: 1 } }
+          )
+          .toArray()
+      : [];
+    const dilutedPartyById = new Map(dilutedParties.map((party) => [party.sequentialId, party]));
+    const dilutions = dilutionRows.map((row) => {
+      const party = dilutedPartyById.get(parseInt(row.partyId, 10));
+      return party ? { ...row, partyName: party.name, abbreviation: party.abbreviation } : row;
+    });
 
     // Authoritative estimate for the NEXT click, computed from the just-committed
     // state via the same helper the preview GET uses. Returning it lets the client

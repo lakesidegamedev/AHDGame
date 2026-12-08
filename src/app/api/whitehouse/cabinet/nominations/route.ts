@@ -15,8 +15,6 @@ import { CONGRESS_LIMITS, checkRateLimit, rateLimitResponse } from "@/lib/api/ra
 import { isActiveCabinetNominationDuplicateKey } from "@/lib/elections/duplicateKey";
 import { getGameTime } from "@/lib/time/gameTime";
 import type { CabinetNomination } from "@/lib/db/types/cabinet";
-import type { NPP } from "@/lib/db/types/npp";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { isSeatActive } from "@/lib/cabinet/rosterEra";
 import { getLiveGameYear, getManuallyEnabledSeats } from "@/lib/cabinet/liveGameYear";
@@ -93,9 +91,12 @@ export async function POST(request: Request) {
       return errorResponse(400, "No President in office");
     }
 
-    const myCharacter = await charactersCollection(db).findOne({
-      userId: new ObjectId(authUser.userId),
-    });
+    const myCharacter = await charactersCollection(db).findOne(
+      {
+        userId: new ObjectId(authUser.userId),
+      },
+      { projection: { _id: 1, countryId: 1, name: 1 } }
+    );
     if (!myCharacter || !presidentOfficial.characterId.equals(myCharacter._id)) {
       return errorResponse(403, "Only the President can propose cabinet nominations");
     }
@@ -113,7 +114,10 @@ export async function POST(request: Request) {
       } catch {
         return errorResponse(400, "Invalid nomineeCharacterId");
       }
-      const nominee = await charactersCollection(db).findOne({ _id: nomineeOid });
+      const nominee = await charactersCollection(db).findOne(
+        { _id: nomineeOid },
+        { projection: { countryId: 1, userId: 1, name: 1, party: 1 } }
+      );
       if (!nominee) {
         return errorResponse(404, "Nominee character not found");
       }
@@ -141,7 +145,10 @@ export async function POST(request: Request) {
       } catch {
         return errorResponse(400, "Invalid nomineeNppId");
       }
-      const npp = await nppsCollection(db).findOne({ _id: nomineeNppOid });
+      const npp = await nppsCollection(db).findOne(
+        { _id: nomineeNppOid },
+        { projection: { countryId: 1, name: 1, party: 1 } }
+      );
       if (!npp) {
         return errorResponse(404, "Nominee NPP not found");
       }

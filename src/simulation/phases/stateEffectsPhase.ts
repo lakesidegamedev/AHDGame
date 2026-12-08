@@ -1,6 +1,7 @@
-import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
+import { runNonFinancialPhaseWave, runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
 import { runtimeConfig } from "@/lib/config/runtime";
 import { TurnMustStopError } from "@/lib/turn/turnMustStop";
+import { getSettlementCrisesCollection } from "@/lib/db/collections/settlementCrises";
 import { processRegionalDebt } from "@/lib/budget/regionalDebtTurn";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { shouldPauseFoundingCrisisOpenings } from "@/lib/crises/rules/foundingCrisisPause";
@@ -29,12 +30,19 @@ import { notifyCrisisChanges } from "@/lib/crises/inboxAlerts";
 import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import { processCrisisV2Turn } from "@/lib/turn/crisisV2Turn";
 import { processFrontierRaces } from "@/lib/frontierRaces/service";
-import { processMinisterialOrders } from "@/lib/turn/ministerialOrderProcessing";
+import {
+  prepareMinisterialDefence,
+  processMinisterialOrders,
+} from "@/lib/turn/ministerialOrderProcessing";
 import { processNavairTurn } from "@/lib/navair/turn";
 import { processIntelligenceTurn } from "@/lib/turn/intelligenceTurn";
 import { processInvestorConfidenceDecay } from "@/lib/turn/investorConfidenceDecay";
 import { processStateOwnershipConcentration } from "@/lib/turn/stateOwnershipConcentration";
 import { runMetricEngine } from "@/lib/metricEngine/phase";
+import {
+  loadMacroSharedInputs,
+  type MacroSharedInputs,
+} from "@/lib/metricEngine/macroSharedInputs";
 import { hasPendingDemographicFlows, runDemographicFlows } from "@/lib/demographics/phase";
 import { runCensus } from "@/lib/turn/census";
 import { runStatehoodAdmission } from "@/lib/turn/statehood";
@@ -95,12 +103,46 @@ async function runEraCheckpointsTurnSafe(
   }
 }
 
-export async function executeStateEffectsAndNationalAggregation(
+async function settleStateEffects<const T extends readonly unknown[]>(
+  phases: T
+): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> {
+  try {
+    return await Promise.all(phases);
+  } catch (error) {
+    await Promise.allSettled(phases);
+    throw error;
+  }
+}
+
+export function startExecutiveActionResets(
+  context: TurnExecutionContext,
+  runtime: TurnPhaseRuntime
+) {
+  const { db, newTurn } = context;
+  return runNonFinancialPhaseWave(
+    runtime,
+    ["vicePresidentActionReset", () => resetVicePresidentActions(db, newTurn)],
+    ["runningMateSurrogateActionReset", () => resetRunningMateSurrogateActions(db)]
+  );
+}
+
+export function startIndependentStateEffects(
   context: TurnExecutionContext,
   runtime: TurnPhaseRuntime,
-  afterForex?: () => Promise<void>
-): Promise<void> {
-  const { db, newTurn, currentYear, phaseResults, gameState, gameNow, warnings } = context;
+  beforeDiplomaticSettlement = false
+) {
+  const { db, newTurn, gameState, gameNow } = context;
+  const regionalBudgetCadence = resolveRegionalBudgetCadence();
+  const runBudget = <T>(name: string, run: () => Promise<T>) =>
+    regionalBudgetPhaseDue(name, newTurn, regionalBudgetCadence)
+      ? runtime.runPhase(name, run)
+      : runtime
+          .markPhaseSkipped(
+            name,
+            "conditional",
+            `skipped: regional budgets run every ${regionalBudgetCadence} turns`
+          )
+          .then(() => null);
   // Both policy processors need the complete immutable legislation catalog
   // and run concurrently below. Share one decode rather than pulling the same
   // ~2.4 MB / 1,030-document collection into JS twice in the same turn.
@@ -112,51 +154,68 @@ export async function executeStateEffectsAndNationalAggregation(
       .toArray();
     return legislationTypesPromise;
   };
-  const pauseCrisisOpenings = shouldPauseFoundingCrisisOpenings(gameState.preIteration, newTurn);
-  const expectedWorldId = gameState?.worldEpochId;
-  const serializedStateMetricsPrerequisites = (() => {
-    const crisisTurnDone = runtime.runPhase("crisisTurn", async () => {
-      const processed = await processCrisisTurn(db, newTurn, currentYear, {
-        pauseOpenings: pauseCrisisOpenings,
-        deferSideEffect: deferAfterTurn,
-      });
-      deferAfterTurn("crisisTurn.inboxAlerts", async () => {
-        await notifyCrisisChanges(db, newTurn);
-      });
-      return processed;
+  let tiers: ReturnType<typeof loadCountryTiers> | undefined;
+  const countryTiers = () => (tiers ??= loadCountryTiers(db));
+  const uk = runBudget("regionalBudgetProcessing", async () => {
+    const tiers = await countryTiers();
+    const countries = (await getRegisteredCountryIds(db)).filter(
+      (id): id is "UK" | "SCO" | "WAL" =>
+        (countryHasFeature("ukTurn", id) ||
+          countryHasFeature("scoTurn", id) ||
+          countryHasFeature("walTurn", id)) &&
+        tiers.tierOf(id) !== "background"
+    );
+    let regionsProcessed = 0;
+    for (const country of countries) {
+      const result = await processRegionalBudgets(
+        db,
+        newTurn,
+        regionalBudgetCadence,
+        true,
+        resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).legislation === "v2",
+        typeof gameState.resetWorldId === "string" ? gameState.resetWorldId : undefined,
+        country
+      );
+      regionsProcessed += result.regionsProcessed;
+    }
+    return { regionsProcessed };
+  });
+  const runLaenderBudgets = () =>
+    runBudget("deRegionalBudgetProcessing", async () => {
+      const tiers = await countryTiers();
+      const results = await Promise.all(
+        LAENDER_MODEL_COUNTRIES.filter((id) => tiers.tierOf(id) !== "background").map((id) =>
+          processLaenderRegionalBudgets(db, id, newTurn, gameState.preset)
+        )
+      );
+      return { regionsProcessed: results.reduce((sum, r) => sum + r.regionsProcessed, 0) };
     });
-    const crisisV2Done = crisisTurnDone.then(() =>
-      runtime.runPhase("crisisV2Turn", () =>
-        processCrisisV2Turn(db, newTurn, { pauseOpenings: pauseCrisisOpenings })
-      )
-    );
-    const navairDone = crisisV2Done.then(() =>
-      runtime.runPhase("navairOperations", () => processNavairTurn(db, newTurn))
-    );
-    const ministerialOrdersDone = navairDone.then(() =>
-      runtime.runPhase("ministerialOrders", () => processMinisterialOrders(newTurn, gameNow))
-    );
-    return { crisisTurnDone, crisisV2Done, navairDone, ministerialOrdersDone };
-  })();
-  const { crisisTurnDone, crisisV2Done, navairDone, ministerialOrdersDone } =
-    serializedStateMetricsPrerequisites;
-  // Regional budgets use staggered turns (see regionalBudgetCadence.ts). A phase
-  // that is not due is marked skipped so turn logs and turndiag still list it.
-  const regionalBudgetCadence = resolveRegionalBudgetCadence();
-  // Background countries (#5702) have no regional government to fund. One
-  // tier read serves every regional phase, taken only once one of them is due.
-  let countryTiersPromise: ReturnType<typeof loadCountryTiers> | undefined;
-  const countryTiers = () => (countryTiersPromise ??= loadCountryTiers(db));
-  const runRegionalBudgetPhase = <T>(name: string, fn: () => Promise<T>): Promise<T | null> =>
+  const requiresTerritorialSettlement = beforeDiplomaticSettlement
+    ? (async () => {
+        const pending = await (
+          await getSettlementCrisesCollection(db)
+        ).findOne(
+          {
+            $or: [
+              { status: { $in: ["open", "frozen"] } },
+              { status: "resolved", actuationCompletedTurn: null },
+            ],
+          },
+          { projection: { _id: 1 } }
+        );
+        return pending != null;
+      })()
+    : undefined;
+  // Territorial settlement can replace jurisdictions and their officials.
+  const startTerritorialWork = <T>(start: () => Promise<T>) =>
+    requiresTerritorialSettlement
+      ? requiresTerritorialSettlement.then((pending) => (pending ? undefined : start()))
+      : start();
+  const startTerritorialBudget = <T>(name: string, start: () => Promise<T>) =>
     regionalBudgetPhaseDue(name, newTurn, regionalBudgetCadence)
-      ? runtime.runPhase(name, fn)
-      : runtime
-          .markPhaseSkipped(
-            name,
-            "conditional",
-            `skipped: regional budgets run every ${regionalBudgetCadence} turns`
-          )
-          .then(() => null);
+      ? startTerritorialWork(start)
+      : start();
+  const de = startTerritorialBudget("deRegionalBudgetProcessing", runLaenderBudgets);
   // A single-country regional phase: skipped like a cadence miss when that
   // country is background, so it neither runs nor counts round trips.
   const runCountryRegionalBudgetPhase = <T>(
@@ -176,7 +235,153 @@ export async function executeStateEffectsAndNationalAggregation(
                 .then(() => null)
             : runtime.runPhase(name, fn)
         )
-      : runRegionalBudgetPhase(name, fn);
+      : runBudget(name, fn);
+  const jp = runBudget("jpRegionalBudgetProcessing", () =>
+    processJPRegionalBudgets(
+      db,
+      newTurn,
+      true,
+      regionalBudgetCadence,
+      resetSystemVersionsForCountry(gameState, RESET_V2_READY, "JP").legislation === "v2",
+      typeof gameState.resetWorldId === "string" ? gameState.resetWorldId : undefined
+    )
+  );
+  const runOnePartyBudgets = () =>
+    runBudget("cnRegionalBudgetProcessing", () =>
+      processAllOnePartyRegionalBudgets(db, newTurn, gameState.preset)
+    );
+  const cn = startTerritorialBudget("cnRegionalBudgetProcessing", runOnePartyBudgets);
+  const ru = runCountryRegionalBudgetPhase("ruRegionalBudgetProcessing", "RU", () =>
+    processRURegionalBudgets(db, newTurn)
+  );
+  const regional = { uk, de, jp, cn, ru, runLaenderBudgets, runOnePartyBudgets };
+  const metricDecay = runtime.runPhase("metricDecay", () => processMetricDecay());
+  const runChairSync = () =>
+    runtime.runPhase("cnPresidentSync", () =>
+      syncAllPartyChairHeadsOfState(db, gameNow, gameState.preset)
+    );
+  const cnPresidentSync = startTerritorialWork(runChairSync);
+  const cadence = (configured: string | undefined) =>
+    resolveDriftCadence(configured, context.config?.simSandbox === true);
+  const runDemographicEffects = async () => {
+    const effectsCadence = cadence(
+      runtimeConfig.demographicEffectsEveryTurns() ?? runtimeConfig.demographicEveryTurns()
+    );
+    const due =
+      newTurn % effectsCadence === 2 % effectsCadence ||
+      context.calendarTurn % TURNS_PER_YEAR === 1;
+    if (!due) {
+      await runtime.markPhaseSkipped("demographicEffects", "conditional", "cadence");
+      await runEraCheckpointsTurnSafe(db, newTurn);
+      return null;
+    }
+    const yearProgress = (context.calendarTurn - 1) % TURNS_PER_YEAR;
+    const elapsed = Math.max(1, Math.min(effectsCadence, yearProgress));
+    return runtime.runPhase("demographicEffects", async () => {
+      const legTypes = await getLegislationTypes();
+      const result = await processAllStateDemographics(db, legTypes, newTurn, elapsed);
+      await runEraCheckpointsTurnSafe(db, newTurn, legTypes);
+      return result;
+    });
+  };
+  const demographicEffects = startTerritorialWork(runDemographicEffects);
+  const approvalCadence = context.config?.simSandbox || gameState.fastMode ? 1 : 4;
+  const stanceDrift =
+    newTurn % approvalCadence !== 3 % approvalCadence
+      ? runtime.runPhase("nppStanceDrift", () => processNppStanceDrift(db, newTurn))
+      : undefined;
+  const unrelated = runNonFinancialPhaseWave(
+    runtime,
+    ["frontierRaces", () => processFrontierRaces(db, newTurn)],
+    ["justiceActionReset", () => resetJusticeActions(db, newTurn)]
+  );
+  // These procurement inputs are stable across the crisis and navair writers.
+  // Read live military units in ministerialOrders after navair publishes.
+  const ministerialDefence =
+    runtime.isPhaseEligible?.("ministerialOrders") === true
+      ? startTerritorialWork(() => prepareMinisterialDefence(db))
+      : undefined;
+  const work: Array<Promise<unknown> | undefined> = [
+    ministerialDefence,
+    uk,
+    de,
+    jp,
+    cn,
+    ru,
+    unrelated,
+    stanceDrift,
+    metricDecay,
+    cnPresidentSync,
+    demographicEffects,
+  ];
+  for (const pending of work) void pending?.catch(() => undefined);
+  return {
+    regional,
+    unrelated,
+    work,
+    getLegislationTypes,
+    metricDecay,
+    cnPresidentSync,
+    runChairSync,
+    demographicEffects,
+    runDemographicEffects,
+    stanceDrift,
+    ministerialDefence,
+    crisisWork: undefined as ReturnType<typeof startCrisisAndNavair> | undefined,
+    executiveActionResets: undefined as ReturnType<typeof startExecutiveActionResets> | undefined,
+  };
+}
+
+export function startCrisisAndNavair(
+  context: TurnExecutionContext,
+  runtime: TurnPhaseRuntime,
+  financialTail?: Promise<void>
+) {
+  const { db, newTurn, currentYear, gameState } = context;
+  const pauseCrisisOpenings = shouldPauseFoundingCrisisOpenings(gameState.preIteration, newTurn);
+  const runCrisis = () =>
+    runtime.runPhase("crisisTurn", async () => {
+      const processed = await processCrisisTurn(db, newTurn, currentYear, {
+        pauseOpenings: pauseCrisisOpenings,
+        deferSideEffect: deferAfterTurn,
+      });
+      deferAfterTurn("crisisTurn.inboxAlerts", async () => {
+        await notifyCrisisChanges(db, newTurn);
+      });
+      return processed;
+    });
+  const crisisTurnDone = financialTail ? financialTail.then(runCrisis) : runCrisis();
+  const crisisV2Done = crisisTurnDone.then(() =>
+    runtime.runPhase("crisisV2Turn", () =>
+      processCrisisV2Turn(db, newTurn, { pauseOpenings: pauseCrisisOpenings })
+    )
+  );
+  const navairDone = crisisV2Done.then(() =>
+    runtime.runPhase("navairOperations", () => processNavairTurn(db, newTurn))
+  );
+  return { crisisTurnDone, crisisV2Done, navairDone };
+}
+
+export async function executeStateEffectsAndNationalAggregation(
+  context: TurnExecutionContext,
+  runtime: TurnPhaseRuntime,
+  afterForex?: () => Promise<void>,
+  early = startIndependentStateEffects(context, runtime)
+): Promise<void> {
+  const { db, newTurn, currentYear, phaseResults, gameState, gameNow, warnings } = context;
+  const { getLegislationTypes } = early;
+  const expectedWorldId = gameState?.worldEpochId;
+  const { crisisTurnDone, crisisV2Done, navairDone } =
+    early.crisisWork ?? startCrisisAndNavair(context, runtime);
+  const ministerialOrdersDone = navairDone.then(() =>
+    runtime.runPhase("ministerialOrders", async () => {
+      const prep = await early.ministerialDefence;
+      return prep
+        ? processMinisterialOrders(newTurn, gameNow, prep)
+        : processMinisterialOrders(newTurn, gameNow);
+    })
+  );
+  let macroSharedInputs: Promise<MacroSharedInputs> | undefined;
   const [
     { crisisResult, crisisV2Result, navairResult, ministerialOrdersResult, policyResult },
     ,
@@ -191,69 +396,47 @@ export async function executeStateEffectsAndNationalAggregation(
     ruRegionalBudgetResult,
     politicalMetricsDynamicsResult,
     cnPresidentSyncResult,
+    ,
+    regionalDebtResult,
   ] = await withAnnualSubsidyCostMapsCache(db, () => {
-    const ukRegionalBudgetPromise = runRegionalBudgetPhase("regionalBudgetProcessing", async () => {
-      const tiers = await countryTiers();
-      const countries = (await getRegisteredCountryIds(db)).filter(
-        (id): id is "UK" | "SCO" | "WAL" =>
-          (countryHasFeature("ukTurn", id) ||
-            countryHasFeature("scoTurn", id) ||
-            countryHasFeature("walTurn", id)) &&
-          tiers.tierOf(id) !== "background"
-      );
-      let regionsProcessed = 0;
-      for (const country of countries) {
-        const result = await processRegionalBudgets(
-          db,
-          newTurn,
-          regionalBudgetCadence,
-          true,
-          resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).legislation === "v2",
-          typeof gameState.resetWorldId === "string" ? gameState.resetWorldId : undefined,
-          country
-        );
-        regionsProcessed += result.regionsProcessed;
-      }
-      return { regionsProcessed };
-    });
-    const jpRegionalBudgetPromise = runRegionalBudgetPhase("jpRegionalBudgetProcessing", () =>
-      processJPRegionalBudgets(
-        db,
-        newTurn,
-        true,
-        regionalBudgetCadence,
-        resetSystemVersionsForCountry(gameState, RESET_V2_READY, "JP").legislation === "v2",
-        typeof gameState.resetWorldId === "string" ? gameState.resetWorldId : undefined
-      )
-    );
+    const ukRegionalBudgetPromise = early.regional.uk;
+    const jpRegionalBudgetPromise = early.regional.jp;
     const budgetPrerequisites = Promise.all([
       ministerialOrdersDone,
       ukRegionalBudgetPromise,
       jpRegionalBudgetPromise,
     ]);
-    const policyEffectsPromise = (async () => {
-      const [[crisisResult, crisisV2Result, navairResult], [ministerialOrdersResult]] =
-        await Promise.all([
-          Promise.all([crisisTurnDone, crisisV2Done, navairDone]),
-          budgetPrerequisites,
-        ]);
-      const policyResult = await runtime.runPhase("policyEffects", () =>
-        getLegislationTypes().then((legislationTypes) =>
-          processStatePolicyEffects(db, legislationTypes, newTurn)
-        )
-      );
-      return { crisisResult, crisisV2Result, navairResult, ministerialOrdersResult, policyResult };
-    })();
-    // These phases share federal budget documents.
-    const intelligenceDone = budgetPrerequisites.then(() =>
+    const policyPrerequisites = Promise.all([
+      Promise.all([crisisTurnDone, crisisV2Done, navairDone]),
+      budgetPrerequisites,
+    ]);
+    const policyEffectsPromise = policyPrerequisites.then(
+      async ([[crisisResult, crisisV2Result, navairResult], [ministerialOrdersResult]]) => {
+        const policyResult = await runtime.runPhase("policyEffects", () =>
+          getLegislationTypes().then((legislationTypes) =>
+            processStatePolicyEffects(db, legislationTypes, newTurn)
+          )
+        );
+        return {
+          crisisResult,
+          crisisV2Result,
+          navairResult,
+          ministerialOrdersResult,
+          policyResult,
+        };
+      }
+    );
+    // Queue the parallel post-ministerial tail on the same barrier after policyEffects so
+    // policyEffects starts first and still overlaps these independent writers cleanly.
+    const intelligenceDone = policyPrerequisites.then(() =>
       runtime.runPhase("intelligenceTurn", () =>
         processIntelligenceTurn(db, newTurn, expectedWorldId)
       )
     );
-    const confidenceDone = intelligenceDone.then(() =>
+    const confidenceDone = policyPrerequisites.then(() =>
       runtime.runPhase("investorConfidenceDecay", () => processInvestorConfidenceDecay(newTurn))
     );
-    const ownershipDone = confidenceDone.then(async () => {
+    const ownershipDone = policyPrerequisites.then(async () => {
       const cadence = Math.max(1, Number(runtimeConfig.sociEveryTurns()) || 4);
       if (newTurn % cadence !== 3 % cadence && context.calendarTurn % TURNS_PER_YEAR !== 1) {
         await runtime.markPhaseSkipped(
@@ -267,35 +450,73 @@ export async function executeStateEffectsAndNationalAggregation(
         processStateOwnershipConcentration(newTurn)
       );
     });
-    const subsidyBudgetDone = ownershipDone.then(() =>
+    const subsidyBudgetDone = policyPrerequisites.then(() =>
       runtime.runPhase("subsidyBudget", () => processSubsidyBudget(db))
     );
     const cadence = (configured: string | undefined) =>
       resolveDriftCadence(configured, context.config?.simSandbox === true);
-    return Promise.all([
-      policyEffectsPromise,
-      runtime.runPhase("frontierRaces", () => processFrontierRaces(db, newTurn)),
-      (async () => {
-        const effectsCadence = cadence(
-          runtimeConfig.demographicEffectsEveryTurns() ?? runtimeConfig.demographicEveryTurns()
-        );
-        const due =
-          newTurn % effectsCadence === 2 % effectsCadence ||
-          context.calendarTurn % TURNS_PER_YEAR === 1;
-        if (!due) {
-          await runtime.markPhaseSkipped("demographicEffects", "conditional", "cadence");
-          await runEraCheckpointsTurnSafe(db, newTurn);
-          return null;
-        }
-        const yearProgress = (context.calendarTurn - 1) % TURNS_PER_YEAR;
-        const elapsed = Math.max(1, Math.min(effectsCadence, yearProgress));
-        return runtime.runPhase("demographicEffects", async () => {
-          const legTypes = await getLegislationTypes();
-          const result = await processAllStateDemographics(db, legTypes, newTurn, elapsed);
-          await runEraCheckpointsTurnSafe(db, newTurn, legTypes);
-          return result;
+    const deRegionalBudget = early.regional.de.then((result) =>
+      result === undefined ? early.regional.runLaenderBudgets() : result
+    );
+    const cnRegionalBudget = early.regional.cn.then((result) =>
+      result === undefined ? early.regional.runOnePartyBudgets() : result
+    );
+    const politicalMetricsDynamics = (async () => {
+      // Regional delivery factors are outcomes inputs. Wait outside runPhase
+      // so politicalMetricsDynamics timing reflects its own work.
+      await Promise.all([
+        ukRegionalBudgetPromise,
+        jpRegionalBudgetPromise,
+        crisisV2Done,
+        ministerialOrdersDone,
+        subsidyBudgetDone,
+        ownershipDone,
+      ]);
+      const politicalCadence = cadence(runtimeConfig.politicalMetricsEveryTurns());
+      if (newTurn % politicalCadence !== 3 % politicalCadence) {
+        await runtime.markPhaseSkipped("politicalMetricsDynamics", "conditional", "cadence");
+        return null;
+      }
+      return runtime.runPhase("politicalMetricsDynamics", () => {
+        macroSharedInputs = loadMacroSharedInputs(db, true);
+        return processPoliticalMetricsDynamics(db, newTurn, politicalCadence, {
+          expectedWorldId,
+          deferHistory: deferAfterTurn,
+          macroSharedInputs,
         });
-      })(),
+      });
+    })();
+    // Debt settlement rewrites the program delivery basis read by policy and political effects.
+    const regionalDebtPrerequisites = Promise.all([
+      policyEffectsPromise,
+      politicalMetricsDynamics,
+      ukRegionalBudgetPromise,
+      jpRegionalBudgetPromise,
+      deRegionalBudget,
+      cnRegionalBudget,
+      early.regional.ru,
+    ]);
+    const regionalDebt = regionalDebtPrerequisites.then(() =>
+      runtime.runPhase("regionalDebtService", async () => {
+        try {
+          return await processRegionalDebt(
+            db,
+            newTurn,
+            (context.config?.producerPublicTransitStage ?? 0) >= 1
+              ? gameState.worldEpochId
+              : undefined
+          );
+        } catch (error) {
+          throw new TurnMustStopError("regionalDebtService", error);
+        }
+      })
+    );
+    return settleStateEffects([
+      policyEffectsPromise,
+      early.unrelated,
+      early.demographicEffects.then((result) =>
+        result === undefined ? early.runDemographicEffects() : result
+      ),
       // Decay shares characters with the crisis phase and NPPs with stance drift.
       (async () => {
         const approvalCadence = context.config?.simSandbox || gameState.fastMode ? 1 : 4;
@@ -309,91 +530,25 @@ export async function executeStateEffectsAndNationalAggregation(
             : await runtime
                 .markPhaseSkipped("bucketApprovalDecay", "conditional", "cadence")
                 .then(() => null);
-        await runtime.runPhase("nppStanceDrift", () => processNppStanceDrift(db, newTurn));
+        await (early.stanceDrift ??
+          runtime.runPhase("nppStanceDrift", () => processNppStanceDrift(db, newTurn)));
         return decay;
       })(),
-      runtime.runPhase("metricDecay", () => processMetricDecay()),
-      subsidyBudgetDone,
+      early.metricDecay,
+      settleStateEffects([intelligenceDone, confidenceDone, ownershipDone, subsidyBudgetDone]),
       ukRegionalBudgetPromise,
       jpRegionalBudgetPromise,
-      // Covers every country on the Laender revenue-sharing model, not just DE.
-      // DD joined after the unified Germany had no processor at all. The phase
-      // key keeps its original name for backward compatibility.
-      runRegionalBudgetPhase("deRegionalBudgetProcessing", async () => {
-        const tiers = await countryTiers();
-        const results = await Promise.all(
-          LAENDER_MODEL_COUNTRIES.filter((id) => tiers.tierOf(id) !== "background").map((id) =>
-            processLaenderRegionalBudgets(db, id, newTurn, gameState.preset)
-          )
-        );
-        return { regionsProcessed: results.reduce((sum, r) => sum + r.regionsProcessed, 0) };
-      }),
-      // Covers every country carrying `onePartyRegionalBudget`, not just CN -
-      // DD joined when the unified Germany was left with no regional processor
-      // at all (#1323). The phase key deliberately keeps its original CN-only
-      // name, for the same reason `cnPresidentSync` below does: it is the
-      // identifier turn logs and phase-history diagnostics are keyed by, and
-      // renaming it would read as the phase disappearing and a new one
-      // appearing.
-      runRegionalBudgetPhase("cnRegionalBudgetProcessing", () =>
-        processAllOnePartyRegionalBudgets(db, newTurn, gameState.preset)
+      deRegionalBudget,
+      cnRegionalBudget,
+      early.regional.ru,
+      politicalMetricsDynamics,
+      early.cnPresidentSync.then((result) =>
+        result === undefined ? early.runChairSync() : result
       ),
-      runCountryRegionalBudgetPhase("ruRegionalBudgetProcessing", "RU", () =>
-        processRURegionalBudgets(db, newTurn)
-      ),
-      (async () => {
-        // Regional delivery factors are outcomes inputs. Wait outside runPhase
-        // so politicalMetricsDynamics timing reflects its own work.
-        await Promise.all([
-          ukRegionalBudgetPromise,
-          jpRegionalBudgetPromise,
-          crisisV2Done,
-          ministerialOrdersDone,
-          subsidyBudgetDone,
-        ]);
-        const politicalCadence = cadence(runtimeConfig.politicalMetricsEveryTurns());
-        if (newTurn % politicalCadence !== 3 % politicalCadence) {
-          await runtime.markPhaseSkipped("politicalMetricsDynamics", "conditional", "cadence");
-          return null;
-        }
-        return runtime.runPhase("politicalMetricsDynamics", () =>
-          processPoliticalMetricsDynamics(db, newTurn, politicalCadence, {
-            expectedWorldId,
-            deferHistory: deferAfterTurn,
-          })
-        );
-      })(),
-      // Phase key deliberately keeps its original CN-only name even though the step
-      // now reconciles every chair-synced country: it is the identifier turn logs and
-      // the phase-history diagnostics are keyed by, and renaming it would read as the
-      // phase disappearing and a new one appearing. See the TurnLog field doc.
-      runtime.runPhase("cnPresidentSync", () =>
-        syncAllPartyChairHeadsOfState(db, gameNow, gameState.preset)
-      ),
-      // Appended (result intentionally not destructured): accrue the seated
-      // vice-president's self-serve action pool, +1 every VP_ACTION_ACCRUAL_TURNS (#67).
-      runtime.runPhase("vicePresidentActionReset", () => resetVicePresidentActions(db, newTurn)),
-      // Appended (result intentionally not destructured): refill each active
-      // presidential ticket's shared running-mate surrogate action pool once per
-      // Eastern-time day. The VP pool accrues per turn instead.
-      runtime.runPhase("runningMateSurrogateActionReset", () =>
-        resetRunningMateSurrogateActions(db)
-      ),
-      // Appended (result intentionally not destructured): accrue seated Justices'
-      // self-serve action pool, +1 every JUSTICE_ACTION_ACCRUAL_TURNS.
-      runtime.runPhase("justiceActionReset", () => resetJusticeActions(db, newTurn)),
+      early.executiveActionResets ?? startExecutiveActionResets(context, runtime),
+      regionalDebt,
+      Promise.allSettled([early.ministerialDefence]),
     ]);
-  });
-  const regionalDebtResult = await runtime.runPhase("regionalDebtService", async () => {
-    try {
-      return await processRegionalDebt(
-        db,
-        newTurn,
-        (context.config?.producerPublicTransitStage ?? 0) >= 1 ? gameState.worldEpochId : undefined
-      );
-    } catch (error) {
-      throw new TurnMustStopError("regionalDebtService", error);
-    }
   });
   phaseResults.regionalDebtService = regionalDebtResult;
   phaseResults.policyEffects = { statesProcessed: policyResult ?? 0 };
@@ -443,119 +598,112 @@ export async function executeStateEffectsAndNationalAggregation(
     );
   }
 
-  const metricEngineResult = await runtime.runPhase("metricEngine", () =>
-    runMetricEngine(db, newTurn)
-  );
-  phaseResults.metricEngine = { statesProcessed: metricEngineResult ?? 0 };
-
-  // Demographic cohort flows run AFTER the metric engine (they read the
-  // birthRate / healthcare / migrationRate metrics it produces) and BEFORE
-  // national aggregation (they write state.population + population metrics
-  // that the national rollup consumes).
-  const demographicCadence = resolveDriftCadence(
-    runtimeConfig.demographicFlowsEveryTurns(),
-    context.config?.simSandbox === true
-  );
-  const allCountryDemographicDue =
-    newTurn % demographicCadence === 1 % demographicCadence ||
-    context.calendarTurn % TURNS_PER_YEAR === 1 ||
-    !gameState.worldEpochId ||
-    (await hasPendingDemographicFlows(db, gameState.worldEpochId, newTurn));
-  const v2DemographicDue = RESET_V2_COUNTRIES.some(
-    (country) => resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
-  );
-  let demographicFlowsResult: Awaited<ReturnType<typeof runDemographicFlows>> | null = null;
-  if (allCountryDemographicDue || v2DemographicDue) {
-    demographicFlowsResult = await runtime.runPhase("demographicFlows", () =>
-      runDemographicFlows(
-        db,
-        newTurn,
-        gameState.worldEpochId,
-        RESET_V2_READY,
-        demographicCadence,
-        allCountryDemographicDue ? "all" : "v2"
-      )
-    );
-  } else {
-    await runtime.markPhaseSkipped(
-      "demographicFlows",
-      "conditional",
-      "Skipped by demographic flow cadence."
-    );
-  }
-  phaseResults.demographicFlows = {
-    regionsProcessed: demographicFlowsResult?.regionsProcessed ?? 0,
-    circuitBreakerTrips: demographicFlowsResult?.circuitBreakerTrips ?? 0,
-  };
-
-  // Statehood admission: rolls each pending territory's era-windowed
-  // admission pressure once per in-game year. Must run BEFORE the census so
-  // that a territory admitted this year is already holding a seat when
-  // reapportionment redistributes the 435, rather than waiting a full decade
-  // to be counted. No-op for every preset whose apportionment map already
-  // carries Alaska and Hawaii (1979 onward).
-  const statehoodResult = await runtime.runPhase("statehood", () =>
-    runStatehoodAdmission(db, newTurn, currentYear)
-  );
-  phaseResults.statehood = {
-    ran: statehoodResult?.ran ?? false,
-    ...(statehoodResult?.year !== undefined ? { year: statehoodResult.year } : {}),
-    admitted: statehoodResult?.admitted?.map((a) => a.stateId) ?? [],
-  };
-
-  // Decennial census (P1d-2): fires Week 1 of years ending in 0 and
-  // reapportions US House seats from the now-updated populations; no-op
-  // otherwise. Runs after demographicFlows (reads state.population) and
-  // before elections consume the new state.houseDistricts.
-  const censusResult = await runtime.runPhase("census", () => runCensus(db, newTurn, currentYear));
-  phaseResults.census = {
-    ran: censusResult?.ran ?? false,
-    ...(censusResult?.year !== undefined ? { year: censusResult.year } : {}),
-    seatsChanged: censusResult?.deltas?.length ?? 0,
-  };
-
-  // Decade-era crossing: stamps gameState.currentEraId + posts wire news
-  // in Week 1 of years ending in 0 (same trigger cadence as the census -
-  // the decade rolls over once, both fire). A mid-decade start
-  // self-heals the marker quietly (healed: true, no news).
-  const eraCrossingResult = await runtime.runPhase("eraCrossing", () =>
-    runEraCrossing(db, currentYear)
-  );
-  phaseResults.eraCrossing = {
-    ran: eraCrossingResult?.ran ?? false,
-    ...(eraCrossingResult?.eraId ? { eraId: eraCrossingResult.eraId } : {}),
-    ...(eraCrossingResult?.healed ? { healed: true } : {}),
-  };
-
-  // Metric activation news (era catalog): flavored world posts + Discord
-  // news-channel webhook when the live year crosses a metric's window.
-  // Flag-gated inside; quiet self-heal on first flag-on run (no burst).
-  const metricActivationResult = await runtime.runPhase("metricActivation", () =>
-    runMetricActivation(db, currentYear)
-  );
-  phaseResults.metricActivation = {
-    posted: metricActivationResult?.posted.length ?? 0,
-    ...(metricActivationResult?.healed ? { healed: true } : {}),
-  };
-
-  // Cabinet seats and military branches have separate year markers and rosters.
-  const [cabinetYearResult, militaryBranchResult] = await runParallelPhases(
+  const yearCrossings = runNonFinancialPhaseWave(
     runtime,
+    ["eraCrossing", () => runEraCrossing(db, currentYear)],
+    ["metricActivation", () => runMetricActivation(db, currentYear)],
     ["cabinetYearCrossing", () => runCabinetYearCrossing(db, currentYear)],
     ["militaryBranchYearCrossing", () => runMilitaryBranchYearCrossing(db, currentYear)]
   );
-  phaseResults.cabinetYearCrossing = {
-    ran: cabinetYearResult?.ran ?? false,
-    transferred: cabinetYearResult?.transferred.length ?? 0,
-    posted: cabinetYearResult?.posted.length ?? 0,
-    ...(cabinetYearResult?.healed ? { healed: true } : {}),
-  };
-  phaseResults.militaryBranchYearCrossing = {
-    ran: militaryBranchResult?.ran ?? false,
-    branchesRaised: militaryBranchResult?.raised.length ?? 0,
-    posted: militaryBranchResult?.posted.length ?? 0,
-    ...(militaryBranchResult?.healed ? { healed: true } : {}),
-  };
+  void yearCrossings.catch(() => {});
+  try {
+    const demographicCadence = resolveDriftCadence(
+      runtimeConfig.demographicFlowsEveryTurns(),
+      context.config?.simSandbox === true
+    );
+    const worldEpochId = gameState.worldEpochId;
+    const [metricEngineResult, allCountryDemographicDue] = await settleStateEffects([
+      runtime.runPhase("metricEngine", () => runMetricEngine(db, newTurn, macroSharedInputs)),
+      newTurn % demographicCadence === 1 % demographicCadence ||
+      context.calendarTurn % TURNS_PER_YEAR === 1 ||
+      !worldEpochId
+        ? Promise.resolve(true)
+        : hasPendingDemographicFlows(db, worldEpochId, newTurn),
+    ]);
+    phaseResults.metricEngine = { statesProcessed: metricEngineResult ?? 0 };
+
+    const v2DemographicDue = RESET_V2_COUNTRIES.some(
+      (country) =>
+        resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
+    );
+    let demographicFlowsResult: Awaited<ReturnType<typeof runDemographicFlows>> | null = null;
+    if (allCountryDemographicDue || v2DemographicDue) {
+      demographicFlowsResult = await runtime.runPhase("demographicFlows", () =>
+        runDemographicFlows(
+          db,
+          newTurn,
+          gameState.worldEpochId,
+          RESET_V2_READY,
+          demographicCadence,
+          allCountryDemographicDue ? "all" : "v2"
+        )
+      );
+    } else {
+      await runtime.markPhaseSkipped(
+        "demographicFlows",
+        "conditional",
+        "Skipped by demographic flow cadence."
+      );
+    }
+    phaseResults.demographicFlows = {
+      regionsProcessed: demographicFlowsResult?.regionsProcessed ?? 0,
+      circuitBreakerTrips: demographicFlowsResult?.circuitBreakerTrips ?? 0,
+    };
+
+    // Statehood admission: rolls each pending territory's era-windowed
+    // admission pressure once per in-game year. Must run BEFORE the census so
+    // that a territory admitted this year is already holding a seat when
+    // reapportionment redistributes the 435, rather than waiting a full decade
+    // to be counted. No-op for every preset whose apportionment map already
+    // carries Alaska and Hawaii (1979 onward).
+    const statehoodResult = await runtime.runPhase("statehood", () =>
+      runStatehoodAdmission(db, newTurn, currentYear)
+    );
+    phaseResults.statehood = {
+      ran: statehoodResult?.ran ?? false,
+      ...(statehoodResult?.year !== undefined ? { year: statehoodResult.year } : {}),
+      admitted: statehoodResult?.admitted?.map((a) => a.stateId) ?? [],
+    };
+
+    // Decennial census (P1d-2): fires Week 1 of years ending in 0 and
+    // reapportions US House seats from the now-updated populations; no-op
+    // otherwise. Runs after demographicFlows (reads state.population) and
+    // before elections consume the new state.houseDistricts.
+    const censusResult = await runtime.runPhase("census", () =>
+      runCensus(db, newTurn, currentYear)
+    );
+    phaseResults.census = {
+      ran: censusResult?.ran ?? false,
+      ...(censusResult?.year !== undefined ? { year: censusResult.year } : {}),
+      seatsChanged: censusResult?.deltas?.length ?? 0,
+    };
+
+    const [eraCrossingResult, metricActivationResult, cabinetYearResult, militaryBranchResult] =
+      await yearCrossings;
+    phaseResults.eraCrossing = {
+      ran: eraCrossingResult?.ran ?? false,
+      ...(eraCrossingResult?.eraId ? { eraId: eraCrossingResult.eraId } : {}),
+      ...(eraCrossingResult?.healed ? { healed: true } : {}),
+    };
+    phaseResults.metricActivation = {
+      posted: metricActivationResult?.posted.length ?? 0,
+      ...(metricActivationResult?.healed ? { healed: true } : {}),
+    };
+    phaseResults.cabinetYearCrossing = {
+      ran: cabinetYearResult?.ran ?? false,
+      transferred: cabinetYearResult?.transferred.length ?? 0,
+      posted: cabinetYearResult?.posted.length ?? 0,
+      ...(cabinetYearResult?.healed ? { healed: true } : {}),
+    };
+    phaseResults.militaryBranchYearCrossing = {
+      ran: militaryBranchResult?.ran ?? false,
+      branchesRaised: militaryBranchResult?.raised.length ?? 0,
+      posted: militaryBranchResult?.posted.length ?? 0,
+      ...(militaryBranchResult?.healed ? { healed: true } : {}),
+    };
+  } finally {
+    await Promise.allSettled([yearCrossings]);
+  }
 
   const metricsResult = await runtime.runPhase("nationalMetrics", () =>
     computeNationalMetrics(db, newTurn)

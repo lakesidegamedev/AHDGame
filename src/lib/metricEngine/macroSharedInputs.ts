@@ -1,0 +1,103 @@
+import type { Db } from "mongodb";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
+import { statesCollection } from "@/lib/db/repositories/states";
+import {
+  governmentApprovalProvider,
+  loadSectorRevenueInputs,
+  sectorRevenueTaxProvider,
+} from "./providers";
+import { spendingProvider } from "./spendingProvider";
+
+export type MacroSharedInputs = Awaited<ReturnType<typeof loadMacroSharedInputs>>;
+
+export async function loadMacroSharedInputs(db: Db, forPoliticalDynamics = false) {
+  let sectorInputs = forPoliticalDynamics ? loadSectorRevenueInputs(db) : undefined;
+  void sectorInputs?.catch(() => undefined);
+  const states = statesCollection(db)
+    .find(
+      {},
+      {
+        projection: {
+          _id: 1,
+          countryId: 1,
+          population: 1,
+          votingEligiblePopulation: 1,
+          workingAgePopulation: 1,
+          militaryServicePopulation: 1,
+          gdp: 1,
+          capitalStock: 1,
+          corpGrowthInvestmentAnchor: 1,
+          corpGrowthInvestmentTurn: 1,
+          outputGap: 1,
+          legacyOutputGap: 1,
+          outputTrendGrowth: 1,
+          realOutputStartTurn: 1,
+          conflictCapacityApplied: 1,
+          sectorRealizedRevenue: 1,
+          sectorRealizedRevenueTurn: 1,
+          sectorRealizedRevenueUnit: 1,
+          sectorRevenueEma: 1,
+          sectorRevenueSnapshots: 1,
+          sectorOutputEma: 1,
+          sectorOutputSnapshots: 1,
+        },
+      }
+    )
+    .toArray();
+  const federalBudgets = federalBudgetCollection(db)
+    .find({})
+    .project<FederalBudget>({
+      countryId: 1,
+      ...(forPoliticalDynamics ? { departmentAccounts: 1 } : {}),
+      stateOwnershipConcentration: 1,
+      priceIndex: 1,
+      gdp: 1,
+      gdpSmoothed: 1,
+      "economicFactors.inflationRate": 1,
+      "taxRates.salesTax": 1,
+      "taxRates.tariffs": 1,
+      "taxRates.foreignCorporateTax": 1,
+      "spending.byCategory": 1,
+    })
+    .toArray();
+  const stateBudgets = stateBudgetsCollection(db)
+    .find(
+      {},
+      {
+        projection: {
+          "taxRates.salesTax": 1,
+          "spending.byCategory": 1,
+          ...(forPoliticalDynamics
+            ? { regionalProgramSettlements: 1 }
+            : { surplus: 1, stateGdp: 1, "financing.principal": 1 }),
+        },
+      }
+    )
+    .toArray();
+
+  const [stateRows, federalRows, regionalRows, spending, governmentApproval] = await Promise.all([
+    states,
+    federalBudgets,
+    stateBudgets,
+    spendingProvider(db, { states, federalBudgets, stateBudgets }),
+    governmentApprovalProvider(db),
+  ]);
+  return {
+    states: stateRows,
+    federalBudgets: federalRows,
+    stateBudgets: regionalRows,
+    spending,
+    governmentApproval,
+    // Each phase keeps its own valuation turn and FX inputs.
+    sectorRevenueTax: (turn: number, inputs: Parameters<typeof sectorRevenueTaxProvider>[2]) =>
+      sectorRevenueTaxProvider(db, turn, {
+        ...inputs,
+        states: stateRows,
+        federalBudgets: federalRows,
+        stateBudgets: regionalRows,
+        sectorInputs: (sectorInputs ??= loadSectorRevenueInputs(db)),
+      }),
+  } as const;
+}

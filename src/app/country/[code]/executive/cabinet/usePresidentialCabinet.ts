@@ -60,6 +60,8 @@ export interface CabinetResponse {
   isPresident: boolean;
   isSenator: boolean;
   isAdmin: boolean;
+  /** The viewer's own cabinet seat, if they hold one. Drives the Resign action. */
+  myPositionId?: string | null;
   currentTurn?: number;
   /** False in countries that fill their cabinet without confirmation. */
   actingEnabled?: boolean;
@@ -275,6 +277,30 @@ export function usePresidentialCabinet(countryId: CountryId) {
     }
   }
 
+  /** A sitting member leaves their own seat. The President removes members. */
+  async function handleResign(positionId: string) {
+    if (!confirm("Resign from this cabinet seat? The seat will be left vacant.")) return;
+    setSubmitting(true);
+    try {
+      const response = await fetch(`/api/whitehouse/cabinet/resign${countryQuery}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ positionId }),
+      });
+      const json = (await response.json()) as { message?: string; error?: string };
+      if (!response.ok) {
+        showToast(apiErrorText(json, "Failed to resign from cabinet"), "error");
+        return;
+      }
+      showToast(json.message ?? "You have resigned from cabinet", "success");
+      await fetchData();
+    } catch {
+      showToast("Network error - please try again", "error");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleFire(positionId: string) {
     if (!confirm("Remove this cabinet member?")) return;
     setSubmitting(true);
@@ -328,6 +354,7 @@ export function usePresidentialCabinet(countryId: CountryId) {
     handleNominate,
     handleAppointActing,
     handleVote,
+    handleResign,
     handleFire,
   };
 }

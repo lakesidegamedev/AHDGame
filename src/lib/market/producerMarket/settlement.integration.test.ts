@@ -244,6 +244,56 @@ describe("frozen producer turn settlement", () => {
     expect(sector).toMatchObject({ producerSettlement: { zeroSalesCounted: true } });
     expect(sector.lastDecommission).toEqual({ turn: 1, retiredBookAnchor: 2, grantAnchor: 0 });
   });
+  it("replays accelerated builds when idle sector publication needs a retry", async () => {
+    const { memory, input, db } = fixture();
+    const [sector] = memory.collection("corporateSectors").docs;
+    const queue = [{ startTurn: 0, onlineTurn: 10, unitsOrdered: 1, costPaidAnchor: 10 }];
+    sector.buildQueue = queue;
+    input.targets[0].capacity.buildQueue = queue;
+    input.production.externalOrders = [
+      {
+        id: "shortage",
+        accountId: "households",
+        commodity: "goods",
+        book: "world",
+        units: 100,
+        maximumUnitPrice: 3,
+      },
+    ];
+    const idleId = "dddddddddddddddddddddddd";
+    memory.seed("corporateSectors", [
+      {
+        _id: new ObjectId(idleId),
+        producerCapacity: { worldEpoch: "example", turn: 0 },
+        producerInventory: { worldEpoch: "example", turn: 0, inputStock: [], outputStock: [] },
+      },
+    ]);
+    input.sectorTailFields = () => ({
+      idleSectorPublication: {
+        sectorIds: [idleId, sectorId].join(","),
+        openingTurn: 0,
+        buildFactor: 0.5,
+      },
+    });
+    const faulty = withInjectedCrash(memory, {
+      collection: "corporateSectors",
+      op: "updateMany",
+      onCall: 1,
+    });
+    await expect(settleProducerTurn(faulty.db, input)).rejects.toThrow("crash");
+    expect(sector.buildQueue).toMatchObject([{ onlineTurn: 6, accelerated: true }]);
+    input.sectorTailFields = () => {
+      throw new Error("Frozen writes must be reused");
+    };
+    const result = await settleProducerTurn(db, input);
+    expect(result.sectorWritesCoalesced).toBe(true);
+    expect(sector.buildQueue).toMatchObject([{ onlineTurn: 6, accelerated: true }]);
+    expect(memory.collection("corporateSectors").docs[1]).toMatchObject({
+      producerCapacity: { worldEpoch: "example", turn: 1 },
+      producerInventory: { worldEpoch: "example", turn: 1 },
+      throughputFactor: 1,
+    });
+  });
   it("accepts equivalent legacy inventory books while rejecting changed stock", () => {
     const countryInventory = {
       outputStock: [{ commodity: "construction_services", book: "country:US", units: 4 }],
@@ -797,8 +847,19 @@ describe("frozen producer turn settlement", () => {
     }
   );
 
-  it("recovers the frozen original quote when interrupted before cash", async () => {
+  it("recovers frozen quotes, close transfers and sector tail fields before cash", async () => {
     const { memory, input, db } = fixture();
+    const transfers = Array.from({ length: 129 }, () => ({
+      reason: "settlement",
+      fromAccountId: "corp",
+      toAccountId: "operating",
+      amountAnchor: 1 / 128,
+    }));
+    input.close = () => ({ transfers });
+    input.sectorTailFields = () => ({
+      ...Object.fromEntries(Array.from({ length: 129 }, (_, i) => [`sector:${i}`, { i }])),
+      [sectorId]: { demandThrottleFactor: 0.625, "producerSettlement.zeroSalesCounted": true },
+    });
     const faulty = withInjectedCrash(memory, {
       collection: "producerEconomyTurns",
       op: "insertOne",
@@ -808,9 +869,21 @@ describe("frozen producer turn settlement", () => {
     await expect(settleProducerTurn(faulty.db, input)).rejects.toThrow("crash");
     expect(memory.collection("corporations").docs[0].liquidCapital).toBe(1000);
     input.production.producers = [];
+    input.close = () => {
+      throw new Error("Frozen close was recomputed");
+    };
+    input.sectorTailFields = () => {
+      throw new Error("Frozen sector fields were recomputed");
+    };
     const result = await settleProducerTurn(db, input);
     expect(result.producers[0].revenue).toBe(30);
-    expect(memory.collection("corporations").docs[0].liquidCapital).toBe(1030);
+    expect(result.close?.transfers).toEqual(transfers);
+    expect(result.sectorTailCoalesced).toBe(true);
+    expect(memory.collection("corporations").docs[0].liquidCapital).toBe(1030 - 129 / 64);
+    expect(memory.collection("corporateSectors").docs[0]).toMatchObject({
+      demandThrottleFactor: 0.625,
+      producerSettlement: { zeroSalesCounted: true },
+    });
   });
 
   it("does not move cash when a frozen receipt chunk is missing", async () => {

@@ -92,8 +92,6 @@ export interface SovereignCouponSettlementPrefetch {
   firstOpenDueTurnByBudget: ReadonlyMap<string, number>;
   /** Amount of each budget's smallest open claim, legacy array claims included. */
   smallestOpenClaimAmountByBudget: ReadonlyMap<string, number>;
-  /** Currency codes each budget's public-float holders can be paid in. */
-  poolCurrenciesByBudget: ReadonlyMap<string, readonly string[]>;
   /** Grouped receipts that could own each budget's queued claims. */
   batchesByBudget: ReadonlyMap<string, readonly CouponBatchRecord[]>;
   /** Open claims a prior or grouped receipt still owns, by budget id. */
@@ -106,24 +104,10 @@ export interface OpenClaimBudgetSummaryRow {
   smallestAmountLocal?: unknown;
 }
 
-export interface OpenClaimPoolCurrencyRow {
-  _id: { budgetId: string; currencyCode: string };
-}
-
 export const finiteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
-/**
- * The per-budget probes `settleFundedSovereignCoupons` would otherwise issue
- * inside its lane, read once for the whole phase: the oldest open due turn and
- * smallest open amount (one grouped aggregation), the public-float currencies
- * (one grouped aggregation), the grouped receipts that could own a queued claim
- * (one keyed read over every budget's keys) and the open claims a receipt still
- * owns (one keyed read). Both aggregations are grouped by budget id, so the
- * server walks the claim queue once instead of once per budget. Legacy array
- * claims are folded in here because they are migrated into the store only when
- * the budget settles.
- */
+/** Load queue bounds and receipt ownership before the per-budget settlement lanes. */
 export async function loadSovereignCouponSettlementPrefetch(
   db: Db,
   input: {
@@ -135,51 +119,25 @@ export async function loadSovereignCouponSettlementPrefetch(
   }
 ): Promise<SovereignCouponSettlementPrefetch> {
   const budgetIds = input.budgets.map((budget) => String(budget._id));
-  const receiptIds = [...new Set(input.receiptClaimIds)];
-  const [summaryRows, currencyRows, receiptRows] = await Promise.all([
-    budgetIds.length
-      ? sovereignCouponClaimStore(db)
-          .aggregate<OpenClaimBudgetSummaryRow>([
-            { $match: { ...OPEN_CLAIM, budgetId: { $in: budgetIds } } },
-            {
-              $group: {
-                _id: "$budgetId",
-                firstDueTurn: { $min: "$claim.dueTurn" },
-                smallestAmountLocal: { $min: "$claim.amountLocal" },
-              },
+  const summaryRows = budgetIds.length
+    ? await sovereignCouponClaimStore(db)
+        .aggregate<OpenClaimBudgetSummaryRow>([
+          { $match: { ...OPEN_CLAIM, budgetId: { $in: budgetIds } } },
+          {
+            $group: {
+              _id: "$budgetId",
+              firstDueTurn: { $min: "$claim.dueTurn" },
+              smallestAmountLocal: { $min: "$claim.amountLocal" },
             },
-          ])
-          .toArray()
-      : Promise.resolve<OpenClaimBudgetSummaryRow[]>([]),
-    budgetIds.length
-      ? sovereignCouponClaimStore(db)
-          .aggregate<OpenClaimPoolCurrencyRow>([
-            {
-              $match: {
-                ...OPEN_CLAIM,
-                budgetId: { $in: budgetIds },
-                "claim.holders.kind": "publicFloat",
-              },
-            },
-            { $group: { _id: { budgetId: "$budgetId", currencyCode: "$claim.currencyCode" } } },
-          ])
-          .toArray()
-      : Promise.resolve<OpenClaimPoolCurrencyRow[]>([]),
-    receiptIds.length
-      ? sovereignCouponClaimStore(db)
-          .find(
-            { _id: { $in: receiptIds }, ...OPEN_CLAIM },
-            { projection: { _id: 1, budgetId: 1 } }
-          )
-          .toArray()
-      : Promise.resolve<SovereignCouponClaimRecord[]>([]),
-  ]);
+          },
+        ])
+        .toArray()
+    : [];
 
   const budgetsWithOpenClaims = new Set<string>();
   const cashLocalByBudget = new Map<string, number>();
   const firstOpenDueTurnByBudget = new Map<string, number>();
   const smallestOpenClaimAmountByBudget = new Map<string, number>();
-  const poolCurrenciesByBudget = new Map<string, Set<string>>();
   for (const budget of input.budgets) {
     const cash = budget.treasuryCashLocal;
     cashLocalByBudget.set(String(budget._id), finiteNumber(cash) ? Math.max(0, cash) : 0);
@@ -190,12 +148,6 @@ export async function loadSovereignCouponSettlementPrefetch(
     if (finiteNumber(row.firstDueTurn)) firstOpenDueTurnByBudget.set(budgetId, row.firstDueTurn);
     if (finiteNumber(row.smallestAmountLocal))
       smallestOpenClaimAmountByBudget.set(budgetId, row.smallestAmountLocal);
-  }
-  for (const row of currencyRows) {
-    const budgetId = String(row._id.budgetId);
-    const set = poolCurrenciesByBudget.get(budgetId) ?? new Set<string>();
-    set.add(row._id.currencyCode);
-    poolCurrenciesByBudget.set(budgetId, set);
   }
   // Legacy array claims land in the store when the budget settles, so the
   // prefetch has to answer for them as well.
@@ -208,42 +160,78 @@ export async function loadSovereignCouponSettlementPrefetch(
       const smallest = smallestOpenClaimAmountByBudget.get(budgetId);
       if (smallest === undefined || claim.amountLocal < smallest)
         smallestOpenClaimAmountByBudget.set(budgetId, claim.amountLocal);
-      if (!claim.holders.some((holder) => holder.kind === "publicFloat")) continue;
-      const set = poolCurrenciesByBudget.get(budgetId) ?? new Set<string>();
-      set.add(claim.currencyCode);
-      poolCurrenciesByBudget.set(budgetId, set);
     }
   }
-  const receiptClaimIdsByBudget = new Map<string, Set<string>>();
-  for (const row of receiptRows) {
-    const budgetId = String(row.budgetId);
-    const set = receiptClaimIdsByBudget.get(budgetId) ?? new Set<string>();
-    set.add(row._id);
-    receiptClaimIdsByBudget.set(budgetId, set);
-  }
-
-  // Every grouped receipt that could own a queued claim, in one keyed read.
-  // The keys are the same range `loadCouponBatches` builds per budget.
-  const keyOwner = new Map<string, string>();
-  const keys: string[] = [];
-  for (const budget of input.budgets) {
-    const budgetId = String(budget._id);
-    const first = firstOpenDueTurnByBudget.get(budgetId) ?? input.turn;
-    for (let turn = first; turn <= input.turn; turn++) {
-      const key = couponBatchKey(budgetId, turn);
-      keys.push(key);
-      keyOwner.set(key, budgetId);
-    }
-  }
-  const batchRows = keys.length
+  // A landed batch can still own open claims if their close-out was interrupted.
+  const minFirst = [...firstOpenDueTurnByBudget.values()].reduce(
+    (first, dueTurn) => Math.min(first, dueTurn),
+    input.turn
+  );
+  const batchRows = budgetIds.length
     ? await bankMoneyMovesCollection<CouponBatchRecord>(db)
-        .find({ _id: { $in: keys } }, { projection: BATCH_PROJECTION })
+        .find(
+          {
+            $or: [
+              {
+                kind: "sovereign_coupon_funded_batch_payout",
+                $or: [
+                  { turn: { $gte: minFirst, $lte: input.turn } },
+                  { status: "partial" },
+                  {
+                    projectionsCompletedAt: { $exists: false },
+                  },
+                ],
+              },
+              // Legacy receipts can lack a kind or a top-level turn.
+              {
+                _id: { $gte: "sovereign-coupon-batch:", $lt: "sovereign-coupon-batch;" },
+                $or: [{ kind: { $exists: false } }, { turn: { $exists: false } }],
+              },
+            ],
+          },
+          { projection: BATCH_PROJECTION }
+        )
         .toArray()
     : [];
+  const budgetSet = new Set(budgetIds);
+  const candidates = batchRows.flatMap((row) => {
+    const budgetId = row._id.slice("sovereign-coupon-batch:".length, row._id.lastIndexOf(":"));
+    if (!budgetSet.has(budgetId)) return [];
+    const claimIds = String(row.event?.meta?.claimIds ?? "")
+      .split(",")
+      .filter(Boolean);
+    return [{ row, budgetId, claimIds }];
+  });
+  const receiptIds = new Set(input.receiptClaimIds);
+  const batchClaimIds = new Set(candidates.flatMap(({ claimIds }) => claimIds));
+  const ids = [...new Set([...receiptIds, ...batchClaimIds])];
+  const receiptRows = ids.length
+    ? await sovereignCouponClaimStore(db)
+        .find({ _id: { $in: ids }, ...OPEN_CLAIM }, { projection: { _id: 1, budgetId: 1 } })
+        .toArray()
+    : [];
+  const receiptClaimIdsByBudget = new Map<string, Set<string>>();
+  const openBatchClaimIdsByBudget = new Map<string, Set<string>>();
+  const indexClaim = (index: Map<string, Set<string>>, budgetId: string, id: string) => {
+    const set = index.get(budgetId) ?? new Set<string>();
+    set.add(id);
+    index.set(budgetId, set);
+  };
+  for (const row of receiptRows) {
+    const budgetId = String(row.budgetId);
+    if (receiptIds.has(row._id)) indexClaim(receiptClaimIdsByBudget, budgetId, row._id);
+    if (batchClaimIds.has(row._id)) indexClaim(openBatchClaimIdsByBudget, budgetId, row._id);
+  }
+  for (const budget of input.budgets)
+    for (const claim of budget.sovereignCouponClaims ?? [])
+      if (batchClaimIds.has(claim.id))
+        indexClaim(openBatchClaimIdsByBudget, String(budget._id), claim.id);
+
   const batchesByBudget = new Map<string, CouponBatchRecord[]>();
-  for (const row of batchRows) {
-    const budgetId = keyOwner.get(row._id);
-    if (!budgetId) continue;
+  for (const { row, budgetId, claimIds } of candidates) {
+    const unfinished = row.status === "partial" || row.projectionsCompletedAt === undefined;
+    if (!unfinished && !claimIds.some((id) => openBatchClaimIdsByBudget.get(budgetId)?.has(id)))
+      continue;
     const list = batchesByBudget.get(budgetId) ?? [];
     list.push(row);
     batchesByBudget.set(budgetId, list);
@@ -254,9 +242,6 @@ export async function loadSovereignCouponSettlementPrefetch(
     cashLocalByBudget,
     firstOpenDueTurnByBudget,
     smallestOpenClaimAmountByBudget,
-    poolCurrenciesByBudget: new Map<string, readonly string[]>(
-      [...poolCurrenciesByBudget].map(([budgetId, set]) => [budgetId, [...set]] as const)
-    ),
     batchesByBudget,
     receiptClaimIdsByBudget,
   };

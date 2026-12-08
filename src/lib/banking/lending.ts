@@ -3,6 +3,7 @@
  * bank vault. originateLoan checks income, existing instalments in the loan
  * currency, charter eligibility and bank lending capacity before disbursement.
  */
+import { afterCommit, unboundDb, withSessionDb } from "@/lib/db/sessionDb";
 import { ObjectId, type Db } from "mongodb";
 import type { BankLoan } from "@/lib/db/types/bank";
 import type { Character } from "@/lib/db/types/character";
@@ -293,13 +294,14 @@ export async function loadBorrowerSnapshot(
   borrower: LoanBorrower,
   currentTurn: number,
   options: { excludeLoanId?: ObjectId } = {}
-): Promise<{ snapshot: BorrowerSnapshot; name: string } | { error: string }> {
+): Promise<{ snapshot: BorrowerSnapshot; name: string; updatedAt?: Date } | { error: string }> {
   const resolveFunds = await buildFundConstituentResolver(db, charter.blacklist?.indexFundIds);
   if (borrower.type === "character") {
     const character = await charactersCollection(db).findOne({ _id: borrower.id });
     if (!character) return { error: "Borrower character not found" };
     return {
       name: character.name ?? "Borrower",
+      updatedAt: character.updatedAt,
       snapshot: {
         type: "character",
         id: borrower.id.toString(),
@@ -332,6 +334,7 @@ export async function loadBorrowerSnapshot(
   );
   return {
     name: corp.name ?? "Borrower",
+    updatedAt: corp.updatedAt,
     snapshot: {
       type: "corporation",
       id: borrower.id.toString(),
@@ -345,20 +348,16 @@ export async function loadBorrowerSnapshot(
   };
 }
 
-/**
- * Originate a named loan. Auto-approved unless the bank opted into CEO approval,
- * in which case the loan is parked as `pending` with no money moved.
- *
- * The rules boundary decides (capability, term, self-lending, blacklist, currency,
- * the binding cap) and returns one transition: the loan record, the vault debit,
- * the borrower's proceeds and the cached loan total. The journal lands it exactly
- * once; a crash leaves a visible half-applied record rather than a booked loan
- * with no cash behind it.
- *
- * The vault IS debited: caps (cash reserves, lendable headroom) assume the bank
- * funds the loan, so origination credits neither the borrower nor the bank
- * without a matching debit.
- */
+class LoanSettlementRejected extends Error {
+  constructor(
+    message: string,
+    readonly report: (error: string) => OriginateLoanResult
+  ) {
+    super(message);
+  }
+}
+
+/** Admit and settle a named loan against the borrower's aggregate commitments. */
 export async function originateLoan(
   db: Db,
   bankCorporationId: ObjectId,
@@ -366,12 +365,38 @@ export async function originateLoan(
   principal: number,
   termTurns: number
 ): Promise<OriginateLoanResult> {
+  const loanId = new ObjectId();
+  try {
+    return await withSessionDb(db, (transactionDb) =>
+      originateLoanInTransaction(
+        transactionDb,
+        bankCorporationId,
+        borrower,
+        principal,
+        termTurns,
+        loanId
+      )
+    );
+  } catch (error) {
+    if (error instanceof LoanSettlementRejected) return error.report(error.message);
+    throw error;
+  }
+}
+
+async function originateLoanInTransaction(
+  db: Db,
+  bankCorporationId: ObjectId,
+  borrower: LoanBorrower,
+  principal: number,
+  termTurns: number,
+  loanId: ObjectId
+): Promise<OriginateLoanResult> {
   const loaded = await loadBankingSnapshot(db, bankCorporationId);
   if (!loaded) return { ok: false, error: "Bank corporation not found" };
   const { snapshot, corporation: bankCorp } = loaded;
   const turn = snapshot.turn;
 
-  const reject = (error: string): OriginateLoanResult => {
+  const reportRejection = (error: string): OriginateLoanResult => {
     emitBankingAuditEvent(
       {
         kind: "loan.originated",
@@ -384,12 +409,16 @@ export async function originateLoan(
         amount: principal,
         meta: { borrowerType: borrower.type, termTurns },
       },
-      db
+      unboundDb(db)
     );
     return { ok: false, error };
   };
 
-  // The old order of checks, preserved for the messages a player sees.
+  const reject = async (error: string): Promise<OriginateLoanResult> => {
+    await afterCommit(db, () => reportRejection(error));
+    return { ok: false, error };
+  };
+
   if (!snapshot.policy.privateBanking) return reject("Private banking is not enabled");
   if (!Number.isFinite(principal) || principal <= 0) {
     return reject("Principal must be a positive number");
@@ -426,7 +455,6 @@ export async function originateLoan(
     );
   }
 
-  const loanId = new ObjectId();
   const decision = decideBankCommand(
     snapshot,
     {
@@ -440,12 +468,24 @@ export async function originateLoan(
   );
   if (!decision.allowed) return reject(decision.message);
 
+  // Every lender writes the same borrower document before publishing its loan.
+  // A concurrent admission invalidates this snapshot and Mongo retries the decision.
+  const updatedAt = new Date(Math.max(Date.now(), (loadedBorrower.updatedAt?.getTime() ?? 0) + 1));
+  const target = { _id: borrower.id };
+  const update = { $set: { updatedAt } };
+  const locked =
+    borrower.type === "character"
+      ? await charactersCollection(db).updateOne(target, update)
+      : await corporationsCollection(db).updateOne(target, update);
+  if (locked.matchedCount !== 1) return reject("Borrower is no longer available");
+
   const settled = await settleTransition(db, decision.transition);
   if (settled.status === "rejected" || settled.status === "partial" || settled.error) {
-    return reject(
+    throw new LoanSettlementRejected(
       settled.status === "partial" && settled.appliedLegs.length === 0
         ? "Failed to update bank loan book"
-        : (settled.error ?? "Failed to write loan document")
+        : (settled.error ?? "Failed to write loan document"),
+      reportRejection
     );
   }
 
@@ -487,16 +527,18 @@ export async function originateLoan(
     });
   }
 
-  emitBankingAuditEvent(
-    {
-      ...decision.transition.event,
-      turn,
-      outcome: "ok",
-      currency,
-      bankId: bankCorporationId.toString(),
-      settlementId: decision.transition.key,
-    },
-    db
+  await afterCommit(db, () =>
+    emitBankingAuditEvent(
+      {
+        ...decision.transition.event,
+        turn,
+        outcome: "ok",
+        currency,
+        bankId: bankCorporationId.toString(),
+        settlementId: decision.transition.key,
+      },
+      unboundDb(db)
+    )
   );
 
   return {

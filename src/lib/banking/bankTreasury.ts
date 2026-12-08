@@ -1,6 +1,8 @@
+import type { UpdateOneModel } from "mongodb";
 import { ObjectId, type Db } from "mongodb";
 import { boundedParallelMap } from "@/lib/indexFunds/boundedParallelMap";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { Corporation } from "@/lib/db/types";
 import type { Bond } from "@/lib/db/types/bond";
 import type { BankCharter, BankTreasuryTradeReceipt } from "@/lib/db/types/bank";
 import type { BankingPolicySnapshot } from "@/lib/banking/rules/policy";
@@ -15,6 +17,7 @@ import {
 } from "@/lib/banking/rules/bankTreasury";
 import {
   bondPoolCurrency,
+  type BondPoolQuoteSnapshot,
   loadBondPoolsByCurrency,
   type LoadedBondQuote,
   loadBondQuote,
@@ -37,6 +40,8 @@ import {
   activeHolderUnits,
   poolSnapshot,
   bankCashFloor,
+  loadCashFloorContext,
+  type CashFloorContext,
 } from "./bankTreasuryShared";
 export {
   BANK_TREASURY_TRADES_COLLECTION,
@@ -51,8 +56,17 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bankTreasuryTradesCollection } from "@/lib/db/repositories/bankTreasuryTrades";
 
 type TreasuryReadSnapshot = {
-  bonds: Bond[];
-  pools: Awaited<ReturnType<typeof loadBondPoolsByCurrency>>;
+  bonds?: Bond[];
+  pools?: Awaited<ReturnType<typeof loadBondPoolsByCurrency>>;
+  bank?: Pick<BankState, "_id" | "bankCharter">;
+  cashFloor?: Awaited<ReturnType<typeof bankCashFloor>>;
+  cashFloorContext?: CashFloorContext;
+  sweepPools?: Map<CurrencyCode, BondPoolQuoteSnapshot>;
+  deferMark?: (bank: BankCharter, mark: number) => void;
+};
+type SweepQuoteSnapshot = {
+  pools: Map<CurrencyCode, BondPoolQuoteSnapshot>;
+  cashFloorContext?: CashFloorContext;
 };
 
 /** Load only same-currency sovereign bills and pool cash while the feature is enabled. */
@@ -64,12 +78,14 @@ export async function getBankTreasuryOverview(
   preloaded?: TreasuryReadSnapshot
 ): Promise<BankTreasuryOverview | null> {
   if (!policy.bankTreasury) return null;
-  const bank = await corporationsCollection<BankState>(db).findOne(
-    { _id: bankId, "bankCharter.status": "active" },
-    { projection: { bankCharter: 1, name: 1 } }
-  );
+  const bank =
+    preloaded?.bank ??
+    (await corporationsCollection<BankState>(db).findOne(
+      { _id: bankId, "bankCharter.status": "active" },
+      { projection: { bankCharter: 1, name: 1 } }
+    ));
   const charter = bank?.bankCharter;
-  if (!charter) return null;
+  if (!charter || charter.status !== "active") return null;
   const currency = charter.currency;
   const bonds =
     preloaded?.bonds ??
@@ -91,12 +107,15 @@ export async function getBankTreasuryOverview(
       })
       .toArray());
   const pools = preloaded?.pools ?? (await loadBondPoolsByCurrency(db));
-  const cashFloor = await bankCashFloor(
-    db,
-    charter,
-    savingsReadsAuthoritative(policy, currency),
-    bankId
-  );
+  const cashFloor =
+    preloaded?.cashFloor ??
+    (await bankCashFloor(
+      db,
+      charter,
+      savingsReadsAuthoritative(policy, currency),
+      bankId,
+      preloaded?.cashFloorContext
+    ));
   const cashReserves = Math.max(0, charter.cashReserves ?? 0);
   const positions: BankTreasuryPosition[] = [];
   const primaryOffers: NonNullable<BankTreasuryOverview["primaryOffers"]> = [];
@@ -173,13 +192,14 @@ async function loadQuoteForTrade(
   db: Db,
   bond: Bond,
   currency: CurrencyCode,
-  turn: number
+  turn: number,
+  preloaded?: ReadonlyMap<CurrencyCode, BondPoolQuoteSnapshot>
 ): Promise<{
   quote: LoadedBondQuote;
   eligible: boolean;
   annualizedContractYieldPercent: number;
 }> {
-  const pools = await loadBondPoolsByCurrency(db);
+  const pools = preloaded ?? (await loadBondPoolsByCurrency(db));
   const snapshot = poolSnapshot(pools.get(currency));
   const quote = await loadBondQuote(db, bond, { pools: new Map([[currency, snapshot]]) });
   const pure = quoteBankTreasuryBond({
@@ -234,7 +254,8 @@ export async function tradeBankTreasuryBill(
     maxCostLocal?: number;
     automaticSweep?: boolean;
     skipMark?: boolean;
-  }
+  },
+  sweep?: SweepQuoteSnapshot
 ): Promise<BankTreasuryTradeResult> {
   if (!input.policy.bankTreasury || (input.primary && !input.policy.sovereignPrimary))
     return {
@@ -276,7 +297,11 @@ export async function tradeBankTreasuryBill(
         return { ...terminal, status: "pending", error: finished.error };
     }
     if (terminal) return terminal;
-    return runReceipt(db, prior, input.policy, input.skipMark);
+    try {
+      return await runReceipt(db, prior, input.policy, input.skipMark, sweep?.cashFloorContext);
+    } finally {
+      if (sweep) sweep.pools.clear();
+    }
   }
   const [bank, bond] = await Promise.all([
     corporationsCollection<BankState>(db).findOne(
@@ -324,7 +349,13 @@ export async function tradeBankTreasuryBill(
       error: "Only live same-currency sovereign bills are eligible",
     };
   }
-  const quoteState = await loadQuoteForTrade(db, bond, charter.currency, input.turn);
+  const quoteState = await loadQuoteForTrade(
+    db,
+    bond,
+    charter.currency,
+    input.turn,
+    sweep?.pools.size ? sweep.pools : undefined
+  );
   if (input.side === "buy" && !input.primary && !quoteState.eligible)
     return {
       status: "rejected",
@@ -351,7 +382,8 @@ export async function tradeBankTreasuryBill(
       db,
       charter,
       savingsReadsAuthoritative(input.policy, charter.currency),
-      input.bankId
+      input.bankId,
+      sweep?.cashFloorContext
     );
     if (
       input.automaticSweep &&
@@ -431,7 +463,8 @@ export async function tradeBankTreasuryBill(
       db,
       charter,
       savingsReadsAuthoritative(input.policy, charter.currency),
-      input.bankId
+      input.bankId,
+      sweep?.cashFloorContext
     );
     const planned = quoteSovereignPrimaryBankPurchase({
       charter,
@@ -550,11 +583,25 @@ export async function tradeBankTreasuryBill(
     ) {
       throw new Error("Treasury trade key is already bound to a different frozen intent");
     }
+    if (sweep) sweep.pools.clear();
     const terminal = terminalTradeResult(saved);
     if (terminal) return terminal;
-    return runReceipt(db, saved, input.policy, input.skipMark);
+    return runReceipt(db, saved, input.policy, input.skipMark, sweep?.cashFloorContext);
   }
-  return runReceipt(db, receipt, input.policy, input.skipMark);
+  const settled = await runReceipt(
+    db,
+    receipt,
+    input.policy,
+    input.skipMark,
+    sweep?.cashFloorContext
+  );
+  if (sweep && settled.status === "completed") {
+    const pool = sweep.pools.get(charter.currency);
+    if (pool) pool.cashLocal = (pool.cashLocal ?? 0) + settled.amountLocal;
+  } else if (sweep && settled.status === "pending") {
+    sweep.pools.clear();
+  }
+  return settled;
 }
 
 /** Resume open receipts before any new automatic sweep orders. */
@@ -733,21 +780,55 @@ export async function sweepBankTreasury(
   preloaded?: TreasuryReadSnapshot
 ): Promise<{ trades: number; completed: number; pending: number }> {
   if (!policy.bankTreasury) return { trades: 0, completed: 0, pending: 0 };
-  const overview = await getBankTreasuryOverview(db, bankId, policy, turn, preloaded);
-  if (!overview?.autoSweep || overview.spendableCash <= 0)
-    return { trades: 0, completed: 0, pending: 0 };
-  const bank = await corporationsCollection<BankState>(db).findOne(
-    { _id: bankId, "bankCharter.status": "active" },
-    { projection: { bankCharter: 1 } }
-  );
-  if (!bank?.bankCharter || bank.bankCharter.lastTreasurySweepTurn === turn)
+  let preloadedOverview: BankTreasuryOverview | null | undefined;
+  let bank = preloaded?.bank;
+  if (bank?.bankCharter) {
+    const opening = bank.bankCharter;
+    if (
+      opening.status !== "active" ||
+      !opening.sovereignTreasuryAutoSweep ||
+      opening.lastTreasurySweepTurn === turn ||
+      !((opening.cashReserves ?? 0) > 0)
+    )
+      return { trades: 0, completed: 0, pending: 0 };
+    const cashFloor = await bankCashFloor(
+      db,
+      opening,
+      savingsReadsAuthoritative(policy, opening.currency),
+      bankId,
+      preloaded?.cashFloorContext
+    );
+    if ((opening.cashReserves ?? 0) <= cashFloor.floorLocal)
+      return { trades: 0, completed: 0, pending: 0 };
+    preloadedOverview = await getBankTreasuryOverview(db, bankId, policy, turn, {
+      bonds: preloaded?.bonds,
+      pools: preloaded?.pools,
+      bank,
+      cashFloor,
+    });
+  } else {
+    preloadedOverview = await getBankTreasuryOverview(db, bankId, policy, turn, preloaded);
+    bank =
+      (await corporationsCollection<BankState>(db).findOne(
+        { _id: bankId, "bankCharter.status": "active" },
+        { projection: { bankCharter: 1 } }
+      )) ?? undefined;
+  }
+  const overview = preloadedOverview;
+  const openingCharter = bank?.bankCharter;
+  if (
+    !overview?.autoSweep ||
+    overview.spendableCash <= 0 ||
+    !openingCharter ||
+    openingCharter.lastTreasurySweepTurn === turn
+  )
     return { trades: 0, completed: 0, pending: 0 };
   // Net assets as the solvency pass reads them, on the mark this turn just
   // refreshed. The plan may spend at most this on the ask-to-bid loss.
   const netAssets =
-    bankEquity(bank.bankCharter, {
-      playerDepositsAreLiabilities: savingsReadsAuthoritative(policy, bank.bankCharter.currency),
-    }) + Math.max(0, bank.bankCharter.propBookMarkValue ?? 0);
+    bankEquity(openingCharter, {
+      playerDepositsAreLiabilities: savingsReadsAuthoritative(policy, openingCharter.currency),
+    }) + Math.max(0, openingCharter.propBookMarkValue ?? 0);
   const plannedTrades = planBankTreasurySweep(
     overview.positions.map((position): BankTreasurySweepCandidate => ({
       bondId: position.bondId,
@@ -764,6 +845,14 @@ export async function sweepBankTreasury(
     overview.fundingRatePercent,
     Math.max(0, netAssets)
   );
+  const currency = openingCharter.currency;
+  const quotePools = preloaded?.sweepPools ?? new Map<CurrencyCode, BondPoolQuoteSnapshot>();
+  if (plannedTrades.length > 0 && !quotePools.has(currency)) {
+    const pools = preloaded?.sweepPools
+      ? await loadBondPoolsByCurrency(db)
+      : (preloaded?.pools ?? (await loadBondPoolsByCurrency(db)));
+    quotePools.set(currency, { ...poolSnapshot(pools.get(currency)) });
+  }
   let trades = 0;
   let completed = 0;
   let pending = 0;
@@ -774,25 +863,33 @@ export async function sweepBankTreasury(
     );
     const charter = current?.bankCharter;
     if (!charter || charter.status !== "active") break;
+    const sameCharter =
+      charter.charteredTurn === openingCharter.charteredTurn && charter.currency === currency;
+    if (!sameCharter) break;
     const freshFloor = await bankCashFloor(
       db,
       charter,
       savingsReadsAuthoritative(policy, charter.currency),
-      bankId
+      bankId,
+      preloaded?.cashFloorContext
     );
     if ((charter.cashReserves ?? 0) <= freshFloor.floorLocal) break;
     const tradeId = `sweep-${bankId.toHexString()}-${charter.charteredTurn}-${turn}-${planned.bondId}`;
-    const result = await tradeBankTreasuryBill(db, {
-      bankId,
-      bondId: new ObjectId(planned.bondId),
-      side: "buy",
-      units: planned.units,
-      turn,
-      policy,
-      tradeId,
-      automaticSweep: true,
-      skipMark: true,
-    });
+    const result = await tradeBankTreasuryBill(
+      db,
+      {
+        bankId,
+        bondId: new ObjectId(planned.bondId),
+        side: "buy",
+        units: planned.units,
+        turn,
+        policy,
+        tradeId,
+        automaticSweep: true,
+        skipMark: true,
+      },
+      { pools: quotePools, cashFloorContext: preloaded?.cashFloorContext }
+    );
     trades += 1;
     if (result.status === "completed") completed += 1;
     if (result.status === "pending") pending += 1;
@@ -803,13 +900,19 @@ export async function sweepBankTreasury(
       { _id: bankId },
       { projection: { bankCharter: 1 } }
     );
-    if (current?.bankCharter) await markBankTreasury(db, bankId, current.bankCharter, turn);
+    if (current?.bankCharter) {
+      const mark = await markBankTreasury(db, bankId, current.bankCharter, turn, {
+        skipWrite: !!preloaded?.deferMark,
+      });
+      if (mark !== (openingCharter.sovereignTreasuryMarkValue ?? 0))
+        preloaded?.deferMark?.(current.bankCharter, mark);
+    }
   }
   await corporationsCollection(db).updateOne(
     {
       _id: bankId,
       "bankCharter.status": "active",
-      "bankCharter.charteredTurn": bank.bankCharter.charteredTurn,
+      "bankCharter.charteredTurn": openingCharter.charteredTurn,
       "bankCharter.lastTreasurySweepTurn": { $ne: turn },
     },
     { $set: { "bankCharter.lastTreasurySweepTurn": turn, updatedAt: new Date() } }
@@ -837,7 +940,7 @@ export async function processBankTreasuryTurn(
     .find({ "bankCharter.status": "active" })
     .project<Pick<BankState, "_id" | "bankCharter">>({ _id: 1, bankCharter: 1 })
     .toArray();
-  const [sovereignBonds, pools] = await Promise.all([
+  const [sovereignBonds, pools, cashFloorContext] = await Promise.all([
     bondsCollection(db)
       .find({ issuerType: "sovereign", matured: { $ne: true }, defaulted: { $ne: true } })
       .project<Bond>({
@@ -858,6 +961,7 @@ export async function processBankTreasuryTurn(
       })
       .toArray(),
     loadBondPoolsByCurrency(db),
+    loadCashFloorContext(db, banks),
   ]);
   const bondsByCurrency = new Map<string, Bond[]>();
   for (const bond of sovereignBonds) {
@@ -879,8 +983,40 @@ export async function processBankTreasuryTurn(
     if (list) list.push(bank);
     else byCurrency.set(key, [bank]);
   }
+  const markOps = new Map<
+    string,
+    {
+      updateOne: Pick<UpdateOneModel<Corporation>, "filter"> & {
+        update: { $set: Record<string, number> };
+      };
+    }
+  >();
+  const saveMark = (bankId: ObjectId, charter: BankCharter, mark: number) => {
+    markOps.set(bankId.toHexString(), {
+      updateOne: {
+        filter: {
+          _id: bankId,
+          "bankCharter.currency": charter.currency,
+          "bankCharter.charteredTurn": charter.charteredTurn,
+        },
+        update: {
+          $set: {
+            "bankCharter.sovereignTreasuryMarkValue": mark,
+            "bankCharter.lastTreasuryMarkTurn": turn,
+          },
+        },
+      },
+    });
+  };
   await boundedParallelMap([...byCurrency.entries()], 8, async ([currency, currencyBanks]) => {
-    const preloaded = { bonds: bondsByCurrency.get(currency) ?? [], pools };
+    const code = currency as CurrencyCode;
+    const sweepPools = new Map([[code, { ...poolSnapshot(pools.get(code)) }]]);
+    const preloaded = {
+      bonds: bondsByCurrency.get(currency) ?? [],
+      pools,
+      cashFloorContext,
+      sweepPools,
+    };
     const marks = await Promise.all(
       currencyBanks.map(async (bank) => ({
         bank,
@@ -890,37 +1026,37 @@ export async function processBankTreasuryTurn(
         }),
       }))
     );
-    const markOps = marks.flatMap(({ bank, mark }) =>
-      mark === (bank.bankCharter?.sovereignTreasuryMarkValue ?? 0)
-        ? []
-        : [
-            {
-              updateOne: {
-                filter: {
-                  _id: bank._id,
-                  "bankCharter.charteredTurn": bank.bankCharter!.charteredTurn,
-                },
-                update: {
-                  $set: {
-                    "bankCharter.sovereignTreasuryMarkValue": mark,
-                    "bankCharter.lastTreasuryMarkTurn": turn,
-                    updatedAt: new Date(),
-                  },
-                },
-              },
-            },
-          ]
-    );
-    if (markOps.length) await corporationsCollection(db).bulkWrite(markOps, { ordered: false });
-    for (const bank of currencyBanks) {
+    for (const { bank, mark } of marks) {
+      if (mark !== (bank.bankCharter!.sovereignTreasuryMarkValue ?? 0))
+        saveMark(bank._id, bank.bankCharter!, mark);
       if (bank.bankCharter?.sovereignTreasuryAutoSweep) {
-        const sweep = await sweepBankTreasury(db, bank._id, policy, turn, preloaded);
+        const sweep = await sweepBankTreasury(db, bank._id, policy, turn, {
+          ...preloaded,
+          deferMark: (charter, finalMark) => saveMark(bank._id, charter, finalMark),
+          bank: {
+            ...bank,
+            bankCharter: {
+              ...bank.bankCharter,
+              sovereignTreasuryMarkValue: mark ?? bank.bankCharter.sovereignTreasuryMarkValue,
+            },
+          },
+        });
         tradesCompleted += sweep.completed;
         tradesPending += sweep.pending;
         sweepsCompleted += sweep.completed;
       }
     }
   });
+  if (markOps.size)
+    await corporationsCollection(db).bulkWrite(
+      [...markOps.values()].map(({ updateOne }) => ({
+        updateOne: {
+          ...updateOne,
+          update: { $set: { ...updateOne.update.$set, updatedAt: new Date() } },
+        },
+      })),
+      { ordered: false }
+    );
   if (tradesPending > 0)
     throw new Error("Bank treasury automatic sweep remains partial after recovery");
   return { banksMarked: banks.length, tradesCompleted, tradesPending, sweepsCompleted };

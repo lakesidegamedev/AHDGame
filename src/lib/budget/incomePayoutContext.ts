@@ -123,6 +123,13 @@ export async function loadIncomePayoutReferenceContext(
             })
             .toArray(),
         ]);
+  const actorsByKey = new Map<string, (typeof regularActors)[number]>([
+    ...regularActors.map((actor) => [`characters:${actor._id.toHexString()}`, actor] as const),
+    ...imperialActors.map(
+      (actor) => [`imperialCharacters:${actor._id.toHexString()}`, actor] as const
+    ),
+  ]);
+  const earningsByActor = earnings && indexIncomePayoutEarnings(earnings);
   const debtsByActor = debts && new Map<string, Assessment[]>();
   for (const debt of debts ?? []) {
     const key = `${debt.ownerCollection}:${debt.characterId.toHexString()}`;
@@ -136,6 +143,7 @@ export async function loadIncomePayoutReferenceContext(
     config,
     regularActors,
     imperialActors,
+    actorsByKey,
     medianByState: new Map(
       medians.map((row) => [
         String(row._id),
@@ -146,9 +154,21 @@ export async function loadIncomePayoutReferenceContext(
       budgets.map((row) => [String(row.countryId), resolvePriceIndex(row.priceIndex)])
     ),
     contexts,
-    earnings: earnings as IncomePayoutEarnings[] | undefined,
+    earningsByActor,
     debtsByActor,
   };
+}
+
+export function indexIncomePayoutEarnings(earnings: readonly IncomePayoutEarnings[]) {
+  const byActor = new Map<string, IncomePayoutEarnings[]>();
+  for (const row of earnings) {
+    if (!row.subjectId) continue;
+    const id = row.subjectId.toHexString();
+    const rows = byActor.get(id) ?? [];
+    rows.push(row);
+    byActor.set(id, rows);
+  }
+  return byActor;
 }
 
 export type IncomePayoutReferenceContext = Awaited<

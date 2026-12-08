@@ -247,10 +247,17 @@ function fundBuyOrderRows(
 }
 
 export interface FundQuotePlacement {
-  bid: PlaceFundShareBuyOrderInput;
-  /** Ask placed only after this pair's bid lands, as in the one-at-a-time path. */
+  bid?: PlaceFundShareBuyOrderInput;
+  /** A paired ask requires its bid to succeed. An ask-only placement has a retained bid. */
   ask?: Omit<PlaceFundShareSellOrderInput, "fund" | "reservedOpenShares">;
 }
+
+type FundQuoteResult = { bid?: PlaceFundShareBuyOrderResult; ask?: PlaceFundShareBuyOrderResult };
+type QuoteAuditInputs = {
+  thresholds?: TxThresholds;
+  turnLengthMinutes?: number;
+  ratesByCurrency?: ReadonlyMap<string, number>;
+};
 
 /**
  * Place one fund's bid/ask quote pairs in a fixed number of round trips. The
@@ -268,7 +275,7 @@ export async function placeFundQuotesBatch(
   reservedSharesByCorp: Map<string, number>,
   options?: { sequentialCashDebits?: boolean }
 ): Promise<{
-  results: { bid: PlaceFundShareBuyOrderResult; ask?: PlaceFundShareBuyOrderResult }[];
+  results: FundQuoteResult[];
   escrowTxs: Omit<IndexFundTransaction, "_id">[];
   ledgerEntries: TxInput[];
 } | null> {
@@ -290,14 +297,16 @@ async function placeFundQuotesBatchInTransaction(
   reservedSharesByCorp: Map<string, number>,
   sequentialCashDebits: boolean
 ): Promise<{
-  results: { bid: PlaceFundShareBuyOrderResult; ask?: PlaceFundShareBuyOrderResult }[];
+  results: FundQuoteResult[];
   escrowTxs: Omit<IndexFundTransaction, "_id">[];
   ledgerEntries: TxInput[];
 } | null> {
   const current = await fenceFundOrderBook(db, fund._id);
   if (!current || current.mandate?.mode === "picked_stocks") return null;
   fund = { ...fund, ...current };
-  const issuers = new Map(placements.map((p) => [String(p.bid.corp._id), p.bid.corp]));
+  const issuers = new Map(
+    placements.flatMap(({ bid }) => (bid ? [[String(bid.corp._id), bid.corp] as const] : []))
+  );
   if (issuers.size) {
     const fenced = await corporationsCollection(db).bulkWrite(
       [...issuers.values()].map((corp) => ({
@@ -340,8 +349,8 @@ async function placeFundQuotesBatchInTransaction(
     await emitTxBulk(
       db,
       ledgerEntries,
-      placements[0]?.bid.thresholds ?? (await loadTxThresholds(db)),
-      { turnLengthMinutes: placements[0]?.bid.turnLengthMinutes }
+      placements[0]?.bid?.thresholds ?? (await loadTxThresholds(db)),
+      { turnLengthMinutes: placements[0]?.bid?.turnLengthMinutes }
     );
   }
   await afterCommit(db, () => {
@@ -366,34 +375,35 @@ function planFundQuoteBatch(
   const orders: ShareOrder[] = [];
   const escrowTxs: Omit<IndexFundTransaction, "_id">[] = [];
   const ledgerEntries: TxInput[] = [];
-  const results: { bid: PlaceFundShareBuyOrderResult; ask?: PlaceFundShareBuyOrderResult }[] = [];
+  const results: FundQuoteResult[] = [];
   for (const { bid, ask } of placements) {
-    const { shares, limitPriceLocal, corp, fxRate } = bid;
-    if (!Number.isFinite(shares) || shares <= 0) {
-      results.push({ bid: { ok: false, reason: "Invalid share quantity" } });
-      continue;
+    const result: FundQuoteResult = {};
+    if (bid) {
+      const { shares, limitPriceLocal, corp, fxRate } = bid;
+      if (!Number.isFinite(shares) || shares <= 0) {
+        results.push({ bid: { ok: false, reason: "Invalid share quantity" } });
+        continue;
+      }
+      if (!Number.isFinite(limitPriceLocal) || limitPriceLocal <= 0) {
+        results.push({ bid: { ok: false, reason: "Invalid limit price" } });
+        continue;
+      }
+      const escrowAmount = shares * limitPriceLocal;
+      const escrowAnchor = corpLiquidCapitalToAnchor(escrowAmount, corp, fxRate);
+      // Same gate as atomicallyDebitFundCashAnchor, against the running balance.
+      if (!Number.isFinite(escrowAnchor) || escrowAnchor <= 0 || !(cash >= escrowAnchor)) {
+        results.push({ bid: { ok: false, reason: "Insufficient fund cash for escrow" } });
+        continue;
+      }
+      cash -= escrowAnchor;
+      totalEscrow += escrowAnchor;
+      const orderId = new ObjectId();
+      const rows = fundBuyOrderRows({ ...bid, fund }, orderId, escrowAmount, escrowAnchor, now);
+      orders.push(rows.order);
+      escrowTxs.push(rows.escrowTx);
+      ledgerEntries.push(rows.ledgerEntry);
+      result.bid = { ok: true, orderId };
     }
-    if (!Number.isFinite(limitPriceLocal) || limitPriceLocal <= 0) {
-      results.push({ bid: { ok: false, reason: "Invalid limit price" } });
-      continue;
-    }
-    const escrowAmount = shares * limitPriceLocal;
-    const escrowAnchor = corpLiquidCapitalToAnchor(escrowAmount, corp, fxRate);
-    // Same gate as atomicallyDebitFundCashAnchor, against the running balance.
-    if (!Number.isFinite(escrowAnchor) || escrowAnchor <= 0 || !(cash >= escrowAnchor)) {
-      results.push({ bid: { ok: false, reason: "Insufficient fund cash for escrow" } });
-      continue;
-    }
-    cash -= escrowAnchor;
-    totalEscrow += escrowAnchor;
-    const orderId = new ObjectId();
-    const rows = fundBuyOrderRows({ ...bid, fund }, orderId, escrowAmount, escrowAnchor, now);
-    orders.push(rows.order);
-    escrowTxs.push(rows.escrowTx);
-    ledgerEntries.push(rows.ledgerEntry);
-    const result: { bid: PlaceFundShareBuyOrderResult; ask?: PlaceFundShareBuyOrderResult } = {
-      bid: { ok: true, orderId },
-    };
     if (ask) {
       const corpKey = ask.corp._id.toString();
       const held = reserved.get(corpKey) ?? 0;
@@ -418,7 +428,7 @@ class QuoteBatchGuardMiss extends Error {}
 export async function placeFacilityQuoteChunk(
   db: Db,
   groups: readonly { fundId: ObjectId; placements: readonly FundQuotePlacement[] }[],
-  options: { thresholds?: TxThresholds; turnLengthMinutes?: number }
+  options: QuoteAuditInputs & { sequentialCashDebits?: boolean }
 ): Promise<Array<ReturnType<typeof planFundQuoteBatch>["results"]> | null> {
   const ids = groups.map((group) => group.fundId);
   try {
@@ -463,7 +473,9 @@ export async function placeFacilityQuoteChunk(
         { corp: PlaceFundShareBuyOrderInput["corp"]; count: number }
       >();
       for (const { placements } of groups) {
-        const distinct = new Map(placements.map(({ bid }) => [String(bid.corp._id), bid.corp]));
+        const distinct = new Map(
+          placements.flatMap(({ bid }) => (bid ? [[String(bid.corp._id), bid.corp] as const] : []))
+        );
         for (const [id, corp] of distinct) {
           const prior = issuers.get(id);
           if (
@@ -507,9 +519,16 @@ export async function placeFacilityQuoteChunk(
             update: {
               $inc: {
                 shareOrderRevision: 1,
-                ...(plan.orders.length ? { cashAnchor: -plan.totalEscrow } : {}),
+                ...(!options.sequentialCashDebits && plan.totalEscrow
+                  ? { cashAnchor: -plan.totalEscrow }
+                  : {}),
               },
-              $set: { updatedAt: now },
+              $set: {
+                updatedAt: now,
+                ...(options.sequentialCashDebits && plan.totalEscrow
+                  ? { cashAnchor: plan.cash }
+                  : {}),
+              },
             },
           },
         })),
@@ -518,18 +537,17 @@ export async function placeFacilityQuoteChunk(
       if (fenced.matchedCount !== plans.length) throw new QuoteBatchGuardMiss();
 
       const quoteOrders = plans.flatMap(({ plan }) => plan.orders);
-      if (quoteOrders.length) {
-        await orders.insertMany(quoteOrders, { ordered: true });
+      if (quoteOrders.length) await orders.insertMany(quoteOrders, { ordered: true });
+      const ledgerEntries = plans.flatMap(({ plan }) => plan.ledgerEntries);
+      if (ledgerEntries.length) {
         await insertFundTransactionsBulk(
           db,
           plans.flatMap(({ plan }) => plan.escrowTxs)
         );
-        await emitTxBulk(
-          db,
-          plans.flatMap(({ plan }) => plan.ledgerEntries),
-          options.thresholds ?? (await loadTxThresholds(db)),
-          { turnLengthMinutes: options.turnLengthMinutes }
-        );
+        await emitTxBulk(db, ledgerEntries, options.thresholds ?? (await loadTxThresholds(db)), {
+          turnLengthMinutes: options.turnLengthMinutes,
+          ratesByCurrency: options.ratesByCurrency,
+        });
       }
       return plans.map(({ plan }) => plan.results);
     });
@@ -771,7 +789,7 @@ export async function cancelFundShareOrdersBatch(
   fund: Pick<IndexFund, "_id" | "name" | "anchorCurrencyCode">,
   orderIds: readonly ObjectId[],
   turn: number | undefined,
-  options: { ledgerSink: TxInput[]; thresholds?: TxThresholds; turnLengthMinutes?: number }
+  options: QuoteAuditInputs & { ledgerSink: TxInput[] }
 ): Promise<boolean> {
   return cancelFacilityQuoteChunk(db, [{ fund, orderIds }], turn, options);
 }
@@ -783,7 +801,7 @@ export async function cancelFacilityQuoteChunk(
     orderIds: readonly ObjectId[];
   }[],
   turn: number | undefined,
-  options: { thresholds?: TxThresholds; turnLengthMinutes?: number }
+  options: QuoteAuditInputs
 ): Promise<boolean> {
   const items = groups.flatMap(({ fund, orderIds }) => {
     const ids = new Map(orderIds.map((_id) => [String(_id), _id]));
@@ -870,6 +888,7 @@ export async function cancelFacilityQuoteChunk(
     if (entries.length) {
       await emitTxBulk(db, entries, options.thresholds ?? (await loadTxThresholds(db)), {
         turnLengthMinutes: options.turnLengthMinutes,
+        ratesByCurrency: options.ratesByCurrency,
       });
     }
     return true;

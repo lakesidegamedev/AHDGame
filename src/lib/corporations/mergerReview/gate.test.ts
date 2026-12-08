@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { createNotification } from "@/lib/notifications";
 import type { MergerReview } from "@/lib/db/types/mergerReview";
 
 vi.mock("@/lib/gameState", () => ({
@@ -93,6 +96,31 @@ describe("assertMergerClearance", () => {
       expect(r.review.decideByTurn).toBeGreaterThan(100);
     }
     expect(insertOne).toHaveBeenCalledTimes(1);
+  });
+
+  it("queues referral notifications on the transaction that creates the review", async () => {
+    const { db, memory } = createTransactionalMemoryDb();
+    const userId = new ObjectId();
+    const acq = makeCorp({ userId });
+    const abort = new Error("transaction interrupted");
+
+    await expect(
+      withSessionDb(db, async (tx) => {
+        const result = await assertMergerClearance(tx, acq, target(), "hostileTakeover", 100);
+        expect(result).toMatchObject({ ok: false, status: 409, referred: true });
+        expect(createNotification).not.toHaveBeenCalled();
+        throw abort;
+      })
+    ).rejects.toThrow(abort);
+    expect(memory.collection("mergerReviews").docs).toHaveLength(0);
+    expect(createNotification).not.toHaveBeenCalled();
+
+    await withSessionDb(db, async (tx) => {
+      await assertMergerClearance(tx, acq, target(), "hostileTakeover", 100);
+      expect(createNotification).not.toHaveBeenCalled();
+    });
+    expect(memory.collection("mergerReviews").docs).toHaveLength(1);
+    expect(createNotification).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ userId }));
   });
 
   it("lets a deal under the threshold through without opening a review", async () => {

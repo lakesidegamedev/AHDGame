@@ -88,6 +88,58 @@ describe("CommoditiesPanel balance", () => {
       }),
     ]);
     expect(screen.getByText("Surplus")).toBeTruthy();
+    expect(screen.getByText("incl. 10 old stock")).toBeTruthy();
+  });
+
+  it("does not label a carried-stock glut as Short when new output is below orders", () => {
+    renderPanel([
+      row({
+        commodity: "steel",
+        label: "Steel",
+        globalSupply: 200,
+        globalDemand: 100,
+        carriedStock: 160,
+      }),
+    ]);
+    const cell = screen.getByText("Old stock left");
+    expect(cell.getAttribute("title")).toContain(
+      "New output is below orders, but unsold stock still exceeds demand."
+    );
+    expect(cell.getAttribute("title")).toContain("40");
+    expect(cell.getAttribute("title")).toContain("unsold stock from earlier turns");
+    expect(screen.getByText("incl. 160 old stock")).toBeTruthy();
+    expect(screen.queryByText("Short")).toBeNull();
+  });
+
+  it("labels total supply matching demand as Balanced even when carried stock fills the gap", () => {
+    renderPanel([
+      row({
+        commodity: "chemicals",
+        label: "Industrial Chemicals",
+        globalSupply: 100,
+        globalDemand: 100,
+        carriedStock: 40,
+      }),
+    ]);
+    const cell = screen.getByText("Balanced");
+    expect(cell.getAttribute("title")).toContain("unsold stock from earlier turns");
+    expect(cell.getAttribute("title")).toContain("60");
+    expect(screen.getByText("incl. 40 old stock")).toBeTruthy();
+    expect(screen.queryByText("Short")).toBeNull();
+  });
+
+  it("still labels Short when total supply including carried stock is below demand", () => {
+    renderPanel([
+      row({
+        commodity: "copper",
+        label: "Copper",
+        globalSupply: 80,
+        globalDemand: 100,
+        carriedStock: 20,
+      }),
+    ]);
+    expect(screen.getByText("Short")).toBeTruthy();
+    expect(screen.getByText("incl. 20 old stock")).toBeTruthy();
   });
 });
 

@@ -14,6 +14,7 @@ import {
   runRustSettleProducerMarket,
   type RustMarketInput,
 } from "./rustBridge";
+import { decodeBinaryDictionary, decodeBinaryFills, encodeBinaryFills } from "./receiptBinaryFills";
 import * as preparedMarket from "./rustPreparedMarket";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 import type { StageTimings } from "./stageTimings";
@@ -38,6 +39,44 @@ const offer = (id: string, commodity: string, units: number, unitPrice: number):
 });
 
 describe("prepared WASM market", () => {
+  it("decodes shared supplier sets on demand for binary receipts and JS fills", () => {
+    const input: RustMarketInput = {
+      turn: 8,
+      accounts: [
+        { id: "supplier", cash: 0 },
+        { id: "buyer", cash: 300 },
+      ],
+      offers: [offer("b", "food", 140, 1), offer("a", "food", 140, 1), offer("c", "food", 140, 1)],
+      orders: Array.from({ length: 130 }, (_, i) => ({
+        id: `buy-${i}`,
+        accountId: "buyer",
+        commodity: "food",
+        book: "world",
+        units: 1,
+        maximumUnitPrice: 1,
+        eligibleOfferIds: ["b", "a"],
+        fairShare: true,
+      })),
+    };
+    const market = preparedMarket.prepareRustSettleProducerMarket(input)!;
+    try {
+      const { tradeReceipt } = market.settleFullPass();
+      const fills = tradeReceipt.fills;
+      expect(fills).toHaveLength(130);
+      expect(Object.keys(fills)).toEqual([]);
+      const [dictionary, ...chunks] = encodeBinaryFills(fills)!;
+      expect(Object.keys(fills)).toEqual([]);
+      const decoded = chunks.flatMap((chunk) =>
+        decodeBinaryFills(chunk, decodeBinaryDictionary(dictionary))
+      );
+      expect(decoded).toEqual([...fills]);
+      expect(fills[0].supplierOfferIds).toEqual(["b", "a"]);
+      expect(fills[0].supplierOfferIds).toBe(fills[129].supplierOfferIds);
+    } finally {
+      market.dispose();
+    }
+  });
+
   it("reads the last fractional credit pass without running another settlement", () => {
     const prepared = preparedMarket.prepareRustSettleProducerMarket({
       turn: 8,
@@ -253,6 +292,8 @@ describe("prepared WASM market", () => {
       seededFills: new Map([["buyer-order", { units: 3, cost: 6 }]]),
     });
     expect(prepared.settleCompactPreviewPass(false)).toStrictEqual(compactRows);
+    prepared.settleStorePass(true);
+    expect(prepared.readLastCompactPreviewPass()).toStrictEqual(preview);
     prepared.settleStorePass();
     expect(prepared.readLastCompactPreviewPass()).toStrictEqual(compactRows);
     prepared.dispose();
@@ -369,7 +410,7 @@ describe("prepared WASM market", () => {
       market.set_flags(compact, true);
       plain = stateless(packed.u32s, packed.f64s);
       expect(bits(market.settle_credit())).toEqual(values(plain, [0, 1]));
-      expect(bits(market.settle_store())).toEqual(values(plain, [0, 1, 8]));
+      expect(bits(market.settle_store(false))).toEqual(values(plain, [0, 1, 8]));
 
       packed.u32s[0] = 0;
       expect(market.settle_full(0)).toEqual(stateless(packed.u32s, packed.f64s));
@@ -537,16 +578,18 @@ describe("prepared WASM market", () => {
     };
     const planning = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settlePlanningPass");
     const full = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settleFullPass");
-    const preview = vi.spyOn(
+    const compactRead = vi.spyOn(
       preparedMarket.PreparedRustMarket.prototype,
-      "settleCompactPreviewPass"
+      "readLastCompactPreviewPass"
     );
+    const settleCredit = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settleCreditPass");
     const credit = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "setAccountCredit");
     const fast = run();
     expect(fast.result.planning).toBeDefined();
     expect(planning).toHaveBeenCalledTimes(fast.result.planning!.passes);
     expect(fast.result.planning!.passes).toBeGreaterThan(1);
-    expect(preview.mock.calls).toEqual([[true], [false]]);
+    expect(settleCredit).toHaveBeenCalledWith(false);
+    expect(compactRead).toHaveBeenCalledTimes(2);
     expect(full).toHaveBeenCalledTimes(1);
     const creditLines = credit.mock.calls.map(([, line]) => line);
     expect(creditLines[0]).toBeGreaterThan(0);
@@ -562,6 +605,8 @@ describe("prepared WASM market", () => {
     for (const [key, value] of Object.entries(fast.timings)) {
       if (key === "planningTrialRuns" || key === "planningPassChangedSites") {
         expect(value).toEqual(baseline.timings[key]);
+      } else if (key === "finalClearingTrialRuns") {
+        expect(value).toBeLessThanOrEqual(baseline.timings[key] as number);
       } else if (key.endsWith("Runs")) {
         expect(value).toBeGreaterThanOrEqual(baseline.timings[key] as number);
       }
@@ -580,12 +625,17 @@ describe("prepared WASM market", () => {
     const input = producerEconomy();
     input.residualOrders = [{ ...input.residualOrders![0], commodity: "missing-commodity" }];
     const full = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settleFullPass");
-    const preview = vi.spyOn(
+    const settleCredit = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settleCreditPass");
+    const compactRead = vi.spyOn(
       preparedMarket.PreparedRustMarket.prototype,
-      "settleCompactPreviewPass"
+      "readLastCompactPreviewPass"
     );
     const fast = advanceProducerEconomy(input);
-    expect(preview.mock.calls).toEqual([[true], [false], [true]]);
+    expect(settleCredit.mock.calls.filter(([seeded]) => seeded !== undefined)).toEqual([
+      [false],
+      [true],
+    ]);
+    expect(compactRead).toHaveBeenCalledTimes(3);
     expect(full).toHaveBeenCalledTimes(1);
     const withoutPreparation = vi
       .spyOn(preparedMarket, "canPrepareRustSettleProducerMarket")
@@ -682,11 +732,13 @@ describe("prepared WASM market", () => {
       ["buy-food"]
     )!;
     try {
+      const cash = new Map([
+        ["supplier", 0],
+        ["buyer", 0],
+      ]);
+      const setCash = vi.spyOn(prepared, "setAccountCash");
       const bound = preparedMarket.bindPreparedProductionMarket(prepared, {
-        cash: new Map([
-          ["supplier", 0],
-          ["buyer", 0],
-        ]),
+        cash,
         credit,
         dirtyCreditIds,
         dirtyPlanIds: new Set<string>(),
@@ -700,6 +752,21 @@ describe("prepared WASM market", () => {
       });
       const result = bound.settleFullPass({ omitReceiptFills: true });
       expect(result.accounts.find((a) => a.id === "buyer")?.cash).toBeLessThan(0);
+
+      setCash.mockClear();
+      bound.settlePlanningCreditPass();
+      bound.settlePlanningCreditPass();
+      expect(setCash).not.toHaveBeenCalled();
+      cash.set("buyer", 3);
+      bound.invalidateOpeningCash();
+      const afterBilling = bound.settlePlanningCreditPass();
+      expect(afterBilling.accountCash(prepared.accountIndex("buyer")!)).toBe(-17);
+      expect(setCash.mock.calls).toEqual([
+        [0, 0],
+        [1, 3],
+      ]);
+      cash.set("buyer", 0);
+      bound.invalidateOpeningCash();
 
       let attempts = 0;
       const cutCredit = () => {

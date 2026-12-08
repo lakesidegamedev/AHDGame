@@ -79,6 +79,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       recoverFillClaim,
       restoreFillClaim,
       reverseLandedFillLegs,
+      unexpiredOrderFilter,
     } = await import("@/lib/forex/fillRecovery");
     let order = await currencyOrdersCollection(db).findOne({ _id: new ObjectId(orderId) });
 
@@ -270,12 +271,12 @@ export async function POST(request: Request, { params }: RouteParams) {
     await runWithOptionalTransaction(
       async (session) => {
         const claimedOrder = await currencyOrdersCollection(db).findOneAndUpdate(
-          claimFilter,
+          { ...claimFilter, ...(await unexpiredOrderFilter(db, session)) },
           { $set: { status: "processing", updatedAt: now } },
           { returnDocument: "before", session }
         );
         if (!claimedOrder) {
-          throw badRequest("Order was already filled by another trader");
+          throw badRequest("Order expired or is no longer available for filling");
         }
 
         const fillerResult = await charactersCollection(db).updateOne(
@@ -324,7 +325,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         // (compensation only handles caught errors, never crashes).
         const claimedOrder = await claimFillWithIntent(db, claimFilter, fillIntent, now);
         if (!claimedOrder) {
-          throw badRequest("Order was already filled by another trader");
+          throw badRequest("Order expired or is no longer available for filling");
         }
 
         try {

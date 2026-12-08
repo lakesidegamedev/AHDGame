@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { settleWithinProducerCredit } from "./creditClearing";
+import { settlePreparedCompactWithinCredit, settleWithinProducerCredit } from "./creditClearing";
 import { planningCreditCutter } from "./planningCreditClosure";
 
 describe("producer credit clearing", () => {
@@ -49,6 +49,28 @@ describe("producer credit clearing", () => {
 
     expect(credit).toEqual({});
     expect(cleared).toEqual(["buyer", "helper"]);
+  });
+
+  it("reads only the accepted compact pass and retains its seeded fills", () => {
+    const result = { seededFills: new Map([["order", { units: 1, cost: 2 }]]) };
+    const ready = {
+      creditAccounts: [{ id: "buyer", index: 3 }],
+      settleCreditPass: vi
+        .fn()
+        .mockReturnValueOnce({ accountCash: () => -2 })
+        .mockReturnValue({ accountCash: () => 0 }),
+      readLastCompactPreviewPass: vi.fn(() => result),
+    };
+    const credit = { buyer: 10 };
+    const cut = planningCreditCutter(credit, new Set(), 0);
+    const onPass = vi.fn();
+    expect(settlePreparedCompactWithinCredit(ready, true, true, credit, cut, vi.fn(), onPass)).toBe(
+      result
+    );
+    expect(credit.buyer).toBeLessThan(8);
+    expect(ready.settleCreditPass.mock.calls).toEqual([[true], [true]]);
+    expect(onPass).toHaveBeenCalledTimes(2);
+    expect(ready.readLastCompactPreviewPass).toHaveBeenCalledTimes(1);
   });
 
   it("cuts sub-1e-9 negative float dust when threshold is 0", () => {

@@ -230,7 +230,7 @@ describe("Wave 24B parity", () => {
     }
   });
 
-  it("reuses the settled store pass before residual clearing", () => {
+  it.each([0, 0.5])("reuses the settled store pass with spillover share %s", (spilloverShare) => {
     vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
     const reuse = vi.spyOn(PreparedRustMarket.prototype, "readLastCompactPreviewPass");
     const dirtyPatch = vi.spyOn(PreparedRustMarket.prototype, "patchDirtyBuyerOrdersIfCompatible");
@@ -309,6 +309,7 @@ describe("Wave 24B parity", () => {
           },
         ],
         storeMarkup: 0.15,
+        spilloverShare,
         maximumPlanningPasses: 1,
       },
       undefined,

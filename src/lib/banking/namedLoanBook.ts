@@ -262,7 +262,8 @@ export async function serviceNamedLoanBook(
   charteredTurn: number,
   txThresholds?: TxThresholds,
   preloadedLoans?: readonly BankLoan[],
-  preloadedBorrowers?: import("@/lib/turn/bankingPassLocks").PreloadedLoanBorrowers
+  preloadedBorrowers?: import("@/lib/turn/bankingPassLocks").PreloadedLoanBorrowers,
+  passTxEntries?: TxInput[]
 ): Promise<LoanServiceResult> {
   const total: LoanServiceResult = {
     interestCollected: 0,
@@ -548,7 +549,8 @@ export async function serviceNamedLoanBook(
     leftoverGroups.set(key, [...(leftoverGroups.get(key) ?? []), loan]);
   }
   for (const group of leftoverGroups.values()) await serviceBorrower(group);
-  if (txEntries.length > 0)
+  if (passTxEntries) passTxEntries.push(...txEntries);
+  else if (txEntries.length > 0)
     await emitTxBulk(db, txEntries, txThresholds ?? (await loadTxThresholds(db)));
   return total;
 

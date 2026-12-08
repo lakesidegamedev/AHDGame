@@ -116,7 +116,7 @@ describe("compiled lane quotes in price-only mode", () => {
     }
   });
 
-  it("retains the exact fallback when cancellation can conceal sales", () => {
+  it("uses the exact prefix when cancellation can conceal sales", () => {
     const own = level("seller", 1, 2 ** 53);
     const { book, exactQuote } = market(
       [level("buyer", 1_000, 1.75)],
@@ -133,7 +133,7 @@ describe("compiled lane quotes in price-only mode", () => {
     const full = quoteProducerOnLaneBook(input, book, "seller", own.unitPrice, own.units, exact);
     expect(full.unitPrice).toBe(1_000);
     expect(full.expectedSoldUnits).toBe(0.25);
-    expect(exact).toHaveBeenCalledOnce();
+    expect(full).toStrictEqual(exactQuote("seller", own, input));
     const price = quoteProducerOnLaneBook(
       { ...input, priceOnly: true },
       book,
@@ -143,7 +143,7 @@ describe("compiled lane quotes in price-only mode", () => {
       exact
     );
     expect(price.unitPrice).toBe(full.unitPrice);
-    expect(exact).toHaveBeenCalledTimes(2);
+    expect(exact).not.toHaveBeenCalled();
   });
 
   it("keeps the buyer tie-break exact on either side of the profit boundary", () => {
@@ -164,10 +164,25 @@ describe("compiled lane quotes in price-only mode", () => {
           own.units,
           exact
         );
+        expect(quote).toStrictEqual(exactQuote("seller", own, input));
         expect(quote.unitPrice).toBe(bid < 9.9 ? 10 : bid);
       }
-      expect(exact).toHaveBeenCalledTimes(2);
+      expect(exact).not.toHaveBeenCalled();
     }
+  });
+
+  it("breaks exact profit ties using the lower candidate with fractional supply", () => {
+    const own = level("seller", 10, 1.25);
+    const { book, exactQuote } = market(
+      [level("buyer", 10, 1.125), level("more-buyers", 8, 0.25)],
+      [own, level("other", 10, 0.15625)]
+    );
+    const input = { ...opening, fixedCost: 0, priceOnly: true };
+    const exact = vi.fn(() => exactQuote("seller", own, input));
+    const quote = quoteProducerOnLaneBook(input, book, "seller", own.unitPrice, own.units, exact);
+    expect(quote).toStrictEqual(exactQuote("seller", own, input));
+    expect(quote.unitPrice).toBe(8);
+    expect(exact).not.toHaveBeenCalled();
   });
 
   it("keeps the signed-zero endpoint selected by the full quote", () => {

@@ -23,7 +23,7 @@ unemployment-output-gap
 \`\`\`
 
 - **The output gap sets the target.** A region has a structural rate, the unemployment that exists even in a normal year (4.5% unless local conditions change it). Each point of output gap moves the target by 0.4 points, down when the economy runs hot and up when it is slack. Funded matching, transport and childcare programmes lower the structural rate.
-- **Hiring takes time.** At average workforce skill, half of a corporation's open positions fill in half a turn. The background economy closes half the gap to its target in about 24 turns. A more skilled workforce fills jobs faster.
+- **Hiring takes time.** At average workforce skill, a corporation fills about three quarters of its open positions each turn if enough jobseekers can be matched. The background economy closes half the gap to its target in about 24 turns. A more skilled workforce fills jobs faster.
 - **Floor.** Unemployment never reads below 1%.
 
 Where a region has no labour force data, the game falls back to a simple Okun's Law rule: unemployment falls 0.2 points per 1% of growth above trend and rises 0.25 points per 1% below it, with 85% inertia and bounds of 1% to 15%.

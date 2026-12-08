@@ -100,9 +100,12 @@ export async function POST(request: Request, { params }: RouteParams) {
             { _id: inviteOid, status: "pending" },
             { $set: { status: "cancelled", cancelledAt: now, updatedAt: now } }
           );
-          const invitee = await charactersCollection(db).findOne({
-            _id: invite.invitedCharacterId,
-          });
+          const invitee = await charactersCollection(db).findOne(
+            {
+              _id: invite.invitedCharacterId,
+            },
+            { projection: { userId: 1 } }
+          );
           if (invitee) {
             await afterCommit(db, () =>
               createNotification({
@@ -134,7 +137,10 @@ export async function POST(request: Request, { params }: RouteParams) {
           );
           const ceoId = corporation.ceoId;
           if (ceoId) {
-            const ceo = await charactersCollection(db).findOne({ _id: ceoId });
+            const ceo = await charactersCollection(db).findOne(
+              { _id: ceoId },
+              { projection: { userId: 1 } }
+            );
             if (ceo) {
               await afterCommit(db, () =>
                 createNotification({
@@ -155,7 +161,10 @@ export async function POST(request: Request, { params }: RouteParams) {
 
         // action === "accept": atomic flow — re-check cap and unissued capacity,
         // debit invitee cash, credit shares, credit corp liquidCapital.
-        const invitee = await charactersCollection(db).findOne({ _id: invite.invitedCharacterId });
+        const invitee = await charactersCollection(db).findOne(
+          { _id: invite.invitedCharacterId },
+          { projection: { _id: 1, name: 1, countryId: 1 } }
+        );
         if (!invitee) {
           return errorResponse(404, "Invitee character not found");
         }
@@ -276,7 +285,10 @@ export async function POST(request: Request, { params }: RouteParams) {
         });
 
         if (corporation.ceoId) {
-          const ceo = await charactersCollection(db).findOne({ _id: corporation.ceoId });
+          const ceo = await charactersCollection(db).findOne(
+            { _id: corporation.ceoId },
+            { projection: { userId: 1 } }
+          );
           if (ceo) {
             await afterCommit(db, () =>
               createNotification({

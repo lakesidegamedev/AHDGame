@@ -4,6 +4,11 @@ import { createMockDb } from "@/lib/test-utils/mockDb";
 import { planEuroSettlement } from "@/lib/currency/euro/rules";
 
 const mocks = vi.hoisted(() => ({ requireAuth: vi.fn(), getDb: vi.fn(), getGameState: vi.fn() }));
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (transactionDb: unknown) => unknown) => work(db),
+}));
+
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuth: mocks.requireAuth }));
 vi.mock("@/lib/mongodb", () => ({ getDb: mocks.getDb }));
 vi.mock("@/lib/gameState", () => ({ getGameState: mocks.getGameState }));
@@ -56,7 +61,7 @@ describe("common forex spread policy", () => {
     expect(await response.json()).toMatchObject({ currency: "EUR", strength: 1.2 });
     expect(db.collection("centralBanks").findOne).toHaveBeenCalledWith({ _id: "ECB" });
     expect(db.collection("exchangeRates").updateOne).toHaveBeenCalledWith(
-      { _id: "DE" },
+      expect.objectContaining({ _id: "DE", forexSpreadStrength: 1 }),
       expect.objectContaining({
         $set: expect.objectContaining({
           forexSpreadStrength: 1.2,
@@ -89,4 +94,17 @@ describe("common forex spread policy", () => {
     expect((await request()).status).toBe(403);
     expect(db.collection("exchangeRates").updateOne).not.toHaveBeenCalled();
   });
+});
+
+it("returns a conflict when the observed spread snapshot has changed", async () => {
+  db.collection("exchangeRates").updateOne.mockResolvedValue({ matchedCount: 0 });
+  expect((await request()).status).toBe(409);
+  expect(db.collection("exchangeRates").updateOne).toHaveBeenCalledWith(
+    expect.objectContaining({
+      _id: "DE",
+      forexSpreadStrength: 1,
+      forexSpreadStrengthLastChangedTurn: { $exists: false },
+    }),
+    expect.anything()
+  );
 });

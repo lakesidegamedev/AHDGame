@@ -54,12 +54,18 @@ export async function POST(request: Request) {
     if (discordId) {
       user = await usersCollection(db).findOne({ discordId });
       if (user) {
-        character = await charactersCollection(db).findOne({ userId: user._id });
+        character = await charactersCollection(db).findOne(
+          { userId: user._id },
+          { projection: { _id: 1, name: 1 } }
+        );
       }
     } else if (name) {
-      character = await charactersCollection(db).findOne({
-        name: { $regex: `^${escapeRegex(name)}$`, $options: "i" },
-      });
+      character = await charactersCollection(db).findOne(
+        {
+          name: { $regex: `^${escapeRegex(name)}$`, $options: "i" },
+        },
+        { projection: { _id: 1, name: 1, userId: 1 } }
+      );
       if (character) {
         user = await usersCollection(db).findOne({ _id: character.userId });
       }

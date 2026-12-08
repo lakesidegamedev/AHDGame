@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
+import { types } from "node:util";
+import { hasTrustedPlainRows } from "./receiptPlainRows";
 
 const MAGIC = Buffer.from([0, 0x50, 0x52, 0x42, 0x32]);
 const OMITTED = 0xffffffff;
 const MAX_HEADER_BYTES = 3_500_000;
 const MAX_ROW_BYTES = 4 * 1024 * 1024;
 const MAX_ROWS = 60_000;
+const ROWS_PER_DICTIONARY = 20_000;
 const LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
 type Kind = "string" | "number" | "boolean" | "list" | "group" | "null";
 type Column = { name: string; kind: Kind; nullable?: true };
@@ -25,56 +28,157 @@ const listNames = new Set([
   "supplierOfferIds",
 ]);
 
+const fixedTableNames = new Set([
+  "orders",
+  "offers",
+  "orderOutcomes",
+  "cashChanges",
+  "transfers",
+  "externalOrders",
+  "externalOffers",
+  "accounts",
+  "prices",
+  "countryBooks",
+  "regionalBooks",
+  "internalDeliveries",
+]);
+
+type ShapeNode = { next: Map<number, ShapeNode>; id?: number };
+
+function sameShape(left: readonly number[], right: readonly number[]): boolean {
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) if (left[i] !== right[i]) return false;
+  return true;
+}
+
+type SegmentReference = { segment: number; index: number };
+type EncodedList = SegmentReference & { json: string; byteLength: number };
+type EncodedGroup = SegmentReference & {
+  keys: string[];
+  key: string;
+  limit: string;
+  id: string;
+  amount: number;
+};
+export type TableReferences = {
+  segment: number;
+  lists: WeakMap<object, EncodedList>;
+  groups: WeakMap<object, EncodedGroup>;
+};
+
+export function jsonStringByteLength(value: string): number {
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index);
+    if (code < 0x20 || code > 0x7e || code === 34 || code === 92)
+      return Buffer.byteLength(JSON.stringify(value));
+  }
+  return value.length + 2;
+}
+
 export function isBinaryTableChunk(bytes: Buffer): boolean {
   return bytes.length >= 5 && bytes.subarray(0, 5).equals(MAGIC);
 }
+
+function matchesKeyOrder(row: Record<string, unknown>, expectedKeys: readonly string[]): boolean {
+  let index = 0;
+  for (const key in row) {
+    if (Object.hasOwn(row, key) && key !== expectedKeys[index++]) return false;
+  }
+  return index === expectedKeys.length;
+}
+
+export type BinaryTableSegment = {
+  header: Buffer;
+  columnCount: number;
+  uintColumns: number;
+  positions: Int32Array;
+  rowShapes: Uint32Array;
+  rowOffsets: Uint32Array;
+  cells: Float64Array;
+  rowsPerChunk: number;
+};
 
 function encodeBinaryTableSegment(
   rows: readonly unknown[],
   start: number,
   end: number,
-  validStringLists: WeakSet<readonly unknown[]>,
-  checkBudget?: () => void
-): { chunks: Buffer[]; end: number } | "oversize" | null {
+  references: TableReferences,
+  segment: number,
+  fixedTable: boolean,
+  trustedRows: boolean,
+  checkBudget?: () => void,
+  onSegment?: (segment: BinaryTableSegment) => void
+): { chunks: Buffer[]; headerId?: string; end: number } | null {
   const columns: Column[] = [];
   const columnIds = new Map<string, number>();
   const shapes: number[][] = [];
-  const shapeIds = new Map<string, number>();
+  const shapeIds: ShapeNode = { next: new Map() };
   const strings: string[] = [];
   const stringIds = new Map<string, number>();
-  const lists: string[][] = [];
+  const lists: string[] = [];
   const listIds = new Map<string, number>();
-  const listReferences = new WeakMap<object, number>();
   const groups: Header["groups"] = [];
   const groupIds = new Map<string, number>();
-  const encodedRows: { shape: number; cells: (number | null)[] }[] = [];
+  const rowShapes = new Uint32Array(end - start);
+  const rowOffsets = new Uint32Array(end - start);
+  const firstRow = rows[start];
+  if (!firstRow || typeof firstRow !== "object" || Array.isArray(firstRow)) return null;
+  const firstKeys = Object.keys(firstRow);
+  let cells = new Float64Array(Math.min((end - start) * firstKeys.length, MAX_ROW_BYTES / 8));
+  let cellCount = 0;
   const shapeScratch: number[] = [];
-  const cellScratch: (number | null)[] = [];
-  let headerEstimate = 64;
+
+  let headerEstimate = 6 + '{"columns":[],"shapes":[],"strings":[],"lists":[],"groups":[]}'.length;
   let previousShape = -1;
+  let expectedKeys: string[] = [];
+  let previousColumns: number[] = [];
+  const changedColumns: { index: number; kind: Kind; nullable?: true }[] = [];
   const intern = (value: string, values: string[], ids: Map<string, number>) => {
     let id = ids.get(value);
     if (id === undefined) {
       id = values.length;
       values.push(value);
       ids.set(value, id);
-      headerEstimate += Buffer.byteLength(JSON.stringify(value)) + 1;
+      headerEstimate += jsonStringByteLength(value) + 1;
     }
     return id;
   };
+  let trimmedCells: number | undefined;
   for (let rowIndex = start; rowIndex < end; rowIndex++) {
     if (((rowIndex - start) & 1023) === 0) checkBudget?.();
     const raw = rows[rowIndex];
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-    if (Object.getPrototypeOf(raw) !== Object.prototype) return null;
+    if (!trustedRows && Object.getPrototypeOf(raw) !== Object.prototype) return null;
     const row = raw as Record<string, unknown>;
+    const columnCount = columns.length;
+    const shapeCount = shapes.length;
+    const stringCount = strings.length;
+    const listCount = lists.length;
+    const groupCount = groups.length;
+    changedColumns.length = 0;
     shapeScratch.length = 0;
-    cellScratch.length = 0;
-    for (const name in row) {
-      if (!Object.hasOwn(row, name)) continue;
-      if (name === "__proto__" || name.startsWith("$producerReceipt")) return null;
+    rowOffsets[rowIndex - start] = cellCount;
+    let knownShape =
+      fixedTable &&
+      expectedKeys.length > 0 &&
+      (trustedRows || !types.isProxy(row)) &&
+      matchesKeyOrder(row, expectedKeys);
+    const keys = knownShape
+      ? expectedKeys
+      : rowIndex === start && trustedRows
+        ? firstKeys
+        : Object.keys(row);
+    for (let i = 0; i < keys.length; i++) {
+      const name = keys[i];
+      if (!knownShape && (name === "__proto__" || name.startsWith("$producerReceipt"))) return null;
       const value = row[name];
-      if (value === undefined) continue;
+      if (value === undefined) {
+        if (knownShape) {
+          knownShape = false;
+          for (let j = 0; j < i; j++) shapeScratch.push(previousColumns[j]);
+        }
+        continue;
+      }
       let kind: Kind;
       let encoded: number | null;
       if (value === null) {
@@ -92,137 +196,235 @@ function encodeBinaryTableSegment(
         encoded = value ? 1 : 0;
       } else if (Array.isArray(value) && listNames.has(name)) {
         kind = "list";
-        let id = listReferences.get(value);
-        if (id === undefined) {
-          if (!validStringLists.has(value)) {
-            if (!value.every((cell) => typeof cell === "string")) return null;
-            validStringLists.add(value);
-          }
+        let cached = references.lists.get(value);
+        if (!cached) {
+          if (!value.every((cell) => typeof cell === "string")) return null;
           const json = JSON.stringify(value);
-          id = listIds.get(json);
+          cached = { json, byteLength: Buffer.byteLength(json), segment: 0, index: 0 };
+          references.lists.set(value, cached);
+        }
+        if (cached.segment !== segment) {
+          let id = listIds.get(cached.json);
           if (id === undefined) {
             id = lists.length;
-            lists.push(value);
-            listIds.set(json, id);
-            headerEstimate += Buffer.byteLength(json) + 1;
+            lists.push(cached.json);
+            listIds.set(cached.json, id);
+            headerEstimate += cached.byteLength + 1;
           }
-          listReferences.set(value, id);
+          cached.index = id;
+          cached.segment = segment;
         }
-        encoded = id;
+        encoded = cached.index;
       } else if (value && typeof value === "object" && groupNames.has(name)) {
-        if (Object.getPrototypeOf(value) !== Object.prototype) return null;
-        const group = value as Record<string, unknown>;
         const limit = name === "spendGroup" ? "maximumSpend" : "maximumUnits";
-        if (
-          Object.keys(group).length !== 2 ||
-          typeof group.id !== "string" ||
-          typeof group[limit] !== "number" ||
-          !Number.isFinite(group[limit]) ||
-          Object.is(group[limit], -0) ||
-          Object.keys(group).some((key) => key !== "id" && key !== limit)
-        )
-          return null;
-        kind = "group";
-        const json = JSON.stringify(group);
-        let id = groupIds.get(json);
-        if (id === undefined) {
-          id = groups.length;
-          groups.push({
-            keys: Object.keys(group),
-            id: intern(group.id as string, strings, stringIds),
-            amount: group[limit] as number,
-          });
-          headerEstimate += Buffer.byteLength(JSON.stringify(groups[id])) + 1;
-          groupIds.set(json, id);
+        let cached = references.groups.get(value);
+        if (!cached) {
+          if (Object.getPrototypeOf(value) !== Object.prototype) return null;
+          const group = value as Record<string, unknown>;
+          const keys = Object.keys(group);
+          const { id } = group;
+          const amount = group[limit];
+          if (
+            keys.length !== 2 ||
+            typeof id !== "string" ||
+            typeof amount !== "number" ||
+            !Number.isFinite(amount) ||
+            Object.is(amount, -0) ||
+            keys.some((key) => key !== "id" && key !== limit)
+          )
+            return null;
+          cached = {
+            key: `${limit}${keys[0] === "id" ? 0 : 1}${id}\0${amount}`,
+            keys,
+            limit,
+            id,
+            amount,
+            segment: 0,
+            index: 0,
+          };
+          references.groups.set(value, cached);
         }
-        encoded = id;
+        if (cached.limit !== limit) return null;
+        kind = "group";
+        if (cached.segment !== segment) {
+          let id = groupIds.get(cached.key);
+          if (id === undefined) {
+            id = groups.length;
+            groups.push({
+              keys: cached.keys,
+              id: intern(cached.id, strings, stringIds),
+              amount: cached.amount,
+            });
+            headerEstimate +=
+              '{"keys":["id",""],"id":,"amount":}'.length +
+              limit.length +
+              String(groups[id].id).length +
+              String(cached.amount).length +
+              1;
+            groupIds.set(cached.key, id);
+          }
+          cached.index = id;
+          cached.segment = segment;
+        }
+        encoded = cached.index;
       } else return null;
-      let column = columnIds.get(name);
+      let column = knownShape ? previousColumns[i] : columnIds.get(name);
       if (column === undefined) {
         column = columns.length;
         columnIds.set(name, column);
         columns.push({ name, kind, ...(kind === "null" ? { nullable: true } : {}) });
-        headerEstimate += Buffer.byteLength(JSON.stringify(columns[column])) + 1;
-      } else if (kind === "null") {
-        columns[column].nullable = true;
-      } else if (columns[column].kind === "null") {
-        columns[column].kind = kind;
-      } else if (columns[column].kind !== kind) return null;
-      shapeScratch.push(column);
-      cellScratch.push(encoded);
-    }
-    const previousColumns = shapes[previousShape];
-    const sameShape =
-      previousColumns !== undefined &&
-      previousColumns.length === shapeScratch.length &&
-      shapeScratch.every((column, index) => column === previousColumns[index]);
-    let shapeId = sameShape ? previousShape : undefined;
-    if (shapeId === undefined || shapeId < 0) {
-      const shapeKey = shapeScratch.join(",");
-      shapeId = shapeIds.get(shapeKey);
-      if (shapeId === undefined) {
-        shapeId = shapes.length;
-        const shape = shapeScratch.slice();
-        shapes.push(shape);
-        shapeIds.set(shapeKey, shapeId);
-        headerEstimate += Buffer.byteLength(JSON.stringify(shape)) + 1;
+        headerEstimate +=
+          '{"name":,"kind":""}'.length +
+          jsonStringByteLength(name) +
+          kind.length +
+          (kind === "null" ? ',"nullable":true'.length : 0) +
+          1;
+      } else {
+        const definition = columns[column];
+        if (kind === "null" && !definition.nullable) {
+          changedColumns.push({ index: column, kind: definition.kind });
+          definition.nullable = true;
+          headerEstimate += ',"nullable":true'.length;
+        } else if (kind !== "null" && definition.kind === "null") {
+          changedColumns.push({ index: column, kind: "null", nullable: true });
+          definition.kind = kind;
+          headerEstimate += kind.length - "null".length;
+        } else if (kind !== "null" && definition.kind !== kind) return null;
       }
+      if (!knownShape) shapeScratch.push(column);
+      if (cellCount === cells.length) {
+        const grown = new Float64Array(Math.max(end - start, cells.length * 2));
+        grown.set(cells);
+        cells = grown;
+      }
+      cells[cellCount++] = encoded ?? NaN;
+    }
+    let shapeId = previousShape;
+    if (!knownShape && (shapeId < 0 || !sameShape(shapeScratch, shapes[shapeId]))) {
+      let node = shapeIds;
+      let shapeBytes = 3;
+      for (const column of shapeScratch) {
+        let next = node.next.get(column);
+        if (!next) {
+          next = { next: new Map() };
+          node.next.set(column, next);
+        }
+        node = next;
+        shapeBytes += String(column).length + 1;
+      }
+      if (node.id === undefined) {
+        node.id = shapes.length;
+        shapes.push(shapeScratch.slice());
+        headerEstimate += shapeBytes;
+      }
+      shapeId = node.id;
+    }
+    if (!knownShape && fixedTable && keys.length > 0 && keys.length === shapeScratch.length) {
+      expectedKeys = keys;
+      previousColumns = shapes[shapeId];
+    } else if (!knownShape) {
+      expectedKeys = [];
+      previousColumns = [];
     }
     previousShape = shapeId;
-    encodedRows.push({ shape: shapeId, cells: cellScratch.slice() });
+    rowShapes[rowIndex - start] = shapeId;
+    if (headerEstimate > MAX_HEADER_BYTES) {
+      if (rowIndex === start) return null;
+      // The current row belongs to the next dictionary. No encoded rows need to be rebuilt.
+      for (const { index, kind, nullable } of changedColumns) {
+        columns[index].kind = kind;
+        if (nullable) columns[index].nullable = true;
+        else delete columns[index].nullable;
+      }
+      columns.length = columnCount;
+      shapes.length = shapeCount;
+      strings.length = stringCount;
+      lists.length = listCount;
+      groups.length = groupCount;
+      trimmedCells = rowOffsets[rowIndex - start];
+      end = rowIndex;
+      break;
+    }
     if (headerEstimate > MAX_HEADER_BYTES - 64_000 && rowIndex + 1 < end) {
       end = rowIndex + 1;
       break;
     }
   }
-  const header: Header = { columns, shapes, strings, lists, groups };
-  const headerBytes = Buffer.from(JSON.stringify(header));
-  if (headerBytes.length + 6 > MAX_HEADER_BYTES) return "oversize";
-  const first = Buffer.concat([MAGIC, Buffer.from([0]), headerBytes]);
-  const headerId = createHash("sha256").update(first).digest();
-  const uintColumns = columns.flatMap((column, index) => (column.kind === "number" ? [] : [index]));
-  const floatColumns = columns.flatMap((column, index) =>
-    column.kind === "number" ? [index] : []
+  const header = JSON.stringify({ columns, shapes, strings }).slice(0, -1);
+  const first = Buffer.concat([
+    MAGIC,
+    Buffer.from(`\0${header},"lists":[${lists.join(",")}],"groups":${JSON.stringify(groups)}}`),
+  ]);
+  const uintColumns: number[] = [];
+  const floatColumns: number[] = [];
+  columns.forEach(({ kind }, index) =>
+    (kind === "number" ? floatColumns : uintColumns).push(index)
   );
   const perRow = 4 + uintColumns.length * 4 + floatColumns.length * 8;
   const rowsPerChunk = Math.min(MAX_ROWS, Math.floor((MAX_ROW_BYTES - 56) / perRow));
   if (rowsPerChunk < 1) return null;
-  const chunks = [first];
+  const encodedColumns = new Uint32Array(columns.length);
+  uintColumns.forEach((column, index) => (encodedColumns[column] = index));
+  floatColumns.forEach((column, index) => (encodedColumns[column] = uintColumns.length + index));
   const shapePositions = shapes.map((shape) => {
     const positions = new Int32Array(columns.length).fill(-1);
-    shape.forEach((column, index) => (positions[column] = index));
+    shape.forEach((column, index) => (positions[encodedColumns[column]] = index));
     return positions;
   });
-  for (let chunkStart = 0; chunkStart < encodedRows.length; chunkStart += rowsPerChunk) {
-    const count = Math.min(rowsPerChunk, encodedRows.length - chunkStart);
+  const rowCount = end - start;
+  if (onSegment) {
+    const positions = new Int32Array(shapes.length * columns.length);
+    shapePositions.forEach((shape, index) => positions.set(shape, index * columns.length));
+    onSegment({
+      header: first,
+      columnCount: columns.length,
+      uintColumns: uintColumns.length,
+      positions,
+      rowShapes: rowShapes.subarray(0, rowCount),
+      rowOffsets: rowOffsets.subarray(0, rowCount),
+      cells: cells.subarray(0, trimmedCells ?? cellCount),
+      rowsPerChunk,
+    });
+    return { chunks: [], end };
+  }
+  const headerId = createHash("sha256").update(first).digest();
+  const chunks = [first];
+  for (let chunkStart = 0; chunkStart < rowCount; chunkStart += rowsPerChunk) {
+    const count = Math.min(rowsPerChunk, rowCount - chunkStart);
     const uintCount = count * (1 + uintColumns.length);
     const floatStart = 48 + Math.ceil((uintCount * 4) / 8) * 8;
-    const chunk = Buffer.alloc(floatStart + count * floatColumns.length * 8);
+    const chunk = Buffer.allocUnsafe(floatStart + count * floatColumns.length * 8);
     MAGIC.copy(chunk);
     chunk[5] = 1;
     headerId.copy(chunk, 6);
     chunk.writeUInt32LE(count, 38);
-    const uints = new Uint32Array(uintCount);
-    const floats = new Float64Array(count * floatColumns.length);
+    chunk.fill(0, 42, 48);
+    chunk.fill(0, 48 + uintCount * 4, floatStart);
+    const floatCount = count * floatColumns.length;
+    const uints = LITTLE_ENDIAN
+      ? new Uint32Array(chunk.buffer, chunk.byteOffset + 48, uintCount)
+      : new Uint32Array(uintCount);
+    const floats = LITTLE_ENDIAN
+      ? new Float64Array(chunk.buffer, chunk.byteOffset + floatStart, floatCount)
+      : new Float64Array(floatCount);
     for (let index = 0; index < count; index++) {
-      const row = encodedRows[chunkStart + index];
-      const positions = shapePositions[row.shape];
-      uints[index] = row.shape;
-      for (let col = 0; col < uintColumns.length; col++) {
-        const position = positions[uintColumns[col]];
-        uints[count * (col + 1) + index] =
-          position < 0 ? OMITTED : (row.cells[position] ?? OMITTED);
+      const shape = rowShapes[chunkStart + index];
+      const offset = rowOffsets[chunkStart + index];
+      const positions = shapePositions[shape];
+      uints[index] = shape;
+      let dest = count + index;
+      for (let col = 0; col < uintColumns.length; col++, dest += count) {
+        const position = positions[col];
+        const cell = position < 0 ? NaN : cells[offset + position];
+        uints[dest] = Number.isNaN(cell) ? OMITTED : cell;
       }
-      for (let col = 0; col < floatColumns.length; col++) {
-        const position = positions[floatColumns[col]];
-        const cell = position < 0 ? undefined : row.cells[position];
-        floats[count * col + index] = cell === null ? NaN : (cell ?? 0);
+      dest = index;
+      for (let col = uintColumns.length; col < positions.length; col++, dest += count) {
+        const position = positions[col];
+        floats[dest] = position < 0 ? 0 : cells[offset + position];
       }
     }
-    if (LITTLE_ENDIAN) {
-      Buffer.from(uints.buffer).copy(chunk, 48);
-      Buffer.from(floats.buffer).copy(chunk, floatStart);
-    } else {
+    if (!LITTLE_ENDIAN) {
       for (let index = 0; index < uints.length; index++)
         chunk.writeUInt32LE(uints[index], 48 + index * 4);
       for (let index = 0; index < floats.length; index++)
@@ -230,36 +432,43 @@ function encodeBinaryTableSegment(
     }
     chunks.push(chunk);
   }
-  return { chunks, end };
+  return { chunks, headerId: headerId.toString("hex"), end };
 }
 
 export function encodeBinaryTable(
   rows: readonly unknown[],
   checkBudget?: () => void,
-  onChunk?: (chunk: Buffer) => void
+  onChunk?: (chunk: Buffer, id?: string) => void,
+  tableName?: string,
+  references: TableReferences = { lists: new WeakMap(), groups: new WeakMap(), segment: 0 },
+  onSegment?: (segment: BinaryTableSegment) => void
 ): Buffer[] | null {
   if (rows.length < 129) return null;
-  const segmentCount = Math.ceil(rows.length / 20_000);
+  // Dictionary boundaries are part of the content hash.
+  const segmentCount = Math.ceil(rows.length / ROWS_PER_DICTIONARY);
   const segmentSize = Math.ceil(rows.length / segmentCount);
   const chunks: Buffer[] = [];
-  const validStringLists = new WeakSet<readonly unknown[]>();
-  const appendRange = (start: number, end: number): number | null => {
-    const encoded = encodeBinaryTableSegment(rows, start, end, validStringLists, checkBudget);
-    if (encoded === "oversize" && end - start > 256) {
-      const mid = start + Math.floor((end - start) / 2);
-      let cursor = appendRange(start, mid);
-      while (cursor !== null && cursor < mid) cursor = appendRange(cursor, mid);
-      return cursor === null ? null : appendRange(cursor, end);
-    }
-    if (!encoded || encoded === "oversize") return null;
-    if (onChunk) encoded.chunks.forEach(onChunk);
-    else chunks.push(...encoded.chunks);
-    return encoded.end;
-  };
+  const trustedRows = hasTrustedPlainRows(rows);
+  const fixedTable = trustedRows || (tableName !== undefined && fixedTableNames.has(tableName));
   for (let start = 0; start < rows.length;) {
-    const next = appendRange(start, Math.min(start + segmentSize, rows.length));
-    if (next === null) return null;
-    start = next;
+    const encoded = encodeBinaryTableSegment(
+      rows,
+      start,
+      Math.min(start + segmentSize, rows.length),
+      references,
+      ++references.segment,
+      fixedTable,
+      trustedRows,
+      checkBudget,
+      onSegment
+    );
+    if (!encoded) return null;
+    if (onChunk)
+      encoded.chunks.forEach((bytes, index) =>
+        onChunk(bytes, index === 0 ? encoded.headerId : undefined)
+      );
+    else chunks.push(...encoded.chunks);
+    start = encoded.end;
   }
   return chunks;
 }

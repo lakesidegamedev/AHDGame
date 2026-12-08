@@ -408,7 +408,7 @@ async function deployBondReserve(
         fxRates,
         ...limits,
       });
-      if (!result.ok) return null;
+      if (!result.ok || !meetsBondDebitGuard(limits.cashFloor.cashAnchor, result.plan)) return null;
       const now = new Date();
       options.planSink!.push({ fund, plan: result.plan, now, hadHolder });
       advanceBondPoolSnapshot(bondPools, result.plan.currency, result.plan.costLocal);
@@ -436,7 +436,7 @@ async function deployBondReserve(
         fxRates,
         ...limits,
       });
-      if (!result.ok) return null;
+      if (!result.ok || !meetsBondDebitGuard(limits.cashFloor.cashAnchor, result.plan)) return null;
       advanceBondPoolSnapshot(planPools, result.plan.currency, result.plan.costLocal);
       planned.push({ plan: result.plan, now: new Date() });
       return result.plan;
@@ -515,4 +515,9 @@ async function deployBondReserve(
       await flushLedgerEntries(ledgerEntries);
     }
   }
+}
+
+/** The quote allows rounding tolerance; the funded debit uses exact cents. */
+function meetsBondDebitGuard(cash: number, plan: BondPurchasePlan): boolean {
+  return cash >= Math.round(plan.costAnchor * 100) / 100 + plan.minimumCash;
 }

@@ -5,7 +5,6 @@ import { requireModerator } from "@/lib/api/requireModerator";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { createModAuditLog } from "@/lib/modAuditLog";
-import type { State } from "@/lib/db/types/state";
 import { performRelocation } from "@/lib/character/performRelocation";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { isCountryEnabledForPlayers } from "@/lib/countryAccess";
@@ -54,13 +53,31 @@ export async function PATCH(request: Request) {
       return errorResponse(403, "Cannot perform actions on admin accounts");
     }
 
-    const character = await charactersCollection(db).findOne({ userId: user._id });
+    const character = await charactersCollection(db).findOne(
+      { userId: user._id },
+      {
+        projection: {
+          _id: 1,
+          name: 1,
+          homeState: 1,
+          countryId: 1,
+          currentOffice: 1,
+          party: 1,
+          partyJoinedAt: 1,
+          lastPartySwitchAt: 1,
+          careerHistory: 1,
+        },
+      }
+    );
     if (!character) {
       return errorResponse(404, `No character found for user '${username}'`);
     }
 
     const targetStateId = homeState ?? character.homeState;
-    const targetState = await statesCollection(db).findOne({ _id: targetStateId, countryId });
+    const targetState = await statesCollection(db).findOne(
+      { _id: targetStateId, countryId },
+      { projection: { _id: 1, countryId: 1 } }
+    );
     if (!targetState) {
       return errorResponse(400, `No state "${targetStateId}" in country "${countryId}"`);
     }

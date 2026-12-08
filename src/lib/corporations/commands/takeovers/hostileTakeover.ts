@@ -266,7 +266,8 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
         reviewTurn
       );
       if (!clearance.ok) {
-        return errorResponse(clearance.status, clearance.error);
+        const response = errorResponse(clearance.status, clearance.error);
+        return clearance.referred ? { committedConflict: response } : response;
       }
       const foreignRejection = await assertForeignControlAllowed(db, parent, target);
       if (foreignRejection) return errorResponse(foreignRejection.status, foreignRejection.error);

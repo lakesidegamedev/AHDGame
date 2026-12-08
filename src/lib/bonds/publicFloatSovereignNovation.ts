@@ -16,6 +16,7 @@ import {
   planPublicFloatNovation,
   type PublicFloatNovationPlan,
 } from "@/lib/bonds/rules/publicFloatNovation";
+import { runInLanes } from "@/lib/turn/settlementLanes";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { primaryDocumentId } from "./sovereignPrimarySettlement";
 import { frozenClaimPoolCashPerFace } from "./sovereignMaturityPayoutTargets";
@@ -213,11 +214,13 @@ async function applyDisposition(
   db: Db,
   bond: Bond,
   claim: MaturityClaim,
-  client?: import("mongodb").MongoClient
+  client?: import("mongodb").MongoClient,
+  verifiedAppliedNovationIds?: ReadonlySet<string>
 ): Promise<MaturityClaim> {
   const disposition = claim.publicFloatDisposition;
   if (!disposition || disposition.mode !== "novation") return claim;
   if (disposition.status === "applied") {
+    if (verifiedAppliedNovationIds?.has(bond._id.toHexString())) return claim;
     const remainingIssued =
       disposition.sourceTotalIssued - disposition.acceptedUnits * BOND_UNIT_FACE_VALUE;
     const remainingFloat = claim.sourcePublicFloat - disposition.acceptedUnits;
@@ -452,7 +455,7 @@ export async function batchSovereignPublicFloatNovations(
   db: Db,
   prepared: ReadonlyArray<{ bond: Bond; claim: MaturityClaim }>,
   turn: number
-): Promise<void> {
+): Promise<Set<string>> {
   const groups = new Map<
     string,
     Array<{
@@ -482,24 +485,26 @@ export async function batchSovereignPublicFloatNovations(
       !(disposition.reservedAt instanceof Date)
     )
       continue;
-    const key = `${disposition.sourceCountryId}:${claim.currencyCode}`;
+    const key = disposition.sourceCountryId;
     const group = groups.get(key);
     const row = { bond, claim, disposition };
     if (group) group.push(row);
     else groups.set(key, [row]);
   }
-  for (const rows of groups.values()) {
-    if (rows.length < 2) continue;
+  const verified = new Set<string>();
+  await runInLanes([...groups.values()], 8, async (rows) => {
+    if (!rows.length) return;
     const first = rows[0]!.disposition;
     if (
       rows.some(
         ({ disposition }) =>
+          disposition.sourceCurrencyCode !== first.sourceCurrencyCode ||
           disposition.budgetId !== first.budgetId ||
           disposition.budgetCountryId !== first.budgetCountryId ||
           disposition.budgetCurrencyCode !== first.budgetCurrencyCode
       )
     )
-      continue;
+      return;
     const sourceOps: AnyBulkWriteOperation<Bond>[] = [];
     const replacements = new Map<
       string,
@@ -578,7 +583,7 @@ export async function batchSovereignPublicFloatNovations(
         },
       });
     }
-    if (!valid) continue;
+    if (!valid) return;
     const replacementOps: AnyBulkWriteOperation<Bond>[] = [...replacements.values()].map(
       ({ disposition, units, currencyCode }) => {
         const shared = sovereignRolloverBondUpsert(
@@ -609,10 +614,12 @@ export async function batchSovereignPublicFloatNovations(
         if (budgetResult.matchedCount !== budgetOps.length)
           throw new Error("Sovereign budget disappeared before public-float novation commit");
       });
+      for (const { bond } of rows) verified.add(bond._id.toHexString());
     } catch {
       // Each frozen disposition remains resumable by the guarded per-bond path.
     }
-  }
+  });
+  return verified;
 }
 
 /** Reserve and complete the pool-owned stock exchange before ordinary maturity can pay. */
@@ -637,5 +644,58 @@ export async function settleSovereignPublicFloatDisposition(
     consolidateReplacement,
     maturityWave
   );
-  return applyDisposition(db, bond, frozen, client);
+  return applyDisposition(db, bond, frozen, client, maturityWave?.verifiedAppliedNovationIds);
+}
+
+export function attachNovationQuotesToBonds(
+  bonds: Bond[],
+  quotes: ReadonlyMap<string, MaturityClaim>
+): Bond[] {
+  if (!quotes.size) return bonds;
+  return bonds.map((bond) => {
+    const quote = quotes.get(bond._id.toHexString());
+    return quote ? { ...bond, sovereignMaturityClaim: quote } : bond;
+  });
+}
+
+export function applyNovatedWaveResidualsAndMaturedFace<
+  TEntry extends {
+    type: string;
+    amount: number;
+    anchorAmount?: number;
+    meta?: Record<string, unknown>;
+  },
+>(
+  waveBonds: Bond[],
+  maturedBonds: Bond[],
+  quotes: ReadonlyMap<string, MaturityClaim>,
+  settledSovereign: ReadonlyMap<string, TEntry[] | null>,
+  anchorRateFor: (bondId: string) => number | undefined
+): Bond[] {
+  const novatedFaceById = new Map<string, number>();
+  for (const bond of waveBonds) {
+    const id = bond._id.toHexString();
+    const disposition = bond.sovereignMaturityClaim?.publicFloatDisposition;
+    const entries = settledSovereign.get(id);
+    if (!entries || disposition?.mode !== "novation" || disposition.status !== "applied") continue;
+    const payment = entries.find((entry) => entry.type === "gov_bond_maturity_payment");
+    const amount = disposition.residualAmountLocal;
+    const rate = anchorRateFor(id);
+    if (payment && amount !== undefined && rate !== undefined) {
+      payment.amount = -amount;
+      payment.anchorAmount = -amount / rate;
+      payment.meta = { ...payment.meta, units: amount / BOND_UNIT_FACE_VALUE };
+    }
+    novatedFaceById.set(id, disposition.acceptedUnits * BOND_UNIT_FACE_VALUE);
+  }
+  if (!novatedFaceById.size) return maturedBonds;
+  return maturedBonds.map((bond) => {
+    const id = bond._id.toHexString();
+    const face = novatedFaceById.get(id);
+    const novation =
+      quotes.get(id)?.publicFloatDisposition ?? bond.sovereignMaturityClaim?.publicFloatDisposition;
+    return face !== undefined && novation?.mode === "novation"
+      ? { ...bond, totalIssued: novation.sourceTotalIssued - face }
+      : bond;
+  });
 }

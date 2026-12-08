@@ -24,6 +24,7 @@ import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 import type { Document } from "mongodb";
 import { newsReactionsCollection } from "@/lib/db/repositories/newsReactions";
 import { userSubscriptionsCollection } from "@/lib/db/repositories/userSubscriptions";
+import { invalidateNewsFeedCache } from "@/lib/news/queries/newsQueries";
 
 interface CreateNewsPostInput {
   userId: string;
@@ -298,6 +299,7 @@ export async function editNewsPost(
 
   const postBorderMap = await fetchBordersByUserIds(db, [new ObjectId(userId)]);
   const postBorder = postBorderMap.get(userId);
+  invalidateNewsFeedCache(unboundDb(db));
 
   return {
     post: serializeNewsPost(
@@ -443,6 +445,7 @@ export async function reactToNewsPost(
   await newsPostsCollection<Document>(db).updateOne({ _id: postOid }, { $inc: update });
 
   const updatedPost = await newsPostsCollection(db).findOne({ _id: postOid });
+  invalidateNewsFeedCache(unboundDb(db));
   return {
     reactions: updatedPost?.reactions ?? { agree: 0, disagree: 0 },
     userReaction,
@@ -472,6 +475,7 @@ async function finishNewsPost(
 
   const postBorderMap = await fetchBordersByUserIds(db, [new ObjectId(userId)]);
   const postBorder = postBorderMap.get(userId);
+  invalidateNewsFeedCache(unboundDb(db));
 
   return {
     post: serializeNewsPost(

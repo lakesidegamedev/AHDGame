@@ -9,7 +9,7 @@
 
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
-import { resolveFormalizedGroups } from "./groupMembership";
+import { resolveFormalizedGroups, type GroupMembership } from "./groupMembership";
 import { computeGroupSynergies, type SynergyMember } from "./synergies";
 import {
   STRENGTH_UPKEEP_STAGE,
@@ -25,14 +25,18 @@ export interface SynergyResult {
   errors: string[];
 }
 
-export async function applyGroupSynergies(db: Db, currentTurn: number): Promise<SynergyResult> {
+export async function applyGroupSynergies(
+  db: Db,
+  currentTurn: number,
+  preloaded?: { groupMembership?: GroupMembership; strengthUpkeepStage?: number }
+): Promise<SynergyResult> {
   return withTurnValueSettlement(db, "corporate-group-synergies", currentTurn, async (db) => {
     const result: SynergyResult = { groupsProcessed: 0, corpsLifted: 0, errors: [] };
 
-    const membership = await resolveFormalizedGroups(db);
+    const membership = preloaded?.groupMembership ?? (await resolveFormalizedGroups(db));
     if (membership.membersByRootId.size === 0) return result;
     const transfer = strengthUpkeepActive(
-      await loadStrengthUpkeepStage(db),
+      preloaded?.strengthUpkeepStage ?? (await loadStrengthUpkeepStage(db)),
       STRENGTH_UPKEEP_STAGE.SYNERGY_TRANSFER
     );
 

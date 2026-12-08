@@ -1,3 +1,4 @@
+import { requireGameActive } from "@/lib/api/requireCorporationActions";
 import { effectiveInterventionPolicy } from "@/lib/currency/intervention/rules";
 // GET: returns current exchange rates + public order book
 // POST: execute a market order (instant market maker trade)
@@ -24,12 +25,6 @@ import {
   nonConvertibleTradeCurrency,
 } from "@/lib/constants/commandEconomy";
 import type { CountryId } from "@/lib/constants/countries";
-import type { CurrencyOrder } from "@/lib/db/types/currencyOrder";
-import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
-import type { GameConfig } from "@/lib/db/types/gameConfig";
-import type { GameState } from "@/lib/db/types/gameState";
-import type { User } from "@/lib/db/types/user";
-import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { rankReserveCurrencies } from "@/lib/centralBank/reserveCurrencyRanking";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
@@ -168,6 +163,8 @@ export async function POST(request: Request) {
 
     const { fromCurrency, toCurrency, amount } = parsed.data;
     const db = await getDb();
+    const paused = await requireGameActive(db);
+    if (paused) return paused;
     const gs = await gameStateCollection(db).findOne({ _id: "current" });
     const currentTurn = gs?.currentTurn ?? 0;
 

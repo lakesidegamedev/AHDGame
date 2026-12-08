@@ -156,7 +156,10 @@ export async function POST(request: Request, { params }: RouteParams) {
         return errorResponse(400, "CEO is already the sole shareholder");
       }
 
-      const invitee = await charactersCollection(db).findOne({ _id: inviteeId });
+      const invitee = await charactersCollection(db).findOne(
+        { _id: inviteeId },
+        { projection: { userId: 1, name: 1 } }
+      );
       if (!invitee) {
         return errorResponse(404, "Invited character not found");
       }
@@ -220,7 +223,10 @@ export async function POST(request: Request, { params }: RouteParams) {
 
       const issuingCharacterId = corporation.ceoId ?? new ObjectId(auth.user.userId);
       const issuingCharacter = corporation.ceoId
-        ? await charactersCollection(db).findOne({ _id: corporation.ceoId })
+        ? await charactersCollection(db).findOne(
+            { _id: corporation.ceoId },
+            { projection: { name: 1 } }
+          )
         : null;
 
       const inviteCurrency = resolveCorpLiquidCurrencyCode(corporation);

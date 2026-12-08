@@ -68,17 +68,31 @@ function extremeMetrics(): StateMetrics {
 }
 
 describe("sector metric margin profiles", () => {
-  it("keeps capped totals when legacy totals are skipped", () => {
+  it("fills the legacy total without recomputing the cached cap", () => {
+    let strategyReads = 0;
     const input = {
       sectorType: "manufacturing" as const,
-      strategyId: "standard",
+      get strategyId() {
+        strategyReads++;
+        return "standard";
+      },
       stateMetrics: balancedLegacyMetrics(),
       countryId: "US",
       year: 1991,
     };
-    const full = computeStateMetricMarginTotals(input);
     const capped = computeStateMetricMarginTotals(input, true);
+    expect(strategyReads).toBeGreaterThan(1);
+
+    strategyReads = 0;
+    const full = computeStateMetricMarginTotals(input);
+    expect(strategyReads).toBe(1);
+    const detailed = computeStateMetricMarginModifier({
+      ...input,
+      stateMetrics: balancedLegacyMetrics(),
+    });
+    expect(full).toEqual({ cappedTotal: detailed.cappedTotal, legacyTotal: detailed.legacyTotal });
     expect(capped).toEqual({ cappedTotal: full.cappedTotal, legacyTotal: 0 });
+    expect(computeStateMetricMarginTotals(input, true)).toBe(capped);
     expect(computeStateMetricMarginTotals({ ...input, stateMetrics: null }, true)).toEqual({
       cappedTotal: 0,
       legacyTotal: 0,

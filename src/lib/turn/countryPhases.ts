@@ -1,10 +1,11 @@
+import { runInLanes } from "@/lib/turn/settlementLanes";
 /**
  * src/lib/turn/countryPhases.ts
  *
  * Country-specific turn phase registry.
  *
  * Isolates per-country phase hooks from the main turn orchestrator so that
- * adding a new country means adding an entry here — not editing turnSystem.ts.
+ * adding a new country means adding an entry here - not editing turnSystem.ts.
  */
 
 import type { Db } from "mongodb";
@@ -246,7 +247,7 @@ export const COUNTRY_BILL_PHASES: Partial<Record<CountryId, CountryBillPhaseEntr
     fn: processRUBillLifecycle,
     emptyResult: { enacted: 0, failed: 0 },
   },
-  // DD: the GDR Volkskammer — unicameral one-party lifecycle (CN pattern, no
+  // DD: the GDR Volkskammer - unicameral one-party lifecycle (CN pattern, no
   // upper-chamber crossover). Without this entry DD-proposed bills never
   // enact/fail and the one-party legitimacy/confidence/escalation drift never
   // ticks for DD (mirrors CN/RU, which each have their own entry).
@@ -286,7 +287,7 @@ export const COUNTRY_BILL_PHASES: Partial<Record<CountryId, CountryBillPhaseEntr
     fn: processYUBillLifecycle,
     emptyResult: { enacted: 0, failed: 0 },
   },
-  // Union republics — same unicameral one-party lifecycle as the satellites.
+  // Union republics - same unicameral one-party lifecycle as the satellites.
   UKR: {
     phaseName: "ukrBillLifecycle",
     fn: processUKRBillLifecycle,
@@ -395,7 +396,7 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
   DE: [
     { name: "deElections", fn: ensureDEElections },
     { name: "deLandtagElections", fn: ensureDELandtagElections },
-    // MP spawner mirrors live Landtag timing — must run after deLandtagElections
+    // MP spawner mirrors live Landtag timing - must run after deLandtagElections
     // so the Landtag election is in the DB to sync against on the same turn.
     { name: "deMinisterPresidentElections", fn: ensureDEMinisterPresidentElections },
   ],
@@ -406,7 +407,7 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
   ],
   // BR was seeded at bootstrap but never registered for per-turn respawn, so
   // Câmara races died permanently once resolved. One family, always-live.
-  // The Senate had no spawner at all (not even a dead one) — 81 seats never
+  // The Senate had no spawner at all (not even a dead one) - 81 seats never
   // held a single election and only ever vacated.
   BR: [
     { name: "brElections", fn: ensureBRElections },
@@ -450,7 +451,7 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
   RO: [{ name: "roGrandNationalAssemblyElections", fn: ensureROElections }],
   BG: [{ name: "bgNationalAssemblyElections", fn: ensureBGElections }],
   YU: [{ name: "yuFederalAssemblyElections", fn: ensureYUElections }],
-  // Union republics — republican Supreme Soviets. Same registry shape as the
+  // Union republics - republican Supreme Soviets. Same registry shape as the
   // satellites, different canonical anchor (see ensureUKRElections).
   UKR: [{ name: "ukrSupremeSovietElections", fn: ensureUKRElections }],
   BLR: [{ name: "blrSupremeSovietElections", fn: ensureBLRElections }],
@@ -464,7 +465,7 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
     { name: "ngRegionalCouncilElections", fn: ensureNGRegionalCouncilElections },
     { name: "ngPresidentialElection", fn: ensureNGPresidentialElection },
   ],
-  // Seceded devolved chambers — no-op until the country is stood up (SP2b/c).
+  // Seceded devolved chambers - no-op until the country is stood up (SP2b/c).
   SCO: [
     { name: "scoElections", fn: ensureSCOElections },
     { name: "scoGovernorElections", fn: ensureSCOGovernorElections },
@@ -583,20 +584,20 @@ export async function runPostElectionGovernmentPhases(
 
     const liveSnaps = new Set(live.map((e) => `${e.countryId}:${e.electionType}:${e.startTurn}`));
 
-    for (const countryId of countryIds) {
+    await runInLanes(countryIds, 8, async (countryId) => {
       const config = getCountryConfig(countryId, preset);
       const lowerChamberKey = config.legislature.lowerChamber.key;
       const snapKey = `snap_${lowerChamberKey}`;
 
       const recentElection = recentByCountry.get(countryId);
-      if (!recentElection) continue;
+      if (!recentElection) return;
       // A next-cycle staged race must not block completion of this slate.
       if (
         recentElection.electionType === snapKey
           ? liveSnaps.has(`${countryId}:${snapKey}:${recentElection.startTurn}`)
           : liveSlates.has(`${countryId}:${recentElection.electionType}:${recentElection.cycle}`)
       )
-        continue;
+        return;
 
       // Dissolution slate-clearing (Goal 4): runs for every country with a
       // lower chamber. VONC cancel is idempotent / safe no-op for countries
@@ -629,9 +630,13 @@ export async function runPostElectionGovernmentPhases(
           });
         }
       }
-    }
+    });
+    completedSnaps.sort(
+      (a, b) =>
+        countryIds.findIndex((id) => id === a.countryId) -
+        countryIds.findIndex((id) => id === b.countryId)
+    );
   }
-
   return { governmentFormed, completedSnaps };
 }
 
@@ -656,15 +661,7 @@ export async function runParliamentaryGovernmentPhases(
     registered.has(id)
   );
 
-  for (const countryId of parliamentaryCountries) {
-    // Per-country isolation. 27 countries run in this one loop under a single
-    // runPhase, and COUNTRY_ORDER puts RU and DD — both player countries this
-    // iteration — at the very end. Without this guard a throw in any earlier
-    // country (JP/DE/IE sit at positions 3-5) permanently starves every country
-    // after it of PM appointment, confidence resolution, NPP auto-aye and
-    // rulingPartyId sync, on every single turn, while the phase still reports
-    // completed. Isolating each country turns a world-ending failure into one
-    // country having a bad turn.
+  await runInLanes(parliamentaryCountries, 8, async (countryId) => {
     try {
       await runParliamentaryCountry(db, countryId, gameNow, currentTurn, preset);
     } catch (error) {
@@ -674,7 +671,7 @@ export async function runParliamentaryGovernmentPhases(
         }`
       );
     }
-  }
+  });
 }
 
 async function runParliamentaryCountry(

@@ -78,7 +78,10 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(400, "You cannot transfer funds to yourself");
     }
 
-    const target = await charactersCollection(db).findOne({ _id: targetObjectId });
+    const target = await charactersCollection(db).findOne(
+      { _id: targetObjectId },
+      { projection: { _id: 1, name: 1, countryId: 1 } }
+    );
     if (!target) {
       return errorResponse(404, "Target character not found");
     }
@@ -116,7 +119,10 @@ export async function POST(request: Request, { params }: RouteParams) {
       idempotencyKey: parsed.data.idempotencyKey,
     });
     if (transferDuplicate) {
-      const freshSender = await charactersCollection(db).findOne({ _id: sender._id });
+      const freshSender = await charactersCollection(db).findOne(
+        { _id: sender._id },
+        { projection: { funds: 1, "currencyBalances.campaign": 1 } }
+      );
       if (freshSender) {
         Object.assign(sender, freshSender);
       }

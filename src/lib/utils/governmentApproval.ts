@@ -23,6 +23,7 @@ import {
 import { metricApprovalContribution } from "@/lib/utils/approvalContributionRules";
 import { regionalModifierBreakdown } from "@/lib/country/rules/regionalModifierBreakdown";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
+import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
 import type { GovernorAddress } from "@/lib/db/types/governorAddress";
 import type { StateMetrics, MetricCategoryId } from "@/lib/db/types/stateMetrics";
@@ -44,6 +45,7 @@ import { resolveCabinetRoster } from "@/lib/cabinet/rosterEra";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 
 import { getHeadOfGovernmentReference } from "@/lib/api/headOfGovernmentReference";
+import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import {
   ACTING_APPOINTMENT_PENALTY,
   PUBLIC_EXPECTATIONS_FULL_EFFECT,
@@ -71,7 +73,10 @@ import { isMetricActive } from "@/lib/era/metricCatalog";
 import { getActiveNationalAddressModifier } from "@/lib/governorOffice/address/activeAddressModifiers";
 import { getNationalStateId } from "@/lib/policy/nationalStateId";
 import { getActiveOrgStatementModifiersByCountry } from "@/lib/internationalOrganizations/jointStatement";
-import { getActiveFairnessGapModifiers } from "@/lib/redistricting/fairnessApproval";
+import {
+  getActiveFairnessGapModifiers,
+  type FairnessGapPreload,
+} from "@/lib/redistricting/fairnessApproval";
 import { computeWarApproval } from "@/lib/military/warApproval";
 import { IS_HIGHER_BETTER } from "@/lib/utils/metricScoring";
 import { axisAffinityFor, type AxisAffinity } from "@/lib/utils/metricAxisAffinity";
@@ -83,6 +88,7 @@ import type { LongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
 import {
   isPoliticalApprovalCountry,
   loadPoliticalApprovalBases,
+  type PoliticalApprovalPreload,
 } from "@/lib/politicalLegislation/politicalApprovalProvider";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -327,7 +333,7 @@ const fullSimCountriesByGroups = new WeakMap<object, ReadonlySet<string>>();
  * country's state without census cells has no entry and its approval stays
  * unweighted; {@link weightingFor} throws for the same gap in a playable or
  * NPP-run country. Pass a Mongo filter to scope the read (e.g. `{ countryId }`
- * or `{ _id: { $in: stateIds }, countryId }`).
+ * or `{ _id: { $in: stateIds, $nin: [...NATIONAL_SCOPE_IDS] }, countryId }`).
  */
 export async function loadElectorateGroups(
   db: Db,
@@ -749,14 +755,23 @@ async function recordedHeadSinceTurn(
   countryId: CountryId,
   head: LeaderReference,
   turn: number,
-  formationsByCountry?: Map<string, { formedTurn?: number | null }>
+  formationsByCountry?: Map<
+    string,
+    Pick<GovernmentFormation, "formedTurn" | "pmCharacterId" | "pmNppId">
+  >,
+  presidentElectedAtByKey?: ReadonlyMap<string, Date | undefined>
 ): Promise<number | null> {
   if (!("kind" in head)) {
-    const president = await electedOfficialsCollection(db).findOne(
-      { countryId, officeType: "president", characterId: head },
-      { projection: { electedAt: 1 } }
-    );
-    const fromElection = turnForDate(president?.electedAt, turn, new Date(), MS_PER_TURN);
+    const key = `${countryId}:${head.toString()}`;
+    const presidentElectedAt = presidentElectedAtByKey?.has(key)
+      ? presidentElectedAtByKey.get(key)
+      : (
+          await electedOfficialsCollection(db).findOne(
+            { countryId, officeType: "president", characterId: head },
+            { projection: { electedAt: 1 } }
+          )
+        )?.electedAt;
+    const fromElection = turnForDate(presidentElectedAt, turn, new Date(), MS_PER_TURN);
     if (fromElection !== null) return fromElection;
   }
   const formation = formationsByCountry
@@ -829,15 +844,24 @@ export const APPROVAL_SNAPSHOT_PROJECTION = {
 } as const;
 
 export interface ApprovalSnapshotWorldReads {
-  gameStateDoc: Pick<
-    GameState,
-    "currentYear" | "currentTurn" | "startingYear" | "manuallyEnabledSeats" | "preset"
-  > | null;
-  statesByCountry: Map<string, { _id: string; population?: number }[]>;
+  gameStateDoc: GameState | null;
+  statesByCountry: Map<
+    string,
+    {
+      _id: string;
+      population?: number;
+      cachedEconomicLean?: number;
+      cachedSocialLean?: number;
+      gdp?: number;
+    }[]
+  >;
   metricsByCountry: Map<string, StateMetrics[]>;
   groupsByState: Awaited<ReturnType<typeof loadElectorateGroups>>;
   addressesByCountry: Map<string, GovernorAddress[]>;
-  formationsByCountry: Map<string, { formedTurn?: number | null }>;
+  formationsByCountry: Map<
+    string,
+    Pick<GovernmentFormation, "formedTurn" | "pmCharacterId" | "pmNppId">
+  >;
   approvalsByCountry?: ReadonlyMap<string, GovernmentApproval>;
   cabinetsByCountry?: ReadonlyMap<string, { acting?: boolean; positionId?: string }[]>;
   unionBudgetsByCountry?: ReadonlyMap<
@@ -846,6 +870,10 @@ export interface ApprovalSnapshotWorldReads {
   >;
   regionalHistoryByCountry?: ReadonlyMap<string, StateApprovalHistory[]>;
   orgStatementModifiersByCountry?: ReadonlyMap<string, ActiveModifier[]>;
+  politicalMetricsByCountry?: PoliticalApprovalPreload["politicalMetricsByCountry"];
+  fairnessByCountry?: ReadonlyMap<string, FairnessGapPreload>;
+  headRefByCountry?: ReadonlyMap<CountryId, LeaderReference | null>;
+  presidentElectedAtByKey?: ReadonlyMap<string, Date | undefined>;
 }
 
 async function snapshotApprovalHistoryInSession(
@@ -900,18 +928,23 @@ async function snapshotApprovalHistoryInSession(
         .find({ countryId }, { projection: { _id: 1, population: 1 } })
         .toArray();
   const stateIds = allStates.map((state) => state._id);
-  const [allMetrics, groupsByState] = world
+  const [metrics, groupsByState] = world
     ? [world.metricsByCountry.get(countryId) ?? [], world.groupsByState]
     : await Promise.all([
         // Scope the metrics fetch to the same country so a cross-country state-ID
         // collision (CN HB / DE HB) can't pull in another country's metrics.
         // SP5: merged two-store view (macro + political halves).
-        findMergedRegionMetricsMany(db, { _id: { $in: stateIds }, countryId }),
+        findMergedRegionMetricsMany(db, {
+          _id: { $in: stateIds, $nin: [...NATIONAL_SCOPE_IDS] },
+          countryId,
+        }),
         // P6d: per-state census electorate drives the electorate-weighted approval.
         // Scoped by countryId like the metrics fetch above so a cross-country
         // state-ID collision (CN HB / DE HB) can't pull the wrong electorate.
         loadElectorateGroups(db, { _id: { $in: stateIds }, countryId }),
       ]);
+
+  const allMetrics = metrics.filter(({ _id }) => !NATIONAL_SCOPE_IDS.has(_id));
 
   // The war block is computed BEFORE the metrics guard below, and persisted on
   // both sides of it. Exhaustion integrates one point per in-game year in
@@ -964,12 +997,25 @@ async function snapshotApprovalHistoryInSession(
   const [politicalBases, addressModifiersByState, fairnessModifiersByState, prevByState] =
     await Promise.all([
       isPoliticalApprovalCountry(countryId, true)
-        ? loadPoliticalApprovalBases(db, countryId, turn)
+        ? loadPoliticalApprovalBases(
+            db,
+            countryId,
+            turn,
+            world
+              ? {
+                  gameState: world.gameStateDoc,
+                  statesByCountry: world.statesByCountry,
+                  metricsByCountry: world.metricsByCountry,
+                  groupsByState: world.groupsByState,
+                  politicalMetricsByCountry: world.politicalMetricsByCountry,
+                }
+              : undefined
+          )
         : Promise.resolve(null),
       world
         ? activeAddressModifiersByState(world.addressesByCountry.get(countryId) ?? [])
         : getActiveAddressModifiersByState(db, countryId, turn),
-      getActiveFairnessGapModifiers(db, countryId),
+      getActiveFairnessGapModifiers(db, countryId, world?.fairnessByCountry?.get(countryId)),
       canonicalRows
         ? new Map(canonicalRows.map((row) => [approvalRegionId(row), row]))
         : prepareRegionalApprovalHistory(db, countryId),
@@ -1088,13 +1134,22 @@ async function snapshotApprovalHistoryInSession(
       : undefined;
   let tenure = storedTenure ?? { key: null, sinceTurn: null };
   try {
-    const head = await getHeadOfGovernmentReference(db, countryId);
+    const head = world?.headRefByCountry?.has(countryId)
+      ? (world.headRefByCountry.get(countryId) ?? null)
+      : await getHeadOfGovernmentReference(db, countryId);
     const headKey = head ? ("kind" in head ? `npp:${head.id.toString()}` : head.toString()) : null;
     // First observation only (one extra read, once per country, ever): seed the
     // start from the records so a sitting leader keeps the honeymoon they are owed.
     const seed =
       storedTenure === undefined && head
-        ? await recordedHeadSinceTurn(db, countryId, head, turn, world?.formationsByCountry)
+        ? await recordedHeadSinceTurn(
+            db,
+            countryId,
+            head,
+            turn,
+            world?.formationsByCountry,
+            world?.presidentElectedAtByKey
+          )
         : null;
     tenure = advanceHeadTenure(storedTenure, headKey, turn, seed);
   } catch {

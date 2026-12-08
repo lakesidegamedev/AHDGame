@@ -7,8 +7,6 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { findPartyBySequentialId, getStatePartyOrgDocumentId } from "@/lib/db/partyLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { State } from "@/lib/db/types/state";
-import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { getGameTime } from "@/lib/time/gameTime";
 import {
   getPartyTenure,
@@ -58,7 +56,10 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     const db = await getDb();
-    const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { name: 1 } }
+    );
     if (!state) {
       return errorResponse(404, "State not found");
     }
@@ -93,7 +94,10 @@ export async function POST(request: Request, { params }: RouteParams) {
         return errorResponse(400, "Malformed campaigner id");
       }
 
-      const character = await charactersCollection(db).findOne({ _id: campaignerObjectId });
+      const character = await charactersCollection(db).findOne(
+        { _id: campaignerObjectId },
+        { projection: { party: 1, countryId: 1, name: 1, homeState: 1, lastRelocatedTurn: 1 } }
+      );
       if (!character) {
         return errorResponse(400, "Character not found");
       }

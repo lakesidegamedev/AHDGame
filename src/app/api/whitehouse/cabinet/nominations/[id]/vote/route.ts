@@ -1,3 +1,4 @@
+import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 /**
  * POST /api/whitehouse/cabinet/nominations/[id]/vote — Senator votes on nomination
  */
@@ -14,8 +15,6 @@ import { CONGRESS_LIMITS, checkRateLimit, rateLimitResponse } from "@/lib/api/ra
 import { buildEmbeddedVoteTallyUpdate } from "@/lib/votes/embeddedVoteTally";
 import { getGameTime } from "@/lib/time/gameTime";
 import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
-import type { CabinetNomination } from "@/lib/db/types/cabinet";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { cabinetNominationsCollection } from "@/lib/db/repositories/cabinetNominations";
@@ -83,6 +82,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     const legislatorOfficial = await electedOfficialsCollection(db).findOne({
       characterId: myCharacter._id,
+      ...officialsCountryScope(nomination.countryId ?? "US"),
       officeType: { $in: ["senate", "house"] },
     });
     if (!legislatorOfficial) {

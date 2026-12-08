@@ -126,6 +126,76 @@ describe("source income settlement", () => {
     expect(earningsRead).not.toHaveBeenCalled();
     expect(debtsRead).not.toHaveBeenCalled();
   });
+  it("only evaluates the current sellers and leaves shared tax tiers unchanged", async () => {
+    const f = fixture();
+    const credit = {
+      characterId: f.characterId,
+      ownerCollection: f.ownerCollection,
+      currency: "USD" as const,
+      gross: 100,
+      income: 100,
+    };
+    const referenceContext = await loadIncomePayoutReferenceContext(f.db, [credit], 2);
+    const current = referenceContext.contexts!.get(`characters:${f.characterId.toHexString()}`)!;
+    current.tier = "low";
+    referenceContext.contexts!.set(`characters:${new ObjectId().toHexString()}`, {
+      ...current,
+      stateId: "unrelated",
+    });
+
+    await expect(
+      creditIncomeAfterTax(f.db, "one-seller", 2, now, [credit], { referenceContext })
+    ).resolves.toHaveLength(1);
+    expect(current.tier).toBe("low");
+    expect(f.memory.collection("characters").docs[0].incomeTier).toBe("high");
+  });
+
+  it("uses one guarded bank increment and one central bank increment per target", async () => {
+    const f = fixture();
+    const bankId = new ObjectId();
+    f.memory.seed("corporations", [
+      { _id: bankId, bankCharter: { cashReserves: 1000, playerDeposits: 1000 } },
+    ]);
+    f.memory.seed("centralBanks", [{ _id: "US", householdSavingsLiability: 1000 }]);
+    f.memory.seed("savingsAccounts", [
+      {
+        _id: new ObjectId(),
+        ownerType: "character",
+        ownerId: f.characterId,
+        currency: "USD",
+        balance: 1000,
+      },
+    ]);
+    const bankBulk = vi.spyOn(f.memory.collection("corporations"), "bulkWrite");
+    const centralBankBulk = vi.spyOn(f.memory.collection("centralBanks"), "bulkWrite");
+    const credit = {
+      characterId: f.characterId,
+      ownerCollection: f.ownerCollection,
+      currency: "USD" as const,
+      income: 100,
+      gross: 100,
+      interest: { bankId, centralBankId: "US", authoritative: true },
+    };
+    const paid = await creditIncomeAfterTax(f.db, "batched-interest", 2, now, [credit, credit]);
+    expect(paid.map((credit) => credit.net)).toEqual([20, 70]);
+    expect(bankBulk.mock.calls[0][0]).toEqual([
+      {
+        updateOne: {
+          filter: { _id: bankId, "bankCharter.cashReserves": { $gte: 110 } },
+          update: { $inc: { "bankCharter.cashReserves": -110, "bankCharter.playerDeposits": 90 } },
+        },
+      },
+    ]);
+    expect(centralBankBulk.mock.calls[0][0]).toEqual([
+      {
+        updateOne: {
+          filter: { _id: "US" },
+          update: { $inc: { householdSavingsLiability: 90 } },
+        },
+      },
+    ]);
+  });
+
   it.each([
     ["US", "USD", 1],
     ["UK", "GBP", 0.8],
