@@ -5,6 +5,7 @@
  * Achievements are account-bound (keyed by userId). The optional characterId
  * records which character earned the achievement for historical context.
  */
+import { logger } from "@/lib/observability/logger";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -96,7 +97,7 @@ async function maybeAwardCompletionist(
       await awardAchievement(userId, "completionist", characterId);
     }
   } catch (error) {
-    console.error("[achievements] completionist check error:", error);
+    logger.error("achievements", "completionist check error:", error);
   }
 }
 
@@ -115,7 +116,7 @@ export async function getAchievementBySlug(slug: string): Promise<Achievement | 
     const achievement = await achievementsCollection(db).findOne({ slug });
     return achievement;
   } catch (error) {
-    console.error("[achievements] getAchievementBySlug error:", error);
+    logger.error("achievements", "getAchievementBySlug error:", error);
     return null;
   }
 }
@@ -133,7 +134,7 @@ export async function getAllAchievements(): Promise<Achievement[]> {
     setCachedDefinitions(list);
     return list;
   } catch (error) {
-    console.error("[achievements] getAllAchievements error:", error);
+    logger.error("achievements", "getAllAchievements error:", error);
     return [];
   }
 }
@@ -157,7 +158,9 @@ export async function awardAchievement(
   try {
     const achievement = await getAchievementBySlug(achievementSlug);
     if (!achievement) {
-      console.warn("[achievements] awardAchievement: achievement not found:", achievementSlug);
+      logger.warn("achievements", "awardAchievement: achievement not found:", {
+        achievementSlug: achievementSlug,
+      });
       return false;
     }
 
@@ -195,7 +198,7 @@ export async function awardAchievement(
     await maybeAwardCompletionist(userId, [achievementSlug], characterId);
     return true;
   } catch (error) {
-    console.error("[achievements] awardAchievement error:", error);
+    logger.error("achievements", "awardAchievement error:", error);
     return false;
   }
 }
@@ -293,7 +296,7 @@ export async function awardAchievements(
     );
     return toInsert.length;
   } catch (error) {
-    console.error("[achievements] awardAchievements error:", error);
+    logger.error("achievements", "awardAchievements error:", error);
     return 0;
   }
 }
@@ -311,7 +314,9 @@ export async function revokeAchievement(
   try {
     const achievement = await getAchievementBySlug(achievementSlug);
     if (!achievement) {
-      console.warn("[achievements] revokeAchievement: achievement not found:", achievementSlug);
+      logger.warn("achievements", "revokeAchievement: achievement not found:", {
+        achievementSlug: achievementSlug,
+      });
       return false;
     }
 
@@ -327,7 +332,7 @@ export async function revokeAchievement(
     }
     return false;
   } catch (error) {
-    console.error("[achievements] revokeAchievement error:", error);
+    logger.error("achievements", "revokeAchievement error:", error);
     return false;
   }
 }
@@ -349,7 +354,7 @@ export async function getAccountAchievements(
   try {
     return await loadAccountAchievements(userId, scope);
   } catch (error) {
-    console.error("[achievements] getAccountAchievements error:", error);
+    logger.error("achievements", "getAccountAchievements error:", error);
     return [];
   }
 }
@@ -433,7 +438,7 @@ export async function getAchievementRarityMap(): Promise<Map<string, number>> {
     setCachedRarity(map);
     return map;
   } catch (error) {
-    console.error("[achievements] getAchievementRarityMap error:", error);
+    logger.error("achievements", "getAchievementRarityMap error:", error);
     return new Map();
   }
 }
@@ -451,7 +456,7 @@ export async function resolveUserIdFromCharacter(characterId: ObjectId): Promise
     );
     return character?.userId ?? null;
   } catch (error) {
-    console.error("[achievements] resolveUserIdFromCharacter error:", error);
+    logger.error("achievements", "resolveUserIdFromCharacter error:", error);
     return null;
   }
 }
