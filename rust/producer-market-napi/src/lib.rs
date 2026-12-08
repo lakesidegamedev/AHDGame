@@ -275,6 +275,27 @@ pub fn hash_and_compress_chunks(
         .map_err(Error::from_reason)
 }
 
+use std::cell::RefCell;
+
+fn compress_with_tl_cctx(bytes: &[u8], level: i32) -> std::result::Result<Vec<u8>, String> {
+    thread_local! {
+        static TL_COMPRESSOR: RefCell<Option<(i32, zstd::bulk::Compressor<'static>)>> = const { RefCell::new(None) };
+    }
+    TL_COMPRESSOR.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        let needs_new = !matches!(&*slot, Some((cached_level, _)) if *cached_level == level);
+        if needs_new {
+            let comp = zstd::bulk::Compressor::new(level).map_err(|error| error.to_string())?;
+            *slot = Some((level, comp));
+        }
+        slot.as_mut()
+            .unwrap()
+            .1
+            .compress(bytes)
+            .map_err(|error| error.to_string())
+    })
+}
+
 fn compress_chunk(
     bytes: &[u8],
     level: i32,
@@ -290,7 +311,7 @@ fn compress_chunk(
     let id = digest.iter().map(|byte| format!("{byte:02x}")).collect();
     Ok(EncodedChunk {
         id,
-        data: zstd::bulk::compress(bytes, level).map_err(|error| error.to_string())?,
+        data: compress_with_tl_cctx(bytes, level)?,
     })
 }
 

@@ -57,10 +57,13 @@ const TABLE_ROWS_PER_CHUNK = 8192;
 const DOCUMENT_LIMIT = 12 * 1024 * 1024;
 const ROOT_DECODE_LIMIT = 16 * 1024 * 1024;
 const COMPRESSION_LANES = 12;
-const NATIVE_BATCH_BYTES = 8 * 1024 * 1024;
-const NATIVE_BATCH_CHUNKS = 16;
+const NATIVE_BATCH_BYTES = 12 * 1024 * 1024;
+const NATIVE_BATCH_CHUNKS = 64;
 const NATIVE_MIN_CHUNK_BYTES = 64 * 1024;
-const STAGE_BATCH_SIZE = 12;
+const NATIVE_CONCURRENCY = 2;
+const STAGE_BATCH_COUNT = 12;
+const STAGE_BATCH_BYTES = 4 * 1024 * 1024;
+const STAGE_MAX_BATCH_BYTES = 5 * 1024 * 1024;
 const STAGE_LANES = 4;
 const ZSTD_CHUNK_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: -3 } };
 const ZSTD_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: -1 } };
@@ -842,26 +845,49 @@ export async function encodeReceiptAsync(
   options?: {
     trustedPlain?: boolean;
     onCompressedBatch?: (chunks: ReceiptChunk[]) => Promise<void>;
+    stageBatchSize?: number;
     // Preparation can proceed while verification supplies the final root field.
     sectorTailFields?: Promise<Record<string, unknown> | undefined>;
   }
 ): Promise<EncodedReceipt> {
+  const stageBatchCount = Math.max(1, options?.stageBatchSize ?? STAGE_BATCH_COUNT);
   const chunks = new Map<string, ReceiptChunk>();
   const tail = options?.sectorTailFields;
   void tail?.catch(() => undefined);
   const scheduled = new Set<string>();
   const writeBatch = options?.onCompressedBatch;
   const completed: ReceiptChunk[] = [];
+  let completedBytes = 0;
   const flushes = new Set<Promise<void>>();
   let writeFailure: { error: unknown } | undefined;
-  const flush = async (minimum: number) => {
+  const chunkBytes = ({ payload }: ReceiptChunk) =>
+    typeof payload === "string" ? Buffer.byteLength(payload) : payload.length();
+  const takeFlushBatch = () => {
+    const batch: ReceiptChunk[] = [];
+    let bytes = 0;
+    while (completed.length && batch.length < stageBatchCount) {
+      const next = completed[0]!;
+      const size = chunkBytes(next);
+      if (batch.length > 0 && bytes + size > STAGE_MAX_BATCH_BYTES) break;
+      completed.shift();
+      completedBytes = Math.max(0, completedBytes - size);
+      batch.push(next);
+      bytes += size;
+    }
+    return batch;
+  };
+  const flush = async (minimumCount: number, minimumBytes = 0) => {
     if (!writeBatch) return;
-    while (completed.length >= minimum && !writeFailure) {
+    while (
+      completed.length > 0 &&
+      (completed.length >= minimumCount || completedBytes >= minimumBytes) &&
+      !writeFailure
+    ) {
       if (flushes.size >= STAGE_LANES) {
         await Promise.race(flushes);
         continue;
       }
-      const batch = completed.splice(0, STAGE_BATCH_SIZE);
+      const batch = takeFlushBatch();
       const job: Promise<void> = Promise.resolve()
         .then(() => writeBatch(batch))
         .catch((error: unknown) => {
@@ -877,26 +903,34 @@ export async function encodeReceiptAsync(
   let failure: { index: number; error: unknown } | undefined;
   let json: string;
   let manifestIds: string[] = [];
+  const pushCompletedChunk = async (id: string, compressed: Uint8Array) => {
+    checkBudget?.();
+    const chunk = newChunk(id, new Binary(compressed));
+    chunks.set(id, chunk);
+    if (writeBatch && !writeFailure) {
+      completed.push(chunk);
+      completedBytes += compressed.length;
+      if (completed.length >= stageBatchCount || completedBytes >= STAGE_BATCH_BYTES)
+        await flush(stageBatchCount, STAGE_BATCH_BYTES);
+    }
+  };
   const scheduleChunk = (id: string, bytes: Buffer | null, compressed?: Uint8Array) => {
     if (scheduled.has(id)) return;
     const slot = scheduled.size;
     scheduled.add(id);
+    if (compressed !== undefined) {
+      void pushCompletedChunk(id, compressed).catch((error: unknown) => {
+        if (!failure || slot < failure.index) failure = { index: slot, error };
+      });
+      return;
+    }
     const lane = slot % COMPRESSION_LANES;
-    const compression = compressed
-      ? lanes[lane]!.then(() => compressed)
-      : slot < COMPRESSION_LANES
+    const compression =
+      slot < COMPRESSION_LANES
         ? compressAsync(bytes!, ZSTD_CHUNK_OPTIONS)
         : lanes[lane]!.then(() => compressAsync(bytes!, ZSTD_CHUNK_OPTIONS));
     lanes[lane] = compression
-      .then(async (compressed) => {
-        checkBudget?.();
-        const chunk = newChunk(id, new Binary(compressed));
-        chunks.set(id, chunk);
-        if (writeBatch && !writeFailure) {
-          completed.push(chunk);
-          if (completed.length >= STAGE_BATCH_SIZE) await flush(STAGE_BATCH_SIZE);
-        }
-      })
+      .then((out) => pushCompletedChunk(id, out))
       .catch((error: unknown) => {
         if (!failure || slot < failure.index) failure = { index: slot, error };
       });
@@ -904,39 +938,45 @@ export async function encodeReceiptAsync(
   const native = options?.trustedPlain && rustProducerMarketBackend() === "napi";
   let pending: { bytes: Buffer; ids?: string[]; index: number; prehashed?: string }[] = [];
   let pendingBytes = 0;
-  let nativeWork = Promise.resolve();
+  const nativeInFlight = new Set<Promise<void>>();
   let nativeFailure: { error: unknown } | undefined;
-  const compressPending = () => {
-    if (!pending.length) return nativeWork;
+  const compressPending = async () => {
+    if (!pending.length) return;
+    while (nativeInFlight.size >= NATIVE_CONCURRENCY) await Promise.race(nativeInFlight);
+    if (!pending.length) return;
     const batch = pending;
     const useNative = batch.length > 1 || pendingBytes >= NATIVE_MIN_CHUNK_BYTES;
     pending = [];
     pendingBytes = 0;
-    nativeWork = nativeWork
-      .then(async () => {
-        if (nativeFailure) return;
-        checkBudget?.();
-        const encoded = useNative
-          ? await hashAndCompressReceiptChunksNativeAsync(
-              batch.map(({ bytes }) => bytes),
-              -3
-            )
-          : null;
-        for (let i = 0; i < batch.length; i++) {
-          const { bytes, ids, index, prehashed } = batch[i];
-          const result = encoded?.[i];
-          const id = prehashed ?? result?.id ?? hash(bytes);
-          if (ids) ids[index] = id;
-          scheduleChunk(id, bytes, result?.data);
-        }
-      })
+    const job: Promise<void> = (async () => {
+      if (nativeFailure) return;
+      checkBudget?.();
+      const encoded = useNative
+        ? await hashAndCompressReceiptChunksNativeAsync(
+            batch.map(({ bytes }) => bytes),
+            -3
+          )
+        : null;
+      for (let i = 0; i < batch.length; i++) {
+        const { bytes, ids, index, prehashed } = batch[i];
+        const result = encoded?.[i];
+        const id = prehashed ?? result?.id ?? hash(bytes);
+        if (ids) ids[index] = id;
+        scheduleChunk(id, bytes, result?.data);
+      }
+    })()
       .catch((error: unknown) => {
         nativeFailure = { error };
+      })
+      .finally(() => {
+        nativeInFlight.delete(job);
       });
-    return nativeWork;
+    nativeInFlight.add(job);
+    return job;
   };
   const drainNative = async () => {
-    await compressPending();
+    while (pending.length) await compressPending();
+    while (nativeInFlight.size) await Promise.all([...nativeInFlight]);
     if (nativeFailure) throw nativeFailure.error;
   };
   const saveStaged = (bytes: Buffer, ids?: string[], prehashed?: string) => {
@@ -1115,35 +1155,42 @@ export async function encodeReceiptAsync(
           const shared =
             (container === request && name === "externalOrders") ||
             (container === tradeReceipt && name === "orders");
-          if (
-            encodeNativeTable &&
-            ((container === tradeReceipt && (name === "orders" || name === "offers")) ||
-              (container === resultRecord && name === "orderOutcomes"))
-          ) {
+          if (encodeNativeTable) {
             const segments: BinaryTableSegment[] = [];
-            if (
-              encodeBinaryTable(
-                candidate,
-                checkBudget,
-                undefined,
-                name,
-                shared ? orderReferences : undefined,
-                (segment) => segments.push(segment)
-              )
-            ) {
+            const tableEncoded = encodeBinaryTable(
+              candidate,
+              checkBudget,
+              undefined,
+              name,
+              shared ? orderReferences : undefined,
+              (segment) => segments.push(segment)
+            );
+            if (tableEncoded || segments.length > 0) {
               queuedNativeTables.add(candidate);
               const job = encodeNativeTable(segments, -3).then((chunks) => {
                 const ids = stageNativeChunks(chunks);
-                preencodedTables.set(candidate, {
-                  $producerReceiptArray: ids,
-                  count: candidate.length,
-                });
+                if (tableEncoded) {
+                  preencodedTables.set(candidate, {
+                    $producerReceiptArray: ids,
+                    count: candidate.length,
+                  });
+                } else {
+                  failedBinaryTables.add(candidate);
+                  if (ids.length) failedBinaryTablePrefixes.set(candidate, ids);
+                  if (container === meta || container === host || container === hostDemand)
+                    return directRows(candidate);
+                }
               });
               void job.catch(() => undefined);
               nativeEncodes.push(job);
               await setImmediate();
               continue;
             }
+            failedBinaryTables.add(candidate);
+            if (container === meta || container === host || container === hostDemand)
+              await directRows(candidate);
+            await setImmediate();
+            continue;
           }
           const ids = preencode(
             (onChunk) =>
@@ -1195,9 +1242,9 @@ export async function encodeReceiptAsync(
     await drainNative();
   } finally {
     await Promise.allSettled(nativeEncodes);
-    await nativeWork;
+    await Promise.allSettled([...nativeInFlight]);
     await Promise.all(lanes);
-    await flush(1);
+    await flush(1, 1);
     await Promise.all(flushes);
   }
   if (failure) throw failure.error;

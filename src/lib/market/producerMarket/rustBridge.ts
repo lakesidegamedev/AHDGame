@@ -196,9 +196,11 @@ function packFillStrings(strings: readonly string[]): readonly string[] | Packed
   const offsets = new Uint32Array(strings.length + 1);
   let length = 0;
   for (let i = 0; i < strings.length; i++) {
+    const s = strings[i];
     // UTF-8 cannot represent a lone surrogate. Keep the UTF-16 ABI for that dictionary.
-    if (/[\uD800-\uDFFF]/u.test(strings[i])) return strings;
-    length += Buffer.byteLength(strings[i]);
+    if (typeof s.isWellFormed === "function" ? !s.isWellFormed() : /[\uD800-\uDFFF]/u.test(s))
+      return strings;
+    length += Buffer.byteLength(s);
     if (length > 0xffffffff) return strings;
     offsets[i + 1] = length;
   }
