@@ -54,17 +54,18 @@ export async function POST(request: Request) {
 
     const db = await getDb();
 
-    const myCharacter = await charactersCollection(db).findOne({
-      userId: new ObjectId(authUser.userId),
-    });
+    const myCharacter = await charactersCollection(db).findOne(
+      { userId: new ObjectId(authUser.userId) },
+      { projection: { _id: 1 } }
+    );
     if (!myCharacter) {
       return errorResponse(403, "Only a sitting cabinet member can resign");
     }
 
-    const member = await cabinetMembersCollection(db).findOne({
-      countryId,
-      positionId,
-    });
+    const member = await cabinetMembersCollection(db).findOne(
+      { countryId, positionId },
+      { projection: { _id: 1, characterId: 1 } }
+    );
     // NPP-held seats have no player holder, and another player's seat is not
     // the caller's to give up.
     if (!member || !member.characterId || !member.characterId.equals(myCharacter._id)) {
