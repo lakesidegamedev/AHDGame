@@ -60,6 +60,7 @@ import { CollapsibleSection } from "./ledger/CollapsibleSection";
 import { LedgerTicket } from "./ledger/LedgerTicket";
 import { sectorTypeTones } from "./ledger/sectorTypeTone";
 import { sectorMargin, sectorRevenue, RUNWAY_WARN_TURNS } from "./overviewModel";
+import { yieldFromPayoutPool } from "@/lib/stockExchange/rules/dividendYield";
 import type {
   BalanceSheet,
   BondInfo,
@@ -620,6 +621,15 @@ export default function OverviewTab({
                 {fmtPrice(perTurn(financials.dividendPerShare.indicativePerDay))}
               </span>{" "}
               per turn at the current rate
+              {(() => {
+                const yieldPct = yieldFromPayoutPool({
+                  payoutPoolPerTurn: perTurn(financials.dividendPerShare.indicativePerDay),
+                  totalShares: financials.dividendPerShare.denominator,
+                  sharePrice: corporation.sharePrice,
+                });
+                if (yieldPct == null || yieldPct <= 0) return null;
+                return <span className="text-muted"> ({(yieldPct * 100).toFixed(2)}% yield)</span>;
+              })()}
             </div>
             {financials.dividendPerShare.lastTurnPerDay > 0 && (
               <div>
