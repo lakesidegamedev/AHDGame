@@ -54,6 +54,8 @@ interface CorporationMastheadProps {
   onTrade?: () => void;
   /** Show the CEO-uploaded banner strip (the corporation page shows it on every tab). */
   showBanner?: boolean;
+  /** Suppress inline notices when the parent renders the unified CorpNoticesPanel. */
+  hideNotices?: boolean;
 }
 
 /**
@@ -79,6 +81,7 @@ export function CorporationMasthead({
   onRefresh,
   onTrade,
   showBanner = false,
+  hideNotices = false,
 }: CorporationMastheadProps) {
   const router = useRouter();
   const [creatingWikiPage, setCreatingWikiPage] = useState(false);
@@ -361,35 +364,20 @@ export function CorporationMasthead({
           typeLabel={typeLabel}
           onOpenSettings={() => setSettingsOpen(true)}
           wikiAction={wikiAction}
+          autopilotActive={isCeo && corporation.autopilot != null}
           actions={
             <>
               {onTrade && (
-                <SmallButton tone="primary" onClick={onTrade} className="h-10 px-4 text-body">
+                <SmallButton tone="primary" onClick={onTrade} className="h-8 px-3">
                   Trade shares
                 </SmallButton>
               )}
               <WatchButton kind="corporation" id={corporation.sequentialId} />
-              <SmallButton
-                onClick={() => router.push(`/corporation/${corpId}/resolutions`)}
-                ariaLabel="Shareholder resolutions"
-                className="h-10 px-4 text-body"
-              >
-                Resolutions
-              </SmallButton>
-              {isCeo && (
-                <SmallButton
-                  onClick={() => router.push(`/corporation/${corpId}?tab=ceo#ceo-operations`)}
-                  ariaLabel="Bulk sector pricing in the CEO office"
-                  className="h-10 px-4 text-body"
-                >
-                  Bulk pricing
-                </SmallButton>
-              )}
               {isCeo && (
                 <SmallButton
                   onClick={() => setSettingsOpen(true)}
                   ariaLabel="Corporation settings"
-                  className="h-10 px-4 text-body"
+                  className="h-8 px-3"
                 >
                   Settings
                 </SmallButton>
@@ -419,7 +407,7 @@ export function CorporationMasthead({
         <p className="max-w-3xl text-body text-muted">{corporation.description.trim()}</p>
       )}
 
-      {(ceoIsInactive || nationalizationRisk || threatActive) && (
+      {!hideNotices && (ceoIsInactive || nationalizationRisk || threatActive) && (
         <div className="space-y-2">
           {ceoIsInactive && (
             <div title="The CEO has not been online in over 72 hours. 10% of each sector's plant capacity is shed each turn until they return.">
