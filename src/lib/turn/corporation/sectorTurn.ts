@@ -1,5 +1,9 @@
 import {
-  processFundedSectorInline,
+  appendSectorUpdate,
+  fundedRevenueAdjustments,
+  sectorProductOutput,
+  stampFundedAccounts,
+  workforceAndTransitionFields,
   settleSectorAccounts,
 } from "@/lib/turn/corporation/settleSectorAccounts";
 import { operatingCrewFactor } from "@/lib/societyPressures/rules/automation";
@@ -31,7 +35,7 @@ import {
   softCapEffectiveMargin,
   nextNegativeProductionCounter,
 } from "@/lib/constants/corporations";
-import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
+import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import { isAutopilotRun } from "@/lib/corporations/autopilot";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 
@@ -65,6 +69,8 @@ import {
   resolveSectorLabourProductionEffects,
 } from "./sectorLabour";
 
+import type { SectorUpdateOp } from "./types";
+import { fundedSizeCostPp } from "@/lib/corporations/rules/fundedSizeCost";
 import type { SectorTurnEnv, SectorTurnResult } from "./sectorTurnTypes";
 
 import { resolveSectorFreightBillingLegs } from "./freightBillingTurn";
@@ -98,6 +104,7 @@ import { supportsCostPlusPricing, validCostPlusBasis } from "@/lib/market/costPl
 import { shortagePolicyHeadroom } from "@/lib/market/commodityFixStages";
 import {
   fundedPlantRunWithoutContracts,
+  fundedSectorResult,
   type FundedReceipt,
 } from "@/lib/market/producerMarket/fundedSectorRules";
 
@@ -1050,77 +1057,185 @@ function prepareProcessSector(
   });
 
   if (skipLegacyMargin && sectorReceipt) {
-    return {
-      kind: "funded" as const,
-      context: {
-        sector,
-        plantsNameplateRevenue,
+    const productOutput = sectorProductOutput({
+      lookups,
+      corpId,
+      sectorId,
+      plantsEnabled,
+      sector,
+      producedUnits,
+      plantsMixPrice,
+      strategyRates,
+      basePrices,
+    });
+    const capitalBookAnchor = Math.round(sector.capitalBookAnchor ?? 0);
+    const deliveryLimited = market.deliveryLimitedBySectorId?.get(sectorId);
+    const sectorUpdate: Record<string, unknown> &
+      Pick<Partial<CorporateSector>, "plantsPnl" | "internalSupplyReceipt"> = {
+      revenue: writeCorpEconomicLocal(plantsNameplateRevenue, sectorCurrencyCode, sectorFxRate),
+      ...(productOutput
+        ? {
+            outputUnitsByCommodity: productOutput.outputUnitsByCommodity,
+            outputAnchorByCommodity: productOutput.outputAnchorByCommodity,
+            productQualityByCommodity: productOutput.productQualityByCommodity,
+            productOutputCapacityUnits: plantsCapacity,
+          }
+        : {}),
+      ...(market.plantsEnabled && clearing?.productProjectId && clearing.productOutputTurn === turn
+        ? {
+            productLineProjectId: clearing.productProjectId,
+            productLineOutputTurn: clearing.productOutputTurn,
+            productLineOutputUnitsByCommodity: clearing.projectOutputUnitsByCommodity ?? {},
+            productLineSoldUnitsByCommodity: clearing.projectSoldUnitsByCommodity ?? {},
+            productLineQualityByCommodity: clearing.projectQualityByCommodity ?? {},
+          }
+        : {}),
+      contractAchievableUnits: Math.round(contractAchievableUnits * 100) / 100,
+      currentGrowthRate: newCurrentGrowthRate,
+      targetGrowthRate: 0,
+      currentGrowthCost: 0,
+      workers: computedWorkers,
+      workersDesired: desiredWorkers,
+      labourStaffingFactor: staffingFactor,
+      productionPolicyLevel: newPolicyLevel,
+      negativeProductionSustainedTurns: newNegativeProductionTurns,
+      // Sprawl margin (pp) the turn applied, for the sector page (SOEs pay on the state's holdings).
+      sprawlMarginPp: Math.round(sprawlMod * 100) / 100,
+      countryId: sectorCountryId,
+      // Surfaced to the corporation UI/API so a $0 sector reads as "suspended
+      // by embargo" rather than looking like a bug.
+      embargoSuspended: embargoSuppressed,
+      // Under the trade-exposure model, the export-exposed revenue share the
+      // embargo stripped this turn (0 under legacy mothball / when unembargoed).
+      // Lets the UI show "trade-restricted - N% of output was exported".
+      embargoExportExposure: embargoTradeExposureActive ? embargoExportExposure : 0,
+      updatedAt: now,
+      ...(sector.sectorType === "extraction"
+        ? {
+            capacityUtilization: Math.round(capacityUtil.utilization * 1000) / 1000,
+            capacityBindingResource: capacityUtil.bindingResource ?? null,
+            capacityHaircutStartTurn: capacityHaircutStartTurn ?? null,
+          }
+        : {}),
+      ...(market.realizationEnabled && !market.clearingEnabled
+        ? { priceRealization: Math.round(priceRealization * 1000) / 1000 }
+        : {}),
+      ...(market.capitalEnabled
+        ? {
+            capitalUtilization:
+              Math.round((plantsCapacity > 0 ? producedUnits / plantsCapacity : 0) * 1000) / 1000,
+            capitalBookAnchor,
+            operatingCapacityUnits: plantsCapacity,
+            operatingCapacityTurn: currentTurn,
+          }
+        : {}),
+      plantsStartTurn: plantsStartTurn ?? null,
+      demandIdleTurns: idleRetirement.streak,
+      lossRunShare: lossRun.share,
+      lossRunStreak: lossRun.streak,
+      plantCrewShare: plantCrew,
+      idleCapacityRetiredUnits,
+      ...(market.throughputEnabled ? { throughputStartTurn: throughputStartTurn ?? null } : {}),
+      ...(deliveryLimited != null || typeof sector.deliveryLimitedFraction === "number"
+        ? {
+            deliveryLimitedFraction: Math.round((deliveryLimited ?? 0) * 1000) / 1000,
+            deliveryLimitedFreightClass:
+              deliveryLimited != null && deliveryLimited > 0
+                ? (market.deliveryLimitedClassBySectorId?.get(sectorId) ?? null)
+                : null,
+          }
+        : {}),
+      laborCost: writeCorpEconomicLocal(
+        sectorLaborCost * TURNS_PER_DAY,
         sectorCurrencyCode,
-        sectorFxRate,
-        plantsCapacity,
-        market,
-        clearing,
-        turn,
-        contractAchievableUnits,
-        newCurrentGrowthRate,
-        computedWorkers,
-        desiredWorkers,
-        staffingFactor,
-        newPolicyLevel,
-        newNegativeProductionTurns,
-        sprawlMod,
-        sectorCountryId,
-        embargoSuppressed,
-        embargoTradeExposureActive,
-        embargoExportExposure,
-        now,
-        capacityUtil,
-        capacityHaircutStartTurn,
-        priceRealization,
-        producedUnits,
-        currentTurn,
-        plantsStartTurn,
-        idleRetirement,
-        lossRun,
-        plantCrew,
-        idleCapacityRetiredUnits,
-        throughputStartTurn,
-        sectorId,
-        sectorLaborCost,
-        constructionInProgressAnchor,
-        plantsMixPrice,
-        inflationMod,
-        debtToGdpMod,
-        deficitMod,
-        stateMetricMargin,
-        hourlyGrowthCost,
-        corp,
-        lookups,
-        fundedSizeLegs,
-        embargoLegacyMothball,
-        fundedRegulatoryBurdenRate,
-        dominanceCostPct,
-        revenueEffectLegs,
-        subsidyMod,
-        exportPremiumMod,
-        nameplateHourlyGrowthCost,
-        nominalHourlyRevenue,
-        corpId,
-        plantsEnabled,
-        strategyRates,
-        basePrices,
+        sectorFxRate
+      ),
+      effectiveMarginModelled: false,
+      ...(market.plantsEnabled
+        ? {
+            internalSupplyReceipt: {
+              ...(market.internalSupplyReceiptsBySectorId?.get(sectorId) ?? {
+                turn: currentTurn,
+                received: {},
+                reserved: {},
+              }),
+              discountCostAnchor:
+                (market.internalSupplyDiscountCostBySectorId?.get(sectorId) ?? 0) * TURNS_PER_DAY,
+            },
+          }
+        : {}),
+      ...workforceAndTransitionFields({
         newUnionization,
         wagePerWorker,
         newWorkerExpectationIndex,
         newStrikeStartedAtTurn,
         newStrikeCooldownUntilTurn,
-        sectorOps,
-        operatingCapacityTarget,
-        originalActivePercent,
-        currentYear,
-      },
-      receipt: sectorReceipt,
+        sector,
+        turn,
+      }),
     };
+    const updateDoc: SectorUpdateOp["updateOne"]["update"] = { $set: sectorUpdate };
+    appendSectorUpdate(
+      { sectorOps, sector, operatingCapacityTarget, originalActivePercent },
+      updateDoc
+    );
+    const result = fundedSectorResult(
+      {
+        hourlyRevenue: 0,
+        effectiveMargin: 0,
+        costs: 0,
+        hourlyGrowthCost: hourlyGrowthCost,
+        regulatoryBurden: 0,
+        fundedSizeCostPp: fundedSizeCostPp({
+          stateOwned: isStateOwned(corp),
+          overheadStage: lookups.fundedOverheadStage ?? 0,
+          overheadMod: fundedSizeLegs.overhead,
+          sprawlMod: fundedSizeLegs.sprawl,
+          dominancePenalty: fundedSizeLegs.dominance,
+        }),
+        fundedRegulatoryBurdenRate: embargoLegacyMothball ? 0 : fundedRegulatoryBurdenRate,
+        fundedDominancePenaltyPp:
+          dominanceCostPct > 0 ? -dominanceCostPct : fundedSizeLegs.dominance,
+        ...fundedRevenueAdjustments({
+          embargoLegacyMothball,
+          lookups,
+          revenueEffectLegs,
+          subsidyMod,
+          dominanceCostPct,
+        }),
+        nameplateHourlyGrowthCost: embargoLegacyMothball ? 0 : nameplateHourlyGrowthCost,
+        nameplateHourlyRevenue: nominalHourlyRevenue,
+        // O1c: paid growth cost this turn (0 only under legacy mothball - froze, paid
+        // nothing; the trade-exposure model keeps investing on the domestic remainder).
+        growthInvestmentAnchor: embargoLegacyMothball ? 0 : hourlyGrowthCost,
+      },
+      sectorReceipt
+    );
+    const fundedResult: SectorTurnResult = Object.assign(result, {
+      newCurrentGrowthRate,
+      plantsUpkeepCost: 0,
+      workers: computedWorkers,
+      constructionInProgressAnchor,
+      npvContribution: market.capitalEnabled ? capitalBookAnchor : 0,
+      ...(plantsMixPrice > 0 ? { outputMixPriceAnchor: plantsMixPrice } : {}),
+      commodityMod: 0,
+      surplusMod: 0,
+      exportPremiumMod,
+      macroMod: inflationMod + debtToGdpMod + deficitMod,
+      stateMetricsCappedTotal: stateMetricMargin.cappedTotal,
+      stateMetricsLegacyTotal: stateMetricMargin.legacyTotal,
+      stateId: sector.stateId,
+      countryId: sectorCountryId,
+    });
+    stampFundedAccounts(
+      { sector, currentTurn, currentYear, lookups, sectorId, sectorCurrencyCode, sectorFxRate },
+      fundedResult,
+      updateDoc,
+      sectorReceipt,
+      env.fundedValuationBySectorId,
+      true
+    );
+    return { kind: "settled" as const, result: fundedResult };
   }
   // Idle upkeep charges owner-idle capacity at a fixed mix-based site cost.
   // Operating losses and temporary outages leave the unit cost unchanged.
@@ -1288,11 +1403,6 @@ function prepareProcessSector(
     },
   };
 }
-export type FundedInlineStageContext = Extract<
-  ReturnType<typeof prepareProcessSector>,
-  { kind: "funded" }
->["context"];
-
 export type ProcessSectorStageContext = Extract<
   ReturnType<typeof prepareProcessSector>,
   { kind: "context" }
@@ -1300,12 +1410,7 @@ export type ProcessSectorStageContext = Extract<
 
 export function processSector(...args: Parameters<typeof prepareProcessSector>): SectorTurnResult {
   const prepared = prepareProcessSector(...args);
-  if (prepared.kind === "funded")
-    return processFundedSectorInline(
-      prepared.context,
-      prepared.receipt,
-      args[0].fundedValuationBySectorId
-    );
+  if (prepared.kind === "settled") return prepared.result;
   const receipt = args[8] ?? args[0].fundedReceiptsBySectorId?.get(prepared.context.sectorId);
   return settleSectorAccounts(
     prepared.context,

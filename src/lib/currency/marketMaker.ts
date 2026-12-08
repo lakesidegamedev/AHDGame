@@ -38,7 +38,7 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { tradeHistoryCollection } from "@/lib/db/repositories/tradeHistory";
 
-interface MarketMakerTradeParams {
+export interface MarketMakerTradeParams {
   /** Stable accepted income-event identity for garnished residual conversions. */
   commandId?: string;
   characterId: ObjectId;
@@ -57,7 +57,7 @@ interface MarketMakerTradeParams {
   quoteContext?: ConversionQuoteContext;
 }
 
-interface MarketMakerTradeResult {
+export interface MarketMakerTradeResult {
   success: boolean;
   error?: string;
   fromAmount: number;
@@ -284,17 +284,17 @@ function resolveMarketMakerSpend(
  *   netAmount = amount - spreadFee
  *   toAmount = netAmount * crossRate
  */
-async function executeMarketMakerTradeInner(
+export async function prepareMarketMakerTrade(
   db: Db,
   params: MarketMakerTradeParams,
-  history = { _id: new ObjectId(), createdAt: new Date() }
-): Promise<MarketMakerTradeResult> {
-  const { characterId, fromCurrency, toCurrency, amount, turn, source, sourceRef } = params;
+  openingBalance?: number
+) {
+  const { characterId, fromCurrency, toCurrency, amount, turn, source } = params;
 
   // Guard: same-currency trades are nonsensical
   if (fromCurrency === toCurrency) {
     return {
-      success: false,
+      success: false as const,
       error: "Cannot trade a currency for itself",
       fromAmount: amount,
       toAmount: 0,
@@ -308,7 +308,7 @@ async function executeMarketMakerTradeInner(
 
   if (!fromCountryId || !toCountryId) {
     return {
-      success: false,
+      success: false as const,
       error: "Invalid currency code",
       fromAmount: amount,
       toAmount: 0,
@@ -318,20 +318,25 @@ async function executeMarketMakerTradeInner(
   }
 
   const collection = params.collectionName ?? "characters";
-  const charDoc = await db
-    .collection(collection)
-    .findOne(
-      { _id: characterId },
-      { projection: { [`currencyBalances.personal.${fromCurrency}`]: 1 } }
-    );
+  const charDoc =
+    openingBalance === undefined
+      ? await db
+          .collection(collection)
+          .findOne(
+            { _id: characterId },
+            { projection: { [`currencyBalances.personal.${fromCurrency}`]: 1 } }
+          )
+      : null;
   const available =
+    openingBalance ??
     (charDoc as { currencyBalances?: { personal?: Partial<Record<CurrencyCode, number>> } } | null)
-      ?.currencyBalances?.personal?.[fromCurrency] ?? 0;
+      ?.currencyBalances?.personal?.[fromCurrency] ??
+    0;
 
   const spendResolution = resolveMarketMakerSpend(amount, available, fromCurrency);
   if ("error" in spendResolution) {
     return {
-      success: false,
+      success: false as const,
       error: spendResolution.error,
       fromAmount: amount,
       toAmount: 0,
@@ -362,7 +367,7 @@ async function executeMarketMakerTradeInner(
   );
   if (!fromExRate || !toExRate) {
     return {
-      success: false,
+      success: false as const,
       error: "Exchange rate not found for one or both currencies",
       fromAmount: amount,
       toAmount: 0,
@@ -382,7 +387,7 @@ async function executeMarketMakerTradeInner(
       toExRate.rate <= 0)
   ) {
     return {
-      success: false,
+      success: false as const,
       error: "Exchange rate is invalid for one or both currencies",
       fromAmount: amount,
       toAmount: 0,
@@ -417,7 +422,7 @@ async function executeMarketMakerTradeInner(
 
   if (!Number.isFinite(crossRate) || crossRate <= 0 || !Number.isSafeInteger(toAmount)) {
     return {
-      success: false,
+      success: false as const,
       error: "Exchange rate is invalid for one or both currencies",
       fromAmount: amount,
       toAmount: 0,
@@ -428,13 +433,59 @@ async function executeMarketMakerTradeInner(
 
   if (toAmount <= 0)
     return {
-      success: false,
+      success: false as const,
       error: "Amount is too small to convert into whole ledger units",
       fromAmount: amount,
       toAmount: 0,
       effectiveRate: 0,
       spreadCharged: 0,
     };
+
+  return {
+    success: true as const,
+    fromCountryId,
+    toCountryId,
+    spendAmount,
+    toAmount,
+    crossRate,
+    spreadFee,
+    tradeAnchor,
+  };
+}
+
+export function marketMakerTradeEntry(
+  params: MarketMakerTradeParams,
+  quote: Extract<Awaited<ReturnType<typeof prepareMarketMakerTrade>>, { success: true }>,
+  createdAt: Date
+): Omit<TradeHistoryEntry, "_id"> {
+  return {
+    buyerCharacterId: params.characterId,
+    sellerCharacterId: null,
+    fromCurrency: params.fromCurrency,
+    toCurrency: params.toCurrency,
+    amount: quote.spendAmount,
+    receivedAmount: quote.toAmount,
+    rate: quote.crossRate,
+    spread: quote.spreadFee,
+    ...(quote.tradeAnchor !== undefined ? { anchorAmount: quote.tradeAnchor } : {}),
+    turn: params.turn,
+    createdAt,
+    source: params.source ?? "manual",
+    ...(params.sourceRef ? { sourceRef: params.sourceRef } : {}),
+  };
+}
+
+async function executeMarketMakerTradeInner(
+  db: Db,
+  params: MarketMakerTradeParams,
+  history = { _id: new ObjectId(), createdAt: new Date() }
+): Promise<MarketMakerTradeResult> {
+  const { characterId, fromCurrency, toCurrency, amount } = params;
+  const collection = params.collectionName ?? "characters";
+  const quote = await prepareMarketMakerTrade(db, params);
+  if (!quote.success) return quote;
+  const { fromCountryId, toCountryId, spendAmount, toAmount, crossRate, spreadFee } = quote;
+  const trade = marketMakerTradeEntry(params, quote, history.createdAt);
 
   if (params.commandId) {
     if (collection !== "characters")
@@ -449,21 +500,7 @@ async function executeMarketMakerTradeInner(
         received: toAmount,
         rate: crossRate,
         fee: spreadFee,
-        trade: {
-          buyerCharacterId: characterId,
-          sellerCharacterId: null,
-          fromCurrency,
-          toCurrency,
-          amount: spendAmount,
-          receivedAmount: toAmount,
-          rate: crossRate,
-          spread: spreadFee,
-          ...(tradeAnchor !== undefined ? { anchorAmount: tradeAnchor } : {}),
-          turn,
-          createdAt: history.createdAt,
-          source: source ?? "manual",
-          ...(sourceRef ? { sourceRef } : {}),
-        },
+        trade,
       }
     )) as unknown as MarketMakerTradeResult;
   }
@@ -498,21 +535,7 @@ async function executeMarketMakerTradeInner(
   }
 
   // Record trade history
-  const tradeEntry: TradeHistoryEntry = {
-    ...history,
-    buyerCharacterId: characterId,
-    sellerCharacterId: null, // market maker
-    fromCurrency,
-    toCurrency,
-    amount: spendAmount,
-    receivedAmount: toAmount,
-    rate: crossRate,
-    spread: spreadFee,
-    ...(tradeAnchor !== undefined ? { anchorAmount: tradeAnchor } : {}),
-    turn,
-    source: source ?? "manual",
-    ...(sourceRef ? { sourceRef } : {}),
-  };
+  const tradeEntry: TradeHistoryEntry = { ...trade, _id: history._id };
   const { insertedId: tradeHistoryId } = await tradeHistoryCollection(db).insertOne(tradeEntry);
 
   // Distribute spread fee: destroy sink; forexRevenue to the source currency's

@@ -1,3 +1,4 @@
+import type { DepositInterestRequest } from "./depositInterestWave";
 import { representedCashDelta } from "@/lib/banking/rules/representedCashDelta";
 import { KeyedQueue } from "@/lib/turn/settlementLanes";
 import {
@@ -13,7 +14,7 @@ import {
 import { creditIncomeAfterTax } from "@/lib/budget/incomePayout";
 import type { IncomePayoutReferenceContext } from "@/lib/budget/incomePayoutContext";
 
-import type { ObjectId, Db, UpdateOneModel } from "mongodb";
+import type { AnyBulkWriteOperation, ObjectId, Db, UpdateOneModel } from "mongodb";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { isDuplicateKeyError } from "@/lib/api/errors";
 import { depositInsuranceFundsCollection } from "@/lib/db/repositories/depositInsuranceFunds";
@@ -146,6 +147,7 @@ export type BankPassResult = {
 
 export type BankPassStage =
   | { stage: "depositFlow"; request?: DepositFlowRequest }
+  | { stage: "depositInterest"; request: DepositInterestRequest }
   | {
       stage: "premium";
       request: PremiumRequest;
@@ -415,44 +417,38 @@ export async function* processOneBank(
   let legacyNewCredits = new Map<string, number>();
   let npcInterestPaid = roundSavingsAmount(npcInterestDue * interestScale, currency);
 
+  const authoritativeInterest =
+    policy.savingsAccounts === "authoritative" && playerInterestPaid > 0;
+  let settledIncome: Awaited<ReturnType<typeof creditIncomeAfterTax>> | undefined;
+  if (authoritativeInterest) {
+    yield {
+      stage: "depositInterest",
+      request: {
+        source: "bank-interest:" + bankIdHex,
+        now: new Date(),
+        credits: credits.map(({ pc, paid }) => ({
+          characterId: pc.characterId,
+          ownerCollection: "characters",
+          currency,
+          gross: paid,
+          income: paid,
+          destination: "currencyBalances.savings." + currency,
+          interest: { authoritative: true, bankId: corp._id },
+        })),
+        apply: (paid) => {
+          settledIncome = paid;
+        },
+      },
+    };
+  }
+
   await stageLocks.run(
     policy.savingsAccounts === "authoritative" && playerInterestPaid <= 0
       ? []
       : depositors.map((depositor) => `characters:${depositor._id}`),
     async () => {
-      if (
-        playerInterestPaid > 0 &&
-        credits.length > 0 &&
-        policy.savingsAccounts === "authoritative"
-      ) {
-        // Net interest increases deposit liabilities. Only withholding draws vault cash.
-        const referenceContext = caches.referenceContext;
-        const treasuryKeys = [`incomeTaxTreasury:${live.countryId ?? currency}`];
-        for (const { pc } of credits) {
-          const key = `characters:${pc.characterId.toHexString()}`;
-          const countryId = referenceContext?.contexts?.get(key)?.countryId;
-          if (countryId) treasuryKeys.push(`incomeTaxTreasury:${countryId}`);
-          for (const debt of referenceContext?.debtsByActor?.get(key) ?? [])
-            treasuryKeys.push(`incomeTaxTreasury:${debt.countryId}`);
-        }
-        const settledIncome = await stageLocks.run(treasuryKeys, () =>
-          creditIncomeAfterTax(
-            db,
-            "bank-interest:" + bankIdHex,
-            turn,
-            new Date(),
-            credits.map(({ pc, paid }) => ({
-              characterId: pc.characterId,
-              ownerCollection: "characters" as const,
-              currency,
-              gross: paid,
-              income: paid,
-              destination: "currencyBalances.savings." + currency,
-              interest: { authoritative: true, bankId: corp._id },
-            })),
-            { referenceContext }
-          )
-        );
+      if (authoritativeInterest) {
+        if (!settledIncome) throw new Error("Deposit interest wave did not settle");
         const withheld = settledIncome.reduce((sum, credit) => sum + credit.gross - credit.net, 0);
         for (const credit of settledIncome)
           netInterestByCharacter.set(credit.characterId.toHexString(), credit.net);
@@ -891,12 +887,24 @@ export async function settleInsurancePremiumWave(
   funds: Map<CurrencyCode, DepositInsuranceFund>,
   canBatch: boolean
 ): Promise<SettleInsurancePremiumResult[]> {
-  const first = requests[0];
-  if (!first) return [];
-  const fund = funds.get(first.input.currency);
-  const insured = requests.filter(({ input }) => input.insuredDeposits > 0);
-  if (canBatch && fund && insured.length && requests.every(({ receipt }) => !receipt)) {
-    const settled = await settlePremiumBatch(db, turn, fund, insured);
+  if (!requests.length) return [];
+  const uniqueCurrencies = new Set(requests.map(({ input }) => input.currency));
+  const insured = requests.flatMap((request, index) =>
+    request.input.insuredDeposits > 0 ? [{ index, request }] : []
+  );
+  if (
+    canBatch &&
+    insured.length &&
+    requests.every(
+      ({ receipt, input }) => !receipt && (input.insuredDeposits <= 0 || funds.has(input.currency))
+    )
+  ) {
+    const settled = await settlePremiumBatch(
+      db,
+      turn,
+      funds,
+      insured.map(({ request }) => request)
+    );
     if (settled) {
       let i = 0;
       return Promise.all(
@@ -905,11 +913,34 @@ export async function settleInsurancePremiumWave(
         )
       );
     }
+    if (uniqueCurrencies.size > 1) {
+      const byCurrency = new Map<CurrencyCode, Array<{ index: number; request: PremiumRequest }>>();
+      requests.forEach((request, index) => {
+        const group = byCurrency.get(request.input.currency) ?? [];
+        group.push({ index, request });
+        byCurrency.set(request.input.currency, group);
+      });
+      const out = new Array<SettleInsurancePremiumResult>(requests.length);
+      for (const group of byCurrency.values()) {
+        const groupResults = await settleInsurancePremiumWave(
+          db,
+          turn,
+          group.map(({ request }) => request),
+          funds,
+          canBatch
+        );
+        group.forEach(({ index }, i) => {
+          out[index] = groupResults[i]!;
+        });
+      }
+      return out;
+    }
+    const currency = requests[0]!.input.currency;
     const refreshed = await depositInsuranceFundsCollection(db).findOne({
-      _id: first.input.currency,
+      _id: currency,
     });
-    if (refreshed) funds.set(first.input.currency, refreshed);
-    else funds.delete(first.input.currency);
+    if (refreshed) funds.set(currency, refreshed);
+    else funds.delete(currency);
   }
   const results: SettleInsurancePremiumResult[] = [];
   for (const request of requests) results.push(await request.fallback());
@@ -919,136 +950,192 @@ export async function settleInsurancePremiumWave(
 async function settlePremiumBatch(
   db: Db,
   turn: number,
-  fund: DepositInsuranceFund,
+  funds: Map<CurrencyCode, DepositInsuranceFund>,
   requests: PremiumRequest[]
 ): Promise<SettleInsurancePremiumResult[] | undefined> {
-  const currency = fund._id;
-  const openingExposure = fund.insuredDepositExposureTurnsLifetime ?? 0;
-  const openingPaid = fund.premiumsCollectedLifetime ?? 0;
-  const closing = { balance: fund.balance, exposure: openingExposure, paid: openingPaid };
-  const pricingEvidenceStartTurn = Math.min(fund.pricingEvidenceStartTurn ?? turn, turn);
-  const plans = requests.map(({ input }, index) => {
-    const premiumBaseRate = computeEvidenceBasedPremiumAnnualRate({
-      currentTurn: turn,
-      firstMeasuredTurn:
-        index === 0 ? (fund.pricingEvidenceStartTurn ?? turn) : pricingEvidenceStartTurn,
-      insuredDepositTurns: closing.exposure,
-      paidClaims: fund.measuredPaidClaimsSincePricingStart ?? 0,
-      grossPayouts: fund.measuredGrossClaimsSincePricingStart ?? 0,
-      recoveries: fund.measuredRecoveriesSincePricingStart ?? 0,
-      fundBalance: closing.balance,
-    });
-    const premiumDue = computeInsurancePremium(
-      input.insuredDeposits,
-      input.reserveRatioActual,
-      input.reserveRatioRequired,
-      premiumBaseRate
-    );
-    const premiumPaid = Math.min(
-      premiumDue,
-      Number.isFinite(input.cashReserves) ? Math.max(0, input.cashReserves) : 0
-    );
-    const quote = {
-      insuredDeposits: input.insuredDeposits,
-      premiumPaid,
-      premiumDue,
-      shortfall: premiumDue - premiumPaid,
-    };
-    closing.balance += premiumPaid;
-    closing.paid += premiumPaid;
-    closing.exposure += input.insuredDeposits;
-    const transition: BankingTransition = {
-      key: insurancePremiumReceiptKey(input.bankId, input.charteredTurn, turn),
-      kind: "insurance_premium",
-      turn,
-      currency,
-      legs:
-        premiumPaid > 0
-          ? [
-              {
-                kind: "debit",
-                amount: premiumPaid,
-                collection: "corporations",
-                filter: {
-                  _id: input.bankId,
-                  countryId: input.countryId === undefined ? { $exists: false } : input.countryId,
-                  "bankCharter.status": "active",
-                  "bankCharter.charteredTurn": input.charteredTurn,
-                  "bankCharter.currency": currency,
+  const byCurrency = new Map<CurrencyCode, Array<{ index: number; request: PremiumRequest }>>();
+  requests.forEach((request, index) => {
+    const group = byCurrency.get(request.input.currency) ?? [];
+    group.push({ index, request });
+    byCurrency.set(request.input.currency, group);
+  });
+  const orderedPlans = new Array<{
+    transition: BankingTransition;
+    result: SettleInsurancePremiumResult;
+  }>(requests.length);
+  const fundOps: AnyBulkWriteOperation<DepositInsuranceFund>[] = [];
+  const fundCommits: Array<{
+    currency: CurrencyCode;
+    fund: DepositInsuranceFund;
+    closing: { balance: number; exposure: number; paid: number };
+    paid: number;
+    pricingEvidenceStartTurn: number;
+    credit: number;
+    groupRequests: PremiumRequest[];
+  }> = [];
+  const now = new Date();
+  for (const [currency, group] of byCurrency) {
+    const fund = funds.get(currency);
+    if (!fund) return;
+    const openingExposure = fund.insuredDepositExposureTurnsLifetime ?? 0;
+    const openingPaid = fund.premiumsCollectedLifetime ?? 0;
+    const closing = { balance: fund.balance, exposure: openingExposure, paid: openingPaid };
+    const pricingEvidenceStartTurn = Math.min(fund.pricingEvidenceStartTurn ?? turn, turn);
+    for (const [groupIndex, { index, request }] of group.entries()) {
+      const { input } = request;
+      const premiumBaseRate = computeEvidenceBasedPremiumAnnualRate({
+        currentTurn: turn,
+        firstMeasuredTurn:
+          groupIndex === 0 ? (fund.pricingEvidenceStartTurn ?? turn) : pricingEvidenceStartTurn,
+        insuredDepositTurns: closing.exposure,
+        paidClaims: fund.measuredPaidClaimsSincePricingStart ?? 0,
+        grossPayouts: fund.measuredGrossClaimsSincePricingStart ?? 0,
+        recoveries: fund.measuredRecoveriesSincePricingStart ?? 0,
+        fundBalance: closing.balance,
+      });
+      const premiumDue = computeInsurancePremium(
+        input.insuredDeposits,
+        input.reserveRatioActual,
+        input.reserveRatioRequired,
+        premiumBaseRate
+      );
+      const premiumPaid = Math.min(
+        premiumDue,
+        Number.isFinite(input.cashReserves) ? Math.max(0, input.cashReserves) : 0
+      );
+      const quote = {
+        insuredDeposits: input.insuredDeposits,
+        premiumPaid,
+        premiumDue,
+        shortfall: premiumDue - premiumPaid,
+      };
+      closing.balance += premiumPaid;
+      closing.paid += premiumPaid;
+      closing.exposure += input.insuredDeposits;
+      const transition: BankingTransition = {
+        key: insurancePremiumReceiptKey(input.bankId, input.charteredTurn, turn),
+        kind: "insurance_premium",
+        turn,
+        currency,
+        legs:
+          premiumPaid > 0
+            ? [
+                {
+                  kind: "debit",
+                  amount: premiumPaid,
+                  collection: "corporations",
+                  filter: {
+                    _id: input.bankId,
+                    countryId: input.countryId === undefined ? { $exists: false } : input.countryId,
+                    "bankCharter.status": "active",
+                    "bankCharter.charteredTurn": input.charteredTurn,
+                    "bankCharter.currency": currency,
+                  },
+                  path: "bankCharter.cashReserves",
+                  note: "insurance premium leaves the original bank charter",
                 },
-                path: "bankCharter.cashReserves",
-                note: "insurance premium leaves the original bank charter",
-              },
-              {
-                kind: "credit",
-                amount: premiumPaid,
-                collection: "depositInsuranceFunds",
-                filter: { _id: currency },
-                path: "balance",
-                note: "premium into the currency's insurance fund",
-              },
-            ]
-          : [],
-      projections: [],
-      event: {
-        kind: "account.withdrawn",
-        command: "bank.insurance.premium",
-        amount: premiumPaid,
-        meta: {
-          ...quote,
-          reserveRatioActual: input.reserveRatioActual,
-          reserveRatioRequired: input.reserveRatioRequired,
-          premiumBaseRate,
-          bankId: input.bankId.toString(),
-          charteredTurn: input.charteredTurn,
-          currency,
-          countryIdWasPresent: input.countryId !== undefined,
-          ...(input.countryId !== undefined ? { countryId: input.countryId } : {}),
+                {
+                  kind: "credit",
+                  amount: premiumPaid,
+                  collection: "depositInsuranceFunds",
+                  filter: { _id: currency },
+                  path: "balance",
+                  note: "premium into the currency's insurance fund",
+                },
+              ]
+            : [],
+        projections: [],
+        event: {
+          kind: "account.withdrawn",
+          command: "bank.insurance.premium",
+          amount: premiumPaid,
+          meta: {
+            ...quote,
+            reserveRatioActual: input.reserveRatioActual,
+            reserveRatioRequired: input.reserveRatioRequired,
+            premiumBaseRate,
+            bankId: input.bankId.toString(),
+            charteredTurn: input.charteredTurn,
+            currency,
+            countryIdWasPresent: input.countryId !== undefined,
+            ...(input.countryId !== undefined ? { countryId: input.countryId } : {}),
+          },
         },
+      };
+      orderedPlans[index] = {
+        transition,
+        result: { ...quote, cashDebited: premiumPaid, applied: true },
+      };
+    }
+    const credit = closing.balance - fund.balance;
+    const exposure = closing.exposure - openingExposure;
+    const paid = closing.paid - openingPaid;
+    if (
+      fund.balance + credit !== closing.balance ||
+      openingExposure + exposure !== closing.exposure ||
+      openingPaid + paid !== closing.paid
+    )
+      return;
+    const fundFilter = {
+      _id: currency,
+      balance: fund.balance,
+      insuredDepositExposureTurnsLifetime: fund.insuredDepositExposureTurnsLifetime ?? {
+        $exists: false,
+      },
+      premiumsCollectedLifetime: fund.premiumsCollectedLifetime ?? { $exists: false },
+      pricingEvidenceStartTurn: fund.pricingEvidenceStartTurn ?? { $exists: false },
+      measuredPaidClaimsSincePricingStart: fund.measuredPaidClaimsSincePricingStart ?? {
+        $exists: false,
+      },
+      measuredGrossClaimsSincePricingStart: fund.measuredGrossClaimsSincePricingStart ?? {
+        $exists: false,
+      },
+      measuredRecoveriesSincePricingStart: fund.measuredRecoveriesSincePricingStart ?? {
+        $exists: false,
       },
     };
-    return { transition, result: { ...quote, cashDebited: premiumPaid, applied: true } };
-  });
-  const credit = closing.balance - fund.balance;
-  const exposure = closing.exposure - openingExposure;
-  const paid = closing.paid - openingPaid;
-  if (
-    fund.balance + credit !== closing.balance ||
-    openingExposure + exposure !== closing.exposure ||
-    openingPaid + paid !== closing.paid
-  )
-    return;
-  const members = plans.map(({ transition }) => transition);
+    fundOps.push({
+      updateOne: {
+        filter: {
+          ...fundFilter,
+          ...representedCashDelta("balance", credit),
+          pendingMoneyMoveReceipt: { $exists: false },
+          pendingSettlementProjection: { $exists: false },
+        },
+        update: {
+          $inc: {
+            insuredDepositExposureTurnsLifetime: exposure,
+            ...(credit > 0
+              ? { balance: credit, premiumsCollectedLifetime: paid, moneyMoveRevision: 1 }
+              : {}),
+          },
+          $set: { pricingEvidenceStartTurn, updatedAt: now },
+        },
+      },
+    });
+    fundCommits.push({
+      currency,
+      fund,
+      closing,
+      paid,
+      pricingEvidenceStartTurn,
+      credit,
+      groupRequests: group.map(({ request }) => request),
+    });
+  }
+  const members = orderedPlans.map(({ transition }) => transition);
+  const currenciesLabel = [...byCurrency.keys()].sort().join("+");
   const digest = createHash("sha256")
     .update(members.map(({ key }) => key).join(":"))
     .digest("hex");
-  const key = turnMoveKey("insurance-premium-wave", `${currency}:${digest}`, turn);
-  const fundFilter = {
-    _id: currency,
-    balance: fund.balance,
-    insuredDepositExposureTurnsLifetime: fund.insuredDepositExposureTurnsLifetime ?? {
-      $exists: false,
-    },
-    premiumsCollectedLifetime: fund.premiumsCollectedLifetime ?? { $exists: false },
-    pricingEvidenceStartTurn: fund.pricingEvidenceStartTurn ?? { $exists: false },
-    measuredPaidClaimsSincePricingStart: fund.measuredPaidClaimsSincePricingStart ?? {
-      $exists: false,
-    },
-    measuredGrossClaimsSincePricingStart: fund.measuredGrossClaimsSincePricingStart ?? {
-      $exists: false,
-    },
-    measuredRecoveriesSincePricingStart: fund.measuredRecoveriesSincePricingStart ?? {
-      $exists: false,
-    },
-  };
+  const key = turnMoveKey("insurance-premium-wave", `${currenciesLabel}:${digest}`, turn);
   try {
     await withSessionDb(db, async (tx) => {
       await requireFreshBankStageKeys(
         tx,
         members.map(({ key }) => key)
       );
-      const now = new Date();
-      const vaults = plans.flatMap(({ transition, result }) => {
+      const vaults = orderedPlans.flatMap(({ transition, result }) => {
         const amount = result.premiumPaid;
         if (!(amount > 0)) return [];
         return [
@@ -1070,28 +1157,12 @@ async function settlePremiumBatch(
         ];
       });
       if (vaults.length) {
-        if (!(credit > 0)) throw new BankStageBatchGuardMiss();
+        if (fundCommits.every(({ credit }) => !(credit > 0))) throw new BankStageBatchGuardMiss();
         const banks = await corporationsCollection(tx).bulkWrite(vaults);
         if (banks.matchedCount !== vaults.length) throw new BankStageBatchGuardMiss();
       }
-      const updated = await depositInsuranceFundsCollection(tx).updateOne(
-        {
-          ...fundFilter,
-          ...representedCashDelta("balance", credit),
-          pendingMoneyMoveReceipt: { $exists: false },
-          pendingSettlementProjection: { $exists: false },
-        },
-        {
-          $inc: {
-            insuredDepositExposureTurnsLifetime: exposure,
-            ...(credit > 0
-              ? { balance: credit, premiumsCollectedLifetime: paid, moneyMoveRevision: 1 }
-              : {}),
-          },
-          $set: { pricingEvidenceStartTurn, updatedAt: now },
-        }
-      );
-      if (updated.matchedCount !== 1) throw new BankStageBatchGuardMiss();
+      const updated = await depositInsuranceFundsCollection(tx).bulkWrite(fundOps);
+      if (updated.matchedCount !== fundOps.length) throw new BankStageBatchGuardMiss();
       await insertBankStageAliases(tx, key, members);
     });
   } catch (error) {
@@ -1102,13 +1173,15 @@ async function settlePremiumBatch(
       return;
     throw error;
   }
-  fund.balance = closing.balance;
-  fund.insuredDepositExposureTurnsLifetime = closing.exposure;
-  if (paid > 0) fund.premiumsCollectedLifetime = closing.paid;
-  fund.pricingEvidenceStartTurn = pricingEvidenceStartTurn;
-  forgetSettlementTarget(db, "cash", "depositInsuranceFunds", currency);
-  forgetSettlementTarget(db, "projection", "depositInsuranceFunds", currency);
-  for (const { input } of requests)
-    forgetSettlementTarget(db, "cash", "corporations", input.bankId);
-  return plans.map(({ result }) => result);
+  for (const commit of fundCommits) {
+    commit.fund.balance = commit.closing.balance;
+    commit.fund.insuredDepositExposureTurnsLifetime = commit.closing.exposure;
+    if (commit.paid > 0) commit.fund.premiumsCollectedLifetime = commit.closing.paid;
+    commit.fund.pricingEvidenceStartTurn = commit.pricingEvidenceStartTurn;
+    forgetSettlementTarget(db, "cash", "depositInsuranceFunds", commit.currency);
+    forgetSettlementTarget(db, "projection", "depositInsuranceFunds", commit.currency);
+    for (const { input } of commit.groupRequests)
+      forgetSettlementTarget(db, "cash", "corporations", input.bankId);
+  }
+  return orderedPlans.map(({ result }) => result);
 }

@@ -30,6 +30,15 @@ export type UKElectionType =
 export type ElectionStatus = "upcoming" | "active" | "completed" | "resolved" | "cancelled";
 
 export interface Election {
+  /** Player forecast-league entries keyed by character id. Absent until the first entry. */
+  forecastLeague?: Record<
+    string,
+    {
+      probabilities: Record<string, number>;
+      submittedAtTurn: number;
+      submittedAt: Date;
+    }
+  >;
   /** Serializes overlapping primary snapshot and ballot publications. */
   primarySnapshotRevision?: number;
   brazilPresidentialRound?: 1 | 2;

@@ -151,6 +151,7 @@ export type {
 export type { NationalizationLedgerEntry } from "./nationalizationLedger";
 export type {
   Corporation,
+  CorporationResolution,
   CorporateSector,
   SectorBuildOrder,
   ShareOrder,

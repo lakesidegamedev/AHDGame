@@ -288,7 +288,11 @@ export async function advanceFundedStateRuns(
     preparedSectors: readonly { plan: ProductionPlan }[];
     ownerKindByCompany: ReadonlyMap<string, string>;
   },
-  lookups: Pick<CorporationLookups, "preset" | "federalBudgets">
+  lookups: Pick<CorporationLookups, "preset" | "federalBudgets">,
+  references?: {
+    gameConfig: { ledgerShadow?: boolean; treasuryCashLedgerEnabled?: boolean } | null;
+    exchangeRates: Promise<readonly { currencyCode: string; rate: number }[]>;
+  }
 ): Promise<StateAdvances> {
   const started = performance.now();
   try {
@@ -296,46 +300,48 @@ export async function advanceFundedStateRuns(
       [...demand.ownerKindByCompany].flatMap(([id, kind]) => (kind === "state" ? [id] : []))
     );
     if (!stateCorpIds.size) return new Map();
-    const ledger = gameConfigCollection(db)
-      .findOne(
-        { _id: "default" },
-        { projection: { ledgerShadow: 1, treasuryCashLedgerEnabled: 1 } }
-      )
-      .then(async (config) => {
-        const ledgerShadowEnabled = config?.ledgerShadow === true;
-        const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
-        // The producer lookup also includes authored rates for operating cash.
-        const rates = ledgerShadowEnabled
-          ? new Map(
-              (
-                await exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
+    const gameConfig = references
+      ? Promise.resolve(references.gameConfig)
+      : gameConfigCollection(db).findOne(
+          { _id: "default" },
+          { projection: { ledgerShadow: 1, treasuryCashLedgerEnabled: 1 } }
+        );
+    const ledger = gameConfig.then(async (config) => {
+      const ledgerShadowEnabled = config?.ledgerShadow === true;
+      const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
+      // The producer lookup also includes authored rates for operating cash.
+      const rates = ledgerShadowEnabled
+        ? new Map(
+            (
+              await (references?.exchangeRates ??
+                exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
                   .find({}, { projection: { currencyCode: 1, rate: 1 } })
-                  .toArray()
-              ).map(({ currencyCode, rate }) => [currencyCode, rate])
-            )
-          : ctx.rates;
-        return (ctx.ledger = {
-          context:
-            ledgerShadowEnabled || treasuryCashLedgerEnabled
-              ? {
-                  turn: ctx.turn,
-                  preset: lookups.preset ?? DEFAULT_SEED_PRESET,
-                  rates,
-                  treasuryCurrencies: new Map(
-                    lookups.federalBudgets.map((budget) => [
-                      budget.countryId,
-                      snapshotTreasuryCurrency({
-                        countryId: budget.countryId,
-                        currencyCode: budget.currencyCode as CurrencyCode | undefined,
-                      }),
-                    ])
-                  ),
-                  ledgerShadowEnabled,
-                  treasuryCashLedgerEnabled,
-                }
-              : null,
-        });
+                  .toArray())
+            ).map(({ currencyCode, rate }) => [currencyCode, rate])
+          )
+        : ctx.rates;
+      return (ctx.ledger = {
+        context:
+          ledgerShadowEnabled || treasuryCashLedgerEnabled
+            ? {
+                turn: ctx.turn,
+                preset: lookups.preset ?? DEFAULT_SEED_PRESET,
+                rates,
+                treasuryCurrencies: new Map(
+                  lookups.federalBudgets.map((budget) => [
+                    budget.countryId,
+                    snapshotTreasuryCurrency({
+                      countryId: budget.countryId,
+                      currencyCode: budget.currencyCode as CurrencyCode | undefined,
+                    }),
+                  ])
+                ),
+                ledgerShadowEnabled,
+                treasuryCashLedgerEnabled,
+              }
+            : null,
       });
+    });
     return await advanceStateRuns(db, ctx, {
       plans: demand.preparedSectors.map(({ plan }) => plan),
       stateCorpIds,

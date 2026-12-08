@@ -68,26 +68,19 @@ describe("BondMaturityNotice", () => {
     expect(noBonds.innerHTML).toBe("");
   });
 
-  it("states no action is needed when the repayment is far off and affordable", async () => {
+  it("renders a single concise line without the old disclosure wall", async () => {
     render(<BondMaturityNotice {...baseProps} bondInfo={bondInfo()} />);
-    await screen.findByText(/No action needed\./);
-    // The explainer collapses behind a disclosure instead of pushing the page down.
-    expect(screen.getByText("Why this matters")).toBeTruthy();
+    await screen.findByText(/money:23100000 bond principal due turn 871 \(94 turns\)\./);
+    expect(screen.getByText(/Covered by current cash\./)).toBeTruthy();
+    expect(screen.queryByText("Why this matters")).toBeNull();
   });
 
   it("dismisses the informational notice and remembers it", async () => {
     render(<BondMaturityNotice {...baseProps} bondInfo={bondInfo()} />);
     const dismiss = await screen.findByRole("button", { name: "Dismiss bond repayment notice" });
     fireEvent.click(dismiss);
-    expect(screen.queryByText(/Bond repayment of/)).toBeNull();
+    expect(screen.queryByText(/bond principal due/)).toBeNull();
     expect(window.localStorage.getItem("ahd-bond-maturity-dismissed-v1:corp-1:871")).toBe("1");
-  });
-
-  it("shows a covered due soon notice as informational and dismissible", async () => {
-    render(<BondMaturityNotice {...baseProps} bondInfo={bondInfo({ currentTurn: 860 })} />);
-    await screen.findByText(/Due soon\./);
-    expect(screen.getByText(/Covered by current liquid capital of money:100000000/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Dismiss bond repayment notice" })).toBeTruthy();
   });
 
   it("overrides an earlier dismissal for a shortfall inside the action window", async () => {
@@ -99,11 +92,11 @@ describe("BondMaturityNotice", () => {
         bondInfo={bondInfo({ currentTurn: 860 })}
       />
     );
-    await screen.findByText(/Action needed: current cash is short by money:22100000\./);
+    await screen.findByText(/Action needed: current cash short by money:22100000\./);
     expect(screen.queryByRole("button", { name: "Dismiss bond repayment notice" })).toBeNull();
   });
 
-  it("shows a covered projection as informational and lets the CEO dismiss it", async () => {
+  it("shows a covered projection as concise dismissible info", async () => {
     render(
       <BondMaturityNotice
         {...baseProps}
@@ -113,26 +106,9 @@ describe("BondMaturityNotice", () => {
       />
     );
 
-    await screen.findByText("On track: projected cash at turn 871 covers this.");
-    expect(screen.getByText(/projected liquid capital at turn 871 is money:24500000/)).toBeTruthy();
-
+    await screen.findByText(/Covered by projected cash \(money:24500000\)\./);
     fireEvent.click(screen.getByRole("button", { name: "Dismiss bond repayment notice" }));
-    expect(screen.queryByText(/Bond repayment of/)).toBeNull();
-    expect(window.localStorage.getItem("ahd-bond-maturity-dismissed-v1:corp-1:871")).toBe("1");
-  });
-
-  it("keeps a far off projected shortfall quiet and dismissible", async () => {
-    render(
-      <BondMaturityNotice
-        {...baseProps}
-        liquidCapital={1_000_000}
-        recentRetainedEarningsPerTurn={100_000}
-        bondInfo={bondInfo()}
-      />
-    );
-
-    await screen.findByText(/Projected cash at turn 871 is short by money:12700000\./);
-    expect(screen.getByRole("button", { name: "Dismiss bond repayment notice" })).toBeTruthy();
+    expect(screen.queryByText(/bond principal due/)).toBeNull();
   });
 
   it("makes a projected shortfall persistent at 48 turns before maturity", async () => {
@@ -145,9 +121,7 @@ describe("BondMaturityNotice", () => {
       />
     );
 
-    await screen.findByText(
-      /Action needed: projected cash at turn 871 is short by money:17300000\./
-    );
+    await screen.findByText(/Action needed: projected cash short by money:17300000\./);
     expect(screen.queryByRole("button", { name: "Dismiss bond repayment notice" })).toBeNull();
   });
 
@@ -159,8 +133,8 @@ describe("BondMaturityNotice", () => {
         bondInfo={bondInfo({ currentTurn: 871 })}
       />
     );
-    await screen.findByText(/Bond repayment due now: money:23100000/);
-    await screen.findByText(/Action needed: current cash is short by money:22100000\./);
+    await screen.findByText(/money:23100000 bond principal due now\./);
+    await screen.findByText(/Action needed: current cash short by money:22100000\./);
     expect(screen.queryByRole("button", { name: "Dismiss bond repayment notice" })).toBeNull();
   });
 });

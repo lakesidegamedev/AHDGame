@@ -655,6 +655,7 @@ async function processNppCorporationDecisions(
   let conversionPaceShare = 0;
   let fundedRestartStage = 0;
   let productFillStage = 0;
+  let captiveDeliveryStage = 0;
   let shortageGrowthFinanceConfig: ShortageGrowthFinanceConfig | null = null;
   let bankRates: RelocationPrimeBank[] | undefined;
   const cohortCountryIds = [...new Set(nppCorps.map((c) => c.countryId))];
@@ -755,6 +756,7 @@ async function processNppCorporationDecisions(
     fundedRestartStage = nppGameConfig?.producerFundedRestartStage ?? 0;
     shortageGrowthFinanceConfig = resolveShortageGrowthFinanceConfig(nppGameConfig);
     productFillStage = nppGameConfig?.nppGrowthPerProductFillStage ?? 0;
+    captiveDeliveryStage = nppGameConfig?.producerCaptiveDeliveryStage ?? 0;
     const nationalShareOf = buildNppNationalShareResolver(globalSectors);
     plants = {
       enabled: true,
@@ -1029,6 +1031,7 @@ async function processNppCorporationDecisions(
           : undefined,
         ...(shortageGrowthFinance && !autopilot ? { shortageGrowthFinance } : {}),
         ...(productFillStage >= 1 ? { productFillStage } : {}),
+        ...(captiveDeliveryStage >= 1 ? { captiveDeliveryStage } : {}),
       };
       let decision = makeNppCorpDecision(
         decisionContext,

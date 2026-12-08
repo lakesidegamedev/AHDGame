@@ -1,3 +1,4 @@
+import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
 import { createHash } from "node:crypto";
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { BankSovereignClaim, FederalBudget } from "@/lib/db/types/budget";
@@ -947,18 +948,19 @@ export async function prepareBankSovereignClaimPass(
     grouped.flatMap(({ claims }) => claims)
   );
   const batched = new Set<string>();
-  const waveSize = 24;
-  for (let start = 0; start < grouped.length; start += waveSize) {
-    const wave = grouped.slice(start, start + waveSize);
-    const settled = await settleFreshClaimWave(
-      db,
-      wave,
-      data.receiptsByClaim,
-      data.bankById,
-      attemptTurn
+  const waves = Array.from({ length: Math.ceil(grouped.length / 48) }, (_, index) =>
+    grouped.slice(index * 48, (index + 1) * 48)
+  );
+  const locks = new KeyedQueue();
+  await runInLanes(waves, 8, async (wave) => {
+    const keys = wave.flatMap(({ claims }) =>
+      claims.flatMap(({ bankId, currencyCode }) => [`bank:${bankId}`, `currency:${currencyCode}`])
+    );
+    const settled = await locks.run(keys, () =>
+      settleFreshClaimWave(db, wave, data.receiptsByClaim, data.bankById, attemptTurn)
     );
     for (const id of settled) batched.add(id);
-  }
+  });
   return { ...data, batched };
 }
 

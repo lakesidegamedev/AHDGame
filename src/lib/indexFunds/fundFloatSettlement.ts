@@ -1,3 +1,4 @@
+import { BankStageBatchGuardMiss } from "@/lib/banking/npcBulkLoanService";
 /**
  * Fund float trades freeze cash, share custody and receipts before settlement.
  * settleFundFloatPlan resumes the quote or reverses a proven refusal.
@@ -106,7 +107,6 @@ const completed = (result: SettlementResult) =>
 
 /** A fresh quote cannot supersede a pending plan or an unacknowledged target outcome. */
 export async function claimFundFloatPlan(db: Db, fund: SettlementFund, plan: FundFloatPlan) {
-  const generation = fund.floatSettlementGeneration;
   // Retain completed quotes before a later trade replaces the fund's active plan.
   // A multi-sale redemption can then undo its own trades in reverse order.
   const previous = fund.floatSettlementPlan;
@@ -118,13 +118,22 @@ export async function claimFundFloatPlan(db: Db, fund: SettlementFund, plan: Fun
       { $setOnInsert: { fundId: fund._id, plan: previous } },
       { upsert: true }
     );
-  const claimed = await indexFundsCollection<SettlementFund>(db).findOneAndUpdate(
-    {
+  const { filter, update } = fundFloatClaim(fund, plan);
+  const claimed = await indexFundsCollection<SettlementFund>(db).findOneAndUpdate(filter, update, {
+    returnDocument: "after",
+    projection: { _id: 1 },
+  });
+  return claimed !== null;
+}
+
+function fundFloatClaim(fund: SettlementFund, plan: FundFloatPlan) {
+  return {
+    filter: {
       _id: fund._id,
       cashAnchor: fund.cashAnchor,
       ...(fund.mandate?.mode === "picked_stocks" ? { mandate: fund.mandate } : {}),
       holdings: fund.holdings,
-      floatSettlementGeneration: generation ?? { $exists: false },
+      floatSettlementGeneration: fund.floatSettlementGeneration ?? { $exists: false },
       pendingMoneyMoveReceipt: { $exists: false },
       pendingSettlementProjection: { $exists: false },
       $or: [
@@ -132,13 +141,37 @@ export async function claimFundFloatPlan(db: Db, fund: SettlementFund, plan: Fun
         { "floatSettlementPlan.state": { $in: ["completed", "cancelled"] } },
       ],
     },
-    {
-      $set: { floatSettlementPlan: plan },
-      $inc: { floatSettlementGeneration: 1 },
-    },
-    { returnDocument: "after", projection: { _id: 1 } }
+    update: { $set: { floatSettlementPlan: plan }, $inc: { floatSettlementGeneration: 1 } },
+  };
+}
+
+export async function claimFundFloatPlans(
+  tx: Db,
+  rows: readonly { fund: SettlementFund; plan: FundFloatPlan }[]
+) {
+  const prior = rows.flatMap(({ fund }) => {
+    const plan = fund.floatSettlementPlan;
+    return plan && plan.state !== "pending"
+      ? [
+          {
+            updateOne: {
+              filter: { _id: plan.key },
+              update: { $setOnInsert: { fundId: fund._id, plan } },
+              upsert: true,
+            },
+          },
+        ]
+      : [];
+  });
+  if (prior.length)
+    await fundFloatSettlementsCollection<{ _id: string; fundId: ObjectId; plan: FundFloatPlan }>(
+      tx
+    ).bulkWrite(prior);
+  const claimed = await indexFundsCollection<SettlementFund>(tx).bulkWrite(
+    rows.map(({ fund, plan }) => ({ updateOne: fundFloatClaim(fund, plan) })),
+    { ordered: false }
   );
-  return claimed !== null;
+  if (claimed.matchedCount !== rows.length) throw new BankStageBatchGuardMiss();
 }
 
 /** Freeze compensation only from the journal's proven refusal and applied outcomes. */
@@ -267,14 +300,21 @@ async function compensateRefusal(
 }
 
 /** Unknown acknowledgements resume the original plan; only proven refusals reverse it. */
-export async function settleFundFloatPlan(db: Db, fundId: ObjectId, plan: FundFloatPlan) {
-  const original = await indexFundsCollection<SettlementFund>(db).findOne(
-    { _id: fundId, "floatSettlementPlan.key": plan.key },
-    { projection: { floatSettlementPlan: 1 } }
-  );
-  if (!original?.floatSettlementPlan)
-    throw new Error("The original fund float quote is unavailable");
-  plan = original.floatSettlementPlan;
+export async function settleFundFloatPlan(
+  db: Db,
+  fundId: ObjectId,
+  plan: FundFloatPlan,
+  options: { freshlyClaimed?: boolean } = {}
+) {
+  if (!options.freshlyClaimed) {
+    const original = await indexFundsCollection<SettlementFund>(db).findOne(
+      { _id: fundId, "floatSettlementPlan.key": plan.key },
+      { projection: { floatSettlementPlan: 1 } }
+    );
+    if (!original?.floatSettlementPlan)
+      throw new Error("The original fund float quote is unavailable");
+    plan = original.floatSettlementPlan;
+  }
   if (plan.compensation) {
     const refunded = await finish(db, plan.compensation);
     if (!completed(refunded))

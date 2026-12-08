@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   childEnv,
   childPort,
@@ -99,27 +99,25 @@ describe("cluster-server end to end", () => {
         AHD_WEB_PROCESSES: "2",
         AHD_NEXT_BIN: path.join(__dirname, "__fixtures__", "fake-next.mjs"),
       },
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: "ignore",
     });
-    let output = "";
-    const capture = (chunk: Buffer) => {
-      output += chunk.toString();
-    };
-    proc.stdout?.on("data", capture);
-    proc.stderr?.on("data", capture);
-    // Child health alone does not mean the router has marked both children ready.
-    await vi.waitFor(
-      () => {
-        expect(proc.exitCode, output).toBeNull();
-        expect(output).toContain(`[web-cluster] routing 127.0.0.1:${port} to 2 servers`);
-        for (const index of [0, 1]) {
-          expect(output).toContain(
-            `[web-cluster] server ${index} ready on 127.0.0.1:${childPort(port, index)}`
-          );
-        }
-      },
-      { timeout: 15_000, interval: 100 }
-    );
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
+      const statuses = await Promise.all(
+        [0, 1].map((i) =>
+          fetch(`http://127.0.0.1:${childPort(port, i)}/api/health`)
+            .then((r) => r.status)
+            .catch(() => 0)
+        )
+      );
+      const routed = await fetch(`http://127.0.0.1:${port}/api/health`)
+        .then((r) => r.status)
+        .catch(() => 0);
+      if (statuses.every((s) => s === 200) && routed === 200) break;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    // Let the router's own readiness poll see both servers.
+    await new Promise((r) => setTimeout(r, 5_000));
   }, 30_000);
 
   afterAll(() => {

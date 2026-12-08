@@ -56,7 +56,7 @@ import { createSectorAutomationResolver } from "./sectorTurn/turnCache";
 import { activeCapacityConstraintFactor } from "@/lib/corporations/investment/rules";
 import {
   LOW_USE_COLD_UPKEEP_FRACTION,
-  standingProducerSiteBill,
+  standingProducerSiteBills,
 } from "@/lib/corporations/plantCosts/rules";
 import { retoolOperatingCapacityRatio } from "@/lib/corporations/retooling/rules";
 import { applyExtractionResourceCapacityToSupply } from "@/lib/corporations/extractionResourceSupply";
@@ -868,14 +868,14 @@ export function prepareProducerPhysicalSector(input: {
           env.transitionFirstFundedTurn,
           inTransitionWindow
         )
-          ? idleRetireSectorShare(
-              sector,
-              currentTurn,
-              env.transitionFirstFundedTurn != null
-                ? env.transitionFirstFundedTurn + TRANSITION_WINDOW_TURNS
-                : undefined,
-              corp.ceoType === "npp"
-            )
+          ? idleRetireSectorShare(sector, currentTurn, {
+              windowEndTurn:
+                env.transitionFirstFundedTurn != null
+                  ? env.transitionFirstFundedTurn + TRANSITION_WINDOW_TURNS
+                  : undefined,
+              isNpc: corp.ceoType === "npp",
+              captive: (env.captiveDeliveryStage ?? 0) >= 1,
+            })
           : 0)),
     labourCost: 0,
     otherOperatingCost: 0,
@@ -1135,7 +1135,9 @@ export function prepareProducerPhysicalSector(input: {
     headcount.desiredWorkers > 0 ? headcount.workers / headcount.desiredWorkers : 0;
   const payroll = resolveSectorPayroll({
     payrollRates: sharedCache?.payrollRates ?? scratch?.payrollRates,
-    labour: input.wagesEnabledLabour ?? { ...env.labour, wagesEnabled: true },
+    labour:
+      input.wagesEnabledLabour ??
+      (env.labour.wagesEnabled ? env.labour : { ...env.labour, wagesEnabled: true }),
     sector,
     sectorId,
     sectorCountryId: countryId,
@@ -1256,24 +1258,23 @@ export function prepareProducerPhysicalSector(input: {
               : (env.wageShareSurplusCap ?? WAGE_SHARE_DEFAULT_SURPLUS_CAP),
         })
       : payroll.sectorLaborCost;
-  const siteBill = (activeFraction: number) =>
-    standingProducerSiteBill({
-      nominalHourlyCapacityValue: nominalDaily / TURNS_PER_DAY,
-      activeFraction,
-      financialPenaltyPercent: Math.max(0, -disaster.marginPenalty),
-      coldUpkeepWaived:
-        env.transitionFirstFundedTurn != null &&
-        transitionReliefEligible(sector) &&
-        inTransitionWindow(currentTurn, env.transitionFirstFundedTurn),
-      coldShareOverride: lowUse
-        ? sector.mothballed === true
-          ? 0
-          : LOW_USE_COLD_UPKEEP_FRACTION
-        : undefined,
-    });
-  plan.otherOperatingCost = siteBill(runningFraction);
+  const siteBills = standingProducerSiteBills({
+    nominalHourlyCapacityValue: nominalDaily / TURNS_PER_DAY,
+    activeFraction: runningFraction,
+    financialPenaltyPercent: Math.max(0, -disaster.marginPenalty),
+    coldUpkeepWaived:
+      env.transitionFirstFundedTurn != null &&
+      transitionReliefEligible(sector) &&
+      inTransitionWindow(currentTurn, env.transitionFirstFundedTurn),
+    coldShareOverride: lowUse
+      ? sector.mothballed === true
+        ? 0
+        : LOW_USE_COLD_UPKEEP_FRACTION
+      : undefined,
+  });
+  plan.otherOperatingCost = siteBills.running;
   // Cold upkeep alone: the floor the site bill keeps when short inputs cut the run.
-  plan.idleOperatingCost = siteBill(0);
+  plan.idleOperatingCost = siteBills.idle;
   // Value active capacity at current market reference prices so nominal
   // circular-flow income stays aligned with current output prices instead of
   // silently eroding when prices move away from Turn-1 base prices.

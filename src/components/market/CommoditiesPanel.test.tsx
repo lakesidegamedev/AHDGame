@@ -88,6 +88,7 @@ describe("CommoditiesPanel balance", () => {
       }),
     ]);
     expect(screen.getByText("Surplus")).toBeTruthy();
+    expect(screen.getByText("incl. 10 old stock")).toBeTruthy();
   });
 
   it("does not label a carried-stock glut as Short when new output is below orders", () => {
@@ -104,7 +105,9 @@ describe("CommoditiesPanel balance", () => {
     expect(cell.getAttribute("title")).toContain(
       "New output is below orders, but unsold stock still exceeds demand."
     );
+    expect(cell.getAttribute("title")).toContain("40");
     expect(cell.getAttribute("title")).toContain("unsold stock from earlier turns");
+    expect(screen.getByText("incl. 160 old stock")).toBeTruthy();
     expect(screen.queryByText("Short")).toBeNull();
   });
 
@@ -118,7 +121,10 @@ describe("CommoditiesPanel balance", () => {
         carriedStock: 40,
       }),
     ]);
-    expect(screen.getByText("Balanced")).toBeTruthy();
+    const cell = screen.getByText("Balanced");
+    expect(cell.getAttribute("title")).toContain("unsold stock from earlier turns");
+    expect(cell.getAttribute("title")).toContain("60");
+    expect(screen.getByText("incl. 40 old stock")).toBeTruthy();
     expect(screen.queryByText("Short")).toBeNull();
   });
 
@@ -133,6 +139,7 @@ describe("CommoditiesPanel balance", () => {
       }),
     ]);
     expect(screen.getByText("Short")).toBeTruthy();
+    expect(screen.getByText("incl. 20 old stock")).toBeTruthy();
   });
 });
 
