@@ -151,6 +151,7 @@ const byLookups = new WeakMap<SharedCacheInputs["lookups"], SectorTurnSharedCach
 export function createSectorTurnSharedCache(input: SharedCacheInputs) {
   const { lookups, currentTurn, labour, plantsEnabled } = input;
   const resolveTech = createSectorTechEffectsResolver(input);
+  const techByCorp = new WeakMap<Corporation, Map<string, ReturnType<typeof resolveTech>>>();
   const techBySector = new WeakMap<
     CorporateSector,
     { corp: Corporation; effects: ReturnType<typeof resolveTech> }
@@ -201,7 +202,14 @@ export function createSectorTurnSharedCache(input: SharedCacheInputs) {
     techEffectsFor(corp: Corporation, sector: CorporateSector) {
       const cached = techBySector.get(sector);
       if (cached?.corp === corp) return cached.effects;
-      const effects = resolveTech(corp, sector);
+      let byVariant = techByCorp.get(corp);
+      if (!byVariant) techByCorp.set(corp, (byVariant = new Map()));
+      const variantKey = `${sector.sectorType}|${sector.strategyId ?? ""}|${sector.countryId ?? ""}|${sector.capacityVintageYear ?? ""}`;
+      let effects = byVariant.get(variantKey);
+      if (!effects) {
+        effects = resolveTech(corp, sector);
+        byVariant.set(variantKey, effects);
+      }
       techBySector.set(sector, { corp, effects });
       return effects;
     },

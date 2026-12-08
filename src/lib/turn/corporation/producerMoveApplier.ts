@@ -103,13 +103,85 @@ export function producerMoveApplier(db: Db, turn: number) {
           await settleGroup(rows.slice(0, midpoint));
           await settleGroup(rows.slice(midpoint));
         };
-        await runInLanes(
-          moveLanes(groups, (group) => group.flatMap(({ move }) => move.legs)),
-          10,
-          async (lane) => {
-            for (const group of lane) await settleGroup(group);
+        const lanes = moveLanes(groups, (group) => group.flatMap(({ move }) => move.legs));
+        if (!tracksMembers && lanes.length > 1) {
+          const batchWaves: SharedCashMove[][][] = [];
+          let currentWave: SharedCashMove[][] = [];
+          let currentCount = 0;
+          for (const lane of lanes) {
+            if (currentCount > 0 && currentCount + lane.length > 12) {
+              batchWaves.push(currentWave);
+              currentWave = [];
+              currentCount = 0;
+            }
+            for (const group of lane) {
+              currentWave.push(group);
+              currentCount++;
+            }
           }
-        );
+          if (currentWave.length) batchWaves.push(currentWave);
+          const settleWave = async (wave: SharedCashMove[][]) => {
+            if (wave.length === 1) {
+              await settleGroup(wave[0]);
+              return;
+            }
+            const preparedUnits: { moves: MoneyMove[]; notify: MoneyMove[] }[] = [];
+            let allPrepared = true;
+            for (const rows of wave) {
+              if (rows.length === 1) {
+                preparedUnits.push({ moves: [rows[0].move], notify: [] });
+                continue;
+              }
+              const memberKeys = rows.map(({ move }) => move.key);
+              const batch =
+                new Set(memberKeys).size === rows.length && buildSharedCashBatch(rows, epoch, turn);
+              if (!batch) {
+                allPrepared = false;
+                break;
+              }
+              const digest = createHash("sha256")
+                .update(memberKeys.join("\n"))
+                .digest("hex")
+                .slice(0, 16);
+              preparedUnits.push({
+                moves: [{ ...batch, key: `${journalPrefix}batch:${digest}` }],
+                notify: rows.map(({ move }) => move),
+              });
+            }
+            if (!allPrepared) {
+              for (const group of wave) await settleGroup(group);
+              return;
+            }
+            const appliedSingles: MoneyMove[] = [];
+            try {
+              await withSessionDb(db, async (transactionDb) => {
+                const applyTx = producerMoveApplier(transactionDb, turn);
+                for (const unit of preparedUnits) {
+                  if (unit.notify.length === 0) {
+                    await applyTx(unit.moves, {
+                      tolerateRejected: options.tolerateRejected,
+                      onApplied: (move) => appliedSingles.push(move),
+                    });
+                  } else {
+                    await applyTx(unit.moves);
+                  }
+                }
+              });
+              for (const move of appliedSingles) options.onApplied?.(move);
+              for (const unit of preparedUnits)
+                for (const move of unit.notify) options.onApplied?.(move);
+              return;
+            } catch (error) {
+              if (!(error instanceof ProducerMoveDeliveryError)) throw error;
+            }
+            for (const group of wave) await settleGroup(group);
+          };
+          await runInLanes(batchWaves, 6, settleWave);
+          return;
+        }
+        await runInLanes(lanes, 10, async (lane) => {
+          for (const group of lane) await settleGroup(group);
+        });
         return;
       }
     }
