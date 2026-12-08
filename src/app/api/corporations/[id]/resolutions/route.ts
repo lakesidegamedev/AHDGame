@@ -10,7 +10,6 @@
  */
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
@@ -21,6 +20,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import type { Corporation, CorporationResolution } from "@/lib/db/types";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { corporationQueryFromParamId } from "@/lib/api/corporations/resolveQuery";
 import {
   RESOLUTION_KINDS,
   RESOLUTION_OPEN_TURNS,
@@ -78,11 +78,12 @@ function view(resolutions: CorporationResolution[], currentTurn: number) {
 export async function GET(_request: Request, { params }: Params) {
   try {
     const { id } = await params;
-    if (!ObjectId.isValid(id)) return errorResponse(400, "Invalid corporation id");
+    const query = corporationQueryFromParamId(id);
+    if (!query) return errorResponse(400, "Invalid corporation id");
     const db = await getDb();
     const [corp, game] = await Promise.all([
       corporationsCollection(db).findOne(
-        { _id: new ObjectId(id) },
+        query,
         { projection: { shareholders: 1, resolutions: 1 } }
       ),
       getGameState(db),
@@ -105,7 +106,8 @@ export async function GET(_request: Request, { params }: Params) {
 export async function POST(request: Request, { params }: Params) {
   try {
     const { id } = await params;
-    if (!ObjectId.isValid(id)) return errorResponse(400, "Invalid corporation id");
+    const query = corporationQueryFromParamId(id);
+    if (!query) return errorResponse(400, "Invalid corporation id");
     const user = await getAuthUser().catch(() => null);
     if (!user) return errorResponse(401, "Sign in to propose a resolution");
     const limit = checkRateLimit(`corp:resolution:${user.userId}`, 5, 3_600_000);
@@ -116,7 +118,7 @@ export async function POST(request: Request, { params }: Params) {
     const db = await getDb();
     const [corp, character, game] = await Promise.all([
       corporationsCollection(db).findOne(
-        { _id: new ObjectId(id) },
+        query,
         { projection: { shareholders: 1, resolutions: 1 } }
       ),
       getCharacterByUserId(db, user.userId),
