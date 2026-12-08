@@ -30,7 +30,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const db = await getDb();
 
     // Verify state exists
-    const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { name: 1 } }
+    );
     if (!state) {
       return errorResponse(404, "State not found");
     }
@@ -39,7 +42,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
     // collisions. Exclude defunct (merged-away) parties — their tombstone is
     // retained for history but must not appear as an active org-building party.
     const parties = await politicalPartiesCollection(db)
-      .find({ countryId, isDefunct: { $ne: true } })
+      .find(
+        { countryId, isDefunct: { $ne: true } },
+        { projection: { sequentialId: 1, name: 1, abbreviation: 1, color: 1 } }
+      )
       .sort({ isDefault: -1, memberCount: -1, name: 1 })
       .toArray();
 

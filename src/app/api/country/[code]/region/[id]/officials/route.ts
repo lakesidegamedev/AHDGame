@@ -38,7 +38,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const db = await getDb();
 
     // Verify state exists
-    const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { name: 1 } }
+    );
     if (!state) {
       return errorResponse(404, "State not found");
     }
@@ -54,7 +57,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
 
     // Get the characters to find their user IDs
     const characters = await charactersCollection(db)
-      .find({ _id: { $in: characterIds } })
+      .find({ _id: { $in: characterIds } }, { projection: { _id: 1, userId: 1 } })
       .toArray();
 
     // Get user IDs from characters
