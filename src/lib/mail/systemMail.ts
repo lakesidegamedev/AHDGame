@@ -60,9 +60,13 @@ function toMail(params: SystemMailParams): Omit<PlayerMail, "_id"> {
 }
 
 /** Send system mail to many recipients with one database write. */
-export async function sendSystemMails(db: Db, recipients: SystemMailParams[]): Promise<void> {
+export async function sendSystemMails(
+  db: Db,
+  recipients: SystemMailParams[],
+  { ordered = false }: { ordered?: boolean } = {}
+): Promise<void> {
   if (recipients.length === 0) return;
   await playerMailCollection<Omit<PlayerMail, "_id">>(db).insertMany(recipients.map(toMail), {
-    ordered: false,
+    ordered,
   });
 }
