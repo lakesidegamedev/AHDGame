@@ -2,7 +2,7 @@ import type { Db } from "mongodb";
 import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { Migration, MigrationResult } from "../types";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
-import { calculateUKStatePartyOrgs } from "@/lib/seeds/uk/ukStatePartyOrgCalculations";
+import { calculateUKStatePartyOrgs } from "@/lib/countries/uk/data/ukStatePartyOrgCalculations";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 
 /**

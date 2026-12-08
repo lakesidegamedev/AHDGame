@@ -109,7 +109,7 @@ export async function seedIEDemographics(
   }
 
   const { ieRegionDemographics: ieRegionDemographicsStatic } =
-    await import("@/lib/seeds/ie/ieRegionDemographics");
+    await import("@/lib/countries/ie/data/ieRegionDemographics");
   const is1991 = preset === "1991-default";
   const { applyEra1991DemographicAdjustments } = is1991
     ? await import("@/lib/seeds/reference/stateDemographics1991")
@@ -140,7 +140,7 @@ export async function seedIEDemographics(
     await stateDemographicsCollection(db).updateOne({ _id }, { $set: demoData }, { upsert: true });
   }
 
-  const { ieDemographicTurnout } = await import("@/lib/seeds/ie/ieDemographicTurnout");
+  const { ieDemographicTurnout } = await import("@/lib/countries/ie/data/ieDemographicTurnout");
   for (const turnout of ieDemographicTurnout) {
     const { _id, ...turnoutData } = turnout;
     await stateDemographicTurnoutCollection(db).updateOne(
@@ -200,7 +200,7 @@ export async function seedIEBaselines(
       _id: { $in: IE_REGION_IDS } as never,
     });
   }
-  const { ieStateBaselines } = await import("@/lib/seeds/ie/ieStateBaselines");
+  const { ieStateBaselines } = await import("@/lib/countries/ie/data/ieStateBaselines");
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
   const is1991 = preset === "1991-default";
@@ -239,7 +239,7 @@ export async function seedIEGovernmentFormation(
   log: (msg: string) => void,
   preset: string
 ) {
-  const { ieGovernmentFormation } = await import("@/lib/seeds/ie/ieGovernmentFormation");
+  const { ieGovernmentFormation } = await import("@/lib/countries/ie/data/ieGovernmentFormation");
   const now = new Date();
   const { _id, ...formationData } = ieGovernmentFormation;
   // 1953 Dáil Éireann had 147 seats (13th Dáil). Majority: 74.
@@ -271,7 +271,8 @@ export async function seedIEStatePartyOrg(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateIEStatePartyOrgs } = await import("@/lib/seeds/ie/ieStatePartyOrgCalculations");
+  const { calculateIEStatePartyOrgs } =
+    await import("@/lib/countries/ie/data/ieStatePartyOrgCalculations");
   const orgs = await calculateIEStatePartyOrgs(db, activePreset);
   const now = new Date();
   for (const org of orgs) {
@@ -301,7 +302,8 @@ export async function ensureMissingIEStatePartyOrgRows(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateIEStatePartyOrgs } = await import("@/lib/seeds/ie/ieStatePartyOrgCalculations");
+  const { calculateIEStatePartyOrgs } =
+    await import("@/lib/countries/ie/data/ieStatePartyOrgCalculations");
   const now = new Date();
   const orgs = await calculateIEStatePartyOrgs(db, activePreset);
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { calculateBRStatePartyOrgs } from "./brStatePartyOrgCalculations";
+import { calculateBRStatePartyOrgs } from "@/lib/countries/br/data/brStatePartyOrgCalculations";
 import { brParties } from "./brParties";
 import { brRegions1953 } from "./brRegions1953";
 

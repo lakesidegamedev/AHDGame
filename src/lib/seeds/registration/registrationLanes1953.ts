@@ -30,8 +30,8 @@
 import type { StateRegistrationSeed } from "./registrationLanes";
 import { HOUSE_SEATS_1953 } from "@/lib/constants/states";
 import { UK_REGION_POLLING_1951 } from "@/lib/countries/uk/data/ukRegionPolling1951";
-import { RU_REGION_ORG_1953 } from "@/lib/seeds/ru/ruStatePartyOrgCalculations";
-import { DD_REGION_ORG_1953 } from "@/lib/seeds/dd/ddStatePartyOrgCalculations";
+import { RU_REGION_ORG_1953 } from "@/lib/countries/ru/data/ruStatePartyOrgCalculations";
+import { DD_REGION_ORG_1953 } from "@/lib/countries/dd/data/ddStatePartyOrgCalculations";
 
 const US_LANES_1953 = {
   strongD: {

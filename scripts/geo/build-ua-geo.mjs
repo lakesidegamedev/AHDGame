@@ -1,5 +1,5 @@
 // Build public/ua-regions.json — the Ukrainian SSR's six macro-regions,
-// matching src/lib/seeds/ua/uaRegions1953.ts.
+// matching src/lib/countries/ukr/data/uaRegions1953.ts.
 //
 // Single source: geoBoundaries gbOpen UKR ADM1 (27 oblasts + Kyiv and
 // Sevastopol as city units), grouped along the divisions that actually drive

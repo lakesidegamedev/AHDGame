@@ -3,7 +3,7 @@ import {
   usMetricPresets2019,
   usMetricPresets1991,
   US_AUTHORED_METRIC_PATHS,
-} from "@/lib/seeds/reference/usMetricPresets";
+} from "@/lib/countries/us/data/usMetricPresets";
 import { stateMetrics as usStateMetrics } from "@/lib/seeds/reference/stateMetrics";
 import { metricCategories } from "@/lib/constants/metricDefinitions";
 
