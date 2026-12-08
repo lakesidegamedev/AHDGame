@@ -1,6 +1,7 @@
 import type { Db } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
-import type { Election, ElectionCandidate, ElectionVoteTally } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import {
   resolveContingentElection,
   type ContingentElectionResult,

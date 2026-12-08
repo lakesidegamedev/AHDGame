@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { deleteDisposedSectors } from "./deleteDisposedSectors";
 
 const reserve = vi.hoisted(() => vi.fn());

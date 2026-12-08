@@ -1,7 +1,7 @@
 import { withAdminRoute } from "@/lib/api/withAdminAuth";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
-import type { TurnLog } from "@/lib/db/types";
+import type { TurnLog } from "@/lib/db/types/turnLog";
 import { turnLogsCollection } from "@/lib/db/repositories/turnLogs";
 import type { Document } from "mongodb";
 

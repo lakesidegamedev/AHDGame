@@ -12,7 +12,7 @@ import { getMechanicalLawLevel, getMechanicalLawLevels } from "@/lib/mechanicalL
 import { foreignInvestmentRuleForLevel } from "@/lib/mechanicalLaws/rules";
 import { controllingRoot } from "@/lib/mechanicalLaws/guards";
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { MergerReview, MergerReviewTrigger } from "@/lib/db/types/mergerReview";
 import { getGameState } from "@/lib/gameState";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";

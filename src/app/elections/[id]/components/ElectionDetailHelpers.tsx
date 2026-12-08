@@ -1,7 +1,7 @@
 import type { ElectionDetail } from "./ElectionDetailTypes";
 import type { CountryId } from "@/lib/constants/countries";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
-import { US_STATE_NAMES } from "@/lib/constants/usStateNames";
+import { US_STATE_NAMES } from "@/lib/countries/us/data/usStateNames";
 
 const SENATE_CLASS_ROMAN: Record<number, string> = { 1: "I", 2: "II", 3: "III" };
 

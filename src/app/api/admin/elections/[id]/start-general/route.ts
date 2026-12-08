@@ -16,13 +16,10 @@ import {
   resolvePartyChairPrimaryRole,
 } from "@/lib/primaryScore";
 import { initPresidentVoteTally } from "@/lib/elections/presidential/presidentialElectionEngine";
-import type {
-  Election,
-  ElectionCandidate,
-  NPP,
-  PoliticalParty,
-  StatePartyOrg,
-} from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { createInitialCampaign } from "@/lib/campaigns/createInitialCampaign";
 import { isCampaignEligibleElection } from "@/lib/campaigns/isCampaignEligible";
 import { getGameTime } from "@/lib/time/gameTime";

@@ -1,6 +1,7 @@
 import { ObjectId, type Db } from "mongodb";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
-import type { PoliticalParty, StateMetrics } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { resolveSeedPartyTier } from "@/lib/seeds/defaultPartyTiers";
 import type { CountryId } from "@/lib/constants/countries";

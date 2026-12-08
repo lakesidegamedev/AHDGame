@@ -1,7 +1,7 @@
 import type { EasternBlocSeedConfig } from "@/lib/admin/seed/seedEasternBloc";
 import { bgRegions } from "@/lib/seeds/bg/bgRegions";
 import { bgRegions1953 } from "@/lib/seeds/bg/bgRegions1953";
-import { bgParties } from "@/lib/seeds/bg/bgParties";
+import { bgParties } from "@/lib/countries/bg/data/bgParties";
 import {
   makeEasternBlocStateMetrics,
   makeEasternBlocBaselines,

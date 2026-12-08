@@ -46,7 +46,7 @@ import { houseElectionRoleToLeader } from "@/lib/congress/leadership/electionRol
 import { openCongressLeadershipElection } from "@/lib/congress/leadership/openElection";
 import { reconcileLeadershipPartyEligibility } from "@/lib/congress/leadership/reconcilePartyEligibility";
 import type { HouseLeadershipResponse } from "@/lib/api/commands/congress/house-leadership/lib/leadership";
-import type { HouseLeadershipElectionRole } from "@/lib/db/types";
+import type { HouseLeadershipElectionRole } from "@/lib/db/types/leadership";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { influenceHistoryCollection } from "@/lib/db/repositories/influenceHistory";

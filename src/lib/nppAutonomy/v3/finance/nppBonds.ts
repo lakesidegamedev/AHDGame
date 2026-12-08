@@ -20,7 +20,8 @@ import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
  */
 
 import type { Db, Filter, ObjectId } from "mongodb";
-import type { Bond, NPP } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { NPP } from "@/lib/db/types/npp";
 import { reserveBondUnitsForHolder } from "@/lib/bonds/bondHolderOps";
 import {
   advanceBondPoolSnapshot,

@@ -2,7 +2,7 @@ import { formatSectorTypeSlugsInText } from "@/lib/utils/formatSectorTypeSlugsIn
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { badRequest } from "@/lib/api/errors";
 import { ObjectId, type Db } from "mongodb";
-import type { NewsPost } from "@/lib/db/types";
+import type { NewsPost } from "@/lib/db/types/newsPost";
 import { withPublicNewsVisibility } from "@/lib/news/publicModeration";
 import {
   serializeNewsPost,

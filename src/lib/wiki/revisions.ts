@@ -1,6 +1,7 @@
 import type { Db, ObjectId } from "mongodb";
 import { getWikiRevisionsCollection } from "@/lib/db/collections";
-import type { WikiPage, WikiRevisionKind } from "@/lib/db/types";
+import type { WikiPage } from "@/lib/db/types/wikiPage";
+import type { WikiRevisionKind } from "@/lib/db/types/wikiRevision";
 import type { PageFields } from "@/lib/wiki/rules/editFlow";
 
 interface RecordOpts {

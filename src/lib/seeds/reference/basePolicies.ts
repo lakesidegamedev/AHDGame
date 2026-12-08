@@ -9,7 +9,7 @@
  */
 
 import { MECHANICAL_LAW_BASELINE, mechanicalLawKeyForId } from "@/lib/mechanicalLaws/registry";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { legislationTypes } from "./legislationTypes";
 import { isLegislationTypeActive } from "@/lib/era/legislationCatalog";
 import { ruRegions } from "@/lib/seeds/ru/ruRegions";

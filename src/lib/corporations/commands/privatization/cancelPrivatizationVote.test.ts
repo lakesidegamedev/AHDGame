@@ -5,7 +5,7 @@ vi.mock("@/lib/db/sessionDb", async (importOriginal) => ({
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { CorporationPrivatizationVote } from "@/lib/db/types";
+import type { CorporationPrivatizationVote } from "@/lib/db/types/corporationPrivatizationVote";
 
 vi.mock("@/lib/financialTxLog/atomicCashGuard", () => ({
   refundCharacterCash: vi.fn().mockResolvedValue(true),

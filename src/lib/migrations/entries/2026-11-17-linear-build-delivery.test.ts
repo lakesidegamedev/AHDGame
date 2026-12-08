@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { migration, reanchoredOrder } from "./2026-11-17-linear-build-delivery";
 import { deliveredFraction } from "@/lib/corporations/buildDelivery";
-import type { SectorBuildOrder } from "@/lib/db/types";
+import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 
 const order = (o: Record<string, unknown>) =>
   ({ unitsOrdered: 100, costPaidAnchor: 1000, startTurn: 0, onlineTurn: 10, ...o }) as never;

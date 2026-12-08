@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { LegislationPolicyOption } from "@/lib/db/types";
+import type { LegislationPolicyOption } from "@/lib/db/types/legislation";
 import { resolveOptionLabel, splitLegacySnapshot } from "./optionLabel";
 
 function option(over: Partial<LegislationPolicyOption>): LegislationPolicyOption {

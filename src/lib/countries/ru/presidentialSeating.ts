@@ -3,7 +3,7 @@
  * Seating archives replaced offices and vacates the winners' incompatible seats.
  */
 import { type Db, type ClientSession, type ObjectId } from "mongodb";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { PM_VACANCY_DEADLINE_TURNS } from "@/lib/constants/turnTime";
 import type { UnifiedCabinetMember } from "@/lib/db/types/unifiedCabinetMember";
 import { type RussianPresidentialResultRecord } from "./presidentialElectionResult";

@@ -12,7 +12,7 @@ import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth"; // Optional auth — intentionally uses getAuthUser()
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { resolveExecutiveHolder } from "@/lib/elections/resolveExecutiveHolder";
 import {
   VP_ACTIONS,

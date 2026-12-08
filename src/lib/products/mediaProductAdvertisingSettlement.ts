@@ -10,7 +10,7 @@
  * the table is far larger than those projections.
  */
 import { ObjectId, type Collection, type Db, type Document } from "mongodb";
-import type { MediaProductAdvertisingObligationV1 } from "@/lib/db/types";
+import type { MediaProductAdvertisingObligationV1 } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { ProductAdvertisingDenominationWitness } from "@/lib/products/rules/productAdvertising";
 import type { BankingTransition, TransitionLeg } from "@/lib/banking/rules/boundary";

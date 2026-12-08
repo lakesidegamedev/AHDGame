@@ -1,7 +1,10 @@
 import { usesCampaignRules } from "@/lib/campaignTargeting/rules";
 import { getDb } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
-import type { Character, State, Election, ElectionCandidate, NPP } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { State } from "@/lib/db/types/state";
 import { buildGranularElectorateForState } from "@/lib/actions/granularPollPayload";
 import { computePollHeadline } from "@/lib/actions/granularPollPayload/rules";
 import { getGameState } from "@/lib/gameState";

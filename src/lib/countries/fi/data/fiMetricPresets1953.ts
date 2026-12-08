@@ -11,7 +11,7 @@
  * 1979 nominal figure (see medianIncomeGdpScale1953.test.ts band [0.8, 2.6]).
  * `population.birthRate` is the 0,100 fertility INDEX (metricDefinitions).
  */
-import type { MetricPresetBundle } from "@/lib/seeds/ie/ieMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/ie/data/ieMetricPresets";
 
 const FI_REGIONS = ["FI_UUS", "FI_SW", "FI_HAM", "FI_EAS", "FI_OST", "FI_LAP"] as const;
 

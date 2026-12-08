@@ -1,7 +1,9 @@
 import { withAdminRoute } from "@/lib/api/withAdminAuth";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
-import type { GameHealthSnapshot, GameState, TurnLog } from "@/lib/db/types";
+import type { GameHealthSnapshot } from "@/lib/db/types/gameHealthSnapshot";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { TurnLog } from "@/lib/db/types/turnLog";
 import { phaseTimeoutMs } from "@/lib/turn/processingLock";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { gameHealthSnapshotsCollection } from "@/lib/db/repositories/gameHealthSnapshots";

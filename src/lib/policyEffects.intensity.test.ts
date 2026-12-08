@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { calculateMetricTarget } from "./policyEffects";
 import type { ActivePolicy } from "./policyEffects";
-import type { LegislationType } from "./db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 
 // workforceSkill is a 0-100 education index metric (rangeScale = 1.0).
 const legType = {

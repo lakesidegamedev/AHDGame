@@ -33,13 +33,13 @@ import {
   isPartyEligible,
   POLICY_BY_ROLE,
 } from "@/lib/congress/leadership/rolePolicy";
+import type { Character } from "@/lib/db/types/character";
 import type {
   NpcscChairElection,
   NpcscChairNomination,
-  Character,
   CongressLeader,
-  ElectedOfficial,
-} from "@/lib/db/types";
+} from "@/lib/db/types/leadership";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";

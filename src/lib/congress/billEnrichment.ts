@@ -19,10 +19,10 @@ import type {
   CreateDepartmentProvision,
   EndSubsidyProvision,
   LegislationType,
-  PoliticalParty,
   SubsidyProvision,
   TariffProvision,
-} from "@/lib/db/types";
+} from "@/lib/db/types/legislation";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { isPolicyProvision } from "@/lib/db/types/legislation";
 import { effectTargetLabelFromMetricId } from "@/lib/legislature/metricLabels";
 import {

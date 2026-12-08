@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { eraForPreset } from "@/lib/seeds/presetSelector";
 import { statesCollection } from "@/lib/db/repositories/states";

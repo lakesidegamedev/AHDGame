@@ -1,6 +1,6 @@
 /** Recoverable exclusion between increasing LOC obligations and reserve-pool quotes. */
 import type { Db } from "mongodb";
-import type { CentralBank } from "@/lib/db/types";
+import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
 import { getBankId } from "@/lib/centralBank/helpers";

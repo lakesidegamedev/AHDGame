@@ -14,7 +14,7 @@ import {
 } from "@/lib/constants/countries";
 import type { AuthUserWithCharacter } from "@/lib/auth";
 import { STATE_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
-import type { StateBill } from "@/lib/db/types";
+import type { StateBill } from "@/lib/db/types/stateBill";
 import { isBannedParty } from "@/lib/turn/onePartyConstraints";
 import { getCountryState } from "@/lib/countryState";
 

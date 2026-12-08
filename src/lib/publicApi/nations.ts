@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { CountryState } from "@/lib/db/types/countryState";
 import { COUNTRY_CONFIGS, COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";

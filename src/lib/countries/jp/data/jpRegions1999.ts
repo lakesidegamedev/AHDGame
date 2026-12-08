@@ -10,7 +10,7 @@
  * **500-seat** Shugiin distribution from the 1994 electoral reform in force
  * 1996–2000 (300 SMD + 200 PR). `stateSenateSeats` is structural.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const jpRegions1999: State[] = [
   {

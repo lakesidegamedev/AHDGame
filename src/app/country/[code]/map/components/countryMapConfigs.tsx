@@ -3,23 +3,27 @@
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import type { MapOverviewResponse } from "@/lib/map/overviewTypes";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { UK_REGIONS, UK_NATIONS } from "@/lib/constants/uk";
 import { BRITISH_ISLES_GEO_URL, UK_REGION_CODES } from "@/lib/maps/britishIslesGeometry";
-import { GERMANY_GEO_URL, GERMANY_REGION_CODES } from "@/lib/maps/germanyGeometry";
-import { BRAZIL_GEO_URL, BR_REGION_CODES, BR_LABEL_OVERRIDES } from "@/lib/maps/brazilGeometry";
+import { GERMANY_GEO_URL, GERMANY_REGION_CODES } from "@/lib/countries/de/data/germanyGeometry";
+import {
+  BRAZIL_GEO_URL,
+  BR_REGION_CODES,
+  BR_LABEL_OVERRIDES,
+} from "@/lib/countries/br/data/brazilGeometry";
 import {
   CHINA_GEO_URL,
   CHINA_GEO_URL_PRE_HANDOVER,
   CN_REGION_CODES,
-} from "@/lib/maps/chinaGeometry";
+} from "@/lib/countries/cn/data/chinaGeometry";
 import { JAPAN_GEO_URL, JP_REGION_CODES } from "@/lib/maps/japanGeometry";
 import { JP_REGIONS } from "@/lib/constants/japan";
 import { deRegions } from "@/lib/seeds/de/deRegions";
 import { cnRegions } from "@/lib/seeds/cn/cnRegions";
 import { brRegions } from "@/lib/seeds/br/brRegions";
 import { ngRegions } from "@/lib/seeds/ng/ngRegions";
-import { NIGERIA_GEO_URL, NG_REGION_CODES } from "@/lib/maps/nigeriaGeometry";
+import { NIGERIA_GEO_URL, NG_REGION_CODES } from "@/lib/countries/ng/data/nigeriaGeometry";
 import { caRegions2027 } from "@/lib/countries/ca/data/caRegions2027";
 import { CANADA_GEO_URL, CA_REGION_CODES } from "@/lib/countries/ca/data/canadaGeometry";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";

@@ -2,7 +2,7 @@
 
 import { InlineError } from "@/components/ui/InlineError";
 import { useState, useEffect } from "react";
-import type { Task, TaskStatus } from "@/lib/db/types";
+import type { Task, TaskStatus } from "@/lib/db/types/task";
 import type { TaskComment } from "@/lib/db/types/taskComment";
 import { LocalTime } from "@/components/time/LocalTime";
 

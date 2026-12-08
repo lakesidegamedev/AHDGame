@@ -1,4 +1,4 @@
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { CorporationType, OperatingSectorType } from "../../constants/corporations";
 import type { ConflictCapacityApplied } from "./conflictCapacity";
 import type { SubhourStepStamp } from "../../turn/subhour/stepFraction";

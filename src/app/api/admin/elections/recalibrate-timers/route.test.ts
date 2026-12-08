@@ -14,7 +14,7 @@ import {
   shouldReactivatePrematureElection,
   effectiveStartTurn,
 } from "@/lib/api/commands/admin/elections/recalibrate-timers/handlers";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 
 function e(electionType: string, cycle: number, extras: Partial<Election> = {}): Election {
   return {

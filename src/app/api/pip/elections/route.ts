@@ -10,13 +10,10 @@ import { handleRouteError } from "@/lib/api/errors";
 import { getGameTime } from "@/lib/time/gameTime";
 import { isPrimaryEnded } from "@/lib/elections/phases";
 import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
-import type {
-  Character,
-  Election,
-  ElectionCandidate,
-  ElectedOfficial,
-  ElectionVoteTally,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { electionsCollection } from "@/lib/db/repositories/elections";

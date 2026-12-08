@@ -6,7 +6,7 @@ import {
   hareQuota,
   isMultiSeatRace,
 } from "./blendRegionViewModel";
-import type { ElectionDisplay } from "@/lib/db/types";
+import type { ElectionDisplay } from "@/lib/db/types/display";
 
 const parties = {
   abbr: (id: string) => ({ "1": "DEM", "2": "REP" })[id] ?? id.toUpperCase(),

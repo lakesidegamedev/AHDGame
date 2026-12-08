@@ -18,7 +18,8 @@ import { RelocateButton } from "@/components/RelocateButton";
 import { UKRegionPageTabs } from "@/components/uk/UKRegionPageTabs";
 import { ApprovalTooltip } from "@/components/ApprovalTooltip";
 import { regionUrl, regionApprovalUrl } from "@/lib/urls";
-import type { State, StateDemographics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { State } from "@/lib/db/types/state";
 import type {
   PartyOrgDisplay,
   SerializedPlayer,

@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { TurnLog } from "../types";
+import type { TurnLog } from "@/lib/db/types/turnLog";
 import type { CollectionSource } from "./source";
 
 /**

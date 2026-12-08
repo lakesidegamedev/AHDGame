@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { apportionSeats } from "@/lib/seeds/reference/rules/apportionSeats";
 import { BGN_PER_EUR } from "@/lib/currency/rules/euroAdoption";
 

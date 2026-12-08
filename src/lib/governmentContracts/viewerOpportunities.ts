@@ -2,7 +2,8 @@ import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 /** Viewer-scoped, read-only discovery. Batch inputs before evaluating every candidate. */
 import { ObjectId, type Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { CorporateSector, DefenceContract } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { DefenceContract } from "@/lib/db/types/defenceContract";
 import { isNppOwned } from "@/lib/corporations/nppOwned";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { getGameState } from "@/lib/gameState";

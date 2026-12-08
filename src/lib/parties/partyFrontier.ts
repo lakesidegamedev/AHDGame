@@ -25,7 +25,11 @@
 import type { Db, ObjectId } from "mongodb";
 import { STATE_ADJACENCY, adjacentStates } from "@/lib/constants/stateAdjacency";
 import { annexedNeighbours } from "./rules/annexedAdjacency";
-import type { Character, ElectedOfficial, NPP, PoliticalParty, State } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
 import type { CountryId } from "@/lib/constants/countries";
 import { connectedGrowthFrontier, type TerritoryAdjacency } from "./rules/territory";
 import { reentryRegions } from "./rules/partyRenewal";

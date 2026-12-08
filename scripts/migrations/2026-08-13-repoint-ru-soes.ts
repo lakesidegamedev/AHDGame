@@ -39,7 +39,8 @@
 
 import { ObjectId, type Db } from "mongodb";
 import { connectDb, closeDb } from "../utils/db";
-import type { Corporation, CorporateSector, State } from "../../src/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { State } from "@/lib/db/types/state";
 import type { CorporationType } from "../../src/lib/constants/corporations";
 import type { MigrationResult } from "../../src/lib/migrations/types";
 import { NUMERIC_BSON_TYPE } from "../../src/lib/db/queryHelpers";

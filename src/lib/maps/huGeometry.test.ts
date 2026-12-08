@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { HU_GEO_URL, HU_LABEL_OVERRIDES, HU_REGION_CODES, isHungaryRegion } from "./huGeometry";
+import {
+  HU_GEO_URL,
+  HU_LABEL_OVERRIDES,
+  HU_REGION_CODES,
+  isHungaryRegion,
+} from "@/lib/countries/hu/data/huGeometry";
 import { huRegions } from "@/lib/seeds/hu/huRegions";
 import { huRegions1953 } from "@/lib/seeds/hu/huRegions1953";
 

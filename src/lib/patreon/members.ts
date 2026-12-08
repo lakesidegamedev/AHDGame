@@ -1,4 +1,4 @@
-import type { PatreonTier } from "@/lib/db/types";
+import type { PatreonTier } from "@/lib/db/types/patreon";
 import { servicesConfig } from "@/lib/config/services";
 
 // Patreon campaign member listing for the supporter reconciler.

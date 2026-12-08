@@ -7,7 +7,7 @@ import type {
   IndexFundRedemptionQueueEntry,
   IndexFundSnapshot,
   IndexFundHolding,
-} from "@/lib/db/types";
+} from "@/lib/db/types/indexFund";
 import { isDuplicateKeyError } from "@/lib/api/errors";
 import { resolveFundMandate } from "./mandate";
 import { indexFundSnapshotsCollection } from "@/lib/db/repositories/indexFundSnapshots";

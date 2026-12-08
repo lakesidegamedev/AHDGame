@@ -1,4 +1,4 @@
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 
 /**
  * PURE half of the poll banner, deliberately free of any database import: the

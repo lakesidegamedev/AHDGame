@@ -8,7 +8,9 @@ import {
   type CountryId,
 } from "@/lib/constants/countries";
 import { getRegionOfficialBuckets } from "@/lib/legislature/chamberOfficeType";
-import type { ElectedOfficial, State, User } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { State } from "@/lib/db/types/state";
+import type { User } from "@/lib/db/types/user";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";

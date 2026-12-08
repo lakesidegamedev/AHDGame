@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import type { ElectedOfficial, PoliticalParty } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { buildScopedVoteInputs, buildVotesByParty } from "./billVoting";
 
 function makeOfficial(overrides: Partial<ElectedOfficial>): ElectedOfficial {

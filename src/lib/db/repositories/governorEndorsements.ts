@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { GovernorEndorsement } from "../types";
+import type { GovernorEndorsement } from "@/lib/db/types/governorEndorsement";
 import type { CollectionSource } from "./source";
 
 /**

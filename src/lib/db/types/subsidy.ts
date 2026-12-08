@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
 import type { OperatingSectorType } from "../../constants/corporations";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export type SubsidyScopeType = "sector" | "economy_wide";
 

@@ -8,7 +8,7 @@ import {
   pricingSalesReading,
   resolveThroughputBindingInput,
 } from "@/lib/corporations/queries/sectorDetailCommodities";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 
 describe("sector detail capital economics", () => {
   it("computes per-unit labour from an anchor-normalized total", () => {

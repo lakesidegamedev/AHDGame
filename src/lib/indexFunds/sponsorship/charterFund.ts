@@ -2,7 +2,7 @@ import { fundCreationEligibility } from "./eligibility";
 import { bankMayManageFunds, fundBankCharter } from "./rules/eligibility";
 import { validatePickedStocks, type PickedStockMandate } from "../rules/mandate";
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type {
   IndexFund,
   IndexFundKind,

@@ -4,15 +4,12 @@
  * No Parties player countries retain their opening state.
  */
 import type { Db } from "mongodb";
-import type {
-  Counter,
-  Election,
-  ElectionCandidate,
-  GameState,
-  NPP,
-  PoliticalParty,
-  StatePartyOrg,
-} from "@/lib/db/types";
+import type { Counter } from "@/lib/db/types/counter";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { getAllCountryAccess } from "@/lib/countryAccess";
 import { isNationwideDirectExecutiveElection } from "@/lib/elections/nationwideExecutive";
 import { canPartyFieldInState } from "@/lib/turn/nppEntryLogic";

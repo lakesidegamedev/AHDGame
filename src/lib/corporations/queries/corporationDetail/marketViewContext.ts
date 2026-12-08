@@ -1,8 +1,8 @@
 import type { Db } from "mongodb";
-import type { CommodityPrice } from "@/lib/db/types";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import type { TurnReferenceData } from "@/lib/corporations/turnReferenceData";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { buildMarketShareBySectorId } from "@/lib/corporations/marketShare";

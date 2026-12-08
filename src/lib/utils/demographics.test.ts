@@ -7,7 +7,11 @@ import {
   getLeanColor,
   formatLeanValue,
 } from "./demographics";
-import type { CensusGroupView, DemographicCategory, CategoryWeights } from "@/lib/db/types";
+import type {
+  CensusGroupView,
+  DemographicCategory,
+  CategoryWeights,
+} from "@/lib/db/types/demographics";
 
 describe("calculateStateLean", () => {
   it("returns zeros for empty/invalid input", () => {

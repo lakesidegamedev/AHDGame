@@ -4,7 +4,8 @@
  * before passing the departure into performRelocation; no new join cooldown is imposed.
  */
 import type { Db } from "mongodb";
-import type { Character, State } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { State } from "@/lib/db/types/state";
 import { getPartyFrontier, isInFrontier } from "@/lib/parties/partyFrontier";
 import {
   getRelocationTerritory,

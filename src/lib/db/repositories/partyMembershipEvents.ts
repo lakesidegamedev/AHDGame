@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { PartyMembershipEvent } from "../types";
+import type { PartyMembershipEvent } from "@/lib/db/types/partyMembershipEvent";
 import type { CollectionSource } from "./source";
 
 /**

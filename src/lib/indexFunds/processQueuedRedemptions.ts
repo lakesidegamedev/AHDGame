@@ -12,7 +12,11 @@ import {
   type AnyBulkWriteOperation,
   type Collection,
 } from "mongodb";
-import type { IndexFund, IndexFundRedemptionQueueEntry, IndexFundSnapshot } from "@/lib/db/types";
+import type {
+  IndexFund,
+  IndexFundRedemptionQueueEntry,
+  IndexFundSnapshot,
+} from "@/lib/db/types/indexFund";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { getFundById, listFundsByIds, listPendingRedemptions } from "./fundQueries";
@@ -22,7 +26,7 @@ import {
   type CorpQuoteRow,
   type QueuedEquitySale,
 } from "./fundRedemptionLiquidity";
-import type { EquityMarketPool } from "@/lib/db/types";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
 import {
   BondSaleGuardMiss,
   REDEMPTION_BOND_PROJECTION,

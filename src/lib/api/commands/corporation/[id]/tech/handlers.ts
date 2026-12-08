@@ -27,7 +27,7 @@ import {
   loadStrengthUpkeepStage,
   strengthUpkeepActive,
 } from "@/lib/corporations/strengthUpkeep";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { shouldRedactCorporation } from "@/lib/corporations/redaction";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import {

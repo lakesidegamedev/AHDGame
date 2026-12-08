@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { SuggestionComment } from "../types";
+import type { SuggestionComment } from "@/lib/db/types/suggestionComment";
 import type { CollectionSource } from "./source";
 
 /**

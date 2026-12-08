@@ -9,7 +9,7 @@
  * Austria in 1991: real GDP grew about 3.3 percent and registered
  * unemployment averaged 5.8 percent (WIFO, Austrian Labour Market Service).
  */
-import type { MetricPresetBundle } from "@/lib/seeds/ie/ieMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/ie/data/ieMetricPresets";
 import { atStateMetrics } from "./atStateMetrics";
 
 const BASE_NATIONAL_UNEMPLOYMENT = 2.1;

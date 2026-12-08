@@ -6,7 +6,7 @@ import {
   STATE_SECONDARY_SECTOR_MARGIN_BONUS,
   type OperatingSectorType,
 } from "@/lib/constants/corporations";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { inferStateSectorSpecialization } from "@/lib/admin/seed/seedStateSectorSpecializations";
 import { getStateSectorWeights } from "@/lib/seeds/reference/sectorSeedWeights";
 import { states } from "@/lib/seeds/reference/states";

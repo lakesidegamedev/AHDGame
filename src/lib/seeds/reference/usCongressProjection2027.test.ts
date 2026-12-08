@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { US_CONGRESS_PROJECTION_2027 } from "./usCongressProjection2027";
+import { US_CONGRESS_PROJECTION_2027 } from "@/lib/countries/us/data/usCongressProjection2027";
 
 describe("US_CONGRESS_PROJECTION_2027", () => {
   it("fills all 435 House seats", () => {

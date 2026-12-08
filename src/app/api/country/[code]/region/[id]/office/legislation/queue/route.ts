@@ -19,13 +19,10 @@ import {
   stateBillProvisionSchema,
 } from "@/lib/api/schemas/congress";
 import { MAX_PROVISIONS, STATE_BILL_CATEGORIES } from "@shared/constants/legislation";
-import type {
-  GovernorQueuedBill,
-  NPP,
-  ElectedOfficial,
-  StateBill,
-  StateBillProvision,
-} from "@/lib/db/types";
+import type { GovernorQueuedBill } from "@/lib/db/types/governorQueuedBill";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { StateBill, StateBillProvision } from "@/lib/db/types/stateBill";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";

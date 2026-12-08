@@ -1,6 +1,6 @@
 import { createHash } from "crypto";
 import { ObjectId, type Db } from "mongodb";
-import type { CorporateSector, Corporation, SectorBuildOrder } from "@/lib/db/types";
+import type { CorporateSector, Corporation, SectorBuildOrder } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";

@@ -15,7 +15,7 @@
  * in the North and Northeast.
  */
 
-import type { BRRegionLayer1 } from "@/lib/seeds/br/brRegionCensusData";
+import type { BRRegionLayer1 } from "@/lib/countries/br/data/brRegionCensusData";
 
 export const brRegionCensusData1991: Record<string, BRRegionLayer1> = {
   // Norte (Amazon) — majority pardo, highest indígena share, least urban.

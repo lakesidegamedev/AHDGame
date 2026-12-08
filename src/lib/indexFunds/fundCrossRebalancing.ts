@@ -8,7 +8,8 @@
 
 import type { Db, ObjectId } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { Corporation, IndexFund, IndexFundHolding } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { IndexFund, IndexFundHolding } from "@/lib/db/types/indexFund";
 import { creditSharesToFund, debitSharesFromFund } from "@/lib/corporations/shareholderOps";
 import { resolveShareExecutionPrice } from "@/lib/corporations/marketExecution";
 import { convertLocalPriceToAnchor } from "@/lib/indexFunds/fundHoldingsValuation";

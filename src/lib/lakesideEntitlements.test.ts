@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hasLakesideEntitlement, resetLakesideEntitlementCache } from "./lakesideEntitlements";
-import { tierIncludesSingleplayer } from "@/lib/db/types";
+import { tierIncludesSingleplayer } from "@/lib/db/types/patreon";
 
 const body = (purchases: unknown[], status = 200) =>
   vi.fn(

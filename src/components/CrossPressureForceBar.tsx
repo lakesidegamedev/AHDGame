@@ -1,4 +1,4 @@
-import type { CrossPressureForces } from "@/lib/db/types";
+import type { CrossPressureForces } from "@/lib/db/types/nppVotePrediction";
 
 /**
  * Stacked horizontal bar visualising the four cross-pressure forces (ideology,

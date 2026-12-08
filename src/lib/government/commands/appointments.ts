@@ -18,7 +18,8 @@ import { getGovernmentFormationsCollection } from "@/lib/db/collections/governme
 import { isFilledOfficial } from "@/lib/governors/senateVacancy";
 import { US_SENATE_2020 } from "@/lib/constants/historicalSeats";
 import { ObjectId, type Db } from "mongodb";
-import type { Character, CareerEvent, ElectedOfficial, OfficeType } from "@/lib/db/types";
+import type { Character, CareerEvent, OfficeType } from "@/lib/db/types/character";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { CountryConfig } from "@/lib/constants/countries";
 import type { EligibleSenateAppointeeView } from "@/lib/government/dto/governmentView";
 import { captureOfficeTransition } from "@/lib/analytics/officeTransitionAnalytics";

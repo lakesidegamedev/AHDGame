@@ -3,7 +3,7 @@ import {
   ieMetricPresets2019,
   ieMetricPresets1991,
   IE_AUTHORED_METRIC_PATHS,
-} from "@/lib/seeds/ie/ieMetricPresets";
+} from "@/lib/countries/ie/data/ieMetricPresets";
 import { metricCategories } from "@/lib/constants/metricDefinitions";
 
 const IE_REGIONS = ["DUB", "KIL", "MID", "WEX", "LIM", "COR", "GAL", "DON"];

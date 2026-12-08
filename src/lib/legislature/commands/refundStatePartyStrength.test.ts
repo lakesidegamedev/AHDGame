@@ -5,7 +5,7 @@ import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemor
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { loadStatePartyRefundCaps, refundStatePartyStrength } from "./refundStatePartyStrength";
-import type { StateBill } from "@/lib/db/types";
+import type { StateBill } from "@/lib/db/types/stateBill";
 
 describe("state party bill refund", () => {
   it("returns only available headroom to the original pool once and records the actual credit", async () => {

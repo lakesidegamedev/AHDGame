@@ -2,7 +2,7 @@
  * Canada's opening 2027 political board as plain data: regional party
  * organization from the 2025 result, and the pending Commons formation.
  */
-import type { StatePartyOrg } from "@/lib/db/types";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import { organizationFromVoteShare } from "@/lib/parties/rules/voteShareOrganization";
 

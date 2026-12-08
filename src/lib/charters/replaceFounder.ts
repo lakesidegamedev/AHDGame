@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { PartyCharter, PartyCharterSignature } from "@/lib/db/types";
+import type { PartyCharter, PartyCharterSignature } from "@/lib/db/types/partyCharter";
 import { adjacentStates } from "@/lib/constants/stateAdjacency";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { partyChartersCollection } from "@/lib/db/repositories/partyCharters";

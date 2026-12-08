@@ -17,7 +17,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolvePresidentialCountry } from "@/lib/executive/presidentialCountry";
 import { getScotusComposition } from "@/lib/scotus/queries";
 import type { ScotusNomination, SupremeCourtSeat } from "@/lib/db/types/scotus";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtSeats";

@@ -5,7 +5,7 @@ import { GameHealthSummaryCards } from "./GameHealthSummaryCards";
 import { GameHealthPopulationEconomy } from "./GameHealthPopulationEconomy";
 import { GameHealthTrendChart } from "./GameHealthTrendChart";
 import { GameHealthWarningsLog } from "./GameHealthWarningsLog";
-import type { GameHealthSnapshot } from "@/lib/db/types";
+import type { GameHealthSnapshot } from "@/lib/db/types/gameHealthSnapshot";
 
 export function GameHealthTab() {
   const [latest, setLatest] = useState<GameHealthSnapshot | null>(null);

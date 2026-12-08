@@ -19,7 +19,7 @@ import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
  */
 
 import { ObjectId, type Db } from "mongodb";
-import type { Union } from "@/lib/db/types";
+import type { Union } from "@/lib/db/types/union";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { PensionScheme } from "@/lib/db/types/pensionScheme";
 import type { CurrencyCode } from "@/lib/constants/currencies";

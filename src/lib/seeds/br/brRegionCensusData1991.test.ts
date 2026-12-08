@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { brRegionCensusData1991 } from "./brRegionCensusData1991";
+import { brRegionCensusData1991 } from "@/lib/countries/br/data/brRegionCensusData1991";
 import { brRegions } from "./brRegions";
 
 const REGIONS = ["NORTE", "NORDESTE", "CENTRO_OESTE", "SUDESTE", "SUL"];

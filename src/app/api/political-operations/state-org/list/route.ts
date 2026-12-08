@@ -15,7 +15,8 @@ import { resolvePresenceSubject } from "@/lib/campaigns/statePresenceAccess";
 import { loadRacePresence } from "@/lib/politicalOperations/racePresence";
 import { loadCampaignFxRate } from "@/lib/currency/campaignFxRate";
 import { statePresenceNextCost } from "@/lib/campaigns/statePresenceCost";
-import type { CharacterStateOrg, PoliticalParty } from "@/lib/db/types";
+import type { CharacterStateOrg } from "@/lib/db/types/characterStateOrg";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { characterStateOrgCollection } from "@/lib/db/repositories/characterStateOrg";
 

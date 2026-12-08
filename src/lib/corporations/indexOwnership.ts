@@ -4,7 +4,7 @@
  * A wider, stickier holder base is cheaper capital and a firmer bid under the stock. Both legs are modelled here, deliberately as the mirror image of the insider-concentration penalties that already exist: concentrated insider ownership is punished, a broad passive base is rewarded, and they use the same shapes so the two can be reasoned about together.
  */
 
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 /**
  * Fraction of shares held by index funds at which a corp earns the issuer

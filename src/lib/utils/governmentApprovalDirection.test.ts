@@ -3,7 +3,7 @@ import {
   computeNationalAveragesFromMetrics,
   computeStateApprovalBase,
 } from "@/lib/utils/governmentApproval";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 
 /**
  * P6d-pre — the approval direction SSOT consolidation. These lower-better

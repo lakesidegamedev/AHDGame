@@ -10,7 +10,7 @@ import { handleRouteError, badRequest, errorResponse, statusResponse } from "@/l
 import { checkRateLimit, rateLimitResponse, SAVINGS_WALLET_LIMITS } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { isLineOfCreditEnabled } from "@/lib/lineOfCredit/featureFlag";
 import { buildLocSnapshot } from "@/lib/lineOfCredit/buildSnapshot";

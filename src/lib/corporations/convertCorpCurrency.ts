@@ -3,7 +3,7 @@ import { acquisitionSettlementsCollection } from "@/lib/db/repositories/acquisit
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import type { Db, AnyBulkWriteOperation } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
 import * as Sentry from "@sentry/nextjs";

@@ -1,7 +1,7 @@
 import type { EasternBlocSeedConfig } from "@/lib/admin/seed/seedEasternBloc";
 import { roRegions } from "@/lib/seeds/ro/roRegions";
 import { roRegions1953 } from "@/lib/seeds/ro/roRegions1953";
-import { roParties } from "@/lib/seeds/ro/roParties";
+import { roParties } from "@/lib/countries/ro/data/roParties";
 import {
   makeEasternBlocStateMetrics,
   makeEasternBlocBaselines,

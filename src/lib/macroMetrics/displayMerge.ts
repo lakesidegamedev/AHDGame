@@ -17,7 +17,7 @@
  * more from merge.ts, and these display surfaces need exactly this.
  */
 import type { Db, Filter } from "mongodb";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
 import type { PoliticalMetricId } from "@/lib/politicalMetrics/types";
 import { legacyPoliticalHalfFromBoard } from "@/lib/politicalLegislation/legacyProjection";

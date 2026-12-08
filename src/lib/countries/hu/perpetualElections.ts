@@ -1,7 +1,8 @@
 import { openHuModernByElections } from "./constituencyByElections2011";
 import { advanceHu1991ListVacancy } from "./listVacancies1991";
 import { getDb } from "@/lib/mongodb";
-import type { CountryGameState, Election, GameState } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { CountryGameState, GameState } from "@/lib/db/types/gameState";
 import { openHu1991ByElections } from "./constituencyByElections1991";
 import { bindHu1991Campaigns } from "./assemblyCampaignBinding1991";
 import {

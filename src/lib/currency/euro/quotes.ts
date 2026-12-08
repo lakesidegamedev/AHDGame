@@ -6,7 +6,7 @@
 import type { Db } from "mongodb";
 import { authoritativeCurrencyQuotes } from "../rules/authoritativeCurrencyRates";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { ExchangeRate } from "@/lib/db/types";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import { euroCurrencyRate, euroLedgerCrossRate, type EuroMonetaryUnion } from "./rules";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 

@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { CountryId } from "@/lib/constants/countries";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { electionsCollection } from "@/lib/db/repositories/elections";

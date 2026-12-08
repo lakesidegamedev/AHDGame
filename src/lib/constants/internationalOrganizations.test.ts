@@ -16,8 +16,8 @@ import {
 import { COUNTRY_CONFIGS, ALL_COUNTRY_IDS } from "./countries";
 import { getCabinetPositions } from "./cabinetMechanics";
 import { CN_CABINET_POSITIONS } from "./cnCabinet";
-import { IE_CABINET_POSITIONS } from "./ieCabinet";
-import { NG_CABINET_POSITIONS } from "./ngCabinet";
+import { IE_CABINET_POSITIONS } from "@/lib/countries/ie/cabinet/ieCabinet";
+import { NG_CABINET_POSITIONS } from "@/lib/countries/ng/cabinet/ngCabinet";
 import {
   isOrganizationFounded,
   resolveSeedRoster,

@@ -7,7 +7,8 @@ import { restateHistoryFinancials } from "@/lib/corporations/rules/historyCurren
 import { loadReservedPositionsPlacedBy } from "@/lib/corporations/reservedCorporateHoldings";
 import { loadCorporationFundPortfolio } from "@/lib/indexFunds/corporationPortfolio";
 import { ObjectId, type Db } from "mongodb";
-import type { Bond, Corporation, Shareholder } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Corporation, Shareholder } from "@/lib/db/types/corporation";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { bondAccruesCoupon, perTurnCouponPayment } from "@/lib/constants/bonds";

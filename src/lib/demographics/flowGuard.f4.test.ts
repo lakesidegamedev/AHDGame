@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { electorateFromFixture } from "@/lib/demographics/electorateFixture";
 import { distributeVotesByGroupLevelAllocation } from "@/lib/elections/engine/voteDistribution";
 import type { EnrichedCandidate } from "@/lib/elections/engine/types";
-import type { DemographicCategory, CensusGroupView } from "@/lib/db/types";
+import type { DemographicCategory, CensusGroupView } from "@/lib/db/types/demographics";
 
 /**
  * F-4 raw-population-leak guard (design §6.2). Once P1b-1 makes `state.population`

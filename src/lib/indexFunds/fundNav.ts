@@ -4,7 +4,9 @@
  * See recomputeNav and restoreFundCashBuffer.
  */
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import type { IndexFund, ShareOrder, TxThresholds } from "@/lib/db/types";
+import type { ShareOrder } from "@/lib/db/types/corporation";
+import type { TxThresholds } from "@/lib/db/types/financialTxLog";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { INDEX_FUND_INITIAL_NAV, calculateBackingRatio } from "./unitAccounting";
 import {
   computeHoldingsValueAnchor,

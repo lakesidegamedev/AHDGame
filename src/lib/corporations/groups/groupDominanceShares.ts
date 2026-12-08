@@ -3,7 +3,7 @@
  * of a market is the sum of its members' shares there, so a business split into
  * subsidiaries is measured as one. Pure: shares in, shares out.
  */
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 
 type ShareSector = Pick<CorporateSector, "_id" | "corporationId" | "stateId" | "sectorType"> & {
   countryId?: string | null;

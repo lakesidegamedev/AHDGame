@@ -5,7 +5,7 @@ import {
   WEST_DE_REGION_CODES,
   EAST_DE_REGION_CODES,
   isGermanyRegion,
-} from "./germanyGeometry";
+} from "@/lib/countries/de/data/germanyGeometry";
 
 describe("germanyGeometry", () => {
   it("lists 16 German region codes = 11 western + 5 eastern, disjoint, no dupes", () => {

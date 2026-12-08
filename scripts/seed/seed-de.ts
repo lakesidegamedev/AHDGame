@@ -24,14 +24,12 @@
  */
 
 import { connectDb, closeDb } from "../utils/db";
-import type {
-  State,
-  PoliticalParty,
-  CensusGroupView,
-  StateDemographicTurnout,
-  StatePartyOrg,
-  StateMetrics,
-} from "../../src/lib/db/types";
+import type { CensusGroupView } from "@/lib/db/types/demographics";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { StateMetricBaseline } from "../../src/lib/db/types/statePolicy";
 import type { GovernmentFormation } from "../../src/lib/db/types/governmentFormation";
 import { deRegions } from "../../src/lib/seeds/de/deRegions";

@@ -20,7 +20,9 @@ import { isCampaignEligibleElection } from "@/lib/campaigns/isCampaignEligible";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { createNotification } from "@/lib/notifications";
-import type { Campaign, Character, Election } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Character } from "@/lib/db/types/character";
+import type { Election } from "@/lib/db/types/election";
 import {
   SUPPORT_RALLY_FULL_VALUE,
   SUPPORT_RALLY_ACTION_COST,

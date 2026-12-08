@@ -10,7 +10,8 @@ import type { Filter } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { errorResponse } from "@/lib/api/errors";
 
-import type { Election, GameState } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
 import { SENATE_CLASSES, STATE_SENATE_SEATS, UK_REGIONAL_COUNCIL_SEATS } from "@/lib/constants";
 import {
   getJpShugiinSeats,
@@ -26,7 +27,7 @@ import {
 import { RU_NATIONALITIES_SEATS } from "@/lib/constants/ruSeats";
 import type { CountryId } from "@/lib/constants/countries";
 import { getCountryAccessFromDb } from "@/lib/countryAccess";
-import { getLandtagAnchor } from "@/lib/seeds/de/deLandtag";
+import { getLandtagAnchor } from "@/lib/countries/de/data/deLandtag";
 import { MS_PER_TURN, STARTING_YEAR } from "@/lib/constants/turnTime";
 import {
   cycleAnchorContextFromGameState,

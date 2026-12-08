@@ -1,7 +1,9 @@
 import type { Db } from "mongodb";
 import type { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { Character, Election, ElectionCandidate, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { officeLabelFor } from "@/lib/utils/officeLabel";
 import { raceLabel } from "@/components/state/overview/raceLabel";
 import { charactersCollection } from "@/lib/db/repositories/characters";

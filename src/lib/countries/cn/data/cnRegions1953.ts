@@ -13,7 +13,7 @@
  * 1953 China elections were top-down, so NPC seats model formal allocation, not
  * competitive elections.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const cnRegions1953: State[] = [
   {

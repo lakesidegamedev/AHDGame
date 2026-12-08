@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getLowerChamberOfficeType } from "@/lib/legislature/chamberOfficeType";
 import { resolvePartyNppProposalAccess } from "@/lib/legislature/queries/partyNppProposalAccess";

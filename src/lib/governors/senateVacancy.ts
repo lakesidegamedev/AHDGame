@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
-import type { ElectedOfficial, Notification } from "@/lib/db/types";
+import type { Notification } from "@/lib/db/types/notifications";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { notificationsCollection } from "@/lib/db/repositories/notifications";

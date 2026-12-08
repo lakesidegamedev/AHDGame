@@ -1,7 +1,8 @@
 /** Corporate tax rate, voter reactions and receipt commit together. */
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import type { StateBudget, GameState } from "@/lib/db/types";
+import type { StateBudget } from "@/lib/db/types/budget";
+import type { GameState } from "@/lib/db/types/gameState";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { corporateTaxApprovalForCountry } from "@/lib/resetLegislation/rules/voterReactions";

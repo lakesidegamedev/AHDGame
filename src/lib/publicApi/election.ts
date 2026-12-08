@@ -2,15 +2,12 @@ import type { CountryId } from "@/lib/constants/countries";
 import { oneRowPerTurn } from "@/lib/elections/rules/turnSlice";
 import type { Db, Filter } from "mongodb";
 import { ObjectId } from "mongodb";
-import type {
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  PoliticalParty,
-  Character,
-  NPP,
-  PrimarySnapshot,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PrimarySnapshot } from "@/lib/db/types/primarySnapshot";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { computeElectionPhase } from "@/lib/elections/phases";
 import { getGameTime, type GameTimeContext } from "@/lib/time/gameTime";
 import { charactersCollection } from "@/lib/db/repositories/characters";

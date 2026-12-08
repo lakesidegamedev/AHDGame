@@ -28,7 +28,7 @@
 import { connectDb, closeDb } from "../utils/db";
 import { ukStateMetrics } from "../../src/lib/seeds/uk/ukStateMetrics";
 import { computeNationalMetrics } from "../../src/lib/nationalMetrics";
-import type { StateMetrics } from "../../src/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 
 type MetricPath = `${string}.${string}`;
 

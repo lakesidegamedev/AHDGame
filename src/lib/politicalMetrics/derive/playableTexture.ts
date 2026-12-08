@@ -33,7 +33,7 @@ import { applyMetricPresetToMetrics, getRegionMetricPresets } from "@/lib/seeds/
 import { applyEra1953Adjustments } from "@/lib/seeds/reference/stateMetricsEra1953";
 import { stateMetrics1953 } from "@/lib/seeds/reference/stateMetrics1953";
 import { states1953 } from "@/lib/seeds/reference/states1953";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { ukStateMetrics } from "@/lib/seeds/uk/ukStateMetrics";
 import { ukRegions1953 } from "@/lib/seeds/uk/ukRegions1953";
 import { ruStateMetrics } from "@/lib/seeds/ru/ruStateMetrics";

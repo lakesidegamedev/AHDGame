@@ -17,7 +17,7 @@
  * preservation, and pruning counterweight survival.
  */
 import "@/lib/seeds/stateDemographics";
-import type { Layer1PositionOverlay, CensusGroupView } from "@/lib/db/types";
+import type { Layer1PositionOverlay, CensusGroupView } from "@/lib/db/types/demographics";
 import {
   buildGranularElectorateSubstrate,
   clearGranularElectorateCache,

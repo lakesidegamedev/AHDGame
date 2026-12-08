@@ -20,7 +20,7 @@
  */
 
 import type { ObjectId } from "mongodb";
-import type { OfficeType } from "@/lib/db/types";
+import type { OfficeType } from "@/lib/db/types/character";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { connectDb, closeDb } from "../utils/db";
 

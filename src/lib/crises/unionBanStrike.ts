@@ -1,6 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import type { Crisis, CrisisEffect, CrisisInteraction } from "@/lib/db/types/crisis";
-import type { Union } from "@/lib/db/types";
+import type { Union } from "@/lib/db/types/union";
 import type { CountryId } from "@/lib/constants/countries";
 import { applyUnionLawProvision, isUnionsBanned } from "@/lib/labour/unionLaws";
 import { spendFromTreasury } from "@/lib/budget/treasurySpend";

@@ -35,7 +35,7 @@ import {
   computeStateGdpScalars,
   shouldReconcileStateGdpForPreset,
 } from "@/lib/admin/seed/reconcileStateGdp";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { getIncomeGdpScalar } from "@/lib/utils/fundGeneration";
 import { states } from "@/lib/seeds/reference/states";

@@ -6,7 +6,8 @@ import { checkRateLimit, rateLimitResponse, BOT_READ_LIMITS } from "@/lib/api/ra
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { buildCharacterHref } from "@/lib/utils/profileUrls";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
-import type { User, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { User } from "@/lib/db/types/user";
 import type { CountryId } from "@/lib/constants/countries";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

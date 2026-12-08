@@ -9,7 +9,7 @@
  * GDP is **USD millions**; houseDistricts is the 136-seat Federal House
  * allocation under the Lyttelton Constitution.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const ngRegions1953: State[] = [
   {

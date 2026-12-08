@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 vi.mock("../authorization", () => ({ canActOnCorporationAsParent: vi.fn() }));
 vi.mock("@/lib/corporations/caretakerCeo", () => ({ dismissCaretakerCeo: vi.fn() }));

@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { CongressionalDistrict } from "@/lib/db/types";
+import type { CongressionalDistrict } from "@/lib/db/types/congressionalDistrict";
 import type { ActiveModifier } from "@/lib/utils/approvalModifiers";
 import { computeEfficiencyGap } from "./legality";
 import {

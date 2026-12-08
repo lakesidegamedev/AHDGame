@@ -20,7 +20,7 @@ import { buildRegionRoster, filterPoliticalUsRoster } from "@/lib/map/rosterServ
 import { loadUsPoliticalStateIds } from "@/lib/elections/usPoliticalHome";
 
 import type { MapSectorSpecializationState, MapOverviewResponse } from "@/lib/map/overviewTypes";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { isParliamentaryMapCountry } from "@/lib/world/mapVariant";
 

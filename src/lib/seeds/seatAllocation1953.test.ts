@@ -32,7 +32,7 @@ import { huRegions1953 } from "@/lib/seeds/hu/huRegions1953";
 import { csRegions1953 } from "@/lib/seeds/cs/csRegions1953";
 import { bgRegions1953 } from "@/lib/seeds/bg/bgRegions1953";
 import { states1953 as usStates1953 } from "@/lib/seeds/reference/states1953";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 const PRESET = "1953-default";
 

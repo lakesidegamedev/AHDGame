@@ -1,4 +1,4 @@
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { NationalBudgetSeedConfig } from "@/lib/seeds/reference/budgets";
 import { computeStateGdpScalars } from "@/lib/admin/seed/reconcileStateGdp";
 import { ruRegions1953 } from "./ruRegions1953";

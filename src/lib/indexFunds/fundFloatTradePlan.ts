@@ -6,7 +6,9 @@ import { pickedStockPurchaseShares } from "./rules/mandate";
  */
 import { createHash, randomUUID } from "node:crypto";
 import { ObjectId, type Db, type Document, type ClientSession } from "mongodb";
-import type { Corporation, IndexFundHolding, EquityMarketPool } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
+import type { IndexFundHolding } from "@/lib/db/types/indexFund";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { TransitionLeg, TransitionProjection } from "@/lib/banking/rules/boundary";
 import {

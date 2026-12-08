@@ -1,5 +1,7 @@
 import { ObjectId, type Db } from "mongodb";
-import type { CorporationHistory, ExchangeRate, MarketCapHistory } from "@/lib/db/types";
+import type { CorporationHistory } from "@/lib/db/types/corporationHistory";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
+import type { MarketCapHistory } from "@/lib/db/types/marketCapHistory";
 import type { CorporationType } from "@/lib/constants/corporations";
 import { getExchangeApiKey } from "@/lib/constants/exchangeRegistry";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";

@@ -1,5 +1,5 @@
 import type { Filter } from "mongodb";
-import type { NewsPost } from "@/lib/db/types";
+import type { NewsPost } from "@/lib/db/types/newsPost";
 
 const visibleModerationFilter: Filter<NewsPost> = {
   $or: [{ moderation: { $exists: false } }, { "moderation.status": "visible" }],

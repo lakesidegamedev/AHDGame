@@ -6,7 +6,7 @@ import { getDb } from "@/lib/mongodb";
 import { recordIdentitySignals } from "@/lib/identityHistory/recordObservation";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, internalError, unauthorized, errorResponse } from "@/lib/api/errors";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { getClientIp } from "@/lib/utils/network";
 import { getCfFingerprint, isEmptyCfFingerprint } from "@/lib/utils/cfFingerprint";

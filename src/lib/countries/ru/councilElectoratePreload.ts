@@ -3,7 +3,7 @@
  * bindRussianCouncilElectorate scales only this ballot's home macroregion input,
  * avoids applying registration twice and keeps shared turn preloads unchanged.
  */
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import type { AccumulateVoteTurnPreload } from "@/lib/elections/engine/types";
 import { russianAssemblyPrimaryAdvanceLimit } from "./assemblyPrimaryProgression";
 

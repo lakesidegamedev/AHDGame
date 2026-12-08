@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /** Romania regions (2027). Population and GDP are proportional
  *  estimates reconciled to INSSE 1 Jan 2025 population (19,043,151)

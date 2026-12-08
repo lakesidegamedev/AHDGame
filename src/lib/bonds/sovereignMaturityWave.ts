@@ -1,5 +1,6 @@
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
-import type { Bond, CentralBank } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { CountryId } from "@/lib/constants/countries";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import type { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";

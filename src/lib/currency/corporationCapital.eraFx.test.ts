@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { eraRateForCurrency } from "@/lib/constants/currencies";
 import { writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";

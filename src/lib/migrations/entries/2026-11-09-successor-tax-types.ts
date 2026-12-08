@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import type { Migration, MigrationResult } from "../types";
 import { successorTaxTypes } from "@/lib/resetLegislation/successorTaxTypes";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";

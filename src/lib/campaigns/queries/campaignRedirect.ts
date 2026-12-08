@@ -1,5 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
-import type { Campaign, Election } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Election } from "@/lib/db/types/election";
 import { computeElectionPhase } from "@/lib/elections/phases";
 import { getGameTime } from "@/lib/time/gameTime";
 import {

@@ -27,7 +27,7 @@ import type { AuthWithCharacterResult } from "@/lib/api/requireAuth";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { getSeedCurrencyCode } from "@/lib/constants/currencies";
 import { getPresetMonetaryScope } from "@/lib/monetaryPolicy/presetMonetaryScope";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 
 vi.mock("@/lib/mongodb", () => ({
   getDb: vi.fn(),

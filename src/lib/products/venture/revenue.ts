@@ -9,7 +9,7 @@ import {
   fxRateForSectorHostFromMap,
   resolveSectorHostCurrencyCode,
 } from "@/lib/currency/corporationCapital";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 
 export function sectorTurnRevenueAnchor(
   sector: Pick<CorporateSector, "countryId" | "realizedRevenue" | "revenue">,

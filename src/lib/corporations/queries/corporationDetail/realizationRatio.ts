@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { TURNS_PER_DAY } from "@/lib/constants/corporations";
 import { getRevenueMultiplier } from "@/lib/utils/productionPolicy";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";

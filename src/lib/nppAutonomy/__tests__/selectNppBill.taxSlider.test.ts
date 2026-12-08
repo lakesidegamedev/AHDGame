@@ -5,7 +5,8 @@
  * bills — and the propose command resolves the concrete rate later.
  */
 import { describe, expect, it } from "vitest";
-import type { LegislationType, NPP } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
 import { selectNppBill, type ConditionsSignal } from "../selectNppBill";
 
 function sliderType(id: string, policyDomain = "tax"): LegislationType {

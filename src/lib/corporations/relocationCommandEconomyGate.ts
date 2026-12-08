@@ -10,7 +10,7 @@
  * corporation's own country is never blocked: it brings nothing new in.
  */
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { isPrivateEnterpriseBlocked } from "@/lib/economy/queries/privateEnterpriseGate";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";

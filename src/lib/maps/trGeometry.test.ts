@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { TR_GEO_URL, TR_LABEL_OVERRIDES, TR_REGION_CODES, isTurkeyRegion } from "./trGeometry";
+import {
+  TR_GEO_URL,
+  TR_LABEL_OVERRIDES,
+  TR_REGION_CODES,
+  isTurkeyRegion,
+} from "@/lib/countries/tr/data/trGeometry";
 import { trRegions } from "@/lib/seeds/tr/trRegions";
 import { trRegions1953 } from "@/lib/seeds/tr/trRegions1953";
 

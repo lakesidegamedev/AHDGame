@@ -7,7 +7,7 @@ import {
   historyIncomeBase,
 } from "@/lib/corporations/rules/historyFinancials";
 import { buildCountryStatements } from "./countryStatements";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { MAX_DIVIDEND_RATE, TURNS_PER_DAY } from "@/lib/constants/corporations";
 import { getLegalStructureForCorp } from "@/lib/corporations/legalStructure";
 import type { IncomeStatementResult } from "./incomeStatement";

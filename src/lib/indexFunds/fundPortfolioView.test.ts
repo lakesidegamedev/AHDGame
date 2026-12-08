@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import type { IndexFund, IndexFundPosition } from "@/lib/db/types";
+import type { IndexFund, IndexFundPosition } from "@/lib/db/types/indexFund";
 import { enrichFundPositions } from "./fundPortfolioView";
 
 function position(over: Partial<IndexFundPosition> = {}): IndexFundPosition {

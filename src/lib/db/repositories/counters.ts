@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { Counter } from "../types";
+import type { Counter } from "@/lib/db/types/counter";
 import type { CollectionSource } from "./source";
 
 /**

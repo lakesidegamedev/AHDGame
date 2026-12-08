@@ -1,6 +1,8 @@
 import { ObjectId, type ClientSession, type Db } from "mongodb";
 
-import type { Corporation, Bond, CentralBank, CorporateSector } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { CentralBank } from "@/lib/db/types/centralBank";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import type { BondMaturityTurns } from "@/lib/db/types/bond";
 import {

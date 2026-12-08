@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { projectLawToLegislationType } from "../project";
 import { getCatalog, getCoreCatalog, getRegionalCatalog, getLaw } from "../catalog";
-import { DD_LAND_LAWS, DD_LAND_STATE_IDS } from "./ddLandLaws";
+import { DD_LAND_LAWS, DD_LAND_STATE_IDS } from "@/lib/countries/dd/data/ddLandLaws";
 
 describe("DD Land regional sidecar", () => {
   it("is structurally valid (regional secondaries with 5 levels)", () => {

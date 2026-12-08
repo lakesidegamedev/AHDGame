@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import type { BondHolder } from "@/lib/db/types/bond";
 
 export type BankTreasuryHolderSnapshot = Omit<
@@ -308,7 +308,7 @@ export interface BankTreasuryTradeReceipt {
   side: "buy" | "sell";
   /** Primary offers reserve unissued units and pay the government directly. */
   primary?: {
-    countryId: import("@/lib/constants/countries").CountryId;
+    countryId: import("@/lib/constants/countriesCoreTables").CountryId;
     budgetId: string;
     annualCoupon: number;
     markPerUnitLocal: number;

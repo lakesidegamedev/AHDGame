@@ -33,7 +33,9 @@ import {
 } from "@/lib/actions";
 import { rollDebatePrep } from "@/lib/stats/debatePrep";
 import { USE_GROWTH_INCREMENT } from "@/lib/stats/statsConstants";
-import type { ActionType, Character, State, ActionLog } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ActionType, ActionLog } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
 import { getGameState } from "@/lib/gameState";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getPersonalBalance, getHomeCurrency } from "@/lib/currency/characterFunds";

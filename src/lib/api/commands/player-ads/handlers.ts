@@ -11,7 +11,7 @@ import { getPersonalBalance, getHomeCurrency } from "@/lib/currency/characterFun
 
 import { getPlayerBannerAdsCollection } from "@/lib/db/collections/playerBannerAds";
 
-import { isPlusOrBetter } from "@/lib/db/types";
+import { isPlusOrBetter } from "@/lib/db/types/patreon";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { runWithDbSession } from "@/lib/db/sessionDb";
 import { isR2Enabled, uploadFile } from "@/lib/r2";

@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { CabinetSetting } from "../types";
+import type { CabinetSetting } from "@/lib/db/types/cabinetSetting";
 import type { CollectionSource } from "./source";
 
 /**

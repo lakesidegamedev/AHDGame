@@ -27,7 +27,7 @@ import {
   FOMC_MEETING_INTERVAL_TURNS,
 } from "@/lib/db/types/centralBank";
 import type { NPP } from "@/lib/db/types/npp";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import {
   majorityThreshold,
   seatedBallots,

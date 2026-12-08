@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import type { Task, TaskPriority } from "@/lib/db/types";
+import type { Task, TaskPriority } from "@/lib/db/types/task";
 import { TaskFormToast } from "./TaskFormToast";
 import { LocalTime } from "@/components/time/LocalTime";
 

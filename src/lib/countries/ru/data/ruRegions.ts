@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /**
  * USSR regions as State-compatible documents (1979-era). Seeded in both the

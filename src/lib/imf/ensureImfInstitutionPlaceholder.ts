@@ -16,7 +16,7 @@
  */
 import { IMF_INSTITUTION_PLAYER_DESCRIPTION } from "@/lib/imf/constants";
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { initialBoardSeats } from "@/lib/corporations/board/rules";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { DEFAULT_SHARE_PRICE } from "@/lib/constants/corporations";

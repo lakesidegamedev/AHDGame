@@ -1,5 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
-import type { IndexFundRedemptionQueueEntry, ShareOrder } from "@/lib/db/types";
+import type { ShareOrder } from "@/lib/db/types/corporation";
+import type { IndexFundRedemptionQueueEntry } from "@/lib/db/types/indexFund";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
 import { indexFundRedemptionQueueCollection } from "@/lib/db/repositories/indexFundRedemptionQueue";
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Db } from "mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import {
   computeStateGdpScalars,
   reconcileStateGdpWithNationalSeeds,
@@ -28,15 +28,15 @@ import { atRegions1953 } from "@/lib/seeds/at/atRegions1953";
 import { fiRegions1953 } from "@/lib/seeds/fi/fiRegions1953";
 import { ddRegions1953 } from "@/lib/seeds/dd/ddRegions1953";
 import { ngRegions1953 } from "@/lib/seeds/ng/ngRegions1953";
-import { getHuSeedConfig } from "@/lib/seeds/hu/huSeed";
-import { getPlSeedConfig } from "@/lib/seeds/pl/plSeed";
-import { getRoSeedConfig } from "@/lib/seeds/ro/roSeed";
-import { getYuSeedConfig } from "@/lib/seeds/yu/yuSeed";
-import { getBgSeedConfig } from "@/lib/seeds/bg/bgSeed";
-import { getUaSeedConfig } from "@/lib/seeds/ua/uaSeed";
-import { getBlrSeedConfig } from "@/lib/seeds/blr/blrSeed";
-import { getCsSeedConfig } from "@/lib/seeds/cs/csSeed";
-import { getBalSeedConfig } from "@/lib/seeds/bal/balSeed";
+import { getHuSeedConfig } from "@/lib/countries/hu/data/huSeed";
+import { getPlSeedConfig } from "@/lib/countries/pl/data/plSeed";
+import { getRoSeedConfig } from "@/lib/countries/ro/data/roSeed";
+import { getYuSeedConfig } from "@/lib/countries/yu/data/yuSeed";
+import { getBgSeedConfig } from "@/lib/countries/bg/data/bgSeed";
+import { getUaSeedConfig } from "@/lib/countries/ukr/data/uaSeed";
+import { getBlrSeedConfig } from "@/lib/countries/blr/data/blrSeed";
+import { getCsSeedConfig } from "@/lib/countries/cs/data/csSeed";
+import { getBalSeedConfig } from "@/lib/countries/bal/data/balSeed";
 
 // ── 2019 authored regional bundles ────────────────────────────────────────────
 import { states } from "@/lib/seeds/reference/states";

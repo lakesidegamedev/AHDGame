@@ -9,7 +9,7 @@ import { statePartyVoteSchema } from "@/lib/api/schemas/elections";
 import { isStatePartyVoteDuplicateKey } from "@/lib/elections/duplicateKey";
 import { validateStatePartyElectionAccess } from "@/lib/utils/statePartyElectionValidation";
 import { isInNewCharacterCooldown } from "@/lib/auth/newCharacterCooldown";
-import type { StatePartyCandidate, StatePartyVote } from "@/lib/db/types";
+import type { StatePartyCandidate, StatePartyVote } from "@/lib/db/types/statePartyElection";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getGameTime } from "@/lib/time/gameTime";
 import { getLeadershipEligibility } from "@/lib/parties/leadershipTenure";

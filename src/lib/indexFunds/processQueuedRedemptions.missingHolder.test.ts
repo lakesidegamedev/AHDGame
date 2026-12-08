@@ -15,7 +15,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types";
+import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types/indexFund";
 import { processQueuedRedemptions } from "./processQueuedRedemptions";
 import { listPendingRedemptions } from "./fundQueries";
 import { loadQueuedRedemptionUnitsByFundId } from "./fundValuation";

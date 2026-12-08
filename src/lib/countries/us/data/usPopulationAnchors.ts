@@ -1,5 +1,5 @@
 import { stateMetrics } from "@/lib/seeds/reference/stateMetrics";
-import type { PopulationAnchor } from "@/lib/seeds/ie/iePopulationAnchors";
+import type { PopulationAnchor } from "@/lib/countries/ie/data/iePopulationAnchors";
 
 /**
  * Per-state population pyramid drivers (medianAge + birthRate) for the US, by reset

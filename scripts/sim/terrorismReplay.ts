@@ -29,7 +29,7 @@ import type {
   CrisisDecisionNode,
   CrisisDecisionOption,
 } from "../../src/lib/db/types/crisis";
-import type { FederalBudget } from "../../src/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 
 const arg = (name: string) =>
   process.argv.find((v) => v.startsWith(`--${name}=`))?.slice(name.length + 3);

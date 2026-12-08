@@ -2,7 +2,7 @@ import { conditionalJson } from "@/lib/api/conditionalJson";
 import { parsePreviewRows, topStocksForPreview } from "@/lib/market/overviewPreview";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { StockExchangeSnapshot } from "@/lib/db/types";
+import type { StockExchangeSnapshot } from "@/lib/db/types/stockExchangeSnapshot";
 import { EXCHANGE_API_KEYS, getExchangeLabel } from "@/lib/constants/exchangeRegistry";
 import { stockExchangeSnapshotsCollection } from "@/lib/db/repositories/stockExchangeSnapshots";
 

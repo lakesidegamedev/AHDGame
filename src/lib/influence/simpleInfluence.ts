@@ -17,7 +17,8 @@ import { withSessionDb } from "@/lib/db/sessionDb";
 
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
 import { ObjectId, Db } from "mongodb";
-import type { Character, NPP } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
 import { getGameState } from "@/lib/gameState";
 import { getActionCostMultiplier } from "@/lib/states/adjacency";
 import { createNotification } from "@/lib/notifications";

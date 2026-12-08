@@ -6,12 +6,12 @@ import { processCommandEconomyTurn } from "@/lib/turn/commandEconomyTurn";
 import { applyPriceMultipliers } from "@/lib/corporations/applyPriceMultipliers";
 import { shedSectorsForCorps } from "@/lib/turn/corporation/corporationSectorShed";
 import { processCrisisScars } from "@/lib/turn/crisisV2/scarsShell";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CorporationLookups } from "@/lib/turn/corporation/types";
 import { clearStoredMarketizationLevels } from "@/lib/constants/commandEconomy";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db, type Document } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import {
   startIsolatedMongod,
   stopIsolatedMongod,

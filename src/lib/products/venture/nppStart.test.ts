@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { TURNS_PER_DAY } from "@/lib/constants/corporations";
 import { VENTURE_DEVELOPMENT_TURNS, referenceFundingPerTurn, ventureTargetAnchor } from "./engine";
 import {

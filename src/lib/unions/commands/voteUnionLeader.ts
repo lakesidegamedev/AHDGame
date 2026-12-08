@@ -1,6 +1,7 @@
 import type { Db } from "mongodb";
 import { ObjectId, type MongoServerError } from "mongodb";
-import type { Character, Union } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Union } from "@/lib/db/types/union";
 import type { UnionLeaderVote, UnionOrganizer } from "@/lib/db/types/union";
 import type { CountryId } from "@/lib/constants/countries";
 import { isSameCountry } from "@/lib/api/sameCountry";

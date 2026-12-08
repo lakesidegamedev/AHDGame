@@ -1,5 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
-import type { ImperialCharacter, IndexFund } from "@/lib/db/types";
+import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
