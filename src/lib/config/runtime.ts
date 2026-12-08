@@ -11,6 +11,7 @@ export const runtimeConfig = {
   publicViewingMode: () => process.env.PUBLIC_VIEWING_MODE,
   gameIteration: () => process.env.GAME_ITERATION,
   gameStartDate: () => process.env.GAME_START_DATE,
+  walletStimulusStartsAt: () => process.env.AHD_WALLET_STIMULUS_STARTS_AT,
 
   retentionEnabled: () => process.env.RETENTION_ENABLED === "1",
   nativePushEnabled: () => process.env.NATIVE_PUSH_ENABLED === "true",
