@@ -82,6 +82,11 @@ const CorporateBankLoansPanel = dynamic(
   { ssr: false, loading: PanelFallback }
 );
 
+const InternalSupplyPanel = dynamic(() => import("@/components/corporation/InternalSupplyPanel"), {
+  ssr: false,
+  loading: PanelFallback,
+});
+
 const TradeBlocksSection = dynamic(
   () => import("@/components/corporation/TradeBlocksSection").then((m) => m.TradeBlocksSection),
   { ssr: false, loading: PanelFallback }
@@ -542,6 +547,14 @@ export function renderCorporationDetailPageView(
 
                   {tab === "commodities" && (
                     <div className="space-y-6">
+                      {isCeo && (
+                        <InternalSupplyPanel
+                          key={id}
+                          corpId={id}
+                          section="flows"
+                          onOpenPolicy={() => setTab("ceo")}
+                        />
+                      )}
                       <CommoditiesTab corpId={id} isCeo={isCeo} modViewEnabled={modViewEnabled} />
                       {isCeo && <TradeBlocksSection corpId={corporation._id} />}
                       {showSupplyAgreements && (

@@ -114,6 +114,21 @@ describe("bulkSetSectorOperations", () => {
     });
   });
 
+  it("Explicit sectorIds: filters directly by _id without requiring countryId", async () => {
+    const s1 = energySector("CA");
+    const s2 = energySector("NY");
+    await wire([s1, s2]);
+    const res = await bulkSetSectorOperations(
+      req({ sectorIds: [s1._id.toHexString(), s2._id.toHexString()], pricingPosture: -0.05 }),
+      { params }
+    );
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.corporateSectors.find).toHaveBeenCalledWith({
+      corporationId: corpId,
+      _id: { $in: [s1._id, s2._id] },
+    });
+  });
+
   it("applies one bulkWrite op per matching holding", async () => {
     await wire([energySector("CA"), energySector("NY"), energySector("TX")]);
     await bulkSetSectorOperations(

@@ -324,7 +324,7 @@ describe("OverviewTab", () => {
     });
     const table = screen.getByRole("table");
     expect(within(table).getByText("Plants")).toBeTruthy();
-    expect(within(table).getByText("Running / sold")).toBeTruthy();
+    expect(within(table).getByText("Run / placed")).toBeTruthy();
     const row1 = within(table)
       .getAllByRole("row")
       .find((r) => within(r).queryByText("Region 1"))!;
@@ -357,5 +357,28 @@ describe("OverviewTab", () => {
     expect(within(row).getByText("$200")).toBeTruthy();
     expect(within(row).getByText("+$100")).toBeTruthy();
     expect(within(row).getByText("50.0%")).toBeTruthy();
+  });
+
+  it("renders a 2-column grid without a blank financial void for private corps viewed by outsiders", () => {
+    renderOverview({
+      corporation: { ...corporation, isPrivate: true, plantsMode: true },
+      financials: null,
+      balanceSheet: null,
+      isCeo: false,
+      sectors: [
+        {
+          ...sector(1, 0),
+          plantCount: 1000,
+          capacityUnits: 100_000,
+          producedUnits: 100_000,
+          fillRate: 0,
+          fillRateBand: "low",
+          ownSiteShare: 1,
+        },
+      ],
+    });
+    expect(screen.getByText(/Privately held/)).toBeTruthy();
+    expect(screen.getByTestId("private-overview-grid")).toBeTruthy();
+    expect(screen.getByText("100% int")).toBeTruthy();
   });
 });
