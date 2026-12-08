@@ -83,6 +83,33 @@ export function boardSeatCount(totalShares: number): number {
 }
 
 /**
+ * Build the initial empty board roster for a newly created corporation.
+ * Pure data in, plain data out: seat count and the founding turn.
+ */
+export function initialBoardSeats(
+  seatCount: number,
+  foundingTurn: number
+): Array<{
+  seat: number;
+  directorCharacterId: null;
+  directorName: null;
+  termStartTurn: number;
+  termEndTurn: number;
+  votesReceived: number;
+  upForElection: boolean;
+}> {
+  return Array.from({ length: seatCount }, (_, i) => ({
+    seat: i,
+    directorCharacterId: null,
+    directorName: null,
+    termStartTurn: foundingTurn,
+    termEndTurn: foundingTurn + BOARD_TERM_TURNS,
+    votesReceived: 0,
+    upForElection: false,
+  }));
+}
+
+/**
  * Determine which seats are up for election this turn.
  * Seats whose termEndTurn <= currentTurn are up for re-election.
  */
