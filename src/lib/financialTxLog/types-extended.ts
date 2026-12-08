@@ -124,6 +124,7 @@ export const ALL_TX_TYPES: readonly FinancialTxType[] = [
   // ── Admin / system ─────────────────────────────────────────────────────
   "admin_transfer",
   "referral_reward",
+  "wallet_stimulus",
   "onboarding_reward",
   "starting_capital",
   "contest_prize",
@@ -287,6 +288,7 @@ export const TX_TYPE_LABELS: Record<FinancialTxType, string> = {
 
   admin_transfer: "Admin Transfer",
   referral_reward: "Referral Reward",
+  wallet_stimulus: "Wallet Stimulus",
   onboarding_reward: "Onboarding Reward",
   starting_capital: "Starting Capital",
   contest_prize: "Contest Prize",

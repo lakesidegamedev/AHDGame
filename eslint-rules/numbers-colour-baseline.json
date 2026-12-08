@@ -492,7 +492,6 @@
   "src/components/corporation/InternalSupplyPanel.tsx",
   "src/components/corporation/ManagePrivateShareholdersPanel.tsx",
   "src/components/corporation/MarketSharePanel.tsx",
-  "src/components/corporation/OverviewSimple.tsx",
   "src/components/corporation/OverviewTab.tsx",
   "src/components/corporation/ParentDirectionNote.tsx",
   "src/components/corporation/PlantSplitPlannerModal.tsx",

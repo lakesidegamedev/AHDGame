@@ -87,6 +87,7 @@ export interface User {
   activeImperialCharacterId?: ObjectId;
   activeCharacterType?: "character" | "imperial";
   activeCharacterCount?: number;
+  walletStimulusClaims?: import("@/lib/walletStimulus/rules").WalletStimulusStageId[];
   /** Turn this user's most recent corporation ended; gates refounding cooldown (legacy field name, Bug #0728). */
   lastCorporationFoundedTurn?: number;
   createdAt: Date;

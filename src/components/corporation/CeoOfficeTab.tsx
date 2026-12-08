@@ -8,7 +8,13 @@ import {
   CEO_SALARY_MAX_REVENUE_MULTIPLE,
   CORP_OVERHEAD_MAX_REVENUE_MULTIPLE,
 } from "@/lib/constants/corporations";
-import type { CorporationDetail, Financials, SectorDetail } from "./CorporationPageTypes";
+import type {
+  CorpTabId,
+  CorporationDetail,
+  Financials,
+  SectorDetail,
+} from "./CorporationPageTypes";
+import { AutopilotCard } from "./AutopilotCard";
 import CeoBudgetPanel from "./ceo/CeoBudgetPanel";
 import CeoCapitalPanel from "./ceo/CeoCapitalPanel";
 import CeoGovernancePanel from "./ceo/CeoGovernancePanel";
@@ -32,6 +38,8 @@ interface CeoOfficeTabProps {
   myCashOnHand: number;
   /** CEO's per-currency personal liquid balances (Fund company modal). */
   myCurrencyBalances?: Partial<Record<string, number>>;
+  /** Switches to the tab named by an autopilot advisory. */
+  onTabChange?: (tab: CorpTabId) => void;
 }
 
 async function postJson(
@@ -49,6 +57,7 @@ async function postJson(
 
 const SECTION_LINKS = [
   { href: "#ceo-budget", label: "Budget" },
+  { href: "#autopilot", label: "Autopilot" },
   { href: "#ceo-internal-supply", label: "Internal supply" },
   { href: "#ceo-operations", label: "Operations" },
   { href: "#ceo-governance", label: "Governance" },
@@ -68,6 +77,7 @@ export default function CeoOfficeTab({
   onRefresh,
   myCashOnHand,
   myCurrencyBalances,
+  onTabChange,
 }: CeoOfficeTabProps) {
   const [s, set] = useCeoOfficeState(corporation);
 
@@ -282,6 +292,13 @@ export default function CeoOfficeTab({
           onSaveSettings={handleSaveSettings}
         />
       </div>
+
+      <AutopilotCard
+        corporation={corporation}
+        corpId={corpId}
+        onTabChange={onTabChange ?? (() => undefined)}
+        onRefresh={onRefresh}
+      />
 
       <InternalSupplyPanel key={corpId} corpId={corpId} />
 
