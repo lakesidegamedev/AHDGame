@@ -2,6 +2,7 @@
 
 import { DenseSection } from "../dense/DenseKit";
 import { formatCount } from "@/lib/ui/numbers";
+import { boardHelp } from "@/lib/corporations/board/helpText";
 
 export interface BoardElectionSeat {
   seat: number;
@@ -72,6 +73,7 @@ export default function BoardElectionsSection({
   return (
     <DenseSection
       title="Board Elections"
+      help={boardHelp("elections")}
       meta={`${upForElection.length} open · ${declaredCount} candidates`}
     >
       <div className="space-y-3">
