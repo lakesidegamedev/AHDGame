@@ -21,8 +21,8 @@ import { isCeoActor } from "@/lib/corporations/ceoActor";
 import { isAdminOnlyView, shouldRedactCorporation } from "@/lib/corporations/redaction";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import {
-  getCorpFxRate,
-  getSectorHostFxRate,
+  fxRateForCorpFromMap,
+  fxRateForSectorHostFromMap,
   resolveSectorHostCurrencyCode,
   resolveCorpLiquidCurrencyCode,
   loadValuationFxRates,
@@ -177,11 +177,10 @@ export async function loadSectorDetailContext({
   // before sending to the client (splitCost / attackCost are in ₳; mixing units
   // makes the Split panel warn "Need $X capital" against a raw local-currency
   // balance that the client's formatAmount helper then interprets as ₳).
-  const [viewerCorpFxRate, sectorHostFxRate, corporationFxRate] = await Promise.all([
-    viewerCorporation ? getCorpFxRate(db, viewerCorporation) : Promise.resolve(1.0),
-    getSectorHostFxRate(db, sector, corporation),
-    getCorpFxRate(db, corporation),
-  ]);
+  const siblingFxByCurrency = await loadValuationFxRates(db);
+  const viewerCorpFxRate = fxRateForCorpFromMap(viewerCorporation, siblingFxByCurrency);
+  const sectorHostFxRate = fxRateForSectorHostFromMap(sector, corporation, siblingFxByCurrency);
+  const corporationFxRate = fxRateForCorpFromMap(corporation, siblingFxByCurrency);
   // The sector's economic fields are stored in its HOST-state currency (the
   // market it operates in), not the owning corp's, resolve that code/rate to
   // normalize sector.revenue to ₳ for the retool/cancel/attack cost previews.
@@ -414,7 +413,7 @@ export async function loadSectorDetailContext({
   const siblingCorpIds = [...new Set(siblingsSectors.map((s) => s.corporationId.toString()))].map(
     (id) => new ObjectId(id)
   );
-  const [corpsForLookup, siblingCorps, siblingFxByCurrency] = await Promise.all([
+  const [corpsForLookup, siblingCorps] = await Promise.all([
     corpIds.length > 0
       ? corporationsCollection(db)
           .find(
@@ -453,7 +452,6 @@ export async function loadSectorDetailContext({
           })
           .toArray()
       : Promise.resolve([] as SiblingCorpProjection[]),
-    loadValuationFxRates(db),
   ]);
   const corpByIdForLookup = new Map(corpsForLookup.map((c) => [c._id.toString(), c]));
   return {
