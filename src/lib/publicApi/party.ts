@@ -1,6 +1,8 @@
 import type { CountryId } from "@/lib/constants/countries";
 import type { Db, Filter } from "mongodb";
-import type { PoliticalParty, Character, Election } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election } from "@/lib/db/types/election";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getLeanLabel } from "@/lib/utils/demographics";
 import { buildCharacterHref } from "@/lib/utils/profileUrls";
 import { charactersCollection } from "@/lib/db/repositories/characters";

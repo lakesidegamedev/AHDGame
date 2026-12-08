@@ -1,4 +1,4 @@
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 
 type RegimeStatus = PoliticalParty["regimeStatus"];
 

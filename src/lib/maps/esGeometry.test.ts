@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { ES_GEO_URL, ES_LABEL_OVERRIDES, ES_REGION_CODES, isSpainRegion } from "./esGeometry";
+import {
+  ES_GEO_URL,
+  ES_LABEL_OVERRIDES,
+  ES_REGION_CODES,
+  isSpainRegion,
+} from "@/lib/countries/es/data/esGeometry";
 import { esRegions } from "@/lib/seeds/es/esRegions";
 import { esRegions1953 } from "@/lib/seeds/es/esRegions1953";
 

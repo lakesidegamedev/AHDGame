@@ -1,13 +1,11 @@
 import type { Db } from "mongodb";
-import type {
-  CommodityPrice,
-  State,
-  Tariff,
-  Subsidy,
-  ExchangeRate,
-  StateBudget,
-  CentralBank,
-} from "@/lib/db/types";
+import type { StateBudget } from "@/lib/db/types/budget";
+import type { CentralBank } from "@/lib/db/types/centralBank";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
+import type { State } from "@/lib/db/types/state";
+import type { Subsidy } from "@/lib/db/types/subsidy";
+import type { Tariff } from "@/lib/db/types/tariff";
 import { loadActiveFtaPairs } from "@/lib/tariffs/ftaOverrides";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { statesCollection } from "@/lib/db/repositories/states";

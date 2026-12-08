@@ -1,6 +1,6 @@
 "use client";
 
-import type { LegislationPolicyOption } from "@/lib/db/types";
+import type { LegislationPolicyOption } from "@/lib/db/types/legislation";
 
 interface Step4PolicyOptionsProps {
   options: LegislationPolicyOption[];

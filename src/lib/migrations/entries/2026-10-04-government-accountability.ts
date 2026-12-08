@@ -1,6 +1,8 @@
 /** Repair actual executive attribution without resetting an incumbent's mandate. */
 import type { Migration } from "../types";
-import type { GovernmentFormation, ElectedOfficial, PoliticalParty } from "@/lib/db/types";
+import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { ObjectId } from "mongodb";
 import { leaderStateId } from "@/lib/government/leaderReference";
 import { installNewLeader } from "@/lib/turn/rulingPartyConfidence";

@@ -1,4 +1,4 @@
-import type { MetricPresetBundle } from "@/lib/seeds/br/brMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/br/data/brMetricPresets";
 
 /**
  * 1979 Brazil — General João Baptista Figueiredo (5th and last military president; took office

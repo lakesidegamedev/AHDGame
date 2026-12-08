@@ -1,4 +1,4 @@
-import type { InfluenceType } from "@/lib/db/types";
+import type { InfluenceType } from "@/lib/db/types/nppInfluence";
 
 export interface InfluenceActionConfig {
   type: InfluenceType;

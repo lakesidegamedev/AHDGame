@@ -7,7 +7,7 @@ import { checkSeedContract } from "@/lib/seeds/contract/checkSeedContract";
 import { SINGLEPLAYER_FEATURE_FLAGS } from "@/lib/singleplayerFeatureFlags";
 import { countriesByTier, type CountryEraTier } from "@/lib/world/eraRoster";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import type { SingleplayerDifficulty, SingleplayerMode } from "@/lib/db/types";
+import type { SingleplayerDifficulty, SingleplayerMode } from "@/lib/db/types/gameState";
 
 export const SINGLEPLAYER_CAPABILITIES_SCHEMA_VERSION = 1;
 export const SINGLEPLAYER_CAPABILITIES_FILE = "singleplayer-capabilities.json";

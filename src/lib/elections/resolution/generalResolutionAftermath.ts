@@ -1,12 +1,8 @@
 import type { CanadianRidingResult } from "@/lib/countries/ca/rules/ridingResults";
 /** Follow-on effects once a general election's winners are seated. */
 import { type Db, ObjectId } from "mongodb";
-import type {
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  ElectionStatus,
-} from "@/lib/db/types";
+import type { Election, ElectionCandidate, ElectionStatus } from "@/lib/db/types/election";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { getElectionMethod } from "@/lib/elections/electionMethod";
 import { maybeReconcileBundestag } from "@/lib/elections/resolution/germanyAMS";
 import { districtedHouseResolution } from "@/lib/redistricting/districtedHouseResolution";

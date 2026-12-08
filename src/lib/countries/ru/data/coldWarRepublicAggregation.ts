@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { ExtractableResource } from "@/lib/constants/commodities";
 import type { StateResourceCapacityEntry } from "@/lib/seeds/reference/stateResourceCapacity";
 

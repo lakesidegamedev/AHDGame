@@ -10,7 +10,7 @@
  *      (DDM 2.22). Ratio 4.2 / 2.22 = 1.89x, which is the whole reported gap.
  */
 import { describe, it, expect } from "vitest";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { ACTIONS, fundraiseYieldAnchor, fundraiseYieldLocal } from "./actions";
 import { campaignAnchorToLocal, campaignLocalRate } from "@/lib/campaigns/campaignCurrency";
 

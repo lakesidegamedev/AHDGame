@@ -13,7 +13,9 @@ import {
 import { pmMemberNominationSeat } from "@/lib/government/pmMemberNomination";
 import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import { ObjectId, type Db } from "mongodb";
-import type { ElectedOfficial, NPP, PoliticalParty } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type {
   EligibleSenateAppointeeView,
   NoConfidenceVoteView,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildAllRegistrationSeeds, validateSeed } from "./registrationLanes";
 import { build1991RegistrationSeeds } from "./registrationLanes1991";
-import { build2027RegistrationSeeds } from "./registrationLanes2027";
+import { build2027RegistrationSeeds } from "@/lib/countries/us/data/usRegistrationLanes2027";
 import { generateStatePartyOrg } from "@/lib/seeds/reference/statePartyOrg";
 import { states as usStates } from "@/lib/seeds/reference/states";
 import { ukRegions } from "@/lib/seeds/uk/ukRegions";

@@ -1,4 +1,4 @@
-import type { LeadershipRole } from "@/lib/db/types";
+import type { LeadershipRole } from "@/lib/db/types/leadership";
 
 export interface LeadershipFlavor {
   role: LeadershipRole;

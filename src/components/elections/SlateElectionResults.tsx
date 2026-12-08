@@ -8,7 +8,7 @@ import { GeneralPieChart } from "@/components/elections/ElectionDonut";
 import { PrimaryCardGrid } from "@/components/elections/PrimaryCard";
 import { partyUrl } from "@/lib/urls";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import type { ElectionDisplay } from "@/lib/db/types";
+import type { ElectionDisplay } from "@/lib/db/types/display";
 
 const SEAT_ELECTION_TYPES = new Set([
   "house",

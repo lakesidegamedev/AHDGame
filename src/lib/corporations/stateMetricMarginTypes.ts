@@ -1,5 +1,5 @@
 import type { OperatingSectorType } from "@/lib/constants/corporations";
-import type { MetricCategoryId, StateMetrics } from "@/lib/db/types";
+import type { MetricCategoryId, StateMetrics } from "@/lib/db/types/stateMetrics";
 
 export type SectorMetricMarginChannel =
   | "laborCost"

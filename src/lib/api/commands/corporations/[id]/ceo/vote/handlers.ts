@@ -9,7 +9,7 @@ import { z } from "zod";
 import { createNotification } from "@/lib/notifications";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { isCorporationCeoVoteDuplicateKey } from "@/lib/elections/duplicateKey";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { bulkFetchCharacterNames } from "@/lib/db/characterLookup";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { holdsAnyBondsInCorp } from "@/lib/bonds/ceoBondConflict";

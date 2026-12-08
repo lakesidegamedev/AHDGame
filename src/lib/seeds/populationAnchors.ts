@@ -1,7 +1,7 @@
 import type { CountryId } from "@/lib/constants/countries";
 import { selectPresetBundleOptional } from "@/lib/seeds/presetSelector";
 import type { ResetPresetId } from "@/lib/seeds/presetSelector";
-import { type PopulationAnchor } from "@/lib/seeds/ie/iePopulationAnchors";
+import { type PopulationAnchor } from "@/lib/countries/ie/data/iePopulationAnchors";
 import {} from "@/lib/countries/jp/data/jpPopulationAnchors";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { JP_GEOGRAPHY } from "@/lib/countries/jp/geography";

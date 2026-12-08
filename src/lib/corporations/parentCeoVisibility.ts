@@ -1,6 +1,6 @@
 /** Batch read-only parent-CEO access for a page of private corporations. */
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { viewerRunsCorporation } from "./ceoActor";
 import { getControllingCorporateParent } from "./corporateOwnership";
 import {

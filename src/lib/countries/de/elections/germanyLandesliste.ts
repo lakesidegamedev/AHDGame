@@ -12,7 +12,7 @@
 
 import type { Db, ObjectId as MongoObjectId } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Landesliste } from "@/lib/db/types";
+import type { Landesliste } from "@/lib/db/types/landesliste";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { landeslistenCollection } from "@/lib/db/repositories/landeslisten";
 

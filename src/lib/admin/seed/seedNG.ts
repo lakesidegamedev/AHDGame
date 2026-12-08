@@ -1,16 +1,14 @@
 import { ObjectId, type Db } from "mongodb";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
-import {
-  State,
-  PoliticalParty,
-  StateDemographics,
-  StateDemographicTurnout,
-  StateMetrics,
-  StatePartyOrg,
-  ElectedOfficial,
-  NPP,
-} from "@/lib/db/types";
+import { StateDemographics } from "@/lib/db/types/demographics";
+import { NPP } from "@/lib/db/types/npp";
+import { ElectedOfficial } from "@/lib/db/types/officials";
+import { PoliticalParty } from "@/lib/db/types/party";
+import { State } from "@/lib/db/types/state";
+import { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import { StateMetrics } from "@/lib/db/types/stateMetrics";
+import { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";

@@ -1,7 +1,7 @@
 import { withSessionDb } from "@/lib/db/sessionDb";
 import type { AnyBulkWriteOperation, Db, Document, ObjectId } from "mongodb";
 
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 
 import { assertMergeEligibility, MergeEligibilityError } from "@/lib/parties/mergeEligibility";
 import { withPartyTerritoryMutation } from "@/lib/parties/territoryMutation";

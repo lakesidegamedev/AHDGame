@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import type { CountryId } from "@/lib/constants/countries";

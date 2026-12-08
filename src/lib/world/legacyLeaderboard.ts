@@ -4,7 +4,7 @@ import { computeCareerScore, careerRecordTotals, CAREER_SCORE_VERSION } from "./
 import { loadCareerLegislation, loadCareerContests, loadCareerLoans } from "./careerEvidence";
 import { ObjectId, type Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { ExchangeRate } from "@/lib/db/types";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 
 import type { GameIteration } from "@/lib/db/types/gameState";

@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { escapeRegex } from "@/lib/utils/escapeRegex";
 import { usersCollection } from "@/lib/db/repositories/users";
 

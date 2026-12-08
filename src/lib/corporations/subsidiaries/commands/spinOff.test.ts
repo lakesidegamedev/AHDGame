@@ -4,7 +4,7 @@ vi.mock("@/lib/db/withAtomicResult", () => ({
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { CEO_INITIAL_SHARES } from "@/lib/constants/corporations";
 

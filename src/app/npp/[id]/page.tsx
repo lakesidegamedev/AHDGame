@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { parseNppId } from "@/lib/utils/profileUrls";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 
 interface PageProps {

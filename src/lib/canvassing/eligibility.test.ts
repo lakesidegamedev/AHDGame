@@ -16,7 +16,8 @@ vi.mock("@/lib/time/gameTime", async (importActual) => ({
 }));
 
 import { resolveCanvassState, resolveRunningMateCanvassState } from "./eligibility";
-import type { Character, ElectionCandidate, Election } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectionCandidate, Election } from "@/lib/db/types/election";
 
 function makeCharacter(overrides: Partial<Character> = {}): Character {
   return {

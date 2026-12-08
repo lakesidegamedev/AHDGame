@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getDERegionImage } from "./germany";
+import { getDERegionImage } from "@/lib/countries/de/data/germany";
 import { deRegions } from "@/lib/seeds/de/deRegions";
 
 describe("getDERegionImage", () => {

@@ -1,5 +1,5 @@
 /** Group receiving consent follows the current corporation operator and recorded CEO tenure. */
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { GroupOperator } from "./rules/participation";
 export function groupOperator(c: Corporation, rootId: string): GroupOperator {
   return {

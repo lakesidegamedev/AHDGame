@@ -17,7 +17,7 @@ import { computeElectoralVotes } from "@/lib/elections/electoralVoteService";
 import { buildCharacterHref, buildNppHref } from "@/lib/utils/profileUrls";
 import { toAbsoluteUploadUrl } from "@/lib/discord";
 import { buildActiveVisibleNppEndorsementFilter } from "@/lib/nppEndorsements";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";

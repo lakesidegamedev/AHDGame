@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { CrisisDecisionOption } from "@/lib/db/types/crisis";
-import type { FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import type { SovereignCrisisDecision } from "@/lib/db/types/sovereignCrisisDecision";
 import { getOfficeTypeConfig, type CountryId } from "@/lib/constants/countries";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";

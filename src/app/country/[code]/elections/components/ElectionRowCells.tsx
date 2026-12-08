@@ -12,7 +12,7 @@
 import Link from "next/link";
 import { useGameClock } from "@/contexts/useGameClock";
 import { getTimerUrgencyStyle } from "@/lib/utils/formattersCore";
-import type { ElectionDisplay } from "@/lib/db/types";
+import type { ElectionDisplay } from "@/lib/db/types/display";
 import { ELECTION_STATE_NAMES, isCompetitiveElection } from "@/app/elections/electionsHelpers";
 import type { EntryAction } from "@/lib/elections/entryEligibility";
 import { isByElectionType } from "@/lib/utils/electionLabels";

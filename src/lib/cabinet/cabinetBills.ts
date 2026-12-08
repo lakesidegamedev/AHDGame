@@ -28,7 +28,8 @@ import {
   humanizeLegislationTypeId,
 } from "@/lib/legislationTypeAliases";
 import { billRequiresExecutiveAction } from "@/lib/internationalOrganizations/withdrawalBills";
-import type { Bill, BillStatus, Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Bill, BillStatus } from "@/lib/db/types/legislation";
 import { isPolicyProvision } from "@/lib/db/types/legislation";
 import {
   BILL_PROPOSE_ACTION_COST,

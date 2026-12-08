@@ -8,7 +8,7 @@ import { handleRouteError, notFound, badRequest, errorResponse } from "@/lib/api
 import { createAdminLog } from "@/lib/adminLog";
 import { createNotification } from "@/lib/notifications";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { CentralBank } from "@/lib/db/types";
+import type { CentralBank } from "@/lib/db/types/centralBank";
 import { CHAIR_TERM_TURNS } from "@/lib/turn/centralBankChairSelection";
 import { getGameState } from "@/lib/gameState";
 import { getBankId } from "@/lib/centralBank/helpers";

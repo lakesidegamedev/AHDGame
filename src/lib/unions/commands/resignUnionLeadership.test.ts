@@ -6,7 +6,8 @@ vi.mock("@/lib/unions/unionProsecutionBar", () => ({
 }));
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Character, Union } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Union } from "@/lib/db/types/union";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { resignUnionLeadership } from "./resignUnionLeadership";
 

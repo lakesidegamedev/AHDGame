@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { PrimaryStateAction } from "../types";
+import type { PrimaryStateAction } from "@/lib/db/types/primaryStateAction";
 import type { CollectionSource } from "./source";
 
 /**

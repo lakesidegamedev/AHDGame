@@ -8,13 +8,12 @@ import {
 } from "@/lib/currency/corporationCapital";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
+import type { Corporation, Shareholder } from "@/lib/db/types/corporation";
 import type {
   AuctionBid,
   AuctionBidHistoryEntry,
-  Corporation,
   NationalizationAuction,
-  Shareholder,
-} from "@/lib/db/types";
+} from "@/lib/db/types/nationalizationAuction";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import {
   atomicallyDebitCharacterCash,

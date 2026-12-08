@@ -1,6 +1,6 @@
 import type { Db, ObjectId } from "mongodb";
 import { isCeoActor, type CeoActor } from "@/lib/corporations/ceoActor";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { resolveControllingCorporateParent } from "@/lib/corporations/reservedCorporateHoldings";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 

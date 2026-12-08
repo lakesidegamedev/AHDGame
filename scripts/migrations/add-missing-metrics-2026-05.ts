@@ -12,7 +12,7 @@
  */
 
 import { closeDb, connectDb } from "../utils/db";
-import type { StateMetrics } from "../../src/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { StateMetricBaseline } from "../../src/lib/db/types/statePolicy";
 import { stateMetrics as usStateMetrics } from "../../src/lib/seeds/reference/stateMetrics";
 import { ukStateMetrics } from "../../src/lib/seeds/uk/ukStateMetrics";

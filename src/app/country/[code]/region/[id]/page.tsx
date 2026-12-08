@@ -3,7 +3,9 @@ import { Suspense } from "react";
 import { RegionPageSkeleton, RegionTabsSkeleton } from "./RegionPageSkeleton";
 import { notFound } from "next/navigation";
 import { getDb } from "@/lib/mongodb";
-import type { State, GameState, GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
 import type { StateDemographics } from "@/lib/db/types/demographics";
 import {
   canonicalRegionId,
@@ -31,7 +33,7 @@ import { getBucketProfileForRegion } from "@/lib/demographics/bucketProfile";
 import { loadProfileLegislativePriorities } from "@/lib/demographics/legislativePriorities/overrides";
 import { priorityWorldContext } from "@/lib/demographics/legislativePriorities/rules";
 import { STATE_FLAGS, getStateDescriptor, STATE_MOTTOS } from "@/lib/constants";
-import { IE_REGION_CONSTITUENT_COUNCILS } from "@/lib/constants/ireland";
+import { IE_REGION_CONSTITUENT_COUNCILS } from "@/lib/countries/ie/data/ireland";
 import { resolveRegionBannerImage } from "@/lib/constants/regionBanner";
 import UKRegionClient from "@/app/uk/region/[regionId]/UKRegionClient";
 import { getStateOverview } from "@/lib/states/overview/getStateOverview";

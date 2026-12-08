@@ -1,5 +1,6 @@
 import { ObjectId, type ClientSession, type Db, type Document } from "mongodb";
-import type { Character, Union } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Union } from "@/lib/db/types/union";
 import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction";
 import { isUnionsBanned, UNIONS_BANNED_MESSAGE } from "@/lib/labour/unionLaws";
 import {

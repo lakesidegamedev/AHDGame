@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { getMetricDefinition } from "@/lib/constants/metricDefinitions";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { EVIDENCE_SERIES, loadEvidence } from "./evidence";
 
 describe("EVIDENCE_SERIES (spec §D)", () => {

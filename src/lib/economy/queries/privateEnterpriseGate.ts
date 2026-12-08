@@ -31,7 +31,7 @@ import {
 } from "@/lib/constants/commandEconomy";
 import { isPrivateEnterprisePermittedAtLevel } from "./privateEnterpriseRegime";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 

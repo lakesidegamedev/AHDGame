@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { getDb } from "@/lib/mongodb";
 import VacanciesPanel from "@/components/officials/VacanciesPanel";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { publicPageMetadata } from "@/lib/siteMetadata";
 import { isFilledOfficial } from "@/lib/governors/senateVacancy";
 import { US_SENATE_2020 } from "@/lib/constants/historicalSeats";

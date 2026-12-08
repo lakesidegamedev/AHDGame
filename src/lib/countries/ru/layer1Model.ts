@@ -8,8 +8,11 @@
 
 import { convertLayer1Census } from "@/lib/seeds/international/convertLayer1Census";
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
-import { ruRegionCensusData, type SURegionLayer1 } from "@/lib/seeds/ru/ruRegionCensusData";
-import { ruRegionCensusData1953 } from "@/lib/seeds/ru/ruRegionCensusData1953";
+import {
+  ruRegionCensusData,
+  type SURegionLayer1,
+} from "@/lib/countries/ru/data/ruRegionCensusData";
+import { ruRegionCensusData1953 } from "@/lib/countries/ru/data/ruRegionCensusData1953";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { getRuModernModel } from "./layer1Modern";
 import { buildColdWarRepublicCensus } from "./data/coldWarRepublicCensus";

@@ -1,8 +1,5 @@
-import type {
-  DemographicCategory,
-  StateDemographics,
-  StateDemographicTurnout,
-} from "@/lib/db/types";
+import type { DemographicCategory, StateDemographics } from "@/lib/db/types/demographics";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
 import { buildGranularElectorateSubstrate } from "@/lib/demographics/granularElectorate";
 import { electorateMeanLean, type ElectorateLean } from "./electorateLean";
 

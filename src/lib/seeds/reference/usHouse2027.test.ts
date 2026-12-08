@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { states2027 } from "./states2027";
-import { US_CONGRESS_PROJECTION_2027 } from "./usCongressProjection2027";
-import { US_HOUSE_2027 } from "./usHouse2027";
+import { US_CONGRESS_PROJECTION_2027 } from "@/lib/countries/us/data/usCongressProjection2027";
+import { US_HOUSE_2027 } from "@/lib/countries/us/data/usHouse2027";
 
 function seatsForParty(party: "democrat" | "republican"): number {
   return US_HOUSE_2027.filter((seat) => seat.party === party).reduce(

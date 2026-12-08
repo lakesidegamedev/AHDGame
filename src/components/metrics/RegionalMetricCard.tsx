@@ -7,7 +7,7 @@ import { scoreMetric, getMetricBadge, getMetricThreshold } from "@/lib/utils/met
 import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { getMetricDefinition } from "@/lib/constants/metricDefinitions";
 import { isMetricActive, getEraMetricName } from "@/lib/era/metricCatalog";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { formatMetricValue } from "./formatMetricValue";
 import { scoreColor } from "./scoreColor";
 import { ScoreBadge } from "./ScoreBadge";

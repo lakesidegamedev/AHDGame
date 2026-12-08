@@ -22,7 +22,7 @@ import { describe, expect, it } from "vitest";
 import { distributeVotesBySwingFlow } from "./voteDistributionSwingFlow";
 import { distributeVotesByGroupLevelAllocation } from "./voteDistribution";
 import type { EnrichedCandidate, DistributeVotesOptions } from "./types";
-import type { DemographicCategory, CensusGroupView } from "@/lib/db/types";
+import type { DemographicCategory, CensusGroupView } from "@/lib/db/types/demographics";
 
 interface Fixture {
   name: string;

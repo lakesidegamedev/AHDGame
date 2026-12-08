@@ -1,6 +1,6 @@
 import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreements";
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { badRequest } from "@/lib/api/errors";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";

@@ -4,7 +4,9 @@ import { getCurrencyFxRate } from "../../src/lib/currency/corporationCapital";
 /** Conserved-position euro feedback qualification on an independently retained world. */
 import assert from "node:assert/strict";
 import type { Db, Document } from "mongodb";
-import type { Bond, Corporation, FederalBudget } from "../../src/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { reserveBondUnitsForHolder } from "../../src/lib/bonds/bondHolderOps";
 import { settleTransition } from "../../src/lib/banking/settlementJournal";
 import { oid } from "../../src/lib/banking/rules/boundary";

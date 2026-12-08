@@ -12,7 +12,7 @@ import { getBankId } from "@/lib/centralBank/helpers";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getMetricDefinition } from "@/lib/constants/metricDefinitions";
 import { getEraMetricName } from "@/lib/era/metricCatalog";
-import type { MetricCategoryId, StateMetricValue } from "@/lib/db/types";
+import type { MetricCategoryId, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import type { PoliticalMetricId } from "./types";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";

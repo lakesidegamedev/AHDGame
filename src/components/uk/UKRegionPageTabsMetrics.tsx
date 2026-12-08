@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { BudgetSummaryPanel } from "@/components/budget/BudgetSummaryPanel";
 import { regionApiSubUrl, approvalUrl } from "@/lib/urls";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { getStatsIdentity } from "@/lib/constants/nationalStatsIdentity";
 import { RegionalMetricsHeader } from "@/components/metrics/RegionalMetricsHeader";

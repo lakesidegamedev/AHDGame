@@ -21,7 +21,8 @@ import { getCountryConfig } from "@/lib/constants/countries";
 import { splitConversionAppropriations } from "./rules/appropriations";
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { FederalBudget, State } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { State } from "@/lib/db/types/state";
 import type { Bond } from "@/lib/db/types/bond";
 import {
   sumOutstandingSovereignPrincipal,

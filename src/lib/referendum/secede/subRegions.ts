@@ -1,5 +1,5 @@
 import type { CountryId } from "@/lib/constants/countriesCore";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { scoRegions } from "@/lib/seeds/sco/scoRegions";
 import { walRegions } from "@/lib/seeds/wal/walRegions";
 import { QC_CAPITAL_REGION, qcRegions } from "@/lib/countries/qc/data/qcRegions";

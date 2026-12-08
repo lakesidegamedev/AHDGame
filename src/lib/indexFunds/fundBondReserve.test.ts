@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Bond } from "@/lib/db/types";
-import type { IndexFund } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import type { Db } from "mongodb";
 
 const purchaseMock = vi.hoisted(() => vi.fn());

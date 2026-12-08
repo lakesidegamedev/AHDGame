@@ -2,7 +2,8 @@ import { logger } from "@/lib/observability/logger";
 import { ApiError } from "@/lib/api/errors";
 import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import type { Db } from "@/lib/mongodb";
-import type { Character, CareerEvent, ElectedOfficial, OfficeType } from "@/lib/db/types";
+import type { Character, CareerEvent, OfficeType } from "@/lib/db/types/character";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import {
   getExecutiveOfficialFilter,

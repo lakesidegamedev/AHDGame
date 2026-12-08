@@ -4,7 +4,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkWikiDisabled } from "@/lib/api/wikiGuard";
 import { getCountryHistoryCollection } from "@/lib/db/collections/countryHistory";
 import type { CountryHistoryEvent } from "@/lib/db/types/countryHistoryEvent";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { COUNTRY_CONFIGS, getExecutiveOfficeKey, type CountryId } from "@/lib/constants/countries";
 import { isCountryAccessible } from "@/lib/countryAccess";
 import { getAuthUser } from "@/lib/auth";

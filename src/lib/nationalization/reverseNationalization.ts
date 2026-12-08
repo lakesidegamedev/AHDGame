@@ -2,7 +2,7 @@ import { withSessionDb, boundSession } from "@/lib/db/sessionDb";
 import { transferFundedSite } from "./fundedSiteTransfer";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { CountryId } from "@/lib/constants/countries";
 import { isStateOwned } from "./nationalCorporation";
 import { privatizeAsset } from "./privatizeAsset";

@@ -7,7 +7,7 @@ import {
   NON_ATOMIC_MONEY_FLOW_RECEIPTS_COLLECTION,
   type MoneyFlowReceipt,
 } from "@/lib/db/nonAtomicMoneyFlow";
-import type { PrimaryStateAction } from "@/lib/db/types";
+import type { PrimaryStateAction } from "@/lib/db/types/primaryStateAction";
 
 const { supportMock, getMongoClientMock } = vi.hoisted(() => ({
   supportMock: vi.fn(),

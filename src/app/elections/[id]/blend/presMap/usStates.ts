@@ -4,7 +4,7 @@
  * too small to carry a label on the map.
  */
 
-import { US_STATE_AND_DC_NAMES } from "@/lib/constants/usStateNames";
+import { US_STATE_AND_DC_NAMES } from "@/lib/countries/us/data/usStateNames";
 
 export const FIPS_TO_STATE: Record<string, string> = {
   "01": "AL",

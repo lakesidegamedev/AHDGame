@@ -27,7 +27,8 @@ import {
   projectInfamyDecay,
   projectInfluenceDecay,
 } from "@/lib/utils/decayProjections";
-import type { Character, PortfolioHistory } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { PortfolioHistory } from "@/lib/db/types/portfolioHistory";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";

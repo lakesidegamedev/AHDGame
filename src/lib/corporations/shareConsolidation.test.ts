@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
 import { SHARE_CONSOLIDATION_MIN_TOTAL_SHARES } from "@/lib/constants/corporations";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import {
   allocateProportionalShareTotals,
   assertShareStructureChangePreservesHolders,

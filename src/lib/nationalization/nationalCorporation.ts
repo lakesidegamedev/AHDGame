@@ -1,7 +1,7 @@
 import { withSessionDb } from "@/lib/db/sessionDb";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { initialBoardSeats } from "@/lib/corporations/board/rules";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CorporationType } from "@/lib/constants/corporations";

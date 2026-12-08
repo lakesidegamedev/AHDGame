@@ -4,7 +4,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getAuthUser } from "@/lib/auth";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";
-import type { MarketCapHistory } from "@/lib/db/types";
+import type { MarketCapHistory } from "@/lib/db/types/marketCapHistory";
 import type { MarketIndexIntraday } from "@/lib/db/types/marketIndexIntraday";
 import type { MarketCapTick } from "@/lib/db/types/marketCapTick";
 import type { ShareTradeKind } from "@/lib/db/types/shareTradeHistory";
@@ -21,7 +21,7 @@ import {
   chartBucketTurns,
   mergeQuarterCandles,
   type CandleInput,
-} from "@/lib/stockExchange/candles";
+} from "@/lib/stockExchange/rules/candles";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { marketCapTicksCollection } from "@/lib/db/repositories/marketCapTicks";

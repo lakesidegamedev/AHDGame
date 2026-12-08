@@ -1,5 +1,5 @@
-import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { MoneyAggregates } from "@/lib/moneySupply/calculate";
 
 export interface MoneySupplySnapshot extends MoneyAggregates {

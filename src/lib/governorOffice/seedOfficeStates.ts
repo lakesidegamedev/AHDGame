@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
-import type { ElectedOfficial, GovernorOfficeState } from "@/lib/db/types";
+import type { GovernorOfficeState } from "@/lib/db/types/governorOfficeState";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { DevolutionPolicy } from "@/lib/db/types/governorOfficeState";
 import {
   COUNTRY_ORDER,

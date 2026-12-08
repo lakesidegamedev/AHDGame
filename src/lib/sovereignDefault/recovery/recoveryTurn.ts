@@ -1,4 +1,4 @@
-import type { FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import { afterCommit } from "@/lib/db/sessionDb";

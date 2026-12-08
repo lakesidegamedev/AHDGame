@@ -1,9 +1,9 @@
 import type { Db, ObjectId } from "mongodb";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type {
-  Corporation,
   CorporationPrivatizationVote,
   PrivatizationVoteCast,
-} from "@/lib/db/types";
+} from "@/lib/db/types/corporationPrivatizationVote";
 import { shareholderVotingPower } from "@/lib/corporations/superShares";
 import { corporationPrivatizationVotesCollection } from "@/lib/db/repositories/corporationPrivatizationVotes";
 

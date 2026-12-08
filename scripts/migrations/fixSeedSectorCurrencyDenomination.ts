@@ -91,7 +91,8 @@ import { connectDb, closeDb } from "../utils/db";
 import type { MigrationContext, MigrationResult } from "../../src/lib/migrations/types";
 import { resolveSectorHostCurrencyCode } from "../../src/lib/currency/corporationCapital";
 import { getMarketSystemModeForDb, marketAtLeast } from "../../src/lib/market/featureFlag";
-import type { Corporation, CorporateSector, ExchangeRate } from "../../src/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 
 export const MIGRATION_ID = "2026-08-01-fix-seed-sector-currency-denomination";
 

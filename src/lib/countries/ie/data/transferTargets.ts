@@ -3,7 +3,7 @@
  * Centralized so UI and server validation can stay aligned per country.
  */
 
-import { US_STATE_ID_NAME_PAIRS } from "@/lib/constants/usStateNames";
+import { US_STATE_ID_NAME_PAIRS } from "@/lib/countries/us/data/usStateNames";
 import { JP_REGIONS } from "@/lib/constants/japan";
 import { UK_REGIONS } from "@/lib/constants/uk";
 import { CN_MACRO_REGIONS } from "@/lib/constants/cn";

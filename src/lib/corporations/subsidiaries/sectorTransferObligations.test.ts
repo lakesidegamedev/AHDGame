@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { sectorTransferObligationRefusal } from "./sectorTransferObligations";
 const parent = new ObjectId();

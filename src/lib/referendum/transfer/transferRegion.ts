@@ -24,7 +24,7 @@ import { convertPublicCurrency } from "./convertPublicCurrency";
 import { loadFxScalePair } from "@/lib/country/mergeFxScale";
 import { carryNorthernIrelandMPs, mirrorNorthernIrelandMPs } from "./carryNorthernIrelandMPs";
 
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { computeNationalMetrics } from "@/lib/nationalMetrics";
 import { recordCountryEvent } from "@/lib/turn/history/recordCountryEvent";
 import {

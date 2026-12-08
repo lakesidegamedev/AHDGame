@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { InfluenceType } from "@/lib/db/types";
+import type { InfluenceType } from "@/lib/db/types/nppInfluence";
 import type { CountryId } from "@/lib/constants/countries";
 
 export interface ExecutePartyInfluenceInput {

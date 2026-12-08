@@ -9,7 +9,7 @@ import { COUNTRY_ORDER } from "@/lib/constants/countries";
 import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commodities";
 import type { CountryId } from "@/lib/constants/countries";
 import type { Corporation } from "@/lib/db/types/corporation";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { GameState } from "@/lib/db/types/gameState";
 import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";

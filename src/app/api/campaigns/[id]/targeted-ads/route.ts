@@ -6,7 +6,8 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { badRequest, handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getDb } from "@/lib/mongodb";
-import type { State, NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { State } from "@/lib/db/types/state";
 import {
   loadTargetedAdContext,
   purchaseTargetedAds,

@@ -4,7 +4,7 @@
  * Minority Leader opposition eligibility, and Congress UI.
  */
 import type { Db } from "@/lib/mongodb";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getUsChamberComposition, type UsChamberComposition } from "./congressChamberComposition";
 
 export type { PartySeats } from "./congressChamberComposition";

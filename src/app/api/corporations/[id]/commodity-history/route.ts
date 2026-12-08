@@ -10,7 +10,7 @@ import {
   findCommodityOutputBasisChange,
   inferredBasis,
 } from "@/lib/corporations/corpCommoditySnapshot";
-import type { CorporationHistory } from "@/lib/db/types";
+import type { CorporationHistory } from "@/lib/db/types/corporationHistory";
 import type { CommodityFlow } from "@/lib/db/types/commodityFlow";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { COMMODITY_ICONS, COMMODITY_LABELS, COMMODITY_UNITS } from "@/lib/constants/commodities";

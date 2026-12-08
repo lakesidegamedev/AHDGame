@@ -4,7 +4,7 @@
  * was appointed and left (or reset) between visits never got the award.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { CharacterAchievement } from "@/lib/db/types";
+import type { CharacterAchievement } from "@/lib/db/types/achievement";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { getAchievementBySlug } from "./index";
 import { invalidateRarityCache } from "./cache";

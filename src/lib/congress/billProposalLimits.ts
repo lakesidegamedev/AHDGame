@@ -6,7 +6,8 @@
  * Constraint 3: No proposing the current active policy level (no-op bills)
  */
 import type { Db } from "mongodb";
-import type { Bill, LegislationType, GovernorExecutiveOrder } from "@/lib/db/types";
+import type { GovernorExecutiveOrder } from "@/lib/db/types/governorExecutiveOrder";
+import type { Bill, LegislationType } from "@/lib/db/types/legislation";
 import type { StateBill } from "@/lib/db/types/stateBill";
 import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import type { EnactedLaw } from "@/lib/db/types/budget";

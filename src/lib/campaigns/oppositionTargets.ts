@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Election, ElectionCandidate } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import { computeElectionPhase } from "@/lib/elections/phases";
 import type { GameTimeContext } from "@/lib/time/gameTime";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";

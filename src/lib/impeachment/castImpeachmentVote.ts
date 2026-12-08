@@ -1,6 +1,7 @@
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
-import type { Character, ElectedOfficial } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { Impeachment, ImpeachmentVoteValue } from "@/lib/db/types/impeachment";
 import {
   getLowerChamberOfficeType,

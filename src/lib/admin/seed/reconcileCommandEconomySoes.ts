@@ -17,7 +17,7 @@
 
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { CountryId } from "@/lib/constants/countries";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import { commandEconomySoeSectors, isCommandEconomy } from "@/lib/constants/commandEconomy";

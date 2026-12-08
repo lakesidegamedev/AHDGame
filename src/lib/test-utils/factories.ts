@@ -12,16 +12,13 @@
  */
 
 import { ObjectId } from "mongodb";
-import type {
-  Character,
-  Bill,
-  Election,
-  ElectionCandidate,
-  Corporation,
-  NPP,
-  PoliticalParty,
-  ElectedOfficial,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 
 const ts = () => new Date("2025-06-15T00:00:00Z");
 

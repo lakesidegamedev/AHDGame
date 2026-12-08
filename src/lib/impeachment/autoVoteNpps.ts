@@ -1,7 +1,9 @@
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import type { Db } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
-import type { ElectedOfficial, NPP, PoliticalParty } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { Impeachment, ImpeachmentVoteValue } from "@/lib/db/types/impeachment";
 import { getExecutiveOfficialFilter } from "@/lib/elections/executiveOfficeFilters";
 import { governorOfficialFilter } from "@/lib/db/electedOfficialScope";

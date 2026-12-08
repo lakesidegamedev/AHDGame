@@ -9,7 +9,9 @@
 
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
-import type { Character, ElectedOfficial, Election, ElectionCandidate } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import {
   getUkCommonsVacanciesCollection,

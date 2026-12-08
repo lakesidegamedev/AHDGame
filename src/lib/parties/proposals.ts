@@ -12,7 +12,7 @@ import type {
   CommitteeProposalVote,
   PositionShiftAxis,
 } from "@/lib/db/types/committeeProposal";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { MAX_NATIONAL_CAMPAIGNERS } from "./access";
 import { canRenameParty } from "./rules/defaultIdentity";
 import { holdUntilMinimumOpen, PROPOSAL_MIN_OPEN_MS } from "./rules/proposalOpenWindow";

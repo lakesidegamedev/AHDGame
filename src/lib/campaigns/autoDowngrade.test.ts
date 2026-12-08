@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { computeAutoDowngrade } from "./autoDowngrade";
-import type { Campaign } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
 
 /** Legacy-level campaign (no started trees) — exercises the linear fallback. */
 function legacy(groundGameLevel: number, mediaSpendingLevel: number): Campaign {

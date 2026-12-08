@@ -1,5 +1,5 @@
 import { queueUndeliveredCost } from "@/lib/corporations/buildDelivery";
-import type { SectorBuildOrder } from "@/lib/db/types";
+import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 import { ObjectId } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";

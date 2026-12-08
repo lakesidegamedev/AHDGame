@@ -2,17 +2,14 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getDb } from "@/lib/mongodb";
-import type {
-  Campaign,
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  PoliticalParty,
-  NPP,
-  State,
-  StateDemographics,
-  StatePartyOrg,
-} from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { projectPrimaryByState } from "@/lib/primaryProjection";
 import { loadCampaignProjectionContext } from "@/lib/campaignTargeting/audience";
 import { fetchEnrichedCandidates } from "@/lib/elections/engine";

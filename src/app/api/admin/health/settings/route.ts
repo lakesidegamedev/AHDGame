@@ -4,7 +4,7 @@ import { requireAdmin } from "@/lib/api/requireAdmin";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { z } from "zod";
-import type { SystemSettings } from "@/lib/db/types";
+import type { SystemSettings } from "@/lib/db/types/systemSettings";
 import { systemSettingsCollection } from "@/lib/db/repositories/systemSettings";
 
 const patchSchema = z.object({

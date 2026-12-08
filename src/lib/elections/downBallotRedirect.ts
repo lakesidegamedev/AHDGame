@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
-import type { Election, PoliticalParty } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import {
   isElectionRouteSeatId,
   resolveElectionRouteParam,

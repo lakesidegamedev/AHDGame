@@ -32,7 +32,10 @@
 import { MongoClient, Db, ObjectId } from "mongodb";
 import * as dotenv from "dotenv";
 import * as path from "path";
-import type { Corporation, Character, GameState, ExchangeRate } from "../../src/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
+import type { GameState } from "@/lib/db/types/gameState";
 import { buildPersonalBalanceInc, getHomeCurrency } from "../../src/lib/currency/characterFunds";
 import {
   anchorToCorpLiquidCapital,

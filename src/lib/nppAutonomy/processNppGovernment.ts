@@ -40,7 +40,7 @@ import {
   isPresidentialGovernmentType,
 } from "@/lib/constants/countries";
 import type { CountryId } from "@/lib/constants/countries";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { GameState } from "@/lib/db/types/gameState";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";

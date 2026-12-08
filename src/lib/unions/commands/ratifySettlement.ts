@@ -5,13 +5,13 @@
  */
 import { ObjectId, type Db } from "mongodb";
 import { afterCommit, withSessionDb } from "@/lib/db/sessionDb";
+import type { Character } from "@/lib/db/types/character";
 import type {
   BargainingCampaign,
   BargainingRatification,
   BargainingRatificationBallot,
-  Character,
   Union,
-} from "@/lib/db/types";
+} from "@/lib/db/types/union";
 import { createNotification, createNotifications } from "@/lib/notifications";
 import { isSameCountry } from "@/lib/api/sameCountry";
 import { isUnionsBanned, UNIONS_BANNED_MESSAGE } from "@/lib/labour/unionLaws";

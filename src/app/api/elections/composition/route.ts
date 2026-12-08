@@ -20,13 +20,10 @@ import {
   getLiveLowerChamberSeats,
   getLiveUpperChamberSeats,
 } from "@/lib/legislature/lowerChamberSeats";
-import type {
-  Election,
-  ElectedOfficial,
-  ElectionCandidate,
-  ElectionVoteTally,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 
 import type {
   ChamberCompositionData,

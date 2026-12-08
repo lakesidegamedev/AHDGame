@@ -21,7 +21,9 @@ import {
   getCountryConfigForRuntime,
   type CountryId,
 } from "@/lib/constants/countries";
-import type { ElectedOfficial, Character, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { resolveExecutiveHolder } from "@/lib/elections/resolveExecutiveHolder";
 import type {
   AppointmentVotePayload,

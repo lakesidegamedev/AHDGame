@@ -1,5 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation, NPP } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { NPP } from "@/lib/db/types/npp";
 import { characterCeoResidencyFailure } from "@/lib/corporations/ceoEligibilityRules";
 import { resolveControllingCorporateParent } from "@/lib/corporations/reservedCorporateHoldings";
 import {

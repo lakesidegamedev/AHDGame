@@ -7,7 +7,7 @@ import { verifyAuth } from "@/lib/auth";
 import { credentialSessionIsCurrent } from "@/lib/auth/credentialSession";
 import { authRevocationSnapshotFilter } from "@/lib/auth/sessionIssue";
 import { authMigrationFenceAbsentFilter } from "@/lib/auth/sourceFence";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";

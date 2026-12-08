@@ -12,7 +12,7 @@ import { resetLedgerShadowFlagCache } from "@/lib/ledger/featureFlag";
 import { writeBalanceSnapshot, writePreForexBalanceCheckpoint } from "@/lib/ledger/balanceSnapshot";
 import { reconcileTurn } from "@/lib/ledger/reconcile";
 import type { LedgerEntry } from "@/lib/ledger/types";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { resolveMergerAuthority } from "@/lib/corporations/mergerReview/authority";
 import { fileListingPetition } from "./service";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));

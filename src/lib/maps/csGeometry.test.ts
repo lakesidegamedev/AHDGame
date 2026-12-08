@@ -4,7 +4,7 @@ import {
   CS_LABEL_OVERRIDES,
   CS_REGION_CODES,
   isCzechoslovakiaRegion,
-} from "./csGeometry";
+} from "@/lib/countries/cs/data/csGeometry";
 import { csRegions } from "@/lib/seeds/cs/csRegions";
 import { csRegions1953 } from "@/lib/seeds/cs/csRegions1953";
 

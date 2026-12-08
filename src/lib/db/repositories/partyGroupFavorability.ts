@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { PartyGroupFavorability } from "../types";
+import type { PartyGroupFavorability } from "@/lib/db/types/partyGroupFavorability";
 import type { CollectionSource } from "./source";
 
 /**

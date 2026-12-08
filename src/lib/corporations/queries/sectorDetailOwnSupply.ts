@@ -5,7 +5,7 @@
  * itself is decided by `ownSupplyReach`.
  */
 import type { Db } from "mongodb";
-import type { CorporateSector, Corporation } from "@/lib/db/types";
+import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
 import type { SourcingOwnRoute } from "@/lib/logistics/ownRoutes";
 import type { CommodityType } from "@/lib/constants/commodities";

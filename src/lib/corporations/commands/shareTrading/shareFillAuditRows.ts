@@ -6,7 +6,7 @@ import { ObjectId } from "mongodb";
 import { type TxInput } from "@/lib/financialTxLog/emit";
 import { type RecordShareTradeInput } from "@/lib/corporations/shareTradeHistory";
 import { type ShareFillMoneyPlan } from "@/lib/corporations/commands/shareTrading/shareFillMoney";
-import type { IndexFundTransaction } from "@/lib/db/types";
+import type { IndexFundTransaction } from "@/lib/db/types/indexFund";
 
 import type { ShareTradeParty } from "@/lib/db/types/shareTradeHistory";
 import type { CurrencyCode } from "@/lib/constants/currencies";

@@ -3,7 +3,7 @@
  * unmet demand in units of facility capacity. computeMarketFormationSnapshot counts every
  * observed cell before sampling examples, so missing demand stays unknown.
  */
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
 import type { CorporationType } from "@/lib/constants/corporations";
 import { COMMODITY_BASE_PRICES, SECTOR_SUPPLY } from "@/lib/constants/commodities";

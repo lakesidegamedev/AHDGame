@@ -9,11 +9,12 @@ import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, isParliamentarySystem, type CountryId } from "@/lib/constants/countries";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
-import type { ParliamentaryGovernment, PoliticalParty } from "@/lib/db/types";
+import type { ParliamentaryGovernment } from "@/lib/db/types/parliamentaryGovernment";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import {
   resolveGoverningPartyIdsFromDocuments,
   resolveOppositionLeader,
-} from "@/lib/turn/parliamentaryGovernment";
+} from "@/lib/parliament/queries";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

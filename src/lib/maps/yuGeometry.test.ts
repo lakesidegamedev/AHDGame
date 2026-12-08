@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { YU_GEO_URL, YU_LABEL_OVERRIDES, YU_REGION_CODES, isYugoslaviaRegion } from "./yuGeometry";
+import {
+  YU_GEO_URL,
+  YU_LABEL_OVERRIDES,
+  YU_REGION_CODES,
+  isYugoslaviaRegion,
+} from "@/lib/countries/yu/data/yuGeometry";
 import { yuRegions } from "@/lib/seeds/yu/yuRegions";
 import { yuRegions1953 } from "@/lib/seeds/yu/yuRegions1953";
 

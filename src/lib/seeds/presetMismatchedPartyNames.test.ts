@@ -5,7 +5,7 @@ import { itParties } from "./it/itParties";
 import { esParties } from "./es/esParties";
 import { seParties } from "./se/seParties";
 import { trParties } from "./tr/trParties";
-import { csParties } from "./cs/csParties";
+import { csParties } from "@/lib/countries/cs/data/csParties";
 import { ukParties } from "./uk/ukParties";
 
 it("preserves each selected 2019 fallback while deleting stale and absent rosters", () => {

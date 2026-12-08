@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /**
  * Scotland's 7 sub-regions as latent State documents, modeled on `ieRegions.ts`.

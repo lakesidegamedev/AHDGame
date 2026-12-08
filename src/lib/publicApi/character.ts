@@ -1,16 +1,12 @@
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type {
-  Character,
-  User,
-  PoliticalParty,
-  State,
-  ElectionCandidate,
-  Election,
-  InvestorRankingSnapshot,
-  CharacterAchievement,
-  Achievement,
-} from "@/lib/db/types";
+import type { CharacterAchievement, Achievement } from "@/lib/db/types/achievement";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectionCandidate, Election } from "@/lib/db/types/election";
+import type { InvestorRankingSnapshot } from "@/lib/db/types/investorRankingSnapshot";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { User } from "@/lib/db/types/user";
 import type { CountryId } from "@/lib/constants/countries";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { getDiscordAvatarUrl } from "@/lib/discord";

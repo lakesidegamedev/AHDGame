@@ -3,7 +3,7 @@ import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { PartyPoliticalStrengthLedgerRow } from "@/lib/db/types";
+import type { PartyPoliticalStrengthLedgerRow } from "@/lib/db/types/partyPoliticalStrengthLedger";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   PRESSURE_LADDER_INCREMENT,

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withSessionDb } from "@/lib/db/sessionDb";
-import type { StateBill } from "@/lib/db/types";
+import type { StateBill } from "@/lib/db/types/stateBill";
 import { finalizeStateBillEnactment } from "@/lib/turn/billLifecycle/regionalEngine";
 
 vi.mock("@/lib/legislature/commands/applyEnactedBillEffects", () => ({

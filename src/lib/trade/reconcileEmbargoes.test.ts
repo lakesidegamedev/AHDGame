@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { reconcileSignedEmbargoBills, resolveLegislatedEmbargoes } from "./reconcileEmbargoes";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 
 type P = Bill["provisions"];
 const bill = (

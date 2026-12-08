@@ -12,7 +12,8 @@ import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { buildVotesByParty, type ScopedVoteOfficial } from "@/lib/congress/billVoting";
 import { resolveBillCardTally, scopeStateBillVotes } from "@/lib/legislature/stateBillVoteScope";
 import { snapshotWeightMap } from "@/lib/legislature/voteSnapshot";
-import type { AxisPositions, ElectedOfficial } from "@/lib/db/types";
+import type { AxisPositions } from "@/lib/db/types/legislation";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { buildVoteShiftPreview } from "@/lib/legislature/voteShiftPreview";
 
 import type { StateBillDetail } from "@/lib/legislature/dto/stateBillDetail";

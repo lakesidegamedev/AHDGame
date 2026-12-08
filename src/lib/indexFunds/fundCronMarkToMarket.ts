@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import {
   holdingsNeedMarkToMarketRefresh,
   refreshFundHoldingsMarkToMarket,

@@ -1,13 +1,9 @@
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
-import type {
-  Election,
-  ElectionCandidate,
-  ElectedOfficial,
-  NPP,
-  CareerEvent,
-  OfficeType,
-} from "@/lib/db/types";
+import type { CareerEvent, OfficeType } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { clearCabinetOnTransition } from "@/lib/cabinetTransition";
 import {

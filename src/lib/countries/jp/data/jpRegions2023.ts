@@ -10,7 +10,7 @@
  * distribution in force since 2017. `stateSenateSeats` = prefectural-assembly
  * seats (structural).
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const jpRegions2023: State[] = [
   {

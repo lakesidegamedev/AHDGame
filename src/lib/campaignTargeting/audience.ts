@@ -4,7 +4,10 @@
  */
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { GameState, State, StateDemographics, StateDemographicTurnout } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
 import { buildGranularElectorateSubstrate } from "@/lib/demographics/granularElectorate";
 import { eraYearContextFromGameState } from "@/lib/era/context";
 import { CAMPAIGN_RULES_VERSION, turnoutForElection } from "./rules";

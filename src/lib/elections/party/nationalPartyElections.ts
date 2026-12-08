@@ -8,8 +8,8 @@ import type {
   NationalPartyElection,
   NationalPartyElectionPosition,
   NationalPartyCandidate,
-  PoliticalParty,
-} from "@/lib/db/types";
+} from "@/lib/db/types/nationalPartyElection";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { type CountryId } from "@/lib/constants/countries";
 import { createTurnBackedWindow } from "@/lib/time/turnBackedWindow";
 import {

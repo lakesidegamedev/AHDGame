@@ -11,7 +11,8 @@ vi.mock("@/lib/unions/unionProsecutionBar", () => ({
 }));
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Character, Union } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Union } from "@/lib/db/types/union";
 import { foundUnion } from "./foundUnion";
 import { UNION_FOUNDING_ACTION_COST } from "@/lib/unions/unionFounding";
 

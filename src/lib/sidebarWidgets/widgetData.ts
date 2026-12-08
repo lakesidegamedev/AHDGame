@@ -5,7 +5,7 @@ import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 import { EXCHANGE_API_KEYS } from "@/lib/constants/exchangeRegistry";
 import { getAltClustersCollection } from "@/lib/db/collections";
-import type { StockExchangeSnapshot } from "@/lib/db/types";
+import type { StockExchangeSnapshot } from "@/lib/db/types/stockExchangeSnapshot";
 import { parseWidgetKey, TICKER_HOME_SCOPE } from "./widgetCatalog";
 import { loadWatchlist } from "./data/watchlist";
 import { loadKeirPet } from "./keirPet";

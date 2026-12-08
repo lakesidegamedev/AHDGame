@@ -1,6 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import { withSessionDb } from "@/lib/db/sessionDb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
 import { loadFxRatesByCurrency } from "@/lib/currency/corporationCapital";

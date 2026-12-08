@@ -1,5 +1,8 @@
 import type { CountryId } from "@/lib/constants/countries";
-import type { Character, Election, ElectionCandidate, NPP, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getNationalPartyInfluenceOptions, INFLUENCE_ACTIONS } from "@/lib/influence";
 import type { NationalPartyInfluenceResponse } from "@/lib/parties/dto/partyView";
 import {

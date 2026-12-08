@@ -19,7 +19,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { isSittingLeader } from "@/lib/governorOffice/isSittingLeader";

@@ -11,7 +11,7 @@ import { DEFAULT_LEGACY_COUNTRY_ID } from "@/lib/constants/countries";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import type { ResetPresetId } from "@/lib/seeds/presetSelector";
 import { selectStatesBundleForPreset } from "@/lib/admin/seed/seedStates";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { JP_GEOGRAPHY } from "@/lib/countries/jp/geography";
 import { UK_GEOGRAPHY } from "@/lib/countries/uk/geography";
 import { DE_GEOGRAPHY } from "@/lib/countries/de/geography";

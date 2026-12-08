@@ -4,14 +4,14 @@
  */
 import type { CountryId } from "./countries";
 import type { MinisterialOrderConfig } from "./cabinetMechanicsTypes";
-import { DE_MINISTERIAL_ORDERS } from "./deCabinetOrders";
-import { IE_MINISTERIAL_ORDERS } from "./ieCabinetOrders";
-import { JP_MINISTERIAL_ORDERS } from "./jpCabinetOrders";
+import { DE_MINISTERIAL_ORDERS } from "@/lib/countries/de/cabinet/deCabinetOrders";
+import { IE_MINISTERIAL_ORDERS } from "@/lib/countries/ie/cabinet/ieCabinetOrders";
+import { JP_MINISTERIAL_ORDERS } from "@/lib/countries/jp/cabinet/orders";
 import { UK_MINISTERIAL_ORDERS } from "./ukCabinetOrders";
-import { US_MINISTERIAL_ORDERS } from "./usCabinetOrders";
-import { CN_MINISTERIAL_ORDERS } from "./cnCabinetOrders";
-import { RU_MINISTERIAL_ORDERS } from "./ruCabinetOrders";
-import { DD_MINISTERIAL_ORDERS } from "./ddCabinetOrders";
+import { US_MINISTERIAL_ORDERS } from "@/lib/countries/us/cabinet/orders";
+import { CN_MINISTERIAL_ORDERS } from "@/lib/countries/cn/cabinet/cnCabinetOrders";
+import { RU_MINISTERIAL_ORDERS } from "@/lib/countries/ru/cabinet/ruCabinetOrders";
+import { DD_MINISTERIAL_ORDERS } from "@/lib/countries/dd/cabinet/ddCabinetOrders";
 import { SCO_MINISTERIAL_ORDERS } from "./scoCabinet";
 import { WAL_MINISTERIAL_ORDERS } from "./walCabinet";
 import { CA_MINISTERIAL_ORDERS } from "@/lib/countries/ca/cabinet/orders";

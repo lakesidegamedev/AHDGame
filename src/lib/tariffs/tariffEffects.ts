@@ -1,7 +1,8 @@
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Bill, Tariff, TariffProvision } from "@/lib/db/types";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Bill, TariffProvision } from "@/lib/db/types/legislation";
+import type { Tariff } from "@/lib/db/types/tariff";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { FederalTaxRates } from "@/lib/db/types/budget";
 import { sectorPolicyTargetMatches, type OperatingSectorType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countries";

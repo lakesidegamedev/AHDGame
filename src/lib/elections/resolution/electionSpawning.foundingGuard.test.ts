@@ -7,7 +7,7 @@ vi.mock("@/lib/mongodb", () => ({
 }));
 
 import { spawnHouseElection, spawnCommonsElection } from "./electionSpawning";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 
 /**
  * Regression guard for the founding-phase re-spawn loop.

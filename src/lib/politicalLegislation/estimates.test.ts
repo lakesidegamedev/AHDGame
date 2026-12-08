@@ -2,7 +2,7 @@ import type { Db } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { UK_LAWS } from "./laws/ukLaws";
-import { US_STATE_TAX_LAWS } from "./laws/usStateTaxLaws";
+import { US_STATE_TAX_LAWS } from "@/lib/countries/us/data/usStateTaxLaws";
 import { attachPoliticalLegislationEstimates } from "./estimates";
 import { projectLawToLegislationType } from "./project";
 import { getCatalog } from "./catalog";

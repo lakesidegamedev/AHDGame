@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import type { ProfileBorderKey } from "@/lib/db/types";
+import type { ProfileBorderKey } from "@/lib/db/types/patreon";
 import { ProfileBorder } from "@/components/patreon/ProfileBorder";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 

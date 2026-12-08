@@ -2,7 +2,7 @@ import { CDN_LOGO_URL } from "@/lib/images/staticCdnAssets";
 import type { Metadata } from "next";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { isSeatId } from "@/lib/elections/resolveElection";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 

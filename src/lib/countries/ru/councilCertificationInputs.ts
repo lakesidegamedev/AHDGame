@@ -4,7 +4,8 @@
  * keeping voter counts separate from nominee marks.
  */
 import { type ClientSession, type Db } from "mongodb";
-import type { CountryGameState, Election, ElectionCandidate } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { CountryGameState } from "@/lib/db/types/gameState";
 import type { RussianCouncilCohortBallot } from "./rules/councilCohort";
 import { type RussianDumaResultRecord } from "./dumaElectionResult";
 

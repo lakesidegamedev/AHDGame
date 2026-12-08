@@ -11,7 +11,7 @@ import { requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { ObjectId, type Db } from "mongodb";
 import type { AuthUserWithCharacter } from "@/lib/auth";
 import type { z } from "zod";
-import type { ExtractionContract } from "@/lib/db/types";
+import type { ExtractionContract } from "@/lib/db/types/extractionContract";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import type { CountryId } from "@/lib/constants/countries";
 import { DEFENSE_POSITION_BY_COUNTRY } from "@/lib/constants/military";

@@ -8,7 +8,9 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { getPartyHex } from "@/lib/utils/politics";
-import type { ElectedOfficial, PoliticalParty, NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { TOTAL_HOUSE_SEATS, TOTAL_SENATE_SEATS } from "@/lib/constants";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";

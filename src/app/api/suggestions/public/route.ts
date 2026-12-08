@@ -5,7 +5,7 @@ import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseBoundedIntParam } from "@/lib/api/validate";
-import type { Suggestion, SuggestionStatus } from "@/lib/db/types";
+import type { Suggestion, SuggestionStatus } from "@/lib/db/types/suggestion";
 import { getSuggestionsCollection } from "@/lib/db/collections/suggestions";
 import { computeUnreadCommentCounts, loadReadMapForSuggestions } from "@/lib/suggestions/readState";
 import { loadReporterDisplayMap, type ReporterDisplay } from "@/lib/suggestions/reporterDisplay";

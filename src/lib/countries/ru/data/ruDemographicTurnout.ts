@@ -1,4 +1,4 @@
-import type { StateDemographicTurnout } from "@/lib/db/types";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
 
 /**
  * Soviet Union region demographic turnout modifier seeds (spec §5.1).

@@ -33,7 +33,7 @@ import {
   getOrganizationLegislationCollection,
   getOrganizationMembershipsCollection,
 } from "@/lib/db/collections";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { resolveGameYear } from "@/lib/era/era";
 import { getGdpAnchorRate, loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 import { loadGdpUsdMillionsByEntity } from "@/lib/internationalOrganizations/entityGdp";

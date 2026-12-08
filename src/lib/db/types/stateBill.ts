@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
 import type { OperatingSectorType } from "../../constants/corporations";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { BillVoteSnapshot } from "./voteSnapshot";
 import type { PolicyShiftLedgerEntry, ResetLawProvision } from "./legislation";
 

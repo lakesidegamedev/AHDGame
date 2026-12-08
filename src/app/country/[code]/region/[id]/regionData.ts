@@ -1,16 +1,14 @@
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type {
-  Character,
-  State,
-  StateDemographics,
-  StatePartyOrg,
-  PoliticalParty,
-  ElectedOfficial,
-  User,
-  NPP,
-  PartyBudget,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PartyBudget } from "@/lib/db/types/partyBudget";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { User } from "@/lib/db/types/user";
 import { type CountryId } from "@/lib/constants/countries";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import type { RegionPartyPosition } from "@/lib/demographics/preferredParty";

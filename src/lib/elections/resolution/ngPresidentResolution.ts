@@ -12,7 +12,9 @@
  */
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
-import type { Election, ElectionCandidate, ElectionVoteTally, Campaign } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { seatPresidentialExecutive } from "@/lib/elections/resolution/presidentExecutiveSeating";
 import {
   resolveNigeriaPresidentialResult,

@@ -3,7 +3,7 @@ import {
   deMetricPresets2019,
   deMetricPresets1991,
   DE_AUTHORED_METRIC_PATHS,
-} from "@/lib/seeds/de/deMetricPresets";
+} from "@/lib/countries/de/data/deMetricPresets";
 import { metricCategories } from "@/lib/constants/metricDefinitions";
 
 const DE_REGIONS = [

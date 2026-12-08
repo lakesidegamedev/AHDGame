@@ -4,7 +4,7 @@
  * fresh registers and predecessor identities before either NPC or player admission.
  */
 import type { ClientSession, Db, ObjectId } from "mongodb";
-import type { CountryGameState } from "@/lib/db/types";
+import type { CountryGameState } from "@/lib/db/types/gameState";
 import { type RussianCouncilOpeningRecord } from "./councilElectionOpening";
 import { type RussianCouncilResultRecord } from "./councilElectionResult";
 import { planRussianCouncilDistricts } from "./rules/councilDistricts";

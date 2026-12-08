@@ -3,15 +3,10 @@ import { applyFinancialFiscalResponse } from "./financialCrisisFiscalResponse";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import type { Crisis, CrisisDecisionOption, CrisisInteraction } from "@/lib/db/types/crisis";
-import type {
-  Bill,
-  BillChamber,
-  BargainingCampaign,
-  Character,
-  CollectiveAgreement,
-  CorporateSector,
-  Union,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { Bill, BillChamber } from "@/lib/db/types/legislation";
+import type { BargainingCampaign, CollectiveAgreement, Union } from "@/lib/db/types/union";
 import type { NationalizeProvision } from "@/lib/db/types/legislation";
 import type { DocketCase } from "@/lib/db/types/scotus";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";

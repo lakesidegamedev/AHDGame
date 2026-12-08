@@ -4,7 +4,10 @@
  * and selects a sponsor; submission repeats this check against current data.
  */
 import type { Db } from "mongodb";
-import type { Character, GovernorQueuedBill, NPP, StateBill } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { GovernorQueuedBill } from "@/lib/db/types/governorQueuedBill";
+import type { NPP } from "@/lib/db/types/npp";
+import type { StateBill } from "@/lib/db/types/stateBill";
 import { getSubNationalLegislatureKey, type CountryId } from "@/lib/constants/countries";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 import { isSameCountry } from "@/lib/api/sameCountry";

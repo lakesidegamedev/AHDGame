@@ -3,7 +3,7 @@ import { join } from "path";
 import type { Db } from "mongodb";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { NPP } from "@/lib/db/types/npp";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { GameState } from "@/lib/db/types/gameState";
 import {
   collectBalanceMetrics,

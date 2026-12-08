@@ -28,7 +28,7 @@ import { trRegions1991 } from "@/lib/countries/tr/data/trRegions1991";
 import { ngStateMetrics } from "@/lib/seeds/ng/ngStateMetrics";
 import { cnStateMetrics } from "@/lib/seeds/cn/cnStateMetrics";
 import { trStateMetrics } from "@/lib/seeds/tr/trStateMetrics";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { nationalHouseholdMedian1991, seededIncomeVintageId, type Income1991CountryId } from ".";
 
 // NG/CN/TR here; AT/ES/FI/FR/GR/IT/SE run the same gate in income1991.westEurope.test.ts.

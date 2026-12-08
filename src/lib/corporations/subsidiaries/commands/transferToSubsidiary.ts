@@ -1,7 +1,7 @@
 import { afterCommit } from "@/lib/db/sessionDb";
 import { createNotification } from "@/lib/notifications";
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
 import { isNppAutoResolvableTarget } from "@/lib/corporations/commands/acquisitions/rules";

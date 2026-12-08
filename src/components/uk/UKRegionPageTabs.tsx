@@ -67,7 +67,8 @@ const AdminTab = dynamic(
 import type { StateOverviewResult } from "@/lib/states/overview/types";
 import type { ActiveModifier } from "@/lib/utils/approvalModifiers";
 import type { UKRegion } from "@/lib/constants/uk";
-import type { State, StateDemographics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { State } from "@/lib/db/types/state";
 import type {
   PartyOrgDisplay,
   SerializedPlayer,

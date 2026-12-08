@@ -8,7 +8,7 @@
  */
 
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { resolveFormalizedGroups, type GroupMembership } from "./groupMembership";
 import { computeGroupSynergies, type SynergyMember } from "./synergies";
 import {

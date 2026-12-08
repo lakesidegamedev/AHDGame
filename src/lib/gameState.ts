@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { getGameStateCollection } from "@/lib/db/collections";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 
 /** Pass `db` when already connected to avoid an extra collection-resolution round trip. */
 export async function getGameState(db?: Db): Promise<GameState | null> {

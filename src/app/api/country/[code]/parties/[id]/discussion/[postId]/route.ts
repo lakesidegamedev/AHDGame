@@ -4,7 +4,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireModerator } from "@/lib/api/requireModerator";
 import { getDb } from "@/lib/mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { PartyDiscussionPost } from "@/lib/db/types";
+import type { PartyDiscussionPost } from "@/lib/db/types/partyDiscussionPost";
 import { partyDiscussionPostsCollection } from "@/lib/db/repositories/partyDiscussionPosts";
 
 // DELETE /api/country/[code]/parties/[id]/discussion/[postId]

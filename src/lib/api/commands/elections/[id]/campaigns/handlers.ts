@@ -8,7 +8,10 @@ import { getDb } from "@/lib/mongodb";
 import { getAuthUserWithCharacter, type AuthUserWithCharacter } from "@/lib/auth"; // Optional auth — intentionally uses getAuthUserWithCharacter()
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { ObjectId } from "mongodb";
-import type { Campaign, Character, NPP, PoliticalParty } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { resolveElectionRouteParam } from "@/lib/elections/electionParamResolution";
 import { getEffectiveUpgradeCost } from "@/lib/campaigns/upgradeCosts";
 import { buildCampaignBudgetPreview } from "@/lib/campaigns/rules/budgetPreview";

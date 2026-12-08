@@ -1,6 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import type { AuthUserWithCharacter } from "@/lib/auth";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { resolveSelfDealing } from "@/lib/military/defenceSelfDealing";
 import { createSystemNewsPost } from "@/lib/news";

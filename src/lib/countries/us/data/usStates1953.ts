@@ -11,7 +11,7 @@
  * = 435 (matches HOUSE_SEATS_1953). AK and HI were territories (0 seats).
  * stateSenateSeats/region are era-invariant. US 1950 pop ~150.7M.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const states1953: State[] = [
   // Northeast

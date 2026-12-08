@@ -19,7 +19,7 @@ import type { Db } from "mongodb";
 import { heldStakeValueAnchor, transferOwnedSharesToNatCorp } from "./heldEquityTransfer";
 import { ObjectId } from "mongodb";
 import { badRequest } from "@/lib/api/errors";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 
 import { splitCompensationBySector } from "./compensationSplit";
 import type { CurrencyCode } from "@/lib/constants/currencies";
