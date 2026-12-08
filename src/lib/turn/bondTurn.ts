@@ -56,7 +56,10 @@ import {
   issueScheduledSovereignBondSeries,
 } from "@/lib/bonds/sovereign";
 import { settleSovereignBondMaturityBond } from "@/lib/bonds/sovereignMaturityBond";
-import { settleSovereignMaturityWaves } from "@/lib/bonds/sovereignMaturityBatch";
+import {
+  settleFundedSovereignMaturityWaves,
+  settleSovereignMaturityWaves,
+} from "@/lib/bonds/sovereignMaturityBatch";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getGameState } from "@/lib/gameState";
 import { distributeConversionSpreadsBatch } from "@/lib/currency/marketMaker";
@@ -992,8 +995,19 @@ async function processBondTurnInScope(
   const perBond = waveBonds.filter(({ _id }) => perBondIds.has(String(_id)));
   if (config?.sovereignRolloverConsolidationEnabled !== false)
     await batchSovereignMaturityRefunding(db, perBond, maturityPlans, maturityWave, turn, now);
+  const fundedPerBond = await settleFundedSovereignMaturityWaves(db, {
+    turn,
+    now,
+    perBond,
+    maturityPlans,
+    wave: maturityWave,
+    liveTargets,
+    lock,
+    lanes: SOVEREIGN_MATURITY_LANES,
+  });
+  for (const [bondId, entries] of fundedPerBond.settled) settledSovereign.set(bondId, entries);
   await runInLanes(
-    interleaveByKey(perBond, (bond) => bond.countryId ?? ""),
+    interleaveByKey(fundedPerBond.remaining, (bond) => bond.countryId ?? ""),
     SOVEREIGN_MATURITY_LANES,
     async (bond) => {
       settledSovereign.set(

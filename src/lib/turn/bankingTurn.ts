@@ -592,24 +592,13 @@ async function runBankingTurn(
         }
       };
       await runInLanes(banks, BANKING_LANES, advance);
-      const currencies = new Map<string, StagedBank[]>();
-      for (const bank of banks) {
-        if (!bank.current) continue;
-        const currency = bank.row.charter.currency;
-        const group = currencies.get(currency);
-        if (group) group.push(bank);
-        else currencies.set(currency, [bank]);
-      }
-      const waves = [...currencies.values()];
-      await runInLanes(waves, BANKING_LANES, async (group) => {
-        const requests = group.flatMap(({ current }) =>
-          current?.stage === "depositFlow" && current.request ? [current.request] : []
-        );
-        await stageLocks.run(
-          requests.map(({ cbDocId }) => `centralBanks:${cbDocId}`),
-          () => settleDepositFlowWave(db, turn, requests, !!canBatchCash)
-        );
-      });
+      const depositFlowRequests = banks.flatMap(({ current }) =>
+        current?.stage === "depositFlow" && current.request ? [current.request] : []
+      );
+      await stageLocks.run(
+        depositFlowRequests.map(({ cbDocId }) => `centralBanks:${cbDocId}`),
+        () => settleDepositFlowWave(db, turn, depositFlowRequests, !!canBatchCash)
+      );
       const activeDepositTakers = banks.filter(({ current }) => current);
       await runInLanes(activeDepositTakers, BANKING_LANES, advance);
       const earning = activeDepositTakers.filter(
@@ -620,19 +609,17 @@ async function runBankingTurn(
       );
       await settleDepositInterestWave(db, turn, interest, referenceContext, !!canBatchCash);
       await runInLanes(earning, BANKING_LANES, advance);
-      await runInLanes(waves, BANKING_LANES, async (group) => {
-        const stages = group.flatMap(({ current }) =>
-          current?.stage === "premium" ? [current] : []
-        );
-        const results = await settleInsurancePremiumWave(
-          db,
-          turn,
-          stages.map(({ request }) => request),
-          passCaches.insuranceFundByCurrency!,
-          !!canBatchCash
-        );
-        stages.forEach(({ apply }, i) => apply(results[i]!));
-      });
+      const premiumStages = banks.flatMap(({ current }) =>
+        current?.stage === "premium" ? [current] : []
+      );
+      const premiumResults = await settleInsurancePremiumWave(
+        db,
+        turn,
+        premiumStages.map(({ request }) => request),
+        passCaches.insuranceFundByCurrency!,
+        !!canBatchCash
+      );
+      premiumStages.forEach(({ apply }, i) => apply(premiumResults[i]!));
       const active = banks.filter(({ current }) => current?.stage === "premium");
       await runInLanes(active, BANKING_LANES, async (bank) => {
         try {
@@ -643,17 +630,15 @@ async function runBankingTurn(
           bank.release();
         }
       });
-      await runInLanes(waves, BANKING_LANES, async (group) => {
-        const stages = group.flatMap(({ current }) =>
-          current?.stage === "householdBook" ? [current] : []
-        );
-        const requests = stages.map(({ request }) => request);
-        const results = await stageLocks.run(
-          requests.map(({ state }) => `centralBanks:${state.cbDocId}`),
-          () => settleNpcBulkBookWave(db, turn, requests, !!canBatchCash)
-        );
-        stages.forEach(({ apply }, i) => apply(results[i]!));
-      });
+      const householdStages = active.flatMap(({ current }) =>
+        current?.stage === "householdBook" ? [current] : []
+      );
+      const householdRequests = householdStages.map(({ request }) => request);
+      const householdResults = await stageLocks.run(
+        householdRequests.map(({ state }) => `centralBanks:${state.cbDocId}`),
+        () => settleNpcBulkBookWave(db, turn, householdRequests, !!canBatchCash)
+      );
+      householdStages.forEach(({ apply }, i) => apply(householdResults[i]!));
       await runInLanes(active, BANKING_LANES, advance);
       const publications = active.flatMap(({ current }) =>
         current?.stage === "publication" ? [current] : []

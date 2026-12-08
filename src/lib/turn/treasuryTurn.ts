@@ -571,23 +571,23 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     }
     return keys;
   };
-  const couponCashWitness = couponInputs?.witness && {
-    ...couponInputs.witness,
-    nppCurrencies: await loadCouponNppCurrencies(
-      db,
-      [
-        ...new Set(
-          budgets.flatMap((budget) =>
-            budgetLockKeys(budget, couponPass?.get(String(budget._id)))
-              .filter((key) => key.startsWith("npps:"))
-              .map((key) => key.slice("npps:".length))
-          )
-        ),
-      ]
-        .filter((id) => ObjectId.isValid(id))
-        .map((id) => new ObjectId(id))
-    ),
-  };
+  const couponNppCurrenciesPromise = couponInputs?.witness
+    ? loadCouponNppCurrencies(
+        db,
+        [
+          ...new Set(
+            budgets.flatMap((budget) =>
+              budgetLockKeys(budget, couponPass?.get(String(budget._id)))
+                .filter((key) => key.startsWith("npps:"))
+                .map((key) => key.slice("npps:".length))
+            )
+          ),
+        ]
+          .filter((id) => ObjectId.isValid(id))
+          .map((id) => new ObjectId(id))
+      )
+    : undefined;
+  void couponNppCurrenciesPromise?.catch(() => undefined);
   const pruneCouponBudgets: string[] = [];
   const couponBatchClose: CouponBatchCloseOp[] = [];
   const accrualPublications: TreasuryAccrualPublication[] = [];
@@ -859,6 +859,13 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     );
   });
 
+  const couponCashWitness =
+    couponInputs?.witness && couponNppCurrenciesPromise
+      ? {
+          ...couponInputs.witness,
+          nppCurrencies: await couponNppCurrenciesPromise,
+        }
+      : undefined;
   const waveSettled = new Set<string>();
   if (couponCashWitness && couponPass && typeof db.client?.startSession === "function") {
     const budgetCash = bankClaimBudgets.length
@@ -901,17 +908,8 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       }
       return [planned];
     });
-    const byCurrency = new Map<string, typeof waveBudgets>();
-    for (const budget of waveBudgets) {
-      const currency = budget.claims[0]!.currencyCode;
-      const group = byCurrency.get(currency) ?? [];
-      group.push(budget);
-      byCurrency.set(currency, group);
-    }
-    const waves = [...byCurrency.values()].flatMap((group) =>
-      Array.from({ length: Math.ceil(group.length / 24) }, (_, index) =>
-        group.slice(index * 24, (index + 1) * 24)
-      )
+    const waves = Array.from({ length: Math.ceil(waveBudgets.length / 48) }, (_, index) =>
+      waveBudgets.slice(index * 48, (index + 1) * 48)
     );
     await runInLanes(waves, TREASURY_LANES, async (wave) => {
       const keys = wave.flatMap(({ claims }) => claims.flatMap(sovereignCouponHolderKeys));
@@ -920,6 +918,24 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
           for (const { budgetId } of wave) {
             waveSettled.add(budgetId);
             pruneCouponBudgets.push(budgetId);
+          }
+          return;
+        }
+        const byCurrency = new Map<string, typeof wave>();
+        for (const budget of wave) {
+          const currency = budget.claims[0]!.currencyCode;
+          const group = byCurrency.get(currency) ?? [];
+          group.push(budget);
+          byCurrency.set(currency, group);
+        }
+        if (byCurrency.size > 1) {
+          for (const group of byCurrency.values()) {
+            if (await settleSovereignCouponWave(db, _turn, group, couponCashWitness)) {
+              for (const { budgetId } of group) {
+                waveSettled.add(budgetId);
+                pruneCouponBudgets.push(budgetId);
+              }
+            }
           }
         }
       });

@@ -479,8 +479,7 @@ export async function batchSovereignMaturityRefunding(
   turn: number,
   now: Date
 ): Promise<void> {
-  if (ordered.length < 2 || boundSession(db) || typeof db.client?.startSession !== "function")
-    return;
+  if (!ordered.length || boundSession(db) || typeof db.client?.startSession !== "function") return;
   const byCountry = new Map<CountryId, Bond[]>();
   for (const bond of ordered) {
     if (!bond.countryId) continue;
@@ -491,7 +490,7 @@ export async function batchSovereignMaturityRefunding(
   const countries = [...byCountry].flatMap(([countryId, bonds]) => {
     const budgetId = getNationalBudgetId(countryId);
     if (
-      bonds.length < 2 ||
+      !bonds.length ||
       wave.budgetsWithBankClaims.has(budgetId) ||
       wave.partialWaveReceipts.has(countryId)
     )
@@ -727,7 +726,7 @@ export async function batchSovereignMaturityRefunding(
       if (
         !identity ||
         !Number.isSafeInteger(totalUnits) ||
-        members.length < 2 ||
+        !members.length ||
         Math.abs(openingPool - amount - poolCash) > 0.005
       )
         continue;
