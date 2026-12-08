@@ -40,7 +40,6 @@
   "src/app/character/[id]/achievements/AchievementsShowcaseClient.tsx",
   "src/app/charters/[id]/page.tsx",
   "src/app/commodity/[type]/components/DemandDriverBanner.tsx",
-  "src/app/commodity/[type]/components/DislocationPanel.tsx",
   "src/app/commodity/[type]/components/HeroPanel.tsx",
   "src/app/commodity/[type]/components/ProductionFlow.tsx",
   "src/app/commodity/[type]/components/ResourceAvailabilityPanel.tsx",
