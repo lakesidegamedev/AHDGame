@@ -498,7 +498,7 @@ export default function OverviewTab({
   openVotes: seededOpenVotes,
 }: OverviewTabProps) {
   const money = useCorpMoney(corporation.liquidCurrencyCode, corporation.countryId);
-  const { fmt, fmtSigned } = money;
+  const { fmt, fmtSigned, fmtPrice } = money;
   const fogged = financialFogOfWar != null;
 
   const [fetchedVotes, setFetchedVotes] = useState<OpenVote[]>([]);
@@ -611,6 +611,34 @@ export default function OverviewTab({
           </>
         ) : (
           <p className="py-1 text-body-sm text-muted">You hold no shares in this corporation.</p>
+        )}
+        {financials?.dividendPerShare && (
+          <div className="mt-3 space-y-1 border-t border-card-border/60 pt-2 text-body-sm text-muted">
+            <div>
+              Dividend per share:{" "}
+              <span className="text-foreground">
+                {fmtPrice(perTurn(financials.dividendPerShare.indicativePerDay))}
+              </span>{" "}
+              per turn at the current rate
+            </div>
+            {financials.dividendPerShare.lastTurnPerDay > 0 && (
+              <div>
+                Last payout:{" "}
+                <span className="text-foreground">
+                  {fmtPrice(perTurn(financials.dividendPerShare.lastTurnPerDay))}
+                </span>{" "}
+                per share
+              </div>
+            )}
+            <div>
+              Next board election:{" "}
+              <span className="text-foreground">
+                {corporation.nextBoardElectionTurn != null
+                  ? `turn T${corporation.nextBoardElectionTurn}`
+                  : "none scheduled"}
+              </span>
+            </div>
+          </div>
         )}
       </LedgerTicket>
     ) : null;
