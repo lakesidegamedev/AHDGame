@@ -20,14 +20,14 @@ import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 const US_CENSUS: Record<EraId, Record<string, Layer1Config>> = {
   // 1953: 1979 shares proxy with the 1979-authored positions blocks stripped.
-  "1953": stateCensusData1953 as unknown as Record<string, Layer1Config>,
-  "1979": stateCensusData1979 as unknown as Record<string, Layer1Config>,
-  "1991": stateCensusData1991 as unknown as Record<string, Layer1Config>,
-  "1999": stateCensusData1999 as unknown as Record<string, Layer1Config>,
-  "2007": stateCensusData2007 as unknown as Record<string, Layer1Config>,
-  "2019": stateCensusData as unknown as Record<string, Layer1Config>,
-  "2023": stateCensusData2023 as unknown as Record<string, Layer1Config>,
-  "2027": stateCensusData2027 as unknown as Record<string, Layer1Config>,
+  "1953": stateCensusData1953,
+  "1979": stateCensusData1979,
+  "1991": stateCensusData1991,
+  "1999": stateCensusData1999,
+  "2007": stateCensusData2007,
+  "2019": stateCensusData,
+  "2023": stateCensusData2023,
+  "2027": stateCensusData2027,
 };
 
 /**
