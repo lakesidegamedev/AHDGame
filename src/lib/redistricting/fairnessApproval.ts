@@ -3,8 +3,22 @@ import type { CountryId } from "@/lib/constants/countries";
 import type { CongressionalDistrict } from "@/lib/db/types";
 import type { ActiveModifier } from "@/lib/utils/approvalModifiers";
 import { computeEfficiencyGap } from "./legality";
-import { computeRedistrictCaps } from "./caps";
+import {
+  computeRedistrictCaps,
+  REDISTRICT_AUTHORITY_LAW,
+  REDISTRICT_COMPACTNESS_LAW,
+  REDISTRICT_FAIRNESS_LAW,
+  resolveRedistrictCaps,
+} from "./caps";
 import { congressionalDistrictsCollection } from "@/lib/db/repositories/congressionalDistricts";
+
+export interface FairnessGapPreload {
+  districts?: readonly CongressionalDistrict[];
+  policiesByState?: ReadonlyMap<
+    string,
+    { authority?: number; compactness?: number; fairness?: number }
+  >;
+}
 
 const PENALTY_MIN = 2;
 const PENALTY_MAX = 5;
@@ -23,12 +37,15 @@ export function fairnessApprovalPenalty(eg: number, ceiling: number): number {
  */
 export async function getActiveFairnessGapModifiers(
   db: Db,
-  countryId: CountryId
+  countryId: CountryId,
+  preloaded?: FairnessGapPreload
 ): Promise<Map<string, ActiveModifier[]>> {
   const out = new Map<string, ActiveModifier[]>();
-  const districts = (await congressionalDistrictsCollection(db)
-    .find({ countryId } as Partial<CongressionalDistrict>)
-    .toArray()) as CongressionalDistrict[];
+  const districts = preloaded?.districts
+    ? [...preloaded.districts]
+    : ((await congressionalDistrictsCollection(db)
+        .find({ countryId } as Partial<CongressionalDistrict>)
+        .toArray()) as CongressionalDistrict[]);
   if (districts.length === 0) return out;
 
   const byState = new Map<string, CongressionalDistrict[]>();
@@ -39,7 +56,15 @@ export async function getActiveFairnessGapModifiers(
   }
 
   for (const [stateId, list] of byState) {
-    const caps = await computeRedistrictCaps(db, countryId, stateId, list.length);
+    const policy = preloaded?.policiesByState?.get(stateId);
+    const caps = preloaded?.policiesByState
+      ? resolveRedistrictCaps(
+          policy?.authority ?? 1,
+          policy?.compactness ?? 1,
+          policy?.fairness ?? 1,
+          list.length
+        )
+      : await computeRedistrictCaps(db, countryId, stateId, list.length);
     const eg = computeEfficiencyGap(list.map((d) => d.squares));
     const penalty = fairnessApprovalPenalty(eg, caps.efficiencyGapCeiling);
     if (penalty !== 0) {
@@ -54,3 +79,4 @@ export async function getActiveFairnessGapModifiers(
   }
   return out;
 }
+export { REDISTRICT_AUTHORITY_LAW, REDISTRICT_COMPACTNESS_LAW, REDISTRICT_FAIRNESS_LAW };

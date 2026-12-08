@@ -77,6 +77,40 @@ export interface PoliticalApprovalBases {
 const round1 = (v: number) => Math.round(v * 10) / 10;
 const clamp100 = (v: number) => Math.max(0, Math.min(100, v));
 
+export interface PoliticalApprovalPreload {
+  gameState?:
+    | (Parameters<typeof resolveGameYear>[0] & {
+        preset?: string | null;
+        currentTurn?: number;
+        currentYear?: number;
+        startingYear?: number;
+        resetWorldId?: string | null;
+        resetVersionSeeds?: Record<string, unknown>;
+        metricsSystemVersion?: number;
+        cabinetSystemVersion?: number;
+        isProcessing?: boolean;
+        processingKind?: string;
+        processingTargetTurn?: number;
+      })
+    | null;
+  statesByCountry?: ReadonlyMap<
+    string,
+    Array<{
+      _id: string;
+      population?: number;
+      cachedEconomicLean?: number;
+      cachedSocialLean?: number;
+      gdp?: number;
+    }>
+  >;
+  metricsByCountry?: ReadonlyMap<string, Parameters<typeof computeNationalAveragesFromMetrics>[0]>;
+  groupsByState?: Awaited<ReturnType<typeof loadElectorateGroups>>;
+  politicalMetricsByCountry?: ReadonlyMap<
+    string,
+    Array<{ _id: string; countryId?: string; values: Record<string, number> }>
+  >;
+}
+
 /**
  * Load every region's hybrid approval base for one playable country.
  * Returns null when the country has no politicalMetrics docs (pre-seed or
@@ -85,53 +119,67 @@ const clamp100 = (v: number) => Math.max(0, Math.min(100, v));
 export async function loadPoliticalApprovalBases(
   db: Db,
   countryId: CountryId,
-  turn?: number
+  turn?: number,
+  preloaded?: PoliticalApprovalPreload
 ): Promise<PoliticalApprovalBases | null> {
   // The world's preset picks which era's intercept to score against — a
   // non-playable's board sits at a different level per era, so the wrong
   // intercept would lurch its approval.
+  const preloadedStates = preloaded?.statesByCountry?.get(countryId);
   const [gameState, states] = await Promise.all([
-    gameStateCollection(db).findOne(
-      { _id: "current" },
-      {
-        projection: {
-          preset: 1,
-          currentTurn: 1,
-          currentYear: 1,
-          startingYear: 1,
-          resetWorldId: 1,
-          resetVersionSeeds: 1,
-          metricsSystemVersion: 1,
-          cabinetSystemVersion: 1,
-          isProcessing: 1,
-          processingKind: 1,
-          processingTargetTurn: 1,
-        },
-      }
-    ),
-    statesCollection(db)
-      .find(
-        { countryId },
-        {
-          projection: { _id: 1, population: 1, cachedEconomicLean: 1, cachedSocialLean: 1, gdp: 1 },
-        }
-      )
-      .toArray(),
+    preloaded && "gameState" in preloaded
+      ? Promise.resolve(preloaded.gameState ?? null)
+      : gameStateCollection(db).findOne(
+          { _id: "current" },
+          {
+            projection: {
+              preset: 1,
+              currentTurn: 1,
+              currentYear: 1,
+              startingYear: 1,
+              resetWorldId: 1,
+              resetVersionSeeds: 1,
+              metricsSystemVersion: 1,
+              cabinetSystemVersion: 1,
+              isProcessing: 1,
+              processingKind: 1,
+              processingTargetTurn: 1,
+            },
+          }
+        ),
+    preloadedStates
+      ? Promise.resolve(preloadedStates)
+      : statesCollection(db)
+          .find(
+            { countryId },
+            {
+              projection: {
+                _id: 1,
+                population: 1,
+                cachedEconomicLean: 1,
+                cachedSocialLean: 1,
+                gdp: 1,
+              },
+            }
+          )
+          .toArray(),
   ]);
-  const debtModifiers = await loadRegionalDebtApprovalModifiers(db, countryId, states);
+  const [debtModifiers, resetInputs] = await Promise.all([
+    loadRegionalDebtApprovalModifiers(db, countryId, states),
+    loadResetApprovalModifiers(
+      db,
+      countryId,
+      states.map((state) => String(state._id)),
+      gameState,
+      turn
+    ),
+  ]);
   let legacyNationalModifiers: ActiveModifier[] = [];
   const withDebt = (result: PoliticalApprovalBases): PoliticalApprovalBases => ({
     ...result,
     regionalModifiersByRegion: debtModifiers,
     nationalModifiers: result.nationalModifiers ?? legacyNationalModifiers,
   });
-  const resetInputs = await loadResetApprovalModifiers(
-    db,
-    countryId,
-    states.map((state) => String(state._id)),
-    gameState,
-    turn
-  );
   if (resetInputs) {
     const byRegion = resetInputs.basesByRegion;
     const totalPop = states.reduce((sum, state) => sum + Math.max(0, state.population ?? 0), 0);
@@ -158,12 +206,17 @@ export async function loadPoliticalApprovalBases(
   // Successors in a v1 world still use the original relative metric scorer.
   // Opting approval into successor routing must not replace that base with 50.
   if (isResetV2Country(countryId) && !isPoliticalApprovalCountry(countryId)) {
+    const preloadedMetrics = preloaded?.metricsByCountry?.get(countryId);
     const [metrics, groups] = await Promise.all([
-      findMergedRegionMetricsMany(db, {
-        countryId,
-        _id: { $in: states.map((state) => state._id) },
-      }),
-      loadElectorateGroups(db, { countryId }),
+      preloadedMetrics
+        ? Promise.resolve(preloadedMetrics)
+        : findMergedRegionMetricsMany(db, {
+            countryId,
+            _id: { $in: states.map((state) => state._id) },
+          }),
+      preloaded?.groupsByState
+        ? Promise.resolve(preloaded.groupsByState)
+        : loadElectorateGroups(db, { countryId }),
     ]);
     const averages = computeNationalAveragesFromMetrics(metrics);
     const year = gameState ? resolveGameYear(gameState) : null;
@@ -194,7 +247,9 @@ export async function loadPoliticalApprovalBases(
         : BASE_APPROVAL;
     return withDebt({ byRegion, national });
   }
-  const docs = await politicalMetricsCollection(db).find({ countryId }).toArray();
+  const docs = preloaded?.politicalMetricsByCountry
+    ? (preloaded.politicalMetricsByCountry.get(countryId) ?? [])
+    : await politicalMetricsCollection(db).find({ countryId }).toArray();
   if (docs.length === 0) return null;
 
   const stateById = new Map(states.map((s) => [s._id, s]));
