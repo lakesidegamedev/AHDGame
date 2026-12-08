@@ -55,7 +55,7 @@ type SnapshotMoneySupplyConfig = GameConfig & {
 };
 
 export async function snapshotMoneySupply(db: Db, turn: number): Promise<number> {
-  const [config, gameState, initialBanks] = await Promise.all([
+  const [config, gameState] = await Promise.all([
     gameConfigCollection<SnapshotMoneySupplyConfig>(db).findOne(
       { _id: "default" },
       {
@@ -72,21 +72,6 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
       preset?: string;
       worldEpochId?: string;
     }>(db).findOne({ _id: "current" }, { projection: { preset: 1, worldEpochId: 1 } }),
-    centralBanksCollection(db)
-      .find(
-        {},
-        {
-          projection: {
-            countryId: 1,
-            externalBroadMoney: 1,
-            reserveBalance: 1,
-            forexRevenue: 1,
-            spreadFeeReserveBalances: 1,
-            netMoneyCreatedLifetime: 1,
-          },
-        }
-      )
-      .toArray(),
   ]);
   if (!isMoneySupplyEnabledFromConfig(config)) return 0;
   const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
@@ -105,7 +90,7 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     spreadFeeReserveBalances: 1,
     netMoneyCreatedLifetime: 1,
   };
-  let banks = initialBanks;
+  let banks = await centralBanksCollection(db).find({}, { projection: bankProjection }).toArray();
   if (banks.some((bank) => bank.externalBroadMoney == null)) {
     await seedMoneySupplyBaselines(db, preset);
     banks = await centralBanksCollection(db).find({}, { projection: bankProjection }).toArray();
