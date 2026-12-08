@@ -505,8 +505,8 @@ describe("snapshotMoneySupply", () => {
     await snapshotMoneySupply(db as unknown as Db, 13);
     const after = snapshotWrites()[0][1];
 
-    expect(after.governmentLiquid + after.bankVaultCash).toBe(
-      before.governmentLiquid + before.bankVaultCash
+    expect(after.governmentLiquid + (after.bankVaultCash ?? 0)).toBe(
+      before.governmentLiquid + (before.bankVaultCash ?? 0)
     );
     expect(after.m2).toBe(before.m2 - 50);
   });
@@ -597,6 +597,7 @@ describe("snapshotMoneySupply", () => {
     const rows = snapshotWrites().map((call) => call[1]);
     const plRow = rows.find((r) => r.currencyCode === "PLZ");
     expect(plRow).toBeDefined();
+    if (!plRow) throw new Error("expected PLZ snapshot row");
     expect(plRow.countryId).toBe("PL");
     // Bank-less: no CB operations ledger behind this currency.
     expect(plRow.netMoneyCreatedLifetime).toBe(0);
