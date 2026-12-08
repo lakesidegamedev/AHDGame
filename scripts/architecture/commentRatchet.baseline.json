@@ -3029,10 +3029,6 @@
       "longBlocks": null,
       "narrativeLines": 2
     },
-    "src/lib/admin/resetGameWorld.ts": {
-      "longBlocks": 3,
-      "narrativeLines": 2
-    },
     "src/lib/admin/seed/backgroundCountrySeeding.test.ts": {
       "longBlocks": null,
       "narrativeLines": 1
