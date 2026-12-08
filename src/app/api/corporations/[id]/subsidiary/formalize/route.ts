@@ -42,9 +42,28 @@ export async function POST(request: Request, { params }: RouteParams) {
     const targetResolved = await resolveCorporation(db, id);
     if (!targetResolved.ok) return targetResolved.response;
 
-    const parent = await corporationsCollection(db).findOne({
-      _id: new ObjectId(parsed.data.parentCorporationId),
-    });
+    const parent = await corporationsCollection(db).findOne(
+      { _id: new ObjectId(parsed.data.parentCorporationId) },
+      {
+        projection: {
+          _id: 1,
+          userId: 1,
+          ceoId: 1,
+          ceoType: 1,
+          ceoVacant: 1,
+          caretakerCeo: 1,
+          countryOwnerId: 1,
+          subsidiaryFormalizedAtTurn: 1,
+          countryId: 1,
+          shareholders: 1,
+          totalShares: 1,
+          superShareMultiplier: 1,
+          publicFloat: 1,
+          pendingShareIssuance: 1,
+          pendingIpoShares: 1,
+        },
+      }
+    );
     if (!parent) return errorResponse(404, "Parent corporation not found.");
 
     const turn = await getCurrentTurn(db).catch(() => 0);
