@@ -207,6 +207,7 @@ function SectorTable({
                   onClick={() => sortBy("share")}
                   sorted={sortState("share")}
                   title="Share of this sector's market in the region."
+                  className="hidden lg:table-cell"
                 >
                   Share
                 </Th>
@@ -299,7 +300,7 @@ function SectorTable({
                         ? est(fmtSigned(scale(sectorDisplayProfit(s))))
                         : "n/a"}
                     </Td>
-                    <Td align="right" className="text-muted">
+                    <Td align="right" className="hidden text-muted lg:table-cell">
                       {typeof s.marketSharePercent === "number"
                         ? `${s.marketSharePercent.toFixed(1)}%`
                         : "n/a"}
@@ -367,7 +368,7 @@ function SectorTable({
                   <Td align="right" className={signTone(totals.profit)}>
                     {est(fmtSigned(scale(totals.profit)))}
                   </Td>
-                  <Td align="right" />
+                  <Td align="right" className="hidden lg:table-cell" />
                   <Td align="right" className="hidden xl:table-cell">
                     {totals.workers.toLocaleString("en-US")}
                   </Td>

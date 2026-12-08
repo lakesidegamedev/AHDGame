@@ -151,5 +151,76 @@ describe("CorpNoticesPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss bond repayment notice" }));
     expect(screen.queryByText(/bond principal due/)).toBeNull();
     expect(screen.getByText("Notices (3)")).toBeTruthy();
+    expect(window.localStorage.getItem("ahd-bond-maturity-dismissed-v1:corp-126:568")).toBe("1");
+  });
+
+  it("hides the dismiss button and overrides stored dismissal for a shortfall within 48 turns", async () => {
+    window.localStorage.setItem("ahd-bond-maturity-dismissed-v1:corp-126:520", "1");
+    render(
+      <CorpNoticesPanel
+        {...baseProps({
+          corporation: {
+            _id: "corp-126",
+            sequentialId: 126,
+            name: "Ben Harrison Inc",
+            countryId: "US",
+            type: "manufacturing",
+            isPrivate: false,
+            liquidCapital: 1_000_000,
+            liquidCurrencyCode: "USD",
+            currentTurn: 505,
+            shareholders: [],
+          } as never,
+          bondInfo: {
+            isCeo: true,
+            currentTurn: 505,
+            totalDebt: 50_000_000,
+            bonds: [
+              {
+                _id: "b-urgent",
+                totalIssued: 50_000_000,
+                totalIssuedAnchor: 50_000_000,
+                maturityTurn: 520,
+                matured: false,
+                defaulted: false,
+              },
+            ],
+          } as never,
+        })}
+      />
+    );
+
+    expect(
+      await screen.findByText(/Action needed: current cash short by \$49,000,000\./)
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Dismiss bond repayment notice" })).toBeNull();
+  });
+
+  it("scopes bond dismissals by corporation id and maturity turn so newer bonds still appear", async () => {
+    window.localStorage.setItem("ahd-bond-maturity-dismissed-v1:corp-126:568", "1");
+    render(
+      <CorpNoticesPanel
+        {...baseProps({
+          bondInfo: {
+            isCeo: true,
+            currentTurn: 505,
+            totalDebt: 25_000_000,
+            bonds: [
+              {
+                _id: "b-newer",
+                totalIssued: 25_000_000,
+                totalIssuedAnchor: 25_000_000,
+                maturityTurn: 590,
+                matured: false,
+                defaulted: false,
+              },
+            ],
+          } as never,
+        })}
+      />
+    );
+
+    expect(await screen.findByText(/\$25,000,000 bond principal due turn 590/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Dismiss bond repayment notice" })).toBeTruthy();
   });
 });
