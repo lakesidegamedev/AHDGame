@@ -301,9 +301,7 @@ export async function ensureMissingBRStatePartyOrgRows(
 
   const ids = orgs.map((o) => o._id);
   const existing = await statePartyOrgCollection(db)
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    .find({ _id: { $in: ids as any } } as any)
-    /* eslint-enable @typescript-eslint/no-explicit-any */
+    .find({ _id: { $in: ids } })
     .project<{ _id: string }>({ _id: 1 })
     .toArray();
   const existingIds = new Set(existing.map((r) => String(r._id)));

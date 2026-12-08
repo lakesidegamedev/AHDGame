@@ -51,8 +51,35 @@ function getToken(): string {
   return token;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function api(pathAndQuery: string, token: string): Promise<any> {
+interface PatreonResource {
+  id: string;
+}
+
+interface PatreonMember extends PatreonResource {
+  attributes?: { email?: string | null; patron_status?: string | null };
+  relationships?: {
+    user?: { data?: PatreonResource | null };
+    currently_entitled_tiers?: { data?: PatreonResource[] };
+  };
+}
+
+interface PatreonIncludedResource extends PatreonResource {
+  type: string;
+  attributes?: {
+    amount_cents?: number;
+    email?: string | null;
+    published?: boolean;
+    title?: string;
+  };
+}
+
+interface PatreonMemberPage {
+  data?: PatreonMember[];
+  included?: PatreonIncludedResource[];
+  links?: { next?: string | null };
+}
+
+async function api<T>(pathAndQuery: string, token: string): Promise<T> {
   const res = await fetch(API + pathAndQuery, {
     headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(REQ_TIMEOUT_MS),
@@ -67,10 +94,10 @@ async function api(pathAndQuery: string, token: string): Promise<any> {
 async function resolveCampaignId(token: string): Promise<string> {
   const pinned = servicesConfig.patreonCampaignId()?.trim();
   if (pinned) return pinned;
-  const data = await api("/campaigns", token);
+  const data = await api<{ data?: PatreonResource[] }>("/campaigns", token);
   const first = Array.isArray(data?.data) ? data.data[0] : null;
   if (!first?.id) throw new Error("no campaigns visible to this Patreon token");
-  return first.id as string;
+  return first.id;
 }
 
 /**
@@ -110,7 +137,7 @@ export async function listPatreonMembers(): Promise<PatreonMemberRecord[]> {
   const out: PatreonMemberRecord[] = [];
   let guard = 0;
   while (url && guard++ < 500) {
-    const data = await api(url, token);
+    const data: PatreonMemberPage = await api(url, token);
 
     const tiersById = new Map<string, TierInfo>();
     const userEmailById = new Map<string, string>();
@@ -132,7 +159,7 @@ export async function listPatreonMembers(): Promise<PatreonMemberRecord[]> {
       email = email ? String(email).toLowerCase() : null;
 
       const entitledTierIds: string[] = (m.relationships?.currently_entitled_tiers?.data || []).map(
-        (t: { id: string }) => t.id
+        (tier) => tier.id
       );
       const tier = pickTier(entitledTierIds, tiersById);
 
@@ -141,7 +168,7 @@ export async function listPatreonMembers(): Promise<PatreonMemberRecord[]> {
       out.push({ patreonUserId, email, tier, active });
     }
 
-    const next = data.links?.next as string | undefined;
+    const next = data.links?.next;
     url = next ? next.replace(API, "") : null;
   }
 
@@ -159,7 +186,7 @@ export interface PatreonTierListing {
 export async function listPatreonTiers(): Promise<PatreonTierListing[]> {
   const token = getToken();
   const campaignId = await resolveCampaignId(token);
-  const data = await api(
+  const data = await api<{ included?: PatreonIncludedResource[] }>(
     `/campaigns/${encodeURIComponent(campaignId)}?include=tiers&fields%5Btier%5D=title,amount_cents,published`,
     token
   );
