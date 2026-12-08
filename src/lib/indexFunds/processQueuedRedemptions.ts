@@ -1,3 +1,4 @@
+import type { createQueuedPayoutWave } from "./queuedPayoutWave";
 /** Queued payouts retain forward pricing, pro rata cash and their original settlement plan. */
 import { randomUUID } from "node:crypto";
 import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
@@ -17,7 +18,7 @@ import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { getFundById, listFundsByIds, listPendingRedemptions } from "./fundQueries";
 import {
   sellFundHoldingsForRedemptionCash,
-  sellQueuedEquityWave,
+  sellQueuedEquityWaves,
   type CorpQuoteRow,
   type QueuedEquitySale,
 } from "./fundRedemptionLiquidity";
@@ -84,6 +85,7 @@ export interface QueuedRedemptionPassContext {
   audit: Awaited<ReturnType<typeof loadQueuedPayoutAuditContext>>;
   corpById?: ReadonlyMap<string, CorpQuoteRow>;
   holderLocks?: KeyedQueue;
+  payoutWave?: ReturnType<typeof createQueuedPayoutWave>;
   equityLiquidityLocks?: KeyedQueue;
   bondLiquidity?: ReturnType<typeof lazyRedemptionBondLiquidity>;
   equityPools?: Map<CurrencyCode, EquityMarketPool>;
@@ -399,18 +401,18 @@ export async function prepareUpfrontRedemptionLiquidity(
       return plan;
     })
   );
-  const raised = await sellQueuedEquityWave(db, equityPlans.flat(), pools);
-  if (!raised) return;
+  const { raised, refused, errors } = await sellQueuedEquityWaves(db, equityPlans.flat(), pools);
+  const serviceable = short.filter(({ id }) => !refused.has(id) && !errors.has(id));
   const liquidity = await context.bondLiquidity();
   const sales = await Promise.allSettled(
-    short.map(({ id, fund, needed }) => {
+    serviceable.map(({ id, fund, needed }) => {
       const remaining = needed - (raised.get(id)?.cashRaisedAnchor ?? 0);
       return remaining > 0
         ? liquidity.sell(redemptionBondSaleRequest(fund, remaining, turn, forexEnabled, context))
         : undefined;
     })
   );
-  const changed = short.flatMap(({ fund, id }, index) => {
+  const changed = serviceable.flatMap(({ fund, id }, index) => {
     const sale = sales[index]!;
     return (raised.get(id)?.cashRaisedAnchor ?? 0) > 0 ||
       (sale.status === "fulfilled" && (sale.value?.proceedsAnchor ?? 0) > 0)
@@ -421,7 +423,7 @@ export async function prepareUpfrontRedemptionLiquidity(
     (await listFundsByIds(db, changed)).map((fund) => [String(fund._id), fund])
   );
   context.upfrontLiquidity = new Map(
-    short.map(({ id, fund }, index) => {
+    serviceable.map(({ id, fund }, index) => {
       const sale = sales[index]!;
       return [
         id,
@@ -429,6 +431,7 @@ export async function prepareUpfrontRedemptionLiquidity(
       ];
     })
   );
+  for (const [id, error] of errors) context.upfrontLiquidity.set(id, { error });
 }
 
 export async function processQueuedRedemptions(
@@ -594,11 +597,13 @@ export async function processQueuedRedemptions(
       if (simCash <= 0) break;
     }
     if (consumed < 2) return 0;
-    const paidCount = await lockPayout(
-      members.map(({ entry }) => entry),
-      () =>
-        fenceAndSettleQueuedPayoutBatch(db, { fund: fundState, members, turn: currentTurn, audit })
-    );
+    const input = { fund: fundState, members, turn: currentTurn, audit };
+    const paidCount = context.payoutWave
+      ? await context.payoutWave(input)
+      : await lockPayout(
+          members.map(({ entry }) => entry),
+          () => fenceAndSettleQueuedPayoutBatch(db, input)
+        );
     if (paidCount === null) return 0;
     budget.claimsLeft -= consumed;
     unservedUnits = simUnserved;
