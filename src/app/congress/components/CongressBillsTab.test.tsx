@@ -53,6 +53,33 @@ describe("CongressBillsTab proposal browsing", () => {
     expect(screen.getByText("Supreme Court nominee")).toBeTruthy();
   });
 
+  it("lists Federal Reserve confirmations alongside cabinet ones", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => ({
+        ok: true,
+        json: async () =>
+          url.includes("fomc-nominations")
+            ? { nominations: [{ id: "3", positionName: "Federal Reserve Chair" }] }
+            : url.includes("cabinet-nominations")
+              ? { nominations: [{ id: "1", positionName: "Secretary of State" }] }
+              : url.includes("scotus-nominations")
+                ? { nominations: [] }
+                : { bills: [] },
+      }))
+    );
+    render(
+      <CongressBillsTab
+        activeTab="senate"
+        canPropose={false}
+        countryId="US"
+        initialStatusFilter="confirmations"
+      />
+    );
+    expect(await screen.findByText("Federal Reserve Chair")).toBeTruthy();
+    expect(screen.getByText("Secretary of State")).toBeTruthy();
+  });
+
   it("lets a seated member open the proposal modal while an active bill blocks submission", async () => {
     vi.stubGlobal(
       "fetch",
