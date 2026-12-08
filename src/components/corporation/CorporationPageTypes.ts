@@ -1228,7 +1228,8 @@ export type CorpTabId =
   | "defence"
   | "deals"
   | "structure"
-  | "ceo";
+  | "ceo"
+  | "board";
 
 export interface PortfolioStockHolding {
   corporationId: string;
