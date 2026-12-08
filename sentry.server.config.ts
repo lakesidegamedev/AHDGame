@@ -5,7 +5,10 @@
 import * as Sentry from "@sentry/nextjs";
 import { scrubPushRequest } from "@/lib/nativePush/telemetry";
 import { scrubSentryEvent } from "@/lib/observability/scrubSentryEvent";
-import { isNextRenderStreamDisconnect } from "@/lib/observability/sentryFilters";
+import {
+  isNextRenderStreamDisconnect,
+  isNodeIncomingRequestAbort,
+} from "@/lib/observability/sentryFilters";
 import {
   dropSentryLog,
   SENTRY_DATA_COLLECTION,
@@ -63,9 +66,13 @@ Sentry.init({
 
   beforeSendTransaction: scrubPushRequest,
 
-  beforeSend(event) {
+  beforeSend(event, hint) {
     scrubPushRequest(event);
-    if (isNextRenderStreamDisconnect(event)) return null;
+    if (
+      isNextRenderStreamDisconnect(event) ||
+      isNodeIncomingRequestAbort(event, hint?.originalException)
+    )
+      return null;
     const value = event.exception?.values?.[0];
     const frames = value?.stacktrace?.frames ?? [];
     const hasAppFrame = frames.some((f) => f.in_app === true);

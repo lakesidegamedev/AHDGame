@@ -74,3 +74,65 @@ describe("server Sentry disconnect filtering", () => {
     expect(beforeSend(event, {})).not.toBeNull();
   });
 });
+
+function requestAbortEvent(): Sentry.ErrorEvent {
+  return {
+    type: undefined,
+    exception: {
+      values: [
+        {
+          type: "Error",
+          value: "aborted",
+          mechanism: { type: "auto.function.nextjs.on_request_error", handled: false },
+          stacktrace: {
+            frames: [
+              { filename: "node:_http_server", function: "abortIncoming", in_app: false },
+              { filename: "node:events", in_app: false },
+            ],
+          },
+        },
+      ],
+    },
+  };
+}
+
+describe("Node incoming request cancellation", () => {
+  const hint = { originalException: Object.assign(new Error("aborted"), { code: "ECONNRESET" }) };
+  it("drops a proven Node HTTP client disconnect", () => {
+    expect(beforeSend(requestAbortEvent(), hint)).toBeNull();
+  });
+  it("keeps ambiguous aborted messages and outbound connection resets", () => {
+    expect(beforeSend(requestAbortEvent(), {})).not.toBeNull();
+    const outbound = requestAbortEvent();
+    outbound.exception!.values![0].stacktrace!.frames![0].filename = "node:_http_client";
+    expect(beforeSend(outbound, hint)).not.toBeNull();
+  });
+  it("keeps application errors, chained failures and incomplete events", () => {
+    const app = requestAbortEvent();
+    app.exception!.values![0].stacktrace!.frames!.push({ filename: "src/lib/service.ts" });
+    expect(beforeSend(app, hint)).not.toBeNull();
+    const chain = requestAbortEvent();
+    chain.exception!.values!.push({ type: "MongoServerError", value: "transaction aborted" });
+    expect(beforeSend(chain, hint)).not.toBeNull();
+    const noStack = requestAbortEvent();
+    noStack.exception!.values![0].stacktrace = undefined;
+    expect(beforeSend(noStack, hint)).not.toBeNull();
+    const manual = requestAbortEvent();
+    manual.exception!.values![0].mechanism = { type: "generic", handled: true };
+    expect(beforeSend(manual, hint)).not.toBeNull();
+  });
+});
+
+describe("server fault preservation", () => {
+  it.each([
+    ["MongoServerError", "operation exceeded time limit"],
+    ["MongoServerError", "Transaction has been aborted."],
+    ["MongoServerError", "E11000 duplicate key error"],
+    ["TurnMustStopError", "corporationTurn must succeed"],
+    ["TimeoutError", "The operation was aborted."],
+    ["AbortError", "The user aborted a request."],
+  ])("retains %s: %s", (type, value) => {
+    const event: Sentry.ErrorEvent = { type: undefined, exception: { values: [{ type, value }] } };
+    expect(beforeSend(event, {})).not.toBeNull();
+  });
+});
