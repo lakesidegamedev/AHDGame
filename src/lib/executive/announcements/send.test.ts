@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
-import { sendAnnouncement } from "./send";
+import { canAnnounce, sendAnnouncement } from "./send";
 
 const head = vi.hoisted(() => ({ id: null as ObjectId | null }));
 vi.mock("@/lib/api/headOfGovernment", () => ({
@@ -14,15 +14,13 @@ function fixture() {
   const sender = new ObjectId();
   const recipient = new ObjectId();
   const foreign = new ObjectId();
+  head.id = sender;
   f.memory.seed("characters", [
-    { _id: sender, userId: new ObjectId(), countryId: "UK", name: "Minister" },
+    { _id: sender, userId: new ObjectId(), countryId: "UK", name: "Prime Minister" },
     { _id: recipient, userId: new ObjectId(), countryId: "UK", name: "Resident" },
     { _id: foreign, userId: new ObjectId(), countryId: "US", name: "Foreign" },
     { _id: new ObjectId(), countryId: "UK", name: "Missing owner" },
     { _id: new ObjectId(), userId: "invalid", countryId: "UK", name: "Invalid owner" },
-  ]);
-  f.memory.seed("cabinetMembers", [
-    { _id: new ObjectId(), countryId: "UK", characterId: sender, positionId: "tanaiste" },
   ]);
   return {
     ...f,
@@ -52,27 +50,39 @@ describe("country announcements", () => {
       await sendAnnouncement(f.db, f.input, new Date(now.getTime() + 12 * 60 * 60 * 1000))
     ).toBe("sent");
   });
-  it("allows the head and vice president without a cabinet appointment", async () => {
+
+  it("allows only the sitting head of government and rejects cabinet members and vice presidents", async () => {
     const f = fixture();
-    await f.db.collection("cabinetMembers").deleteMany({});
-    head.id = f.sender;
-    expect(await sendAnnouncement(f.db, f.input)).toBe("sent");
-    head.id = null;
+    await f.db.collection("cabinetMembers").insertOne({
+      _id: new ObjectId(),
+      countryId: "UK",
+      characterId: f.recipient,
+      positionId: "tanaiste",
+    });
     await f.db.collection("electedOfficials").insertOne({
       _id: new ObjectId(),
       countryId: "UK",
       characterId: f.recipient,
       officeType: "vicePresident",
     });
-    expect(await sendAnnouncement(f.db, { ...f.input, characterId: f.recipient })).toBe("sent");
+
+    expect(await canAnnounce(f.db, "UK", f.sender)).toBe(true);
+    expect(await canAnnounce(f.db, "UK", f.recipient)).toBe(false);
+    expect(await sendAnnouncement(f.db, { ...f.input, characterId: f.recipient })).toBe(
+      "forbidden"
+    );
+    expect(await f.db.collection("notifications").countDocuments({})).toBe(0);
+    expect(await sendAnnouncement(f.db, f.input)).toBe("sent");
   });
-  it("rejects foreign and former officials", async () => {
+
+  it("rejects foreign and former heads of government", async () => {
     const f = fixture();
     expect(await sendAnnouncement(f.db, { ...f.input, countryId: "US" })).toBe("forbidden");
-    await f.db.collection("cabinetMembers").deleteMany({});
+    head.id = null;
     expect(await sendAnnouncement(f.db, f.input)).toBe("forbidden");
     expect(await f.db.collection("notifications").countDocuments({})).toBe(0);
   });
+
   it("rolls back the cooldown if notification delivery fails", async () => {
     const f = fixture();
     const broken = withInjectedCrash(f.memory, {

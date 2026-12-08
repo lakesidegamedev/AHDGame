@@ -3,7 +3,6 @@
  * and weighting formulas live in `./rules/commodityInflationPressure`.
  */
 import type { Db } from "mongodb";
-import type { CommodityPriceHistory } from "@/lib/db/types/commodityPriceHistory";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { commodityPriceHistoryCollection } from "@/lib/db/repositories/commodityPriceHistory";
 import {
@@ -30,22 +29,26 @@ export async function loadCommodityPressureSnapshots(
   db: Db,
   priceTurn: number
 ): Promise<CommodityPressureSnapshot[]> {
-  const historyAt = (turn: number): Promise<CommodityPriceHistory[]> =>
+  const longLookbackTurn = priceTurn - COMMODITY_INFLATION_LOOKBACK_TURNS;
+  const shortLookbackTurn = priceTurn - COMMODITY_INFLATION_SHORT_LOOKBACK_TURNS;
+  const [commodityPriceDocs, history] = await Promise.all([
+    commodityPricesCollection(db)
+      .find(
+        {},
+        { projection: { commodity: 1, basePrice: 1, nationalPrices: 1, turn: 1, updatedAt: 1 } }
+      )
+      .toArray(),
     commodityPriceHistoryCollection(db)
-      .find({ turn }, { projection: { commodity: 1, nationalPrices: 1 } })
-      .toArray();
-  const [commodityPriceDocs, commodityPriceHistoryDocs, priorYearDocs, priorQuarterDocs] =
-    await Promise.all([
-      commodityPricesCollection(db)
-        .find(
-          {},
-          { projection: { commodity: 1, basePrice: 1, nationalPrices: 1, turn: 1, updatedAt: 1 } }
-        )
-        .toArray(),
-      historyAt(priceTurn),
-      historyAt(priceTurn - COMMODITY_INFLATION_LOOKBACK_TURNS),
-      historyAt(priceTurn - COMMODITY_INFLATION_SHORT_LOOKBACK_TURNS),
-    ]);
+      .find(
+        { turn: { $in: [priceTurn, longLookbackTurn, shortLookbackTurn] } },
+        { projection: { turn: 1, commodity: 1, nationalPrices: 1 } }
+      )
+      .toArray(),
+  ]);
+  const historyAt = (turn: number) => history.filter((row) => row.turn === turn);
+  const commodityPriceHistoryDocs = historyAt(priceTurn);
+  const priorYearDocs = historyAt(longLookbackTurn);
+  const priorQuarterDocs = historyAt(shortLookbackTurn);
   if (priorYearDocs.length > 0 && priorQuarterDocs.length > 0) {
     return buildCommodityPressureSnapshots(
       commodityPriceDocs,

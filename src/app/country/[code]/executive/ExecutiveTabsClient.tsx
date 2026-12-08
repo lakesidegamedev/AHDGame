@@ -4,7 +4,6 @@ import { useTranslations } from "next-intl";
 import { WestminsterDevolutionTab } from "./components/WestminsterDevolutionTab";
 import { useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { CountryAnnouncement } from "@/app/whitehouse/CountryAnnouncement";
 import { WhiteHouseAddressTab } from "@/app/whitehouse/WhiteHouseAddressTab";
 import { WhiteHouseOrdersTab } from "@/app/whitehouse/WhiteHouseOrdersTab";
 import { WhiteHouseEndorsementsTab } from "@/app/whitehouse/WhiteHouseEndorsementsTab";
@@ -161,7 +160,6 @@ export function ExecutiveTabsClient({
       {active === "overview" && (
         <div className="space-y-8">
           {overview}
-          <CountryAnnouncement countryId={countryId} />
           {/* X instruments + acts ledger + cabinet roster (locked composite) —
               rendered below the hub's leadership grid so the page reads
               leadership → instruments → acts + roster, the same macro order as
@@ -179,7 +177,7 @@ export function ExecutiveTabsClient({
         </div>
       )}
       {active === "devolution" && canSeeDevolution && <WestminsterDevolutionTab />}
-      {active === "address" && <WhiteHouseAddressTab countryId={countryId} />}
+      {active === "address" && canSeePrivateTabs && <WhiteHouseAddressTab countryId={countryId} />}
       {active === "orders" && <WhiteHouseOrdersTab countryId={countryId} />}
       {active === "endorsements" && <WhiteHouseEndorsementsTab countryId={countryId} />}
       {active === "foreign" && canSeePrivateTabs && (

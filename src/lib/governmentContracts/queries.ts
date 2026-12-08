@@ -24,6 +24,8 @@ import { defenceContractsCollection } from "@/lib/db/repositories/defenceContrac
 import { extractionContractsCollection } from "@/lib/db/repositories/extractionContracts";
 import { contractLocalAmount } from "./rules/presentation";
 import type { AwardedBoardSummary, ContractorStanding, MinisterAwardView } from "./types";
+import type { DefenceContract } from "@/lib/db/types/defenceContract";
+import type { ExtractionContract } from "@/lib/db/types/extractionContract";
 
 export function boardFilter(
   countryId: string,
@@ -273,7 +275,21 @@ export async function listGovernmentTenders(
 const AWARDED_LEADERBOARD_SIZE = 10;
 const AWARDED_CHART_AWARDS = 40;
 
-/** Ranks awarded contractors by the value of the contracts they signed. */
+type AwardedRow = {
+  corporationId: string;
+  value: number;
+  turn: number;
+  tenderId: string;
+  title: string;
+  selfDealing?: DefenceContract["selfDealing"];
+};
+
+function idString(value: ObjectId | string | null | undefined): string | null {
+  if (!value) return null;
+  return typeof value === "string" ? value : value.toHexString();
+}
+
+/** Ranks contractors by the value of every contract signed in the country, tendered or not. */
 export async function awardedBoardSummary(
   db: Db,
   countryId: string,
@@ -300,35 +316,65 @@ export async function awardedBoardSummary(
       }
     )
     .toArray();
-  if (!awarded.length) return { contractors: [], ministerAwards: [], awards: [], awardedCount: 0 };
-
-  const contractIds = awarded
-    .map((t) => t.contractId)
+  const awardedContractIds = new Set(
+    awarded.map((t) => t.contractId).filter((id): id is string => !!id)
+  );
+  const contractObjectIds = [...awardedContractIds]
     .filter((id) => ObjectId.isValid(id))
     .map((id) => new ObjectId(id));
+
+  // Contracts signed before public tenders have no tenderId and no awarded tender points
+  // at them, so a leaderboard read only through tenders showed nobody. Read them directly.
   const [defence, extraction] = await Promise.all([
-    defenceContractsCollection(db)
-      .find(
-        { _id: { $in: contractIds } },
-        { projection: { corporationId: 1, lotsOrdered: 1, pricePerLot: 1 } }
-      )
-      .toArray(),
-    extractionContractsCollection(db)
-      .find(
-        { _id: { $in: contractIds } },
-        { projection: { corporationId: 1, signingFeeAnchor: 1 } }
-      )
-      .toArray(),
+    type === "extraction"
+      ? Promise.resolve([] as DefenceContract[])
+      : defenceContractsCollection(db)
+          .find(
+            {
+              countryId: countryId as GovernmentTender["countryId"],
+              $or: [{ _id: { $in: contractObjectIds } }, { tenderId: { $exists: false } }],
+            },
+            {
+              projection: {
+                corporationId: 1,
+                lotsOrdered: 1,
+                pricePerLot: 1,
+                tenderId: 1,
+                awardedTurn: 1,
+                selfDealing: 1,
+                programmeName: 1,
+                status: 1,
+              },
+            }
+          )
+          .toArray(),
+    type === "defence"
+      ? Promise.resolve([] as ExtractionContract[])
+      : extractionContractsCollection(db)
+          .find(
+            {
+              countryId: countryId as GovernmentTender["countryId"],
+              $or: [{ _id: { $in: contractObjectIds } }, { tenderId: { $exists: false } }],
+            },
+            {
+              projection: {
+                corporationId: 1,
+                signingFeeAnchor: 1,
+                tenderId: 1,
+                grantedTurn: 1,
+                activatedTurn: 1,
+                status: 1,
+              },
+            }
+          )
+          .toArray(),
   ]);
   const defenceById = new Map(defence.map((c) => [c._id.toHexString(), c]));
   const extractionById = new Map(extraction.map((c) => [c._id.toHexString(), c]));
 
   // Signing fees are stored in anchor units while defence prices are local, so only
   // convert when a country has extraction awards to show.
-  const hasExtractionFees = awarded.some((t) => {
-    const fee = extractionById.get(t.contractId)?.signingFeeAnchor;
-    return t.terms.type === "extraction" && !!fee;
-  });
+  const hasExtractionFees = extraction.some((c) => !!c.signingFeeAnchor);
   const quote = hasExtractionFees
     ? (
         await contractCurrencyQuotes(
@@ -338,20 +384,28 @@ export async function awardedBoardSummary(
         )
       ).government
     : null;
+  const extractionValue = (fee: number | undefined) =>
+    quote && fee ? Math.round(contractLocalAmount(fee, quote)) : 0;
+  const defenceValue = (contract: Pick<DefenceContract, "lotsOrdered" | "pricePerLot">) =>
+    Math.round(contract.lotsOrdered * contract.pricePerLot);
 
-  const rows = awarded.flatMap((t) => {
-    const contract = defenceById.get(t.contractId);
-    const corporationId = t.winningCorporationId ?? contract?.corporationId?.toHexString();
+  const rows: AwardedRow[] = awarded.flatMap((t) => {
+    const defenceContract = defenceById.get(t.contractId);
+    const extractionContract = extractionById.get(t.contractId);
+    const corporationId =
+      t.winningCorporationId ??
+      idString(
+        t.terms.type === "defence"
+          ? defenceContract?.corporationId
+          : extractionContract?.corporationId
+      );
     if (!corporationId) return [];
-    const fee = extractionById.get(t.contractId)?.signingFeeAnchor ?? 0;
     const value =
       t.terms.type === "defence"
-        ? contract
-          ? Math.round(contract.lotsOrdered * contract.pricePerLot)
+        ? defenceContract
+          ? defenceValue(defenceContract)
           : (t.reservedAmount ?? 0)
-        : quote
-          ? Math.round(contractLocalAmount(fee, quote))
-          : 0;
+        : extractionValue(extractionContract?.signingFeeAnchor);
     return [
       {
         corporationId,
@@ -359,10 +413,48 @@ export async function awardedBoardSummary(
         turn: t.awardedTurn ?? t.publishedTurn,
         tenderId: t._id,
         title: t.title,
-        selfDealing: t.awardSelfDealing,
+        selfDealing: t.awardSelfDealing ?? undefined,
       },
     ];
   });
+
+  // A contract whose tender awarded it is already counted above, whether or not the
+  // contract stores the tender id. Only contracts with no tender are added here.
+  for (const contract of defence) {
+    const contractId = contract._id.toHexString();
+    if (contract.tenderId || awardedContractIds.has(contractId) || contract.status === "declined")
+      continue;
+    const corporationId = idString(contract.corporationId);
+    if (!corporationId) continue;
+    rows.push({
+      corporationId,
+      value: defenceValue(contract),
+      turn: contract.awardedTurn ?? 0,
+      tenderId: contractId,
+      title: contract.programmeName ?? "Defence contract",
+      selfDealing: contract.selfDealing,
+    });
+  }
+  for (const contract of extraction) {
+    const contractId = contract._id.toHexString();
+    if (
+      contract.tenderId ||
+      awardedContractIds.has(contractId) ||
+      contract.status === "offered" ||
+      contract.status === "declined"
+    )
+      continue;
+    const corporationId = idString(contract.corporationId);
+    if (!corporationId) continue;
+    rows.push({
+      corporationId,
+      value: extractionValue(contract.signingFeeAnchor),
+      turn: contract.activatedTurn ?? contract.grantedTurn,
+      tenderId: contractId,
+      title: "Extraction concession",
+    });
+  }
+  if (!rows.length) return { contractors: [], ministerAwards: [], awards: [], awardedCount: 0 };
 
   const corpIds = [...new Set(rows.map((r) => r.corporationId))]
     .filter((id) => ObjectId.isValid(id))
@@ -414,6 +506,6 @@ export async function awardedBoardSummary(
         value: row.value,
         name: nameById.get(row.corporationId) ?? "Unknown corporation",
       })),
-    awardedCount: awarded.length,
+    awardedCount: rows.length,
   };
 }

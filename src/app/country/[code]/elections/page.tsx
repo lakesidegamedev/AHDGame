@@ -2,6 +2,10 @@ import { Suspense } from "react";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getAuthUser } from "@/lib/auth";
 import { loadCountryElections } from "@/lib/elections/loadCountryElections";
+import { getDb } from "@/lib/mongodb";
+import { getCharacterByUserId } from "@/lib/db/characterLookup";
+import { loadFirstCampaignChain, type FirstCampaignChain } from "@/lib/onboarding/firstCampaign";
+import { FirstCampaignPanel } from "@/components/onboarding/FirstCampaignPanel";
 import ElectionsClient from "./ElectionsClient";
 import { ElectionsSkeleton } from "./components/ElectionsSkeleton";
 
@@ -21,10 +25,38 @@ async function SeededElections({ code }: { code: string }) {
     activeCharacterId: user?.activeCharacterId ?? null,
   };
 
+  let chain: FirstCampaignChain | null = null;
+  if (user) {
+    try {
+      const db = await getDb();
+      const character = await getCharacterByUserId(db, user.userId);
+      chain = character ? await loadFirstCampaignChain(db, character) : null;
+    } catch {
+      chain = null;
+    }
+  }
+  const panel = chain ? (
+    <div className="mx-auto w-full max-w-6xl px-4 pt-6">
+      <FirstCampaignPanel chain={chain} />
+    </div>
+  ) : null;
+
   // A DB hiccup must not blank the page: the client falls back to its own fetch.
   const elections = await loadCountryElections(countryId, viewer).catch(() => null);
-  if (elections === null) return <ElectionsClient code={code} />;
-  return <ElectionsClient code={code} initialElections={elections} />;
+  if (elections === null) {
+    return (
+      <>
+        {panel}
+        <ElectionsClient code={code} />
+      </>
+    );
+  }
+  return (
+    <>
+      {panel}
+      <ElectionsClient code={code} initialElections={elections} />
+    </>
+  );
 }
 
 export default async function ElectionsPage({ params }: { params: Promise<{ code: string }> }) {
