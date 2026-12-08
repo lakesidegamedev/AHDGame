@@ -7,6 +7,7 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { getDb } from "@/lib/mongodb";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { getGameState } from "@/lib/gameState";
 import {
   boardSeatCount,
@@ -375,6 +376,44 @@ export async function GET(_request: Request, { params }: RouteParams) {
   }
 }
 
+/**
+ * Find the shareholder entry for the current user in the given corporation.
+ * Checks direct character ownership first, then corporate ownership (where
+ * the user is CEO of a corporation that holds shares in this corp).
+ * Returns { shares, voterKey } where voterKey is the characterId or "corp:<id>".
+ */
+async function findShareholderForUser(
+  db: Awaited<ReturnType<typeof getDb>>,
+  corporation: Corporation,
+  characterId: ObjectId
+): Promise<{ shares: number; voterKey: string } | null> {
+  // Direct character shareholder
+  const charSh = (corporation.shareholders ?? []).find(
+    (sh) => sh.characterId?.equals(characterId) && (sh.shares ?? 0) > 0
+  );
+  if (charSh) {
+    return { shares: charSh.shares, voterKey: characterId.toString() };
+  }
+  // Corporate shareholder — user must be CEO of a holding corporation
+  const managedCorps = await corporationsCollection(db)
+    .find({ ceoId: characterId, ceoType: { $ne: "npp" } }, { projection: { _id: 1 } })
+    .toArray();
+  const holdingCorp = managedCorps.find((mc) =>
+    (corporation.shareholders ?? []).some(
+      (sh) => sh.corporationId?.equals(mc._id) && (sh.shares ?? 0) > 0
+    )
+  );
+  if (holdingCorp) {
+    const corpSh = (corporation.shareholders ?? []).find(
+      (sh) => sh.corporationId?.equals(holdingCorp._id) && (sh.shares ?? 0) > 0
+    );
+    if (corpSh) {
+      return { shares: corpSh.shares, voterKey: `corp:${holdingCorp._id.toString()}` };
+    }
+  }
+  return null;
+}
+
 export async function POST(request: Request, { params }: RouteParams) {
   try {
     const auth = await requireAuthWithCharacter();
@@ -396,10 +435,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     const body = parsed.data;
 
     if (body.action === "run_for_seat") {
-      const shareholder = corporation.shareholders?.find((sh) =>
-        sh.characterId?.equals(character._id)
-      );
-      if (!shareholder || shareholder.shares <= 0) {
+      const shResult = await findShareholderForUser(db, corporation, character._id);
+      if (!shResult) {
         return errorResponse(403, "You must be a shareholder to run for the board");
       }
       const seat = body.seat;
@@ -407,7 +444,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         characterId: character._id.toString(),
         name: character.name ?? "Shareholder",
         seat,
-        shares: shareholder.shares,
+        shares: shResult.shares,
       };
       // Remove any existing candidacy for this character on this seat
       await corporationsCollection(db).updateOne(
@@ -435,15 +472,13 @@ export async function POST(request: Request, { params }: RouteParams) {
       if (!ObjectId.isValid(body.candidateId)) {
         return errorResponse(400, "Invalid candidate ID");
       }
-      const shareholder = corporation.shareholders?.find((sh) =>
-        sh.characterId?.equals(character._id)
-      );
-      if (!shareholder || shareholder.shares <= 0) {
+      const shResult = await findShareholderForUser(db, corporation, character._id);
+      if (!shResult) {
         return errorResponse(403, "You must be a shareholder to vote");
       }
       const seat = body.seat;
       // Record the vote: voter -> candidate for this seat
-      const votePath = `boardElectionVotes.${seat}.${character._id.toString()}`;
+      const votePath = `boardElectionVotes.${seat}.${shResult.voterKey}`;
       await corporationsCollection(db).updateOne(
         { _id: corporation._id },
         {
@@ -482,13 +517,11 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "propose_agenda") {
-      const shareholder = corporation.shareholders?.find((sh) =>
-        sh.characterId?.equals(character._id)
-      );
+      const shResult = await findShareholderForUser(db, corporation, character._id);
       const isDirector = (corporation.boardOfDirectors ?? []).some((s) =>
         s.directorCharacterId?.equals(character._id)
       );
-      if (!shareholder && !isDirector) {
+      if (!shResult && !isDirector) {
         return errorResponse(403, "You must be a shareholder or director to propose agenda items");
       }
 
@@ -610,16 +643,14 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "propose_resolution") {
-      const shareholder = corporation.shareholders?.find((sh) =>
-        sh.characterId?.equals(character._id)
-      );
+      const shResult = await findShareholderForUser(db, corporation, character._id);
       const isDirector = (corporation.boardOfDirectors ?? []).some((s) =>
         s.directorCharacterId?.equals(character._id)
       );
-      if (!shareholder && !isDirector)
+      if (!shResult && !isDirector)
         return errorResponse(403, "Must be a shareholder or director to propose resolutions");
       const totalShares = corporation.totalShares ?? 1;
-      if (!isEligibleToPropose({ shares: shareholder?.shares ?? 0, totalShares })) {
+      if (!isEligibleToPropose({ shares: shResult?.shares ?? 0, totalShares })) {
         // Directors can always propose
         if (!isDirector)
           return errorResponse(403, "Insufficient ownership to propose a resolution");
@@ -659,14 +690,11 @@ export async function POST(request: Request, { params }: RouteParams) {
       const proposal = proposals.find((p) => p.id === body.resolutionId);
       if (!proposal) return errorResponse(404, "Resolution not found");
       if (proposal.status !== "open") return errorResponse(400, "Resolution is no longer open");
-      const shareholder = corporation.shareholders?.find((sh) =>
-        sh.characterId?.equals(character._id)
-      );
-      if (!shareholder || shareholder.shares <= 0)
-        return errorResponse(403, "Must be a shareholder to vote");
+      const shResult = await findShareholderForUser(db, corporation, character._id);
+      if (!shResult) return errorResponse(403, "Must be a shareholder to vote");
       const field =
         body.vote === "yes" ? "yesVotes" : body.vote === "no" ? "noVotes" : "abstentions";
-      const voteWeight = Math.max(1, shareholder.shares);
+      const voteWeight = Math.max(1, shResult.shares);
       await corporationsCollection(db).updateOne(
         { _id: corporation._id, "shareholderProposals.id": body.resolutionId },
         {
@@ -733,11 +761,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "petition_recall") {
-      const shareholder = corporation.shareholders?.find((sh) =>
-        sh.characterId?.equals(character._id)
-      );
-      if (!shareholder || shareholder.shares <= 0)
-        return errorResponse(403, "Must be a shareholder to petition for recall");
+      const shResult = await findShareholderForUser(db, corporation, character._id);
+      if (!shResult) return errorResponse(403, "Must be a shareholder to petition for recall");
       const board = corporation.boardOfDirectors ?? [];
       const seat = board.find((s) => s.seat === body.seat);
       if (!seat || !seat.directorName) return errorResponse(400, "Seat is vacant");
@@ -748,13 +773,10 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "vote_recall") {
-      const shareholder = corporation.shareholders?.find((sh) =>
-        sh.characterId?.equals(character._id)
-      );
-      if (!shareholder || shareholder.shares <= 0)
-        return errorResponse(403, "Must be a shareholder to vote on recall");
+      const shResult = await findShareholderForUser(db, corporation, character._id);
+      if (!shResult) return errorResponse(403, "Must be a shareholder to vote on recall");
       // Record recall vote; resolution happens at turn end
-      const recallPath = `boardRecallVotes.${body.seat}.${character._id.toString()}`;
+      const recallPath = `boardRecallVotes.${body.seat}.${shResult.voterKey}`;
       await corporationsCollection(db).updateOne(
         { _id: corporation._id },
         {
