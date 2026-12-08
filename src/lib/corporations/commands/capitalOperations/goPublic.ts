@@ -1,5 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { computeIpoIssuance } from "../../ipoIssuance";
 import { IPO_COOLDOWN_TURNS } from "@/lib/constants/corporations";
 import { hasSuperShares, isValidSuperShareMultiplier } from "../../superShares";

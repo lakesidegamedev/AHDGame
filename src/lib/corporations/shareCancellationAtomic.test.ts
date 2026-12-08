@@ -1,10 +1,10 @@
 import { ObjectId } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ShareOrder } from "@/lib/db/types";
+import type { ShareOrder } from "@/lib/db/types/corporation";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { cancelShareOrderAndRefund } from "./cancelShareOrder";
 import { cancelShareListingAndRefund } from "./cancelShareListing";
-import type { ShareListing } from "@/lib/db/types";
+import type { ShareListing } from "@/lib/db/types/shareListings";
 import { emitTx, emitTxBulk } from "@/lib/financialTxLog/emit";
 vi.mock("@/lib/currency/featureFlag", () => ({ isForexEnabled: async () => false }));
 vi.mock("@/lib/financialTxLog/emit", () => ({

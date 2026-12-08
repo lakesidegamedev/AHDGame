@@ -6,7 +6,7 @@
 import { loadEnactedRussianDumaLaw } from "./dumaElectoralProposals1995";
 import { russianDumaElectoralLaw, type RussianDumaElectoralLaw } from "./rules/dumaElectoralLaw";
 import type { ClientSession, Db, ObjectId } from "mongodb";
-import type { CountryGameState } from "@/lib/db/types";
+import type { CountryGameState } from "@/lib/db/types/gameState";
 import type { RussianAssemblySeatingRecord } from "./assemblySeating";
 import { planRussianDumaBallot } from "./rules/assemblySchedule";
 import { hasAuthorizedPostSovietTransition } from "./rules/postSovietTransition";

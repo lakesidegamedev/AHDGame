@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { PartyGroupFavorability } from "@/lib/db/types";
+import type { PartyGroupFavorability } from "@/lib/db/types/partyGroupFavorability";
 import { partyGroupFavorabilityCollection } from "@/lib/db/repositories/partyGroupFavorability";
 
 /**

@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 /**
  * Per directed-pair lock on the *ministerial* embargo lever. Written whenever a

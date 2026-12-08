@@ -4,13 +4,10 @@
  * an incomplete legacy cohort remains pending rather than changing counting rules.
  */
 import { type ClientSession, type Db } from "mongodb";
-import type {
-  CountryGameState,
-  Election,
-  GameState,
-  State,
-  StateRegistrationPool,
-} from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { CountryGameState, GameState } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
+import type { StateRegistrationPool } from "@/lib/db/types/stateRegistrationPool";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { scalePoolToRegistered } from "@/lib/elections/rules/registration";
 import { HU_1991_TERRITORIAL_DISTRICTS } from "./data/electoralDistricts1991";

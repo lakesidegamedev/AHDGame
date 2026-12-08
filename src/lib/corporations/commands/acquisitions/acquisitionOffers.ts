@@ -7,7 +7,7 @@ export {
   type ReferenceValuation,
 } from "./referenceValuation";
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type {
   AcquisitionOffer,
   AcquisitionOfferStatus,

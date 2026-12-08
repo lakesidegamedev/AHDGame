@@ -1,8 +1,8 @@
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { easternBlocEraKey, makeEasternBlocModel } from "@/lib/seeds/shared/easternBlocModel";
-import { plRegionCensusData } from "@/lib/seeds/pl/plRegionCensusData";
-import { plRegionCensusData1953 } from "@/lib/seeds/pl/plRegionCensusData1953";
+import { plRegionCensusData } from "@/lib/countries/pl/data/plRegionCensusData";
+import { plRegionCensusData1953 } from "@/lib/countries/pl/data/plRegionCensusData1953";
 
 type Census = Record<string, Record<string, Record<string, number>>>;
 

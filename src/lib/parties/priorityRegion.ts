@@ -22,7 +22,7 @@ import {
   PRIORITY_REGION_LOCKOUT_TURNS,
   PRIORITY_REGION_MAX_STATES,
 } from "@/lib/turn/politicalStrength/strengthConstants";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getRegionalExecutive } from "@/lib/states/regionalExecutive";
 
 // ─── Validation ──────────────────────────────────────────────────────────────

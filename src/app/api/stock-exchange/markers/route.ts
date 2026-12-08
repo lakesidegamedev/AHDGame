@@ -4,7 +4,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getAuthUser } from "@/lib/auth";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";
-import type { MarketCapHistory } from "@/lib/db/types";
+import type { MarketCapHistory } from "@/lib/db/types/marketCapHistory";
 import type { ShareTradeHistory, ShareTradeKind } from "@/lib/db/types/shareTradeHistory";
 import type { WireEvent } from "@/lib/wireEvent";
 import { EXCHANGE_API_KEYS, getCountryForExchange } from "@/lib/constants/exchangeRegistry";

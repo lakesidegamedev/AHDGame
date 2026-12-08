@@ -1,6 +1,6 @@
 import type { Db, Document } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { GameState } from "@/lib/db/types/gameState";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { MS_PER_TURN, STARTING_YEAR } from "@/lib/constants/turnTime";

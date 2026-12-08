@@ -15,7 +15,8 @@ import {
   resolveCorporation,
   requireCeo,
 } from "@/lib/api/corporations/resolveQuery";
-import type { Character, Corporation } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";

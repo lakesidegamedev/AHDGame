@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { abandonTechDecade } from "./abandonTechDecade";

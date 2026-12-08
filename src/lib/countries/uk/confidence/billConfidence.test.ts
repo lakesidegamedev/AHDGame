@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import { designateConfidenceBill, resolveConfidenceBillDefeat } from "./billConfidence";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";

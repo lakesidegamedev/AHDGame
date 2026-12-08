@@ -19,7 +19,9 @@ import {
   type StartingPartiesMode,
 } from "./startingParties";
 import type { Collection, Db, Document, ObjectId } from "mongodb";
-import type { PoliticalParty, StateDemographics, StatePartyOrg } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { getPresetById } from "@/lib/constants/historicalSeats";
 import { loadResetPartySeedCatalog } from "@/lib/admin/resetPartySeedCatalog";

@@ -10,7 +10,7 @@ import {
   getCountryClientConfig,
   getSubNationalLegislatureKey,
 } from "@/lib/constants/countryClientConfig";
-import type { PlayerWhipMode } from "@/lib/db/types";
+import type { PlayerWhipMode } from "@/lib/db/types/billWhip";
 import { regionApiSubUrl, partyApiUrl, legislatureUrl } from "@/lib/urls";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { WhipTabsLayout } from "./whipTabsLayout";

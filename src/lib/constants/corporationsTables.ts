@@ -1,4 +1,4 @@
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { StateMetricMarginContribution } from "@/lib/corporations/stateMetricMarginTypes";
 import type { OperatingSectorType } from "./corporationsClient";
 

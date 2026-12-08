@@ -9,7 +9,7 @@ import { isUsResidentPoliticalRegion } from "@/lib/elections/statehoodAdmission"
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { loadCampaignFxRate } from "@/lib/currency/campaignFxRate";
 import { statePresenceNextCost } from "@/lib/campaigns/statePresenceCost";
-import type { CharacterStateOrg } from "@/lib/db/types";
+import type { CharacterStateOrg } from "@/lib/db/types/characterStateOrg";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { characterStateOrgCollection } from "@/lib/db/repositories/characterStateOrg";
 

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { fileListingPetition } from "./service";
 vi.mock("@/lib/corporations/mergerReview/authority", () => ({
   resolveMergerAuthority: vi.fn(async () => ({

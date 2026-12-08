@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { StockExchangeSnapshot } from "../types";
+import type { StockExchangeSnapshot } from "@/lib/db/types/stockExchangeSnapshot";
 import type { CollectionSource } from "./source";
 
 /**

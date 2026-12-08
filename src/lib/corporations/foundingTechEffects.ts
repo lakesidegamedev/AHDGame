@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import { getSectorTechEffects } from "@/lib/constants/techTree";
 import { loadLegacyTechContext } from "@/lib/corporations/techTree/legacyTechContext";

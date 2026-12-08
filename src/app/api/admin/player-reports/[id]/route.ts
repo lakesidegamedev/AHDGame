@@ -5,7 +5,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireModerator } from "@/lib/api/requireModerator";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { PlayerContentReport } from "@/lib/db/types";
+import type { PlayerContentReport } from "@/lib/db/types/playerMail";
 import { playerContentReportsCollection } from "@/lib/db/repositories/playerContentReports";
 
 const reviewSchema = z.object({

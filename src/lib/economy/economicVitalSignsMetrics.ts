@@ -1,17 +1,14 @@
 /** Pure metric computation for the economic vital signs snapshot. */
 import type { CommodityFlow } from "@/lib/db/types/commodityFlow";
-import type {
-  CommodityPrice,
-  CorporateSector,
-  StockExchangeSnapshot,
-  ShareTradeHistory,
-  ShareOrder,
-  Bond,
-  WealthListSnapshot,
-  MoneySupplySnapshot,
-  NppMarketEntryFunnel,
-  EconomicVitalSigns,
-} from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
+import type { CorporateSector, ShareOrder } from "@/lib/db/types/corporation";
+import type { EconomicVitalSigns } from "@/lib/db/types/economicVitalSigns";
+import type { NppMarketEntryFunnel } from "@/lib/db/types/marketFormation";
+import type { MoneySupplySnapshot } from "@/lib/db/types/moneySupply";
+import type { ShareTradeHistory } from "@/lib/db/types/shareTradeHistory";
+import type { StockExchangeSnapshot } from "@/lib/db/types/stockExchangeSnapshot";
+import type { WealthListSnapshot } from "@/lib/db/types/wealthListSnapshot";
 import type { CommoditySourcingDoc } from "@/lib/logistics/sourcingLedger";
 import type { LedgerReconciliation, BalanceSnapshot, LedgerEntry } from "@/lib/ledger/types";
 import {

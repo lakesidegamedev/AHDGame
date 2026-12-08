@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { getEraMonetaryBaseline, getEraTrendGdpGrowth } from "./monetaryEra";
 import { MONETARY_BASELINES } from "./currencies";
 import type { CountryId } from "./countries";
-import { ruMetricPresets1953 } from "@/lib/seeds/ru/ruMetricPresets1953";
+import { ruMetricPresets1953 } from "@/lib/countries/ru/data/ruMetricPresets1953";
 
 describe("getEraMonetaryBaseline", () => {
   it("returns 1953 anchors for the late-1970s-calibrated countries", () => {

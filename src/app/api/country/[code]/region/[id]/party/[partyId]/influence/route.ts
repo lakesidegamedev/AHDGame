@@ -7,7 +7,8 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { crossCountryActionGuard } from "@/lib/api/crossCountryGuard";
 import { parseJsonBody } from "@/lib/api/validate";
 import { partyInfluenceSchema, partyInfluenceQueueSchema } from "@/lib/api/schemas/influence";
-import type { StatePartyOrg, InfluenceType } from "@/lib/db/types";
+import type { InfluenceType } from "@/lib/db/types/nppInfluence";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import {
   NPP_MANAGEMENT_AP_COST,

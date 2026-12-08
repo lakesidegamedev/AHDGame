@@ -1,12 +1,10 @@
 import { ObjectId, type Db } from "mongodb";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
-import type {
-  State,
-  PoliticalParty,
-  StateDemographics,
-  StateDemographicTurnout,
-  StateMetrics,
-} from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";

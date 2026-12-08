@@ -15,7 +15,7 @@ export { seedLegislationTypes } from "./seedLegislationTypes";
 export { seedAchievements } from "./seedAchievements";
 export { seedForex } from "./seedForex";
 export { seedCommodityPrices } from "./seedCommodityPrices";
-export { seedUkLegislation } from "./seedUkLegislation";
+export { seedUkLegislation } from "@/lib/countries/uk/seedLegislation";
 export { seedStatePolicies } from "./seedStatePolicies";
 export { seedBudgets } from "./seedBudgets";
 export { seedUkBudgets } from "./seedUkBudgets";
@@ -124,7 +124,7 @@ export {
   seedCnStatePartyOrg,
 } from "./seedCN";
 export { seedCnBudgets } from "./seedCnBudgets";
-export { seedRuBudgets } from "./seedRuBudgets";
+export { seedRuBudgets } from "@/lib/countries/ru/seedRuBudgets";
 export { seedFrBudgets } from "./seedFrBudgets";
 export { seedItBudgets } from "./seedItBudgets";
 export { seedEsBudgets } from "./seedEsBudgets";
@@ -146,7 +146,7 @@ export {
   seedRUBaselines,
   seedRUGovernmentFormation,
 } from "./seedRU";
-export { seedRuStatePartyOrg } from "./seedRuStatePartyOrg";
+export { seedRuStatePartyOrg } from "@/lib/countries/ru/seedRuStatePartyOrg";
 export { seedDdStatePartyOrg } from "./seedDdStatePartyOrg";
 export { seedEasternBlocStatePartyOrg } from "./seedEasternBlocStatePartyOrg";
 export {

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import {
   buildNationalElectionNight,
   electionNightStyle,

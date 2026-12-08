@@ -17,7 +17,7 @@ import {
   notifyNewSuggestionDiscord,
   type PlayerSuggestionDiscordInput,
 } from "@/lib/discordWebhooks";
-import type { Suggestion } from "@/lib/db/types";
+import type { Suggestion } from "@/lib/db/types/suggestion";
 import { getSuggestionsCollection } from "@/lib/db/collections/suggestions";
 import { resolveSuggestionReporterIdentity } from "@/lib/suggestions/reporterIdentity";
 import { servicesConfig } from "@/lib/config/services";

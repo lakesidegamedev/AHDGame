@@ -33,7 +33,7 @@
  * parliament cannot govern, and the DDR's SED plainly could.
  */
 
-import type { CountryId, GovernmentType } from "./countries";
+import type { CountryId, GovernmentType } from "./countriesCoreTables";
 
 export interface BlocListQuota {
   /** Display name of the alliance, for UI copy. */

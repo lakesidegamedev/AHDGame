@@ -1,4 +1,4 @@
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { jpStateMetrics } from "@/lib/countries/jp/data/jpStateMetrics";
 import { JP_REGION_IDS } from "./jpRegionDirectory";
 

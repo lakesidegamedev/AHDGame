@@ -4,7 +4,7 @@
 import { describe, it, expect } from "vitest";
 import { render as rtlRender, screen, fireEvent, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { PoliticalStanding } from "./PoliticalStanding";
 import enProfile from "../../../../messages/en/profile.json";
 

@@ -7,7 +7,9 @@ import { requireAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { foundCorporationSchema } from "@/lib/api/schemas/corporations";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { CorporateSector, State, User } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { State } from "@/lib/db/types/state";
+import type { User } from "@/lib/db/types/user";
 import {
   INACTIVE_CEO_TURN_THRESHOLD,
   isInactiveCeoPenaltyCandidate,

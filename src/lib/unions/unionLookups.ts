@@ -4,7 +4,7 @@
  * while services require a leader and a receipt paid for the requested turn.
  */
 import type { Db } from "mongodb";
-import type { Union } from "@/lib/db/types";
+import type { Union } from "@/lib/db/types/union";
 import { unionApproval } from "./unionDues";
 import type { UnionServiceId } from "./unionServices";
 import { loadFundedUnionServices, UNION_SERVICE_FUNDING_PROJECTION } from "./unionServiceFunding";

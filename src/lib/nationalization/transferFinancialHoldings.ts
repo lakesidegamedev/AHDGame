@@ -1,5 +1,6 @@
 import type { AnyBulkWriteOperation, ClientSession, Db, ObjectId } from "mongodb";
-import type { Bond, Corporation } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { runWithDbSession } from "@/lib/db/sessionDb";

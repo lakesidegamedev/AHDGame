@@ -12,7 +12,7 @@ vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAdmin", () => ({ requireAdmin: vi.fn() }));

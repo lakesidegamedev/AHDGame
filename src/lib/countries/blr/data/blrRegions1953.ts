@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /** Byelorussian SSR 1953, six oblasts. Pop 7.7M; gdp in millions of Soviet
  *  rubles, the same unit as src/lib/seeds/ru/ruRegions1953.ts, so the republic

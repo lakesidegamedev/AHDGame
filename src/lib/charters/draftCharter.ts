@@ -10,12 +10,12 @@ import { supportsNoStartingParties } from "@/lib/admin/startingPartiesPresets";
 import { isSoloCharterTestingEnabled } from "@/lib/deploymentIdentity";
 import type { Db, ObjectId } from "mongodb";
 import { ObjectId as ObjectIdCtor } from "mongodb";
+import type { GameState } from "@/lib/db/types/gameState";
 import type {
   FoundingCohortPick,
   PartyCharter,
   PartyCharterPlatform,
-  GameState,
-} from "@/lib/db/types";
+} from "@/lib/db/types/partyCharter";
 import type { CountryId } from "@/lib/constants/countries";
 import { clampPlatform } from "./overtonGuardrails";
 import { computeCharterDeadline, computeCharterDeadlineTurn } from "./charterDeadlines";

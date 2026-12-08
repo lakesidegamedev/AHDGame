@@ -1,4 +1,5 @@
-import type { Bill, BillWhip } from "@/lib/db/types";
+import type { BillWhip } from "@/lib/db/types/billWhip";
+import type { Bill } from "@/lib/db/types/legislation";
 
 type BillWhipPhase = Pick<Bill, "status" | "overrideVotingStartedAt">;
 type DatedBillWhip = Pick<BillWhip, "createdAt">;

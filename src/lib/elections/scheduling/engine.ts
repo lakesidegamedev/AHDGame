@@ -3,14 +3,8 @@ import { AsyncLocalStorage } from "async_hooks";
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getCountryAccessFromDb, withCountryAccessSnapshot } from "@/lib/countryAccess";
-import type {
-  Election,
-  ElectionCandidate,
-  ElectionStatus,
-  GameState,
-  Seat,
-  State,
-} from "@/lib/db/types";
+import type { Election, ElectionStatus } from "@/lib/db/types/election";
+import type { State } from "@/lib/db/types/state";
 import { archiveCampaignsForCandidates } from "@/lib/campaigns/archiveWithdrawnCampaigns";
 import { CURRENT_PRESIDENTIAL_RULESET_VERSION } from "@/lib/elections/presidentialRuleset";
 import { US_STATE_FILTER } from "@/lib/utils/electionLabels";
@@ -94,33 +88,14 @@ export function justResolvedInSameTurn(
 
 export type TurnAndCtx = { currentTurn: number; currentYear: number; ctx: CycleAnchorContext };
 
-/**
- * Dynamically-scoped snapshot of the one GameState read every `ensure*` spawner
- * makes. See {@link withElectionGameStateSnapshot}.
- *
- * ⚠️ Deliberately AsyncLocalStorage and NOT a module-level cache. A module-level
- * cache would outlive the scope that created it and serve a stale `currentTurn`
- * to the next turn's spawners — and the reset writes `gameState` mid-run
- * (`isActive: false` at the seal, `preset` at `stampInitialGameClock`), so a
- * cache filled before those writes would hand out a pre-stamp preset. That is
- * exactly the failure that nearly shipped the A6 fix as a silent no-op. Here the
- * store exists only for the dynamic extent of one callback and cannot leak.
- */
-declare global {
-  var __ahdElectionGameStateSnapshot: AsyncLocalStorage<TurnAndCtx> | undefined;
-}
+type GlobalWithElectionGameStateSnapshot = typeof globalThis & {
+  __ahdElectionGameStateSnapshot?: AsyncLocalStorage<TurnAndCtx>;
+};
 
-/**
- * Pinned to `globalThis` because the store only works if there is exactly one
- * of it. Country schedulers live in sibling modules, and a Next build that
- * emits this file into more than one bundle would give the reader a
- * different AsyncLocalStorage than the writer, so every spawner would
- * silently miss the snapshot and fall back to its own findOne. Same
- * globalThis guard the other cross-bundle singletons use.
- */
-export const electionGameStateSnapshot: AsyncLocalStorage<TurnAndCtx> =
-  globalThis.__ahdElectionGameStateSnapshot ??
-  (globalThis.__ahdElectionGameStateSnapshot = new AsyncLocalStorage<TurnAndCtx>());
+// Share the scoped snapshot across bundles so country spawners can reuse one GameState read.
+export const electionGameStateSnapshot: AsyncLocalStorage<TurnAndCtx> = ((
+  globalThis as GlobalWithElectionGameStateSnapshot
+).__ahdElectionGameStateSnapshot ??= new AsyncLocalStorage<TurnAndCtx>());
 
 /**
  * Read GameState ONCE and serve it to every `ensure*` spawner called inside

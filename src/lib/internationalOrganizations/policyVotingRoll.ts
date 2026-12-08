@@ -23,7 +23,7 @@
  */
 
 import type { Db } from "mongodb";
-import type { NppForeignPolicyMode } from "@/lib/db/types";
+import type { NppForeignPolicyMode } from "@/lib/db/types/gameState";
 
 import { foreignPolicyModeFrom } from "@/lib/nppAutonomy/foreignPolicyRollout";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

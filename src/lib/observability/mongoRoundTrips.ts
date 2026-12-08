@@ -64,9 +64,9 @@ interface ProfilerState {
   monitoringObserved: boolean;
 }
 
-declare global {
-  var _ahdRoundTripProfiler: ProfilerState | undefined;
-}
+type GlobalWithRoundTripProfiler = typeof globalThis & {
+  _ahdRoundTripProfiler?: ProfilerState;
+};
 
 /**
  * State lives on globalThis, not in module scope.
@@ -78,13 +78,12 @@ declare global {
  * zero. Same reason `mongodb.ts` hangs its client promise off globalThis.
  */
 function state(): ProfilerState {
-  globalThis._ahdRoundTripProfiler ??= {
+  return ((globalThis as GlobalWithRoundTripProfiler)._ahdRoundTripProfiler ??= {
     counts: new Map(),
     currentPhase: null,
     enabled: null,
     monitoringObserved: false,
-  };
-  return globalThis._ahdRoundTripProfiler;
+  });
 }
 
 /**

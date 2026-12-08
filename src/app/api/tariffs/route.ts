@@ -7,7 +7,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { Tariff } from "@/lib/db/types";
+import type { Tariff } from "@/lib/db/types/tariff";
 import { ALL_COUNTRY_IDS, type CountryId } from "@/lib/constants/countries";
 import { reconcileSignedTariffBills } from "@/lib/tariffs/reconcileTariffs";
 import { tariffsCollection } from "@/lib/db/repositories/tariffs";

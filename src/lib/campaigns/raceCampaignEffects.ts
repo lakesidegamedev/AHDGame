@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { Campaign } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
 import { getGroundGameGotvBonus, getGroundGameSwingBonus } from "./opsEffects";
 import {
   buildFieldOfficeMultiplier,

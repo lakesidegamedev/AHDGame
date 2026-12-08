@@ -9,7 +9,8 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import type { LegislationType, LegislationPolicyOption, NPP } from "@/lib/db/types";
+import type { LegislationType, LegislationPolicyOption } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
 import type { GoverningAgendaItem } from "../governingAgenda";
 import { selectNppBill, activeProposalKey, type ConditionsSignal } from "../selectNppBill";
 import { processNppBillSponsorship } from "../../turn/npp/billSponsorship";

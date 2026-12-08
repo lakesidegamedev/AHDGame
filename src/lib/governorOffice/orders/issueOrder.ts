@@ -4,7 +4,8 @@ import { afterCommit } from "@/lib/db/sessionDb";
 import { clamp } from "@/lib/numeric/rules";
 import type { Db, ObjectId } from "mongodb";
 import { ObjectId as MongoObjectId } from "mongodb";
-import type { GovernorExecutiveOrder, StatePolicy } from "@/lib/db/types";
+import type { GovernorExecutiveOrder } from "@/lib/db/types/governorExecutiveOrder";
+import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import { type CountryId, getExecutiveOrderName } from "@/lib/constants/countries";
 import {
   EXEC_ORDER_DURATION_TURNS,

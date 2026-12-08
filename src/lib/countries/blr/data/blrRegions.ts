@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /** Byelorussian SSR 1979 — the same six oblasts as 1953, one shard, no era
  *  variant of the geometry. Pop 9.5M; gdp in millions of Soviet rubles.

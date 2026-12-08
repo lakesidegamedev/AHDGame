@@ -1,6 +1,6 @@
 import { Db, ObjectId, type AnyBulkWriteOperation, type Filter } from "mongodb";
-import type { Bill, TariffProvision } from "@/lib/db/types";
-import type { Tariff } from "@/lib/db/types";
+import type { Bill, TariffProvision } from "@/lib/db/types/legislation";
+import type { Tariff } from "@/lib/db/types/tariff";
 import { applyTariffProvision, tariffProvisionFilter } from "@/lib/tariffs/tariffEffects";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";

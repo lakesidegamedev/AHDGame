@@ -1,7 +1,9 @@
 import type { Db, Filter } from "mongodb";
-import type { CentralBank } from "@/lib/db/types";
-import type { StockExchangeSnapshot } from "@/lib/db/types";
-import type { ElectedOfficial, PoliticalParty, Bill } from "@/lib/db/types";
+import type { CentralBank } from "@/lib/db/types/centralBank";
+import type { StockExchangeSnapshot } from "@/lib/db/types/stockExchangeSnapshot";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
@@ -10,7 +12,7 @@ import { bgAssemblyName, bgAssemblyPartySeats } from "@/lib/countries/bg/rules/a
 import { getCountryState } from "@/lib/countryState";
 import { getExchangeApiKey } from "@/lib/constants/exchangeRegistry";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { aggregateExchangeTotals } from "@/lib/stockExchange/aggregate";
 import { federalSurplus } from "@/lib/budget/federalSurplus";

@@ -13,7 +13,7 @@
  * older; Dublin younger via internal migration.
  */
 
-import type { IERegionLayer1 } from "@/lib/seeds/ie/ieRegionCensusData";
+import type { IERegionLayer1 } from "@/lib/countries/ie/data/ieRegionCensusData";
 
 export const ieRegionCensusData1953: Record<string, IERegionLayer1> = {
   // Dublin — only real urban centre; government, retail, some light industry.

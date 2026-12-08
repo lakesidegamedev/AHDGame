@@ -1,7 +1,8 @@
 import { getDb } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { ElectionCandidate, ElectionVoteTally, PrimaryResults } from "@/lib/db/types";
+import type { ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectionVoteTally, PrimaryResults } from "@/lib/db/types/voteTally";
 
 import { loadApportionment } from "@/lib/elections/apportionment";
 

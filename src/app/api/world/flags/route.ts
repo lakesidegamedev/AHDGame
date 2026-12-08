@@ -4,7 +4,7 @@ import { canRatifyMaastricht } from "@/lib/internationalOrganizations/europeanIn
 import { loadCampaignPriceLevel } from "@/lib/campaigns/campaignCurrency";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { COUNTRY_ORDER } from "@/lib/constants/countries";
 import {
   euroAdoptionRefusal,

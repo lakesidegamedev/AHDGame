@@ -17,7 +17,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { IndexFundRedemptionQueueEntry } from "@/lib/db/types";
+import type { IndexFundRedemptionQueueEntry } from "@/lib/db/types/indexFund";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 const createInMemoryDb = () => createTransactionalMemoryDb().memory;
 import { runIndexFundCron, rebalanceFundToTarget } from "@/lib/indexFunds/fundCron";

@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { makeCorporation } from "@/lib/test-utils/factories";
 import { assertForeignControlAllowed, assertSubsidiaryWithinCap, wouldGainControl } from "./guards";
 

@@ -5,7 +5,7 @@ import {
   PL_1991_ESTIMATED_REGION_GDP_PLZ,
   PL_1991_MACROREGION_OUTPUT_INDEX,
   PL_1992_SELECTED_GDP_PER_CAPITA_INDEX,
-} from "./plRegionalGdp1991";
+} from "@/lib/countries/pl/data/plRegionalGdp1991";
 
 describe("1991 Polish regional GDP backcast", () => {
   it("has an observed 1992 output anchor in every 1991 macroregion", () => {

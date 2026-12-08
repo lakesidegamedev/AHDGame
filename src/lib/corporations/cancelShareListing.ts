@@ -1,7 +1,9 @@
 import { withShareCancellationTransaction } from "./shareCancellationTransaction";
 import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { Character, Corporation, ShareListing, ShareOffer } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { ShareListing, ShareOffer } from "@/lib/db/types/shareListings";
 import { creditShares, creditSharesToCorp } from "@/lib/corporations/shareholderOps";
 import { buildPersonalBalanceInc, getHomeCurrency } from "@/lib/currency/characterFunds";
 import {

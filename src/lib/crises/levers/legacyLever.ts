@@ -18,7 +18,7 @@ import {
 } from "@/lib/crises/rules/authorization";
 import type { LegacyLeverRef } from "@/lib/crises/v2/types";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { Crisis, CrisisInteraction } from "@/lib/db/types/crisis";
 import { optionsForGlobalResponder } from "@/lib/livingConflict/globalResponse";
 import { logger } from "@/lib/observability/logger";

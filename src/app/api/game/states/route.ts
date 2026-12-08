@@ -5,7 +5,7 @@ import { getAuthUser } from "@/lib/auth";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";
 import { JP_REGIONS } from "@/lib/constants/japan";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { loadUsPoliticalStateIds } from "@/lib/elections/usPoliticalHome";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { statesCollection } from "@/lib/db/repositories/states";

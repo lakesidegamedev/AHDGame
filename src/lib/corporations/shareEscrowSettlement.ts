@@ -1,6 +1,6 @@
 import { HONEST_BUYBACK_CAP_STAGE } from "@/lib/corporations/honestBalanceSheets";
 import type { ClientSession, Db, ObjectId } from "mongodb";
-import type { EquityMarketPool } from "@/lib/db/types";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import * as Sentry from "@sentry/nextjs";
 import { getShareBuybackMode } from "./shareBuybackMode";

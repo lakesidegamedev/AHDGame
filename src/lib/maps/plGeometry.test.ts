@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { PL_GEO_URL, PL_LABEL_OVERRIDES, PL_REGION_CODES, isPolandRegion } from "./plGeometry";
+import {
+  PL_GEO_URL,
+  PL_LABEL_OVERRIDES,
+  PL_REGION_CODES,
+  isPolandRegion,
+} from "@/lib/countries/pl/data/plGeometry";
 import { plRegions } from "@/lib/seeds/pl/plRegions";
 import { plRegions1953 } from "@/lib/seeds/pl/plRegions1953";
 

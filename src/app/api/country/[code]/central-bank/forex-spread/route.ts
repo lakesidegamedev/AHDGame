@@ -28,7 +28,8 @@ import {
 } from "@/lib/constants/currencies";
 import { getMonetaryPolicyScope } from "@/lib/centralBank/helpers";
 import { getGameState } from "@/lib/gameState";
-import type { Character, GameState } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { GameState } from "@/lib/db/types/gameState";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 

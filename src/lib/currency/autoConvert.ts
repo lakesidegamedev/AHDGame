@@ -11,7 +11,8 @@ import {
   purchaseConversionSpend,
 } from "./rules/purchaseConversion";
 import type { Db, ObjectId } from "mongodb";
-import type { ExchangeRate, TradeHistoryEntry } from "@/lib/db/types";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
+import type { TradeHistoryEntry } from "@/lib/db/types/tradeHistory";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
 import type { PersonalWealthHolder } from "@/lib/currency/characterFunds";

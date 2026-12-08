@@ -6,7 +6,7 @@
  * mask a promotion.
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 
 vi.mock("next/headers", () => ({
   cookies: vi.fn(),

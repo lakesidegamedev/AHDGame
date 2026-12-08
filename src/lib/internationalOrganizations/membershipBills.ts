@@ -10,7 +10,7 @@ import {
 import { ObjectId, type Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 import type { InternationalOrganizationProvision } from "@/lib/db/types/legislation";
 import { isMember, recordOrgHistoryEvent } from "@/lib/internationalOrganizations/service";

@@ -1,6 +1,6 @@
 /** Fund investment and withdrawal actions use the same gates as their mutations. */
 import type { Db, ObjectId } from "mongodb";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { bankFundAcceptsSubscriptions } from "./managerEligibility";
 import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
 import { canRedeemSponsorUnits } from "./sponsorship/sponsorUnits";

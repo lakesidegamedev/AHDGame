@@ -21,7 +21,8 @@
  */
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { FederalBudget, State } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { State } from "@/lib/db/types/state";
 
 import { shiftNumericMap } from "./rules/fiscalCurrency";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";

@@ -1,7 +1,7 @@
 import { type CountryId, type CountryStatus } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { resolveCountryAvailability } from "@/lib/countryAvailability";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { WORLD_COUNTRY_ISO_TO_ID } from "@/lib/worldCountryRegistry";
 import { getMetricCategory } from "@/lib/constants/metricDefinitions";
 

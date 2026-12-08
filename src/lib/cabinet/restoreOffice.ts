@@ -1,6 +1,6 @@
 import type { Db, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { OfficeType } from "@/lib/db/types";
+import type { OfficeType } from "@/lib/db/types/character";
 import { getCabinetEligibleOfficeTypes } from "@/lib/legislature/chamberOfficeType";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { charactersCollection } from "@/lib/db/repositories/characters";

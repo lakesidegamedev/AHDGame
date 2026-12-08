@@ -1,6 +1,6 @@
 import type { CountryId } from "@/lib/constants/countries";
 import { DEFAULT_LEGACY_COUNTRY_ID } from "@/lib/constants/countries";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { applyMetricPresetToMetrics, getRegionMetricPresets } from "@/lib/seeds/metricPresets";
 import { stateMetrics } from "@/lib/seeds/reference/stateMetrics";
 import { applyEra1991Adjustments } from "@/lib/seeds/reference/stateMetrics1991";

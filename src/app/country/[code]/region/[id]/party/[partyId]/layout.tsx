@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { getDb } from "@/lib/mongodb";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import { canonicalRegionId, COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { isCountryEnabledForPlayers } from "@/lib/countryAccess";
 import { getSiteUrl } from "@/lib/siteMetadata";
 import { resolveCountryIdentity } from "@/lib/country/countryIdentity";

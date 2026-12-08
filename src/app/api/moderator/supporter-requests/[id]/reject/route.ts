@@ -7,7 +7,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { createModAuditLog } from "@/lib/modAuditLog";
 import { getSupporterRequestsCollection } from "@/lib/db/collections/supporterRequests";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { notifySubmitterOfSupporterDecision } from "@/lib/supporter/reviewNotifications";
 import { usersCollection } from "@/lib/db/repositories/users";
 

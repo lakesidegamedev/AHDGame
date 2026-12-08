@@ -4,7 +4,7 @@
  * with full demography, turned into cohort vectors the same way the seeder
  * does. Shell side of `rules/longRunCheckpoints.ts`; read-only, no database.
  */
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { getRegionCensusData } from "@/lib/seeds/regionCensusData";
 import { getRegionMetricPresets } from "@/lib/seeds/metricPresets";
 import { REGION_ROSTERS } from "./substrateCoverage";

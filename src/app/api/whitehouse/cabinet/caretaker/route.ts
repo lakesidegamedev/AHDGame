@@ -26,7 +26,7 @@ import {
 } from "@/lib/nppAutonomy/caretakerMinister";
 import { getCabinetPositionById } from "@/lib/constants";
 import type { CountryId } from "@/lib/constants/countries";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { Db } from "mongodb";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";

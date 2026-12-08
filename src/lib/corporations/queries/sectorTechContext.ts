@@ -6,7 +6,8 @@
  */
 import type { Db } from "mongodb";
 import type { CorporationType, OperatingSectorType } from "@/lib/constants/corporations";
-import type { CorporateSector, Corporation, GameState } from "@/lib/db/types";
+import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
+import type { GameState } from "@/lib/db/types/gameState";
 import {
   getSectorTechEffects,
   getSectorTechEffectsForYear,

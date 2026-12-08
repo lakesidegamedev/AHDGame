@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { CampaignFieldOffice } from "@/lib/db/types";
+import type { CampaignFieldOffice } from "@/lib/db/types/campaignFieldOffice";
 import { fieldOfficeRegionEffect } from "./effects";
 import { getFieldOfficeRules } from "./rules";
 import { campaignFieldOfficesCollection } from "@/lib/db/repositories/campaignFieldOffices";

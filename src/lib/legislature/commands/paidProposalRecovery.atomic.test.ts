@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { proposeCabinetBill } from "@/lib/cabinet/cabinetBills";

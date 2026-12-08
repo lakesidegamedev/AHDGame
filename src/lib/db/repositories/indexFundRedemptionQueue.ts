@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { IndexFundRedemptionQueueEntry } from "../types";
+import type { IndexFundRedemptionQueueEntry } from "@/lib/db/types/indexFund";
 import type { CollectionSource } from "./source";
 
 /**

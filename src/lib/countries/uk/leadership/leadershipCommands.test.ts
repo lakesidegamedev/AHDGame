@@ -20,7 +20,7 @@ import {
   LEADERSHIP_HISTORY_CAP,
 } from "./rules";
 import { ApiError } from "@/lib/api/errors";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 
 vi.mock("@/lib/notifications", () => ({ createNotification: async () => undefined }));
 

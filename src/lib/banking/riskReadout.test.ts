@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { buildRiskReadout, RUN_FAILURE_COVER_FRACTION, bandFor } from "./riskReadout";
+import {
+  buildRiskReadout,
+  RUN_FAILURE_COVER_FRACTION,
+  bandFor,
+} from "@/lib/banking/rules/riskReadout";
 
 const base = {
   cashReserves: 1_000_000,

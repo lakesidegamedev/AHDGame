@@ -1,5 +1,7 @@
 import type { Db } from "mongodb";
-import type { PartyBudget, State, StatePartyOrg } from "@/lib/db/types";
+import type { PartyBudget } from "@/lib/db/types/partyBudget";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { CountryId } from "@/lib/constants/countries";
 import { regionPartyUrl } from "@/lib/urls";
 import type {

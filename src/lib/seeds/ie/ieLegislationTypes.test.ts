@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ieLegislationTypes } from "./ieLegislationTypes";
+import { ieLegislationTypes } from "@/lib/countries/ie/data/ieLegislationTypes";
 import { COUNTRY_POLICY_CONFIGS } from "@/lib/seeds/reference/basePolicies";
 
 const IE_TAX_TYPES = [

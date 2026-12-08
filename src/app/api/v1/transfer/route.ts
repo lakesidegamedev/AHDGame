@@ -18,7 +18,7 @@ import { isSameCountry } from "@/lib/api/sameCountry";
 import {
   getNewCharacterTransferBarrier,
   NEW_CHARACTER_TRANSFER_BARRIER_TURNS,
-} from "@/lib/character/newCharacterTransferBarrier";
+} from "@/lib/character/rules/newCharacterTransferBarrier";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
 import type { Document } from "mongodb";

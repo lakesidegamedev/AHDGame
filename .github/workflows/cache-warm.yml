@@ -60,14 +60,14 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - uses: actions/cache@v4
         with:
-          path: tsconfig.tsbuildinfo
-          key: typecheck-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.event.workflow_run.head_sha }}
+          path: .cache/typecheck
+          key: typecheck-v2-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json', 'scripts/ci/typecheck.mjs', 'scripts/ci/typecheckPartition.mjs') }}-${{ github.event.workflow_run.head_sha }}
           restore-keys: |
-            typecheck-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-
+            typecheck-v2-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json', 'scripts/ci/typecheck.mjs', 'scripts/ci/typecheckPartition.mjs') }}-
       - name: Typecheck
         run: npm run typecheck
         env:
-          NODE_OPTIONS: --max-old-space-size=12288
+          NODE_OPTIONS: --max-old-space-size=6144
 
   build-cache:
     needs: decide

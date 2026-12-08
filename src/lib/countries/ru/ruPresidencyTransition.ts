@@ -3,7 +3,7 @@
  * A historical date or unbound certification marker never removes the existing Chairman.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { calendarTurn } from "@/lib/utils/gameDate";
 import { ru1991PresidencyStage } from "@/lib/countries/ru/eras/1991";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";

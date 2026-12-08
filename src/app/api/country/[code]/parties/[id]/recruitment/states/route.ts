@@ -14,7 +14,9 @@ import {
   nppTreasuryCurrency,
 } from "@/lib/npp/actionPoints";
 import { resolvePartyTier } from "@/lib/parties/partyTier";
-import type { State, StatePartyOrg, NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getPartyNppCapacity, partyNppCapacityError } from "@/lib/npp/partyCapacity";
 import { activePartyNppFilter } from "@/lib/npp/recruitmentScope";

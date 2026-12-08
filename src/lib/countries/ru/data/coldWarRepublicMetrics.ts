@@ -1,4 +1,4 @@
-import type { StateMetrics, StateMetricValue } from "@/lib/db/types";
+import type { StateMetrics, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import { getUaSeedConfig } from "@/lib/countries/ukr/data/uaSeed";
 import { getBlrSeedConfig } from "@/lib/countries/blr/data/blrSeed";
 import { getBalSeedConfig } from "@/lib/countries/bal/data/balSeed";

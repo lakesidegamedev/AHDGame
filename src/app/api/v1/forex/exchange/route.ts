@@ -18,7 +18,9 @@ import {
   nonConvertibleTradeCurrency,
 } from "@/lib/constants/commandEconomy";
 import type { CountryId } from "@/lib/constants/countries";
-import type { GameConfig, GameState, User } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { User } from "@/lib/db/types/user";
 import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

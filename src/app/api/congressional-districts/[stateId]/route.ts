@@ -5,7 +5,10 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { getGameState } from "@/lib/gameState";
 import { buildDistrictSquareViews } from "@/lib/redistricting/districtSquareResponse";
-import type { CongressionalDistrict, Character, NPP, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CongressionalDistrict } from "@/lib/db/types/congressionalDistrict";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { usCongressionalGeometryDirectory } from "@/lib/countries/us/congressionalGeometry";
 
 /**

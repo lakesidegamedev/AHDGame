@@ -17,8 +17,10 @@ import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
  */
 
 import type { AnyBulkWriteOperation, Db, ObjectId } from "mongodb";
-import type { Bond, BondMarketPool, CentralBank, Corporation } from "@/lib/db/types";
-import type { CreditRating } from "@/lib/db/types/centralBank";
+import type { Bond } from "@/lib/db/types/bond";
+import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
+import type { CreditRating, CentralBank } from "@/lib/db/types/centralBank";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";

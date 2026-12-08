@@ -27,7 +27,8 @@ import {
   isPresidentialGovernmentType,
   COUNTRIES_WITH_PRESIDENTIAL_ELECTION_CYCLES,
 } from "@/lib/constants/countries";
-import type { ElectedOfficial, NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { vacateNonExecutiveOfficesForExecutive } from "@/lib/elections/vacateOfficesForExecutive";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getExecutiveOfficialFilter } from "@/lib/elections/executiveOfficeFilters";

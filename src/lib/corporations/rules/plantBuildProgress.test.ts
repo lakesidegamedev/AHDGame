@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { plantBuildProgress, wholeBuiltPlantCount } from "./plantBuildProgress";
 import { summarizeBuildQueue } from "@/lib/corporations/sectorBuildQueue";
 import { deliveredFraction } from "@/lib/corporations/buildDelivery";
-import type { SectorBuildOrder } from "@/lib/db/types";
+import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 
 const order = (over: Partial<SectorBuildOrder>): SectorBuildOrder => ({
   unitsOrdered: 8_500,

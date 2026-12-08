@@ -1,7 +1,11 @@
 import { ObjectId, type Db } from "mongodb";
 import { ApiError, badRequest, notFound } from "@/lib/api/errors";
 import { createNotifications } from "@/lib/notifications";
-import type { PlayerContentReport, PlayerReportContext, PlayerReportReason } from "@/lib/db/types";
+import type {
+  PlayerContentReport,
+  PlayerReportContext,
+  PlayerReportReason,
+} from "@/lib/db/types/playerMail";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { playerMailCollection } from "@/lib/db/repositories/playerMail";

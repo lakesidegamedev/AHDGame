@@ -18,7 +18,7 @@ import {
 import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { resolveCabinetRoster } from "@/lib/cabinet/rosterEra";
 import { getLiveGameYear, getManuallyEnabledSeats } from "@/lib/cabinet/liveGameYear";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { UnifiedCabinetMember } from "@/lib/db/types/unifiedCabinetMember";
 import { ObjectId } from "mongodb";
 import { getUKCabinetCooldownsCollection } from "@/lib/db/collections/ukGovernment";

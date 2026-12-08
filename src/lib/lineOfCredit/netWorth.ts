@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Character } from "@/lib/db/types";
-import type { BondHolder } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { BondHolder } from "@/lib/db/types/bond";
 import type { BankLoan } from "@/lib/db/types/bank";
 import type { Shareholder } from "@/lib/db/types/corporation";
 import type { CountryId } from "@/lib/constants/countries";

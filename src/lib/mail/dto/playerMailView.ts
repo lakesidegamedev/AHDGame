@@ -1,4 +1,4 @@
-import type { PlayerMail } from "@/lib/db/types";
+import type { PlayerMail } from "@/lib/db/types/playerMail";
 
 export type PlayerMailView = Omit<
   PlayerMail,

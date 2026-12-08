@@ -1,4 +1,5 @@
-import type { Character, StateBudget } from "@/lib/db/types";
+import type { StateBudget } from "@/lib/db/types/budget";
+import type { Character } from "@/lib/db/types/character";
 import { describe, it, expect, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";

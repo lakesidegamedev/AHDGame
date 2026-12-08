@@ -6,14 +6,14 @@ import { getDb } from "@/lib/mongodb";
 import { createNotification, createNotifications } from "@/lib/notifications";
 import { getBannedCharacterIds } from "@/lib/utils/bannedCharacters";
 import { isUserActive } from "@/lib/players/playerActivity";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type {
   StatePartyElection,
   StatePartyElectionPosition,
   StatePartyCandidate,
-  StatePartyOrg,
-  PoliticalParty,
-  Character,
-} from "@/lib/db/types";
+} from "@/lib/db/types/statePartyElection";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { DEFAULT_LEGACY_COUNTRY_ID, type CountryId } from "@/lib/constants/countries";
 import { createTurnBackedWindow } from "@/lib/time/turnBackedWindow";
 import {

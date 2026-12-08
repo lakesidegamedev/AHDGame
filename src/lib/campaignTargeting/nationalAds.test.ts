@@ -3,7 +3,7 @@ import type { Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { loadRegionalCampaignCells } from "./audience";
 import { planAdPurchase, targetedAdBonuses, meanAdBonus } from "./rules";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 const makeState = (
   values: Pick<State, "_id" | "countryId" | "population" | "votingEligiblePopulation">
 ): State => ({

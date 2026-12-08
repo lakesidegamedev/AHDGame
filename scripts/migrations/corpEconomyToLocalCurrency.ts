@@ -59,7 +59,7 @@ import { connectDb, closeDb } from "../utils/db";
 import { resolveCorpLiquidCurrencyCode } from "../../src/lib/currency/corporationCapital";
 import { COUNTRY_CURRENCY_MAP } from "../../src/lib/constants/currencies";
 import type { CurrencyCode } from "../../src/lib/constants/currencies";
-import type { Corporation, CorporateSector } from "../../src/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 
 type ObjectIdLike = ObjectId;
 type CountryCodeKey = keyof typeof COUNTRY_CURRENCY_MAP;

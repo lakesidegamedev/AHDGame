@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
-import type { ElectedOfficial, PoliticalParty } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { UK_REGIONS } from "@/lib/constants/uk";
 import { getLowerChamberOfficeType } from "@/lib/legislature/chamberOfficeType";

@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { WikiPage } from "../types";
+import type { WikiPage } from "@/lib/db/types/wikiPage";
 import type { CollectionSource } from "./source";
 
 /**

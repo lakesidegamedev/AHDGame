@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LegislationType } from "./db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import {
   calculateMetricTarget,
   computeTickRates,

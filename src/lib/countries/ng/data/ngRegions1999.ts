@@ -10,7 +10,7 @@
  * population and zone GDP (NGN millions, tunable scale).
  * `houseDistricts`/`stateSenateSeats` are structural.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const ngRegions1999: State[] = [
   {

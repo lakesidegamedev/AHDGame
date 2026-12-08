@@ -14,7 +14,7 @@
  * `stateSenateSeats` mirrors the 60-seat Seanad Éireann distributed across
  * the 8 regions.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const ieRegions1953: State[] = [
   {

@@ -11,7 +11,8 @@
  * the same as banned.
  */
 import type { Db } from "mongodb";
-import type { Election, ElectionCandidate, PoliticalParty } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { getCountryState } from "@/lib/countryState";
 import {

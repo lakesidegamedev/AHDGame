@@ -1,12 +1,12 @@
 import type { ObjectId } from "mongodb";
 import type { MetricCategoryId } from "./stateMetrics";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { WarGoal } from "@/lib/military/warGoals";
-import type { OperatingSectorType } from "@/lib/constants/corporations";
+import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { NationalizationProvisionDetail } from "@/lib/nationalization/billTargetPreview";
 import type { BillVoteSnapshot } from "./voteSnapshot";
-import type { WarEntryPoliticalPressure, WarEntryStake } from "@/lib/military/warEntryPolicy";
+import type { WarEntryPoliticalPressure, WarEntryStake } from "@/lib/military/warEntryTypes";
 import type { ReviewedLawOption } from "@/lib/resetLegislation/rules/reviewedOption";
 import type { LawChoice } from "@/lib/resetLegislation/rules/eligibility";
 

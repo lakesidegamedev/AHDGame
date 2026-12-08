@@ -45,7 +45,7 @@ import {
 import { assertTransactionSupportAtBoot } from "@/lib/db/transactionSupport";
 import { recordPhaseSubstep, substepMarker } from "@/lib/observability/phaseSubsteps";
 import { ObjectId, type Db } from "mongodb";
-import type { IndexFund, IndexFundTransaction } from "@/lib/db/types";
+import type { IndexFund, IndexFundTransaction } from "@/lib/db/types/indexFund";
 import { currentTurnPhase } from "@/lib/observability/mongoRoundTrips";
 import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import {
@@ -90,7 +90,7 @@ import {
 import { boundSession, unboundDb, withSessionDb } from "@/lib/db/sessionDb";
 import { lazyFundBondCandidates } from "@/lib/bonds/fundBondCandidates";
 import { loadBondPoolsByCurrency } from "@/lib/bonds/marketPool";
-import type { BondMarketPool } from "@/lib/db/types";
+import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
 import {
   domesticCoverageEnabled,
   ensureDomesticSovereignBondFunds,
@@ -144,7 +144,8 @@ import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { isStaggeredTurn } from "@/lib/turn/staggerPhase";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { emitTxBulk, type TxInput } from "@/lib/financialTxLog/emit";
-import type { EquityMarketPool, ShareOrder } from "@/lib/db/types";
+import type { ShareOrder } from "@/lib/db/types/corporation";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
 import { workerConfig } from "@/lib/config/worker";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

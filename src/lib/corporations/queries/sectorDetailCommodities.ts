@@ -29,7 +29,8 @@ import {
 } from "@/lib/market/rules/commodityMarketScope";
 import { CAPITAL_DEPRECIATION_PER_TURN, impliedOutputUnits } from "@/lib/market/capital";
 import { computePriceRealization, priceRealizationFactor } from "@/lib/market/priceRealization";
-import type { CommodityPrice, CorporateSector, Corporation } from "@/lib/db/types";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
+import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import {
   COMMODITY_LABELS,

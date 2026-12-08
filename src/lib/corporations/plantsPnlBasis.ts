@@ -32,7 +32,7 @@
  * so a sector that has not run a plants turn since this shipped renders exactly
  * as it did before.
  */
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 
 /** The persisted plants P&L, all lines on the DAILY basis of `sector.revenue`. */
 export type PlantsPnl = NonNullable<CorporateSector["plantsPnl"]>;

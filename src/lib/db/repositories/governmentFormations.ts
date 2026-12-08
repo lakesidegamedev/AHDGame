@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { GovernmentFormation } from "../types";
+import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { CollectionSource } from "./source";
 
 /**

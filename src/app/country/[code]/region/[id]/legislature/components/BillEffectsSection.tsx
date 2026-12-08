@@ -4,7 +4,7 @@ import { useState } from "react";
 import { BillProvisionDisplay, METRIC_NAMES } from "@/lib/legislature/dto/stateLegislature";
 import { getMetricDefinition } from "@/lib/constants/metricDefinitions";
 import { MIRROR_CONTROLLED_METRIC_IDS } from "@/lib/metricEngine/fiscalMirror";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 
 export function BillEffectsSection({ provisions }: { provisions: BillProvisionDisplay[] }) {
   const [open, setOpen] = useState(false);

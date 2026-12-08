@@ -11,7 +11,8 @@ vi.mock("@/lib/db/sessionDb", async (original) => ({
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
-import type { Character, Union } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Union } from "@/lib/db/types/union";
 import { organizeUnderground } from "./organizeUnderground";
 import {
   UNDERGROUND_ACTION_COST,

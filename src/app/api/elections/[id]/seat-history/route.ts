@@ -3,13 +3,10 @@ import { z } from "zod";
 import type { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
-import type {
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  GameState,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { resolveElectionRouteParam } from "@/lib/elections/electionParamResolution";
 import { adjacentElectionsQuery } from "@/lib/elections/adjacentElections";
 import { cycleAnchorContextFromGameState } from "@/lib/elections/cycleAnchorContext";

@@ -4,7 +4,7 @@
  * commits list transfers atomically and journals unavailable winners for retry.
  */
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
 import {
   type RussianAssemblySeatingRecord,

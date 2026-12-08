@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { Migration, MigrationContext, MigrationResult } from "../types";
-import type { BondMarketPool } from "@/lib/db/types";
+import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
 import { BOND_POOL_M2_SHARE } from "@/lib/bonds/marketPool";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { bondsCollection } from "@/lib/db/repositories/bonds";

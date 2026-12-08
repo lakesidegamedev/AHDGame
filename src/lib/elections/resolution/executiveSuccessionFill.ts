@@ -21,7 +21,10 @@ import { getElectionsCollection } from "@/lib/db/collections/elections";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getNppsCollection } from "@/lib/db/collections/npps";
-import type { Election, ElectedOfficial, NPP, OfficeType } from "@/lib/db/types";
+import type { OfficeType } from "@/lib/db/types/character";
+import type { Election } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type {
   ExecutiveSuccessionState,
   GovernmentFormation,

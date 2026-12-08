@@ -11,7 +11,7 @@ import { resolveBillCountryId } from "@/lib/congress/resolveBillCountryId";
 import { createBillDiscussion } from "@/lib/legislature/discussions/discussionCommands";
 import { getBillDiscussionsForViewer } from "@/lib/legislature/discussions/discussionQueries";
 import type { BillDiscussionScope } from "@/lib/legislature/discussions/types";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import { billsCollection } from "@/lib/db/repositories/bills";
 
 const createSchema = z.object({ content: z.string().min(1).max(1000).trim() });

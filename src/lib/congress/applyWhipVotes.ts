@@ -11,16 +11,13 @@ import { ObjectId } from "mongodb";
 import { resolveBillVoteField } from "@/lib/congress/billVoteField";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
 import type { CountryId } from "@/lib/constants/countries";
-import type {
-  Bill,
-  CabinetNomination,
-  ElectedOfficial,
-  LegislationType,
-  NPP,
-  SpeakerNomination,
-  StateBill,
-  StateDemographics,
-} from "@/lib/db/types";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { SpeakerNomination } from "@/lib/db/types/leadership";
+import type { Bill, LegislationType } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { StateBill } from "@/lib/db/types/stateBill";
 import {
   loadVacateSpeakerContext,
   nppStance,

@@ -1,6 +1,7 @@
 import type { Db, ObjectId } from "mongodb";
 import { isCampaignEligibleElection } from "@/lib/campaigns/isCampaignEligible";
-import type { Campaign, Election } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Election } from "@/lib/db/types/election";
 import type { Migration, MigrationResult } from "../types";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";

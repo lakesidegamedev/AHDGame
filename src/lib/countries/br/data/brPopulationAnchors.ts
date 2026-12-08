@@ -1,5 +1,5 @@
 import { brStateMetrics } from "@/lib/seeds/br/brStateMetrics";
-import type { PopulationAnchor } from "@/lib/seeds/ie/iePopulationAnchors";
+import type { PopulationAnchor } from "@/lib/countries/ie/data/iePopulationAnchors";
 
 /** Per-region population pyramid drivers for Brazil, by reset preset. See
  *  iePopulationAnchors for the contract. `birthRate` is the 0–100 seed index. */

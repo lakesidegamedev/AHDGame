@@ -1,7 +1,8 @@
 import { queueBankFundSubscription } from "./subscriptionOrders";
 import { BSON, ObjectId, type ClientSession, type Db } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Corporation, IndexFund } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser, getAuthUserWithCharacter } from "@/lib/auth";

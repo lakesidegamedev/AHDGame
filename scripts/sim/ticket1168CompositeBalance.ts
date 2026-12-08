@@ -10,7 +10,8 @@
  * Run: npx tsx scripts/sim/ticket1168CompositeBalance.ts
  */
 
-import type { LegislationPolicyOption, LegislationType, NPP } from "@/lib/db/types";
+import type { LegislationPolicyOption, LegislationType } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
 import { calculateInterestRate } from "@/lib/budget/debt";
 import { effectiveBorrowingLimit } from "@/lib/budget/borrowingLimit";
 import {

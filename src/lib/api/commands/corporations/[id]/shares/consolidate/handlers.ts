@@ -36,7 +36,7 @@ import { buildStructureChangeHolderList } from "@/lib/corporations/structureChan
 import { recordShareTrade } from "@/lib/corporations/shareTradeHistory";
 import { generateStockExchangeSnapshots } from "@/lib/turn/stockExchangeSnapshot";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
-import type { Corporation, Shareholder } from "@/lib/db/types";
+import type { Corporation, Shareholder } from "@/lib/db/types/corporation";
 
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";

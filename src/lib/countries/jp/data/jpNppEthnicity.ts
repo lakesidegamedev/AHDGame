@@ -1,4 +1,4 @@
-import type { NPPEthnicity } from "@/lib/db/types";
+import type { NPPEthnicity } from "@/lib/db/types/npp";
 
 /**
  * Ethnic mix used when generating Japanese non-player politicians.

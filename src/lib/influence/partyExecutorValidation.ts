@@ -1,7 +1,9 @@
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { NPP, StatePartyOrg, PoliticalParty } from "@/lib/db/types";
-import type { InfluenceType } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { InfluenceType } from "@/lib/db/types/nppInfluence";
 import type { CountryId } from "@/lib/constants/countries";
 import { isNationalCampaigner } from "@/lib/parties/access";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";

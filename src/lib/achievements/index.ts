@@ -8,7 +8,7 @@
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { Achievement, CharacterAchievement } from "@/lib/db/types";
+import type { Achievement, CharacterAchievement } from "@/lib/db/types/achievement";
 import {
   getCachedDefinitions,
   setCachedDefinitions,

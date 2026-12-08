@@ -16,7 +16,10 @@ import { SectionLabel } from "@/components/ui";
 import { OfficePlaques } from "./components/OfficePlaques";
 import { getExecutiveIdentity } from "@/lib/constants/institutionIdentity";
 import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
-import type { Character, CongressLeader, ElectedOfficial, PoliticalParty } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CongressLeader } from "@/lib/db/types/leadership";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import {
   type CountryId,
   getCountryConfig,

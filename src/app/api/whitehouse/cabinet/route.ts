@@ -6,7 +6,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { UnifiedCabinetMember } from "@/lib/db/types";
+import type { UnifiedCabinetMember } from "@/lib/db/types/unifiedCabinetMember";
 import { bulkFetchCharacterNames } from "@/lib/db/characterLookup";
 import { getCabinetPositionGroup, getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { resolveCabinetRoster } from "@/lib/cabinet/rosterEra";

@@ -27,7 +27,7 @@ import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import { canTriggerNoConfidence } from "@/lib/turn/onePartyConstraints";
 import { getCountryState } from "@/lib/countryState";
 import { ObjectId, type Db, type Document } from "mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { CountryId } from "@/lib/constants/countries";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";

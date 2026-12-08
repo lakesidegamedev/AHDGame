@@ -17,7 +17,7 @@ import {
   getUnemploymentMarginModifier,
   getWorkforceSkillMarginModifier,
 } from "@/lib/constants/corporations";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import type { SectorMetricMarginChannel } from "./stateMetricMarginTypes";
 
 export type ChannelWeights = Partial<Record<SectorMetricMarginChannel, number>>;

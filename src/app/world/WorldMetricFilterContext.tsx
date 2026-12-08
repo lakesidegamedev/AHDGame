@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { MetricFilter } from "@/lib/world/metricFilter";

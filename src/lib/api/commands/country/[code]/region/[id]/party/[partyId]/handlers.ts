@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { buildStateRivals } from "@/lib/states/buildStateRivals";
 import { resolvePartyFamily, getDefaultPrimaryAllocation } from "@/lib/constants/primaryCalendar";
 import {

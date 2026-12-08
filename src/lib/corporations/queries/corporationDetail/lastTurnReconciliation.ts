@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
 import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
 import type { CostBreakdown } from "@/lib/corporations/rules/costBreakdown";

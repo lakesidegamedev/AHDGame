@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { applyCorporateTaxBillChange, type CorporateTaxVoteInput } from "./corporateTaxEnactment";
 const session = {};

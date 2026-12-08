@@ -28,7 +28,7 @@ import { getEraBand, isMetricActive } from "@/lib/era/metricCatalog";
 import { toUsd } from "@/lib/utils/fxNormalize";
 import { THRESHOLDS } from "@/lib/utils/metricScoring";
 import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
-import type { MetricCategoryId, StateMetrics } from "@/lib/db/types";
+import type { MetricCategoryId, StateMetrics } from "@/lib/db/types/stateMetrics";
 import type {
   SectorMetricMarginChannel,
   StateMetricMarginContribution,

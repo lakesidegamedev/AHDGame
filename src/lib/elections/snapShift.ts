@@ -1,4 +1,4 @@
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import type { CountryId } from "@/lib/constants/countries";
 import { pickNextCanonicalCycle, type PickedCanonicalCycle } from "@/lib/elections/canonicalCycle";
 import type { CycleAnchorContext } from "@/lib/elections/cycleAnchorContext";

@@ -19,7 +19,7 @@
  */
 
 import type { CountryId } from "@/lib/constants/countries";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { deriveGranularElectorateUnits } from "./granularElectorate";
 import { type EraId, presetForEra } from "@/lib/seeds/presetSelector";
 

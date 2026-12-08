@@ -1,5 +1,5 @@
 import type { NationalCrisisApproval } from "@/lib/approval/nationalCrisisApproval";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { ActiveModifier } from "../../utils/approvalModifiers";
 
 /**

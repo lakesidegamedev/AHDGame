@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { generateUniqueNPPNameAndGender, isNameFromCountryPool } from "./nameGenerator";
 import { selectPoliticianImage, weightedRandomEthnicity } from "./generator";
 import type { CountryId } from "@/lib/constants/countries";

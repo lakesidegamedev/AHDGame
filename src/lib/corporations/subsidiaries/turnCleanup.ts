@@ -1,5 +1,5 @@
 import type { AnyBulkWriteOperation, Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import {
   corporationWithReservedHoldings,

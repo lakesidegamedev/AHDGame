@@ -15,7 +15,8 @@ import {
   accumulateGeneralElectionVotes,
 } from "@/lib/turn/primaryResolution";
 import { resolveOneGeneralElection } from "@/lib/elections/resolution/generalResolution";
-import type { Election, ElectionVoteTally } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { CA_PROVINCIAL_LEGISLATURES } from "../data/caProvincialLegislatures";
 import { getCaModel } from "../layer1Model";
 import { buildModelRegionDemographics } from "@/lib/seeds/international";

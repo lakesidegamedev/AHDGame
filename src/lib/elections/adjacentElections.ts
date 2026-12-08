@@ -1,4 +1,4 @@
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 
 /** Regular and snap races of one chamber share a seat's history. */
 const ADJACENT_ELECTION_TYPE_FAMILIES: Readonly<Record<string, readonly string[]>> = {

@@ -23,7 +23,9 @@ import {
 import type { SourcingNetworkDoc } from "@/lib/logistics/sourcingLedger";
 import { TURNS_PER_DAY } from "@/lib/constants/corporations";
 import { ownSiteSupplySummary } from "@/lib/corporations/rules/ownSiteSupplySummary";
-import type { CorporateSector, GameConfig, GameState } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { GameState } from "@/lib/db/types/gameState";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";

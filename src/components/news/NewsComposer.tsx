@@ -7,7 +7,8 @@ import { useState, useRef } from "react";
 import Image from "next/image";
 import { Avatar } from "@/components/Avatar";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
-import type { NewsFeedType, ProfileBorderKey } from "@/lib/db/types";
+import type { NewsFeedType } from "@/lib/db/types/newsPost";
+import type { ProfileBorderKey } from "@/lib/db/types/patreon";
 
 export interface ComposedNewsPost {
   _id: string;

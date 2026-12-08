@@ -24,7 +24,8 @@ import { turnoutForElection } from "@/lib/campaignTargeting/rules";
 import { getDb } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 
-import type { State, VoteTurnSnapshot } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
+import type { VoteTurnSnapshot } from "@/lib/db/types/voteTally";
 import { UNIT_LEAN } from "@/lib/constants/states";
 import { loadApportionment } from "@/lib/elections/apportionment";
 import {
@@ -63,7 +64,7 @@ import { getPresidentialConsecutiveTerms } from "@/lib/elections/resolution/pres
 
 import { BASE_APPROVAL } from "@/lib/utils/governmentApproval";
 import { getStateLean } from "@/lib/utils/demographics";
-import type { StatePartyOrg } from "@/lib/db/types";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import {
   scalePoolToRegistered,
   capTurnSliceToRemainingElectorate,

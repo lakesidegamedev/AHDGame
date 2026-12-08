@@ -1,4 +1,5 @@
-import type { NewsFeedType, NewsPost, ProfileBorderKey } from "@/lib/db/types";
+import type { NewsFeedType, NewsPost } from "@/lib/db/types/newsPost";
+import type { ProfileBorderKey } from "@/lib/db/types/patreon";
 
 export interface NewsAuthorPresentation {
   authorSequentialId: number | null;

@@ -14,7 +14,7 @@
  * sign matches the NPP's alignment with that direction.
  */
 
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 
 /** Random integer-friendly number in [min, max). Pure interface so callers can inject seeds. */
 type RandomFn = () => number;

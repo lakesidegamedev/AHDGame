@@ -4,7 +4,7 @@
  * except that it runs on the kept states, budgets and clock.
  */
 import type { Db } from "mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { upsertCountryOwnedCorpEntries } from "@/lib/admin/seed/upsertCountryOwnedCorps";
 import {
   generateCountryOwnedSeedData,

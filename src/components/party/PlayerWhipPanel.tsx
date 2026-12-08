@@ -11,7 +11,7 @@ import { fetchJson } from "@/lib/observability/fetchJson";
 import { WhipTabsLayout } from "./whipTabsLayout";
 import type { PlayerWhipIssuerRole } from "@/lib/partyWhips/playerWhipSummary";
 import { whipIssuerRoleLabel } from "@/lib/partyWhips/issuerRole";
-import type { PlayerWhipMode } from "@/lib/db/types";
+import type { PlayerWhipMode } from "@/lib/db/types/billWhip";
 import type { WhipEndpointConfig } from "./WhipTabs";
 import { apiErrorText } from "@/lib/errors/catalog";
 

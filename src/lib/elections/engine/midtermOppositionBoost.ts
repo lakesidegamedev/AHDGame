@@ -1,4 +1,4 @@
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 
 import { isUKRegionalCouncilMidterm } from "@/lib/elections/ukRegionalCouncilStagger";
 

@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { PartyAgenda } from "@/lib/db/types";
+import type { PartyAgenda } from "@/lib/db/types/partyAgendas";
 import type { CountryId } from "@/lib/constants/countries";
 import { partyAgendasCollection } from "@/lib/db/repositories/partyAgendas";
 

@@ -21,12 +21,10 @@ import { getDb } from "@/lib/mongodb";
 import { getGameStateCollection } from "@/lib/db/collections";
 
 import { invalidateGameStateCache } from "@/lib/gameState";
-import type {
-  TurnLog,
-  GameIteration,
-  TurnPhaseTelemetryMap,
-  GameHealthSummary,
-} from "@/lib/db/types";
+import type { GameHealthSummary } from "@/lib/db/types/gameHealthSnapshot";
+import type { GameIteration } from "@/lib/db/types/gameState";
+import type { TurnLog } from "@/lib/db/types/turnLog";
+import type { TurnPhaseTelemetryMap } from "@/lib/db/types/turnPhaseTelemetry";
 import { invalidateGameTimeCache, reconcileGameStateClock } from "@/lib/time/gameTime";
 import { emit } from "@/lib/events";
 

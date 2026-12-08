@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { brRegionCensusData } from "./brRegionCensusData";
-import { brRegionCensusData1991 } from "./brRegionCensusData1991";
+import { brRegionCensusData } from "@/lib/countries/br/data/brRegionCensusData";
+import { brRegionCensusData1991 } from "@/lib/countries/br/data/brRegionCensusData1991";
 import { brRegions } from "./brRegions";
 
 const DIMS = {

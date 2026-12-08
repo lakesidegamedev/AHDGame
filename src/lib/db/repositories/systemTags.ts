@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { SystemTag } from "../types";
+import type { SystemTag } from "@/lib/db/types/systemTag";
 import type { CollectionSource } from "./source";
 
 /**

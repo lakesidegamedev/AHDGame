@@ -9,14 +9,10 @@ import { isBgFoundingCampaign } from "@/lib/countries/bg/rules/foundingCampaign1
 import { isNativeRussianAssemblyElection } from "@/lib/countries/ru/rules/assemblyElection";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type {
-  Election,
-  ElectedOfficial,
-  ElectionStatus,
-  ElectionVoteTally,
-  OfficeType,
-  CareerEvent,
-} from "@/lib/db/types";
+import type { OfficeType, CareerEvent } from "@/lib/db/types/character";
+import type { Election, ElectionStatus } from "@/lib/db/types/election";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import {
   ELECTION_TYPE_SHORT_LABEL,

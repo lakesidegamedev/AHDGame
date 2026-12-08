@@ -15,7 +15,7 @@ import { applyEra1953Adjustments } from "@/lib/seeds/reference/stateMetricsEra19
 import { ieStateMetrics } from "@/lib/seeds/ie/ieStateMetrics";
 import { jpStateMetrics } from "@/lib/countries/jp/data/jpStateMetrics";
 import type { CountryId } from "@/lib/constants/countries";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 
 /** Defensible national bands around UN Demographic Yearbook 1950-55 e0. */
 const LIFE_BANDS: Record<

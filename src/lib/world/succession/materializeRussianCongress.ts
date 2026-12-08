@@ -4,7 +4,9 @@
  * government formation in the same transaction as the territorial settlement.
  */
 import { ObjectId, type AnyBulkWriteOperation, type ClientSession, type Db } from "mongodb";
-import type { Character, ElectedOfficial, NPP } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { invalidateCachedCountryState } from "@/lib/countryState/cache";
 import { PM_VACANCY_DEADLINE_TURNS } from "@/lib/constants/turnTime";
 import type { FederationStateTransferPlan } from "./territoryTransferPlan";

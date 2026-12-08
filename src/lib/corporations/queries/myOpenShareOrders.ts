@@ -2,7 +2,7 @@ import type { Db, ObjectId } from "mongodb";
 import { matureHoldingTerms, type ShareHoldingTerms } from "@/lib/corporations/rules/holdingTerms";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { Corporation, ShareOrder } from "@/lib/db/types";
+import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
 

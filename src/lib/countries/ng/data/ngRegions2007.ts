@@ -9,7 +9,7 @@
  * stable; the era-specific values are 2007 population and zone GDP (NGN millions,
  * tunable scale). `houseDistricts`/`stateSenateSeats` are structural.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const ngRegions2007: State[] = [
   {

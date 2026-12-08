@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /**
  * Italy regions as State-compatible documents (1979; Italy is 1979-preset-only

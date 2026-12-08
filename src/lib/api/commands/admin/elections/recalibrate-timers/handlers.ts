@@ -44,7 +44,8 @@ import {
   ensureJPCouncillorElections,
 } from "@/lib/elections/scheduling";
 import type { Filter } from "mongodb";
-import type { Election, GameState } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
 import {
   MS_PER_TURN,
   SENATE_STAGGER_TURNS,
@@ -65,7 +66,7 @@ const IE_UACHTARAN_CYCLE_PERIOD_HOURS = 336; // 7 game-years
 const IE_LOCAL_COUNCIL_CYCLE_PERIOD_HOURS = 240; // 5 game-years
 import { DEFAULT_DURATIONS } from "@/lib/elections/scheduling";
 import { electionToLarpYear } from "@/lib/utils/formatters";
-import { getLandtagAnchor } from "@/lib/seeds/de/deLandtag";
+import { getLandtagAnchor } from "@/lib/countries/de/data/deLandtag";
 import { getUKRegionalCouncilCycle1EndTurn } from "@/lib/elections/ukRegionalCouncilStagger";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

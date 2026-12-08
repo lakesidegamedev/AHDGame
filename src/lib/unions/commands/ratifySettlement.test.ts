@@ -5,7 +5,8 @@ vi.mock("@/lib/unions/unionProsecutionBar", () => ({
   UNION_PROSECUTION_MESSAGE: "You are barred from union actions by prosecution.",
 }));
 import { BSON, ObjectId, type ClientSession, type Db } from "mongodb";
-import type { BargainingCampaign, Character, Union } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { BargainingCampaign, Union } from "@/lib/db/types/union";
 import { actOnBargainingCampaignAsUnion, persistBargainingCounter } from "./bargaining";
 import {
   castRatificationBallot,

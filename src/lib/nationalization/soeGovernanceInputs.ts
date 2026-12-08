@@ -11,7 +11,7 @@
  * copies make two views of the same corp's income disagree.
  */
 import type { Db } from "mongodb";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
 import { politicalSoeInputs } from "@/lib/politicalLegislation/marginAdapter";
 import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";

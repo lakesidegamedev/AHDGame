@@ -1,5 +1,6 @@
 import { withCampaignRules } from "@/lib/campaignTargeting/rules";
-import type { Election, GameState } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
 import { getUkCommonsSeats } from "@/lib/constants/states";
 import { loadApportionment } from "@/lib/elections/apportionment";
 import { getSeatIdFromElection } from "@/lib/seats";

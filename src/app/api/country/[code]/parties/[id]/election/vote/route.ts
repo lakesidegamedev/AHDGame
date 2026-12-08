@@ -14,7 +14,7 @@ import type {
   NationalPartyElection,
   NationalPartyCandidate,
   NationalPartyVote,
-} from "@/lib/db/types";
+} from "@/lib/db/types/nationalPartyElection";
 import { getEligibleVoterSet } from "@/lib/parties/proposals";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { isSameCountry } from "@/lib/api/sameCountry";

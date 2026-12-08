@@ -17,7 +17,7 @@
  * Only a degenerate order with a non-positive window lands all at once.
  */
 
-import type { SectorBuildOrder } from "@/lib/db/types";
+import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 import { steppedDeliveredFraction } from "@/lib/corporations/wholePlants/rules";
 
 /** True when the order ramps in across a real window. */

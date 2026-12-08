@@ -9,15 +9,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { captureOfficeTransition } from "@/lib/analytics/officeTransitionAnalytics";
 import { ObjectId, type Db } from "mongodb";
 import { createAsyncIterableCursor, createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import type {
-  CabinetMember,
-  Character,
-  CentralBank,
-  CongressLeader,
-  ElectedOfficial,
-  PoliticalParty,
-  StatePartyOrg,
-} from "@/lib/db/types";
+import type { CabinetMember } from "@/lib/db/types/cabinet";
+import type { CentralBank } from "@/lib/db/types/centralBank";
+import type { Character } from "@/lib/db/types/character";
+import type { CongressLeader } from "@/lib/db/types/leadership";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import { getResignablePositions, resignAllPositions, resignPosition } from "./resignations";
 

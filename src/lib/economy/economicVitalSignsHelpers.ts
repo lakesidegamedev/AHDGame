@@ -1,11 +1,8 @@
 /** Statistics and per-market helpers behind the economic vital signs metrics. */
-import type {
-  Bond,
-  EconomicMetric,
-  EconomicVitalSigns,
-  ShareOrder,
-  ShareTradeHistory,
-} from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { ShareOrder } from "@/lib/db/types/corporation";
+import type { EconomicMetric, EconomicVitalSigns } from "@/lib/db/types/economicVitalSigns";
+import type { ShareTradeHistory } from "@/lib/db/types/shareTradeHistory";
 import type { CommodityFlow } from "@/lib/db/types/commodityFlow";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { BalanceSnapshot } from "@/lib/ledger/types";

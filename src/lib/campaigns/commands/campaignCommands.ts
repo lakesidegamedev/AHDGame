@@ -9,7 +9,9 @@ import { ApiError, badRequest, forbidden, notFound } from "@/lib/api/errors";
 import { assertSameCountry, isSameCountry } from "@/lib/api/sameCountry";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { runWithDbSession } from "@/lib/db/sessionDb";
-import type { Campaign, Character, PoliticalParty } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import {
   getEffectiveBranchCost,
   getOpsBranch,

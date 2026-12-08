@@ -5,7 +5,7 @@ import { MAP_SVG } from "./mapSvg";
 import type { BlocId } from "./blocs";
 import { REGION_SHARDS, SOVIET_REPUBLIC_LOOKUP_SHARD } from "@/lib/maps/regionManifest";
 import { computeRegionBlobs } from "@/lib/maps/regionOverlay";
-import { WORLD_OVERLAY_OWNER_FOLD } from "@/lib/maps/germanyGeometry";
+import { WORLD_OVERLAY_OWNER_FOLD } from "@/lib/countries/de/data/germanyGeometry";
 import { mapNameFor, blocFor, blobPathD } from "./regionOverlayBridge";
 
 export type MapColors = { fill: string; stroke: string; strokeWidth: string };

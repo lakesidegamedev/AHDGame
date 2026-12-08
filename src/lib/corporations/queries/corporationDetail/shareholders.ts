@@ -3,7 +3,9 @@ import {
   positionHoldingTerms,
   type ShareHoldingTerms,
 } from "@/lib/corporations/rules/holdingTerms";
-import type { Character, Corporation, ShareListing, ShareOrder } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
+import type { ShareListing } from "@/lib/db/types/shareListings";
 import type { IndexFund } from "@/lib/db/types/indexFund";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { computeAccountedShares } from "@/lib/corporations/shareInvariant";

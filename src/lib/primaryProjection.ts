@@ -27,7 +27,9 @@ import { buildGranularElectorateSubstrate } from "@/lib/demographics/granularEle
 import { turnoutForElection } from "@/lib/campaignTargeting/rules";
 import type { CampaignProjectionContext } from "@/lib/campaignTargeting/audience";
 
-import type { PrimaryStateAction, StateDemographics, State } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { PrimaryStateAction } from "@/lib/db/types/primaryStateAction";
+import type { State } from "@/lib/db/types/state";
 import {
   distributeVotesByGroupLevelAllocation,
   type EnrichedCandidate,

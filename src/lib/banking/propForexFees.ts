@@ -4,7 +4,8 @@
  * the funded fee to the central bank without charging a later charter.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation, ExchangeRate } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
 import { getBankId } from "@/lib/centralBank/helpers";

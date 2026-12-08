@@ -1,6 +1,6 @@
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { ObjectId, type Db } from "mongodb";
-import type { ShareOffer } from "@/lib/db/types";
+import type { ShareOffer } from "@/lib/db/types/shareListings";
 import { cancelShareListingAndRefund } from "@/lib/corporations/cancelShareListing";
 import { cancelShareOrderAndRefund } from "@/lib/corporations/cancelShareOrder";
 import {

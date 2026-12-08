@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { CompensationTier, NationalizationPath } from "@/lib/nationalization/constants";
 import type { NationalizationTrigger } from "@/lib/nationalization/eligibility";
 

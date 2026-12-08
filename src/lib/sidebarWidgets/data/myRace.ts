@@ -1,5 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
-import type { Election, ElectionCandidate, ElectionVoteTally } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import type { Campaign } from "@/lib/db/types/campaign";
 import type { CountryId } from "@/lib/constants/countries";
 import { getRegionalBillAssentTitleForState } from "@/lib/constants/countryOfficesClient";

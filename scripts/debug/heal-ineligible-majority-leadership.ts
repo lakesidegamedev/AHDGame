@@ -48,7 +48,9 @@ import {
 } from "@/lib/congress/leadership/rolePolicy";
 import { openElectionsForVacatedRoles } from "@/lib/congress/leadership/reconcilePartyEligibility";
 import { resolveSeatHolderParty } from "@/lib/congress/leadership/openElection";
-import type { Character, CongressLeader, ElectedOfficial, LeadershipRole } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CongressLeader, LeadershipRole } from "@/lib/db/types/leadership";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 
 const APPLY = process.argv.includes("--apply");
 const LIVE = process.argv.includes("--live");

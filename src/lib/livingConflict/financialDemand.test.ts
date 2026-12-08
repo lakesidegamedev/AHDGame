@@ -4,7 +4,8 @@ import type { Db } from "mongodb";
 import { loadFinancialCrisisDemand } from "./financialDemand";
 import { financialHouseholdDemandMultiplier } from "./rules/financialDemand";
 import { computeHouseholdConsumption } from "@/lib/turn/householdConsumption";
-import type { Corporation, FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { Corporation } from "@/lib/db/types/corporation";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
 describe("financial flows into household order demand", () => {

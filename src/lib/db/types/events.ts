@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { NewsCategory } from "@/lib/db/types/newsPost";
 
 export type EventDefinitionStatus = "draft" | "approved" | "retired";

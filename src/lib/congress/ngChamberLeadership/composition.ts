@@ -7,7 +7,8 @@
  * flow to build a `ChamberLeadershipContext`.
  */
 import type { Db } from "@/lib/mongodb";
-import type { ElectedOfficial, PoliticalParty } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getPartyHex } from "@/lib/utils/politics";
 import { computeBlocsForCountry, type Bloc } from "@/lib/congress/blocs";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
