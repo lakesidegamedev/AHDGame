@@ -1,3 +1,4 @@
+import { convertLayer1Census } from "@/lib/seeds/international/convertLayer1Census";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import type { CountryLayer1Model } from "@/lib/seeds/international/types";
 import type { UKRegionLayer1 } from "@/lib/countries/uk/data/ukRegionCensusData";
@@ -139,17 +140,6 @@ export function makeDevolvedNationModel(
   return {
     ...uk,
     countryId,
-    census: Object.fromEntries(
-      Object.entries(census).map(([regionId, layer1]) => [
-        regionId,
-        {
-          ethnicity: layer1.ethnicity as unknown as Record<string, number>,
-          age: layer1.age as unknown as Record<string, number>,
-          education: layer1.education as unknown as Record<string, number>,
-          income: layer1.income as unknown as Record<string, number>,
-          urbanization: layer1.urbanization as unknown as Record<string, number>,
-        },
-      ])
-    ),
+    census: convertLayer1Census(census),
   };
 }
