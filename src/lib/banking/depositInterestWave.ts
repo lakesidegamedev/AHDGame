@@ -1,5 +1,9 @@
 import type { Db } from "mongodb";
-import { creditIncomeAfterTax, type IncomeCredit } from "@/lib/budget/incomePayout";
+import {
+  creditIncomeAfterTax,
+  creditIncomeAfterTaxSources,
+  type IncomeCredit,
+} from "@/lib/budget/incomePayout";
 import type { IncomePayoutReferenceContext } from "@/lib/budget/incomePayoutContext";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
@@ -13,6 +17,8 @@ export interface DepositInterestRequest {
   apply: (credits: Awaited<ReturnType<typeof creditIncomeAfterTax>>) => void;
 }
 
+const DEPOSIT_INTEREST_WAVE_SIZE = 48;
+
 export async function settleDepositInterestWave(
   db: Db,
   turn: number,
@@ -20,10 +26,14 @@ export async function settleDepositInterestWave(
   reference: IncomePayoutReferenceContext | undefined,
   canBatch: boolean
 ) {
-  const settleChunk = (rows: readonly DepositInterestRequest[]) =>
-    settleDepositInterestChunk(db, turn, rows, reference, canBatch);
-  for (let offset = 0; offset < requests.length; offset += 12)
-    await settleChunk(requests.slice(offset, offset + 12));
+  for (let offset = 0; offset < requests.length; offset += DEPOSIT_INTEREST_WAVE_SIZE)
+    await settleDepositInterestChunk(
+      db,
+      turn,
+      requests.slice(offset, offset + DEPOSIT_INTEREST_WAVE_SIZE),
+      reference,
+      canBatch
+    );
 }
 
 async function settleDepositInterestChunk(
@@ -55,11 +65,9 @@ async function settleDepositInterestChunk(
           ...reference,
           debtsByActor: reference.debtsByActor && new Map(reference.debtsByActor),
         };
-        const results: Awaited<ReturnType<typeof pay>>[] = [];
-        const settle = async (request: DepositInterestRequest) => {
-          results.push(await pay(tx, request, context));
-        };
-        for (const request of requests) await settle(request);
+        const results = await creditIncomeAfterTaxSources(tx, turn, requests, {
+          referenceContext: context,
+        });
         await bankMoneyMovesCollection<(typeof aliases)[number]>(tx).insertMany(aliases);
         return { results, debts: context.debtsByActor };
       });
@@ -70,6 +78,12 @@ async function settleDepositInterestChunk(
     } catch (error) {
       // The original source receipt remains authoritative after a wave refusal.
       if (!(error instanceof TurnMustStopError) && !isDuplicateKeyError(error)) throw error;
+      if (requests.length > 1) {
+        const middle = Math.ceil(requests.length / 2);
+        await settleDepositInterestChunk(db, turn, requests.slice(0, middle), reference, canBatch);
+        await settleDepositInterestChunk(db, turn, requests.slice(middle), reference, canBatch);
+        return;
+      }
     }
   }
   const settle = async (request: DepositInterestRequest) => request.apply(await pay(db, request));
