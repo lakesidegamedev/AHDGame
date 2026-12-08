@@ -619,7 +619,9 @@ describe("producer market native parity", () => {
         ],
       };
 
-      const jsResult = settleProducerMarket({ ...input, disableRust: true });
+      vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
+      const jsResult = settleProducerMarket(input);
+      vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
       selectBackend("wasm");
       const wasmResult = runRustSettleProducerMarket(input)!;
       selectBackend("napi");
