@@ -1,4 +1,5 @@
 import type { CreateIndexesOptions, Db, IndexSpecification } from "mongodb";
+import { CABINET_ESTATES_INDEX_SPECS } from "./cabinetEstates";
 import { ensureIndex } from "./helpers";
 
 const LEGACY_COLLECTION_BATCH_TWO_INDEXES: readonly {
@@ -161,12 +162,7 @@ const LEGACY_COLLECTION_BATCH_TWO_INDEXES: readonly {
     key: { nomineeId: 1, status: 1 },
     options: { name: "bundestagspraesidentNominations_nomineeId_status" },
   },
-  // Portfolio lists and foreign-installation duplicate checks share the country prefix.
-  {
-    collection: "cabinetEstates",
-    key: { countryId: 1, positionId: 1, archetypeId: 1, siteScope: 1, siteId: 1 },
-    options: { name: "cabinetEstates_countryId_positionId_archetypeId_siteScope_siteId" },
-  },
+  ...CABINET_ESTATES_INDEX_SPECS,
   // Cabinet transition cleanup deletes settings for one country.
   {
     collection: "cabinetSettings",
