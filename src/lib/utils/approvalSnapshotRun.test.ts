@@ -150,6 +150,26 @@ describe("snapshotApprovalsForTurn", () => {
 
     await snapshotApprovalsForTurn(db as unknown as Db, 500);
 
+    expect(db.collection("politicalMetrics").find).toHaveBeenCalledWith(
+      {},
+      {
+        projection: { countryId: 1, values: 1 },
+        batchSize: 10_000,
+      }
+    );
+    expect(db.collection("congressionalDistricts").find).toHaveBeenCalledWith(
+      {},
+      {
+        projection: { countryId: 1, stateId: 1, squares: 1 },
+        batchSize: 10_000,
+      }
+    );
+    expect(db.collection("macroMetrics").find).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        projection: expect.objectContaining({ economic: 1, governance: 1 }),
+      })
+    );
     expect(db.collection("states").distinct).not.toHaveBeenCalled();
     for (const name of [
       "cabinetMembers",

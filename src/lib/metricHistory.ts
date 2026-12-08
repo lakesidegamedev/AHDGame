@@ -47,7 +47,10 @@ export async function snapshotMetricHistory(db: Db, turn: number): Promise<numbe
   const docs = await macroMetricsCollection(db)
     .find(
       {},
-      { projection: Object.fromEntries(METRIC_CATEGORIES.map((category) => [category, 1])) }
+      {
+        projection: Object.fromEntries(METRIC_CATEGORIES.map((category) => [category, 1])),
+        batchSize: 10_000,
+      }
     )
     .toArray();
 

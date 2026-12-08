@@ -103,7 +103,6 @@
     "e71e8c17b54faeddabf62c6b1ab91f43456aa0a4c625bbe5d137a91529799fc7": 1,
     "b9a15968518e916aa4826c918628a9769889bb4db490a53c4d9baa82de5d835f": 1,
     "06d955ef593dc2e50e848ab6bd595af6023b0338f36b398a60b16494c02defe4": 1,
-    "1bf79776be34a74e508504bd486baf188daa85ddfb2f0e3b4b721c8724a1ac24": 1,
     "15710a6c2e9ed82322ac7694f4d89c1b9e70a2011d80373cca2919e729afb8d3": 1,
     "def236a1305acb04515ffd426b196edf785ec913c0d213d32b912b5495098084": 1,
     "d81dbcd2060b0d326430f58d45e896810768dbefc53f67d6001647a5bd6f72b0": 1,
@@ -1661,13 +1660,6 @@
       "owner": "processLotteryAnnuities",
       "expression": "db.collection<Character>(\"characters\").updateOne({ _id: character._id }, { $inc: { politicalInfluence: annuity.piPerTurn }, $set: { preeLotteryAnnuity: { piPerTurn: annuity.piPerTurn, turnsRemaining: annuity.turnsRemaining - 1, }, updatedAt: new Date(), }, })",
       "fingerprint": "e1611b2a0531ae79e2838efe4b2f5bb3dc1d0b170bdcc31b543c7bce3c9ca8e2"
-    },
-    {
-      "file": "src/lib/turn/stockExchangeSnapshot.ts",
-      "operation": "updateOne",
-      "owner": "generateStockExchangeSnapshots",
-      "expression": "collection.updateOne({ _id: snapshot._id }, { $set: snapshot }, { upsert: true })",
-      "fingerprint": "1bf79776be34a74e508504bd486baf188daa85ddfb2f0e3b4b721c8724a1ac24"
     },
     {
       "file": "src/lib/indexFunds/fundRedemptionLiquidity.ts",

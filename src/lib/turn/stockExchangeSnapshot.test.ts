@@ -616,6 +616,35 @@ describe("stockExchangeSnapshot", () => {
       expect(earliestBranch[1].$sort).toEqual({ corporationId: -1, turn: 1 });
     });
 
+    it("skips fallback history for corporations with every comparison point", async () => {
+      const corpId = new ObjectId();
+      const history = createMockChain([
+        {
+          _id: corpId,
+          h1: { turn: 99, sharePrice: 100 },
+          h24: { turn: 76, sharePrice: 80 },
+          h48: { turn: 52, sharePrice: 50 },
+        },
+      ]);
+      mockCollections({
+        corporations: createCorporationChain([createCorporation({ _id: corpId })]),
+        corporationHistory: history,
+      });
+      await generateStockExchangeSnapshots(100, mockDb);
+      expect(history.aggregate).toHaveBeenCalledTimes(4);
+      expect(
+        history.aggregate.mock.calls.every(
+          ([pipeline]) => pipeline[0].$match.turn.$gte === undefined
+        )
+      ).toBe(true);
+      const global = mockUpdateOne.mock.calls.find(([filter]) => filter._id === "global")![1].$set;
+      expect(global.listings[0]).toMatchObject({
+        priceChange1h: 0,
+        priceChange24h: 25,
+        priceChange48h: 100,
+      });
+    });
+
     it("reads settled income after loan interest publishes", async () => {
       const history = createMockChain([]);
       mockCollections({
@@ -628,7 +657,7 @@ describe("stockExchangeSnapshot", () => {
       });
       const snapshot = generateStockExchangeSnapshots(100, mockDb, interestPublished);
 
-      await vi.waitFor(() => expect(history.aggregate).toHaveBeenCalledTimes(4));
+      await vi.waitFor(() => expect(history.aggregate).toHaveBeenCalledTimes(3));
       const settledRead = () =>
         history.aggregate.mock.calls.find(([pipeline]) => pipeline[0].$match.turn.$lte === 100);
       expect(settledRead()).toBeUndefined();
