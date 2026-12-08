@@ -48,9 +48,12 @@ async function handleGet(request: Request) {
       const authUser = await getAuthUser();
       if (!authUser) return NextResponse.json({ myElection: null });
 
-      const character = await charactersCollection(db).findOne({
-        userId: new ObjectId(authUser.userId),
-      });
+      const character = await charactersCollection(db).findOne(
+        {
+          userId: new ObjectId(authUser.userId),
+        },
+        { projection: { _id: 1 } }
+      );
       if (!character) return NextResponse.json({ myElection: null });
 
       const blocking = await findBlockingActiveCandidacy(db, character._id);

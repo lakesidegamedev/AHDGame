@@ -56,7 +56,10 @@ export async function POST(request: Request) {
       });
     }
 
-    const character = await charactersCollection(db).findOne({ userId: user._id });
+    const character = await charactersCollection(db).findOne(
+      { userId: user._id },
+      { projection: { _id: 1, name: 1 } }
+    );
 
     if (user.singleplayerEntitledAt) {
       return NextResponse.json({

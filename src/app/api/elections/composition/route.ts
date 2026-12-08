@@ -81,7 +81,12 @@ export async function GET(request: Request) {
 
     const [officials, parties, activeElections, gameTime] = await Promise.all([
       electedOfficialsCollection(db).find(countryScope).toArray(),
-      politicalPartiesCollection(db).find({ countryId }).toArray(),
+      politicalPartiesCollection(db)
+        .find({ countryId })
+        .project<
+          Pick<PoliticalParty, "_id" | "sequentialId" | "name" | "color" | "economicPosition">
+        >({ _id: 1, sequentialId: 1, name: 1, color: 1, economicPosition: 1 })
+        .toArray(),
       electionsCollection(db)
         .find({ status: { $in: ["active", "upcoming"] }, ...countryScope })
         .toArray(),
