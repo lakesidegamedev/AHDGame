@@ -6,7 +6,6 @@ import type { CorporationDetailPageViewContext } from "./page";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { ContractOpportunityBanner } from "@/components/governmentContracts/ContractOpportunityBanner";
 
 import BackButton from "@/components/BackButton";
 
@@ -14,14 +13,8 @@ import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporationsClient";
 import { CorporationMasthead } from "@/components/corporation/CorporationMasthead";
 import AdminViewLabel from "@/components/corporation/AdminViewLabel";
 
-import { NationalizationStatusCard } from "@/components/corporation/NationalizationStatusCard";
+import { CorpNoticesPanel } from "@/components/corporation/CorpNoticesPanel";
 import { CorpLedgerProvider } from "@/components/corporation/ledger/LedgerContext";
-import { SwitchToCeoCharacterNotice } from "@/components/corporation/SwitchToCeoCharacterNotice";
-import { NoticeStrip } from "@/components/corporation/ledger/NoticeStrip";
-import { StaleTurnNotice } from "@/components/corporation/StaleTurnNotice";
-
-import BondMaturityNotice from "@/components/corporation/BondMaturityNotice";
-import PrivateNotListedNotice from "@/components/corporation/PrivateNotListedNotice";
 
 import { getLegalStructureForCorp } from "@/lib/corporations/legalStructure";
 
@@ -32,10 +25,7 @@ import {
   isCeoOfficeBlocked,
 } from "@/components/corporation/CorporationTabGroups";
 
-import {
-  corpIncomeBasis,
-  scaleToPeriod,
-} from "@/components/corporation/financials/financialsModel";
+import { corpIncomeBasis } from "@/components/corporation/financials/financialsModel";
 import {
   SectorsTab,
   SharesTab,
@@ -84,21 +74,11 @@ const ManagePrivateShareholdersPanel = dynamic(
   { ssr: false, loading: PanelFallback }
 );
 
-const AutopilotCard = dynamic(
-  () => import("@/components/corporation/AutopilotCard").then((m) => m.AutopilotCard),
-  { ssr: false, loading: PanelFallback }
-);
-
 const CorporateBankLoansPanel = dynamic(
   () =>
     import("@/components/corporation/bonds/CorporateBankLoansPanel").then(
       (m) => m.CorporateBankLoansPanel
     ),
-  { ssr: false, loading: PanelFallback }
-);
-
-const EditorialStancePanel = dynamic(
-  () => import("@/components/corporation/EditorialStancePanel").then((m) => m.EditorialStancePanel),
   { ssr: false, loading: PanelFallback }
 );
 
@@ -276,6 +256,35 @@ export function renderCorporationDetailPageView(
             onRefresh={fetchCorporation}
             onTrade={canTrade ? openTrade : undefined}
             showBanner
+            hideNotices
+          />
+
+          <CorpNoticesPanel
+            corpId={id}
+            corporation={corporation}
+            ceo={ceo}
+            financials={financials}
+            bondInfo={bondInfo}
+            nationalizationStatus={nationalizationStatus}
+            financialFogOfWar={financialFogOfWar}
+            activeTab={activeTab}
+            isCeo={isCeo}
+            isPendingCeo={isPendingCeo}
+            ceoIsInactive={ceoIsInactive}
+            isDefenceCorp={isDefenceCorp}
+            isModerator={isModerator}
+            isAdmin={isAdmin}
+            modViewEnabled={modViewEnabled}
+            modViewLoading={modViewLoading}
+            bondDefaultModalOpen={bondDefaultModalOpen}
+            ceoOfficeBlocked={!!myCharacterId && isCeoOfficeBlocked(searchParams.get("tab"), isCeo)}
+            myCharacterId={myCharacterId}
+            myCorporationId={myCorporation?.id ?? null}
+            onTabChange={setTab}
+            onOpenBondDefault={() => setBondDefaultModalOpen(true)}
+            onAcceptCeo={handleAcceptCeo}
+            onDeclineCeo={handleDeclineCeo}
+            onEnableModView={enableModView}
           />
 
           {corporation.canDirectAsParent && corporation.parentCorporation && (
@@ -285,107 +294,6 @@ export function renderCorporationDetailPageView(
               parent={corporation.parentCorporation}
               onRefresh={fetchCorporation}
             />
-          )}
-
-          {isCeo &&
-            activeTab === "overview" &&
-            corporation.countryId &&
-            (isDefenceCorp ||
-              (corporation.type === "extraction" && corporation.contractIssuanceEnabled)) && (
-              <ContractOpportunityBanner
-                corporationId={corporation._id}
-                countryId={corporation.countryId}
-                type={
-                  isDefenceCorp && corporation.type === "extraction"
-                    ? "all"
-                    : isDefenceCorp
-                      ? "defence"
-                      : "extraction"
-                }
-              />
-            )}
-
-          <NationalizationStatusCard
-            corpId={id}
-            status={nationalizationStatus}
-            hasExposure={
-              isCeo ||
-              corporation.shareholders?.some(
-                (holder) =>
-                  (!!myCharacterId && holder.characterId === myCharacterId) ||
-                  (!!myCorporation?.id && holder.corporationId === myCorporation.id)
-              ) === true
-            }
-          />
-
-          {/* Bond principal is repaid in one lump on the maturity turn, and that
-            debit is inside the same negative-liquid-capital test that declares a
-            default. Players read the coupon as the whole cost of borrowing, so
-            the notice lives here, above the tabs, rather than on the Bonds tab
-            nobody opens between issuing a bond and being charged for it. */}
-          <BondMaturityNotice
-            bondInfo={bondInfo}
-            liquidCurrencyCode={corporation.liquidCurrencyCode}
-            liquidCapital={corporation.liquidCapital}
-            // The detail payload has the latest realized turn, not a retained earnings average.
-            recentRetainedEarningsPerTurn={
-              financials &&
-              typeof financials.realizedIncome === "number" &&
-              Number.isFinite(financials.realizedIncome)
-                ? scaleToPeriod(corpIncomeBasis(financials).retained, "turn")
-                : null
-            }
-            corporationName={corporation.name}
-            corporationId={corporation._id ?? id}
-          />
-
-          {/* Ticket #1153: a private corporation is deliberately excluded from
-            every exchange snapshot, but nothing said so, so its owner read the
-            absence as a listing that had failed and waited turns for it. Say it
-            on the page they are already looking at, and say what changes it.
-            The owner can dismiss the notice for this corporation. */}
-          {corporation.isPrivate && isCeo && (
-            <PrivateNotListedNotice
-              corporationId={corporation._id ?? id}
-              corporationName={corporation.name}
-            />
-          )}
-
-          <StaleTurnNotice dataTurn={corporation.currentTurn} />
-
-          {!isCeo &&
-            corporation.viewerAccountRunsCorporation &&
-            ceo?.characterId &&
-            !ceo.isNpp &&
-            !ceo.isImperial && (
-              <SwitchToCeoCharacterNotice characterId={ceo.characterId} characterName={ceo.name} />
-            )}
-
-          {corporation.isPrivate && !isCeo && (isModerator || isAdmin) && (
-            <NoticeStrip
-              tone="info"
-              tag="Moderator"
-              action={
-                modViewEnabled ? (
-                  <span className="text-body-sm font-medium text-info">Mod view active</span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={enableModView}
-                    disabled={modViewLoading}
-                    className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad)-2px)] border border-card-border px-2.5 text-body-sm font-medium text-foreground hover:bg-card-elevated disabled:opacity-50"
-                  >
-                    {modViewLoading ? "Enabling" : "Mod view"}
-                  </button>
-                )
-              }
-            >
-              <span className="font-medium text-foreground">Moderator view.</span>{" "}
-              <span className="text-muted">
-                Unlock this private corporation&apos;s financial screens read-only. Each unlock is
-                written to the moderator audit log.
-              </span>
-            </NoticeStrip>
           )}
 
           {corporation.isPrivate &&
@@ -497,68 +405,6 @@ export function renderCorporationDetailPageView(
             </p>
           )}
 
-          {isCeo &&
-            !corporation.countryOwnerId &&
-            bondInfo?.bonds?.some((b) => b.defaulted) &&
-            !bondDefaultModalOpen && (
-              <NoticeStrip
-                tone="error"
-                tag="Bond default"
-                action={
-                  <button
-                    type="button"
-                    onClick={() => setBondDefaultModalOpen(true)}
-                    className="inline-flex h-7 shrink-0 items-center rounded-[calc(var(--corp-rad)-2px)] border border-error bg-error px-2.5 text-body-sm font-medium text-background hover:bg-error/90"
-                  >
-                    Open resolution
-                  </button>
-                }
-              >
-                <span className="font-semibold text-error">Bond default.</span> Pay, refinance or
-                dissolve from the resolution panel.
-              </NoticeStrip>
-            )}
-
-          {isPendingCeo && (
-            <NoticeStrip
-              tone="warning"
-              tag="CEO offer"
-              action={
-                <div className="flex gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleAcceptCeo}
-                    className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad)-2px)] border border-success bg-success px-2.5 text-body-sm font-medium text-background hover:bg-success/90"
-                  >
-                    Accept
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDeclineCeo}
-                    className="inline-flex h-7 items-center rounded-md border border-card-border px-2.5 text-body-sm font-medium text-muted hover:text-foreground"
-                  >
-                    Decline
-                  </button>
-                </div>
-              }
-            >
-              <span className="font-semibold text-warning">
-                You have been offered the CEO seat at {corporation.name}.
-              </span>{" "}
-              <span className="text-muted">
-                Shareholders voted you their first choice. You can hold one CEO seat at a time.
-              </span>
-            </NoticeStrip>
-          )}
-
-          {!!myCharacterId && isCeoOfficeBlocked(searchParams.get("tab"), isCeo) && (
-            <NoticeStrip tone="warning" tag="CEO Office">
-              <span className="text-muted">
-                The CEO Office is only open to this corporation&apos;s CEO.
-              </span>
-            </NoticeStrip>
-          )}
-
           {/* Grouped two-level tabs use the same navigation as the state and region pages.
             Twelve-plus top-level tabs used to overflow into a sideways-scrolling
             row; they are now five groups, each with its own sub-tab row. */}
@@ -583,45 +429,24 @@ export function renderCorporationDetailPageView(
               return (
                 <div className="space-y-8">
                   {tab === "overview" && (
-                    <div className="space-y-6">
-                      {isCeo && (
-                        <AutopilotCard
-                          corporation={corporation}
-                          corpId={id}
-                          onTabChange={setTab}
-                          onRefresh={fetchCorporation}
-                        />
-                      )}
-                      <OverviewTab
-                        corporation={corporation}
-                        financials={financials}
-                        balanceSheet={balanceSheet}
-                        bondInfo={bondInfo}
-                        bondInfoFailed={bondInfoFailed}
-                        onRetryBondInfo={() => void fetchBondInfo({ force: true })}
-                        sectors={sectors}
-                        corpId={id}
-                        periodView={periodView}
-                        onPeriodViewChange={setPeriodView}
-                        onTabChange={setTab}
-                        financialFogOfWar={financialFogOfWar}
-                        isCeo={isCeo}
-                        myCharacterId={myCharacterId}
-                        openVotes={openVotes}
-                        onTrade={canTrade ? openTrade : undefined}
-                      />
-                      {corporation.mediaEditorialEnabled === true &&
-                        (corporation.type === "media" ||
-                          corporation.secondaryType === "media" ||
-                          sectors.some((sector) => sector.sectorType === "media")) && (
-                          <EditorialStancePanel
-                            corporationId={id}
-                            stance={corporation.editorialStance}
-                            isCeo={corporation.canEditEditorialStance === true}
-                            onSaved={() => void fetchCorporation()}
-                          />
-                        )}
-                    </div>
+                    <OverviewTab
+                      corporation={corporation}
+                      financials={financials}
+                      balanceSheet={balanceSheet}
+                      bondInfo={bondInfo}
+                      bondInfoFailed={bondInfoFailed}
+                      onRetryBondInfo={() => void fetchBondInfo({ force: true })}
+                      sectors={sectors}
+                      corpId={id}
+                      periodView={periodView}
+                      onPeriodViewChange={setPeriodView}
+                      onTabChange={setTab}
+                      financialFogOfWar={financialFogOfWar}
+                      isCeo={isCeo}
+                      myCharacterId={myCharacterId}
+                      openVotes={openVotes}
+                      onTrade={canTrade ? openTrade : undefined}
+                    />
                   )}
 
                   {tab === "financials" && financials && (
@@ -903,6 +728,7 @@ export function renderCorporationDetailPageView(
                         onRefresh={fetchCorporation}
                         myCashOnHand={myCashOnHand}
                         myCurrencyBalances={myCurrencyBalances}
+                        onTabChange={setTab}
                       />
                     </div>
                   )}

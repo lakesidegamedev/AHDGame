@@ -35,6 +35,7 @@ export function MastheadIdentity({
   onOpenSettings,
   wikiAction,
   actions,
+  autopilotActive = false,
 }: {
   corporation: CorporationDetail;
   ceo: CEO | null;
@@ -45,7 +46,9 @@ export function MastheadIdentity({
   onOpenSettings: () => void;
   /** The CEO's "Create wiki page" control when no page is published yet. */
   wikiAction?: ReactNode;
-  actions: ReactNode;
+  actions?: ReactNode;
+  /** Shows a compact status pill when autopilot is running in CEO Office. */
+  autopilotActive?: boolean;
 }) {
   const hqFlag = STATE_FLAGS[corporation.headquartersState];
   const wikiPublished =
@@ -53,37 +56,47 @@ export function MastheadIdentity({
 
   return (
     <div className="flex min-w-0 flex-col justify-between gap-4">
-      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-body-sm font-semibold uppercase tracking-[0.1em] text-muted">
-        <span className="rounded-[3px] border border-primary px-2 py-1 text-foreground">
-          {/* Private once only: the ticker badge carries just the symbol and the
-              status word is skipped when the legal form already says private. */}
-          {corporation.isPrivate ? ticker : `${exchangeLabel}: ${ticker}`}
-        </span>
-        {isCeo ? (
-          // The CEO changes the sector type in Settings; the label is the
-          // place players look for it (ticket 1456).
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            title="Change sector type in corporation settings"
-            className="min-h-7 uppercase underline decoration-dotted underline-offset-4 hover:text-foreground"
-          >
-            {typeLabel}
-          </button>
-        ) : (
-          <span>{typeLabel}</span>
-        )}
-        {corporation.legalStructureLabel && <span>{corporation.legalStructureLabel}</span>}
-        {!(corporation.isPrivate && /private/i.test(corporation.legalStructureLabel ?? "")) && (
-          <span
-            className={corporation.isPrivate ? "" : "inline-flex items-center gap-1.5 text-success"}
-          >
-            {!corporation.isPrivate && (
-              <i aria-hidden className="inline-block h-[7px] w-[7px] rounded-full bg-success" />
-            )}
-            {corporation.isPrivate ? "Private" : "Public"}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-body-sm font-semibold uppercase tracking-[0.1em] text-muted">
+          <span className="rounded-[3px] border border-primary px-2 py-1 text-foreground">
+            {/* Private once only: the ticker badge carries just the symbol and the
+                status word is skipped when the legal form already says private. */}
+            {corporation.isPrivate ? ticker : `${exchangeLabel}: ${ticker}`}
           </span>
-        )}
+          {isCeo ? (
+            // The CEO changes the sector type in Settings; the label is the
+            // place players look for it.
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              title="Change sector type in corporation settings"
+              className="min-h-7 uppercase underline decoration-dotted underline-offset-4 hover:text-foreground"
+            >
+              {typeLabel}
+            </button>
+          ) : (
+            <span>{typeLabel}</span>
+          )}
+          {corporation.legalStructureLabel && <span>{corporation.legalStructureLabel}</span>}
+          {!(corporation.isPrivate && /private/i.test(corporation.legalStructureLabel ?? "")) && (
+            <span
+              className={
+                corporation.isPrivate ? "" : "inline-flex items-center gap-1.5 text-success"
+              }
+            >
+              {!corporation.isPrivate && (
+                <i aria-hidden className="inline-block h-[7px] w-[7px] rounded-full bg-success" />
+              )}
+              {corporation.isPrivate ? "Private" : "Public"}
+            </span>
+          )}
+          {autopilotActive && (
+            <span className="rounded-[3px] border border-primary/40 bg-primary/10 px-2 py-0.5 normal-case tracking-normal text-primary">
+              Autopilot: On
+            </span>
+          )}
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
 
       <div className="flex min-w-0 items-center gap-4">
@@ -179,8 +192,6 @@ export function MastheadIdentity({
         )}
         {!wikiPublished && wikiAction && <Fact label="Wiki">{wikiAction}</Fact>}
       </div>
-
-      <div className="flex flex-wrap gap-2">{actions}</div>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { OperatingReserveConfirmDialog } from "@/components/corporation/shares/OperatingReserveConfirm";
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Toast } from "@/components/ui";
 import type { ToastVariant } from "@/components/ui/Toast";
@@ -196,15 +197,23 @@ export default function SharesTab({
 
       <OwnershipOverview corporation={corporation} />
 
-      <Segmented
-        ariaLabel="Shares view"
-        options={[
-          { value: "market", label: "Market" },
-          { value: "history", label: "History" },
-        ]}
-        value={activeSubTab}
-        onChange={setActiveSubTab}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Segmented
+          ariaLabel="Shares view"
+          options={[
+            { value: "market", label: "Market" },
+            { value: "history", label: "History" },
+          ]}
+          value={activeSubTab}
+          onChange={setActiveSubTab}
+        />
+        <Link
+          href={`/corporation/${corpId}/resolutions`}
+          className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border px-2.5 text-body-sm font-medium text-foreground hover:bg-card-elevated"
+        >
+          Shareholder resolutions
+        </Link>
+      </div>
 
       {activeSubTab === "market" && (
         <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_300px]">
