@@ -958,6 +958,52 @@ export function advanceProducerEconomy(
     const planningSiteCache = createPlanningSiteCache(tables);
     setupClock.lap("setupPlanningTablesMs");
     clock.lap("economySetupMs");
+    const bindUnpreparedPlanningTrial = () => {
+      const market = buildTrialInput(false, planningBuyers(consumerOrders), true);
+      const orderById = indexById(market.orders);
+      const patchesByPlan = new Map<string, ((units: number) => void)[]>();
+      const patchesFor = (id: string) => {
+        let patches = patchesByPlan.get(id);
+        if (!patches) patchesByPlan.set(id, (patches = []));
+        return patches;
+      };
+      for (let i = 0; i < outputOfferTemplates.length; i++) {
+        const { planId, stock, unitsPerOutput } = outputOfferTemplates[i];
+        const offer = market.offers[staticOffers.length + i];
+        patchesFor(planId).push((units) => {
+          offer.units = stock + units * unitsPerOutput;
+        });
+      }
+      for (let i = 0; i < plans.length; i++) {
+        for (const { orderIds, stock, unitsPerOutput } of planPlanningInputs[i]) {
+          const order = orderById.get(orderIds[0]);
+          if (!order) continue;
+          const reserved = orderIds.slice(1).map((id) => ({
+            order: orderById.get(id)!,
+            units: reservedUnitsById.get(id)!,
+          }));
+          patchesFor(plans[i].id).push((outputUnits) => {
+            const units = Math.max(0, outputUnits * unitsPerOutput - stock);
+            order.units = units;
+            if (order.quantityGroup) order.quantityGroup.maximumUnits = units;
+            for (const row of reserved) row.order.units = Math.min(units, row.units);
+          });
+        }
+      }
+      // These rows belong only to planning trials, whose receipts are discarded.
+      return () => {
+        for (const id of dirtyPlanIds) {
+          const units = plannedById.get(id)!;
+          for (const patch of patchesByPlan.get(id) ?? []) patch(units);
+        }
+        dirtyPlanIds.clear();
+        trialRuns++;
+        return settleProducerMarket({
+          ...market,
+          credit: Object.keys(inputCredit).length > 0 ? inputCredit : undefined,
+        });
+      };
+    };
     const storeResaleRunUnits = (
       costOf?: (id: string) => number | undefined,
       orders = consumerOrders
@@ -970,6 +1016,7 @@ export function advanceProducerEconomy(
         costOf,
       });
     let planningBuyerOrders: PurchaseOrder[] | undefined;
+    let unpreparedPlanningTrial: ReturnType<typeof bindUnpreparedPlanningTrial> | undefined;
     const routedCosts = new Float64Array(tables.stateCount);
     const previousPlanningDeltas = new Float64Array(plans.length);
     const reversalCount = new Uint8Array(plans.length);
@@ -980,7 +1027,9 @@ export function advanceProducerEconomy(
       const passResult = ready?.settlePlanningPass();
       const settled = passResult
         ? undefined
-        : trial(false, (planningBuyerOrders ??= planningBuyers(consumerOrders)), true);
+        : usePrepared
+          ? trial(false, (planningBuyerOrders ??= planningBuyers(consumerOrders)), true)
+          : (unpreparedPlanningTrial ??= bindUnpreparedPlanningTrial())();
       if (passResult) trialRuns++;
       clock.lap("planningTrialMs");
       let deliveredOf: (id: string, index: number) => number | undefined;

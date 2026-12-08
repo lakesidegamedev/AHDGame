@@ -89,6 +89,11 @@ export function landedPriceOrderGate(
   if (tariffIndex.size === 0) return (order) => order;
   type PricedOffer = { unitPrice: number; index: number };
   type Restrictions = Map<readonly string[], readonly string[]>;
+  type CountryExclusions = {
+    routes: { rows: PricedOffer[]; multiplier: number }[];
+    byPrice: Map<number, readonly string[]>;
+    byCutoffs: Map<string, readonly string[]>;
+  };
   const byBook = new Map<
     string,
     {
@@ -96,11 +101,12 @@ export function landedPriceOrderGate(
       byCountry: Map<string, PricedOffer[]>;
       byAccount: Map<string, string[]>;
       restrictions: Restrictions;
-      excludedByCountry: Map<string, Map<number, readonly string[]>>;
+      excludedByCountry: Map<string, CountryExclusions>;
       excludedByIndexes: Map<string, readonly string[]>;
     }
   >();
   const ownerOf = new Map(offers.map((offer) => [offer.id, offer.accountId]));
+  const uniqueOfferIds = ownerOf.size === offers.length;
   for (const offer of offers) {
     const key = `${offer.commodity}\0${offer.book}`;
     let book = byBook.get(key);
@@ -144,19 +150,25 @@ export function landedPriceOrderGate(
   };
   const excludedFor = (order: PurchaseOrder, book: Book): readonly string[] => {
     const country = order.countryId!;
-    const byExporter = tariffIndex.get(order.commodity)?.get(country);
-    if (!byExporter) return EMPTY_EXCLUDED;
-    let byPrice = book.excludedByCountry.get(country);
-    if (!byPrice) book.excludedByCountry.set(country, (byPrice = new Map()));
+    let exclusions = book.excludedByCountry.get(country);
+    if (!exclusions) {
+      const byExporter = tariffIndex.get(order.commodity)?.get(country);
+      if (!byExporter) return EMPTY_EXCLUDED;
+      const routes: CountryExclusions["routes"] = [];
+      for (const [exporter, rate] of byExporter) {
+        const rows = book.byCountry.get(exporter);
+        if (rows) routes.push({ rows, multiplier: 1 + rate });
+      }
+      exclusions = { routes, byPrice: new Map(), byCutoffs: new Map() };
+      book.excludedByCountry.set(country, exclusions);
+    }
+    const { routes, byPrice, byCutoffs } = exclusions;
     const cached = byPrice.get(order.maximumUnitPrice);
     if (cached) return cached;
 
-    const indexes: number[] = [];
     const limit = order.maximumUnitPrice * (1 + 1e-12);
-    for (const [exporter, rate] of byExporter) {
-      const rows = book.byCountry.get(exporter);
-      if (!rows) continue;
-      const multiplier = 1 + rate;
+    const cutoffs: number[] = [];
+    for (const { rows, multiplier } of routes) {
       let lo = 0;
       let hi = rows.length;
       // Multiplication preserves the landed-price rounding at the boundary.
@@ -165,10 +177,18 @@ export function landedPriceOrderGate(
         if (rows[mid].unitPrice * multiplier > limit) lo = mid + 1;
         else hi = mid;
       }
-      for (let i = 0; i < lo; i++) indexes.push(rows[i].index);
+      cutoffs.push(lo);
     }
-    indexes.sort((a, b) => a - b);
-    const ids = internExcluded(book, indexes);
+    const key = cutoffs.join(",");
+    let ids = byCutoffs.get(key);
+    if (!ids) {
+      const indexes: number[] = [];
+      for (let r = 0; r < routes.length; r++)
+        for (let i = 0; i < cutoffs[r]; i++) indexes.push(routes[r].rows[i].index);
+      indexes.sort((a, b) => a - b);
+      ids = internExcluded(book, indexes);
+      byCutoffs.set(key, ids);
+    }
     byPrice.set(order.maximumUnitPrice, ids);
     return ids;
   };
@@ -230,7 +250,18 @@ export function landedPriceOrderGate(
     }
     let eligible = restrictions.get(excluded);
     if (!eligible) {
-      eligible = buildRestricted(prior ?? book.ids, excluded, prior != null);
+      if (!prior && uniqueOfferIds) {
+        const kept: string[] = [];
+        let next = 0;
+        for (const index of indexesOf.get(excluded)!) {
+          while (next < index) kept.push(book.ids[next++]);
+          next++;
+        }
+        while (next < book.ids.length) kept.push(book.ids[next++]);
+        eligible = kept;
+      } else {
+        eligible = buildRestricted(prior ?? book.ids, excluded, prior != null);
+      }
       restrictions.set(excluded, eligible);
     }
     return eligible === prior ? order : { ...order, eligibleOfferIds: eligible };
