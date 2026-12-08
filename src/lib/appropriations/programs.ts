@@ -8,7 +8,7 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { latestRegionalPoliciesByType } from "@/lib/governmentFinance/regionalProgramClaims";
 import { computeRegionalSpendingByCategory } from "@/lib/budget/regionalSpending";
 import { getLaw } from "@/lib/politicalLegislation/catalog";
-import type { CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { enactedLawsCollection } from "@/lib/db/repositories/enactedLaws";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
@@ -44,6 +44,7 @@ import {
   type SupplyBudgetLine,
 } from "./rules/programFunding";
 import type { SupplyProgram } from "./rules";
+import { usAnnualSecurityProgram, usesUSAppropriations } from "./rules/usAppropriations";
 
 export interface SupplyScope {
   countryId: CountryId;
@@ -55,7 +56,7 @@ export interface DocketProgram extends SupplyProgram {
 
 async function legacyPrograms(db: Db, scope: SupplyScope): Promise<DocketProgram[]> {
   const country =
-    scope.countryId === "US"
+    scope.countryId === COUNTRY_CONFIGS.US.id
       ? { $or: [{ countryId: "US" }, { countryId: { $exists: false } }] }
       : { countryId: scope.countryId };
   const laws = await enactedLawsCollection(db)
@@ -159,7 +160,12 @@ async function legacyPrograms(db: Db, scope: SupplyScope): Promise<DocketProgram
     ];
     if (!cost.some((value) => typeof value === "number" && value > 0)) continue;
     const type = byId.get(law.legislationTypeId);
-    if (externalSupplyProgram(law.legislationTypeId, law.budgetCategory ?? type?.budgetCategory))
+    const federalAnnual =
+      usesUSAppropriations(scope) && usAnnualSecurityProgram(law.legislationTypeId);
+    if (
+      !federalAnnual &&
+      externalSupplyProgram(law.legislationTypeId, law.budgetCategory ?? type?.budgetCategory)
+    )
       continue;
     const semantics =
       type?.policyOptions?.[law.policyOptionIndex ?? -1]?.implementation?.fundingSemantics ??
@@ -167,11 +173,13 @@ async function legacyPrograms(db: Db, scope: SupplyScope): Promise<DocketProgram
     programs.set(law.legislationTypeId, {
       programId: law.legislationTypeId,
       title: law.title,
-      protected: legacyProgramProtected(
-        law.legislationTypeId,
-        law.budgetCategory ?? type?.budgetCategory,
-        semantics
-      ),
+      protected:
+        !federalAnnual &&
+        legacyProgramProtected(
+          law.legislationTypeId,
+          law.budgetCategory ?? type?.budgetCategory,
+          semantics
+        ),
     });
   }
   if (scope.stateId && policies.length) {

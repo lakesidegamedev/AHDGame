@@ -52,6 +52,37 @@ describe("National chair sponsorship access", () => {
     await memory.collection("electedOfficials").updateMany({}, { $set: { countryId: "BR" } });
     expect((await access()).sponsor).toBeNull();
   });
+  it("permits another federal package or a temporary measure while the party sponsors an annual bill", async () => {
+    const plan = {
+      packageId: "defense" as const,
+      periodStart: 40,
+      kind: "annual" as const,
+      lines: [],
+    };
+    await memory
+      .collection("bills")
+      .insertOne({
+        countryId: "US",
+        nppSponsored: true,
+        sponsorParty: "1",
+        status: "active",
+        supplyPlan: plan,
+      });
+    const check = (funding: import("@/lib/appropriations/rules").SupplyPlan) =>
+      resolveNationalPartyNppAccess(
+        memory as unknown as Db,
+        "US",
+        actor,
+        chambers,
+        () => 0,
+        funding
+      );
+    expect((await check(plan)).blocked).toBe(true);
+    expect((await check({ ...plan, packageId: "agriculture" })).sponsor).not.toBeNull();
+    expect((await check({ ...plan, kind: "continuation" })).sponsor).not.toBeNull();
+    expect((await check({ ...plan, periodStart: 88 })).sponsor).not.toBeNull();
+    expect((await access()).sponsor).not.toBeNull();
+  });
   it.each(NATIONAL_NPP_IN_FLIGHT)(
     "blocks another NPP bill across chambers while a bill is %s",
     async (status) => {

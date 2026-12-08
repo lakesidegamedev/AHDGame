@@ -28,7 +28,9 @@ import { proposeNationalBill } from "./proposeNationalBill";
 vi.mock("@/lib/appropriations/config", () => ({ appropriationsStartTurn: vi.fn(() => 1) }));
 vi.mock("@/lib/appropriations/service", async () => {
   const { buildSupplyStatement } = await import("@/lib/appropriations/rules/statement");
-  const programs = [{ programId: "benefit_outreach", title: "Benefit outreach", protected: false }];
+  const programs = [
+    { programId: "us.health.outcomes.primary", title: "Benefit outreach", protected: false },
+  ];
   const statement = buildSupplyStatement({
     currencyCode: "USD",
     fiscalYear: 2027,
@@ -41,8 +43,8 @@ vi.mock("@/lib/appropriations/service", async () => {
       baselineTotal: 1200,
       lines: [
         {
-          id: "benefit_outreach",
-          programId: "benefit_outreach",
+          id: "us.health.outcomes.primary",
+          programId: "us.health.outcomes.primary",
           title: "Benefit outreach",
           category: "welfare",
           kind: "annual",
@@ -256,30 +258,37 @@ describe("proposeNationalBill — origin/current chamber storage", () => {
       provisions: [],
       supplyPlan: {
         periodStart: 49,
+        packageId: "labor-hhs-education",
         kind: "annual",
-        lines: [{ programId: "benefit_outreach", percent: 75 }],
+        lines: [{ programId: "us.health.outcomes.primary", percent: 75 }],
       },
     });
     expect(result.status).toBe(201);
+    expect(db.collectionMocks.bills!.findOne).toHaveBeenCalledWith(expect.objectContaining({
+      "supplyPlan.packageId": "labor-hhs-education",
+      "supplyPlan.periodStart": 49,
+      "supplyPlan.kind": "annual",
+    }));
     expect(insertedBill()).toMatchObject({
+      title: "Labor, Health and Human Services, Education, and Related Agencies Appropriations Act (turn 49)",
       status: "proposed",
       floorLeadershipGate: true,
       originChamber: "house",
       supplyStatement: {
         asOfTurn: 5,
         proposalPeriodStart: 49,
-        baselineTotal: 1200,
-        currentTotal: 1200,
-        proposedTotal: 950,
-        lines: [
-          expect.objectContaining({ id: "benefit_outreach", proposedAnnual: 750 }),
-          expect.objectContaining({ id: "benefits", proposedAnnual: 200 }),
-        ],
+        baselineTotal: 1000,
+        currentTotal: 1000,
+        proposedTotal: 750,
+        lines: [expect.objectContaining({ id: "us.health.outcomes.primary", proposedAnnual: 750 })],
       },
       supplyPlan: {
         periodStart: 49,
+        packageId: "labor-hhs-education",
         kind: "annual",
-        lines: [{ programId: "benefit_outreach", percent: 75, title: "Benefit outreach" }],
+        lines: [
+          { programId: "us.health.outcomes.primary", percent: 75, title: "Benefit outreach" },
+        ],
       },
     });
     expect(service.loadSupplyDocket).toHaveBeenCalledWith(
@@ -288,6 +297,30 @@ describe("proposeNationalBill — origin/current chamber storage", () => {
       5
     );
     expect(service.enactSupplyBill).not.toHaveBeenCalled();
+  });
+
+  it("rejects federal filings with no package or a different package's programs", async () => {
+    const { authUser } = seatDelegate({ countryId: "US", officeType: "house" });
+    const common = {
+      title: "Funding",
+      summary: "Annual appropriations",
+      chamber: "house",
+      category: "appropriations",
+      provisions: [],
+    };
+    const plan = {
+      kind: "annual" as const,
+      periodStart: 49,
+      lines: [{ programId: "us.health.outcomes.primary", percent: 75 }],
+    };
+    for (const supplyPlan of [plan, { ...plan, packageId: "defense" as const }]) {
+      const result = await proposeNationalBill(db as unknown as Db, "US", authUser, {
+        ...common,
+        supplyPlan,
+      });
+      expect(result.status).toBe(400);
+    }
+    expect(db.collectionMocks.bills!.insertOne).not.toHaveBeenCalled();
   });
 
   it("leaves appropriations closed in a disabled world without charging the sponsor", async () => {

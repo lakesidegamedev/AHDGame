@@ -7,6 +7,8 @@ import {
   type SupplyState,
 } from "../rules";
 
+import { statementForUSAppropriation } from "./usAppropriations";
+
 export type StatementBasis =
   "national-budget" | "department-authority" | "state-budget" | "regional-budget";
 export type StatementKind =
@@ -172,6 +174,7 @@ export function projectSupplyStatement(
   statement: SupplyStatement,
   plan: SupplyPlan
 ): SupplyStatement {
+  if (plan.packageId) statement = statementForUSAppropriation(statement, plan.packageId);
   const next = plan.periodStart === statement.nextPeriodStart;
   const amendments = new Map(
     plan.kind === "annual" ? plan.lines.map((l) => [l.programId, l.percent]) : []

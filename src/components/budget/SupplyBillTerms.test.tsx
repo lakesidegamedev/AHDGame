@@ -130,3 +130,20 @@ describe("filed spending statement", () => {
     expect(screen.queryByRole("heading", { name: "Government spending statement" })).toBeNull();
   });
 });
+
+it("keeps a federal package's filed schedule and total separate from the rest of government", () => {
+  const plan: SupplyPlan = {
+    kind: "annual",
+    periodStart: 49,
+    packageId: "financial-services",
+    lines: [],
+  };
+  render(<SupplyBillTerms plan={plan} statement={projectSupplyStatement(book, plan)} />);
+  expect(screen.getByRole("heading", { name: "Bill spending statement" })).toBeTruthy();
+  expect(screen.getByText("Financial Services and General Government.")).toBeTruthy();
+  expect(screen.queryByText("Debt interest")).toBeNull();
+  expect(screen.queryByText("Retirement benefits")).toBeNull();
+  expect(screen.getByText("Proposed", { selector: "dt" }).nextElementSibling?.textContent).toEqual(
+    "$9,000"
+  );
+});

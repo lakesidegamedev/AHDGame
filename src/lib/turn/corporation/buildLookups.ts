@@ -327,7 +327,8 @@ export async function buildCorporationLookups(
             budget.countryId,
             budget.legislativeSupply,
             supplyTurn,
-            supplyStart
+            supplyStart,
+            "national"
           );
           if (!supply || !budget.spending) return budget;
           return {

@@ -146,6 +146,11 @@ describe("proposeStateBill — industry subsidy bills", () => {
     expect(rejected.status).toBe(400);
     expect(db.collection("characters").updateOne).not.toHaveBeenCalled();
     expect(db.collection("stateBills").insertOne).not.toHaveBeenCalled();
+    const rejectedPackage = await proposeStateBill(db as unknown as Db, "CN", "xb", authUser(), {
+      ...supply,
+      supplyPlan: { ...supply.supplyPlan, packageId: "agriculture" },
+    });
+    expect(rejectedPackage.status).toBe(400);
     const result = await proposeStateBill(db as unknown as Db, "CN", "xb", authUser(), supply);
     expect(result.status).toBe(200);
     expect(db.collection("stateBills").insertOne).toHaveBeenCalledWith(

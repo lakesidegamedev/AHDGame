@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
 import type { Character } from "@/lib/db/types";
+import { usesUSAppropriations } from "./rules/usAppropriations";
 import { getSubNationalLegislatureKey, type CountryId } from "@/lib/constants/countries";
 import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
@@ -62,7 +63,14 @@ export async function docketSponsors(
         { projection: { officeType: 1 } }
       )
       .toArray(),
-    resolveNationalPartyNppAccess(db, countryId, character, chambers),
+    resolveNationalPartyNppAccess(
+      db,
+      countryId,
+      character,
+      chambers,
+      undefined,
+      usesUSAppropriations({ countryId }) ? "federal-docket" : undefined
+    ),
   ]);
   return [
     ...chambers

@@ -22,6 +22,7 @@ import { resetLawFamilyById } from "@/lib/resetLegislation/catalog";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { isResetV2Country, resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
 import { appropriationsStartTurn } from "./config";
+import { usesUSAppropriations } from "./rules/usAppropriations";
 import type { SupplyScope } from "./programs";
 import type { SupplyPlan } from "./rules";
 import {
@@ -216,7 +217,7 @@ export async function loadSupplyStatements(
               reserves.find((r) => r.countryId === countryId),
               laws.filter((l) => l.country === countryId && l.effectiveTurn <= turn)
             )
-          : nationalStatementBook(spending);
+          : nationalStatementBook(spending, usesUSAppropriations(scope));
     const yearAt = (t: number) => Math.floor((Math.max(1, t) - 1) / TURNS_PER_YEAR);
     const fiscalYear =
       typeof game?.currentYear === "number"

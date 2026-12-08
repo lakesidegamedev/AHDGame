@@ -5,6 +5,10 @@
  */
 import assert from "node:assert/strict";
 import { MongoClient, ObjectId, type Db, type Document, type ClientSession } from "mongodb";
+import {
+  US_APPROPRIATIONS,
+  usAppropriationForProgram,
+} from "@/lib/appropriations/rules/usAppropriations";
 import { renewUnopposedSupply } from "@/lib/appropriations/automatic";
 import { fiscalPeriod, supplyStatus, type SupplyPlan } from "@/lib/appropriations/rules";
 import {
@@ -33,7 +37,8 @@ const fields: Record<string, string> = {
   federalBudget: "countryId currencyCode spending",
   stateBudgets:
     "countryId authorizedSpending spending regionalProgramSettlements financing.annualInterest",
-  regionalBudgets: "countryId enactedBillCosts programSettlements subsidyCosts financing.annualInterest interestPayments",
+  regionalBudgets:
+    "countryId enactedBillCosts programSettlements subsidyCosts financing.annualInterest interestPayments",
   states: "countryId population gdp stateSenateSeats",
   enactedLaws:
     "countryId stateId scope legislationTypeId title budgetCategory budgetCost isGrant annualCostUsd gdpPerCapitaMultiplier annualCostPerCapita gdpCostFraction incomeCostFraction costModelV2 policyOptionIndex enactedAt repealedAt",
@@ -103,7 +108,8 @@ async function seedOfficials(db: Db, scopes: SupplyScope[]) {
       ? config.subNationalChamber?.key
       : resolveCountryOfficeLayout(config).lowerOfficeType;
     if (!officeType) continue;
-    const manual = scopeName(scope) === "US" || scopeName(scope) === "US/TX";
+    const manual =
+      scopeName(scope) === scopeName(national) || scopeName(scope) === scopeName(texas);
     const seat = { countryId: scope.countryId, state: scope.stateId ?? null, officeType };
     if (manual) officials.push({ ...seat, characterId: new ObjectId(), isNPP: false });
     else {
@@ -173,10 +179,9 @@ async function rehearse(db: Db) {
     1;
   const openingDocket = await loadSupplyDocket(db, national, 1);
   const opening = openingDocket.programs;
-  const booked = await db.collection<{ _id: string; spending: { total: number } }>("federalBudget").findOne(
-    { _id: "federal" },
-    { projection: { "spending.total": 1 } }
-  );
+  const booked = await db
+    .collection<{ _id: string; spending: { total: number } }>("federalBudget")
+    .findOne({ _id: "federal" }, { projection: { "spending.total": 1 } });
   assert.equal(openingDocket.statement.baselineTotal, booked?.spending?.total);
   assert(openingDocket.statement.baselineTotal && openingDocket.statement.baselineTotal > 0);
   assert(openingDocket.statement.lines.some((line) => line.id === "interest"));
@@ -186,6 +191,8 @@ async function rehearse(db: Db) {
     chosen && !chosen.protected,
     "Hospitals and medical research must be eligible for annual funding."
   );
+  const healthBill = usAppropriationForProgram(chosen.programId);
+  assert.equal(openingDocket.packages?.length, 12);
   const covered = opening.find((p) => p.programId === "us.health.universalCare.primary");
   assert(covered?.protected, "Public health coverage must have standing protection.");
   const family = opening.find((p) => p.programId === "us.society.familyStability.primary");
@@ -208,16 +215,30 @@ async function rehearse(db: Db) {
     await db
       .collection<{ _id: string; currentTurn: number }>("gameState")
       .updateOne({ _id: "current" }, { $set: { currentTurn: turn } });
-    if (turn === first - 1)
-      await sign(db, national, turn, { periodStart: first, kind: "continuation", lines: [] });
+    if (turn === first - 1) {
+      for (const { id: packageId } of US_APPROPRIATIONS)
+        await sign(db, national, turn, {
+          periodStart: first,
+          packageId,
+          kind: packageId === healthBill ? "continuation" : "annual",
+          lines: [],
+        });
+    }
     if (turn === first + 6)
       await sign(db, national, turn, {
         periodStart: first,
+        packageId: healthBill,
         kind: "annual",
         lines: [{ programId: chosen.programId, percent: 60 }],
       });
     if (turn === first + TURNS_PER_YEAR - 1 || turn === first + 2 * TURNS_PER_YEAR - 1)
-      await sign(db, national, turn, { periodStart: turn + 1, kind: "annual", lines: [] });
+      for (const { id: packageId } of US_APPROPRIATIONS)
+        await sign(db, national, turn, {
+          packageId,
+          periodStart: turn + 1,
+          kind: "annual",
+          lines: [],
+        });
     await renewUnopposedSupply(db, turn, preset);
     const due = await db
       .collection<{ _id: ObjectId; supplyPlan: SupplyPlan }>("stateBills")
@@ -249,9 +270,9 @@ async function rehearse(db: Db) {
       );
       const lapse =
         (key === "US/TX" && turn >= first) ||
-        (key === "US" && turn >= first + 4 && turn < first + 6);
+        (key === scopeName(national) && turn >= first + 4 && turn < first + 6);
       assert.equal(
-        state.status === "shutdown",
+        state.status === (key === scopeName(national) ? "partial" : "shutdown"),
         lapse,
         `${key} turn ${turn} unexpectedly ${state.status}`
       );
@@ -283,7 +304,7 @@ async function rehearse(db: Db) {
           const key = scopeName(scope);
           if (turn === 1) openingRosters.set(key, roster);
           else assert.equal(roster, openingRosters.get(key), key);
-          if (key === "US") {
+          if (key === scopeName(national)) {
             const rate = (id: string) => {
               const row = docket.programs.find((p) => p.programId === id);
               assert(row, id);
@@ -292,10 +313,7 @@ async function rehearse(db: Db) {
             const hospitals = rate(chosen.programId),
               coverage = rate(covered.programId),
               familyBenefits = rate(family.programId);
-            assert.equal(
-              hospitals,
-              turn >= first + 6 ? 60 : docket.status === "shutdown" ? 0 : 100
-            );
+            assert.equal(hospitals, turn >= first + 6 ? 60 : docket.status === "partial" ? 0 : 100);
             assert.equal(coverage, 100);
             assert.equal(familyBenefits, 100);
             federalHealth.push({
@@ -328,7 +346,7 @@ async function rehearse(db: Db) {
     minimumActive: minimumOpen,
     activeAtEnd: owners.size - 1,
     protectedRate: 100,
-    shutdowns: [...gaps].map(([scope, turns]) => ({
+    fundingGaps: [...gaps].map(([scope, turns]) => ({
       scope,
       from: turns[0],
       through: turns.at(-1),

@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import { loadSupplyStatements } from "./statement";
-import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
+import { projectSupplyStatement } from "./rules/statement";
+import { usAppropriationBillTitle, type USAppropriationId } from "./rules/usAppropriations";
+import { MongoBulkWriteError, ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
+import { FEDERAL_SUPPLY_PARTY_NPP_INDEX } from "@/lib/legislature/nationalPartyNppIndex";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import {
@@ -28,10 +31,35 @@ export interface BaselineBillTarget {
   chamber: string;
   officeType: string;
   periodStart: number;
+  packageId?: USAppropriationId;
 }
 
 function seatKey(countryId: CountryId, office: string, state?: string) {
   return JSON.stringify([countryId, office, state ?? null]);
+}
+
+async function fileNationalBaselines(db: Db, operations: AnyBulkWriteOperation<Bill>[]) {
+  if (!operations.length) return 0;
+  try {
+    const write = await billsCollection(db).bulkWrite(operations, { ordered: false });
+    return write.upsertedCount;
+  } catch (error) {
+    if (!(error instanceof MongoBulkWriteError) || error.result.getWriteConcernError()) throw error;
+    const failures = Array.isArray(error.writeErrors) ? error.writeErrors : [error.writeErrors];
+    // A turn retry or a chair can claim an individual package while the other measures are being filed.
+    if (
+      !failures.length ||
+      failures.some(
+        (f) =>
+          f.code !== 11000 ||
+          ![FEDERAL_SUPPLY_PARTY_NPP_INDEX.options.name, "_id_"].some((index) =>
+            f.errmsg?.includes("index: " + index + " dup key:")
+          )
+      )
+    )
+      throw error;
+    return error.result.upsertedCount;
+  }
 }
 
 export async function tableBaselineBills(db: Db, proposed: BaselineBillTarget[], turn: number) {
@@ -43,13 +71,16 @@ export async function tableBaselineBills(db: Db, proposed: BaselineBillTarget[],
       ? proposed.filter((t) => t !== northernIreland)
       : proposed;
   if (!targets.length) return 0;
-  const nationalCountries = targets.filter((t) => !t.stateId).map((t) => t.countryId);
+  const constituencies = new Map(
+    targets.map((t) => [seatKey(t.countryId, t.officeType, t.stateId), t])
+  );
+  const nationalCountries = [...new Set(targets.filter((t) => !t.stateId).map((t) => t.countryId))];
   const offices = await electedOfficialsCollection(db)
     .find(
       {
         isNPP: true,
         nppId: { $ne: null },
-        $or: targets.map((t) => ({
+        $or: [...constituencies.values()].map((t) => ({
           ...officialsCountryScope(t.countryId),
           officeType: t.officeType,
           ...(t.stateId ? { state: t.stateId } : {}),
@@ -60,13 +91,12 @@ export async function tableBaselineBills(db: Db, proposed: BaselineBillTarget[],
     .sort({ _id: 1 })
     .toArray();
   if (!offices.length) return 0;
-  const requested = new Set(targets.map((t) => seatKey(t.countryId, t.officeType, t.stateId)));
   const candidates = new Map<string, ElectedOfficial[]>();
   for (const office of offices) {
     if (!hasPartyNppSeats(office.seatsHeld)) continue;
     const country = office.countryId ?? "US";
     const region = seatKey(country, office.officeType, office.state);
-    const key = requested.has(region) ? region : seatKey(country, office.officeType);
+    const key = constituencies.has(region) ? region : seatKey(country, office.officeType);
     const seats = candidates.get(key) ?? [];
     seats.push(office);
     candidates.set(key, seats);
@@ -156,7 +186,8 @@ export async function tableBaselineBills(db: Db, proposed: BaselineBillTarget[],
         actor &&
         (actor.countryId ?? "US") === countryId &&
         !banned.has(`${countryId}:${actor.party}`) &&
-        !(stateId ? busyRegional.has(id) : busyNational.has(`${countryId}:${id}`))
+        (target.packageId ||
+          !(stateId ? busyRegional.has(id) : busyNational.has(`${countryId}:${id}`)))
       );
     });
     if (!seat?.nppId) continue;
@@ -165,29 +196,42 @@ export async function tableBaselineBills(db: Db, proposed: BaselineBillTarget[],
     if (stateId) busyRegional.add(actor._id.toString());
   }
   if (!filings.length) return 0;
+  const budgetKey = (t: BaselineBillTarget) => JSON.stringify([t.countryId, t.stateId ?? null]);
+  const budgets = [...new Map(filings.map(({ target }) => [budgetKey(target), target])).values()];
   const statements = await loadSupplyStatements(
     db,
-    filings.map(({ target }) => ({
-      scope: { countryId: target.countryId, stateId: target.stateId },
-      turn,
-      plan: { kind: "annual", periodStart: target.periodStart, lines: [] },
-    }))
+    budgets.map(({ countryId, stateId }) => ({ scope: { countryId, stateId }, turn }))
   );
-  if (statements.length !== filings.length)
-    throw new Error("Incomplete NPP funding statement batch");
-  for (const [index, { target, seat, actor }] of filings.entries()) {
-    const { countryId, stateId, chamber, periodStart } = target;
-    // One durable filing per jurisdiction and fiscal year, including turn retries after a veto.
-    const identity = JSON.stringify(["baseline-supply", countryId, stateId ?? null, periodStart]);
+  const byBudget = new Map(budgets.map((t, i) => [budgetKey(t), statements[i]]));
+  for (const { target, seat, actor } of filings) {
+    const { countryId, stateId, chamber, periodStart, packageId } = target;
+    const statement = byBudget.get(budgetKey(target));
+    if (!statement) throw new Error("Incomplete NPP funding statement batch");
+    const supplyPlan = {
+      kind: "annual" as const,
+      periodStart,
+      lines: [],
+      ...(packageId && { packageId }),
+    };
+    // The identity must survive turn retries, changes of sponsor and a veto.
+    const identity = JSON.stringify([
+      "baseline-supply",
+      countryId,
+      stateId ?? null,
+      periodStart,
+      ...(packageId ? [packageId] : []),
+    ]);
     const _id = new ObjectId(createHash("sha256").update(identity).digest("hex").slice(0, 24));
     const common = {
       _id,
       countryId,
-      title: `Annual appropriations for turn ${periodStart}`,
+      title: packageId
+        ? usAppropriationBillTitle(packageId, "annual", periodStart)
+        : `Annual appropriations for turn ${periodStart}`,
       summary: `Renew existing program funding for the fiscal year beginning on turn ${periodStart}.`,
       category: "appropriations",
-      supplyPlan: { kind: "annual" as const, periodStart, lines: [] },
-      supplyStatement: statements[index],
+      supplyPlan,
+      supplyStatement: projectSupplyStatement(statement, supplyPlan),
       provisions: [],
       sponsorName: actor.name,
       sponsorParty: actor.party,
@@ -234,8 +278,8 @@ export async function tableBaselineBills(db: Db, proposed: BaselineBillTarget[],
     }
   }
   const [countryBills, stateBills] = await Promise.all([
-    national.length ? billsCollection(db).bulkWrite(national) : undefined,
+    fileNationalBaselines(db, national),
     regional.length ? stateBillsCollection(db).bulkWrite(regional) : undefined,
   ]);
-  return (countryBills?.upsertedCount ?? 0) + (stateBills?.upsertedCount ?? 0);
+  return countryBills + (stateBills?.upsertedCount ?? 0);
 }

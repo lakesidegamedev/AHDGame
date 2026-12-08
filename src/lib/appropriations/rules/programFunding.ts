@@ -1,4 +1,5 @@
 import { supplyPercent, type SupplyState } from "../rules";
+import { usAnnualSecurityProgram, usesUSAppropriations } from "./usAppropriations";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countriesTables";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { enactedLawFundingControl } from "@/lib/resetLegislation/rules/fundingControl";
@@ -122,6 +123,7 @@ const ROW_CHOICES: ReadonlySet<string> = new Set([
 ]);
 
 export interface FiscalSupply {
+  usFederal?: boolean;
   state?: SupplyState;
   turn: number;
   start: number;
@@ -132,7 +134,8 @@ export function fiscalSupply(
   countryId: string | undefined,
   state: SupplyState | undefined,
   turn: number,
-  start: number | null
+  start: number | null,
+  level?: "national" | "regional"
 ): FiscalSupply | undefined {
   if (start === null || turn < start || !countryId || !Object.hasOwn(COUNTRY_CONFIGS, countryId))
     return undefined;
@@ -141,6 +144,7 @@ export function fiscalSupply(
     turn,
     start,
     fiscalStart: COUNTRY_CONFIGS[countryId as CountryId].fiscalYearStartTurnInYear,
+    usFederal: level === "national" && usesUSAppropriations({ countryId }),
   };
 }
 
@@ -156,7 +160,7 @@ export function programPercent(
         supply.start,
         supply.fiscalStart,
         id,
-        protectedProgram
+        protectedProgram && !(supply.usFederal && usAnnualSecurityProgram(id))
       )
     : 100;
 }

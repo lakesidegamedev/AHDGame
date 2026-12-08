@@ -17,13 +17,19 @@ vi.mock("@/lib/discordWebhooks", async (original) => ({
 }));
 vi.mock("@/lib/audit/recordAudit", () => ({ recordAudit: vi.fn() }));
 
-const uri = process.env.MONGODB_URI;
-const database = process.env.MONGODB_DB;
-const address = database === "ahd_supply_bills" && uri && new URL(uri);
+const port = process.env.AHD_SUPPLY_TEST_MONGO_PORT;
+const isolated = /^\d{1,5}$/.test(port ?? "");
+const uri = isolated
+  ? `mongodb://127.0.0.1:${port}/?directConnection=true`
+  : process.env.MONGODB_URI;
+const database = isolated
+  ? "supply_assent_test_" + new ObjectId().toHexString()
+  : process.env.MONGODB_DB;
+const address = (isolated || database === "ahd_supply_bills") && uri && new URL(uri);
 const enabled =
   address &&
   ["localhost", "127.0.0.1"].includes(address.hostname) &&
-  database === "ahd_supply_bills";
+  (isolated || database === "ahd_supply_bills");
 const turn = 100;
 const periodStart = fiscalPeriod(turn, getFiscalCalendarConfig("US").startTurnInYear).periodStart;
 
@@ -32,7 +38,9 @@ describe.skipIf(!enabled)("legislative supply at the national and regional execu
   const governor = new ObjectId();
   const president = new ObjectId();
   const stateId = "B" + new ObjectId().toHexString().toUpperCase();
-  const program = "clinic-" + new ObjectId().toHexString();
+  const program = isolated
+    ? "us.health.outcomes.primary"
+    : "clinic-" + new ObjectId().toHexString();
   const benefit = "social_security-" + new ObjectId().toHexString();
   const byCategory = { healthcare: 100, socialSecurity: 100 };
   const lines = [
@@ -41,6 +49,11 @@ describe.skipIf(!enabled)("legislative supply at the national and regional execu
   ];
 
   beforeAll(async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    if (isolated) {
+      vi.stubEnv("MONGODB_URI", uri!);
+      vi.stubEnv("MONGODB_DB", database!);
+    }
     client = await MongoClient.connect(uri!);
     const db = client.db(database);
     await db
@@ -103,7 +116,12 @@ describe.skipIf(!enabled)("legislative supply at the national and regional execu
     );
   });
   afterAll(async () => {
-    await client?.close();
+    try {
+      if (isolated) await client?.db(database).dropDatabase();
+    } finally {
+      await client?.close();
+      vi.unstubAllEnvs();
+    }
   });
 
   it.each(["national", "regional"] as const)(
@@ -157,7 +175,12 @@ describe.skipIf(!enabled)("legislative supply at the national and regional execu
         sponsorId: null,
         sponsorName: "Assembly",
         category: "appropriations",
-        supplyPlan: { periodStart, kind: "annual", lines: [{ programId: program, percent: 60 }] },
+        supplyPlan: {
+          periodStart,
+          kind: "annual",
+          lines: [{ programId: program, percent: 60 }],
+          ...(!regional && isolated && { packageId: "labor-hhs-education" }),
+        },
         votes: {},
         votesFor: 1,
         votesAgainst: 0,
@@ -202,7 +225,12 @@ describe.skipIf(!enabled)("legislative supply at the national and regional execu
       ).toContainEqual({ programId: program, percent: 60 });
       const scope = { countryId: "US" as const, ...(regional ? { stateId } : {}) };
       const docket = await loadSupplyDocket(db, scope, turn);
-      expect(docket.status).toBe("funded");
+      expect(docket.status).toBe(!regional && isolated ? "partial" : "funded");
+      if (!regional && isolated) {
+        expect(docket.packages?.filter((p) => p.status === "funded").map((p) => p.id)).toEqual([
+          "labor-hhs-education",
+        ]);
+      }
       expect(docket.programs.find((p) => p.programId === benefit)).toMatchObject({
         protected: true,
         percent: 100,

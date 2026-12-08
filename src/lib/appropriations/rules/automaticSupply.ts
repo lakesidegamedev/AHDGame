@@ -1,5 +1,6 @@
 import type { CountryConfig } from "@/lib/constants/countries";
 import { resolveCountryOfficeLayout } from "@/lib/countries/rules/officeLayout";
+import type { USAppropriationId } from "./usAppropriations";
 import { fiscalPeriod, grantSupply, supplyStatus, type SupplyState } from "../rules";
 
 export function supplyOfficeRole(
@@ -30,6 +31,7 @@ export interface AutomaticSupplyInput {
   fiscalStart: number;
   humanGovernment: boolean;
   eligible: boolean;
+  packageId?: USAppropriationId;
   pendingPeriods: ReadonlySet<number>;
   jurisdiction: string;
 }
@@ -41,7 +43,8 @@ export function baselineBillPeriod(input: AutomaticSupplyInput): number | undefi
     input.state,
     input.turn,
     input.activation,
-    input.fiscalStart
+    input.fiscalStart,
+    input.packageId
   );
   if (
     (status === "shutdown" || status === "continuation") &&
@@ -50,31 +53,31 @@ export function baselineBillPeriod(input: AutomaticSupplyInput): number | undefi
     return periodStart;
   if (input.pendingPeriods.has(nextPeriodStart)) return;
   if (
-    supplyStatus(input.state, nextPeriodStart, input.activation, input.fiscalStart).status !==
-    "funded"
+    supplyStatus(input.state, nextPeriodStart, input.activation, input.fiscalStart, input.packageId)
+      .status !== "funded"
   )
     return nextPeriodStart;
 }
 
 export function automaticSupply(input: AutomaticSupplyInput): SupplyState | undefined {
-  const { state, turn, activation, fiscalStart } = input;
+  const { state, turn, activation, fiscalStart, packageId } = input;
   if (turn < activation || input.humanGovernment || !input.eligible) return state;
   const period = fiscalPeriod(turn, fiscalStart);
-  const current = supplyStatus(state, turn, activation, fiscalStart);
+  const current = supplyStatus(state, turn, activation, fiscalStart, packageId);
   const target =
-    current.status === "shutdown"
+    current.status === "shutdown" || (packageId && current.status === "continuation")
       ? period.periodStart
       : turn === period.nextPeriodStart - 1
         ? period.nextPeriodStart
         : null;
   if (target === null || input.pendingPeriods.has(target)) return state;
-  const status = supplyStatus(state, Math.max(turn, target), activation, fiscalStart);
+  const status = supplyStatus(state, Math.max(turn, target), activation, fiscalStart, packageId);
   if (status.status === "funded") return state;
   return grantSupply(
     state,
-    { periodStart: target, kind: "annual", lines: [] },
+    { periodStart: target, kind: "annual", lines: [], ...(packageId && { packageId }) },
     turn,
     fiscalStart,
-    `automatic:${input.jurisdiction}:${target}`
+    `automatic:${input.jurisdiction}:${target}${packageId ? ":" + packageId : ""}`
   );
 }

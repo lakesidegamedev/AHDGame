@@ -1,4 +1,5 @@
 import type { Db, Collection } from "mongodb";
+import { COUNTRY_CONFIGS } from "@/lib/constants/countriesTables";
 import { getFiscalCalendarConfig } from "@/lib/countrySystems/fiscalCalendar";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -6,8 +7,10 @@ import { regionalBudgetsCollection } from "@/lib/db/repositories/regionalBudgets
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { appropriationsStartTurn } from "./config";
 import { loadSupplyStatement } from "./statement";
+import { usesUSAppropriations } from "./rules/usAppropriations";
 import { loadSupplyPrograms, type SupplyScope } from "./programs";
 import {
+  federalSupplyPackages,
   grantSupply,
   renewalPercent,
   supplyPercent,
@@ -36,7 +39,7 @@ async function owningBudget(db: Db, scope: SupplyScope) {
     if (regional) return { collection, budget: regional };
     collection = stateBudgetsCollection<SupplyBudget>(db);
     const state = await collection.findOne(
-      scope.countryId === "US"
+      scope.countryId === COUNTRY_CONFIGS.US.id
         ? { _id: scope.stateId, $or: [{ countryId: "US" }, { countryId: { $exists: false } }] }
         : filter,
       options
@@ -62,6 +65,9 @@ export async function loadSupplyDocket(db: Db, scope: SupplyScope, turn: number)
   const fiscalStart = getFiscalCalendarConfig(scope.countryId).startTurnInYear;
   const catalog = await loadSupplyPrograms(db, scope, turn);
   const status = supplyStatus(budget.legislativeSupply, turn, start, fiscalStart);
+  const packages = usesUSAppropriations(scope)
+    ? federalSupplyPackages(budget.legislativeSupply, turn, start, fiscalStart)
+    : undefined;
   const programs = catalog.map((program) => ({
     ...program,
     percent: supplyPercent(
@@ -88,7 +94,7 @@ export async function loadSupplyDocket(db: Db, scope: SupplyScope, turn: number)
     ),
   }));
   const statement = await loadSupplyStatement(db, scope, turn, undefined, programs);
-  return { ...status, programs, statement };
+  return { ...status, programs, statement, ...(packages ? { packages } : {}) };
 }
 
 export async function enactSupplyBill(
@@ -100,6 +106,7 @@ export async function enactSupplyBill(
 ): Promise<"enacted" | "alreadyEnacted" | "ineligible"> {
   const start = appropriationsStartTurn();
   if (start === null || turn < start) return "ineligible";
+  if (plan.packageId && !usesUSAppropriations(scope)) return "ineligible";
   let owner;
   try {
     owner = await owningBudget(db, scope);

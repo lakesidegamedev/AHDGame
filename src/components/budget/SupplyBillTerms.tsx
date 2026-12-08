@@ -1,4 +1,5 @@
 import type { Bill } from "@/lib/db/types";
+import { US_APPROPRIATIONS } from "@/lib/appropriations/rules/usAppropriations";
 import { SupplyStatementTable } from "./SupplyStatementTable";
 
 export function SupplyBillTerms({
@@ -10,10 +11,17 @@ export function SupplyBillTerms({
   outcome?: Bill["supplyOutcome"];
   statement?: Bill["supplyStatement"];
 }) {
+  const coverage = US_APPROPRIATIONS.find((item) => item.id === plan.packageId);
   return (
     <div className="min-w-0 space-y-3">
       <section className="space-y-2 rounded-xl border border-card-border bg-card p-5">
         <h2 className="text-lg font-semibold">Funding terms</h2>
+        {coverage && (
+          <p>
+            <strong>{coverage.title}.</strong> This measure covers one of the twelve federal
+            appropriations bills.
+          </p>
+        )}
         {!statement && <p>Fiscal period beginning on turn {plan.periodStart}.</p>}
         {plan.kind === "continuation" ? (
           <p>
@@ -24,7 +32,8 @@ export function SupplyBillTerms({
           statement ? (
             <p>
               This bill amends {plan.lines.length} program{" "}
-              {plan.lines.length === 1 ? "rate" : "rates"} and renews the remaining annual programs.
+              {plan.lines.length === 1 ? "rate" : "rates"} and renews the remaining annual programs
+              {coverage ? " within its jurisdiction" : ""}.
             </p>
           ) : (
             <ul className="list-disc pl-5">
@@ -36,7 +45,10 @@ export function SupplyBillTerms({
             </ul>
           )
         ) : (
-          <p>This bill renews the existing program rates for the fiscal period.</p>
+          <p>
+            This bill renews the existing program rates {coverage ? "within its jurisdiction " : ""}
+            for the fiscal period.
+          </p>
         )}
         {outcome === "ineligible" && (
           <p className="text-warning">

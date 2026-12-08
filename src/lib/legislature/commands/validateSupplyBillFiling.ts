@@ -2,6 +2,7 @@ import type { Db } from "mongodb";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { validateDocketPlan, type SupplyPlan } from "@/lib/appropriations/rules";
 import type { CountryId } from "@/lib/constants/countries";
+import { usesUSAppropriations } from "@/lib/appropriations/rules/usAppropriations";
 import { projectSupplyStatement, type SupplyStatement } from "@/lib/appropriations/rules/statement";
 import type { FiledSupplyPlan } from "@/lib/db/types/legislation";
 import type { LegislatureCommandResult } from "./types";
@@ -47,6 +48,12 @@ export async function validateSupplyBillFiling(
     );
   }
 
+  if (usesUSAppropriations(scope)) {
+    if (!input.supplyPlan.packageId)
+      return reject(400, "Choose one of the twelve federal appropriations bills.");
+  } else if (input.supplyPlan.packageId !== undefined) {
+    return reject(400, "Only the U.S. federal legislature uses the twelve appropriations bills.");
+  }
   const { loadSupplyDocket, SupplyDocketUnavailable } =
     await import("@/lib/appropriations/service");
   try {
@@ -59,6 +66,7 @@ export async function validateSupplyBillFiling(
       filing: {
         supplyStatement: projectSupplyStatement(docket.statement, input.supplyPlan),
         supplyPlan: {
+          ...(input.supplyPlan.packageId && { packageId: input.supplyPlan.packageId }),
           kind: input.supplyPlan.kind,
           periodStart: input.supplyPlan.periodStart,
           lines: input.supplyPlan.lines.map(({ programId, percent }) => ({

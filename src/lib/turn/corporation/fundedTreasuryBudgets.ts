@@ -40,7 +40,7 @@ export async function loadTreasuryFundingBudgets(
     const b = withNationalBudgetCountry(stored);
     const scale = b.fiscalScale?.scale;
     if (typeof scale !== "number" || !Number.isFinite(scale) || scale <= 0) continue;
-    const supply = fiscalSupply(b.countryId, b.legislativeSupply, turn, supplyStart);
+    const supply = fiscalSupply(b.countryId, b.legislativeSupply, turn, supplyStart, "national");
     const booked = b.spending?.byCategory ?? {};
     const actual = suppliedCategories(booked, b.spending?.supplyPrograms, supply);
     const delta = Object.entries(actual).reduce(

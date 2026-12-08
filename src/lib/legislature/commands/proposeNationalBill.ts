@@ -1,4 +1,5 @@
 import type { SupplyPlan } from "@/lib/appropriations/rules";
+import { usAppropriationBillTitle } from "@/lib/appropriations/rules/usAppropriations";
 import { validateSupplyBillFiling } from "./validateSupplyBillFiling";
 import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { afterCommit } from "@/lib/db/sessionDb";
@@ -152,6 +153,10 @@ async function proposeNationalBillInTransaction(
     confirmElectionRisk,
   } = input;
 
+  const federalPlan =
+    isUsCongress && category === "appropriations" && input.supplyPlan?.packageId
+      ? input.supplyPlan
+      : undefined;
   const partyAccess = input.proposeViaPartyNpp
     ? await resolveNationalPartyNppAccess(
         db,
@@ -160,7 +165,9 @@ async function proposeNationalBillInTransaction(
         memberOriginKeys.map((chamber) => ({
           chamber,
           officeType: getOfficeTypeForChamber(countryId, chamber, preset, config),
-        }))
+        })),
+        undefined,
+        federalPlan
       )
     : null;
   if (partyAccess && !partyAccess.authorized)
@@ -311,15 +318,29 @@ async function proposeNationalBillInTransaction(
       : (NATIONAL_TERMINAL_STATUSES as BillStatus[]);
     const existingActiveBill = await billsCollection(db).findOne({
       sponsorId: character._id,
-      ...buildActiveNationalBillFilter(countryId, proposalBlockingStatuses),
+      ...buildActiveNationalBillFilter(
+        countryId,
+        federalPlan ? NATIONAL_TERMINAL_STATUSES : proposalBlockingStatuses
+      ),
+      ...(federalPlan
+        ? {
+            "supplyPlan.packageId": federalPlan.packageId,
+            "supplyPlan.periodStart": federalPlan.periodStart,
+            "supplyPlan.kind": federalPlan.kind,
+          }
+        : isUsCongress
+          ? { "supplyPlan.packageId": null }
+          : {}),
     });
     if (existingActiveBill) {
       return {
         status: 403,
         body: {
-          error: config.legislature.bicameral
-            ? "You already have a bill in progress in its first chamber. Wait for it to advance to the second chamber, pass, fail, or be signed before proposing another."
-            : "You already have a bill in progress. Wait for it to pass, fail, or be signed before proposing another.",
+          error: federalPlan
+            ? "You already have this funding measure in progress for that fiscal period."
+            : config.legislature.bicameral
+              ? "You already have a bill in progress in its first chamber. Wait for it to advance to the second chamber, pass, fail, or be signed before proposing another."
+              : "You already have a bill in progress. Wait for it to pass, fail, or be signed before proposing another.",
         },
       };
     }
@@ -736,7 +757,9 @@ async function proposeNationalBillInTransaction(
   const bill: Omit<Bill, "_id"> = {
     countryId,
     stateId,
-    title: title.trim(),
+    title: federalPlan?.packageId
+      ? usAppropriationBillTitle(federalPlan.packageId, federalPlan.kind, federalPlan.periodStart)
+      : title.trim(),
     summary: summary.trim(),
     ...(fullText?.trim() ? { fullText: fullText.trim() } : {}),
     originChamber: chamberKey,

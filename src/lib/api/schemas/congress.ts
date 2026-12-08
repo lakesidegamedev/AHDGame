@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { US_APPROPRIATIONS } from "@/lib/appropriations/rules/usAppropriations";
 import { containsBlockedName, containsSlur } from "@/lib/moderation";
 import { ZOD_COUNTRY_ENUM } from "@/lib/constants/countries";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporations";
@@ -293,6 +294,7 @@ const europeanTreatyProvisionSchema = z.object({
 });
 
 export const supplyPlanSchema = z.strictObject({
+  packageId: z.enum(US_APPROPRIATIONS.map((bill) => bill.id)).optional(),
   periodStart: z.number().int().positive(),
   kind: z.enum(["annual", "continuation"]),
   lines: z.array(

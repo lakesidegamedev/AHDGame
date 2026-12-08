@@ -6,6 +6,7 @@ import {
   type RegionalSupplyRow,
   type SupplyBudgetLine,
 } from "./programFunding";
+import { usAnnualSecurityProgram } from "./usAppropriations";
 import { statementLabel, type StatementBook, type StatementInputLine } from "./statement";
 
 export interface StatementSpending {
@@ -125,8 +126,19 @@ function numberOrNull(amount: number | undefined) {
   return typeof amount === "number" && Number.isFinite(amount) ? amount : null;
 }
 
-export function nationalStatementBook(spending?: StatementSpending): StatementBook {
+export function nationalStatementBook(
+  spending?: StatementSpending,
+  usFederal = false
+): StatementBook {
   const lines = spending ? categoryLines(spending, spending.supplyPrograms ?? []) : [];
+  if (usFederal) {
+    for (const line of lines) {
+      if (line.source === "program" && line.programId && usAnnualSecurityProgram(line.programId)) {
+        line.fixed = false;
+        line.kind = "annual";
+      }
+    }
+  }
   if (spending?.stateGrants !== undefined) {
     lines.push({
       ...fixed("grants", "Intergovernmental grants", spending.stateGrants, "Grants"),

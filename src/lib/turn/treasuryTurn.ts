@@ -588,7 +588,13 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     const expired = expires !== undefined && _turn >= expires && baseSpending !== undefined;
     const surplus = expired ? (b.revenue?.total ?? 0) - spending.total : b.surplus;
     const revenue = b.revenue?.total ?? 0;
-    const supply = fiscalSupply(b.countryId, b.legislativeSupply, _turn, appropriationsStartTurn());
+    const supply = fiscalSupply(
+      b.countryId,
+      b.legislativeSupply,
+      _turn,
+      appropriationsStartTurn(),
+      "national"
+    );
     const spendingTotal = suppliedSpendingTotal(spending, supply);
     const debtInterest = spending?.debtInterest ?? 0;
     const countryId = String(b.countryId ?? b._id);

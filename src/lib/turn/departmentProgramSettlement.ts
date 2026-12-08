@@ -160,7 +160,13 @@ async function processGeneralizedDepartmentSettlement(
         countryId,
         turn,
         year: costs.eraYear,
-        supply: fiscalSupply(countryId, budget.legislativeSupply, turn, appropriationsStartTurn()),
+        supply: fiscalSupply(
+          countryId,
+          budget.legislativeSupply,
+          turn,
+          appropriationsStartTurn(),
+          "national"
+        ),
         supplyOwners: sources?.owners.get(countryId),
         supersededSources: sources?.superseded.get(countryId),
         enabledSeats,

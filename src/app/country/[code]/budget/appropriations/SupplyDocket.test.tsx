@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SupplyDocketView } from "@/lib/appropriations/docketView";
 import { buildSupplyStatement } from "@/lib/appropriations/rules/statement";
+import { US_APPROPRIATIONS } from "@/lib/appropriations/rules/usAppropriations";
 import { SupplyForm } from "./SupplyDocket";
 
 const testStatement = buildSupplyStatement({
@@ -251,6 +252,169 @@ describe("legislative funding docket", () => {
     expect(JSON.parse(send.mock.calls[1][1].body)).toMatchObject({
       confirmElectionRisk: true,
       supplyPlan: { lines: [] },
+    });
+  });
+});
+
+describe("US federal appropriations bills", () => {
+  const programs = [
+    {
+      programId: "us.sec.agriculturalParity",
+      title: "Agricultural support",
+      annual: 100,
+      protected: false,
+    },
+    {
+      programId: "us.health.outcomes.primary",
+      title: "Hospital research",
+      annual: 200,
+      protected: false,
+    },
+    {
+      programId: "us.sec.medicalResearchInstitutes",
+      title: "Research institutes",
+      annual: 60,
+      protected: false,
+    },
+    { programId: "benefit", title: "Protected pension", annual: 1000, protected: true },
+  ];
+  const federalView: SupplyDocketView = {
+    ...view,
+    docket: {
+      ...view.docket,
+      status: "partial",
+      fundedThrough: null,
+      packages: US_APPROPRIATIONS.map((bill) => ({
+        ...bill,
+        status: bill.id === "agriculture" ? "funded" : "shutdown",
+        fundedThrough: bill.id === "agriculture" ? 95 : null,
+      })),
+      programs: programs.map(({ programId, title, protected: standing }) => ({
+        programId,
+        title,
+        protected: standing,
+        percent: 100,
+        currentPeriodPercent: 100,
+        nextPeriodPercent: 100,
+      })),
+      statement: buildSupplyStatement({
+        book: {
+          basis: "national-budget",
+          baselineTotal: 1360,
+          lines: programs.map((program) => ({
+            id: program.programId,
+            programId: program.programId,
+            title: program.title,
+            category: "Programs",
+            kind: program.protected ? "standing" : "annual",
+            source: "program",
+            baselineAnnual: program.annual,
+            fixed: program.protected,
+          })),
+        },
+        currencyCode: "USD",
+        fiscalYear: 2027,
+        turn: 50,
+        startTurn: 1,
+        fiscalStart: 48,
+      }),
+    },
+  };
+
+  it("balances the selected bill, retains separate drafts, and files only the chosen bill", async () => {
+    const send = vi.fn().mockResolvedValue(Response.json({ billId: "labor-bill" }));
+    vi.stubGlobal("fetch", send);
+    render(<SupplyForm countryId="US" view={federalView} />);
+    expect(screen.getByRole("heading", { name: "Partial government shutdown" })).toBeTruthy();
+    const choose = screen.getByLabelText("Appropriations bill") as HTMLSelectElement;
+    expect(choose.options).toHaveLength(12);
+    fireEvent.change(choose, { target: { value: "agriculture" } });
+    fireEvent.change(screen.getByLabelText("Proposed rate for Agricultural support"), {
+      target: { value: "75" },
+    });
+    fireEvent.change(choose, { target: { value: "labor-hhs-education" } });
+    expect(screen.queryByText("Agricultural support")).toBeNull();
+    expect(screen.queryByText("Protected pension")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Proposed rate for Hospital research"), {
+      target: { value: "125" },
+    });
+    const rows = screen
+      .getAllByRole("rowheader")
+      .filter((heading) => heading.getAttribute("scope") === "row");
+    const proposedRows = rows.map((heading) => {
+      const cell = heading.closest("tr")!.querySelectorAll("td")[1];
+      return Number(cell.textContent!.match(/\$([\d,.]+)/)![1].replaceAll(",", ""));
+    });
+    expect(proposedRows).toEqual([250, 60]);
+    const proposed = screen.getByText("Proposed", { selector: "dt" }).nextElementSibling;
+    expect(proposed?.textContent).toBe(`$${proposedRows.reduce((sum, amount) => sum + amount, 0)}`);
+    fireEvent.click(screen.getByRole("button", { name: "View full federal budget" }));
+    expect(screen.getByText("Protected pension")).toBeTruthy();
+    expect(
+      screen.getByText("Budget baseline", { selector: "dt" }).nextElementSibling?.textContent
+    ).toBe("$1,360");
+    const ledgerGroups = Array.from(
+      screen.getByRole("table").querySelectorAll('th[scope="rowgroup"]')
+    );
+    expect(ledgerGroups).toHaveLength(13);
+    expect(ledgerGroups[12].textContent).toContain("Standing and separately funded spending");
+    const fundedGroups = ledgerGroups.map((heading) =>
+      Number(
+        heading
+          .closest("tr")!
+          .querySelector("td")!
+          .textContent!.match(/\$([\d,.]+)/)![1]
+          .replaceAll(",", "")
+      )
+    );
+    expect(screen.getByText("In force", { selector: "dt" }).nextElementSibling?.textContent).toBe(
+      new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 0,
+      }).format(fundedGroups.reduce((a, b) => a + b, 0))
+    );
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Return to selected bill" }));
+    fireEvent.click(screen.getByRole("button", { name: "File funding bill" }));
+    await screen.findByRole("link", { name: "View the bill and vote" });
+    const posted = JSON.parse(send.mock.calls[0][1].body);
+    expect(posted.title).toContain("Labor, Health and Human Services, Education");
+    expect(posted.supplyPlan).toEqual({
+      packageId: "labor-hhs-education",
+      kind: "annual",
+      periodStart: 48,
+      lines: [{ programId: "us.health.outcomes.primary", percent: 125 }],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Draft another appropriations bill" }));
+    fireEvent.change(screen.getByLabelText("Appropriations bill"), {
+      target: { value: "agriculture" },
+    });
+    expect(
+      (screen.getByLabelText("Proposed rate for Agricultural support") as HTMLInputElement).value
+    ).toBe("75");
+  });
+
+  it("files a separate continuing resolution for a bill with no booked programs", async () => {
+    const send = vi.fn().mockResolvedValue(Response.json({ billId: "temporary-bill" }));
+    vi.stubGlobal("fetch", send);
+    render(<SupplyForm countryId="US" view={federalView} />);
+    fireEvent.change(screen.getByLabelText("Appropriations bill"), {
+      target: { value: "legislative-branch" },
+    });
+    expect(
+      screen.getByText("This budget records no annual spending lines for this bill.")
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Measure"), { target: { value: "continuation" } });
+    fireEvent.click(screen.getByRole("button", { name: "File funding bill" }));
+    await screen.findByRole("link", { name: "View the bill and vote" });
+    const posted = JSON.parse(send.mock.calls[0][1].body);
+    expect(posted.title).toContain("Legislative Branch Continuing Resolution");
+    expect(posted.supplyPlan).toEqual({
+      packageId: "legislative-branch",
+      periodStart: 48,
+      kind: "continuation",
+      lines: [],
     });
   });
 });

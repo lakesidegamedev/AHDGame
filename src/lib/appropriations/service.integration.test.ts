@@ -7,6 +7,7 @@ import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { enactSupplyBill, loadSupplyDocket, SupplyDocketUnavailable } from "./service";
 import { renewUnopposedSupply } from "./automatic";
 import type { SupplyPlan } from "./rules";
+import { usAppropriationForProgram } from "./rules/usAppropriations";
 
 const period = getFiscalCalendarConfig("US").startTurnInYear;
 const national = { countryId: "US" } as const;
@@ -110,6 +111,36 @@ describe("appropriations jurisdiction lifecycle", () => {
       vi.unstubAllEnvs();
     }
   });
+  it("reports each federal deadline and rejects federal package IDs on regional and foreign bills", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    try {
+      const db = createInMemoryDb() as unknown as Db;
+      await seed(db);
+      const packageId = usAppropriationForProgram("public_clinics");
+      const scoped = { ...base, packageId };
+      expect(
+        await enactSupplyBill(db, region, period, "invalid-state", { ...scoped, lines: [] })
+      ).toBe("ineligible");
+      expect(
+        await enactSupplyBill(db, { countryId: "UK" }, period, "invalid-foreign", {
+          ...scoped,
+          lines: [],
+        })
+      ).toBe("ineligible");
+      expect(await enactSupplyBill(db, national, period, "first", scoped)).toBe("enacted");
+      const docket = await loadSupplyDocket(db, national, period);
+      expect(docket.status).toBe("partial");
+      expect(docket.packages).toHaveLength(12);
+      expect(docket.packages?.filter((item) => item.status === "shutdown")).toHaveLength(11);
+      expect(docket.packages?.find((item) => item.id === packageId)).toMatchObject({
+        status: "funded",
+        fundedThrough: period + 47,
+      });
+      expect((await loadSupplyDocket(db, region, period)).packages).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("does no database work when off", async () => {
     vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "");
     try {
@@ -148,6 +179,32 @@ describe.skipIf(!port)("appropriations local replica-set qualification", () => {
   });
   it("runs the same jurisdiction and recovery scenario on real collections", async () => {
     await exercise(db);
+  });
+  it("keeps both federal portfolios when presidential transactions sign independently", async () => {
+    const nextPeriod = period + 48;
+    const sign = (id: string, program: string) =>
+      withSessionDb(db, (txn) =>
+        enactSupplyBill(txn, national, period + 7, id, {
+          kind: "annual",
+          periodStart: nextPeriod,
+          lines: [],
+          packageId: usAppropriationForProgram(program),
+        })
+      );
+    const agriculture = "us.sec.ruralDevelopment";
+    const clinics = "us.health.outcomes.primary";
+    expect(
+      await Promise.all([sign("agriculture-annual", agriculture), sign("hhs-annual", clinics)])
+    ).toEqual(["enacted", "enacted"]);
+    expect(await sign("agriculture-annual", agriculture)).toBe("alreadyEnacted");
+    const docket = await loadSupplyDocket(db, national, nextPeriod);
+    expect(docket.status).toBe("partial");
+    expect(
+      docket.packages
+        ?.filter((item) => item.status === "funded")
+        .map((item) => item.id)
+        .sort()
+    ).toEqual([usAppropriationForProgram(agriculture), usAppropriationForProgram(clinics)].sort());
   });
   it("rolls back a failed enactment and serializes concurrent changes to the same jurisdiction", async () => {
     const sign = (id: string, percent: number, txn: Db) =>

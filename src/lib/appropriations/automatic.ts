@@ -1,12 +1,16 @@
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import {
+  ALL_COUNTRY_IDS,
   COUNTRY_CONFIGS,
   getCountryConfig,
   getRegionalExecutiveOfficeKey,
   type CountryId,
 } from "@/lib/constants/countries";
 import { TURNS_PER_YEAR } from "@/lib/constants/calendar";
-import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
+import {
+  loadRuntimeCountryOffices,
+  needsRuntimeOfficeMarkers,
+} from "@/lib/countries/runtimeOffices";
 import { resolveCountryOfficeLayout } from "@/lib/countries/rules/officeLayout";
 import { getFiscalCalendarConfig } from "@/lib/countrySystems/fiscalCalendar";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -18,6 +22,11 @@ import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
 import { tableBaselineBills, type BaselineBillTarget } from "./baselineBills";
 import { TurnMustStopError } from "@/lib/turn/turnMustStop";
 import { hasPartyNppSeats } from "@/lib/legislature/rules/partyNppProposal";
+import {
+  US_APPROPRIATIONS,
+  usesUSAppropriations,
+  type USAppropriationId,
+} from "./rules/usAppropriations";
 import { fiscalPeriod } from "./rules";
 import { automaticSupply, baselineBillPeriod, supplyOfficeRole } from "./rules/automaticSupply";
 import { appropriationsStartTurn } from "./config";
@@ -46,6 +55,7 @@ export async function renewUnopposedSupply(db: Db, turn: number, preset?: string
     status: 1,
     "supplyPlan.periodStart": 1,
     "supplyPlan.kind": 1,
+    "supplyPlan.packageId": 1,
   };
   const [nationalRows, stateRows, regionRows, humans, nationalBills, regionalBills] =
     await Promise.all([
@@ -64,11 +74,8 @@ export async function renewUnopposedSupply(db: Db, turn: number, preset?: string
         .toArray(),
     ]);
   const humanCountries = new Set(humans.map((seat) => seat.countryId ?? "US"));
-  const runtimeCountries = (["BG", "RU"] as const).filter(
-    (country) =>
-      humanCountries.has(country) &&
-      (preset === "1991-default" ||
-        (country === "RU" && (preset === "1953-default" || preset === "1979-default")))
+  const runtimeCountries = ALL_COUNTRY_IDS.filter(
+    (country) => humanCountries.has(country) && needsRuntimeOfficeMarkers(country, preset)
   );
   const runtime = new Map(
     await Promise.all(
@@ -79,8 +86,7 @@ export async function renewUnopposedSupply(db: Db, turn: number, preset?: string
     )
   );
   const configFor = (country: CountryId) =>
-    (country === "RU" || country === "BG" ? runtime.get(country) : undefined) ??
-    getCountryConfig(country, preset);
+    runtime.get(country) ?? getCountryConfig(country, preset);
   const humanLegislatures = new Set<string>();
   const humanExecutives = new Set<string>();
   for (const official of humans) {
@@ -97,7 +103,8 @@ export async function renewUnopposedSupply(db: Db, turn: number, preset?: string
     target.add(jurisdiction(country, office.level === "regional" ? official.state : undefined));
   }
   const pending = new Map<string, Set<number>>();
-  function record(key: string, period: number | undefined) {
+  function record(key: string, period: number | undefined, packageId?: USAppropriationId) {
+    if (packageId) key += ":" + packageId;
     if (period === undefined) return;
     let periods = pending.get(key);
     if (!periods) {
@@ -107,8 +114,16 @@ export async function renewUnopposedSupply(db: Db, turn: number, preset?: string
     periods.add(period);
   }
   for (const bill of nationalBills) {
-    if (bill.status === "signed" && bill.supplyPlan?.kind === "continuation") continue;
-    record(jurisdiction(bill.countryId ?? "US"), bill.supplyPlan?.periodStart);
+    if (
+      bill.supplyPlan?.kind === "continuation" &&
+      (bill.supplyPlan.packageId || bill.status === "signed")
+    )
+      continue;
+    record(
+      jurisdiction(bill.countryId ?? "US"),
+      bill.supplyPlan?.periodStart,
+      bill.supplyPlan?.packageId
+    );
   }
   for (const bill of regionalBills) {
     if (["signed", "enacted"].includes(bill.status) && bill.supplyPlan?.kind === "continuation")
@@ -126,35 +141,43 @@ export async function renewUnopposedSupply(db: Db, turn: number, preset?: string
       if (!(country in COUNTRY_CONFIGS)) continue;
       const key = jurisdiction(country, local ? row._id : undefined);
       if (humanLegislatures.has(key)) continue;
-      const input = {
-        state: row.legislativeSupply,
+      const shared = {
         turn,
         activation,
         fiscalStart: getFiscalCalendarConfig(country as CountryId).startTurnInYear,
         humanGovernment: humanExecutives.has(key),
         eligible: true,
-        pendingPeriods: pending.get(key) ?? new Set(),
         jurisdiction: key,
       };
-      if (input.humanGovernment) {
-        const periodStart = baselineBillPeriod(input);
-        if (periodStart !== undefined) {
-          const countryId = country as CountryId;
-          const { config, lowerOfficeType } = resolveCountryOfficeLayout(configFor(countryId));
-          const lower = config.legislature.lowerChamber;
-          const chamber = local ? config.subNationalChamber : lower;
-          if (chamber && chamber.elected !== false && chamber.seats > 0)
-            proposals.push({
-              countryId,
-              stateId: local ? row._id : undefined,
-              chamber: chamber.key,
-              officeType: local ? chamber.key : lowerOfficeType,
-              periodStart,
-            });
+      const countryId = country as CountryId;
+      const packageIds = usesUSAppropriations({ countryId, stateId: local ? row._id : undefined })
+        ? US_APPROPRIATIONS.map((bill) => bill.id)
+        : [undefined];
+      let state = row.legislativeSupply;
+      for (const packageId of packageIds) {
+        const pendingPeriods = new Set(pending.get(key));
+        if (packageId)
+          for (const period of pending.get(key + ":" + packageId) ?? []) pendingPeriods.add(period);
+        const input = { ...shared, state, packageId, pendingPeriods };
+        if (!shared.humanGovernment) {
+          state = automaticSupply(input);
+          continue;
         }
-        continue;
+        const periodStart = baselineBillPeriod(input);
+        if (periodStart === undefined) continue;
+        const { config, lowerOfficeType } = resolveCountryOfficeLayout(configFor(countryId));
+        const chamber = local ? config.subNationalChamber : config.legislature.lowerChamber;
+        if (chamber && chamber.elected !== false && chamber.seats > 0) {
+          proposals.push({
+            countryId,
+            stateId: local ? row._id : undefined,
+            chamber: chamber.key,
+            officeType: local ? chamber.key : lowerOfficeType,
+            periodStart,
+            packageId,
+          });
+        }
       }
-      const state = automaticSupply(input);
       if (!state || state === row.legislativeSupply) continue;
       updates.push({
         updateOne: {

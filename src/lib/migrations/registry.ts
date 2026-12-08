@@ -1,3 +1,4 @@
+import { migration as federalAppropriationsSponsors } from "./entries/2026-12-07-federal-appropriations-sponsors";
 import { migration as appropriationsPeriodIndexes } from "./entries/2026-12-07-appropriations-period-indexes";
 import { migration as fundedPricePaceDecouple } from "./entries/2026-12-01-funded-price-pace-decouple";
 import { migration as partyFundsVoteIndex } from "./entries/2026-11-30-party-funds-vote-index";
@@ -418,6 +419,7 @@ export const MIGRATIONS: Migration[] = [
   cnWikiPurgeAvailability,
   turnGrowthIndexes,
   appropriationsPeriodIndexes,
+  federalAppropriationsSponsors,
   playerReadIndexes,
   dropLogTextIndexes,
   partyNppRegionalBills,

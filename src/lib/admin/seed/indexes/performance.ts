@@ -1,4 +1,7 @@
-import { NATIONAL_PARTY_NPP_INDEX } from "@/lib/legislature/nationalPartyNppIndex";
+import {
+  FEDERAL_SUPPLY_PARTY_NPP_INDEX,
+  NATIONAL_PARTY_NPP_INDEX,
+} from "@/lib/legislature/nationalPartyNppIndex";
 import { STATE_BILL_PARTY_NPP_INDEX } from "@/lib/legislature/stateBillPartyNppIndex";
 import type { CreateIndexesOptions, Db, IndexSpecification } from "mongodb";
 import { ensureIndex } from "./helpers";
@@ -217,6 +220,13 @@ export async function seedPerfIndexes(db: Db, log: (msg: string) => void) {
     "bills",
     NATIONAL_PARTY_NPP_INDEX.key,
     NATIONAL_PARTY_NPP_INDEX.options,
+    log
+  );
+  await ensureIndex(
+    db,
+    "bills",
+    FEDERAL_SUPPLY_PARTY_NPP_INDEX.key,
+    FEDERAL_SUPPLY_PARTY_NPP_INDEX.options,
     log
   );
   await ensureIndex(

@@ -504,7 +504,13 @@ export async function issueDepositInsuranceBackstopBond(
 }
 
 function quarterlyDeficitIssuance(budget: FederalBudget, countryId: CountryId, turn: number) {
-  const supply = fiscalSupply(countryId, budget.legislativeSupply, turn, appropriationsStartTurn());
+  const supply = fiscalSupply(
+    countryId,
+    budget.legislativeSupply,
+    turn,
+    appropriationsStartTurn(),
+    "national"
+  );
   if (!supply) return calculateQuarterlyIssuanceAmount(-federalSurplus(budget));
   const expires = budget.financialCrisisAusterityUntilTurn;
   const spending =
