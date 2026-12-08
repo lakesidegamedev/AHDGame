@@ -315,10 +315,7 @@ export async function settleFundedProducerTurn(
           const id = target.sectorId;
           const producer = byProducer.get(target.producerId)!;
           const opening = openingSectors.get(id)!;
-          const receipt = (0, context.fundedReceiptOf)(producer, 0);
-          const sold = captive
-            ? offtakeUnits(receipt as { soldUnits?: number; products?: CaptiveProduct[] })
-            : receipt.soldUnits;
+          const zeroStep = settledZeroSalesStep(producer, captive);
           const taken = fundedTakenShare(
             {
               producerSettlement: {
@@ -329,7 +326,6 @@ export async function settleFundedProducerTurn(
             },
             context.worldEpoch
           );
-          const zeroStep = sold > 0 ? "reset" : receipt.producedUnits > 0 ? "increment" : "hold";
           const lowStep = fundedLowSaleStreakStep(taken);
           const absolute = (value: number | undefined, step: "reset" | "increment" | "hold") => {
             const openingValue = value ?? 0;
@@ -1358,6 +1354,19 @@ export function settledSectorCounterUpdate(
   if (lowSale === "reset") $set.fundedLowSaleTurns = 0;
   else if (lowSale === "increment") $inc.fundedLowSaleTurns = 1;
   return Object.keys($inc).length > 0 ? { $set, $inc } : { $set };
+}
+
+/** Whether a settled producer result resets, extends, or holds the zero-sales streak. */
+export function settledZeroSalesStep(
+  producer: {
+    soldUnits: number;
+    producedUnits: number;
+    products?: readonly CaptiveProduct[];
+  },
+  captive: boolean
+): StreakStep {
+  const sold = captive ? offtakeUnits(producer) : producer.soldUnits;
+  return sold > 0 ? "reset" : producer.producedUnits > 0 ? "increment" : "hold";
 }
 
 /** A replayed settlement may reset a streak but never extends it twice. */

@@ -1060,6 +1060,132 @@ export interface Corporation {
    * single-class, one share one vote. See lib/corporations/superShares.
    */
   superShareMultiplier?: number;
+  /**
+   * Board of Directors seat count. Derived from corporation size (total shares /
+   * market cap tier). Absent ⇒ 3 seats (default). Governs how many directors
+   * shareholders may elect.
+   */
+  boardSeatCount?: number;
+
+  /**
+   * Board of Directors roster. Each seat is held by a character (or vacant).
+   * Directors are elected by shareholders in weighted votes; super shares count
+   * extra. Directors gain board-level powers (dividend approval, major-deal
+   * veto, CEO review) for the duration of their term.
+   */
+  boardOfDirectors?: Array<{
+    /** Seat index (0-based). */
+    seat: number;
+    /** Character holding this seat, or null when vacant. */
+    directorCharacterId?: ObjectId | null;
+    /** Denormalized director display name. */
+    directorName?: string | null;
+    /** Turn the director's term began. */
+    termStartTurn: number;
+    /** Turn the director's term ends (exclusive). */
+    termEndTurn: number;
+    /** Votes received in the election that seated them. */
+    votesReceived?: number;
+    /** Whether this seat is up for re-election this turn. */
+    upForElection?: boolean;
+  }>;
+
+  /**
+   * Board meeting agenda items. Proposed by shareholders/directors,
+   * voted on by the board, resolved at turn end.
+   */
+  boardAgenda?: Array<{
+    id: string;
+    type: string;
+    title: string;
+    description: string;
+    proposedBy: string;
+    proposedTurn: number;
+    status: string;
+    yesVotes: number;
+    noVotes: number;
+    abstentions: number;
+    resolvedTurn?: number;
+  }>;
+
+  /** Number of board meetings held. */
+  boardMeetingsHeld?: number;
+  /** Number of board decisions approved. */
+  boardDecisionsApproved?: number;
+  /** Number of board decisions rejected. */
+  boardDecisionsRejected?: number;
+  /** Shareholder approval percentage (0-100). */
+  shareholderApprovalPct?: number;
+  /** Board chair seat index (null if no chair elected). */
+  boardChairSeat?: number | null;
+  /** Number of board meetings held this fiscal year. */
+  boardMeetingsThisYear?: number;
+  /** Board reputation score (0-100). */
+  boardReputation?: number;
+  /** Board governance rating (A-F). */
+  governanceRating?: string;
+  /** Board diversity score (0-100). */
+  boardDiversityScore?: number;
+  /** Board independence score (0-100). */
+  boardIndependenceScore?: number;
+  /** Number of board scandals. */
+  boardScandals?: number;
+  /** Board evaluation score (0-100). */
+  boardEvaluationScore?: number;
+  /** Poison pill defense active. */
+  poisonPillActive?: boolean;
+  /** Golden parachute enabled for CEO. */
+  goldenParachuteEnabled?: boolean;
+  /** D&O insurance coverage amount. */
+  doInsuranceCoverage?: number;
+  /** Board observers (large shareholders). */
+  boardObservers?: Array<{
+    characterId: string;
+    name: string;
+    shares: number;
+    ownershipPct: number;
+    influence: number;
+    joinedTurn: number;
+  }>;
+  /** Candidates running for board seats in the current election cycle. */
+  boardElectionCandidates?: Array<{
+    characterId: string;
+    name: string;
+    seat: number;
+    shares: number;
+  }>;
+  /** Votes cast in the current board election cycle, keyed by seat index then voter characterId. */
+  boardElectionVotes?: Record<string, Record<string, string>>;
+  /** Recall votes for board directors, keyed by seat index then voter characterId. */
+  boardRecallVotes?: Record<string, Record<string, string>>;
+  /** Shareholder proposals. */
+  shareholderProposals?: Array<{
+    id: string;
+    title: string;
+    description: string;
+    category: string;
+    proposerId: string;
+    proposerName: string;
+    proposedTurn: number;
+    closesTurn: number;
+    status: string;
+    yesVotes: number;
+    noVotes: number;
+    abstentions: number;
+    snapshotTotalShares: number;
+    binding: boolean;
+  }>;
+  /** Board meeting minutes history. */
+  boardMeetingMinutes?: Array<{
+    turn: number;
+    attendees: number[];
+    decisions: string[];
+    quorumMet: boolean;
+  }>;
+  /** CEO compensation (annual). */
+  ceoCompensation?: number;
+  /** Say-on-pay approval percentage. */
+  sayOnPayApproval?: number;
   /** Turn the dual-class supershare structure was adopted. */
   superSharesAdoptedAtTurn?: number;
   /**
