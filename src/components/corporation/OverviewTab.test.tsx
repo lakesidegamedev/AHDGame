@@ -381,4 +381,23 @@ describe("OverviewTab", () => {
     expect(screen.getByTestId("private-overview-grid")).toBeTruthy();
     expect(screen.getByText("100% int")).toBeTruthy();
   });
+
+  it("places Ownership and Structure side by side below Key statistics instead of extending the right sidebar", () => {
+    renderOverview({
+      corporation: {
+        ...corporation,
+        shareholders: [{ characterId: "char-1", name: "Ben Harrison", shares: 1_000_000_000 }],
+        totalShares: 1_000_000_000,
+        subsidiaries: [
+          { _id: "sub1", name: "Subsidiary One", ownershipPct: 100 },
+          { _id: "sub2", name: "Subsidiary Two", ownershipPct: 100 },
+        ],
+      } as never,
+    });
+    const secondary = screen.getByTestId("overview-secondary-grid");
+    expect(within(secondary).getByRole("heading", { name: "Ownership" })).toBeTruthy();
+    expect(within(secondary).getByRole("heading", { name: "Structure" })).toBeTruthy();
+    expect(within(secondary).getByText("Subsidiary One")).toBeTruthy();
+    expect(within(secondary).queryByRole("heading", { name: "Operations" })).toBeNull();
+  });
 });
