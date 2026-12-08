@@ -42,9 +42,14 @@ type Params = { params: Promise<{ id: string }> };
 function snapshotShares(corp: Corporation): Record<string, number> {
   const snapshot: Record<string, number> = {};
   for (const holder of corp.shareholders ?? []) {
-    if (!holder.characterId || holder.shares <= 0) continue;
-    const id = holder.characterId.toHexString();
-    snapshot[id] = (snapshot[id] ?? 0) + holder.shares;
+    if (holder.shares <= 0) continue;
+    if (holder.characterId) {
+      const id = holder.characterId.toHexString();
+      snapshot[id] = (snapshot[id] ?? 0) + holder.shares;
+    } else if (holder.corporationId) {
+      const id = `corp:${holder.corporationId.toHexString()}`;
+      snapshot[id] = (snapshot[id] ?? 0) + holder.shares;
+    }
   }
   return snapshot;
 }
