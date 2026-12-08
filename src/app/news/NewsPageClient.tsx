@@ -85,7 +85,7 @@ export function NewsPageClient({
                 <div className="flex flex-wrap justify-end gap-2">
                   <Link
                     href="/news/opinion"
-                    className="flex items-center gap-1.5 rounded-lg border border-white/30 bg-white/10 px-3 py-2 text-sm font-semibold text-white shadow-md transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black/40"
+                    className="flex items-center gap-1.5 rounded-lg border border-white/30 bg-white/10 px-3 py-2 text-body font-semibold text-white shadow-md transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black/40"
                   >
                     Opinion desk
                   </Link>
