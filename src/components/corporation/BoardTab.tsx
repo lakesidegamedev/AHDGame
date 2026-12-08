@@ -6,6 +6,10 @@ import type { ToastVariant } from "@/components/ui/Toast";
 import type { CorporationDetail } from "./CorporationPageTypes";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { DenseSection } from "./dense/DenseKit";
+import BoardElectionsSection, {
+  type BoardBallot,
+  type BoardElectionHolder,
+} from "./board/BoardElectionsSection";
 import { useBoardFormState } from "./useBoardFormState";
 import { formatCount, formatScore, formatPercent } from "@/lib/ui/numbers";
 
@@ -59,7 +63,11 @@ interface BoardData {
   seatCount: number;
   board: BoardSeat[];
   upForElection: number[];
+  openSeats: number[];
+  nextElectionTurn: number | null;
+  holders: BoardElectionHolder[];
   candidates: BoardCandidate[];
+  ballots: BoardBallot[];
   currentTurn: number;
   totalVotingPower: number;
   effectiveness: Effectiveness;
@@ -242,13 +250,13 @@ export default function BoardTab({
     }
   }
 
-  async function handleVote(candidateId: string) {
-    setVotingFor(candidateId);
+  async function handleVote(seat: number, candidateId: string) {
+    setVotingFor(`${seat}-${candidateId}`);
     try {
       const res = await fetch(`/api/corporations/${corpId}/board`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "vote", candidateId, seat: 0 }),
+        body: JSON.stringify({ action: "vote", candidateId, seat }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -698,6 +706,11 @@ export default function BoardTab({
                   )}
                 </div>
                 <div className="text-body-sm text-muted">{seat.status}</div>
+                {seat.directorName && (
+                  <div className="text-body-sm text-muted">
+                    Term ends on turn T{seat.termEndTurn}
+                  </div>
+                )}
                 {seat.votesReceived > 0 && (
                   <div className="text-body-sm text-muted">
                     {formatCount(seat.votesReceived)} votes received
@@ -747,86 +760,20 @@ export default function BoardTab({
 
       {/* ── Elections ──────────────────────────────────────────────── */}
       {isShareholder && (
-        <DenseSection
-          title="Board Elections"
-          meta={`${boardData.candidates.length} eligible candidates`}
-        >
-          <div className="space-y-3">
-            <p className="text-body text-muted">
-              Shareholders with at least one share may run for an open board seat. Voting power is
-              weighted by shares held, with super shares counting extra. Elections resolve at the
-              end of each turn.
-            </p>
-
-            {boardData.upForElection.length > 0 && (
-              <div className="space-y-2">
-                <h4 className="text-body-sm font-semibold text-muted uppercase tracking-wide">
-                  Run for a seat
-                </h4>
-                <div className="flex flex-wrap gap-2">
-                  {boardData.upForElection.map((seatIdx) => (
-                    <button
-                      key={seatIdx}
-                      type="button"
-                      onClick={() => handleRunForSeat(seatIdx)}
-                      disabled={runningFor === seatIdx}
-                      className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-1.5 text-body-sm font-medium text-primary hover:bg-primary/20 transition-colors disabled:opacity-50"
-                    >
-                      {runningFor === seatIdx ? "Running..." : `Run for Seat ${seatIdx + 1}`}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {boardData.candidates.length > 0 && (
-              <div className="space-y-2">
-                <h4 className="text-body-sm font-semibold text-muted uppercase tracking-wide">
-                  Eligible candidates
-                </h4>
-                <div className="divide-y divide-card-border/60">
-                  {boardData.candidates.map((candidate) => (
-                    <div
-                      key={candidate.characterId}
-                      className="flex items-center justify-between py-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-body font-medium truncate">{candidate.name}</div>
-                        <div className="text-body-sm text-muted">
-                          {formatCount(candidate.shares)} shares
-                          {candidate.superShares > 0 && (
-                            <span className="ml-1 text-warning">
-                              ({candidate.superShares} super)
-                            </span>
-                          )}
-                          {" · "}
-                          {formatCount(candidate.votingPower)} voting power
-                        </div>
-                      </div>
-                      {boardData.upForElection.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => handleVote(candidate.characterId)}
-                          disabled={votingFor === candidate.characterId}
-                          className="rounded border border-card-border px-2 py-1 text-body-sm hover:bg-muted transition-colors disabled:opacity-50"
-                        >
-                          {votingFor === candidate.characterId ? "Voting..." : "Vote"}
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {boardData.candidates.length === 0 && (
-              <p className="text-body text-muted italic">
-                No eligible candidates yet. Shareholders must hold at least one share to run for the
-                board.
-              </p>
-            )}
-          </div>
-        </DenseSection>
+        <BoardElectionsSection
+          seats={boardData.board}
+          upForElection={boardData.upForElection}
+          openSeats={boardData.openSeats}
+          nextElectionTurn={boardData.nextElectionTurn}
+          currentTurn={boardData.currentTurn}
+          ballots={boardData.ballots}
+          holders={boardData.holders}
+          canVote
+          runningFor={runningFor}
+          votingFor={votingFor}
+          onRun={handleRunForSeat}
+          onVote={handleVote}
+        />
       )}
 
       {/* ── Dividend approval (directors only) ─────────────────────── */}
