@@ -123,6 +123,10 @@ const IndexCommitteePanel = dynamic(() => import("@/components/corporation/Index
   loading: TabFallback,
 });
 
+const BoardTab = dynamic(() => import("@/components/corporation/BoardTab"), {
+  loading: TabFallback,
+});
+
 export function renderCorporationDetailPageView(
   context: CorporationDetailPageViewContext
 ): ReactNode {
@@ -866,6 +870,16 @@ export function renderCorporationDetailPageView(
                         onChanged={() => fetchCorporation()}
                       />
                     </div>
+                  )}
+
+                  {tab === "board" && (
+                    <BoardTab
+                      corporation={corporation}
+                      corpId={id}
+                      isCeo={isCeo}
+                      myCharacterId={myCharacterId}
+                      onRefresh={fetchCorporation}
+                    />
                   )}
 
                   {tab === "ceo" && isCeo && financials && (

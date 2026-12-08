@@ -54,6 +54,7 @@ import { processBankingTurn } from "@/lib/turn/bankingTurn";
 import { processSavingsShadowTurn } from "@/lib/savings/shadow";
 import { runPensionTurn } from "@/lib/pensions/pensionTurn";
 import { processBankSolvencyTurn } from "@/lib/turn/bankSolvencyTurn";
+import { processBoardTurn } from "@/lib/turn/boardTurn";
 
 import { processBankSupervision } from "@/lib/banking/supervision";
 import { processLineOfCreditTurn } from "@/lib/turn/lineOfCreditTurn";
@@ -690,6 +691,17 @@ export function getFinancialTailPhases(): TurnPhaseAdapter[] {
       async execute(context, runtime) {
         const { db, newTurn, phaseResults } = context;
         await runtime.runPhase("recomputeSharePrices", () => recomputeTurnSharePrices(newTurn));
+
+        // Resolve pending board elections and agenda items at turn end.
+        const boardTurnResult = await runtime.runPhase("boardTurnResolution", () =>
+          processBoardTurn(context.db, newTurn)
+        );
+        if (boardTurnResult) {
+          (phaseResults as Record<string, unknown>).boardTurnResolution = {
+            electionsResolved: boardTurnResult.electionsResolved,
+            agendaResolved: boardTurnResult.agendaResolved,
+          };
+        }
 
         // Private-bank solvency/flight/contagion - AFTER recomputeSharePrices so
         // prop-book marking (phase 7) can land against fresh prices with this

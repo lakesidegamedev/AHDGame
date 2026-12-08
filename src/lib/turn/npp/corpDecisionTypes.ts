@@ -117,6 +117,11 @@ export interface NppCorpDecisionContext {
    * gate as the best per-product sell-through (rules/productFill). Absent = off.
    */
   productFillStage?: number;
+  /**
+   * gameConfig.producerCaptiveDeliveryStage: >= 1 counts own-site deliveries as
+   * offtake so captive suppliers are not mothballed on stale zero-sales streaks.
+   */
+  captiveDeliveryStage?: number;
   /** Player-appointed caretaker mandate. NPP-owned corporations are always active. */
   caretakerMandate?: "active" | "passive";
   /**
