@@ -17,6 +17,7 @@
 import { IMF_INSTITUTION_PLAYER_DESCRIPTION } from "@/lib/imf/constants";
 import type { Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
+import { initialBoardSeats } from "@/lib/corporations/board/rules";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { DEFAULT_SHARE_PRICE } from "@/lib/constants/corporations";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -56,6 +57,8 @@ export async function ensureImfInstitutionPlaceholder(db: Db): Promise<EnsureImf
     // left totalShares at 10M with nothing accounted for (share_accounting
     // breach). `seedImfInstitution` mints the shares when the Board is assigned.
     totalShares: 0,
+    boardSeatCount: 3,
+    boardOfDirectors: initialBoardSeats(3, 0),
     shareholders: [],
     updatedAt: now,
     liquidCapital: 0,

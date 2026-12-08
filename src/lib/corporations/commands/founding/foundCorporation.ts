@@ -23,6 +23,7 @@ import type { foundCorporationSchema } from "@/lib/api/schemas/corporations";
 import { randomBrandColor } from "@/lib/corporations/brandColor";
 import type { Character } from "@/lib/db/types/character";
 import type { Corporation } from "@/lib/db/types/corporation";
+import { boardSeatCount, initialBoardSeats } from "@/lib/corporations/board/rules";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { openCeoTenure } from "@/lib/corporations/ceoHistory";
 import {
@@ -555,6 +556,8 @@ async function foundCorporationInTransaction({
     logisticsStrength: 0,
     ceoSalary: 0,
     totalShares: totalSharesAtFounding,
+    boardSeatCount: boardSeatCount(totalSharesAtFounding),
+    boardOfDirectors: initialBoardSeats(boardSeatCount(totalSharesAtFounding), foundedAtTurn),
     sharePrice: publicSharePriceAtFounding,
     shareholders: [
       {

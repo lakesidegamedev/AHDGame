@@ -51,6 +51,7 @@ import {
 import { writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { randomBrandColor } from "@/lib/corporations/brandColor";
+import { boardSeatCount, initialBoardSeats } from "@/lib/corporations/board/rules";
 import { nppOpeningUnits } from "@/lib/admin/seed/rules/nppOpeningSize";
 import { seedPlantLedger } from "@/lib/corporations/plantLedger";
 import { createNPP } from "@/lib/npp/generator";
@@ -459,6 +460,11 @@ export async function createNppCorporationShell(
     ...(logoUrl ? { logoUrl } : {}),
     sequentialId,
     totalShares: totalIssuedShares,
+    boardSeatCount: boardSeatCount(totalIssuedShares),
+    boardOfDirectors: initialBoardSeats(
+      boardSeatCount(totalIssuedShares),
+      input.foundedAtTurn ?? 0
+    ),
     sharePrice: initialSharePrice,
     shareholders: [{ nppId: npp._id, shares: nppShares }],
     publicFloat: publicFloatShares,

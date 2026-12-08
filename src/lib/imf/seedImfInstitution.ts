@@ -6,6 +6,7 @@ import { CEO_INITIAL_SHARES, DEFAULT_SHARE_PRICE } from "@/lib/constants/corpora
 import { getEraFounderShares } from "@/lib/constants/sectorSeedEra";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { boardSeatCount, initialBoardSeats } from "@/lib/corporations/board/rules";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 
 export class SeedImfInstitutionError extends Error {
@@ -103,6 +104,8 @@ async function seedInTransaction(
     userId: ceo.userId,
     totalShares: halfShares * 2,
     shareholders,
+    boardSeatCount: boardSeatCount(halfShares * 2),
+    boardOfDirectors: initialBoardSeats(boardSeatCount(halfShares * 2), 0),
     updatedAt: now,
   };
 
@@ -180,6 +183,8 @@ async function seedInTransaction(
         ...(existingShares > 0
           ? { totalShares: existing.totalShares, shareholders: existing.shareholders }
           : {}),
+        boardSeatCount: boardSeatCount(halfShares * 2),
+        boardOfDirectors: initialBoardSeats(boardSeatCount(halfShares * 2), 0),
         publicFloat: existing.publicFloat ?? 0,
       },
     }
