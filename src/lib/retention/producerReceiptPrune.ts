@@ -1,20 +1,10 @@
 /**
  * Bounded two-phase pruning of settled producer-economy turn receipts.
  *
- * `producerEconomyTurns` stores a compressed envelope per turn whose
- * content-addressed payload arrays live in `producerEconomyTurnChunks` (about
- * 25 MB/turn). In production the live game only reads the current turn and the
- * latest settled turn (`supplyChain/query.ts`), while compact per-turn market
- * summaries remain in `producerMarketOutcomes`.
- *
- * Keeping the newest 72 turns (3 days) preserves recent diagnostic history and
- * prevents unbounded storage growth:
- *   1. Phase 1 retires expired turn envelopes by unsetting `payload` and
- *      marking `receiptPrunedAt`, keeping turn metadata (`turn`, `worldEpoch`,
- *      `status`, `digest`, `electricityReport`, `stageTimingsMs`) intact.
- *   2. Phase 2 runs only once no expired envelopes remain, decoding the small
- *      live set of retained envelopes to find every referenced chunk hash and
- *      deleting one bounded batch of unreferenced orphan chunks.
+ * Phase 1 unsets `payload` on settled turns older than the retention window
+ * while preserving turn metadata. Phase 2 runs once no expired envelopes remain,
+ * collecting referenced chunk IDs from retained turns and deleting orphan chunks
+ * in bounded batches.
  */
 import type { Binary, Db, Filter } from "mongodb";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
