@@ -1,3 +1,4 @@
+import { runInLanes } from "@/lib/turn/settlementLanes";
 /**
  * Redemption liquidity: sell fund-held shares back to issuer public float so
  * NPPs, other funds, and players can absorb them (mirror of absorption buys).
@@ -423,6 +424,48 @@ export async function sellFundHoldingsForRedemptionCash(
 }
 
 class EquitySaleGuardMiss extends Error {}
+
+export async function sellQueuedEquityWaves(
+  db: Db,
+  requests: readonly QueuedEquitySale[],
+  pools: Map<CurrencyCode, EquityMarketPool>
+) {
+  const groups: { currencies: Set<CurrencyCode>; indices: number[] }[] = [];
+  for (const [index, request] of requests.entries()) {
+    const currencies = new Set(
+      request.plan.flatMap(({ corporationId }) => {
+        const corp = request.corps.get(String(corporationId));
+        return corp ? [equityPoolCurrency(corp)] : [];
+      })
+    );
+    const matches = groups.filter((group) =>
+      [...currencies].some((currency) => group.currencies.has(currency))
+    );
+    for (const group of matches) {
+      group.currencies.forEach((currency) => currencies.add(currency));
+      groups.splice(groups.indexOf(group), 1);
+    }
+    groups.push({ currencies, indices: [index, ...matches.flatMap(({ indices }) => indices)] });
+  }
+  const raised = new Map<string, SellHoldingsForRedemptionResult>();
+  const refused = new Set<string>();
+  const errors = new Map<string, unknown>();
+  await runInLanes(groups, 8, async ({ indices, currencies }) => {
+    const wave = indices.sort((a, b) => a - b).map((index) => requests[index]!);
+    const poolSlice = new Map([...pools].filter(([currency]) => currencies.has(currency)));
+    try {
+      const settled = await sellQueuedEquityWave(db, wave, poolSlice);
+      if (settled) {
+        for (const [id, sale] of settled) raised.set(id, sale);
+      } else {
+        for (const { fund } of wave) refused.add(String(fund._id));
+      }
+    } catch (error) {
+      for (const { fund } of wave) errors.set(String(fund._id), error);
+    }
+  });
+  return { raised, refused, errors };
+}
 
 export async function sellQueuedEquityWave(
   db: Db,

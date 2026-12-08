@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { trackAction } from "@/lib/observability/actionBreadcrumb";
 import { captureProductEvent } from "@/lib/analytics/capture";
-import { useAuthMe } from "@/contexts/AuthDataContext";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useToast } from "@/contexts/ToastContext";
@@ -27,6 +26,7 @@ import { OverrideChamberBar } from "./components/OverrideChamberBar";
 import { DeadlineCountdown } from "./components/DeadlineCountdown";
 import { WhippedBadge } from "@/components/bills/WhippedBadge";
 import { BillWhipPanel } from "@/components/bills/BillWhipPanel";
+import { BillPledgePanel } from "@/components/bills/BillPledgePanel";
 import { BillDiscussionPanel } from "@/components/bills/BillDiscussionPanel";
 import { VoteSeatingChart } from "@/components/legislature/dispatch/VoteSeatingChart";
 import {
@@ -44,7 +44,6 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
   const params = useParams<{ id: string }>();
   const id = typeof params?.id === "string" ? params.id : undefined;
   const { showToast } = useToast();
-  const { user } = useAuthMe();
   const preset = useActivePreset();
   const [bill, setBill] = useState<BillDetail | null>(initialBill);
   const [loading, setLoading] = useState(initialBill === null);
@@ -818,6 +817,9 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
                 </div>
               </div>
             )}
+
+            {/* Public information only: a pledge never binds the vote. */}
+            <BillPledgePanel billId={bill.id} />
 
             {/* Issue party whip — party leadership only */}
             <BillWhipPanel

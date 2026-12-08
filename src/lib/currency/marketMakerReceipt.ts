@@ -8,7 +8,12 @@ import {
   SPREAD_FEE_RESERVE_RATIO,
 } from "@/lib/constants/currencies";
 import { getBankId } from "@/lib/centralBank/helpers";
-import { loadLocSettlement, locReceiptId, settleLocPlan } from "@/lib/lineOfCredit/settlement";
+import {
+  loadLocSettlement,
+  locReceiptId,
+  settleLocPlan,
+  type LocPlan,
+} from "@/lib/lineOfCredit/settlement";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 
 export interface ReceiptRequest {
@@ -27,7 +32,7 @@ const request = (p: ReceiptRequest) => ({
   amount: p.amount,
   turn: p.turn,
 });
-const marketReceiptKey = (p: ReceiptRequest) => `loc:fx:${p.characterId}:${p.commandId}`;
+export const marketReceiptKey = (p: ReceiptRequest) => `loc:fx:${p.characterId}:${p.commandId}`;
 export async function replayMarketMakerReceipt(db: Db, p: ReceiptRequest) {
   const original = await loadLocSettlement(db, marketReceiptKey(p));
   if (!original) return null;
@@ -46,8 +51,7 @@ export async function replayMarketMakerReceipt(db: Db, p: ReceiptRequest) {
       }
     : settled.result;
 }
-export async function settleMarketMakerReceipt(
-  db: Db,
+export function marketMakerReceiptPlan(
   p: ReceiptRequest,
   quote: {
     fromCountryId: CountryId;
@@ -57,8 +61,9 @@ export async function settleMarketMakerReceipt(
     rate: number;
     fee: number;
     trade: Document;
-  }
-) {
+  },
+  now = new Date()
+): LocPlan {
   const key = marketReceiptKey(p),
     tradeHistoryId = locReceiptId(key, "trade");
   const revenue = Math.round(quote.fee * SPREAD_FEE_FOREX_REVENUE_RATIO),
@@ -71,11 +76,11 @@ export async function settleMarketMakerReceipt(
     spreadCharged: quote.fee,
     tradeHistoryId,
   };
-  const settled = await settleLocPlan(db, key, p.turn, {
+  return {
     characterId: p.characterId,
     expectedRevision: null,
     request: request(p),
-    createdAt: new Date(),
+    createdAt: now,
     extraRecords: [
       { collection: "tradeHistory", document: { ...quote.trade, _id: tradeHistoryId } },
     ],
@@ -152,9 +157,18 @@ export async function settleMarketMakerReceipt(
       ].filter((flow) => flow.amount > 0),
       result,
     },
-  });
+  };
+}
+
+export async function settleMarketMakerReceipt(
+  db: Db,
+  p: ReceiptRequest,
+  quote: Parameters<typeof marketMakerReceiptPlan>[1]
+) {
+  const plan = marketMakerReceiptPlan(p, quote);
+  const settled = await settleLocPlan(db, marketReceiptKey(p), p.turn, plan);
   return settled.error
-    ? { ...result, success: false, error: settled.error, toAmount: 0 }
+    ? { ...plan.effect.result, success: false, error: settled.error, toAmount: 0 }
     : settled.result;
 }
 export async function recordMarketMakerRefusal(

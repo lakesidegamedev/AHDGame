@@ -14,10 +14,16 @@ import {
 } from "@/lib/market/priceBreakdownRules";
 import { FUNDED_SCARCITY_MAX_MOVE } from "@/lib/market/scarcityDrift";
 import { priceCapBasisText } from "@/lib/market/priceCapBasis";
+import { classifyCommodityBalance } from "@/lib/market/rules/commodityBalance";
 import { formatCount } from "@/lib/ui/numbers";
 
-function balance(c: CommodityData): { label: string; tone: string; title?: string } {
-  if (c.globalDemand <= 0 && c.globalSupply <= 0) return { label: "No trade", tone: "text-muted" };
+function balance(c: CommodityData): { label: string; tone: string; title?: string; stock: number } {
+  const classified = classifyCommodityBalance({
+    supply: c.globalSupply,
+    demand: c.globalDemand,
+    carriedStock: c.carriedStock,
+  });
+  if (classified.kind === "no-trade") return { label: "No trade", tone: "text-muted", stock: 0 };
   // A good sold only inside each state has no world balance a plant can sell
   // into: name the states that are short instead of a world total.
   const local = c.stateShortage;
@@ -28,22 +34,40 @@ function balance(c: CommodityData): { label: string; tone: string; title?: strin
           label: `Short in ${local.shortStates} of ${local.tradingStates} states`,
           tone: "text-error",
           title,
+          stock: classified.stock,
         }
-      : { label: "Supplied in every state", tone: "text-success", title };
+      : { label: "Supplied in every state", tone: "text-success", title, stock: classified.stock };
   }
-  // Only new output decides a surplus: stock left from earlier turns is an
-  // overhang of its own, not plants making more than buyers order.
-  const stock = Math.max(0, Math.min(c.carriedStock ?? 0, c.globalSupply));
-  const ratio = (c.globalSupply - stock) / Math.max(c.globalDemand, 1e-9);
-  if (ratio < 0.95) return { label: "Short", tone: "text-error" };
-  if (ratio > 1.05) return { label: "Surplus", tone: "text-success" };
-  if (c.globalSupply / Math.max(c.globalDemand, 1e-9) > 1.05)
-    return {
-      label: "Old stock left",
-      tone: "text-muted",
-      title: `New output roughly matches orders. ${formatCount(stock)} of the supply is unsold stock from earlier turns.`,
-    };
-  return { label: "Balanced", tone: "text-muted" };
+  switch (classified.kind) {
+    case "short":
+      return { label: "Short", tone: "text-error", stock: classified.stock };
+    case "surplus":
+      return { label: "Surplus", tone: "text-success", stock: classified.stock };
+    case "old-stock": {
+      const title = classified.drawingDownStock
+        ? `New output is below orders, but unsold stock still exceeds demand. New output is ${formatCount(classified.newSupply)} and ${formatCount(classified.stock)} of the supply is unsold stock from earlier turns.`
+        : classified.totalRatio === null
+          ? `No new orders. ${formatCount(classified.stock)} of the supply is unsold stock from earlier turns.`
+          : `New output roughly matches orders. ${formatCount(classified.stock)} of the supply is unsold stock from earlier turns.`;
+      return {
+        label: "Old stock left",
+        tone: "text-muted",
+        title,
+        stock: classified.stock,
+      };
+    }
+    case "balanced":
+      return {
+        label: "Balanced",
+        tone: "text-muted",
+        ...(classified.drawingDownStock
+          ? {
+              title: `Orders are covered by ${formatCount(classified.stock)} of unsold stock from earlier turns; new output is ${formatCount(classified.newSupply)}.`,
+            }
+          : {}),
+        stock: classified.stock,
+      };
+  }
 }
 
 const CAP_TITLE =
@@ -167,6 +191,14 @@ export function CommoditiesPanel({
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums text-muted">
                       {formatCount(c.globalSupply)} / {formatCount(c.globalDemand)}
+                      {bal.stock >= 0.5 && (
+                        <span
+                          className="block text-body-sm"
+                          title="Included in supply: unsold stock from earlier turns offered again this turn."
+                        >
+                          incl. {formatCount(bal.stock)} old stock
+                        </span>
+                      )}
                       {c.backgroundEconomy &&
                         (c.backgroundEconomy.sold > 0 || c.backgroundEconomy.bought > 0) && (
                           <span

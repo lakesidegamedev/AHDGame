@@ -106,7 +106,7 @@ import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { runInLanes } from "@/lib/turn/settlementLanes";
-export { refreshSovereignDebtTerms } from "./sovereignFunding";
+export { refreshSovereignDebtTerms, refreshSovereignDebtTermsBatch } from "./sovereignFunding";
 
 export const SOVEREIGN_ISSUANCE_INTERVAL_TURNS = 12;
 /** Policy-rate history (turns) the debt manager compares the current rate against: four years. */

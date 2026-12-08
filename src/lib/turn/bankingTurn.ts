@@ -1,3 +1,5 @@
+import { settleDepositInterestWave } from "@/lib/banking/depositInterestWave";
+import { depositInsuranceFundsCollection } from "@/lib/db/repositories/depositInsuranceFunds";
 import { ensureFund, getInsuredCap } from "@/lib/banking/insurance";
 import { BANK_MONEY_MOVE_OPEN_INDEX } from "@/lib/banking/bankMoneyMoveIndexes";
 import type {
@@ -285,11 +287,22 @@ async function runBankingTurn(
       async (currency) => [currency, await getInsuredCap(db, currency)] as const
     )
   );
-  const insuranceFundPromise = Promise.all(
-    [...byCurrency.keys()].map(
-      async (currency) => [currency, await ensureFund(db, currency)] as const
-    )
-  );
+  const insuranceCurrencies = [...byCurrency.keys()];
+  const insuranceFundPromise =
+    insuranceCurrencies.length === 0
+      ? Promise.resolve([])
+      : depositInsuranceFundsCollection(db)
+          .find({ _id: { $in: insuranceCurrencies } })
+          .toArray()
+          .then((funds) => {
+            const byId = new Map(funds.map((fund) => [fund._id, fund]));
+            return Promise.all(
+              insuranceCurrencies.map(
+                async (currency) =>
+                  [currency, byId.get(currency) ?? (await ensureFund(db, currency))] as const
+              )
+            );
+          });
   const npcShareByBankId = new Map<string, number>();
   for (const [currency, peers] of byCurrency) {
     const shares = computeNpcDepositShare(
@@ -465,111 +478,8 @@ async function runBankingTurn(
       stages: processOneBank(db, turn, row, passCaches, policy, stageLocks, { ready, release }),
     };
   });
-  const [depositTakerOutcome] = await Promise.allSettled([
-    (async () => {
-      type StagedBank = (typeof orderedBanks)[number] & { current?: BankPassStage };
-      const banks: StagedBank[] = orderedBanks;
-      const advance = async (bank: StagedBank) => {
-        const next = await bank.stages.next();
-        bank.current = next.done ? undefined : next.value;
-        if (next.done) {
-          bank.release();
-          addResult(next.value);
-        }
-      };
-      await runInLanes(banks, BANKING_LANES, advance);
-      const currencies = new Map<string, StagedBank[]>();
-      for (const bank of banks) {
-        if (!bank.current) continue;
-        const currency = bank.row.charter.currency;
-        const group = currencies.get(currency);
-        if (group) group.push(bank);
-        else currencies.set(currency, [bank]);
-      }
-      const waves = [...currencies.values()];
-      await runInLanes(waves, BANKING_LANES, async (group) => {
-        const requests = group.flatMap(({ current }) =>
-          current?.stage === "depositFlow" && current.request ? [current.request] : []
-        );
-        await stageLocks.run(
-          requests.map(({ cbDocId }) => `centralBanks:${cbDocId}`),
-          () => settleDepositFlowWave(db, turn, requests, !!canBatchCash)
-        );
-      });
-      const activeDepositTakers = banks.filter(({ current }) => current);
-      await runInLanes(activeDepositTakers, BANKING_LANES, advance);
-      await runInLanes(waves, BANKING_LANES, async (group) => {
-        const stages = group.flatMap(({ current }) =>
-          current?.stage === "premium" ? [current] : []
-        );
-        const results = await settleInsurancePremiumWave(
-          db,
-          turn,
-          stages.map(({ request }) => request),
-          passCaches.insuranceFundByCurrency!,
-          !!canBatchCash
-        );
-        stages.forEach(({ apply }, i) => apply(results[i]!));
-      });
-      const active = banks.filter(({ current }) => current?.stage === "premium");
-      await runInLanes(active, BANKING_LANES, async (bank) => {
-        try {
-          await bankLocks.run(locksAndDepositors.bankKeysByBank.get(bank.id) ?? [], () =>
-            advance(bank)
-          );
-        } finally {
-          bank.release();
-        }
-      });
-      await runInLanes(waves, BANKING_LANES, async (group) => {
-        const stages = group.flatMap(({ current }) =>
-          current?.stage === "householdBook" ? [current] : []
-        );
-        const requests = stages.map(({ request }) => request);
-        const results = await stageLocks.run(
-          requests.map(({ state }) => `centralBanks:${state.cbDocId}`),
-          () => settleNpcBulkBookWave(db, turn, requests, !!canBatchCash)
-        );
-        stages.forEach(({ apply }, i) => apply(results[i]!));
-      });
-      await runInLanes(active, BANKING_LANES, advance);
-      const publications = active.flatMap(({ current }) =>
-        current?.stage === "publication" ? [current] : []
-      );
-      if (options.batchPerBankReads !== false && publications.length)
-        await publishBankWave(db, turn, publications);
-      else
-        await runInLanes(publications, BANKING_LANES, async ({ write, apply }) => {
-          apply(
-            (await corporationsCollection(db).updateOne(write.filter, write.update))
-              .matchedCount === 1
-          );
-        });
-      await runInLanes(active, BANKING_LANES, advance);
-    })(),
-  ]);
-  const interestEntries = [
-    ...(passCaches.depositInterestEntries ?? []),
-    ...(passCaches.npcLoanInterestEntries ?? []),
-    ...(passCaches.namedLoanEntries ?? []),
-  ];
-  const publishInterest = (async () => {
-    if (interestEntries.length > 0)
-      await emitTxBulk(
-        db,
-        interestEntries,
-        passCaches.txThresholds ?? (await loadTxThresholds(db)),
-        {
-          turnLengthMinutes: passCaches.turnLengthMinutes,
-        }
-      );
-  })();
-  void publishInterest.catch(() => undefined);
-  try {
-    if (depositTakerOutcome.status === "rejected") throw depositTakerOutcome.reason;
-
-    steps.mark("depositTakers");
-
+  const borrowerLocks = new KeyedQueue();
+  const borrowerInputs = (async () => {
     // Lock borrowers across the live loan-book pass and the dead-bank batch.
     // The dead-bank batch can debit a borrower without invoking its per-loan callback.
     const borrowerRows =
@@ -599,20 +509,14 @@ async function runBankingTurn(
         borrowerKeysByBank.set(bankId, keys);
       } else if (!activeBankIds.has(bankId)) deadBorrowerKeys.push(key);
     }
-    const borrowerLocks = new KeyedQueue();
-    const loanBookWork = runInLanes(loanBookOnly, BANKING_LANES, (row) =>
-      borrowerLocks.run(borrowerKeysByBank.get(String(row.corp._id)) ?? [], async () => {
-        const loanResult = await processLoanBookOnlyBank(db, turn, row);
-        if (!loanResult) return;
-        summary.banksProcessed += 1;
-        summary.loanInterestCollected += loanResult.interestCollected;
-        summary.loanPrincipalRepaid += loanResult.principalRepaid;
-        summary.defaultsWrittenOff += loanResult.writtenOff;
-      })
-    );
-
-    const deadBankStarted = Date.now();
-    const deadBankWork = borrowerLocks.run(deadBorrowerKeys, () =>
+    return { borrowerKeysByBank, deadBorrowerKeys };
+  })();
+  void borrowerInputs.catch(() => undefined);
+  let deadBankStarted = 0;
+  const startDeadBankWork = async () => {
+    const { deadBorrowerKeys } = await borrowerInputs;
+    deadBankStarted = Date.now();
+    return borrowerLocks.run(deadBorrowerKeys, () =>
       processDeadBankLoans(
         db,
         turn,
@@ -659,9 +563,145 @@ async function runBankingTurn(
         }
       )
     );
+  };
+  const startLoanBookWork = async () => {
+    const { borrowerKeysByBank } = await borrowerInputs;
+    return runInLanes(loanBookOnly, BANKING_LANES, (row) =>
+      borrowerLocks.run(borrowerKeysByBank.get(String(row.corp._id)) ?? [], async () => {
+        const loanResult = await processLoanBookOnlyBank(db, turn, row);
+        if (!loanResult) return;
+        summary.banksProcessed += 1;
+        summary.loanInterestCollected += loanResult.interestCollected;
+        summary.loanPrincipalRepaid += loanResult.principalRepaid;
+        summary.defaultsWrittenOff += loanResult.writtenOff;
+      })
+    );
+  };
+  let loanBookWork: ReturnType<typeof startLoanBookWork> | undefined;
+  let deadBankWork: ReturnType<typeof startDeadBankWork> | undefined;
+  const [depositTakerOutcome] = await Promise.allSettled([
+    (async () => {
+      type StagedBank = (typeof orderedBanks)[number] & { current?: BankPassStage };
+      const banks: StagedBank[] = orderedBanks;
+      const advance = async (bank: StagedBank) => {
+        const next = await bank.stages.next();
+        bank.current = next.done ? undefined : next.value;
+        if (next.done) {
+          bank.release();
+          addResult(next.value);
+        }
+      };
+      await runInLanes(banks, BANKING_LANES, advance);
+      const currencies = new Map<string, StagedBank[]>();
+      for (const bank of banks) {
+        if (!bank.current) continue;
+        const currency = bank.row.charter.currency;
+        const group = currencies.get(currency);
+        if (group) group.push(bank);
+        else currencies.set(currency, [bank]);
+      }
+      const waves = [...currencies.values()];
+      await runInLanes(waves, BANKING_LANES, async (group) => {
+        const requests = group.flatMap(({ current }) =>
+          current?.stage === "depositFlow" && current.request ? [current.request] : []
+        );
+        await stageLocks.run(
+          requests.map(({ cbDocId }) => `centralBanks:${cbDocId}`),
+          () => settleDepositFlowWave(db, turn, requests, !!canBatchCash)
+        );
+      });
+      const activeDepositTakers = banks.filter(({ current }) => current);
+      await runInLanes(activeDepositTakers, BANKING_LANES, advance);
+      const earning = activeDepositTakers.filter(
+        ({ current }) => current?.stage === "depositInterest"
+      );
+      const interest = earning.flatMap(({ current }) =>
+        current?.stage === "depositInterest" ? [current.request] : []
+      );
+      await settleDepositInterestWave(db, turn, interest, referenceContext, !!canBatchCash);
+      await runInLanes(earning, BANKING_LANES, advance);
+      await runInLanes(waves, BANKING_LANES, async (group) => {
+        const stages = group.flatMap(({ current }) =>
+          current?.stage === "premium" ? [current] : []
+        );
+        const results = await settleInsurancePremiumWave(
+          db,
+          turn,
+          stages.map(({ request }) => request),
+          passCaches.insuranceFundByCurrency!,
+          !!canBatchCash
+        );
+        stages.forEach(({ apply }, i) => apply(results[i]!));
+      });
+      const active = banks.filter(({ current }) => current?.stage === "premium");
+      await runInLanes(active, BANKING_LANES, async (bank) => {
+        try {
+          await bankLocks.run(locksAndDepositors.bankKeysByBank.get(bank.id) ?? [], () =>
+            advance(bank)
+          );
+        } finally {
+          bank.release();
+        }
+      });
+      await runInLanes(waves, BANKING_LANES, async (group) => {
+        const stages = group.flatMap(({ current }) =>
+          current?.stage === "householdBook" ? [current] : []
+        );
+        const requests = stages.map(({ request }) => request);
+        const results = await stageLocks.run(
+          requests.map(({ state }) => `centralBanks:${state.cbDocId}`),
+          () => settleNpcBulkBookWave(db, turn, requests, !!canBatchCash)
+        );
+        stages.forEach(({ apply }, i) => apply(results[i]!));
+      });
+      await runInLanes(active, BANKING_LANES, advance);
+      const publications = active.flatMap(({ current }) =>
+        current?.stage === "publication" ? [current] : []
+      );
+      loanBookWork = startLoanBookWork();
+      void loanBookWork.catch(() => undefined);
+      deadBankWork = startDeadBankWork();
+      void deadBankWork.catch(() => undefined);
+      if (options.batchPerBankReads !== false && publications.length)
+        await publishBankWave(db, turn, publications);
+      else
+        await runInLanes(publications, BANKING_LANES, async ({ write, apply }) => {
+          apply(
+            (await corporationsCollection(db).updateOne(write.filter, write.update))
+              .matchedCount === 1
+          );
+        });
+      await runInLanes(active, BANKING_LANES, advance);
+    })(),
+  ]);
+  const interestEntries = [
+    ...(passCaches.depositInterestEntries ?? []),
+    ...(passCaches.npcLoanInterestEntries ?? []),
+    ...(passCaches.namedLoanEntries ?? []),
+  ];
+  const publishInterest = (async () => {
+    if (interestEntries.length > 0)
+      await emitTxBulk(
+        db,
+        interestEntries,
+        passCaches.txThresholds ?? (await loadTxThresholds(db)),
+        {
+          turnLengthMinutes: passCaches.turnLengthMinutes,
+        }
+      );
+  })();
+  void publishInterest.catch(() => undefined);
+  try {
+    if (depositTakerOutcome.status === "rejected") {
+      await Promise.allSettled([loanBookWork, deadBankWork]);
+      throw depositTakerOutcome.reason;
+    }
+
+    steps.mark("depositTakers");
+
     const [loanBookOutcome, deadBankOutcome] = await Promise.allSettled([
-      loanBookWork,
-      deadBankWork,
+      loanBookWork ?? startLoanBookWork(),
+      deadBankWork ?? startDeadBankWork(),
     ]);
     if (loanBookOutcome.status === "rejected") throw loanBookOutcome.reason;
     if (deadBankOutcome.status === "rejected") throw deadBankOutcome.reason;

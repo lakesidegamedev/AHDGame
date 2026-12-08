@@ -10,18 +10,21 @@ import { canAnnounce, sendAnnouncement } from "@/lib/executive/announcements/sen
 async function context(request: Request, params: Promise<{ code: string }>) {
   const countryId = (await params).code.toUpperCase() as CountryId;
   if (!COUNTRY_CONFIGS[countryId])
-    return { response: errorResponse(400, "Invalid country") } as const;
+    return { ok: false, response: errorResponse(400, "Invalid country") } as const;
   const auth = await requireHumanSessionWithCharacter(request);
-  if (!auth.ok) return { response: auth.response } as const;
+  if (!auth.ok) return { ok: false, response: auth.response } as const;
   if (auth.user.character.countryId !== countryId)
-    return { response: errorResponse(403, "Wrong country") } as const;
-  return { countryId, character: auth.user.character } as const;
+    return { ok: false, response: errorResponse(403, "Wrong country") } as const;
+  return { ok: true, countryId, character: auth.user.character } as const;
 }
 
-export async function GET(request: Request, { params }: { params: Promise<{ code: string }> }) {
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ code: string }> }
+): Promise<NextResponse> {
   try {
     const ctx = await context(request, params);
-    if ("response" in ctx) return ctx.response;
+    if (!ctx.ok) return ctx.response;
     const allowed = await canAnnounce(await getDb(), ctx.countryId, ctx.character._id);
     return NextResponse.json({ allowed }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
@@ -29,10 +32,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
   }
 }
 
-export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ code: string }> }
+): Promise<NextResponse> {
   try {
     const ctx = await context(request, params);
-    if ("response" in ctx) return ctx.response;
+    if (!ctx.ok) return ctx.response;
     const parsed = await parseJsonBody(
       request,
       z.object({
@@ -48,7 +54,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
       ...parsed.data,
     });
     if (result === "forbidden")
-      return errorResponse(403, "Only current executive officials can send announcements");
+      return errorResponse(403, "Only the head of government can send country announcements");
     if (result === "cooldown")
       return errorResponse(429, "You can send another announcement after 12 hours");
     return NextResponse.json({ ok: true });

@@ -174,6 +174,7 @@ export const FRONT_DOOR_COLLECTIONS = [
   "stateRegistrationPool",
   "apiAccessLog",
   "cabinetSettings",
+  "cabinetDirectives",
   "ministerialOrders",
   "caucusChairVotes",
   "parliamentaryGovernments",

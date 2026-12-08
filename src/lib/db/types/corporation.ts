@@ -310,7 +310,27 @@ export interface CorporationCeoPay {
   };
 }
 
+/** One advisory shareholder resolution. Votes are weighted by shares held at the snapshot. */
+export interface CorporationResolution {
+  id: string;
+  title: string;
+  kind: "dividend" | "buyback" | "disclosure" | "ceo_pay";
+  proposerCharacterId: ObjectId;
+  proposerName: string;
+  openedTurn: number;
+  closesTurn: number;
+  status: "open" | "passed" | "failed";
+  /** Character id -> yes/no. Weight comes from the shareholder snapshot, never from this map. */
+  votes: Record<string, "yes" | "no">;
+  /** Shares eligible at the snapshot, so a later transfer cannot double-vote. */
+  snapshotTotalShares: number;
+  /** Character id -> shares at the snapshot; the only source of vote weight. */
+  snapshotShares: Record<string, number>;
+}
+
 export interface Corporation {
+  /** Advisory shareholder resolutions; one open per corporation per quarter. */
+  resolutions?: CorporationResolution[];
   /** Explicit direct counterparties this company will not newly trade with. */
   blockedTradeCorporationIds?: string[];
   /** Policy frozen before the first edit during this in-flight turn. */

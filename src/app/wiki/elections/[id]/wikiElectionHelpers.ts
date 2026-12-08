@@ -125,8 +125,8 @@ export function generateOverview(election: ElectionDetail, totalVotes: number): 
       }))
       .sort((a, b) => b.votes - a.votes);
 
-    const winner = sortedCandidates[0];
-    const runnerUp = sortedCandidates[1];
+    const [winner, runnerUp] = sortedCandidates;
+    if (!winner) return `The ${typeDesc} was held in ${election.year}.`;
 
     if (
       election.electionType === "president" &&

@@ -249,4 +249,18 @@ describe("WhiteHouseClient desk deadlines and explainers", () => {
       /becomes law without your signature/
     );
   });
+
+  it("does not render Country announcement on the White House overview", async () => {
+    mockWhiteHouseFetch({ ...adminData, isAdmin: false, isPresident: true });
+    render(
+      <ToastProvider>
+        <WhiteHouseClient chrome={usChrome} />
+      </ToastProvider>
+    );
+    await waitFor(() => expect(screen.getByText("Jed Bartlet")).toBeTruthy());
+    expect(screen.queryByRole("region", { name: "Country announcement" })).toBeNull();
+    expect(screen.queryByText("Country announcement")).toBeNull();
+    const urls = vi.mocked(global.fetch).mock.calls.map(([u]) => String(u));
+    expect(urls.some((u) => u.includes("/executive/announcements"))).toBe(false);
+  });
 });

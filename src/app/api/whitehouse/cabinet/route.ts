@@ -6,12 +6,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type {
-  CabinetNomination,
-  ElectedOfficial,
-  PoliticalParty,
-  UnifiedCabinetMember,
-} from "@/lib/db/types";
+import type { UnifiedCabinetMember } from "@/lib/db/types";
 import { bulkFetchCharacterNames } from "@/lib/db/characterLookup";
 import { getCabinetPositionGroup, getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { resolveCabinetRoster } from "@/lib/cabinet/rosterEra";
@@ -132,6 +127,14 @@ export async function GET(request: Request) {
     );
     const myCharId = myCharacter?._id.toString();
 
+    // The viewer's own seat, if they hold one. Drives the roster's Resign action,
+    // which is the holder's alone; the President's Fire stays separate.
+    const myPositionId =
+      myCharacter != null
+        ? (cabinetMembers.find((member) => member.characterId?.equals(myCharacter._id))
+            ?.positionId ?? null)
+        : null;
+
     const positions = resolveCabinetRoster(
       getCabinetPositions(countryId),
       await getLiveGameYear(db),
@@ -224,6 +227,7 @@ export async function GET(request: Request) {
       positions,
       isPresident,
       isSenator,
+      myPositionId,
       isAdmin: authUser?.isAdmin ?? false,
       currentTurn,
       actingEnabled: actingAppointmentsEnabled(countryId),

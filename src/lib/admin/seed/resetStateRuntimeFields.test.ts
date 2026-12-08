@@ -18,6 +18,7 @@ describe("resetStateRuntimeFields", () => {
         region: "Midlands",
         bannerImage: "england.webp",
         sectorSpecializations: { primary: "manufacturing", secondary: "energy", legacyBonus: 99 },
+        cabinetFocusRevision: 7,
         votingEligiblePopulation: 40_000_000,
         workingAgePopulation: 30_000_000,
         militaryServicePopulation: 500_000,
@@ -72,6 +73,7 @@ describe("resetStateRuntimeFields", () => {
       region: "Midlands",
       bannerImage: "england.webp",
     });
+    expect(STATE_RUNTIME_UNSET_FIELDS).toContain("cabinetFocusRevision");
     expect(STATE_RUNTIME_UNSET_FIELDS).toContain("outputGap");
     expect(STATE_RUNTIME_UNSET_FIELDS).toContain("capitalStock");
     expect(STATE_RUNTIME_UNSET_FIELDS).toContain("topSectorsCache");
