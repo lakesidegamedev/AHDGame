@@ -3,7 +3,6 @@
  * shareholder vote. Weight comes only from the snapshot shares; no proxies.
  */
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
@@ -12,8 +11,8 @@ import { getGameState } from "@/lib/gameState";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import type { Corporation } from "@/lib/db/types";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { corporationQueryFromParamId } from "@/lib/api/corporations/resolveQuery";
 import { isResolutionOpen, tallyResolution } from "@/lib/corporations/resolutions/rules";
 
 const voteSchema = z.object({ vote: z.enum(["yes", "no"]) });
@@ -23,7 +22,8 @@ type Params = { params: Promise<{ id: string; resolutionId: string }> };
 export async function POST(request: Request, { params }: Params) {
   try {
     const { id, resolutionId } = await params;
-    if (!ObjectId.isValid(id)) return errorResponse(400, "Invalid corporation id");
+    const query = corporationQueryFromParamId(id);
+    if (!query) return errorResponse(400, "Invalid corporation id");
     const user = await getAuthUser().catch(() => null);
     if (!user) return errorResponse(401, "Sign in to vote");
     const limit = checkRateLimit(`corp:resolution:vote:${user.userId}`, 30, 60_000);
@@ -33,10 +33,7 @@ export async function POST(request: Request, { params }: Params) {
 
     const db = await getDb();
     const [corp, character, game] = await Promise.all([
-      corporationsCollection(db).findOne(
-        { _id: new ObjectId(id) },
-        { projection: { resolutions: 1 } }
-      ),
+      corporationsCollection(db).findOne(query, { projection: { resolutions: 1 } }),
       getCharacterByUserId(db, user.userId),
       getGameState(db),
     ]);
