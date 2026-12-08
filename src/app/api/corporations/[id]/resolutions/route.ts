@@ -5,6 +5,8 @@
  * Advisory only: a passed resolution changes no cash, shares or office. Votes
  * are weighted by the share snapshot taken when the resolution opened, and
  * there are no proxies, so a vote can never carry more shares than it holds.
+ * Expired resolutions are closed on read and before a proposal, and a
+ * corporation gets at most one proposal per twelve-turn quarter.
  */
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -22,7 +24,10 @@ import {
   RESOLUTION_KINDS,
   RESOLUTION_OPEN_TURNS,
   canProposeResolution,
+  closeExpiredResolutions,
+  isResolutionOpen,
   resolutionKindLabel,
+  resolutionQuarter,
   tallyResolution,
 } from "@/lib/corporations/resolutions/rules";
 
@@ -43,10 +48,10 @@ function snapshotShares(corp: Corporation): Record<string, number> {
   return snapshot;
 }
 
-function view(corp: Corporation, currentTurn: number) {
-  return (corp.resolutions ?? []).map((resolution) => {
+function view(resolutions: CorporationResolution[], currentTurn: number) {
+  return resolutions.map((resolution) => {
     const tally = tallyResolution(resolution);
-    const closed = currentTurn >= resolution.closesTurn;
+    const open = isResolutionOpen(resolution, currentTurn);
     return {
       id: resolution.id,
       title: resolution.title,
@@ -55,9 +60,14 @@ function view(corp: Corporation, currentTurn: number) {
       proposerName: resolution.proposerName,
       openedTurn: resolution.openedTurn,
       closesTurn: resolution.closesTurn,
-      open: resolution.status === "open" && !closed,
-      outcome:
-        closed || resolution.status !== "open" ? (tally.passed ? "passed" : "failed") : "open",
+      open,
+      outcome: open
+        ? "open"
+        : resolution.status === "open"
+          ? tally.passed
+            ? "passed"
+            : "failed"
+          : resolution.status,
       tally,
       votes: resolution.votes,
     };
@@ -74,7 +84,14 @@ export async function GET(_request: Request, { params }: Params) {
       getGameState(db),
     ]);
     if (!corp) return errorResponse(404, "Corporation not found");
-    return NextResponse.json({ resolutions: view(corp, game?.currentTurn ?? 0) });
+    const currentTurn = game?.currentTurn ?? 0;
+    const closed = closeExpiredResolutions(corp.resolutions ?? [], currentTurn);
+    if (closed.changed) {
+      await db
+        .collection<Corporation>("corporations")
+        .updateOne({ _id: corp._id }, { $set: { resolutions: closed.resolutions } });
+    }
+    return NextResponse.json({ resolutions: view(closed.resolutions, currentTurn) });
   } catch (error) {
     return handleRouteError(error);
   }
@@ -99,25 +116,36 @@ export async function POST(request: Request, { params }: Params) {
     ]);
     if (!corp) return errorResponse(404, "Corporation not found");
     if (!character) return errorResponse(403, "A character is required to propose a resolution");
+    const currentTurn = game?.currentTurn ?? 0;
+    const closed = closeExpiredResolutions(corp.resolutions ?? [], currentTurn);
+    if (closed.changed) {
+      await db
+        .collection<Corporation>("corporations")
+        .updateOne({ _id: corp._id }, { $set: { resolutions: closed.resolutions } });
+    }
+
     const characterId = character._id.toHexString();
     const shares = snapshotShares(corp);
-    const hasOpen = (corp.resolutions ?? []).some((r) => r.status === "open");
-    if (
-      !canProposeResolution(
-        Object.entries(shares).map(([holderId, held]) => ({ characterId: holderId, shares: held })),
-        characterId,
-        hasOpen
-      )
-    ) {
+    const holdings = Object.entries(shares).map(([holderId, held]) => ({
+      characterId: holderId,
+      shares: held,
+    }));
+    if (!canProposeResolution(holdings, characterId, closed.resolutions, currentTurn)) {
+      const hasOpen = closed.resolutions.some((r) => isResolutionOpen(r, currentTurn));
+      const sameQuarter = closed.resolutions.some(
+        (r) => resolutionQuarter(r.openedTurn) === resolutionQuarter(currentTurn)
+      );
       return errorResponse(
         409,
         hasOpen
           ? "This corporation already has an open resolution"
-          : "Only shareholders may propose a resolution"
+          : sameQuarter
+            ? "This corporation already had a resolution this quarter"
+            : "Only shareholders may propose a resolution"
       );
     }
 
-    const currentTurn = game?.currentTurn ?? 0;
+    const resolutions = closed.resolutions;
     const resolution: CorporationResolution = {
       id: randomUUID(),
       title: parsed.data.title,
@@ -137,10 +165,7 @@ export async function POST(request: Request, { params }: Params) {
     if (updated.modifiedCount !== 1) return errorResponse(409, "Could not open the resolution");
     return NextResponse.json({
       ok: true,
-      resolution: view(
-        { ...corp, resolutions: [...(corp.resolutions ?? []), resolution] },
-        currentTurn
-      ).at(-1),
+      resolution: view([...resolutions, resolution], currentTurn).at(-1),
     });
   } catch (error) {
     return handleRouteError(error);

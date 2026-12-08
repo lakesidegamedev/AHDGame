@@ -14,9 +14,11 @@ areas: [fullstack]
 
 Every election now has a forecast league. Name a chance for each candidate and
 the league scores your whole distribution with a multi-class Brier score once
-the result is certified. Lower is better. Picking the favourite in every race
-will not carry you, because the score rewards the full field. Entry is free and
-it never changes the result. Forecasts lock when the race closes.
+the result is certified. Lower is better. The table aggregates every completed
+race that has entries, so it is a season table rather than a single scoreboard.
+Picking the favourite in every race will not carry you, and naming only a
+couple of candidates does not shrink the field you are scored against. Entry is
+free and it never changes the result. Forecasts lock when the race closes.
 
 The results feed on the election pages is a simulated call model. Its "called
 at" times are part of that model, not a count of real ballots.
@@ -49,8 +51,9 @@ Shareholders can open one advisory resolution per corporation per quarter:
 dividend policy, share buybacks, political donation disclosure or CEO pay.
 Votes are weighted by shares held when the resolution opened, with a 25 percent
 quorum. There are no proxies, so a vote can never carry more shares than the
-holder had. A passed resolution is advisory and changes no cash, shares or
-office.
+holder had. A resolution closes automatically after two turns, and the next one
+cannot open until the following quarter. A passed resolution is advisory and
+changes no cash, shares or office.
 
 ## Also in this update
 

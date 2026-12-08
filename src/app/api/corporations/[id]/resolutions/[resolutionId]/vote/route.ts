@@ -13,7 +13,7 @@ import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import type { Corporation } from "@/lib/db/types";
-import { tallyResolution } from "@/lib/corporations/resolutions/rules";
+import { isResolutionOpen, tallyResolution } from "@/lib/corporations/resolutions/rules";
 
 const voteSchema = z.object({ vote: z.enum(["yes", "no"]) });
 
@@ -41,18 +41,20 @@ export async function POST(request: Request, { params }: Params) {
     const resolution = (corp.resolutions ?? []).find((r) => r.id === resolutionId);
     if (!resolution) return errorResponse(404, "Resolution not found");
     const currentTurn = game?.currentTurn ?? 0;
-    if (resolution.status !== "open" || currentTurn >= resolution.closesTurn) {
+    if (!isResolutionOpen(resolution, currentTurn)) {
       return errorResponse(409, "This resolution is closed");
     }
     const characterId = character._id.toHexString();
-    if (!(resolution.snapshotShares[characterId] > 0)) {
+    if (!((resolution.snapshotShares?.[characterId] ?? 0) > 0)) {
       return errorResponse(403, "Only shareholders at the snapshot may vote");
     }
 
     const updated = await db.collection<Corporation>("corporations").updateOne(
       {
         _id: corp._id,
-        resolutions: { $elemMatch: { id: resolutionId, status: "open" } },
+        resolutions: {
+          $elemMatch: { id: resolutionId, status: "open", closesTurn: { $gt: currentTurn } },
+        },
       },
       {
         $set: {

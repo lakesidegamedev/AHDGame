@@ -36,14 +36,20 @@ export function normalizeForecast(input: Record<string, number>): ForecastProbab
  * why a player cannot farm the board by always picking the favourite: the
  * score rewards the whole distribution, not a single correct name.
  */
-export function brierScore(probabilities: ForecastProbabilities, winnerId: string): number {
+export function brierScore(
+  probabilities: ForecastProbabilities,
+  winnerId: string,
+  fieldSize = 0
+): number {
   const ids = new Set([...Object.keys(probabilities), winnerId]);
   let sum = 0;
   for (const id of ids) {
     const p = probabilities[id] ?? 0;
     sum += (p - (id === winnerId ? 1 : 0)) ** 2;
   }
-  return sum / Math.max(1, ids.size);
+  // A short ballot must not buy a better score: divide by the full field, not
+  // only the candidates this player chose to name.
+  return sum / Math.max(1, ids.size, fieldSize);
 }
 
 export interface ForecastResultCandidate {

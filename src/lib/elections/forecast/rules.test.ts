@@ -26,6 +26,12 @@ describe("forecast league rules", () => {
     expect(brierScore({ a: 1 }, "b")).toBeGreaterThan(brierScore({ a: 0.5, b: 0.5 }, "b"));
   });
 
+  it("divides by the full field so naming fewer candidates is not a shortcut", () => {
+    const shortBallot = brierScore({ a: 1 }, "b", 4);
+    const fullBallot = brierScore({ a: 0.5, b: 0.5, c: 0, d: 0 }, "b", 4);
+    expect(shortBallot).toBeGreaterThan(fullBallot);
+  });
+
   it("ranks a clear winner and refuses a tie", () => {
     expect(
       winnerFromCandidates(

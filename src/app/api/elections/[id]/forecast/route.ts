@@ -4,19 +4,20 @@
  *
  * Entries are stored on the election document, keyed by character id. Scoring
  * happens on read once the frozen result snapshot exists. There is no stake and
- * no economic effect; the league is a read-only prediction game.
+ * no economic effect; the league is a read-only prediction game. The table
+ * aggregates every completed race that has entries, so it is a league rather
+ * than a per-race scoreboard.
  */
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
-import { getCharacterByUserId } from "@/lib/db/characterLookup";
+import { bulkFetchCharacterNames, getCharacterByUserId } from "@/lib/db/characterLookup";
 import { getGameState } from "@/lib/gameState";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import { bulkFetchCharacterNames } from "@/lib/db/characterLookup";
 import type { Election, ElectionCandidate, ElectionResultSnapshot } from "@/lib/db/types";
 import {
   brierScore,
@@ -35,6 +36,15 @@ function isPresidential(electionType: string): boolean {
   return electionType.includes("president");
 }
 
+function isLocked(election: Election, currentTurn: number): boolean {
+  return (
+    election.status === "completed" ||
+    election.status === "resolved" ||
+    election.status === "cancelled" ||
+    (typeof election.endTurn === "number" && currentTurn >= election.endTurn)
+  );
+}
+
 async function loadState(
   db: Awaited<ReturnType<typeof getDb>>,
   id: string,
@@ -42,7 +52,7 @@ async function loadState(
 ) {
   const election = await db.collection<Election>("elections").findOne({ _id: new ObjectId(id) });
   if (!election) return null;
-  const [candidates, snapshot, game] = await Promise.all([
+  const [candidates, snapshot, game, completed] = await Promise.all([
     db
       .collection<ElectionCandidate>("electionCandidates")
       .find({ electionId: election._id }, { projection: { characterName: 1, party: 1 } })
@@ -52,25 +62,59 @@ async function loadState(
       .collection<ElectionResultSnapshot>("electionResultSnapshots")
       .findOne({ electionId: election._id }),
     getGameState(db),
+    db
+      .collection<Election>("elections")
+      .find(
+        { status: { $in: ["completed", "resolved"] }, forecastLeague: { $exists: true } },
+        { projection: { forecastLeague: 1, electionType: 1 } }
+      )
+      .limit(60)
+      .toArray(),
   ]);
   const currentTurn = game?.currentTurn ?? 0;
-  const locked =
-    election.status === "completed" ||
-    election.status === "resolved" ||
-    (typeof election.endTurn === "number" && currentTurn >= election.endTurn);
+  const league = election.forecastLeague ?? {};
+  const ids = Object.keys(league);
   const winnerId = snapshot
     ? winnerFromCandidates(snapshot.candidates, isPresidential(election.electionType))
     : null;
-  const league = election.forecastLeague ?? {};
-  const ids = Object.keys(league);
-  const names = await bulkFetchCharacterNames(db, ids);
-  const scored = winnerId
-    ? ids.map((characterId) => ({
+
+  // One read for every frozen result in the league, then score in memory.
+  const snapshots =
+    completed.length > 0
+      ? await db
+          .collection<ElectionResultSnapshot>("electionResultSnapshots")
+          .find(
+            { electionId: { $in: completed.map((race) => race._id) } },
+            { projection: { electionId: 1, candidates: 1 } }
+          )
+          .limit(60)
+          .toArray()
+      : [];
+  const snapshotByElection = new Map(snapshots.map((row) => [row.electionId.toHexString(), row]));
+  if (snapshot) snapshotByElection.set(election._id.toHexString(), snapshot);
+
+  const scored: { characterId: string; name: string; brier: number }[] = [];
+  for (const race of completed) {
+    const result = snapshotByElection.get(race._id.toHexString());
+    if (!result) continue;
+    const raceWinner = winnerFromCandidates(result.candidates, isPresidential(race.electionType));
+    if (!raceWinner) continue;
+    const fieldSize = result.candidates.length;
+    for (const [characterId, entry] of Object.entries(race.forecastLeague ?? {})) {
+      scored.push({
         characterId,
-        name: names.get(characterId)?.name ?? "Unknown character",
-        brier: brierScore(league[characterId].probabilities, winnerId),
-      }))
-    : [];
+        name: "",
+        brier: brierScore(entry.probabilities, raceWinner, fieldSize),
+      });
+    }
+  }
+  const names = await bulkFetchCharacterNames(db, [
+    ...new Set([...ids, ...scored.map((row) => row.characterId)]),
+  ]);
+  for (const row of scored) {
+    row.name = names.get(row.characterId)?.name ?? "Unknown character";
+  }
+
   return {
     election,
     candidates: candidates.map((c) => ({
@@ -79,11 +123,11 @@ async function loadState(
       party: c.party,
     })),
     currentTurn,
-    locked,
+    locked: isLocked(election, currentTurn),
     winnerId,
     myForecast: viewer ? (league[viewer]?.probabilities ?? null) : null,
     entries: ids.length,
-    leaderboard: buildForecastLeaderboard(scored),
+    leaderboard: buildForecastLeaderboard(scored, 20),
   };
 }
 
@@ -133,11 +177,7 @@ export async function POST(request: Request, { params }: Params) {
     if (!election) return errorResponse(404, "Election not found");
     const game = await getGameState(db);
     const currentTurn = game?.currentTurn ?? 0;
-    if (
-      election.status === "completed" ||
-      election.status === "resolved" ||
-      (typeof election.endTurn === "number" && currentTurn >= election.endTurn)
-    ) {
+    if (isLocked(election, currentTurn)) {
       return errorResponse(409, "Forecasts are locked once the race closes");
     }
 
@@ -158,7 +198,7 @@ export async function POST(request: Request, { params }: Params) {
     const updated = await db.collection<Election>("elections").updateOne(
       {
         _id: election._id,
-        status: { $nin: ["completed", "resolved"] },
+        status: { $nin: ["completed", "resolved", "cancelled"] },
         ...(typeof election.endTurn === "number" ? { endTurn: { $gt: currentTurn } } : {}),
       },
       {
