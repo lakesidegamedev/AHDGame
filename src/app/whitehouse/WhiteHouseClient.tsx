@@ -2,7 +2,6 @@
 
 import { PresidentialBillRequests } from "@/app/congress/components/PresidentialBillRequests";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
-import { CountryAnnouncement } from "./CountryAnnouncement";
 
 import { useHasSession } from "@/contexts/AuthDataContext";
 import { InlineError } from "@/components/ui/InlineError";
@@ -561,8 +560,6 @@ export default function WhiteHouseClient({
           />
         )}
 
-        <CountryAnnouncement countryId={countryId as CountryId} />
-
         {/* Tabs — Address + Orders tabs only visible to President + admin */}
         <nav
           className="-mt-2 flex min-w-0 gap-1 overflow-x-auto border-b border-card-border pb-2"
@@ -605,7 +602,9 @@ export default function WhiteHouseClient({
           )}
         </nav>
 
-        {activeTab === "address" && <WhiteHouseAddressTab countryId={countryId} />}
+        {activeTab === "address" && (data.isPresident || data.isAdmin) && (
+          <WhiteHouseAddressTab countryId={countryId} />
+        )}
         {activeTab === "orders" && <WhiteHouseOrdersTab countryId={countryId} />}
         {activeTab === "endorsements" && <WhiteHouseEndorsementsTab countryId={countryId} />}
 
