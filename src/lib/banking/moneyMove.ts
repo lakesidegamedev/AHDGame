@@ -365,7 +365,11 @@ export async function completeMoneyMove(
  * Returns `replayed` without touching a balance when the key is already known,
  * which is what makes every caller safe to retry.
  */
-export async function applyMoneyMove(db: Db, move: MoneyMove): Promise<MoneyMoveResult> {
+export async function applyMoneyMove(
+  db: Db,
+  move: MoneyMove,
+  options?: { onCreditsAcknowledged?: () => void }
+): Promise<MoneyMoveResult> {
   const valuationError = moneyMoveValuationError(move.legs);
   const invalid = move.legs.find((leg) => {
     if (!Number.isFinite(leg.amount) || leg.amount < 0) return true;
@@ -469,7 +473,7 @@ export async function applyMoneyMove(db: Db, move: MoneyMove): Promise<MoneyMove
     return { status: "rejected", applied: [], error: bindingError };
   }
   if (claim.legs.length === 0) return { status: "applied", applied: [] };
-  return executeMoneyMove(db, move.key, false, claim.record, readEpoch, preflight.rows);
+  return executeMoneyMove(db, move.key, false, claim.record, readEpoch, preflight.rows, options);
 }
 
 /**
@@ -935,12 +939,13 @@ async function deliverCashLegsInBatch(
     });
   }
   if (!writes.length) return result();
+  const batchLanes = writes.length > 2000 ? 12 : 8;
   const writeChunks: (typeof writes)[] = [];
-  const writeChunkSize = Math.max(100, Math.min(500, Math.ceil(writes.length / 8)));
+  const writeChunkSize = Math.max(100, Math.min(500, Math.ceil(writes.length / batchLanes)));
   for (let start = 0; start < writes.length; start += writeChunkSize)
     writeChunks.push(writes.slice(start, start + writeChunkSize));
   let allModified = true;
-  await runInLanes(writeChunks, 8, async (batch) => {
+  await runInLanes(writeChunks, batchLanes, async (batch) => {
     const written = await targets.bulkWrite(batch, { ordered: false });
     if (written.modifiedCount !== batch.length) allModified = false;
   });
@@ -1090,7 +1095,8 @@ async function executeMoneyMove(
   resuming: boolean,
   claimed?: MoneyMoveRecord,
   claimedReadEpoch?: number,
-  preflightRows?: PreflightTargetRows
+  preflightRows?: PreflightTargetRows,
+  options?: { onCreditsAcknowledged?: () => void }
 ): Promise<MoneyMoveResult> {
   const records = bankMoneyMovesCollection<MoneyMoveRecord>(db);
   const readEpoch = claimed ? claimedReadEpoch : settlementReadEpoch();
@@ -1167,6 +1173,20 @@ async function executeMoneyMove(
     order.map((index, position) => [targetKey(record.legs[index]), position])
   );
   const canOverlapUnsets = !resuming && !boundSession(db);
+  const allCreditsDoneAt = (endPos: number) =>
+    !resuming &&
+    !pendingProjections &&
+    order
+      .slice(0, endPos + 1)
+      .every(
+        (idx) =>
+          record.legs[idx].kind === "mint" ||
+          record.legs[idx].kind === "burn" ||
+          acknowledgedLegs.has(idx)
+      ) &&
+    order
+      .slice(endPos + 1)
+      .every((idx) => record.legs[idx].kind === "mint" || record.legs[idx].kind === "burn");
   try {
     for (let n = 0; n < order.length; n++) {
       const i = order[n];
@@ -1227,6 +1247,12 @@ async function executeMoneyMove(
           if (acknowledged.unsets) deferRelease(acknowledged.unsets);
           for (const index of batched) acknowledgedLegs.add(index);
           batchThrough = phaseEnd;
+          if (
+            options?.onCreditsAcknowledged &&
+            cashKind === "credit" &&
+            allCreditsDoneAt(batchThrough)
+          )
+            options.onCreditsAcknowledged();
         } else {
           const batch = await deliverCashLegsInBatch(
             db,
@@ -1260,6 +1286,12 @@ async function executeMoneyMove(
               break;
             batchThrough++;
           }
+          if (
+            options?.onCreditsAcknowledged &&
+            leg.kind === "credit" &&
+            allCreditsDoneAt(batchThrough)
+          )
+            options.onCreditsAcknowledged();
         }
       }
       if (batched.has(i)) continue;

@@ -23,7 +23,7 @@ fn thread_count() -> usize {
     let available = std::thread::available_parallelism().map_or(1, |count| count.get());
     available
         .min(cgroup_cpus().unwrap_or(available))
-        .clamp(1, 4)
+        .clamp(1, 8)
 }
 
 #[cfg(target_os = "linux")]
