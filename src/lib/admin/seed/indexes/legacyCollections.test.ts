@@ -45,7 +45,7 @@ describe("reviewed legacy collection bootstrap indexes", () => {
     ) as { collections: string[] };
     for (const collection of REVIEWED_COLLECTIONS) {
       expect(legacy.collections, collection).not.toContain(collection);
-      if (["analyticsRecords", "fundFloatSettlements"].includes(collection)) {
+      if (collection === "fundFloatSettlements") {
         expect(PRIMARY_KEY_INDEX_POLICIES[collection], collection).toBeTruthy();
         expect(plan.filter((entry) => entry.collection === collection)).toEqual([]);
       } else {
