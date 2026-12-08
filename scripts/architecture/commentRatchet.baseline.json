@@ -12673,10 +12673,6 @@
       "longBlocks": 1,
       "narrativeLines": 1
     },
-    "src/lib/turn/parliamentaryGovernment.ts": {
-      "longBlocks": 6,
-      "narrativeLines": 2
-    },
     "src/lib/turn/partyActionGeneration.test.ts": {
       "longBlocks": null,
       "narrativeLines": 1
