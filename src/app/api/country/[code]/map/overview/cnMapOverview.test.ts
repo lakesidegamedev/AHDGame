@@ -8,13 +8,19 @@ vi.mock("@/lib/mongodb", () => ({
   getDb: vi.fn(),
 }));
 
+function mockCursor(rows: unknown[]) {
+  const c = { project: vi.fn(), toArray: vi.fn().mockResolvedValue(rows) };
+  c.project.mockReturnValue(c);
+  return c;
+}
+
 function mockDb() {
   return {
     collection: vi.fn().mockImplementation((name: string) => {
       if (name === "states") {
         return {
-          find: vi.fn().mockReturnValue({
-            toArray: vi.fn().mockResolvedValue([
+          find: vi.fn().mockReturnValue(
+            mockCursor([
               {
                 _id: "HD",
                 name: "East China",
@@ -29,60 +35,52 @@ function mockDb() {
                 cachedEconomicLean: 1,
                 cachedSocialLean: -1,
               },
-            ]),
-          }),
+            ])
+          ),
         };
       }
       if (name === "stateDemographics") {
-        return {
-          find: vi.fn().mockReturnValue({
-            toArray: vi.fn().mockResolvedValue([]),
-          }),
-        };
+        return { find: vi.fn().mockReturnValue(mockCursor([])) };
       }
       if (name === "demographicCategories") {
-        return {
-          find: vi.fn().mockReturnValue({
-            toArray: vi.fn().mockResolvedValue([]),
-          }),
-        };
+        return { find: vi.fn().mockReturnValue(mockCursor([])) };
       }
       if (name === "stateMetrics") {
         return {
-          find: vi.fn().mockReturnValue({
-            toArray: vi.fn().mockResolvedValue([
+          find: vi.fn().mockReturnValue(
+            mockCursor([
               { _id: "HD", approval: 72 },
               { _id: "HB", approval: 65 },
-            ]),
-          }),
+            ])
+          ),
         };
       }
       if (name === "statePartyOrg") {
         return {
-          find: vi.fn().mockReturnValue({
-            toArray: vi.fn().mockResolvedValue([
+          find: vi.fn().mockReturnValue(
+            mockCursor([
               { _id: "HD_1", organization: 85 },
               { _id: "HD_2", organization: 8 },
               { _id: "HB_1", organization: 80 },
-            ]),
-          }),
+            ])
+          ),
         };
       }
       if (name === "seats") {
         return {
-          find: vi.fn().mockReturnValue({
-            toArray: vi.fn().mockResolvedValue([
+          find: vi.fn().mockReturnValue(
+            mockCursor([
               { state: "HD", officeType: "npcDelegate", totalSeats: 600 },
               { state: "HB", officeType: "npcDelegate", totalSeats: 500 },
-            ]),
-          }),
+            ])
+          ),
         };
       }
       if (name === "gameState") {
         return { findOne: vi.fn().mockResolvedValue({ preset: "2019-default" }) };
       }
       return {
-        find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+        find: vi.fn().mockReturnValue(mockCursor([])),
         findOne: vi.fn().mockResolvedValue(null),
       };
     }),
