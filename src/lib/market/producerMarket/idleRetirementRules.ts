@@ -83,6 +83,12 @@ export function idleRetireActive(
  * window, as the transition review suggests, gets the full grace after it
  * before any parked capacity retires.
  */
+export interface IdleRetireSectorOptions {
+  windowEndTurn?: number;
+  isNpc?: boolean;
+  captive?: boolean;
+}
+
 export function idleRetireSectorShare(
   sector: {
     mothballed?: boolean;
@@ -96,10 +102,9 @@ export function idleRetireSectorShare(
     } | null;
   },
   currentTurn: number,
-  windowEndTurn?: number,
-  isNpc?: boolean,
-  captive?: boolean
+  options: IdleRetireSectorOptions = {}
 ): number {
+  const { windowEndTurn, isNpc, captive } = options;
   const receipt = sector.producerSettlement;
   if (!receipt || receipt.turn !== currentTurn - 1) return 0;
   const mothballed = sector.mothballed === true;

@@ -11,3 +11,4 @@ areas: [backend]
 
 - Fixed a regression in coalesced producer settlement (`sectorTailFields`) where `fundedReceiptOf(producer, 0)` stripped `products` before calling `offtakeUnits`, causing 100%-captive mines, mills, and power plants (`soldUnits === 0`) to increment `producerZeroSalesTurns` every turn.
 - Updated `idleRetireSectorShare` (and both its physical preparation and decommissioning-grant callsites) to include `internalDeliveredUnits` when `producerCaptiveDeliveryStage >= 1` and clear stale zero-sales streaks on non-mothballed plants with prior-turn captive offtake, halting spurious `-3.6%/turn` capacity erosion and decommissioning grants on the first turn after deploy.
+- Guarded the AI funded zero-sales mothball pass (`pushFundedZeroSalesMothballs`) with the same captive-offtake check so AI-owned 100%-captive plants with stale pre-deploy streaks are not mothballed before settlement resets their counters.

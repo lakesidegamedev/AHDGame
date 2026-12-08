@@ -868,15 +868,14 @@ export function prepareProducerPhysicalSector(input: {
           env.transitionFirstFundedTurn,
           inTransitionWindow
         )
-          ? idleRetireSectorShare(
-              sector,
-              currentTurn,
-              env.transitionFirstFundedTurn != null
-                ? env.transitionFirstFundedTurn + TRANSITION_WINDOW_TURNS
-                : undefined,
-              corp.ceoType === "npp",
-              (env.captiveDeliveryStage ?? 0) >= 1
-            )
+          ? idleRetireSectorShare(sector, currentTurn, {
+              windowEndTurn:
+                env.transitionFirstFundedTurn != null
+                  ? env.transitionFirstFundedTurn + TRANSITION_WINDOW_TURNS
+                  : undefined,
+              isNpc: corp.ceoType === "npp",
+              captive: (env.captiveDeliveryStage ?? 0) >= 1,
+            })
           : 0)),
     labourCost: 0,
     otherOperatingCost: 0,
