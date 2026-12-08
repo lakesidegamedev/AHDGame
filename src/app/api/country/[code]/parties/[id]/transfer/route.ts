@@ -88,10 +88,13 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     // Verify state exists and belongs to this country (prevents cross-country IDs).
-    const state = await statesCollection(db).findOne({
-      _id: upperStateId,
-      countryId,
-    });
+    const state = await statesCollection(db).findOne(
+      {
+        _id: upperStateId,
+        countryId,
+      },
+      { projection: { _id: 1, name: 1 } }
+    );
     if (!state) {
       return errorResponse(404, "Region not found");
     }

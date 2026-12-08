@@ -77,7 +77,10 @@ export async function POST(request: Request, { params }: RouteParams) {
       }
     }
 
-    const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { name: 1 } }
+    );
     if (!state) {
       return errorResponse(404, "State not found");
     }

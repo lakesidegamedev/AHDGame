@@ -61,7 +61,10 @@ export async function GET(
     }
 
     // Get all states in country
-    const states = await statesCollection(db).find({ countryId: countryId }).toArray();
+    const states = await statesCollection(db)
+      .find({ countryId: countryId })
+      .project<State>({ _id: 1, name: 1 })
+      .toArray();
 
     // Get state party org for this party
     const statePartyOrgs = await statePartyOrgCollection(db)

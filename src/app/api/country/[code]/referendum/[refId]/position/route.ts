@@ -60,7 +60,10 @@ export async function POST(
       return errorResponse(400, "You are not in a party.");
     }
     const [partyDoc, stateParty] = await Promise.all([
-      politicalPartiesCollection(db).findOne({ countryId, sequentialId: Number(partyId) }),
+      politicalPartiesCollection(db).findOne(
+        { countryId, sequentialId: Number(partyId) },
+        { projection: { abbreviation: 1, chairId: 1, viceChairId: 1, treasurerId: 1 } }
+      ),
       statePartyOrgCollection(db).findOne({
         countryId,
         stateId: ref.regionId,

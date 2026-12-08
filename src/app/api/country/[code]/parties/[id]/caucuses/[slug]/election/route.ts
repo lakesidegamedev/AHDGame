@@ -1,3 +1,4 @@
+import type { Character } from "@/lib/db/types/character";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -203,6 +204,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
       characterIds.length > 0
         ? await charactersCollection(db)
             .find({ _id: { $in: characterIds } })
+            .project<Character>({ _id: 1, sequentialId: 1 })
             .toArray()
         : [];
     const sequentialIdMap = new Map(

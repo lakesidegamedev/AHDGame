@@ -134,6 +134,7 @@ export async function GET(
       const npps = nppIds.length
         ? await nppsCollection(db)
             .find({ _id: { $in: nppIds }, party: officeParty, retiredAt: null })
+            .project<NPP>({ _id: 1, name: 1 })
             .toArray()
         : [];
       const blocking = npps.length
