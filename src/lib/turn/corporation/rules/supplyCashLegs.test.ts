@@ -21,8 +21,17 @@ describe("supply cash denomination", () => {
   it("does not round away either side of a 27.5 anchor transfer", () => {
     expect(
       supplyCashLegs(27.5, { currencyCode: "USD", rate: 1 }, { currencyCode: "CAD", rate: 2 })
-    ).toEqual({ supplierLocal: 27.5, buyerLocal: 55 });
+    ).toEqual({ supplierLocal: 27.5, buyerLocal: 55, paidAnchor: 27.5 });
   });
+  it.each([10, -10])(
+    "uses identical native amounts for a capped same-currency transfer %s",
+    (amount) => {
+      const cad = { currencyCode: "CAD", rate: 1.5 };
+      const result = supplyCashLegs(amount, cad, cad, 1.55);
+      expect(result.supplierLocal).toBe(Math.sign(amount) * 1.55);
+      expect(result.buyerLocal).toBe(result.supplierLocal);
+    }
+  );
   it.each([0, NaN, Infinity])("refuses a missing or invalid named quote %s", (rate) => {
     expect(() =>
       supplyCashLegs(10, { currencyCode: "USD", rate }, { currencyCode: "CAD", rate: 2 })

@@ -1,5 +1,5 @@
 import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
-import { supplyCashLegs } from "./rules/supplyCashLegs";
+import { planSupplyCashLegs } from "./rules/supplyCashLegs";
 import {
   isRepeatZeroDelivery,
   prepareSupplyCashPlan,
@@ -72,7 +72,6 @@ import { fundedContractDeliveries, type FundedPairFlows } from "./rules/contract
 import {
   resolveCorpLiquidCurrencyCode,
   fxRateForCorpFromMap,
-  corpCapitalToAnchor,
 } from "@/lib/currency/corporationCapital";
 import {
   MIN_SETTLE_ANCHOR,
@@ -253,8 +252,7 @@ export function computeSupplyAgreementSettlements(args: {
   }
 
   const deltaByCorp = new Map<string, number>();
-  /** C6 solvency floor: ₳ each corp has already committed to pay this settlement. */
-  const paidByCorp = new Map<string, number>();
+  const paidLocalByCorp = new Map<string, number>();
   const txEntries: TxInput[] = [];
   const settledPremiums: SettledPremium[] = [];
   const deliveries: SupplyAgreementDelivery[] = [];
@@ -514,55 +512,32 @@ export function computeSupplyAgreementSettlements(args: {
     const buyer = corpInfo(a.buyerCorpId);
     if (!supplier || !buyer) continue;
 
-    // C6 - SOLVENCY FLOOR. Whichever side is NET PAYING pays what it has and no
-    // more; the unpaid remainder is logged, not wired. `paidByCorp` tracks the
-    // running spend inside this settlement so a corp with ten contracts cannot
-    // pay its whole balance ten times over.
     const payerId = rawNetAnchor < 0 ? a.supplierCorpId : a.buyerCorpId;
-    const payer = rawNetAnchor < 0 ? supplier : buyer;
-    const owedAnchor = Math.abs(rawNetAnchor);
-    let netAnchor = rawNetAnchor;
-    let unpaidAnchor = 0;
-    if (
-      typeof payer.liquidCapitalAnchor === "number" &&
-      Number.isFinite(payer.liquidCapitalAnchor)
-    ) {
-      // An NPP buyer paying a premium keeps its growth reserve: only a share of
-      // the cash above the reserve is payable, the rest is logged as unpaid.
-      const premiumBound =
-        rawNetAnchor > 0 &&
-        typeof payer.premiumReserveAnchor === "number" &&
-        Number.isFinite(payer.premiumReserveAnchor);
-      const spendable = premiumBound
-        ? Math.max(0, payer.liquidCapitalAnchor - payer.premiumReserveAnchor!) *
-          NPP_PREMIUM_PAYABLE_SHARE
-        : payer.liquidCapitalAnchor;
-      const available = Math.max(0, spendable - (paidByCorp.get(payerId) ?? 0));
-      const payable = Math.min(owedAnchor, available);
-      unpaidAnchor = owedAnchor - payable;
-      if (deliveryRecord && unpaidAnchor > 0) {
-        deliveryRecord.unpaidSettlementAnchor = unpaidAnchor;
-      }
-      paidByCorp.set(payerId, (paidByCorp.get(payerId) ?? 0) + payable);
-      netAnchor = rawNetAnchor < 0 ? -payable : payable;
-      if (Math.abs(netAnchor) < MIN_SETTLE_ANCHOR) {
-        // Nothing wired, but the OWED damages are exactly what the paying CEO
-        // needs to see. Record before dropping the settlement.
-        if (damage && shortfallUnits > 0 && penaltyAnchor >= MIN_SETTLE_ANCHOR) {
-          damages.push({
-            ...(a.agreementId !== undefined ? { agreementId: a.agreementId } : {}),
-            supplierCorpId: a.supplierCorpId,
-            buyerCorpId: a.buyerCorpId,
-            commodity: a.commodity,
-            contractedUnits: Math.max(0, a.volumeCap),
-            producedUnits: damage.creditedProductionUnits,
-            shortfallUnits,
-            penaltyAnchor: 0,
-            unpaidAnchor,
-          });
-        }
-        continue;
-      }
+    const spentLocal = paidLocalByCorp.get(payerId) ?? 0;
+    const legs = planSupplyCashLegs({
+      netAnchor: rawNetAnchor,
+      supplier: {
+        currencyCode: supplier.ccy,
+        rate: supplier.fxRate,
+        liquidCapitalLocal: supplier.liquidCapitalLocal,
+        liquidCapitalAnchor: supplier.liquidCapitalAnchor,
+        deltaLocal: deltaByCorp.get(a.supplierCorpId) ?? 0,
+      },
+      buyer: {
+        currencyCode: buyer.ccy,
+        rate: buyer.fxRate,
+        liquidCapitalLocal: buyer.liquidCapitalLocal,
+        liquidCapitalAnchor: buyer.liquidCapitalAnchor,
+        premiumReserveAnchor: buyer.premiumReserveAnchor,
+        deltaLocal: deltaByCorp.get(a.buyerCorpId) ?? 0,
+      },
+      spentLocal,
+      minimumAnchor: MIN_SETTLE_ANCHOR,
+      premiumPayableShare: NPP_PREMIUM_PAYABLE_SHARE,
+    });
+    const unpaidAnchor = Math.abs(rawNetAnchor) - (legs?.paidAnchor ?? 0);
+    if (deliveryRecord && unpaidAnchor > 0) {
+      deliveryRecord.unpaidSettlementAnchor = unpaidAnchor;
     }
 
     // Report assessed damages even when the premium nets them away: the CEO
@@ -577,18 +552,14 @@ export function computeSupplyAgreementSettlements(args: {
         contractedUnits: Math.max(0, a.volumeCap),
         producedUnits: damage.creditedProductionUnits,
         shortfallUnits,
-        penaltyAnchor,
+        penaltyAnchor: legs ? penaltyAnchor : 0,
         unpaidAnchor,
       });
     }
 
-    const { supplierLocal, buyerLocal } = supplyCashLegs(
-      netAnchor,
-      { currencyCode: supplier.ccy, rate: supplier.fxRate },
-      { currencyCode: buyer.ccy, rate: buyer.fxRate }
-    );
-    if (!Number.isFinite(supplierLocal) || !Number.isFinite(buyerLocal)) continue;
-    if (supplierLocal === 0 && buyerLocal === 0) continue;
+    if (!legs) continue;
+    const { supplierLocal, buyerLocal } = legs;
+    paidLocalByCorp.set(payerId, spentLocal + (rawNetAnchor < 0 ? -supplierLocal : buyerLocal));
     if (deliveryRecord) {
       deliveryRecord.supplierCashDeltaLocal = supplierLocal;
       deliveryRecord.supplierCurrencyCode = supplier.ccy;
@@ -800,7 +771,7 @@ export async function settleSupplyAgreements(args: {
           name: corp.name,
           ccy,
           fxRate,
-          liquidCapitalAnchor: corpCapitalToAnchor(current.liquidCapital ?? 0, ccy, fxRate),
+          liquidCapitalLocal: current.liquidCapital ?? 0,
           ...(corp.ceoType === "npp" && corp.ceoId ? { premiumReserveAnchor } : {}),
         };
         infoByCorpId.set(corpId, info);
