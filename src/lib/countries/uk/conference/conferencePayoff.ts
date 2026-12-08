@@ -102,7 +102,7 @@ export async function applyConferencePayoff(
   const none: ConferencePayoff = { applied: false, approvalGroups: 0, cohesionPs: 0 };
   const collection = getUKPartyConferencesCollection(db);
   const fresh = (await collection.findOne({ _id: doc._id })) ?? doc;
-  if (!conferencePayoffNeedsSettle(fresh)) return none;
+  if (fresh.status !== "completed" || !conferencePayoffNeedsSettle(fresh)) return none;
 
   let working = fresh;
   if (working.payoffAppliedTurn == null) {

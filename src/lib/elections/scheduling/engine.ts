@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { CAMPAIGN_RULES_VERSION } from "@/lib/campaignTargeting/rules";
 import { AsyncLocalStorage } from "async_hooks";
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
@@ -278,7 +279,7 @@ export async function advanceElectionTimers(
 
   if (ops.length > 0) {
     await electionsCollection(db).bulkWrite(ops);
-    console.log(`[Turn] Advanced timers for ${ops.length} election(s)`);
+    logger.info("Turn", `Advanced timers for ${ops.length} election(s)`, { count: ops.length });
   }
 
   await resolvePrimaries(now);
@@ -334,8 +335,10 @@ export async function cleanupDuplicateElections(
     const duplicates = elections.filter((election) => !keeperIds.has(election._id.toString()));
     if (duplicates.length > 0) {
       toCancel.push(...duplicates.map((election) => election._id));
-      console.log(
-        `[Turn] Found ${elections.length} duplicate ${key} elections, keeping ${keepers.length}`
+      logger.info(
+        "Turn",
+        `Found ${elections.length} duplicate ${key} elections, keeping ${keepers.length}`,
+        { key, count: elections.length, kept: keepers.length }
       );
     }
   }
@@ -366,7 +369,9 @@ export async function cleanupDuplicateElections(
       },
       { $set: { status: "cancelled" as ElectionStatus, updatedAt: now } }
     );
-    console.log(`[Turn] Cancelled ${toCancel.length} duplicate election(s)`);
+    logger.info("Turn", `Cancelled ${toCancel.length} duplicate election(s)`, {
+      count: toCancel.length,
+    });
   }
 }
 
@@ -689,8 +694,10 @@ export async function ensurePerpetualElections(now: Date, currentTurn?: number):
   const houseSeatHealOps = buildHouseSeatHealOps(liveElections, liveHouseSeats, now);
   if (houseSeatHealOps.length > 0) {
     await electionsCollection(db).bulkWrite(houseSeatHealOps);
-    console.log(
-      `[Turn] ensurePerpetualElections: healed totalSeats on ${houseSeatHealOps.length} live US House race(s)`
+    logger.info(
+      "Turn",
+      `ensurePerpetualElections: healed totalSeats on ${houseSeatHealOps.length} live US House race(s)`,
+      { count: houseSeatHealOps.length }
     );
   }
 
@@ -746,12 +753,16 @@ export async function ensurePerpetualElections(now: Date, currentTurn?: number):
         const isPerStateInit = !isBootstrap && !stateHasSomeSenate && stateInRoster;
         if (!isBootstrap && !stateHasSomeSenate && !isPerStateInit) continue;
         if (!isBootstrap && stateHasSomeSenate) {
-          console.warn(
-            `[Turn] ensurePerpetualElections: senate class ${cls} missing for ${stateId} — re-seeding for recovery`
+          logger.warn(
+            "Turn",
+            `ensurePerpetualElections: senate class ${cls} missing for ${stateId} — re-seeding for recovery`,
+            { stateId, senateClass: cls }
           );
         } else if (isPerStateInit) {
-          console.warn(
-            `[Turn] ensurePerpetualElections: no senate history for ${stateId} — seeding initial classes (per-state init)`
+          logger.warn(
+            "Turn",
+            `ensurePerpetualElections: no senate history for ${stateId} — seeding initial classes (per-state init)`,
+            { stateId }
           );
         }
       }
@@ -893,8 +904,10 @@ export async function ensurePerpetualElections(now: Date, currentTurn?: number):
 
   if (toActuallyInsert.length > 0) {
     await electionsCollection(db).insertMany(toActuallyInsert as Election[]);
-    console.log(
-      `[Turn] ensurePerpetualElections: spawned ${toActuallyInsert.length} missing election(s)`
+    logger.info(
+      "Turn",
+      `ensurePerpetualElections: spawned ${toActuallyInsert.length} missing election(s)`,
+      { count: toActuallyInsert.length }
     );
 
     // Discord: notify about newly opened elections (batched by type)
@@ -971,8 +984,10 @@ export async function cleanupStaleElectionCandidates(now: Date): Promise<void> {
   });
 
   if (result.modifiedCount > 0) {
-    console.log(
-      `[Turn] Cleaned up ${result.modifiedCount} stale candidate(s) from completed elections`
+    logger.info(
+      "Turn",
+      `Cleaned up ${result.modifiedCount} stale candidate(s) from completed elections`,
+      { count: result.modifiedCount }
     );
   }
 }

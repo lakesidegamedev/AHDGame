@@ -91,10 +91,23 @@ export async function POST(request: Request, { params }: RouteParams) {
 
       // Load CEO character to get cash balance and home currency.
       if (!auth.user.activeCharacterId) return errorResponse(404, "Active character not found");
-      const character = await charactersCollection(db).findOne({
-        _id: new ObjectId(auth.user.activeCharacterId),
-        userId: new ObjectId(auth.user.userId),
-      });
+      const character = await charactersCollection(db).findOne(
+        {
+          _id: new ObjectId(auth.user.activeCharacterId),
+          userId: new ObjectId(auth.user.userId),
+        },
+        {
+          projection: {
+            _id: 1,
+            name: 1,
+            countryId: 1,
+            cashOnHand: 1,
+            "currencyBalances.personal": 1,
+            createdTurn: 1,
+            createdAt: 1,
+          },
+        }
+      );
       if (!character) {
         return errorResponse(404, "Character not found");
       }
