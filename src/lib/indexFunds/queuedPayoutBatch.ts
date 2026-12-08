@@ -672,7 +672,7 @@ export async function settleQueuedPayoutWave(
   deferReporting: boolean
 ): Promise<number[] | undefined> {
   if (
-    inputs.length < 1 ||
+    inputs.length < 2 ||
     new Set(inputs.map(({ fund }) => String(fund._id))).size !== inputs.length
   )
     return;

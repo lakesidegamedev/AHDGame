@@ -602,7 +602,7 @@ export async function processQueuedRedemptions(
       simCash -= paidAmount;
       if (simCash <= 0) break;
     }
-    if (consumed < 1 || !members.length) return 0;
+    if (consumed < 2) return 0;
     const input = { fund: fundState, members, turn: currentTurn, audit };
     const paidCount = context.payoutWave
       ? await context.payoutWave(input)

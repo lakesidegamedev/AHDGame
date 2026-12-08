@@ -1198,6 +1198,8 @@ async function settleScheduledCrossCurrencyWave(
   }>
 ): Promise<number | undefined> {
   if (boundSession(db) || typeof db.client?.startSession !== "function") return;
+  const totalPlans = waves.reduce((sum, { plans }) => sum + plans.length, 0);
+  if (totalPlans < 2) return;
   const built: ScheduledCurrencyWavePlan[] = [];
   for (const { currency, plans, pool } of waves) {
     if (!plans.length) continue;
@@ -1220,7 +1222,7 @@ async function settleScheduledCurrencyWave(
   pool: ScheduledPool | null
 ): Promise<number | undefined> {
   if (!plans.length) return 0;
-  if (boundSession(db) || typeof db.client?.startSession !== "function") return;
+  if (plans.length < 2 || boundSession(db) || typeof db.client?.startSession !== "function") return;
   const built = buildScheduledCurrencyWavePlan(currency, plans, pool);
   if (!built) return;
   return commitScheduledWaves(db, [built], currency);
