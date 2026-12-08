@@ -1,35 +1,22 @@
 /**
- * Turns a NOMINAL revenue-trend growth reading into the REAL cyclical signal the
- * output gap integrates. Pure: plain numbers in, plain numbers out.
+ * Turns a NOMINAL revenue-trend growth reading into a REAL growth rate by
+ * stripping lagged inflation. Pure: plain numbers in, plain numbers out.
  *
- * Two artifacts made the money-based trend read as a permanent boom:
- *  - Sector revenue is priced in nominal terms, so with double-digit inflation
- *    the trend carried the price level straight into a real-output gap.
- *  - While corporations are still being founded the revenue base grows from
- *    near zero (hundreds of times over a few turns). That is sector formation,
- *    not a business cycle, and it pinned every region at the top of the bound.
+ * Sector revenue is priced in nominal terms, so without deflating it,
+ * double-digit inflation would pass straight into real GDP growth. Extreme
+ * growth readings (whether from a founding-window startup base or a real
+ * industrial capex boom) stay strictly monotone here: callers clamp the owned
+ * signal to [SECTOR_SIGNAL_MIN, SECTOR_SIGNAL_MAX], and `shareWeightedGrowth`
+ * weights owned companies by their share of regional revenue so tiny
+ * newly-founded bases stay gentle without creating a discontinuous cliff on
+ * booming industrial regions.
  */
 
 /** Same band the shared nominal commodity price index uses for its inflation input. */
 const DEFLATOR_INFLATION_BOUND: readonly [number, number] = [-2, 25];
 
-/**
- * Annualized nominal growth (%) above which the reading is sector formation.
- * Real expansions and busts sit far below it; only a base growing from near
- * nothing exceeds it.
- */
-const SECTOR_FORMATION_GROWTH_PCT = 100;
-
-/** Neutral reading for a sector base still forming: the background-economy rate. */
-export const SECTOR_FORMATION_NEUTRAL_PCT = 0.5;
-
-/**
- * Strip inflation from an annualized nominal growth reading, or return the
- * neutral background rate when the reading is sector formation. The formation
- * test runs on the nominal value, before any signal clamp can hide it.
- */
+/** Strip lagged inflation from an annualized nominal growth reading (%). */
 export function realRevenueGrowth(nominalPct: number, inflationPct: number | undefined): number {
-  if (nominalPct > SECTOR_FORMATION_GROWTH_PCT) return SECTOR_FORMATION_NEUTRAL_PCT;
   const infl =
     typeof inflationPct === "number" && Number.isFinite(inflationPct)
       ? Math.max(DEFLATOR_INFLATION_BOUND[0], Math.min(DEFLATOR_INFLATION_BOUND[1], inflationPct))
