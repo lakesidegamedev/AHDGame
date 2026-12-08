@@ -140,3 +140,88 @@ describe("idleRetireSectorShare mothball grace after the window", () => {
     expect(idleRetireSectorShare(sector, 170, 156)).toBeGreaterThan(0);
   });
 });
+
+describe("idleRetireSectorShare with captive deliveries", () => {
+  it("does not retire an active captive supplier even with a stale zero-sales streak", () => {
+    const captiveMine = {
+      mothballed: false,
+      producerZeroSalesTurns: 20,
+      producerSettlement: {
+        turn: 504,
+        soldUnits: 0,
+        activeUnits: 100,
+        products: [{ commodity: "coal", internalDeliveredUnits: 80 }],
+      },
+    };
+    expect(idleRetireSectorShare(captiveMine, 505, undefined, false, true)).toBe(0);
+    // Without captive stage, external zero sales still retire as before.
+    expect(idleRetireSectorShare(captiveMine, 505, undefined, false, false)).toBeCloseTo(
+      IDLE_RETIRE_RATE * (1 - IDLE_RETIRE_PROBE_SHARE),
+      12
+    );
+  });
+
+  it("still retires a captive-stage plant with zero external sales and zero internal deliveries", () => {
+    const deadMine = {
+      mothballed: false,
+      producerZeroSalesTurns: 20,
+      producerSettlement: {
+        turn: 504,
+        soldUnits: 0,
+        activeUnits: 100,
+        products: [{ commodity: "coal", internalDeliveredUnits: 0 }],
+      },
+    };
+    expect(idleRetireSectorShare(deadMine, 505, undefined, false, true)).toBeCloseTo(
+      IDLE_RETIRE_RATE * (1 - IDLE_RETIRE_PROBE_SHARE),
+      12
+    );
+  });
+
+  it("still retires mothballed plants past grace when captive delivery is on", () => {
+    const parked = {
+      mothballed: true,
+      producerZeroSalesTurns: 30,
+      producerSettlement: {
+        turn: 169,
+        soldUnits: 0,
+        activeUnits: 0,
+        products: [{ commodity: "coal", internalDeliveredUnits: 0 }],
+      },
+    };
+    expect(idleRetireSectorShare(parked, 170, 156, false, true)).toBeCloseTo(
+      IDLE_RETIRE_RATE * (1 - IDLE_RETIRE_PROBE_SHARE),
+      12
+    );
+  });
+
+  it("counts internal deliveries toward NPC chronic-low-use thresholds and headroom", () => {
+    const busyNpcCaptive = {
+      mothballed: false,
+      producerZeroSalesTurns: 20,
+      fundedLowSaleTurns: 15,
+      producerSettlement: {
+        turn: 504,
+        soldUnits: 0,
+        activeUnits: 100,
+        products: [{ commodity: "coal", internalDeliveredUnits: 40 }],
+      },
+    };
+    expect(idleRetireSectorShare(busyNpcCaptive, 505, undefined, true, true)).toBe(0);
+
+    const lowNpcCaptive = {
+      ...busyNpcCaptive,
+      producerSettlement: {
+        turn: 504,
+        soldUnits: 0,
+        activeUnits: 100,
+        products: [{ commodity: "coal", internalDeliveredUnits: 15 }],
+      },
+    };
+    // 15/100 < 25% chronic threshold, but justified headroom keeps 15 * 1.2 = 18%.
+    expect(idleRetireSectorShare(lowNpcCaptive, 505, undefined, true, true)).toBeCloseTo(
+      IDLE_RETIRE_RATE * (1 - 0.18),
+      12
+    );
+  });
+});
