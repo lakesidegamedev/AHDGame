@@ -19,6 +19,7 @@ vi.mock("@/lib/economy/queries/commandEconomyMarketGate", () => ({
   loadCommandEconomyBlockedCountries: vi.fn(),
 }));
 vi.mock("./concentration", () => ({ computeMergerConcentration: vi.fn() }));
+vi.mock("./divestiture", () => ({ settleDivestitureIfSatisfied: vi.fn() }));
 vi.mock("./authority", () => ({ resolveMergerAuthority: vi.fn() }));
 vi.mock("@/lib/mechanicalLaws/levels", () => ({
   getMechanicalLawLevel: vi.fn().mockResolvedValue(2),
@@ -31,8 +32,13 @@ vi.mock("@/lib/mechanicalLaws/guards", () => ({
 import { getEnactedLevel } from "@/lib/politicalLegislation/enactedLevels";
 import { loadCommandEconomyBlockedCountries } from "@/lib/economy/queries/commandEconomyMarketGate";
 import { computeMergerConcentration } from "./concentration";
+import { settleDivestitureIfSatisfied } from "./divestiture";
 import { resolveMergerAuthority } from "./authority";
-import { acquisitionsBarredByDivestiture, assertMergerClearance } from "./gate";
+import {
+  acquisitionsBarredByDivestiture,
+  assertMergerClearance,
+  checkAcquisitionsBarredByDivestiture,
+} from "./gate";
 import { getMechanicalLawLevel, getMechanicalLawLevels } from "@/lib/mechanicalLaws/levels";
 
 const ACQ = new ObjectId();
@@ -278,5 +284,35 @@ describe("acquisitionsBarredByDivestiture", () => {
 
   it("does not bar a corporation under no order", () => {
     expect(acquisitionsBarredByDivestiture({} as never, 999)).toBeNull();
+  });
+
+  it("rechecks and clears a satisfied overdue JP manufacturing order instead of blocking", async () => {
+    const jpObligation = {
+      reviewId: new ObjectId(),
+      sectorType: "manufacturing" as const,
+      dueTurn: 20,
+      thresholdPercent: 50,
+      countryId: "JP",
+    };
+    vi.mocked(settleDivestitureIfSatisfied).mockResolvedValueOnce(true);
+    const { db } = makeDb(null);
+    const msg = await checkAcquisitionsBarredByDivestiture(
+      db,
+      { _id: new ObjectId(), pendingDivestiture: jpObligation },
+      463
+    );
+    expect(msg).toBeNull();
+    expect(vi.mocked(settleDivestitureIfSatisfied)).toHaveBeenCalledTimes(1);
+  });
+
+  it("still blocks when live recheck confirms the overdue order is unsatisfied", async () => {
+    vi.mocked(settleDivestitureIfSatisfied).mockResolvedValueOnce(false);
+    const { db } = makeDb(null);
+    const msg = await checkAcquisitionsBarredByDivestiture(
+      db,
+      { _id: new ObjectId(), pendingDivestiture: obligation },
+      121
+    );
+    expect(msg).toMatch(/overdue order to divest/i);
   });
 });

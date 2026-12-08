@@ -833,6 +833,19 @@ export interface Corporation {
     decision?: "order" | "dismiss";
     decidedTurn?: number;
   };
+  /**
+   * Most recent authority-dismissed Competition Act breakup case on this group
+   * root. Prevents the turn sweep from immediately reopening the same case on
+   * unchanged market share; reopening requires share to rise above the
+   * dismissed share by the reopen delta or the country threshold to tighten.
+   */
+  antitrustCaseDismissal?: {
+    countryId: string;
+    sectorType: string;
+    sharePercent: number;
+    thresholdPercent: number;
+    dismissedTurn: number;
+  };
   antitrustDivestiture?: {
     reason: "subsidiaryCap" | "foreignBan" | "foreignShareCap";
     countryId: string;

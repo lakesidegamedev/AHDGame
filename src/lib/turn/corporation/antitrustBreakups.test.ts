@@ -247,4 +247,130 @@ describe("processBreakupCases", () => {
     expect(notices).toEqual([]);
     expect(resolveMergerAuthority).not.toHaveBeenCalled();
   });
+
+  it("selects one case deterministically when a group qualifies in multiple countries in one turn", async () => {
+    const root = makeCorporation({ name: "Global Conglomerate", countryId: "US" });
+    const rootId = root._id.toString();
+    const { db, bulkWrite } = fakeDb();
+    const notices: NotificationInput[] = [];
+    const usAuthorityUserId = new ObjectId();
+    const jpAuthorityUserId = new ObjectId();
+    vi.mocked(resolveMergerAuthority).mockImplementation(
+      async (_db, countryId) =>
+        ({
+          seatName: countryId === "JP" ? "JFTC" : "FTC",
+          holderUserId: countryId === "JP" ? jpAuthorityUserId : usAuthorityUserId,
+        }) as never
+    );
+
+    const levels = new Map([
+      ["US", 3 as const],
+      ["JP", 3 as const],
+    ]);
+    // Dominant in both US (65% vs 50% threshold -> +15 excess) and JP (80% vs 50% -> +30 excess).
+    const industry = [
+      { corpId: rootId, countryId: "US", sectorType: "manufacturing", revenue: 650 },
+      { corpId: "us-rival", countryId: "US", sectorType: "manufacturing", revenue: 350 },
+      { corpId: rootId, countryId: "JP", sectorType: "manufacturing", revenue: 800 },
+      { corpId: "jp-rival", countryId: "JP", sectorType: "manufacturing", revenue: 200 },
+    ];
+
+    const result = await processBreakupCases(db, {
+      corporations: [root],
+      rows: controlRows(rootId),
+      industry,
+      competitionLevelByCountry: levels,
+      turn: 100,
+      currentYear: 1990,
+      notices,
+    });
+
+    expect(result).toEqual({ opened: 1, ordered: 0, dismissed: 0 });
+    expect(root.antitrustCase?.countryId).toBe("JP");
+    expect(bulkWrite).toHaveBeenCalledTimes(1);
+    const ops = (bulkWrite.mock.calls as unknown[][])[0][0] as unknown[];
+    expect(ops).toHaveLength(1);
+    // Only JP authority is resolved and notified.
+    expect(resolveMergerAuthority).toHaveBeenCalledTimes(1);
+    expect(resolveMergerAuthority).toHaveBeenCalledWith(db, "JP", 1990);
+    expect(notices.filter((n) => n.type === "merger_review_opened")).toHaveLength(1);
+    expect(notices.find((n) => n.type === "merger_review_opened")?.userId).toEqual(
+      jpAuthorityUserId
+    );
+  });
+
+  it("does not reopen a dismissed case in the same turn or on unchanged share, but reopens on share jump", async () => {
+    const root = makeCorporation({
+      name: "Root Co",
+      countryId: "US",
+      antitrustCase: {
+        countryId: "US",
+        sectorType: "manufacturing",
+        sharePercent: 60,
+        thresholdPercent: 50,
+        openedTurn: 100,
+        decideByTurn: 112,
+        decision: "dismiss",
+        decidedTurn: 103,
+      },
+    });
+    const rootId = root._id.toString();
+    const { db } = fakeDb();
+    const notices: NotificationInput[] = [];
+    const industryAt60 = [
+      { corpId: rootId, countryId: "US", sectorType: "manufacturing", revenue: 600 },
+      { corpId: "rival", countryId: "US", sectorType: "manufacturing", revenue: 400 },
+    ];
+
+    // Turn 103: dismissal closes the case and does NOT immediately reopen it.
+    const r1 = await processBreakupCases(db, {
+      corporations: [root],
+      rows: controlRows(rootId),
+      industry: industryAt60,
+      competitionLevelByCountry: LEVELS,
+      turn: 103,
+      currentYear: 1990,
+      notices,
+    });
+    expect(r1).toEqual({ opened: 0, ordered: 0, dismissed: 1 });
+    expect(root.antitrustCase).toBeUndefined();
+    expect(root.antitrustCaseDismissal).toMatchObject({
+      countryId: "US",
+      sectorType: "manufacturing",
+      sharePercent: 60,
+      thresholdPercent: 50,
+      dismissedTurn: 103,
+    });
+
+    // Turn 104: unchanged share still does not reopen.
+    const r2 = await processBreakupCases(db, {
+      corporations: [root],
+      rows: controlRows(rootId),
+      industry: industryAt60,
+      competitionLevelByCountry: LEVELS,
+      turn: 104,
+      currentYear: 1990,
+      notices: [],
+    });
+    expect(r2).toEqual({ opened: 0, ordered: 0, dismissed: 0 });
+    expect(root.antitrustCase).toBeUndefined();
+
+    // Turn 105: share jumps to 66% (+6pp >= 5pp delta) -> reopens.
+    const industryAt66 = [
+      { corpId: rootId, countryId: "US", sectorType: "manufacturing", revenue: 660 },
+      { corpId: "rival", countryId: "US", sectorType: "manufacturing", revenue: 340 },
+    ];
+    const r3 = await processBreakupCases(db, {
+      corporations: [root],
+      rows: controlRows(rootId),
+      industry: industryAt66,
+      competitionLevelByCountry: LEVELS,
+      turn: 105,
+      currentYear: 1990,
+      notices: [],
+    });
+    expect(r3).toEqual({ opened: 1, ordered: 0, dismissed: 0 });
+    expect(root.antitrustCase?.sharePercent).toBe(66);
+    expect(root.antitrustCaseDismissal).toBeUndefined();
+  });
 });

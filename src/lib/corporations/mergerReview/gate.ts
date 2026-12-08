@@ -24,6 +24,7 @@ import { loadCommandEconomyBlockedCountries } from "@/lib/economy/queries/comman
 import { afterCommit } from "@/lib/db/sessionDb";
 import { createNotification } from "@/lib/notifications";
 import { computeMergerConcentration } from "./concentration";
+import { settleDivestitureIfSatisfied } from "./divestiture";
 import { resolveMergerAuthority } from "./authority";
 import { ANTITRUST_LAW_BY_COUNTRY, MERGER_REVIEW_TURNS, thresholdForLevel } from "./constants";
 import { mergerReviewsCollection } from "@/lib/db/repositories/mergerReviews";
@@ -43,6 +44,22 @@ export function acquisitionsBarredByDivestiture(
   const obligation = acquirer.pendingDivestiture;
   if (!obligation || currentTurn <= obligation.dueTurn) return null;
   return `This corporation is under an overdue order to divest its ${obligation.sectorType} business and cannot open new acquisitions until it is met.`;
+}
+
+/**
+ * Live-checked variant of `acquisitionsBarredByDivestiture`: if the stored
+ * order is overdue, remeasure the controlled group's market share first and
+ * discharge the order if it is already satisfied instead of blocking the player.
+ */
+export async function checkAcquisitionsBarredByDivestiture(
+  db: Db,
+  acquirer: Pick<Corporation, "_id" | "pendingDivestiture">,
+  currentTurn: number
+): Promise<string | null> {
+  const barred = acquisitionsBarredByDivestiture(acquirer, currentTurn);
+  if (!barred) return null;
+  if (await settleDivestitureIfSatisfied(db, acquirer)) return null;
+  return barred;
 }
 
 export type MergerClearance =
