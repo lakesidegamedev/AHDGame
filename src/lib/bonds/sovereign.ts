@@ -1,4 +1,5 @@
 import type { AnyBulkWriteOperation } from "mongodb";
+import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
 import { planSovereignUnderwriting } from "./primaryMarket";
 import { poolPrimaryBatchMember } from "./sovereignMaturityRefunding";
 import { isDuplicateKeyError } from "@/lib/api/errors";
@@ -883,7 +884,9 @@ export async function issueScheduledSovereignBondSeries(
     countries.push(countryId);
     countriesByCurrency.set(currency, countries);
   }
-  await runInLanes([...countriesByCurrency], 8, async ([currency, countries]) => {
+  const currencyGroups = [...countriesByCurrency];
+  const preparedByCurrency = new Map<CurrencyCode, ScheduledSovereignSeries[]>();
+  await runInLanes(currencyGroups, 8, async ([currency, countries]) => {
     const plans: ScheduledSovereignSeries[] = [];
     for (const countryId of countries) {
       const key = `sovereign-primary:scheduled:${countryId}:${turn}`;
@@ -891,6 +894,23 @@ export async function issueScheduledSovereignBondSeries(
       const plan = planCountry(countryId);
       if (plan) plans.push(plan);
     }
+    preparedByCurrency.set(currency, plans);
+  });
+
+  const crossCurrencyCommitted = await settleScheduledCrossCurrencyWave(
+    db,
+    currencyGroups.map(([currency]) => ({
+      currency,
+      plans: preparedByCurrency.get(currency) ?? [],
+      pool: poolByCurrency.get(currency) ?? null,
+    }))
+  );
+  if (crossCurrencyCommitted !== undefined) {
+    return issuancesCreated + crossCurrencyCommitted;
+  }
+
+  await runInLanes(currencyGroups, 8, async ([currency]) => {
+    const plans = preparedByCurrency.get(currency) ?? [];
     const pool = poolByCurrency.get(currency) ?? null;
     const committed = await settleScheduledCurrencyWave(db, currency, plans, pool);
     if (committed !== undefined) {
@@ -925,14 +945,40 @@ type ScheduledSovereignSeries = Omit<
 >;
 type ScheduledPool = NonNullable<Parameters<typeof fundSovereignSeries>[1]["scheduledPool"]>;
 
-async function settleScheduledCurrencyWave(
-  db: Db,
+type ScheduledCurrencyWavePlan = {
+  currency: CurrencyCode;
+  opening: number;
+  closing: number;
+  total: number;
+  budgets: AnyBulkWriteOperation<FederalBudget>[];
+  issues: Bond[];
+  members: ReturnType<typeof poolPrimaryBatchMember>[];
+  shortfalls: Parameters<typeof handleSovereignShortfall>[1][];
+  ledger: Record<string, unknown>[];
+  receipts: Record<string, unknown>[];
+  plans: ScheduledSovereignSeries[];
+};
+
+function buildScheduledCurrencyWavePlan(
   currency: CurrencyCode,
   plans: ScheduledSovereignSeries[],
   pool: ScheduledPool | null
-): Promise<number | undefined> {
-  if (!plans.length) return 0;
-  if (plans.length < 2 || boundSession(db) || typeof db.client?.startSession !== "function") return;
+): ScheduledCurrencyWavePlan | undefined {
+  if (!plans.length) {
+    return {
+      currency,
+      opening: 0,
+      closing: 0,
+      total: 0,
+      budgets: [],
+      issues: [],
+      members: [],
+      shortfalls: [],
+      ledger: [],
+      receipts: [],
+      plans,
+    };
+  }
   if (
     plans.some(
       ({ accounting, centralBank }) =>
@@ -941,7 +987,7 @@ async function settleScheduledCurrencyWave(
         centralBank.chairControlsLocked !== true
     )
   )
-    return;
+    return undefined;
 
   const opening = pool?.cashLocal ?? 0;
   let cash = Math.max(0, opening);
@@ -988,7 +1034,7 @@ async function settleScheduledCurrencyWave(
         qeSupportRatio: 0,
       };
     });
-    if (closing < poolCash || !cashDeltaIsRepresented(closing, -poolCash)) return;
+    if (closing < poolCash || !cashDeltaIsRepresented(closing, -poolCash)) return undefined;
     closing -= poolCash;
     total += poolCash;
     // The following country quotes from the same sequence of pool balances as the serial pass.
@@ -1071,7 +1117,7 @@ async function settleScheduledCurrencyWave(
         requestedTotal: requested,
       });
   }
-  if (total > 0 && Math.abs(opening - total - closing) > 0.005) return;
+  if (total > 0 && Math.abs(opening - total - closing) > 0.005) return undefined;
   const ledger: Record<string, unknown>[] = [];
   const receipts: Record<string, unknown>[] = [];
   for (const { projections } of members) {
@@ -1080,27 +1126,65 @@ async function settleScheduledCurrencyWave(
       if (insert && collection === "financialTxLog") receipts.push(insert);
     }
   }
+  return {
+    currency,
+    opening,
+    closing,
+    total,
+    budgets,
+    issues,
+    members,
+    shortfalls,
+    ledger,
+    receipts,
+    plans,
+  };
+}
+
+async function commitScheduledWaves(
+  db: Db,
+  waves: ScheduledCurrencyWavePlan[],
+  aliasSuffix: string
+): Promise<number | undefined> {
+  const nonEmpty = waves.filter((wave) => wave.plans.length > 0);
+  if (!nonEmpty.length) return 0;
+  const members = nonEmpty.flatMap((wave) => wave.members);
+  const budgets = nonEmpty.flatMap((wave) => wave.budgets);
+  const issues = nonEmpty.flatMap((wave) => wave.issues);
+  const receipts = nonEmpty.flatMap((wave) => wave.receipts);
+  const ledger = nonEmpty.flatMap((wave) => wave.ledger);
+  const shortfalls = nonEmpty.flatMap((wave) => wave.shortfalls);
+  const poolOps: AnyBulkWriteOperation<BondMarketPool>[] = nonEmpty.flatMap((wave) =>
+    wave.total > 0
+      ? [
+          {
+            updateOne: {
+              filter: {
+                _id: wave.currency,
+                cashLocal: wave.opening,
+                ...representedCashDelta("cashLocal", -wave.total),
+                pendingMoneyMoveReceipt: { $exists: false },
+                pendingSettlementProjection: { $exists: false },
+              },
+              update: {
+                $set: { cashLocal: wave.closing, updatedAt: wave.plans[0]!.now },
+                $inc: { "lifetime.issuanceOut": wave.total, moneyMoveRevision: 1 },
+              },
+            },
+          },
+        ]
+      : []
+  );
+  const turn = nonEmpty[0]!.plans[0]!.turn;
   try {
     await withSessionDb(db, async (tx) => {
       await requireFreshBankStageKeys(
         tx,
         members.map(({ key }) => key)
       );
-      if (total > 0) {
-        const debited = await bondMarketPoolsCollection(tx).updateOne(
-          {
-            _id: currency,
-            cashLocal: opening,
-            ...representedCashDelta("cashLocal", -total),
-            pendingMoneyMoveReceipt: { $exists: false },
-            pendingSettlementProjection: { $exists: false },
-          },
-          {
-            $set: { cashLocal: closing, updatedAt: plans[0]!.now },
-            $inc: { "lifetime.issuanceOut": total, moneyMoveRevision: 1 },
-          }
-        );
-        if (debited.matchedCount !== 1) throw new BankStageBatchGuardMiss();
+      if (poolOps.length) {
+        const debited = await bondMarketPoolsCollection(tx).bulkWrite(poolOps);
+        if (debited.matchedCount !== poolOps.length) throw new BankStageBatchGuardMiss();
       }
       const updated = await federalBudgetCollection(tx).bulkWrite(budgets);
       if (updated.matchedCount !== budgets.length) throw new BankStageBatchGuardMiss();
@@ -1111,7 +1195,7 @@ async function settleScheduledCurrencyWave(
         await ledgerEntriesCollection<Record<string, unknown>>(tx).insertMany(ledger);
       await insertBankStageAliases(
         tx,
-        `sovereign-primary:scheduled-wave:${currency}:${plans[0]!.turn}`,
+        `sovereign-primary:scheduled-wave:${aliasSuffix}:${turn}`,
         members
       );
     });
@@ -1119,15 +1203,54 @@ async function settleScheduledCurrencyWave(
     if (error instanceof BankStageBatchGuardMiss || isDuplicateKeyError(error)) return;
     throw error;
   }
-  forgetSettlementTarget(db, "cash", "bondMarketPools", currency);
-  for (const { budget } of plans) {
-    forgetSettlementTarget(db, "cash", "federalBudget", budget._id);
-    forgetSettlementTarget(db, "projection", "federalBudget", budget._id);
+  for (const wave of nonEmpty) {
+    forgetSettlementTarget(db, "cash", "bondMarketPools", wave.currency);
+    for (const { budget } of wave.plans) {
+      forgetSettlementTarget(db, "cash", "federalBudget", budget._id);
+      forgetSettlementTarget(db, "projection", "federalBudget", budget._id);
+    }
   }
   await runInLanes(shortfalls, 8, async (args) => {
     await handleSovereignShortfall(db, args);
   });
   return issues.length;
+}
+
+async function settleScheduledCrossCurrencyWave(
+  db: Db,
+  waves: Array<{
+    currency: CurrencyCode;
+    plans: ScheduledSovereignSeries[];
+    pool: ScheduledPool | null;
+  }>
+): Promise<number | undefined> {
+  if (boundSession(db) || typeof db.client?.startSession !== "function") return;
+  const built: ScheduledCurrencyWavePlan[] = [];
+  for (const { currency, plans, pool } of waves) {
+    if (!plans.length) continue;
+    const plan = buildScheduledCurrencyWavePlan(currency, plans, pool);
+    if (!plan) return;
+    built.push(plan);
+  }
+  if (!built.length) return 0;
+  const label = built
+    .map(({ currency }) => currency)
+    .sort()
+    .join("+");
+  return commitScheduledWaves(db, built, label);
+}
+
+async function settleScheduledCurrencyWave(
+  db: Db,
+  currency: CurrencyCode,
+  plans: ScheduledSovereignSeries[],
+  pool: ScheduledPool | null
+): Promise<number | undefined> {
+  if (!plans.length) return 0;
+  if (boundSession(db) || typeof db.client?.startSession !== "function") return;
+  const built = buildScheduledCurrencyWavePlan(currency, plans, pool);
+  if (!built) return;
+  return commitScheduledWaves(db, [built], currency);
 }
 
 export interface SovereignReconcileTranche {

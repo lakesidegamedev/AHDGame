@@ -91,6 +91,7 @@ export interface QueuedRedemptionPassContext {
   equityPools?: Map<CurrencyCode, EquityMarketPool>;
   fxByCurrency?: ReadonlyMap<CurrencyCode, number>;
   turn?: number;
+  deferReporting?: boolean;
   upfrontLiquidity?: Map<string, { fund: IndexFund } | { error: unknown }>;
 }
 
@@ -401,7 +402,12 @@ export async function prepareUpfrontRedemptionLiquidity(
       return plan;
     })
   );
-  const { raised, refused, errors } = await sellQueuedEquityWaves(db, equityPlans.flat(), pools);
+  const { raised, refused, errors } = await sellQueuedEquityWaves(
+    db,
+    equityPlans.flat(),
+    pools,
+    context.deferReporting
+  );
   const serviceable = short.filter(({ id }) => !refused.has(id) && !errors.has(id));
   const liquidity = await context.bondLiquidity();
   const sales = await Promise.allSettled(
@@ -596,7 +602,7 @@ export async function processQueuedRedemptions(
       simCash -= paidAmount;
       if (simCash <= 0) break;
     }
-    if (consumed < 2) return 0;
+    if (consumed < 1 || !members.length) return 0;
     const input = { fund: fundState, members, turn: currentTurn, audit };
     const paidCount = context.payoutWave
       ? await context.payoutWave(input)

@@ -765,7 +765,40 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
         needsReload = true;
       }
     };
-    await commit([...byFund.values()]);
+    const components: PlannedFundBondPurchase[][][] = [];
+    const resourceComponents = new Map<string, number>();
+    const fundGroups = [...byFund.values()];
+    const parent = fundGroups.map((_, index) => index);
+    const findRoot = (index: number): number => {
+      while (parent[index] !== index) {
+        parent[index] = parent[parent[index]!]!;
+        index = parent[index]!;
+      }
+      return index;
+    };
+    const union = (a: number, b: number) => {
+      const rootA = findRoot(a);
+      const rootB = findRoot(b);
+      if (rootA !== rootB) parent[rootB] = rootA;
+    };
+    fundGroups.forEach((purchases, index) => {
+      for (const { plan } of purchases) {
+        for (const resource of [`bond:${plan.bond._id}`, `pool:${plan.currency}`]) {
+          const owner = resourceComponents.get(resource);
+          if (owner !== undefined) union(owner, index);
+          else resourceComponents.set(resource, index);
+        }
+      }
+    });
+    const byRoot = new Map<number, PlannedFundBondPurchase[][]>();
+    fundGroups.forEach((purchases, index) => {
+      const root = findRoot(index);
+      const bucket = byRoot.get(root);
+      if (bucket) bucket.push(purchases);
+      else byRoot.set(root, [purchases]);
+    });
+    for (const group of byRoot.values()) components.push(group);
+    await runInLanes(components, 6, commit);
     bondPools = needsReload ? await loadBondPoolsByCurrency(db) : planPools;
     if (!needsReload) bondCandidates = planCandidates;
   }
@@ -1187,6 +1220,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     );
     redemptionPassContext.fxByCurrency = ratesByCurrency;
     redemptionPassContext.turn = currentTurn;
+    redemptionPassContext.deferReporting = deferReporting;
   }
   const claimAllotments = new Map<string, number>();
   for (const fundId of claimOrder) {
