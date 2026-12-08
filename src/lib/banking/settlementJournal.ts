@@ -236,7 +236,8 @@ export { SETTLED_KEYS_FIELD, SETTLED_KEYS_CAP };
 
 export async function settleTransition(
   db: Db,
-  transition: BankingTransition
+  transition: BankingTransition,
+  options?: { onCreditsAcknowledged?: () => void }
 ): Promise<SettlementResult> {
   const journal = bankMoneyMovesCollection<{ _id: string } & JournalExtension>(db);
   const result: SettlementResult = {
@@ -301,7 +302,7 @@ export async function settleTransition(
       if (!(error && typeof error === "object" && "code" in error && error.code === 11000))
         throw error;
       // A competing claimant owns the outcome; load its original plan again.
-      return settleTransition(db, transition);
+      return settleTransition(db, transition, options);
     }
     return { ...result, status: "rejected", error: bound.error };
   }
@@ -332,13 +333,17 @@ export async function settleTransition(
     event: transition.event,
   };
 
-  const move = await applyMoneyMove(db, {
-    key: transition.key,
-    kind: transition.kind,
-    turn: transition.turn,
-    legs: transition.legs.map(toMoneyLeg),
-    record: extension as Record<string, unknown>,
-  });
+  const move = await applyMoneyMove(
+    db,
+    {
+      key: transition.key,
+      kind: transition.kind,
+      turn: transition.turn,
+      legs: transition.legs.map(toMoneyLeg),
+      record: extension as Record<string, unknown>,
+    },
+    options
+  );
 
   if (move.status === "rejected") {
     return { ...result, status: "rejected", error: move.error };
