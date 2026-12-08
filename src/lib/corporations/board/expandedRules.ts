@@ -26,53 +26,11 @@ export const BOARD_DIVERSITY_IDEAL = 0.6;
 export const EXEC_SESSION_MIN_DIRECTORS = 2;
 export const SAY_ON_PAY_APPROVAL_THRESHOLD = 0.5;
 
-// ── Board Chair ──────────────────────────────────────────────────────────────
-
-export function canBeChair(opts: {
-  isDirector: boolean;
-  termsServed: number;
-  votesReceived: number;
-}): boolean {
-  if (!opts.isDirector) return false;
-  if (opts.termsServed < 1) return false;
-  if (opts.votesReceived < 1) return false;
-  return true;
-}
-
-export function chairTieBreaker(opts: {
-  isChair: boolean;
-  yesVotes: number;
-  noVotes: number;
-}): number {
-  if (!opts.isChair) return 0;
-  if (opts.yesVotes === opts.noVotes) return 1;
-  return 0;
-}
-
-export function chairCompensationPremium(basePay: number): number {
-  return Math.round(basePay * 0.5);
-}
-
 // ── Director Term Limits ─────────────────────────────────────────────────────
 
 export function isTermLimited(opts: { termsServed: number; maxTerms?: number }): boolean {
   const max = opts.maxTerms ?? BOARD_MAX_CONSECUTIVE_TERMS;
   return opts.termsServed >= max;
-}
-
-export function reElectionEligible(opts: {
-  termsServed: number;
-  maxTerms?: number;
-  isTermLimited: boolean;
-}): boolean {
-  if (opts.isTermLimited) return false;
-  const max = opts.maxTerms ?? BOARD_MAX_CONSECUTIVE_TERMS;
-  return opts.termsServed < max;
-}
-
-export function remainingTerms(opts: { termsServed: number; maxTerms?: number }): number {
-  const max = opts.maxTerms ?? BOARD_MAX_CONSECUTIVE_TERMS;
-  return Math.max(0, max - opts.termsServed);
 }
 
 // ── Board Independence ───────────────────────────────────────────────────────
@@ -83,18 +41,6 @@ export function boardIndependenceScore(opts: {
 }): number {
   if (opts.totalDirectors <= 0) return 0;
   return Math.round((opts.independentDirectors / opts.totalDirectors) * 100);
-}
-
-export function meetsIndependenceRequirement(opts: {
-  independentDirectors: number;
-  totalDirectors: number;
-}): boolean {
-  if (opts.totalDirectors <= 0) return false;
-  return opts.independentDirectors > opts.totalDirectors / 2;
-}
-
-export function independenceSharePriceBonus(opts: { independenceScore: number }): number {
-  return 1 + (opts.independenceScore / 100) * 0.03;
 }
 
 // ── CEO Compensation Review (Say on Pay) ─────────────────────────────────────
@@ -110,23 +56,6 @@ export function ceoCompensationRecommendation(opts: {
   const effectivenessBonus = (opts.boardEffectiveness / 100) * base * 0.1;
   const levelBonus = opts.ceoLevel * base * 0.02;
   return Math.round(base + profitBonus + effectivenessBonus + levelBonus);
-}
-
-export function sayOnPayOutcome(opts: {
-  yesVotes: number;
-  noVotes: number;
-  totalShares: number;
-}): "approved" | "rejected" | "advisory" {
-  const total = opts.yesVotes + opts.noVotes;
-  if (total <= 0) return "advisory";
-  const approvalPct = opts.yesVotes / total;
-  if (approvalPct >= SAY_ON_PAY_APPROVAL_THRESHOLD) return "approved";
-  return "rejected";
-}
-
-export function ceoPayRatio(opts: { ceoCompensation: number; medianWorkerPay: number }): number {
-  if (opts.medianWorkerPay <= 0) return 0;
-  return Math.round((opts.ceoCompensation / opts.medianWorkerPay) * 10) / 10;
 }
 
 // ── Shareholder Proposals ────────────────────────────────────────────────────
@@ -161,28 +90,7 @@ export function isEligibleToPropose(opts: {
   return pct >= PROPOSAL_MIN_OWNERSHIP_PCT;
 }
 
-export function resolveShareholderProposal(opts: {
-  yesVotes: number;
-  noVotes: number;
-  abstentions: number;
-  totalEligible: number;
-}): "passed" | "failed" | "tabled" {
-  const total = opts.yesVotes + opts.noVotes + opts.abstentions;
-  if (total < Math.ceil(opts.totalEligible / 2)) return "tabled";
-  if (opts.yesVotes > opts.noVotes) return "passed";
-  if (opts.noVotes > opts.yesVotes) return "failed";
-  return "tabled";
-}
-
-export function proposalPassageThreshold(opts: { binding: boolean }): number {
-  return opts.binding ? 0.66 : 0.5;
-}
-
 // ── Director Recall ──────────────────────────────────────────────────────────
-
-export function recallPetitionThreshold(opts: { totalShares: number }): number {
-  return Math.ceil(opts.totalShares * RECALL_PETITION_THRESHOLD_PCT);
-}
 
 export function recallVoteOutcome(opts: {
   yesVotes: number;

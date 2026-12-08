@@ -636,11 +636,20 @@ export async function initializeCronJobs() {
   // Runs a real pass only when RETENTION_ENABLED=1; otherwise a harmless dry-run
   // so the manifest is logged without touching data.
   retentionCron = cron.schedule(
-    "30 4 * * *",
+    "42 4 * * *",
     async () => {
       try {
         const enabled = runtimeConfig.retentionEnabled();
         const summary = await runRetention({ dryRun: !enabled, compact: enabled });
+        for (const result of summary.results) {
+          if (result.batchLimit !== undefined && result.error) {
+            Sentry.captureMessage("Bounded history retention pass failed", {
+              level: "warning",
+              tags: { component: "cron", job: "retention", collection: result.collection },
+              extra: { error: result.error },
+            });
+          }
+        }
         const totalDeleted = summary.results.reduce((s, r) => s + (r.deletedCount ?? 0), 0);
         const totalArchived = summary.results.reduce((s, r) => s + (r.archivedCount ?? 0), 0);
         console.log(

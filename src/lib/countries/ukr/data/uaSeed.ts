@@ -1,6 +1,6 @@
 import type { EasternBlocSeedConfig } from "@/lib/seeds/shared/easternBlocSeedTypes";
 import { uaRegions } from "@/lib/seeds/ua/uaRegions";
-import { uaRegions1953 } from "@/lib/seeds/ua/uaRegions1953";
+import { uaRegions1953 } from "@/lib/countries/ukr/data/uaRegions1953";
 import { uaParties } from "@/lib/countries/ukr/data/uaParties";
 import {
   makeEasternBlocStateMetrics,

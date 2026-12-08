@@ -1,3 +1,4 @@
+import { censusRecords, convertLayer1Census } from "@/lib/seeds/international/convertLayer1Census";
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { easternBlocEraKey, makeEasternBlocModel } from "@/lib/seeds/shared/easternBlocModel";
@@ -7,8 +8,8 @@ import { plRegionCensusData1953 } from "@/lib/countries/pl/data/plRegionCensusDa
 type Census = Record<string, Record<string, Record<string, number>>>;
 
 const ERA_CENSUS: Record<"1953" | "1979", Census> = {
-  "1953": plRegionCensusData1953 as unknown as Census,
-  "1979": plRegionCensusData as unknown as Census,
+  "1953": censusRecords(plRegionCensusData1953),
+  "1979": censusRecords(plRegionCensusData),
 };
 
 /**
@@ -155,28 +156,7 @@ const MODERN_POSITIONS: Record<string, Record<string, DemographicPosition>> = {
  * retrofit keeps the same eight region ids, so keys resolve either way.
  */
 function getPlModernModel(): CountryLayer1Model {
-  const census = Object.fromEntries(
-    Object.entries(plRegionCensusData).map(([regionId, layer1]) => [
-      regionId,
-      {
-        ethnicity: (layer1 as { ethnicity: Record<string, number> }).ethnicity as unknown as Record<
-          string,
-          number
-        >,
-        age: (layer1 as { age: Record<string, number> }).age as unknown as Record<string, number>,
-        education: (layer1 as { education: Record<string, number> }).education as unknown as Record<
-          string,
-          number
-        >,
-        income: (layer1 as { income: Record<string, number> }).income as unknown as Record<
-          string,
-          number
-        >,
-        urbanization: (layer1 as { urbanization: Record<string, number> })
-          .urbanization as unknown as Record<string, number>,
-      },
-    ])
-  );
+  const census = convertLayer1Census(plRegionCensusData);
   return {
     countryId: "PL",
     categoryId: "pl_voterGroups",
@@ -184,8 +164,8 @@ function getPlModernModel(): CountryLayer1Model {
     dims: ["ethnicity", "age", "education", "income", "urbanization"],
     turnoutRates: MODERN_TURNOUT,
     positions: MODERN_POSITIONS,
-    composition: MODERN_COMPOSITION as unknown as CountryLayer1Model["composition"],
-    defaultLeans: MODERN_LEANS as unknown as CountryLayer1Model["defaultLeans"],
+    composition: MODERN_COMPOSITION,
+    defaultLeans: MODERN_LEANS,
     census,
   };
 }

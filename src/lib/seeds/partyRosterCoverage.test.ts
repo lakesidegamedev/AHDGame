@@ -7,7 +7,7 @@ import { esParties } from "./es/esParties";
 import { seParties } from "./se/seParties";
 import { trParties } from "./tr/trParties";
 import { grParties } from "./gr/grParties";
-import { atParties } from "./at/atParties";
+import { atParties } from "@/lib/countries/at/data/atParties";
 import { fiParties } from "./fi/fiParties";
 import { ngParties } from "./ng/ngParties";
 import { brParties } from "./br/brParties";

@@ -175,7 +175,7 @@ export async function seedFRBaselines(
       _id: { $in: FR_REGION_IDS } as never,
     });
   }
-  const { frStateBaselines } = await import("@/lib/seeds/fr/frStateBaselines");
+  const { frStateBaselines } = await import("@/lib/countries/fr/data/frStateBaselines");
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
   const is1953 = preset === "1953-default";

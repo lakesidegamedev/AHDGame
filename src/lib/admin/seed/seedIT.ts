@@ -169,7 +169,7 @@ export async function seedITBaselines(
       _id: { $in: IT_REGION_IDS } as never,
     });
   }
-  const { itStateBaselines } = await import("@/lib/seeds/it/itStateBaselines");
+  const { itStateBaselines } = await import("@/lib/countries/it/data/itStateBaselines");
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1953BaselineAdjustments } = is1953

@@ -101,7 +101,19 @@ describe("attachPoliticalLegislationEstimates", () => {
   });
 
   it("passes legacy docs and legacy countries through untouched", async () => {
-    const legacy = { _id: "jp_old_law", policyOptions: [{ id: "a" }] };
+    const legacy = {
+      _id: "jp_old_law",
+      policyOptions: [
+        {
+          id: "a",
+          name: "Option A",
+          stance: "center" as const,
+          effectDirection: 0 as const,
+          economic: 0,
+          social: 0,
+        },
+      ],
+    };
     const sameDocs = await attachPoliticalLegislationEstimates(
       db as unknown as Db,
       [legacy],

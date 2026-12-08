@@ -146,10 +146,6 @@
     "src/lib/congress/leadership/openElection.ts": {
       "dynamic": 4
     },
-    "src/lib/congress/leadershipElections.ts": {
-      "dynamic": 7,
-      "untyped": 2
-    },
     "src/lib/congress/leadershipRaceGuard.ts": {
       "dynamic": 2,
       "untyped": 1
@@ -242,10 +238,6 @@
     "src/lib/country/mergeRegion.ts": {
       "dynamic": 6,
       "untyped": 3
-    },
-    "src/lib/currency/autoConvert.ts": {
-      "dynamic": 5,
-      "untyped": 5
     },
     "src/lib/currency/marketMaker.ts": {
       "dynamic": 2,
@@ -403,13 +395,6 @@
       "dynamic": 1,
       "untyped": 1
     },
-    "src/lib/referendum/secede/fanoutDriver.ts": {
-      "dynamic": 7
-    },
-    "src/lib/referendum/secede/splitParties.ts": {
-      "dynamic": 5,
-      "untyped": 5
-    },
     "src/lib/referendum/transfer/convertPublicCurrency.ts": {
       "dynamic": 2
     },
@@ -472,9 +457,6 @@
       "dynamic": 1,
       "untyped": 1
     },
-    "src/lib/turn/billLifecycle/regionalEngine.ts": {
-      "dynamic": 10
-    },
     "src/lib/turn/campaignTurn.ts": {
       "dynamic": 1
     },
@@ -500,10 +482,6 @@
       "dynamic": 2,
       "untyped": 1
     },
-    "src/lib/world/succession/materializeRussianCongress.ts": {
-      "dynamic": 4,
-      "untyped": 4
-    },
     "src/lib/world/succession/materializeTerritory.ts": {
       "dynamic": 1,
       "untyped": 1
@@ -515,10 +493,6 @@
     "src/lib/api/commands/corporations/[id]/bond-default/cash/handlers.ts": {
       "dynamic": 2,
       "untyped": 2
-    },
-    "src/lib/api/commands/admin/leadership-elections/handlers.ts": {
-      "dynamic": 9,
-      "untyped": 9
     },
     "src/lib/api/commands/country/[code]/parties/[id]/caucuses/[slug]/members/handlers.ts": {
       "dynamic": 1,
@@ -536,11 +510,6 @@
     },
     "src/lib/politicalMedia/journal.ts": {
       "dynamic": 4
-    },
-    "src/lib/corporations/commands/acquisitions/acquisitionSettlementWorld.ts": {
-      "untyped": 4,
-      "corporations": 3,
-      "federalBudget": 1
     },
     "src/lib/db/collections/activityLog.ts": {
       "untyped": 1

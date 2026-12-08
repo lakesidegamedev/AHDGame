@@ -356,7 +356,7 @@ export async function processStateBillTimers(
     const processed = await withSessionDb(db, async (db) => {
       const notificationInputs: NotificationInput[] = [];
 
-      const claimed = await db.collection<StateBill>(config.collection).findOneAndUpdate(
+      const claimed = await stateBillsCollection(db).findOneAndUpdate(
         {
           ...authorityFilter,
           status: chamberVote.status,
@@ -386,12 +386,10 @@ export async function processStateBillTimers(
         // Resolver threw mid-way: revert the transient claim so the bill is
         // re-picked next turn instead of stranding in vote_closing forever. The
         // status guard avoids clobbering a status the resolver already advanced.
-        await db
-          .collection<StateBill>(config.collection)
-          .updateOne(
-            { _id: claimed._id, status: chamberVote.closingStatus },
-            { $set: { status: chamberVote.status, updatedAt: now } }
-          );
+        await stateBillsCollection(db).updateOne(
+          { _id: claimed._id, status: chamberVote.closingStatus },
+          { $set: { status: chamberVote.status, updatedAt: now } }
+        );
         throw err;
       }
 
@@ -409,7 +407,7 @@ export async function processStateBillTimers(
     const processed = await withSessionDb(db, async (db) => {
       const notificationInputs: NotificationInput[] = [];
 
-      const claimed = await db.collection<StateBill>(config.collection).findOneAndUpdate(
+      const claimed = await stateBillsCollection(db).findOneAndUpdate(
         {
           ...authorityFilter,
           status: executiveAssent.status,
@@ -463,7 +461,7 @@ export async function processStateBillTimers(
     const processed = await withSessionDb(db, async (db) => {
       const notificationInputs: NotificationInput[] = [];
 
-      const claimed = await db.collection<StateBill>(config.collection).findOneAndUpdate(
+      const claimed = await stateBillsCollection(db).findOneAndUpdate(
         {
           ...authorityFilter,
           status: override.status,
@@ -493,12 +491,10 @@ export async function processStateBillTimers(
       } catch (err) {
         // Revert the transient override claim on failure so it re-resolves next
         // turn instead of stranding in override_closing. (#2991)
-        await db
-          .collection<StateBill>(config.collection)
-          .updateOne(
-            { _id: claimed._id, status: override.closingStatus },
-            { $set: { status: override.status, updatedAt: now } }
-          );
+        await stateBillsCollection(db).updateOne(
+          { _id: claimed._id, status: override.closingStatus },
+          { $set: { status: override.status, updatedAt: now } }
+        );
         throw err;
       }
 
@@ -586,7 +582,7 @@ async function resolveStateBillVoting(
     );
 
     if (governor) {
-      const advanced = await db.collection<StateBill>(config.collection).updateOne(
+      const advanced = await stateBillsCollection(db).updateOne(
         { _id: bill._id },
         {
           $set: {
@@ -631,7 +627,7 @@ async function resolveStateBillVoting(
       // No seated executive — bill auto-enacted. Covers English non-London
       // UK regions (no devolved exec exists) and any region with a vacant
       // seat or no NPC seeded.
-      const enacted = await db.collection<StateBill>(config.collection).updateOne(
+      const enacted = await stateBillsCollection(db).updateOne(
         { _id: bill._id },
         {
           $set: {
@@ -687,7 +683,7 @@ async function resolveStateBillVoting(
       `[StateBill] Bill ${bill._id} passed (${votesFor} for / ${votesAgainst} against of ${totalSeats} seats)`
     );
   } else {
-    const failed = await db.collection<StateBill>(config.collection).updateOne(
+    const failed = await stateBillsCollection(db).updateOne(
       { _id: bill._id },
       {
         $set: {
@@ -774,7 +770,7 @@ async function resolveOverrideVoting(
   const overrideVotesFor = overrideTotals.for;
 
   if (overrideVotesFor >= supermajority) {
-    const enacted = await db.collection<StateBill>(config.collection).updateOne(
+    const enacted = await stateBillsCollection(db).updateOne(
       { _id: bill._id },
       {
         $set: {
@@ -831,7 +827,7 @@ async function resolveOverrideVoting(
       `[StateBill] Override succeeded for bill ${bill._id} (${overrideVotesFor}/${totalSeats} seats)`
     );
   } else {
-    const failed = await db.collection<StateBill>(config.collection).updateOne(
+    const failed = await stateBillsCollection(db).updateOne(
       { _id: bill._id },
       {
         $set: {

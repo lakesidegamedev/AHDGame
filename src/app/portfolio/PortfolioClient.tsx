@@ -133,10 +133,46 @@ const LEGACY_TAB_MAP: Record<string, Section> = {
   currency: "cash",
 };
 
-// GET /api/character/portfolio is typed `any` (wide payload); the server seed
-// carries the same shape, so mirror that here rather than duplicate ~18 fields.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type PortfolioSeed = any;
+interface PortfolioSeed {
+  holdings?: Holding[];
+  bondHoldings?: BondHolding[];
+  incomeTax?: PlayerTaxStatement | null;
+  totalValue?: number;
+  totalBondValue?: number;
+  totalFundValue?: number;
+  totalBondIncomePerTurn?: number;
+  cashOnHand?: number;
+  locDebtValue?: number;
+  history?: HistoryPoint[];
+  savingsBalances?: Partial<Record<CurrencyCode, number>>;
+  apyByCurrency?: Partial<Record<CurrencyCode, number>>;
+  savingsAccountsOpened?: Partial<Record<CurrencyCode, boolean>>;
+  interestEarnedByCurrency?: Partial<Record<CurrencyCode, number>>;
+  pendingSavingsInterestByCurrency?: Partial<Record<CurrencyCode, number>>;
+  turnsUntilSavingsCredit?: number | null;
+  estimatedSavingsAccrualPerTurn?: Partial<Record<CurrencyCode, number>>;
+}
+
+interface PortfolioMe {
+  character?: {
+    _id: string;
+    isImperial?: boolean;
+    incomeTax?: PlayerTaxStatement | null;
+    countryId?: string;
+    currencyBalances?: {
+      campaign: number;
+      personal: Partial<Record<CurrencyCode, number>>;
+      savings?: Partial<Record<CurrencyCode, number>>;
+    };
+    homeCurrency?: CurrencyCode;
+  };
+  fundPositions?: unknown;
+  corporation?: MeCeoCorporation | null;
+}
+
+interface PortfolioCorpDetail {
+  ceo?: { characterId?: string } | null;
+}
 
 /**
  * Report a portfolio load failure, except 4xx. A signed-out or expired session
@@ -277,10 +313,10 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
   // per-currency snapshot over the character doc's).
   const applySecondary = useCallback(
     (
-      me: PortfolioSeed,
-      corpDetail: PortfolioSeed,
-      locData: unknown,
-      savingsBalances: unknown,
+      me: PortfolioMe | null,
+      corpDetail: PortfolioCorpDetail | null,
+      locData: LocSnapshot | null,
+      savingsBalances: Partial<Record<CurrencyCode, number>> | undefined,
       corpQ: string | null
     ) => {
       if (me?.character) {
@@ -314,7 +350,7 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
       } else {
         setCorpViewIsCeo(false);
       }
-      setLocSnapshot((locData as LocSnapshot | null) ?? null);
+      setLocSnapshot(locData ?? null);
     },
     []
   );
@@ -323,22 +359,21 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
     const corpQ = corpQuery;
     return Promise.all([
       // Critical data: fetchJson throws (and reports 5xx/network) instead of
-      // parsing an error body into a "$0 portfolio" that looks real. Typed as
-      // any to match the previous untyped r.json() consumption below.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      fetchJson<any>("/api/character/portfolio", { feature: "portfolio" }),
+      // parsing an error body into a "$0 portfolio" that looks real.
+
+      fetchJson<PortfolioSeed>("/api/character/portfolio", { feature: "portfolio" }),
       // `include=funds` rides the response this page already waits for: the
       // fund positions used to be a second id-keyed request issued only after
       // this one resolved, costing every portfolio visit an extra round trip.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      fetchJson<any>("/api/character/me?include=funds", { feature: "portfolio" }),
+
+      fetchJson<PortfolioMe>("/api/character/me?include=funds", { feature: "portfolio" }),
       corpQ
         ? fetch(`/api/corporations/${corpQ}`).then((r) => (r.ok ? r.json() : null))
         : Promise.resolve(null),
       // Optional data: fetchJson reports network/5xx to the error tracker; the catch
       // degrades to null (no LoC section) rather than failing the whole load.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      fetchJson<any>("/api/character/loc", { feature: "portfolio" }).catch(() => null),
+
+      fetchJson<LocSnapshot>("/api/character/loc", { feature: "portfolio" }).catch(() => null),
     ]).then(([portfolio, me, corpDetail, locData]) => {
       applyPortfolio(portfolio);
       applySecondary(me, corpDetail, locData, portfolio.savingsBalances, corpQ);
@@ -358,13 +393,13 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
       // `include=funds` rides the response this page already waits for: the
       // fund positions used to be a second id-keyed request issued only after
       // this one resolved, costing every portfolio visit an extra round trip.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      fetchJson<any>("/api/character/me?include=funds", { feature: "portfolio" }),
+
+      fetchJson<PortfolioMe>("/api/character/me?include=funds", { feature: "portfolio" }),
       corpQ
         ? fetch(`/api/corporations/${corpQ}`).then((r) => (r.ok ? r.json() : null))
         : Promise.resolve(null),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      fetchJson<any>("/api/character/loc", { feature: "portfolio" }).catch(() => null),
+
+      fetchJson<LocSnapshot>("/api/character/loc", { feature: "portfolio" }).catch(() => null),
     ]).then(([me, corpDetail, locData]) => {
       applySecondary(me, corpDetail, locData, initialPortfolio?.savingsBalances, corpQ);
     });

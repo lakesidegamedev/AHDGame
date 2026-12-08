@@ -1,3 +1,4 @@
+import { migration as removeTurnLogTtl } from "./entries/2026-12-08-remove-turn-log-ttl";
 import { migration as cabinetDirectivesIndex } from "./entries/2026-12-01-cabinet-directives-index";
 import { migration as fundedPricePaceDecouple } from "./entries/2026-12-01-funded-price-pace-decouple";
 import { migration as partyFundsVoteIndex } from "./entries/2026-11-30-party-funds-vote-index";
@@ -491,6 +492,7 @@ export const HELD_MIGRATIONS: Migration[] = [
   cyberLaunchKeyIndex,
   realCompanyNames,
   dropUnreadTelemetryCollections,
+  removeTurnLogTtl,
 ];
 
 // Deferred (need bootstrap-marker pass on production first):

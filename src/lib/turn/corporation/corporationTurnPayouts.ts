@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 /** Closing steps of the corporation turn: capacity notices, audits, dividends, payouts and subsidiary upkeep. */
 import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
@@ -49,7 +50,6 @@ import { processVoteAutoResolve, processVoteReminders } from "./voteReminders";
 import { processPendingNationalizations } from "@/lib/nationalization/pendingNationalizations";
 import { processNationalizationAuctions } from "@/lib/nationalization/privatizationAuction";
 import { trackFinancialDistress } from "./financialDistressTracking";
-import { logger } from "../../observability/logger";
 import { recordAuditBulk } from "@/lib/audit/recordAudit";
 import type { ExtractableResource } from "@/lib/constants/commodities";
 import type {
@@ -413,8 +413,9 @@ async function settleCorporationTurnPayoutsWork(
         : Promise.resolve(),
     ]);
     if (innovationsTriggered > 0) {
-      console.log(
-        `[corp-turn] R&D innovations: ${innovationsTriggered} breakthrough(s) on turn ${turn}`
+      logger.info(
+        "corp-turn",
+        `R&D innovations: ${innovationsTriggered} breakthrough(s) on turn ${turn}`
       );
     }
   }
@@ -504,7 +505,7 @@ async function settleCorporationTurnPayoutsWork(
               )
             : []);
         if (settledCount > 0) {
-          console.log(`[corporationTurn] settled ${settledCount} supply-agreement premium(s)`);
+          logger.info("corporationTurn", `settled ${settledCount} supply-agreement premium(s)`);
         }
 
         // C5: intra-group cross-border pricing. Runs off the same settled premiums
@@ -571,12 +572,12 @@ async function settleCorporationTurnPayoutsWork(
               }
             }
           } catch (err) {
-            console.error("[corporationTurn] transfer pricing audit failed:", err);
+            logger.error("corporationTurn", "transfer pricing audit failed:", err);
           }
         }
       } catch (err) {
         if (err instanceof CorporationTurnStepRefusedError) throw err;
-        console.error("[corporationTurn] supply-agreement settlement failed:", err);
+        logger.error("corporationTurn", "supply-agreement settlement failed:", err);
       }
     }
     mark("supplyAgreementSettlement");
@@ -616,8 +617,9 @@ async function settleCorporationTurnPayoutsWork(
           )
         );
         if (relief.corpsCredited > 0) {
-          console.log(
-            `[corporationTurn] group relief: ${relief.groupsRelieved} group(s), ${relief.corpsCredited} corp(s), ₳${Math.round(relief.totalReliefAnchor).toLocaleString()}`
+          logger.info(
+            "corporationTurn",
+            `group relief: ${relief.groupsRelieved} group(s), ${relief.corpsCredited} corp(s), ₳${Math.round(relief.totalReliefAnchor).toLocaleString()}`
           );
           corpAuditEntries.push({
             source: "turn",
@@ -634,11 +636,13 @@ async function settleCorporationTurnPayoutsWork(
           });
         }
         if (relief.errors.length > 0) {
-          console.error("[corporationTurn] group relief errors:", relief.errors.slice(0, 5));
+          logger.error("corporationTurn", "group relief errors:", undefined, {
+            errors: relief.errors.slice(0, 5),
+          });
         }
       } catch (err) {
         if (err instanceof CorporationTurnStepRefusedError) throw err;
-        console.error("[corporationTurn] group loss relief failed:", err);
+        logger.error("corporationTurn", "group loss relief failed:", err);
       }
     }
     mark("groupLossRelief");
@@ -657,16 +661,19 @@ async function settleCorporationTurnPayoutsWork(
           })
         );
         if (synergies.corpsLifted > 0) {
-          console.log(
-            `[corporationTurn] group synergies: lifted ${synergies.corpsLifted} corp(s) across ${synergies.groupsProcessed} group(s)`
+          logger.info(
+            "corporationTurn",
+            `group synergies: lifted ${synergies.corpsLifted} corp(s) across ${synergies.groupsProcessed} group(s)`
           );
         }
         if (synergies.errors.length > 0) {
-          console.error("[corporationTurn] group synergy errors:", synergies.errors.slice(0, 5));
+          logger.error("corporationTurn", "group synergy errors:", undefined, {
+            errors: synergies.errors.slice(0, 5),
+          });
         }
       } catch (err) {
         if (err instanceof CorporationTurnStepRefusedError) throw err;
-        console.error("[corporationTurn] group synergies failed:", err);
+        logger.error("corporationTurn", "group synergies failed:", err);
       }
     }
     mark("groupSynergies");
@@ -993,7 +1000,7 @@ async function settleCorporationTurnPayoutsWork(
       )
     );
     void processVoteReminders(db, turn).catch((error: unknown) =>
-      console.error("[corporationTurn] vote reminder sweep failed:", error)
+      logger.error("corporationTurn", "vote reminder sweep failed:", error)
     );
     mark("voteAutoResolve");
     // Resolve nationalizations whose notice window has elapsed (spec §14): cure-cancel
@@ -1033,7 +1040,7 @@ async function settleCorporationTurnPayoutsWork(
         cleanupZombieSubsidiaries(db, lookups.corporations, now)
       );
       if (cleared > 0) {
-        console.log(`[corporationTurn] cleared ${cleared} zombie subsidiary marker(s)/floor(s)`);
+        logger.info("corporationTurn", `cleared ${cleared} zombie subsidiary marker(s)/floor(s)`);
         corpAuditEntries.push({
           source: "turn",
           category: "corp",
@@ -1046,7 +1053,7 @@ async function settleCorporationTurnPayoutsWork(
       }
     } catch (err) {
       if (err instanceof CorporationTurnStepRefusedError) throw err;
-      console.error("[corporationTurn] subsidiary cleanup failed:", err);
+      logger.error("corporationTurn", "subsidiary cleanup failed:", err);
     }
 
     // Complete due timed subsidiary mergers and sector transfers, and prune
@@ -1114,8 +1121,9 @@ async function settleCorporationTurnPayoutsWork(
         }
       );
       if (resolved > 0 || fined > 0) {
-        console.log(
-          `[corporationTurn] merger review: ${resolved} referral(s) resolved on deadline, ${fined} overdue divestiture(s) fined`
+        logger.info(
+          "corporationTurn",
+          `merger review: ${resolved} referral(s) resolved on deadline, ${fined} overdue divestiture(s) fined`
         );
         corpAuditEntries.push({
           source: "turn",
@@ -1129,7 +1137,7 @@ async function settleCorporationTurnPayoutsWork(
       }
     } catch (err) {
       if (err instanceof CorporationTurnStepRefusedError) throw err;
-      console.error("[corporationTurn] merger review sweep failed:", err);
+      logger.error("corporationTurn", "merger review sweep failed:", err);
     }
 
     // NPP-corp bankruptcy exit: player corps get nationalized/dissolved when
@@ -1148,8 +1156,9 @@ async function settleCorporationTurnPayoutsWork(
         () => processNppInsolventCorpDissolution(db, turn)
       );
       if (dissolveResult.dissolved > 0) {
-        console.log(
-          `[corporationTurn] auto-dissolved ${dissolveResult.dissolved}/${dissolveResult.candidates} terminally-insolvent NPP corp(s)`
+        logger.info(
+          "corporationTurn",
+          `auto-dissolved ${dissolveResult.dissolved}/${dissolveResult.candidates} terminally-insolvent NPP corp(s)`
         );
       }
     } catch (err) {

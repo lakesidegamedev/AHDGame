@@ -176,6 +176,7 @@ export async function generateStockExchangeSnapshots(
           .find(
             { corporationId: { $in: corpIds } },
             {
+              batchSize: 10_000,
               // Snapshot valuation reads the sector income inputs and margin
               // selectors below, not plant queues or turn telemetry. Keeping
               // this explicit prevents the exchange refresh from decoding the
@@ -204,7 +205,6 @@ export async function generateStockExchangeSnapshots(
           settledHistoryReady ? settledHistoryReady.then(loadSettledHistory) : loadSettledHistory(),
           loadHistoryBranch("h24", atOrBeforeBranch("h24", turn24Ago)),
           loadHistoryBranch("h48", atOrBeforeBranch("h48", turn48Ago)),
-          loadHistoryBranch("earliest", earliestBranch()),
         ]),
         loadCeoMap(),
         findMergedRegionMetricsMany(database, {}, { projectFields: true }),
@@ -307,6 +307,17 @@ export async function generateStockExchangeSnapshots(
       const historyRowsById = new Map<string, HistoryRow>();
       for (const branchRows of historySlotRows) {
         for (const row of branchRows) {
+          const id = row._id.toString();
+          historyRowsById.set(id, { ...historyRowsById.get(id), ...row });
+        }
+      }
+      const fallbackCorpIds = corpIds.filter((id) => {
+        const row = historyRowsById.get(id.toString());
+        return !row?.h1 || !row.h24 || !row.h48;
+      });
+      if (fallbackCorpIds.length > 0) {
+        const earliestRows = await loadHistoryBranch("earliest", earliestBranch(fallbackCorpIds));
+        for (const row of earliestRows) {
           const id = row._id.toString();
           historyRowsById.set(id, { ...historyRowsById.get(id), ...row });
         }
@@ -770,6 +781,8 @@ export async function generateStockExchangeSnapshots(
         growthByCorpId.set(corpKey, { total: totalGrowth, count: growthCount });
       }
 
+      const corpNameById = new Map(corporations.map((corp) => [corp._id.toString(), corp.name]));
+
       function getExchange(corp: Corporation): string | null {
         // No fallback. A corp whose country has no configured venue gets null and
         // is filtered out of every per-venue snapshot below; it still appears in
@@ -849,7 +862,7 @@ export async function generateStockExchangeSnapshots(
         const isNpp = corp.ceoType === "npp";
         const controlling = getControllingCorporateParent(corp);
         const subsidiaryParentName = controlling
-          ? corporations.find((c) => c._id.equals(controlling.corporationId))?.name
+          ? corpNameById.get(controlling.corporationId.toString())
           : undefined;
 
         const calcSplitAdjustedPriceChange = (

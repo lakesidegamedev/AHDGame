@@ -120,7 +120,7 @@ export async function seedNGDemographics(
   }
 
   const { ngRegionDemographics: ngRegionDemographicsStatic } =
-    await import("@/lib/seeds/ng/ngRegionDemographics");
+    await import("@/lib/countries/ng/data/ngRegionDemographics");
   const is1991 = preset === "1991-default";
   const { applyEra1991DemographicAdjustments } = is1991
     ? await import("@/lib/seeds/reference/stateDemographics1991")
@@ -151,7 +151,7 @@ export async function seedNGDemographics(
     await stateDemographicsCollection(db).updateOne({ _id }, { $set: demoData }, { upsert: true });
   }
 
-  const { ngDemographicTurnout } = await import("@/lib/seeds/ng/ngDemographicTurnout");
+  const { ngDemographicTurnout } = await import("@/lib/countries/ng/data/ngDemographicTurnout");
   for (const turnout of ngDemographicTurnout) {
     const { _id, ...turnoutData } = turnout;
     await stateDemographicTurnoutCollection(db).updateOne(
@@ -260,7 +260,7 @@ export async function seedNGBaselines(
 }
 
 export async function seedNGGovernmentFormation(db: Db, log: (msg: string) => void) {
-  const { ngGovernmentFormation } = await import("@/lib/seeds/ng/ngGovernmentFormation");
+  const { ngGovernmentFormation } = await import("@/lib/countries/ng/data/ngGovernmentFormation");
   const now = new Date();
   const { _id, ...formationData } = ngGovernmentFormation;
   await governmentFormationsCollection(db).updateOne(
@@ -286,7 +286,8 @@ export async function seedNGStatePartyOrg(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateNGStatePartyOrgs } = await import("@/lib/seeds/ng/ngStatePartyOrgCalculations");
+  const { calculateNGStatePartyOrgs } =
+    await import("@/lib/countries/ng/data/ngStatePartyOrgCalculations");
   const orgs = await calculateNGStatePartyOrgs(db, activePreset);
   const now = new Date();
   for (const org of orgs) {
@@ -316,7 +317,8 @@ export async function ensureMissingNGStatePartyOrgRows(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateNGStatePartyOrgs } = await import("@/lib/seeds/ng/ngStatePartyOrgCalculations");
+  const { calculateNGStatePartyOrgs } =
+    await import("@/lib/countries/ng/data/ngStatePartyOrgCalculations");
   const now = new Date();
   const orgs = await calculateNGStatePartyOrgs(db, activePreset);
 

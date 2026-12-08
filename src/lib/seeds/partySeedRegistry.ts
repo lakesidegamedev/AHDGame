@@ -26,7 +26,7 @@ import { esParties } from "@/lib/seeds/es/esParties";
 import { seParties } from "@/lib/seeds/se/seParties";
 import { trParties } from "@/lib/seeds/tr/trParties";
 import { grParties } from "@/lib/seeds/gr/grParties";
-import { atParties } from "@/lib/seeds/at/atParties";
+import { atParties } from "@/lib/countries/at/data/atParties";
 import { fiParties } from "@/lib/seeds/fi/fiParties";
 import { ddParties } from "@/lib/seeds/dd/ddParties";
 import { plParties } from "@/lib/countries/pl/data/plParties";

@@ -11,7 +11,7 @@ import { STALE_PER_WORLD_GAME_CONFIG_UNSET, coreGameConfigUpdate } from "./coreG
 import { politicalParties } from "@/lib/seeds/reference/politicalParties";
 import { resolveSeedPartyTier } from "@/lib/seeds/defaultPartyTiers";
 import { generateStatePartyOrg } from "@/lib/seeds/reference/statePartyOrg";
-import { stateBaselines } from "@/lib/seeds/reference/stateBaselines";
+import { stateBaselines } from "@/lib/countries/us/data/usStateBaselines";
 import { legislationTypes } from "@/lib/seeds/reference/legislationTypes";
 import { adminLegislationTypes } from "@/lib/seeds/reference/legislationTypes.admin";
 import { getAchievementDocsForSeed } from "@/lib/seeds/achievements";

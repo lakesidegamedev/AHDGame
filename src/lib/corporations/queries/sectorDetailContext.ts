@@ -1,15 +1,6 @@
 /** Loads the world and sibling-sector context the sector detail view is computed from. */
 import { flowToRatioGdp } from "@/lib/budget/gdpDenominator";
-import type { StateBudget } from "@/lib/db/types/budget";
-import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
-import type { GameState } from "@/lib/db/types/gameState";
-import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
-import type { State } from "@/lib/db/types/state";
-import type { Subsidy } from "@/lib/db/types/subsidy";
-import type { Tariff } from "@/lib/db/types/tariff";
-import type { Union } from "@/lib/db/types/union";
-import type { User } from "@/lib/db/types/user";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import { canDirectSubsidiaryAsParent } from "@/lib/corporations/subsidiaries/authorization";
 import { ObjectId } from "mongodb";
@@ -26,7 +17,6 @@ import {
 } from "@/lib/currency/corporationCapital";
 import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import { isPoliticalApprovalCountry } from "@/lib/politicalLegislation/politicalApprovalProvider";
-import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
 import { findMergedRegionMetrics } from "@/lib/macroMetrics/merge";
 import { loadOwnedMetricInputs } from "@/lib/resetMetrics/loadOwnedInputs";
 import { ownedPoliticalModifiers } from "@/lib/resetMetrics/rules/ownedInputs";
@@ -489,3 +479,5 @@ export async function loadSectorDetailContext({
     parentDirection,
   };
 }
+
+export type SectorDetailContext = Awaited<ReturnType<typeof loadSectorDetailContext>>;

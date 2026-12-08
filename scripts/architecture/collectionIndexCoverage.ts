@@ -1,7 +1,5 @@
 /** New world collections need a bootstrap index plan or a reviewed primary-key policy. */
 export const PRIMARY_KEY_INDEX_POLICIES: Readonly<Record<string, string>> = {
-  analyticsRecords:
-    "Analytics markers, activation claims and wealth high-water marks are read and upserted by exact _id; no secondary lookup or retention query.",
   fundFloatSettlements:
     "Archived settlement proofs are upserted by settlement _id and recovered by that _id with a fundId ownership guard; no secondary scans.",
   bondMarketPools:

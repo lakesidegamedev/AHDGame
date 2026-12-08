@@ -166,7 +166,7 @@ describe("seedDdStatePartyOrg (National Front) era gating", () => {
 describe("DD National Front org tables", () => {
   it("gives the SED a majority of the organized pool in every Land, both eras, sums ≤ 100", async () => {
     const { DD_REGION_ORG_1953, DD_REGION_ORG_1979 } =
-      await import("@/lib/seeds/dd/ddStatePartyOrgCalculations");
+      await import("@/lib/countries/dd/data/ddStatePartyOrgCalculations");
     for (const table of [DD_REGION_ORG_1953, DD_REGION_ORG_1979]) {
       expect(Object.keys(table).sort()).toEqual(["BB", "BEO", "MV", "SN", "ST", "TH"]);
       for (const [land, row] of Object.entries(table)) {
