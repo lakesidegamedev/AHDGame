@@ -73,6 +73,8 @@ export interface SettleCorpInfo {
    * pre-C6 behaviour (no floor) rather than silently settling everything to 0.
    */
   liquidCapitalAnchor?: number;
+  /** Opening balance in its stored currency for cash planning and write validation. */
+  liquidCapitalLocal?: number;
   /**
    * Cash in ₳ an autonomous NPP buyer keeps for growth. A premium is paid only
    * out of `NPP_PREMIUM_PAYABLE_SHARE` of the balance above this reserve, so a
