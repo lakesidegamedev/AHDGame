@@ -79,15 +79,17 @@ export async function GET(
     const partyMap = new Map<string, PoliticalParty>();
     if (partySeqIds.size > 0) {
       const parties = await politicalPartiesCollection(db)
-        .find({ sequentialId: { $in: [...partySeqIds].map(Number) } })
+        .find(
+          { sequentialId: { $in: [...partySeqIds].map(Number) } },
+          { projection: { countryId: 1, sequentialId: 1, abbreviation: 1, name: 1 } }
+        )
         .toArray();
       for (const p of parties) partyMap.set(`${p.countryId}:${p.sequentialId}`, p);
     }
 
     const serialized = comments.map((c) => {
       const border = borderMap.get(c.userId.toString()) as
-        | { borderKey?: string | null; tintColor?: string | null }
-        | undefined;
+        { borderKey?: string | null; tintColor?: string | null } | undefined;
       const char = charByUser.get(c.userId.toString());
       let authorPartyAbbrev: string | null = null;
       let authorStateCode: string | null = null;
@@ -161,7 +163,10 @@ export async function POST(
     const { body } = parsed.data;
 
     if (containsSlur(body)) {
-      return errorResponse(400, "Your comment contains prohibited language and cannot be submitted.");
+      return errorResponse(
+        400,
+        "Your comment contains prohibited language and cannot be submitted."
+      );
     }
 
     const db = await getDb();
@@ -171,8 +176,10 @@ export async function POST(
       return errorResponse(404, "Suggestion not found");
     }
 
-    const character = await charactersCollection(db)
-      .findOne({ userId: new ObjectId(user.userId) });
+    const character = await charactersCollection(db).findOne(
+      { userId: new ObjectId(user.userId) },
+      { projection: { _id: 1, name: 1, avatarUrl: 1, party: 1, countryId: 1, homeState: 1 } }
+    );
 
     if (!character) {
       return errorResponse(403, "Character required to comment");
@@ -190,8 +197,13 @@ export async function POST(
       createdAt: now,
     };
 
-    const ins = await getSuggestionCommentsCollection(db).insertOne(commentDoc as SuggestionComment);
-    await suggestions.updateOne({ _id: s._id }, { $inc: { commentCount: 1 }, $set: { updatedAt: now } });
+    const ins = await getSuggestionCommentsCollection(db).insertOne(
+      commentDoc as SuggestionComment
+    );
+    await suggestions.updateOne(
+      { _id: s._id },
+      { $inc: { commentCount: 1 }, $set: { updatedAt: now } }
+    );
 
     const borderMap = await fetchBordersByUserIds(db, [new ObjectId(user.userId)]);
     const border = borderMap.get(user.userId);
@@ -212,10 +224,13 @@ export async function POST(
 
     let authorPartyAbbrev: string | null = null;
     if (character.party && character.party !== "independent") {
-      const party = await politicalPartiesCollection(db).findOne({
-        sequentialId: parseInt(character.party),
-        countryId: character.countryId,
-      });
+      const party = await politicalPartiesCollection(db).findOne(
+        {
+          sequentialId: parseInt(character.party),
+          countryId: character.countryId,
+        },
+        { projection: { abbreviation: 1, name: 1 } }
+      );
       authorPartyAbbrev =
         party?.abbreviation?.trim() || party?.name.slice(0, 3).toUpperCase() || null;
     } else if (character.party === "independent") {

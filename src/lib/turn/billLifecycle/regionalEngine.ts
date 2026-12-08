@@ -303,31 +303,48 @@ export async function processStateBillTimers(
   const authorityFilter: Filter<StateBill> = (await northernIrelandAssemblySuspended(db))
     ? { $nor: [{ countryId: "UK", stateId: "NIR" }] }
     : {};
-  const refundBills = await stateBillsCollection(db)
+  // Reuse the due-bill read for refunds and avoid empty claim transactions.
+  const dueBills = await stateBillsCollection(db)
     .find(
       {
         ...authorityFilter,
-        status: { $in: [chamberVote.status, executiveAssent.status, override.status] },
-        "proposalPartyStrength.amount": { $gt: 0 },
-        "proposalPartyStrength.refunded": { $ne: true },
         $or: [
-          { votingEndsOnTurn: { $lte: currentTurnGov } },
-          { votingEndsOnTurn: { $exists: false }, votingEndsAt: { $lte: now } },
-          { governorActionDeadlineOnTurn: { $lte: currentTurnGov } },
           {
-            governorActionDeadlineOnTurn: { $exists: false },
-            governorActionDeadline: { $lte: now },
+            status: chamberVote.status,
+            $or: [
+              { votingEndsOnTurn: { $lte: currentTurnGov } },
+              { votingEndsOnTurn: { $exists: false }, votingEndsAt: { $lte: now } },
+            ],
           },
-          { overrideVotingEndsOnTurn: { $lte: currentTurnGov } },
-          { overrideVotingEndsOnTurn: { $exists: false }, overrideVotingEndsAt: { $lte: now } },
+          {
+            status: executiveAssent.status,
+            $or: [
+              { governorActionDeadlineOnTurn: { $lte: currentTurnGov } },
+              {
+                governorActionDeadlineOnTurn: { $exists: false },
+                governorActionDeadline: { $lte: now },
+              },
+            ],
+          },
+          {
+            status: override.status,
+            $or: [
+              { overrideVotingEndsOnTurn: { $lte: currentTurnGov } },
+              { overrideVotingEndsOnTurn: { $exists: false }, overrideVotingEndsAt: { $lte: now } },
+            ],
+          },
         ],
       },
       { projection: { proposalPartyStrength: 1 } }
     )
     .toArray();
+  if (dueBills.length === 0) return { billsProcessed: 0 };
   resolutionCache.refundCaps = await loadStatePartyRefundCaps(
     db,
-    refundBills.flatMap((bill) => (bill.proposalPartyStrength ? [bill.proposalPartyStrength] : [])),
+    dueBills.flatMap((bill) => {
+      const payer = bill.proposalPartyStrength;
+      return payer && payer.amount > 0 && payer.refunded !== true ? [payer] : [];
+    }),
     now
   );
 

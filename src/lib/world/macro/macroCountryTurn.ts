@@ -50,7 +50,13 @@ export async function processMacroCountryTurn(
 ): Promise<MacroCountryTurnResult> {
   const collection = await getMacroCountriesCollection(db);
   const tickBucket = (turn - 1) % MACRO_TICK_INTERVAL;
-  const countries = await collection.find({ tickBucket, ...ACTIVE_MACRO_COUNTRY_FILTER }).toArray();
+  const countries = await collection
+    .find(
+      { tickBucket, ...ACTIVE_MACRO_COUNTRY_FILTER },
+      // The contribution is recomputed; brief history belongs to country briefings.
+      { projection: { contribution: 0, briefMemory: 0 } }
+    )
+    .toArray();
   const updatedEntityIds: string[] = [];
   const nationalElections: string[] = [];
   let foreignPolicy: MacroCountryTurnResult["foreignPolicy"];

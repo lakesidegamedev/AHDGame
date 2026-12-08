@@ -66,14 +66,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ stateId
       const holderNames: Record<string, string> = {};
       if (holderIds.length > 0) {
         const chars = (await charactersCollection(db)
-          .find({ _id: { $in: holderIds } })
+          .find({ _id: { $in: holderIds } }, { projection: { _id: 1, name: 1 } })
           .toArray()) as Character[];
         for (const c of chars) holderNames[String(c._id)] = c.name;
       }
       // NPP holders live in a separate collection, keyed by holderNppId.
       if (holderNppIds.length > 0) {
         const npps = (await nppsCollection(db)
-          .find({ _id: { $in: holderNppIds } })
+          .find({ _id: { $in: holderNppIds } }, { projection: { _id: 1, name: 1 } })
           .toArray()) as NPP[];
         for (const n of npps) holderNames[String(n._id)] = n.name;
       }

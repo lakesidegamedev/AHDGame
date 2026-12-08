@@ -9,6 +9,7 @@ const MAX_ROW_BYTES = 4 * 1024 * 1024;
 const MAX_ROWS = 60_000;
 const ROWS_PER_DICTIONARY = 20_000;
 const LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+const NON_LITERAL_JSON_ASCII = /[^ -~]|["\\]/;
 type Kind = "string" | "number" | "boolean" | "list" | "group" | "null";
 type Column = { name: string; kind: Kind; nullable?: true };
 type Header = {
@@ -45,7 +46,7 @@ const fixedTableNames = new Set([
 
 type ShapeNode = { next: Map<number, ShapeNode>; id?: number };
 
-function sameShape(left: readonly number[], right: readonly number[]): boolean {
+function sameShape<T>(left: readonly T[], right: readonly T[]): boolean {
   if (left.length !== right.length) return false;
   for (let i = 0; i < left.length; i++) if (left[i] !== right[i]) return false;
   return true;
@@ -67,24 +68,13 @@ export type TableReferences = {
 };
 
 export function jsonStringByteLength(value: string): number {
-  for (let index = 0; index < value.length; index++) {
-    const code = value.charCodeAt(index);
-    if (code < 0x20 || code > 0x7e || code === 34 || code === 92)
-      return Buffer.byteLength(JSON.stringify(value));
-  }
-  return value.length + 2;
+  return NON_LITERAL_JSON_ASCII.test(value)
+    ? Buffer.byteLength(JSON.stringify(value))
+    : value.length + 2;
 }
 
 export function isBinaryTableChunk(bytes: Buffer): boolean {
   return bytes.length >= 5 && bytes.subarray(0, 5).equals(MAGIC);
-}
-
-function matchesKeyOrder(row: Record<string, unknown>, expectedKeys: readonly string[]): boolean {
-  let index = 0;
-  for (const key in row) {
-    if (Object.hasOwn(row, key) && key !== expectedKeys[index++]) return false;
-  }
-  return index === expectedKeys.length;
 }
 
 export type BinaryTableSegment = {
@@ -158,16 +148,12 @@ function encodeBinaryTableSegment(
     changedColumns.length = 0;
     shapeScratch.length = 0;
     rowOffsets[rowIndex - start] = cellCount;
+    const keys = rowIndex === start && trustedRows ? firstKeys : Object.keys(row);
     let knownShape =
       fixedTable &&
       expectedKeys.length > 0 &&
       (trustedRows || !types.isProxy(row)) &&
-      matchesKeyOrder(row, expectedKeys);
-    const keys = knownShape
-      ? expectedKeys
-      : rowIndex === start && trustedRows
-        ? firstKeys
-        : Object.keys(row);
+      sameShape(keys, expectedKeys);
     for (let i = 0; i < keys.length; i++) {
       const name = keys[i];
       if (!knownShape && (name === "__proto__" || name.startsWith("$producerReceipt"))) return null;
@@ -366,15 +352,13 @@ function encodeBinaryTableSegment(
   const encodedColumns = new Uint32Array(columns.length);
   uintColumns.forEach((column, index) => (encodedColumns[column] = index));
   floatColumns.forEach((column, index) => (encodedColumns[column] = uintColumns.length + index));
-  const shapePositions = shapes.map((shape) => {
-    const positions = new Int32Array(columns.length).fill(-1);
-    shape.forEach((column, index) => (positions[encodedColumns[column]] = index));
-    return positions;
-  });
   const rowCount = end - start;
   if (onSegment) {
-    const positions = new Int32Array(shapes.length * columns.length);
-    shapePositions.forEach((shape, index) => positions.set(shape, index * columns.length));
+    const positions = new Int32Array(shapes.length * columns.length).fill(-1);
+    shapes.forEach((shape, shapeIndex) => {
+      const offset = shapeIndex * columns.length;
+      shape.forEach((column, index) => (positions[offset + encodedColumns[column]] = index));
+    });
     onSegment({
       header: first,
       columnCount: columns.length,
@@ -387,6 +371,11 @@ function encodeBinaryTableSegment(
     });
     return { chunks: [], end };
   }
+  const shapePositions = shapes.map((shape) => {
+    const positions = new Int32Array(columns.length).fill(-1);
+    shape.forEach((column, index) => (positions[encodedColumns[column]] = index));
+    return positions;
+  });
   const headerId = createHash("sha256").update(first).digest();
   const chunks = [first];
   for (let chunkStart = 0; chunkStart < rowCount; chunkStart += rowsPerChunk) {
