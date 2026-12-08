@@ -57,6 +57,13 @@ async function readJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   if (!res.ok) throw new Error(apiErrorText(data, "Government contracts could not be loaded."));
   return data as T;
 }
+function formatCompactContractValue(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)}B`;
+  if (abs >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  return value.toLocaleString();
+}
+
 export function GovernmentContractsBoard({
   countryId,
   countryName,
@@ -468,7 +475,7 @@ function AwardedSummary({ summary }: { summary: AwardedBoardSummary }) {
                   cx="50%"
                   cy="50%"
                   outerRadius={90}
-                  label
+                  label={(props: { value?: number }) => formatCompactContractValue(props.value ?? 0)}
                 >
                   {contractors.map((_, i) => (
                     <Cell
@@ -490,7 +497,7 @@ function AwardedSummary({ summary }: { summary: AwardedBoardSummary }) {
                     />
                   ))}
                 </Pie>
-                <Tooltip />
+                <Tooltip formatter={(value: unknown) => formatCompactContractValue(Number(value))} />
                 <Legend />
               </PieChart>
             </ResponsiveContainer>
@@ -561,7 +568,7 @@ function ContractorsSummary({ summary }: { summary: AwardedBoardSummary }) {
               cx="50%"
               cy="50%"
               outerRadius={90}
-              label
+              label={(props: { value?: number }) => formatCompactContractValue(props.value ?? 0)}
             >
               {contractors.map((_, i) => (
                 <Cell
@@ -583,7 +590,7 @@ function ContractorsSummary({ summary }: { summary: AwardedBoardSummary }) {
                 />
               ))}
             </Pie>
-            <Tooltip />
+            <Tooltip formatter={(value: unknown) => formatCompactContractValue(Number(value))} />
             <Legend />
           </PieChart>
         </ResponsiveContainer>
