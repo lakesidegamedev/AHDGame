@@ -16,8 +16,8 @@ import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
  * bounded part of the shortfall; a player-run one is told and left to act.
  */
 
-import type { Db, ObjectId } from "mongodb";
-import type { Bond, BondMarketPool, CentralBank } from "@/lib/db/types";
+import type { AnyBulkWriteOperation, Db, ObjectId } from "mongodb";
+import type { Bond, BondMarketPool, CentralBank, Corporation } from "@/lib/db/types";
 import type { CreditRating } from "@/lib/db/types/centralBank";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -844,16 +844,23 @@ export async function settlePlacementProceeds(
   fxByCurrency: Map<string, number>,
   now: Date
 ): Promise<void> {
-  for (const [corpIdStr, row] of placement.corporateProceedsByCorp) {
-    if (!(row.local > 0)) continue;
-    const corp = await corporationsCollection<{
-      _id: ObjectId;
-      liquidCurrencyCode?: string;
-      countryId?: string;
-    }>(db).findOne(
-      { _id: new MongoObjectId(corpIdStr) },
+  const proceeds = [...placement.corporateProceedsByCorp].filter(([, row]) => row.local > 0);
+  if (proceeds.length === 0) return;
+  const corporations = corporationsCollection<{
+    _id: ObjectId;
+    liquidCurrencyCode?: string;
+    countryId?: string;
+  }>(db);
+  const issuers = await corporations
+    .find(
+      { _id: { $in: proceeds.map(([id]) => new MongoObjectId(id)) } },
       { projection: { liquidCurrencyCode: 1, countryId: 1 } }
-    );
+    )
+    .toArray();
+  const byId = new Map(issuers.map((corp) => [corp._id.toHexString(), corp]));
+  const updates: AnyBulkWriteOperation<Corporation>[] = [];
+  for (const [corpIdStr, row] of proceeds) {
+    const corp = byId.get(new MongoObjectId(corpIdStr).toHexString());
     if (!corp) continue;
     const bondRate = fxByCurrency.get(row.currency) ?? 1;
     const anchor = corpCapitalToAnchor(row.local, row.currency, bondRate);
@@ -861,10 +868,13 @@ export async function settlePlacementProceeds(
     const corpRate = corpCurrency ? (fxByCurrency.get(corpCurrency) ?? 1) : 1;
     const local = anchorToCorpCapital(anchor, corpCurrency, corpRate);
     if (!(local > 0)) continue;
-    await corporationsCollection(db).updateOne(
-      { _id: corp._id },
-      { $inc: { liquidCapital: local }, $set: { updatedAt: now } }
-    );
+    updates.push({
+      updateOne: {
+        filter: { _id: corp._id },
+        update: { $inc: { liquidCapital: local }, $set: { updatedAt: now } },
+      },
+    });
   }
+  if (updates.length) await corporationsCollection(db).bulkWrite(updates);
   // Sovereign proceeds and obligations already settled atomically with units.
 }

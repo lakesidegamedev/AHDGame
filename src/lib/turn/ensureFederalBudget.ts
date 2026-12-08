@@ -6,7 +6,7 @@
  * creates the preset's default budget on first encounter so the country
  * starts accruing fiscal history immediately.
  */
-import type { Db } from "mongodb";
+import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import type { CountryId } from "@/lib/constants/countries";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
@@ -59,13 +59,7 @@ export async function ensureFederalBudget(
   return (await getFederalBudgetCollection(db)).findOne({ _id: budgetId });
 }
 
-/**
- * Self-heal many countries at once. One projected `_id` read finds the budgets
- * that exist; only the missing ones go through `ensureFederalBudget`, so the
- * healing write and its warning are exactly the single-country path. On the
- * normal turn nothing is missing and this is one round trip instead of one
- * read per country.
- */
+/** Seed missing country budgets with one existence read and one guarded batch. */
 export async function ensureFederalBudgets(
   db: Db,
   countryIds: readonly CountryId[],
@@ -83,11 +77,40 @@ export async function ensureFederalBudgets(
         .toArray()
     ).map((budget) => String(budget._id))
   );
-  await Promise.all(
-    unique
-      .filter((_, index) => !present.has(budgetIds[index]!))
-      .map((countryId) => ensureFederalBudget(db, countryId, preset))
-  );
+  const missing = unique.filter((_, index) => !present.has(budgetIds[index]!));
+  if (missing.length === 0) return;
+  const { getInitialNationalBudgetsForPreset } = await import("@/lib/seeds/reference/budgets");
+  const defaults = getInitialNationalBudgetsForPreset(preset);
+  const updates: AnyBulkWriteOperation<FederalBudget>[] = [];
+  for (const countryId of missing) {
+    const seed = defaults.find((budget) => budget.countryId === countryId);
+    if (!seed) {
+      const dedupKey = `${preset}:${countryId}`;
+      if (!warnedUnexpectedMisses.has(dedupKey)) {
+        warnedUnexpectedMisses.add(dedupKey);
+        console.warn(
+          `[ensureFederalBudget] no default budget seed for ${countryId} under preset "${preset}"; cannot self-heal`
+        );
+      }
+      continue;
+    }
+    const { _id, ...budgetData } = seed;
+    updates.push({
+      updateOne: {
+        filter: { _id },
+        update: { $setOnInsert: { ...budgetData, updatedAt: new Date() } },
+        upsert: true,
+      },
+    });
+  }
+  if (updates.length)
+    await (await getFederalBudgetCollection(db)).bulkWrite(updates, { ordered: false });
+  for (const op of updates) {
+    if ("updateOne" in op)
+      console.warn(
+        `[ensureFederalBudget] ${op.updateOne.filter._id} had a centralBanks doc but no federalBudget; seeded default from preset "${preset}"`
+      );
+  }
 }
 
 /**

@@ -23,8 +23,6 @@
     "ef03253777f3dfbee6887ed68815ecc68a7b575bef27f209f0a764b34edce82d": 1,
     "bf7291b84ae2531c66f929eedada1b5bb078e3c7b89e7ed05aa31ff2c0420a1f": 1,
     "170364b977c80d7f28035e091c016beecf8c36c2187155c28c00fb2e2d7f43f0": 1,
-    "48b9cdca4379a74d4c212035c941007a240a9fc1bf3fa08451ce9933042dee44": 1,
-    "f1cf01f822b3a08eca1047e13c1532d622805eea8436de06d51fa71696209af4": 1,
     "f26c4a107183395392e692ac31c931301e89202ed2d479a991e0ab0e5d14ec6a": 2,
     "a0f88ceff34177d17285267b4760231d38056c7b45395fcf5695a9ba98da32b5": 1,
     "dedec762bb8f8c5d5370928561f588f5530a9979b9f3ccbd7ff0671891714c08": 1,
@@ -167,8 +165,6 @@
     "3cf41ffd8ac5ccd39b275bf713df35ae94e2ad2022d16199c475762acfb6a71d": 1,
     "7854b47db626843d30fa632369bd2f6dcf14d6fcbc5395804fd14a9d2abecade": 1,
     "066f9390b2c8bd60a8ab4e2f6d0a01501233e0ba59ec0a820382cf22ce61651f": 1,
-    "e54ef0dc8a1525b6ea8904bb3e860c6282b9e49f23a9f687633ba83328afd1ad": 1,
-    "a9ede6674d692d5180505a301712299bb9a0fadd03e15dd1923e2a5d29194472": 1,
     "b01237a2c973ff213cf09cc49ce278b0dbb5621444c05a102feffdf9545595fb": 1,
     "f6e4e007e284497de89989bfbcc709cfb4cfe43178451d166df52e809a3475a5": 1,
     "536dd328b2c41ae7dc2cfb54a3c9f516ce4ee4e8075899d8f907015448a9a1ba": 1,
@@ -1142,20 +1138,6 @@
       "owner": "placeUnsoldBondUnits",
       "expression": "db.collection<BondMarketPool>(BOND_MARKET_POOLS_COLLECTION).updateOne({ _id: currency }, { $inc: { cashLocal: actualPaid, \"lifetime.issuanceOut\": -actualPaid }, $set: { updatedAt: now }, })",
       "fingerprint": "2b223d59d19fff751467a928bb12627d8d6e7e7946de9eed5437c4b800536650"
-    },
-    {
-      "file": "src/lib/bonds/primaryMarket.ts",
-      "operation": "findOne",
-      "owner": "settlePlacementProceeds",
-      "expression": "db .collection<{ _id: ObjectId; liquidCurrencyCode?: string; countryId?: string; }>(\"corporations\") .findOne({ _id: new MongoObjectId(corpIdStr) }, { projection: { liquidCurrencyCode: 1, countryId: 1 } })",
-      "fingerprint": "748bcc1186094acbfb25ece4117429d44445197fbb238764b09856dc4aee74f6"
-    },
-    {
-      "file": "src/lib/bonds/primaryMarket.ts",
-      "operation": "updateOne",
-      "owner": "settlePlacementProceeds",
-      "expression": "db .collection(\"corporations\") .updateOne({ _id: corp._id }, { $inc: { liquidCapital: local }, $set: { updatedAt: now } })",
-      "fingerprint": "c4e90f29962482a2609fa7ab062e628a10270ab2f7d6baf5082e50dbd8c9800b"
     },
     {
       "file": "src/lib/banking/underwritingSettlement.ts",
@@ -5387,48 +5369,6 @@
       "fingerprint": "a1122fd23863488386dcd9c1c24b06265436056852ccf72ef85f07ee9bb003c1"
     },
     {
-      "file": "src/lib/turn/bankingTurn.ts",
-      "operation": "updateOne",
-      "owner": "processOneBank",
-      "expression": "corporations.updateOne(bankingTurnPublicationFilter({ bankId: corp._id, countryId: live.countryId, charteredTurn: live.bankCharter.charteredTurn, currency, turn, observedIncomeTurn: publicationCharter.lastBankingIncomeTurn, observedSovereignCouponIncome: publicationCharter.lastBankingSovereignCouponIncome, observedTreasuryRealizedGain: publicationCharter.lastBankingTreasuryRealizedGain, observedSovereignCouponPaidLifetime: publicationCharter.sovereignCouponIncomePaidLifetime, observedSovereignCouponBookedLifetime: publicationCharter.sovereignCouponIncomeBookedLifetime, observedTreasuryGainPaidLifetime: publicationCharter.treasuryRealizedGainPaidLifetime, observedTreasuryGainBookedLifetime: publicationCharter.treasuryRealizedGainBookedLifetime, observedUnderwritingFeesTurn: publicationCharter.lastBankingUnderwritingFeesTurn, observedUnderwritingFees: publicationCharter.lastBankingUnderwritingFees, }), { $set: { \"bankCharter.npcDeposits\": npcDeposits, \"bankCharter.totalDeposits\": totalDeposits, \"bankCharter.depositCeiling\": depositCeiling, \"bankCharter.lastBankingTurn\": turn, \"bankCharter.lastBankingIncome\": bankingIncome, \"bankCharter.lastBankingIncomeTurn\": turn, \"bankCharter.lastBankingDepositInterest\": result.depositInterestPaid, \"bankCharter.lastBankingLoanInterest\": result.loanInterestCollected, \"bankCharter.lastBankingSovereignCouponIncome\": sovereignCouponIncomeForTurn, \"bankCharter.lastBankingTreasuryRealizedGain\": treasuryRealizedGainForTurn, \"bankCharter.sovereignCouponIncomeBookedLifetime\": publicationCharter.sovereignCouponIncomePaidLifetime ?? 0, \"bankCharter.treasuryRealizedGainBookedLifetime\": publicationCharter.treasuryRealizedGainPaidLifetime ?? 0, \"bankCharter.lastBankingLoanOriginationFees\": result.loanOriginationFeesCollected, \"bankCharter.lastBankingUnderwritingFees\": underwritingFeesForTurn, \"bankCharter.lastBankingUnderwritingFeesTurn\": turn, \"bankCharter.lastBankingInterbankInterestPaid\": 0, \"bankCharter.lastBankingInterbankInterestReceived\": 0, \"bankCharter.lastBankingFacilityInterest\": 0, \"bankCharter.lastBankingInsurancePremium\": result.insurancePremiumPaid, \"bankCharter.lastBankingWriteoffs\": result.defaultsWrittenOff, updatedAt: new Date(), }, })",
-      "fingerprint": "94f1b2d981615fc3db41dc40a58a04631465db2eae47dc1b1db3655cb0fa9577"
-    },
-    {
-      "file": "src/lib/turn/bankingTurn.ts",
-      "operation": "findOne",
-      "owner": "processOneBank",
-      "expression": "corporations.findOne({ _id: corp._id }, { projection: { countryId: 1, bankCharter: 1 } })",
-      "fingerprint": "4b032f506d43563de28532b93be7d9978727393b7a4f0f201f0989e1955d688b"
-    },
-    {
-      "file": "src/lib/turn/bankingTurn.ts",
-      "operation": "findOne",
-      "owner": "processLoanBookOnlyBank",
-      "expression": "corporations.findOne({ _id: corp._id }, { projection: { countryId: 1, bankCharter: 1 } })",
-      "fingerprint": "e54ef0dc8a1525b6ea8904bb3e860c6282b9e49f23a9f687633ba83328afd1ad"
-    },
-    {
-      "file": "src/lib/turn/bankingTurn.ts",
-      "operation": "updateOne",
-      "owner": "processLoanBookOnlyBank",
-      "expression": "corporations.updateOne(bankingTurnPublicationFilter({ bankId: corp._id, countryId: corp.countryId, charteredTurn: charter.charteredTurn, currency, turn, observedIncomeTurn: publicationCharter.lastBankingIncomeTurn, observedSovereignCouponIncome: publicationCharter.lastBankingSovereignCouponIncome, observedTreasuryRealizedGain: publicationCharter.lastBankingTreasuryRealizedGain, observedSovereignCouponPaidLifetime: publicationCharter.sovereignCouponIncomePaidLifetime, observedSovereignCouponBookedLifetime: publicationCharter.sovereignCouponIncomeBookedLifetime, observedTreasuryGainPaidLifetime: publicationCharter.treasuryRealizedGainPaidLifetime, observedTreasuryGainBookedLifetime: publicationCharter.treasuryRealizedGainBookedLifetime, observedUnderwritingFeesTurn: publicationCharter.lastBankingUnderwritingFeesTurn, observedUnderwritingFees: publicationCharter.lastBankingUnderwritingFees, }), { $set: { \"bankCharter.lastBankingTurn\": turn, \"bankCharter.lastBankingIncome\": serviced.interestCollected - serviced.writtenOff + unbooked.couponIncome + unbooked.realizedGain + underwritingFeesForTurn, \"bankCharter.lastBankingIncomeTurn\": turn, \"bankCharter.lastBankingDepositInterest\": 0, \"bankCharter.lastBankingLoanInterest\": serviced.interestCollected, \"bankCharter.lastBankingSovereignCouponIncome\": unbooked.couponIncome, \"bankCharter.lastBankingTreasuryRealizedGain\": unbooked.realizedGain, \"bankCharter.sovereignCouponIncomeBookedLifetime\": publicationCharter.sovereignCouponIncomePaidLifetime ?? 0, \"bankCharter.treasuryRealizedGainBookedLifetime\": publicationCharter.treasuryRealizedGainPaidLifetime ?? 0, \"bankCharter.lastBankingLoanOriginationFees\": 0, \"bankCharter.lastBankingUnderwritingFees\": underwritingFeesForTurn, \"bankCharter.lastBankingUnderwritingFeesTurn\": turn, \"bankCharter.lastBankingInterbankInterestPaid\": 0, \"bankCharter.lastBankingInterbankInterestReceived\": 0, \"bankCharter.lastBankingFacilityInterest\": 0, \"bankCharter.lastBankingInsurancePremium\": 0, \"bankCharter.lastBankingWriteoffs\": serviced.writtenOff, updatedAt: new Date(), }, })",
-      "fingerprint": "a9ede6674d692d5180505a301712299bb9a0fadd03e15dd1923e2a5d29194472"
-    },
-    {
-      "file": "src/lib/turn/treasuryTurn.ts",
-      "operation": "updateOne",
-      "owner": "settleBudget",
-      "expression": "db.collection<FederalBudget>(\"federalBudget\").updateOne({ _id: b._id, treasuryBalance: b.treasuryBalance ?? null, $or: [ { \"treasuryAccrual.turn\": { $exists: false } }, { \"treasuryAccrual.turn\": { $lt: _turn } }, ], }, { $set: { treasuryBalance: next, treasuryAccrual: receipt, ...(bankSovereignClaims.length > 0 ? { bankSovereignClaims } : {}), ...rampSet, }, ...(Object.keys(rampUnset).length > 0 ? { $unset: rampUnset } : {}), })",
-      "fingerprint": "7879fff949225c0c8a92dc6f2d926e9d25779281386bf392cb351432446c3e47"
-    },
-    {
-      "file": "src/lib/turn/treasuryTurn.ts",
-      "operation": "findOne",
-      "owner": "settleBudget",
-      "expression": "db.collection<FederalBudget>(\"federalBudget\").findOne({ _id: b._id })",
-      "fingerprint": "28b8481843172e0158631aa352ca7c67afcc754f1e0bea52d53ea65d31eee37b"
-    },
-    {
       "file": "src/lib/turn/defenceDeliveryTurn.ts",
       "operation": "updateOne",
       "owner": "applyDefenceDeliveriesInner",
@@ -5451,10 +5391,5 @@
     }
   ],
   "adoptedReleaseCommit": "81812055b6",
-  "reviewedConcurrencyRetries": {
-    "94f1b2d981615fc3db41dc40a58a04631465db2eae47dc1b1db3655cb0fa9577": "Existing release fix #3264 bounds guarded bank publication to three compare-and-set attempts. A conflicting write must be reread before the next attempt; batching these dependent operations would invalidate the concurrency guard.",
-    "4b032f506d43563de28532b93be7d9978727393b7a4f0f201f0989e1955d688b": "Existing release fix #3264 bounds guarded bank publication to three compare-and-set attempts. A conflicting write must be reread before the next attempt; batching these dependent operations would invalidate the concurrency guard.",
-    "e54ef0dc8a1525b6ea8904bb3e860c6282b9e49f23a9f687633ba83328afd1ad": "Existing release fix #3264 bounds guarded bank publication to three compare-and-set attempts. A conflicting write must be reread before the next attempt; batching these dependent operations would invalidate the concurrency guard.",
-    "a9ede6674d692d5180505a301712299bb9a0fadd03e15dd1923e2a5d29194472": "Existing release fix #3264 bounds guarded bank publication to three compare-and-set attempts. A conflicting write must be reread before the next attempt; batching these dependent operations would invalidate the concurrency guard."
-  }
+  "reviewedConcurrencyRetries": {}
 }
