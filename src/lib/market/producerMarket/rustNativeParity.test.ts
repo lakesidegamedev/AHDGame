@@ -46,6 +46,7 @@ import {
   quoteProducersOnLaneBooks,
 } from "./laneQuoteBook";
 import { quoteProducer } from "./producerQuotes";
+import { settleProducerMarket } from "./rules";
 import { indexQuoteVolumes } from "./productionPlan";
 import { encodeReceiptAsync } from "./receiptStorage";
 
@@ -537,6 +538,98 @@ describe("producer market native parity", () => {
       expect(nativeReceipt.digest).toBe(wasmReceipt.digest);
       expect(content(nativeReceipt)).toStrictEqual(content(wasmReceipt));
       expect(new Set(staged)).toEqual(new Set(nativeReceipt.chunks.map(({ _id }) => _id)));
+    }
+  );
+
+  it.runIf(addonPresent)(
+    "prunes floating-point dust and overpriced tail fills with JS/WASM/N-API parity",
+    () => {
+      const input: RustMarketInput = {
+        turn: 10,
+        demandCurve: { priceSensitivity: 7, preferenceByAccount: {} },
+        accounts: [
+          { id: "s1", cash: 100 },
+          { id: "s2", cash: 100 },
+          { id: "s3", cash: 100 },
+          { id: "b1", cash: 1_000_000 },
+          { id: "b2", cash: 1_000_000 },
+          { id: "b3", cash: 1_000_000 },
+        ],
+        offers: [
+          {
+            id: "o-cheap-1",
+            accountId: "s1",
+            commodity: "steel",
+            book: "world",
+            units: 100 / 3,
+            unitPrice: 10,
+            countryId: "US",
+          },
+          {
+            id: "o-cheap-2",
+            accountId: "s2",
+            commodity: "steel",
+            book: "world",
+            units: 100 / 7,
+            unitPrice: 10,
+            countryId: "US",
+          },
+          {
+            id: "o-tail",
+            accountId: "s3",
+            commodity: "steel",
+            book: "world",
+            units: 50,
+            unitPrice: 100,
+            countryId: "CA",
+          },
+        ],
+        orders: [
+          {
+            id: "ord-1",
+            accountId: "b1",
+            commodity: "steel",
+            book: "world",
+            units: 100 / 3 + 5,
+            maximumUnitPrice: 200,
+            countryId: "US",
+            fairShare: true,
+            eligibleOfferIds: ["o-cheap-1", "o-cheap-2", "o-tail"],
+          },
+          {
+            id: "ord-2",
+            accountId: "b2",
+            commodity: "steel",
+            book: "world",
+            units: 100 / 7 - 5,
+            maximumUnitPrice: 200,
+            countryId: "US",
+            fairShare: true,
+          },
+          {
+            id: "ord-3",
+            accountId: "b3",
+            commodity: "steel",
+            book: "world",
+            units: 10 / 3,
+            maximumUnitPrice: 200,
+            countryId: "US",
+            fairShare: true,
+          },
+        ],
+      };
+
+      const jsResult = settleProducerMarket({ ...input, disableRust: true });
+      selectBackend("wasm");
+      const wasmResult = runRustSettleProducerMarket(input)!;
+      selectBackend("napi");
+      const napiResult = runRustSettleProducerMarket(input)!;
+
+      for (const res of [jsResult, wasmResult, napiResult]) {
+        expect(res.tradeReceipt.fills.every((fill) => fill.units > 1e-11)).toBe(true);
+      }
+      expect(diffProducerMarketResults(wasmResult, jsResult)).toEqual([]);
+      expect(diffProducerMarketResults(napiResult, jsResult)).toEqual([]);
     }
   );
 });
