@@ -33,6 +33,7 @@ import {
   type PortfolioRailItem,
 } from "./components/PortfolioShell";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import { WalletStimulus } from "./components/WalletStimulus";
 import type { LocSnapshot } from "./components/LoansPane";
 import type { Holding, BondHolding } from "@/components/portfolio/HoldingsTables";
 
@@ -171,7 +172,7 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
 
   const rawSection = searchParams.get("section");
   const rawTab = searchParams.get("tab");
-  const initialSection: Section =
+  const activeSection: Section =
     rawSection && VALID_SECTIONS.includes(rawSection as Section)
       ? (rawSection as Section)
       : rawTab && LEGACY_TAB_MAP[rawTab]
@@ -192,7 +193,6 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
   const [loading, setLoading] = useState(initialPortfolio === undefined);
   const [loadError, setLoadError] = useState(false);
   const skipInitialPortfolioFetch = useRef(initialPortfolio !== undefined);
-  const [activeSection, setActiveSection] = useState<Section>(initialSection);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [chartView, setChartView] = useState<ChartView>("total");
   const [seriesView, setSeriesView] = useState<SeriesView>("total");
@@ -236,7 +236,6 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
       : "";
 
   const handleSectionChange = (section: Section) => {
-    setActiveSection(section);
     const params = new URLSearchParams(searchParams.toString());
     params.delete("tab");
     if (section === "overview") {
@@ -698,6 +697,13 @@ function PortfolioPageInner({ initialPortfolio }: PortfolioClientProps) {
               setChartView={setChartView}
               seriesView={seriesView}
               setSeriesView={setSeriesView}
+            />
+          )}
+
+          {activeSection === "cash" && myCharacterId && (
+            <WalletStimulus
+              key={myCharacterId}
+              onClaimed={() => void loadPortfolioAndMe().catch(reportPortfolioLoadError)}
             />
           )}
 
