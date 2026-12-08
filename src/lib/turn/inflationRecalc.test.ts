@@ -150,14 +150,12 @@ function setupCommodityPriceHistory(
   db: MockDb,
   docs: { commodity: string; turn: number; nationalPrices: Record<string, number> }[]
 ) {
-  // The recalc reads this collection at three different turns (current, one game
-  // year back, one quarter back), so the mock has to honour the filter's `turn`
-  // rather than handing every query the same rows.
   db.collection("commodityPriceHistory");
   db.collectionMocks["commodityPriceHistory"]!.find = vi
     .fn()
-    .mockImplementation((filter?: { turn?: number }) => {
-      const matched = filter?.turn == null ? docs : docs.filter((d) => d.turn === filter.turn);
+    .mockImplementation((filter?: { turn?: { $in: number[] } }) => {
+      const turns = filter?.turn?.$in;
+      const matched = turns ? docs.filter((doc) => turns.includes(doc.turn)) : docs;
       return {
         toArray: vi.fn().mockResolvedValue(matched),
         sort: vi.fn().mockReturnThis(),
