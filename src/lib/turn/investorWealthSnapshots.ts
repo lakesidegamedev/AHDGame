@@ -193,7 +193,7 @@ export async function generateWealthListSnapshots(currentTurn: number, db?: Db):
   const [forexEnabled, characters] = await Promise.all([
     isForexEnabled(),
     charactersCollection(database)
-      .find({})
+      .find({}, { batchSize: 10_000 })
       .project<
         Pick<
           Character,
@@ -297,7 +297,7 @@ export async function generateWealthListSnapshots(currentTurn: number, db?: Db):
         })
         .toArray(),
       loadFundValueByCharacter(database, characterIds, characterIdSet),
-      loadUnpaidIncomeTaxByCharacter(database, exchangeRates),
+      loadUnpaidIncomeTaxByCharacter(database, exchangeRates, characterIds),
     ]);
 
   const stateNameMap = new Map(states.map((s) => [s._id, s.name]));
