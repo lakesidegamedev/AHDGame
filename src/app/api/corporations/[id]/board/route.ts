@@ -37,7 +37,7 @@ import {
   complianceScore,
   doInsuranceCost,
 } from "@/lib/corporations/board/expandedRules";
-import { totalVotingPower } from "@/lib/corporations/superShares";
+import { totalVotingPower, shareholderVotingPower } from "@/lib/corporations/superShares";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import {
   loadBoardHolders,
@@ -229,22 +229,48 @@ export async function GET(_request: Request, { params }: RouteParams) {
     // Names are resolved here: the stored candidate row can be old or partial.
     const holderNames = new Map(holders.map((holder) => [holder.id, holder.name]));
     const declaredCandidates = corporation.boardElectionCandidates ?? [];
-    const ballots = upForElection.map((seat) => ({
-      seat,
-      candidates: declaredCandidates
-        .filter((candidate) => candidate.seat === seat)
-        .map((candidate) => ({
-          characterId: candidate.characterId,
-          name:
-            candidate.name ??
-            holderNames.get(candidate.characterId) ??
-            `Character ${candidate.characterId.slice(-6)}`,
-          shares:
-            candidate.shares ??
-            holders.find((holder) => holder.id === candidate.characterId)?.shares ??
-            0,
-        })),
-    }));
+
+    // Voter -> voting power (super shares count extra) for live vote tallies.
+    const voterPower = new Map<string, number>();
+    for (const sh of corporation.shareholders ?? []) {
+      let key: string | null = null;
+      if (sh.characterId) key = sh.characterId.toString();
+      else if (sh.corporationId) key = `corp:${sh.corporationId.toString()}`;
+      else if (sh.nppId) key = `npp:${sh.nppId.toString()}`;
+      if (key) voterPower.set(key, shareholderVotingPower(corporation, sh));
+    }
+
+    const ballots = upForElection.map((seat) => {
+      // Tally votes cast so far for this seat.
+      const tally = new Map<string, number>();
+      const seatVotes =
+        (corporation as { boardElectionVotes?: Record<string, Record<string, string>> })
+          .boardElectionVotes?.[String(seat)] ?? {};
+      for (const [voterId, candidateId] of Object.entries(seatVotes)) {
+        const weight = Math.max(1, voterPower.get(voterId) ?? 0);
+        tally.set(candidateId, (tally.get(candidateId) ?? 0) + weight);
+      }
+      const seatTotal = [...tally.values()].reduce((sum, value) => sum + value, 0);
+
+      return {
+        seat,
+        totalVotes: seatTotal,
+        candidates: declaredCandidates
+          .filter((candidate) => candidate.seat === seat)
+          .map((candidate) => ({
+            characterId: candidate.characterId,
+            name:
+              candidate.name ??
+              holderNames.get(candidate.characterId) ??
+              `Character ${candidate.characterId.slice(-6)}`,
+            shares:
+              candidate.shares ??
+              holders.find((holder) => holder.id === candidate.characterId)?.shares ??
+              0,
+            votes: tally.get(candidate.characterId) ?? 0,
+          })),
+      };
+    });
 
     const filledSeats = board.filter((s) => s.directorName).length;
     const effectiveness = computeBoardEffectiveness({

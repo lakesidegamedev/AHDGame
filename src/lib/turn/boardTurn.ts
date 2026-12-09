@@ -1,4 +1,5 @@
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { shareholderVotingPower } from "@/lib/corporations/superShares";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
@@ -94,12 +95,13 @@ export async function processBoardTurn(
       // Build a map of voter -> shares for vote weighting (character, corp, npp)
       const shareholderByVoterId = new Map<string, number>();
       for (const sh of corp.shareholders ?? []) {
+        const power = shareholderVotingPower(corp, sh);
         if (sh.characterId) {
-          shareholderByVoterId.set(sh.characterId.toString(), sh.shares ?? 0);
+          shareholderByVoterId.set(sh.characterId.toString(), power);
         } else if (sh.corporationId) {
-          shareholderByVoterId.set(`corp:${sh.corporationId.toString()}`, sh.shares ?? 0);
+          shareholderByVoterId.set(`corp:${sh.corporationId.toString()}`, power);
         } else if (sh.nppId) {
-          shareholderByVoterId.set(`npp:${sh.nppId.toString()}`, sh.shares ?? 0);
+          shareholderByVoterId.set(`npp:${sh.nppId.toString()}`, power);
         }
       }
 
@@ -117,7 +119,7 @@ export async function processBoardTurn(
         const pick = candidateIds[nppIndex % candidateIds.length];
         seatVotes[key] = pick;
         nppIndex++;
-        nppStats.set(pick, (nppStats.get(pick) ?? 0) + (sh.shares ?? 0));
+        nppStats.set(pick, (nppStats.get(pick) ?? 0) + shareholderVotingPower(corp, sh));
       }
 
       // Tally votes per candidate, weighted by voter's shares

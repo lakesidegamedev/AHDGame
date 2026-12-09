@@ -12,7 +12,8 @@ export interface BoardElectionSeat {
 
 export interface BoardBallot {
   seat: number;
-  candidates: Array<{ characterId: string; name: string; shares: number }>;
+  totalVotes?: number;
+  candidates: Array<{ characterId: string; name: string; shares: number; votes?: number }>;
 }
 
 export interface BoardElectionHolder {
@@ -154,6 +155,7 @@ export default function BoardElectionsSection({
             <div key={ballot.seat} className="space-y-1">
               <h4 className="text-body-sm font-semibold text-muted uppercase tracking-wide">
                 Seat {ballot.seat + 1} ballot
+                {ballot.totalVotes ? ` · ${formatCount(ballot.totalVotes)} votes cast` : ""}
               </h4>
               {ballot.candidates.length === 0 ? (
                 <p className="text-body-sm text-muted italic">
@@ -168,7 +170,8 @@ export default function BoardElectionsSection({
                         <div className="min-w-0">
                           <div className="text-body font-medium truncate">{candidate.name}</div>
                           <div className="text-body-sm text-muted">
-                            {formatCount(candidate.shares)} shares
+                            {formatCount(candidate.shares)} shares ·{" "}
+                            {formatCount(candidate.votes ?? 0)} votes
                           </div>
                         </div>
                         <button
