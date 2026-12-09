@@ -415,6 +415,7 @@ describe("InputsOutputsPanel layout", () => {
         exchangeRates={{}}
       />
     );
+    fireEvent.click(screen.getByRole("tab", { name: "Daily" }));
     const row = (label: string) => screen.getByText(label).closest("li")!;
     expect(within(row("Steel & Metals")).getByText("9")).toBeTruthy();
     expect(within(row("Plastics & Polymers")).getByText("4.5")).toBeTruthy();
@@ -422,25 +423,84 @@ describe("InputsOutputsPanel layout", () => {
     expect(within(row("Vehicles & Machinery")).getByText(/950/)).toBeTruthy();
     expect(within(row("Vehicles & Machinery")).queryByText(/1,000/)).toBeNull();
   });
-});
 
-describe("sold share beside own-site use", () => {
-  it("does not show private settlement details to other viewers", () => {
+  it("reconciles exact receipt input quantities and supply chain totals without rescaling distortion", () => {
     render(
       <InputsOutputsPanel
-        commodities={commodities}
-        plants={plants}
+        commodities={{
+          supplies: [
+            flow({
+              commodity: "freight",
+              label: "Freight & Transportation",
+              icon: "FR",
+              unit: "TEU",
+              units: 2400,
+              marketPrice: 100,
+              settledSales: {
+                produced: 100,
+                offered: 100,
+                sold: 60,
+                ownSites: 40,
+                unsold: 0,
+                revenue: 6000,
+              },
+            }),
+          ],
+          demands: [
+            flow({
+              commodity: "oil",
+              label: "Crude Oil",
+              icon: "OIL",
+              unit: "bbl",
+              units: 9999,
+              billedUnitPrice: 10,
+              inputAvailability: 0.66,
+              inputReceipt: {
+                turn: 10,
+                neededPerDay: 2400,
+                arrivedPerDay: 2400,
+                missingPerDay: 0,
+                ownSitePerDay: 960,
+              },
+            }),
+          ],
+          commodityMarginModifier: 0,
+        }}
+        plants={
+          {
+            fillRate: 1,
+            capacityUnits: 2400,
+            producedUnits: 2400,
+            pnl: {
+              revenueAnchor: 6000 * 24,
+              inputsAnchor: 600 * 24,
+              ownSiteMemoAnchor: 4000 * 24,
+            },
+          } as PlantsData
+        }
         countryId="US"
         isExtraction={false}
         forexEnabled={false}
         exchangeRates={{}}
-        isCeo={false}
       />
     );
-    expect(screen.queryByLabelText("Last settled sales")).toBeNull();
-  });
 
-  it("labels real production per day and distinguishes a market price from revenue", () => {
+    // Per-turn default: 2400/24 = 100 bbl needed, 960/24 = 40 own, 60 bought => 40 + 60 = 100.
+    const oilRow = screen.getByText("Crude Oil").closest("li")!;
+    expect(oilRow.textContent).toContain("100% filled");
+    expect(oilRow.textContent).toContain("From your own sites: 40");
+    expect(oilRow.textContent).toContain("Bought: 60");
+    expect(oilRow.textContent).toContain("World market: 66% covered");
+
+    const totals = screen.getByTestId("supply-chain-totals");
+    expect(totals.textContent).toContain("+$6.0K/turn");
+    expect(totals.textContent).toContain("-$600/turn");
+    expect(totals.textContent).toContain("+$5.4K/turn");
+  });
+});
+
+describe("sold share beside own-site use", () => {
+  it("folds settled sales directly into output cards with no separate Last settled sales block", () => {
     const { container } = render(
       <InputsOutputsPanel
         isCeo
@@ -473,25 +533,17 @@ describe("sold share beside own-site use", () => {
         exchangeRates={{}}
       />
     );
+    expect(screen.queryByLabelText("Last settled sales")).toBeNull();
     const row = container.querySelector("#io-outputs")?.closest("section");
-    expect(screen.getByLabelText("Last settled sales").textContent).toContain(
-      "0% of offers sold externally"
-    );
-    expect(screen.getByLabelText("Last settled sales").textContent).toContain(
-      "Amounts are per turn"
-    );
-    expect(screen.getByLabelText("Last settled sales").textContent).toContain("2 kWh made");
-    expect(screen.getByLabelText("Last settled sales").textContent).toContain("3 kWh offered");
-    expect(screen.getByLabelText("Last settled sales").textContent).toContain(
-      "3 kWh sent to own sites"
-    );
-    expect(screen.getByLabelText("Last settled sales").textContent).toContain(
-      "Clearing price (state:CA lane average): $8/kWh"
-    );
-    expect(row?.textContent).toContain("48 kWh/day");
-    expect(row?.textContent).toContain("Market $12/unit");
+    expect(row?.textContent).toContain("2 kWh/turn");
+    expect(row?.textContent).toContain("3 own sites");
+    expect(row?.textContent).toContain("Market $12/kWh");
+    expect(row?.textContent).toContain("Clearing: $8/kWh");
     fireEvent.click(screen.getByText("Supplied your own sites"));
     expect(screen.getByText("0 sold outside · $0 sales")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Daily" }));
+    expect(row?.textContent).toContain("48 kWh/day");
   });
 
   it("names who bought an outside sale and why the price sat under the regional price", () => {
@@ -573,9 +625,9 @@ describe("sold share beside own-site use", () => {
         exchangeRates={{}}
       />
     );
-    expect(
-      screen.getByText(/70% of units offered sold · .*worth about .*1,?234.* to your sites/)
-    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Daily" }));
+    expect(screen.getByText(/70% of units offered sold/)).toBeTruthy();
+    expect(screen.getByText(/worth about 1,234 USD to your sites/)).toBeTruthy();
   });
 });
 

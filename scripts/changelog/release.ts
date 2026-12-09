@@ -2,7 +2,7 @@
  * Cut a release: fold every unreleased note into one post and take the version.
  *
  * Usage:
- *   npm run changelog:release -- 1.6.1 --title "Bond market depth"
+ *   npm run changelog:release -- --bump patch --title "Bond market depth"
  *   npm run changelog:release -- 1.7.0 --title "Labour" --lede "One paragraph."
  *   npm run changelog:release -- 1.6.1 --title "..." --no-public
  *
@@ -35,8 +35,7 @@ import {
 } from "../../src/lib/changelog/releaseNotes";
 import { BADGE_VALUES } from "../../src/lib/changelog/types";
 import type { ChangelogBadge } from "../../src/lib/changelog/types";
-
-const SEMVER_RE = /^\d+\.\d+\.\d+$/;
+import { nextStableVersion, RELEASE_BUMPS } from "./stable-version.mjs";
 
 function flag(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -50,15 +49,6 @@ function has(name: string): boolean {
 function fail(message: string): never {
   console.error(message);
   process.exit(1);
-}
-
-function compareVersions(a: string, b: string): number {
-  const pa = a.split(".").map(Number);
-  const pb = b.split(".").map(Number);
-  for (let i = 0; i < 3; i++) {
-    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
-  }
-  return 0;
 }
 
 function readNotes(): ReleaseNote[] {
@@ -119,27 +109,29 @@ function frontmatter(fields: Record<string, string | string[] | undefined>): str
 
 function main(): void {
   const flagValues = new Set(
-    ["title", "summary", "lede", "date", "badge"]
+    ["title", "summary", "lede", "date", "badge", "bump"]
       .map(flag)
       .filter((v): v is string => v !== undefined)
   );
-  const version = process.argv.slice(2).find((a) => !a.startsWith("--") && !flagValues.has(a));
-
-  if (!version) {
+  const specified = process.argv.slice(2).find((a) => !a.startsWith("--") && !flagValues.has(a));
+  const bump = flag("bump");
+  if (
+    Boolean(specified) === Boolean(bump) ||
+    (has("bump") && !RELEASE_BUMPS.includes(bump ?? ""))
+  ) {
     fail(
-      'Usage: npm run changelog:release -- <version> --title "Release title"' +
+      'Usage: npm run changelog:release -- --bump <patch|minor|major> --title "Release title"' +
+        " (or supply the exact next version instead of --bump)" +
         ' [--summary "..."] [--lede "..."] [--badge minor] [--no-public]'
     );
   }
-  if (!SEMVER_RE.test(version)) fail(`"${version}" is not a MAJOR.MINOR.PATCH version.`);
 
   const pkgPath = path.join(process.cwd(), "package.json");
   const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf-8")) as { version: string };
-  if (compareVersions(version, pkg.version) <= 0) {
-    fail(
-      `${version} is not ahead of the current version ${pkg.version}. ` +
-        "A release only ever moves forward."
-    );
+  const allowed = RELEASE_BUMPS.map((kind) => nextStableVersion(pkg.version, kind));
+  const version = bump ? nextStableVersion(pkg.version, bump) : (specified ?? "");
+  if (!allowed.includes(version)) {
+    fail(`Choose the next patch, minor, or major after ${pkg.version}: ${allowed.join(", ")}.`);
   }
   if (usedDevVersions().includes(version)) {
     fail(`content/changelog/dev/${version}.md already exists.`);

@@ -1314,6 +1314,12 @@ export interface Corporation {
         startedTurn: number;
         endsTurn: number;
         totalTurns: number;
+        /** Un-expedited duration (24t normal, 36t two-bank) for convex speedup quotes. */
+        baseTurns?: number;
+        /** Un-expedited base integration fee (anchor) for convex speedup quotes. */
+        baseIntegrationFeeAnchor?: number;
+        /** Cumulative speedup advisory surcharge paid so far (anchor). */
+        speedupFeeAnchor?: number;
         marginPenaltyPts: number;
         upfrontFeeAnchor: number;
         buyoutPaidAnchor: number;

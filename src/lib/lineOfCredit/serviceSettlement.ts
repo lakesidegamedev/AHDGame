@@ -3,7 +3,8 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { FOREX_ACTIVE_CURRENCIES, getCountryIdForCurrency } from "@/lib/constants/currencies";
 import { runSavingsCommand } from "@/lib/savings/accountsShell";
 import { quoteLocService, type LocServiceInput } from "./rules/servicing";
-import { locInterestCredits, type LocPlan, type LocEffect } from "./settlement";
+import { locInterestCredits } from "./locInterestCredits";
+import type { LocPlan, LocEffect } from "./settlement";
 
 export interface ServiceIntent {
   input: LocServiceInput;

@@ -85,8 +85,22 @@ describe("pricingAsks", () => {
         { "electronics|world": 395 }
       )
     ).toEqual([
-      { commodity: "electronics", askingUnitPrice: 450, paidUnitPrice: null, marketUnitPrice: 395 },
-      { commodity: "software", askingUnitPrice: 2000, paidUnitPrice: null, marketUnitPrice: null },
+      {
+        commodity: "electronics",
+        askingUnitPrice: 450,
+        paidUnitPrice: null,
+        marketUnitPrice: 395,
+        offeredUnits: 4,
+        soldUnits: 0,
+      },
+      {
+        commodity: "software",
+        askingUnitPrice: 2000,
+        paidUnitPrice: null,
+        marketUnitPrice: null,
+        offeredUnits: 1,
+        soldUnits: 0,
+      },
     ]);
     expect(pricingAsks(undefined, undefined)).toEqual([]);
   });
@@ -127,6 +141,39 @@ describe("pricingAsks", () => {
       askingUnitPrice: 200,
       paidUnitPrice: 200,
       marketUnitPrice: 160,
+      offeredUnits: 100,
+      soldUnits: 50,
+    });
+  });
+
+  it("attaches optional unit cost and book demand ratio for pricing posture projections", () => {
+    const [row] = pricingAsks(
+      [
+        {
+          commodity: "freight",
+          book: "country:US",
+          offeredUnits: 120,
+          internalDeliveredUnits: 20,
+          askingUnitPrice: 500,
+          soldUnits: 80,
+          revenue: 40_000,
+        },
+      ],
+      { "freight|country:US": 480 },
+      {
+        unitCostByCommodity: new Map([["freight", 210]]),
+        demandRatioByCommodity: new Map([["freight", 0.95]]),
+      }
+    );
+    expect(row).toEqual({
+      commodity: "freight",
+      askingUnitPrice: 500,
+      paidUnitPrice: 500,
+      marketUnitPrice: 480,
+      offeredUnits: 100,
+      soldUnits: 80,
+      unitCost: 210,
+      bookDemandRatio: 0.95,
     });
   });
 });

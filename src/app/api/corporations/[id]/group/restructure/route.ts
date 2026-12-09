@@ -25,9 +25,19 @@ import {
   startGroupMerge,
   startGroupSectorTransfer,
 } from "@/lib/corporations/subsidiaries/commands/groupRestructuring";
+import {
+  cancelGroupMerge,
+  expediteGroupMerge,
+} from "@/lib/corporations/subsidiaries/commands/groupMergeLifecycle";
+import {
+  GROUP_MERGE_BANK_EXTRA_TURNS,
+  GROUP_MERGE_BASE_TURNS,
+  GROUP_MERGE_MIN_TURNS,
+} from "@/lib/corporations/subsidiaries/rules/restructuring";
 
 const objectIdStr = z.string().regex(/^[a-f0-9]{24}$/i);
 const sectorTypeEnum = z.enum(OPERATING_SECTOR_TYPES);
+const maxMergeTurns = GROUP_MERGE_BASE_TURNS + GROUP_MERGE_BANK_EXTRA_TURNS;
 
 const restructureSchema = z.discriminatedUnion("action", [
   z
@@ -36,6 +46,7 @@ const restructureSchema = z.discriminatedUnion("action", [
       fromCorpId: objectIdStr,
       toCorpId: objectIdStr,
       dealMode: z.enum(["stock", "cash"]),
+      targetTurns: z.number().int().min(GROUP_MERGE_MIN_TURNS).max(maxMergeTurns).optional(),
       design: z
         .object({
           name: z.string().trim().min(2).max(80),
@@ -50,6 +61,23 @@ const restructureSchema = z.discriminatedUnion("action", [
         })
         .strict()
         .optional(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("cancel_merge"),
+      transitionId: z.string().trim().min(1).max(80),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("expedite_merge"),
+      transitionId: z.string().trim().min(1).max(80),
+      targetTotalTurns: z
+        .number()
+        .int()
+        .min(GROUP_MERGE_MIN_TURNS)
+        .max(maxMergeTurns - 1),
     })
     .strict(),
   z
@@ -78,6 +106,17 @@ const restructureSchema = z.discriminatedUnion("action", [
 
 type Context = { params: Promise<{ id: string }> };
 
+function auditGroupAction(action: string, subjectId: string, meta?: Record<string, unknown>) {
+  recordAudit({
+    source: "api",
+    action,
+    category: "corp",
+    subject: { type: "corporation", id: subjectId },
+    outcome: "ok",
+    ...(meta ? { meta } : {}),
+  });
+}
+
 export async function POST(request: Request, { params }: Context) {
   try {
     const origin = assertSameOrigin(request);
@@ -99,6 +138,7 @@ export async function POST(request: Request, { params }: Context) {
     if (!resolved.ok) return resolved.response;
 
     const parent = resolved.corporation;
+    const parentHex = parent._id.toString();
     const gameState = await getGameState(db);
     const turn = gameState?.currentTurn ?? 0;
     const now = new Date();
@@ -114,29 +154,76 @@ export async function POST(request: Request, { params }: Context) {
         fromCorpId: data.fromCorpId,
         toCorpId: data.toCorpId,
         dealMode: data.dealMode,
+        targetTurns: data.targetTurns,
         design: data.design as Parameters<typeof startGroupMerge>[1]["design"],
         actor,
         turn,
         now,
       });
       if (!res.ok) return errorResponse(res.status, res.error);
-      recordAudit({
-        source: "api",
-        action: "corp.group.merge_started",
-        category: "corp",
-        subject: { type: "corporation", id: parent._id.toString() },
-        outcome: "ok",
-        meta: {
-          fromCorpId: data.fromCorpId,
-          toCorpId: data.toCorpId,
-          dealMode: data.dealMode,
-          endsTurn: res.endsTurn,
-        },
+      auditGroupAction("corp.group.merge_started", parentHex, {
+        fromCorpId: data.fromCorpId,
+        toCorpId: data.toCorpId,
+        dealMode: data.dealMode,
+        targetTurns: data.targetTurns ?? null,
+        endsTurn: res.endsTurn,
       });
       return NextResponse.json({
         ok: true,
         transitionId: res.transitionId,
         endsTurn: res.endsTurn,
+      });
+    }
+
+    if (data.action === "cancel_merge") {
+      const res = await cancelGroupMerge(db, {
+        parent,
+        transitionId: data.transitionId,
+        actor,
+        turn,
+        now,
+      });
+      if (!res.ok) return errorResponse(res.status, res.error);
+      auditGroupAction("corp.group.merge_cancelled", parentHex, {
+        transitionId: data.transitionId,
+        refundAnchor: res.refundAnchor,
+        unspentTurns: res.unspentTurns,
+        elapsedTurns: res.elapsedTurns,
+      });
+      return NextResponse.json({
+        ok: true,
+        refundAnchor: res.refundAnchor,
+        refundLocal: res.refundLocal,
+        unspentTurns: res.unspentTurns,
+        elapsedTurns: res.elapsedTurns,
+        buyoutRetained: res.buyoutRetained,
+      });
+    }
+
+    if (data.action === "expedite_merge") {
+      const res = await expediteGroupMerge(db, {
+        parent,
+        transitionId: data.transitionId,
+        targetTotalTurns: data.targetTotalTurns,
+        actor,
+        turn,
+        now,
+      });
+      if (!res.ok) return errorResponse(res.status, res.error);
+      auditGroupAction("corp.group.merge_expedited", parentHex, {
+        transitionId: data.transitionId,
+        endsTurn: res.endsTurn,
+        totalTurns: res.totalTurns,
+        turnsSaved: res.turnsSaved,
+        extraAdvisoryAnchor: res.extraAdvisoryAnchor,
+      });
+      return NextResponse.json({
+        ok: true,
+        endsTurn: res.endsTurn,
+        totalTurns: res.totalTurns,
+        turnsSaved: res.turnsSaved,
+        extraAdvisoryAnchor: res.extraAdvisoryAnchor,
+        advisoryPerTurnAnchor: res.advisoryPerTurnAnchor,
       });
     }
 
@@ -151,18 +238,11 @@ export async function POST(request: Request, { params }: Context) {
         now,
       });
       if (!res.ok) return errorResponse(res.status, res.error);
-      recordAudit({
-        source: "api",
-        action: "corp.group.transfer_started",
-        category: "corp",
-        subject: { type: "corporation", id: parent._id.toString() },
-        outcome: "ok",
-        meta: {
-          fromCorpId: data.fromCorpId,
-          toCorpId: data.toCorpId,
-          sectorCount: data.sectorIds.length,
-          endsTurn: res.endsTurn,
-        },
+      auditGroupAction("corp.group.transfer_started", parentHex, {
+        fromCorpId: data.fromCorpId,
+        toCorpId: data.toCorpId,
+        sectorCount: data.sectorIds.length,
+        endsTurn: res.endsTurn,
       });
       return NextResponse.json({
         ok: true,
@@ -184,13 +264,9 @@ export async function POST(request: Request, { params }: Context) {
         now,
       });
       if (!res.ok) return errorResponse(res.status, res.error);
-      recordAudit({
-        source: "api",
-        action: "corp.group.focus_changed",
-        category: "corp",
-        subject: { type: "corporation", id: data.targetCorpId },
-        outcome: "ok",
-        meta: { primaryType: data.primaryType, secondaryType: data.secondaryType },
+      auditGroupAction("corp.group.focus_changed", data.targetCorpId, {
+        primaryType: data.primaryType,
+        secondaryType: data.secondaryType,
       });
       return NextResponse.json({ ok: true, cooldownUntilTurn: res.cooldownUntilTurn });
     }
@@ -209,13 +285,7 @@ export async function POST(request: Request, { params }: Context) {
       now,
     });
     if (!formalized.ok) return errorResponse(formalized.status, formalized.error);
-    recordAudit({
-      source: "api",
-      action: "corp.group.formalized",
-      category: "corp",
-      subject: { type: "corporation", id: target._id.toString() },
-      outcome: "ok",
-    });
+    auditGroupAction("corp.group.formalized", target._id.toString());
     return NextResponse.json({
       ok: true,
       subsidiaryFormalizedAtTurn: formalized.subsidiaryFormalizedAtTurn,

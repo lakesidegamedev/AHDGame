@@ -52,6 +52,7 @@ import {
   perUnitAnchorAmount,
   resolveThroughputBindingInput,
 } from "@/lib/corporations/rules/sectorCommodityCapacity";
+import { fundedReceiptUnitCostByCommodity } from "@/lib/market/costPlusPricing/rules";
 import {
   outputRevenueShares,
   pricingAsks,
@@ -450,7 +451,24 @@ export async function buildSectorCommoditySections(args: {
           ? corporation.brandPostureNorm
           : undefined,
       ...(isCeo && fundedRecord
-        ? { asks: pricingAsks(fundedRecord.products, args.laneClearingPrices) }
+        ? {
+            asks: pricingAsks(fundedRecord.products, args.laneClearingPrices, {
+              unitCostByCommodity: fundedReceiptUnitCostByCommodity(
+                fundedRecord,
+                args.laneClearingPrices
+              ),
+              demandRatioByCommodity: new Map(
+                supplyFlows.flatMap((f) => {
+                  const bal = isStateScopedCommodity(f.commodity)
+                    ? stateBalances.get(f.commodity)
+                    : (nationalBalancesForCountry.get(f.commodity) ??
+                      globalBalances.get(f.commodity));
+                  if (!bal || !(bal.supply > 0) || !(bal.demand >= 0)) return [];
+                  return [[f.commodity, bal.demand / bal.supply] as const];
+                })
+              ),
+            }),
+          }
         : {}),
     };
   }

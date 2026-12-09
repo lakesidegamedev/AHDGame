@@ -16,6 +16,11 @@ import { employmentStaffingTightness } from "@/lib/labour/rules/employment";
 import { buildStateLabourPoolView } from "@/lib/labour/rules/stateLabourPool";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { undergroundUnrestVisible } from "@/lib/unions/enforcementCosts";
+import { unionApproval } from "@/lib/unions/unionDues";
+import { unionBustingCashCost } from "@/lib/labour/unionBusting";
+import { sectorEconomicScale } from "@/lib/corporations/sectorProfitBasis";
+import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
+import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
 import type { SectorDetailContext } from "../sectorDetailContext";
 import type { SectorOperatingContext } from "./operations";
 
@@ -108,10 +113,22 @@ export async function buildSectorDetailIdentity({
         Math.round((sectorWageLevel(sector.sectorType) / MEDIAN_SECTOR_WAGE_LEVEL) * 100) / 100,
       minWageUplift:
         Math.round((minWageFloorMultiplier(sector.sectorType, minWageKaitz) - 1) * 1000) / 1000,
+      minWageKaitzRatio: minWageKaitz,
+      unionLawBias: federalBudget?.unionLawBias ?? 0,
       unionization: sector.unionization ?? 0,
       workerExpectationIndex: sector.workerExpectationIndex ?? null,
       strikeActive: sector.strikeStartedAtTurn != null,
       bustingCooldownUntilTurn: sector.bustingCooldownUntilTurn ?? null,
+      bustingCost: unionBustingCashCost(
+        sectorAmountInCorpCurrency(
+          sectorEconomicScale(
+            sector,
+            true,
+            getEraUnitScale(resolvePresetIdFromGameState(gameState)),
+            context.sectorHostFxRate
+          )
+        )
+      ),
       // A vacant industry union has no active wage demand.
       unionWageDemand: coveringIndustryUnionDoc?.ownerId
         ? (coveringIndustryUnionDoc.demandedWageLevel ?? null)
@@ -121,6 +138,7 @@ export async function buildSectorDetailIdentity({
       // A missing union document leaves the sector unrepresented.
       representingUnionId: representingUnionDoc ? sector.representingUnionId?.toString() : null,
       representingUnionName: representingUnionDoc?.name ?? null,
+      representingUnionApproval: representingUnionDoc ? unionApproval(representingUnionDoc) : null,
       undergroundUnrest: undergroundUnrestVisible(
         federalBudget?.unionsBanned === true,
         (representingUnionDoc ?? coveringIndustryUnionDoc)?.undergroundStrength

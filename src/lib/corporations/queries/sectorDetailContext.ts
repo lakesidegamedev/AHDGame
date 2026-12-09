@@ -293,6 +293,7 @@ export async function loadSectorDetailContext({
             investorConfidence: 1,
             stateOwnershipConcentration: 1,
             minimumWageKaitzRatio: 1,
+            unionLawBias: 1,
           },
         }
       ),
@@ -347,7 +348,7 @@ export async function loadSectorDetailContext({
   const representingUnionDoc = sector.representingUnionId
     ? await unionsCollection(db).findOne(
         { _id: sector.representingUnionId },
-        { projection: { name: 1, undergroundStrength: 1 } }
+        { projection: { name: 1, undergroundStrength: 1, approval: 1 } }
       )
     : null;
   const macroEcon: MacroEconomicValues = {

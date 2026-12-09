@@ -27,6 +27,7 @@ import { spinOffCooldownTurnsRemaining } from "../subsidiaries/constants";
 import {
   GROUP_MERGE_COOLDOWN_TURNS,
   GROUP_TRANSFER_COOLDOWN_TURNS,
+  activeAdvisorySpendPerTurn,
   groupCooldownRemaining,
   groupRestructuringMarginPenalty,
 } from "../subsidiaries/rules/restructuring";
@@ -236,10 +237,23 @@ export async function groupManagementView(
     list.push(s as CorporateSector);
     sectorsByCorpId.set(key, list);
   }
-  const activeAdvisoryPerTurnAnchor = (ctx.root.groupAdvisorySchedules ?? []).reduce(
-    (sum, s) => (ctx.turn >= s.startTurn && ctx.turn <= s.endTurn ? sum + s.perTurnAnchor : sum),
-    0
+  const activeAdvisoryPerTurnAnchor = activeAdvisorySpendPerTurn(
+    ctx.root.groupAdvisorySchedules,
+    ctx.turn
   );
+  const advisorySchedulesByTransitionId = new Map<
+    string,
+    Array<{ startTurn: number; endTurn: number; perTurnAnchor: number }>
+  >();
+  for (const s of ctx.root.groupAdvisorySchedules ?? []) {
+    const list = advisorySchedulesByTransitionId.get(s.id) ?? [];
+    list.push({
+      startTurn: s.startTurn,
+      endTurn: s.endTurn,
+      perTurnAnchor: s.perTurnAnchor,
+    });
+    advisorySchedulesByTransitionId.set(s.id, list);
+  }
   const rootFx = fxRateForCorpFromMap(ctx.root, fxRates);
   const parentCashAnchor = corpLiquidCapitalToAnchor(ctx.root.liquidCapital ?? 0, ctx.root, rootFx);
   const historyByCorp = new Map<string, NonNullable<ReturnType<typeof groupHistoryInAnchor>>[]>();
@@ -292,7 +306,12 @@ export async function groupManagementView(
     parentCashAnchor: ctx.parent ? Math.round(parentCashAnchor) : null,
     managementOverheadPp: ctx.root.managementOverheadPp ?? 0,
     spinOffCooldownLeft: spinOffCooldownTurnsRemaining(ctx.root.lastSpinOffTurn, ctx.turn),
-    pendingTransitions: ctx.parent ? (ctx.root.pendingGroupTransitions ?? []) : [],
+    pendingTransitions: ctx.parent
+      ? (ctx.root.pendingGroupTransitions ?? []).map((t) => ({
+          ...t,
+          advisorySchedules: advisorySchedulesByTransitionId.get(t.id) ?? [],
+        }))
+      : [],
     activeAdvisoryPerTurnAnchor: ctx.parent ? Math.round(activeAdvisoryPerTurnAnchor) : 0,
     /** No economic activation is implied by saving a direction or participation preference. */
     supplyEngineEnabled: ctx.supplyEngineEnabled,
@@ -356,6 +375,7 @@ export async function groupManagementView(
                 cashReserves: c.bankCharter.cashReserves ?? 0,
               }
             : null,
+        lastGroupMergeTurn: c.lastGroupMergeTurn ?? null,
         mergeCooldownLeft: groupCooldownRemaining(
           c.lastGroupMergeTurn,
           GROUP_MERGE_COOLDOWN_TURNS,
