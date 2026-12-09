@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { logger } from "@/lib/observability/logger";
 import { ObjectId } from "mongodb";
 import {
   isolatedShadowEnv,
@@ -87,9 +88,10 @@ describe("detached shadow demand", () => {
   });
 
   it("keeps the run inline when the demand holds a driver ObjectId or a function", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
     const { detachShadowDemand } = await import("./producerMarketShadowPhase");
     expect(detachShadowDemand({ accounts: [{ id: new ObjectId() }], states: [] })).toBeNull();
     expect(detachShadowDemand({ roles: { pick: () => 1 }, states: [] })).toBeNull();
+    warn.mockRestore();
   });
 });

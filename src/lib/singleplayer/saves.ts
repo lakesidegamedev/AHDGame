@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -378,7 +379,7 @@ export function maybeAutosave(
       return meta;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      console.error("[singleplayer-saves] autosave failed:", message);
+      logger.error("singleplayer-saves", "Autosave failed", error, { turn });
       await patchSaveState({ lastAutosaveError: { at: new Date().toISOString(), message } }, home);
       return null;
     }
@@ -451,7 +452,7 @@ async function runPendingRestore(db: Db, home: string): Promise<SaveOutcome | nu
       message: "The save you asked for is gone, so nothing was loaded.",
     });
   }
-  console.log(`[singleplayer-saves] loading "${target.name}" (turn ${target.turn ?? "?"})`);
+  logger.info("singleplayer-saves", "Loading save", { saveId: target.id, turn: target.turn });
   try {
     await verifySaveArchive(path.join(savesDir(home), target.id, ARCHIVE_FILE));
   } catch (error) {
@@ -474,7 +475,9 @@ async function runPendingRestore(db: Db, home: string): Promise<SaveOutcome | nu
       });
       await prune("safety", SAFETY_SAVES_KEPT, home);
     } catch (error) {
-      console.error("[singleplayer-saves] could not save the current state first:", error);
+      logger.error("singleplayer-saves", "Could not save the current state first", error, {
+        saveId: target.id,
+      });
     }
   }
 
@@ -483,7 +486,7 @@ async function runPendingRestore(db: Db, home: string): Promise<SaveOutcome | nu
     await restoreFrom(db, home, target);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    console.error("[singleplayer-saves] restore failed:", reason);
+    logger.error("singleplayer-saves", "Restore failed", error, { saveId: target.id });
     if (before) {
       try {
         await restoreFrom(db, home, before);
@@ -494,7 +497,7 @@ async function runPendingRestore(db: Db, home: string): Promise<SaveOutcome | nu
           message: `Loading failed, so your world was put back as it was. ${reason}`,
         });
       } catch (rollbackError) {
-        console.error("[singleplayer-saves] rollback failed:", rollbackError);
+        logger.error("singleplayer-saves", "Rollback failed", rollbackError, { saveId: before.id });
       }
     }
     return done({
@@ -504,7 +507,10 @@ async function runPendingRestore(db: Db, home: string): Promise<SaveOutcome | nu
       message: `Loading failed part way. Load "${before?.name ?? "another save"}" from your saves to recover. ${reason}`,
     });
   }
-  console.log(`[singleplayer-saves] loaded in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+  logger.info("singleplayer-saves", "Save loaded", {
+    saveId: target.id,
+    durationMs: Date.now() - started,
+  });
   return done({
     at: at(),
     ok: true,

@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { successorCouncilSeats } from "@/lib/countries/ukSuccessorRegions";
 import { reconcileUKDevolution } from "@/lib/countries/uk/devolution/service";
 import {
@@ -189,9 +190,12 @@ export async function ensureRegionalDelegateElections(
     : buildDelegateSeatHealOps(liveElections, seatMap, now);
   if (healOps.length > 0) {
     await electionsCollection(db).bulkWrite(healOps);
-    console.log(
-      `[Turn] ensureRegionalDelegateElections(${spec.countryId}/${spec.electionType}): healed ${healOps.length} in-flight ${spec.label} seat count(s)`
-    );
+    logger.info("Turn", "Healed in-flight regional delegate seat counts", {
+      countryId: spec.countryId,
+      electionType: spec.electionType,
+      label: spec.label,
+      healedCount: healOps.length,
+    });
   }
 
   const completedElections = await electionsCollection(db)
@@ -265,9 +269,12 @@ export async function ensureRegionalDelegateElections(
 
   if (toActuallyInsert.length > 0) {
     await electionsCollection(db).insertMany(toActuallyInsert.map(withCampaignRules) as Election[]);
-    console.log(
-      `[Turn] ensureRegionalDelegateElections(${spec.countryId}/${spec.electionType}): spawned ${toActuallyInsert.length} missing ${spec.label} election(s)`
-    );
+    logger.info("Turn", "Spawned missing regional delegate elections", {
+      countryId: spec.countryId,
+      electionType: spec.electionType,
+      label: spec.label,
+      spawnedCount: toActuallyInsert.length,
+    });
     sendBatchedElectionAnnouncements(toActuallyInsert, now);
   }
 }
@@ -517,9 +524,11 @@ export async function ensureSecededChamberElections(
   const toActuallyInsert = toInsert.filter((e) => !existingStates.has(e.state));
   if (toActuallyInsert.length > 0) {
     await electionsCollection(db).insertMany(toActuallyInsert.map(withCampaignRules) as Election[]);
-    console.log(
-      `[Turn] ensureSecededChamberElections(${countryId}): spawned ${toActuallyInsert.length} ${electionType} election(s)`
-    );
+    logger.info("Turn", "Spawned missing seceded chamber elections", {
+      countryId,
+      electionType,
+      spawnedCount: toActuallyInsert.length,
+    });
     sendBatchedElectionAnnouncements(toActuallyInsert, now);
   }
 }
@@ -678,9 +687,10 @@ export async function ensureRegionalGovernorElections(
 
   if (toActuallyInsert.length > 0) {
     await electionsCollection(db).insertMany(toActuallyInsert.map(withCampaignRules) as Election[]);
-    console.log(
-      `[Turn] ensureRegionalGovernorElections(${countryId}): spawned ${toActuallyInsert.length} missing governor election(s)`
-    );
+    logger.info("Turn", "Spawned missing regional governor elections", {
+      countryId,
+      spawnedCount: toActuallyInsert.length,
+    });
     sendBatchedElectionAnnouncements(toActuallyInsert, now);
   }
 }

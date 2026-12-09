@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import type { Filter } from "mongodb";
 import { northernIrelandAssemblySuspended } from "@/lib/countries/uk/northernIreland/service";
@@ -178,7 +179,7 @@ async function enforceStateBudgetGate(
       ...(validation.shortfall !== undefined ? { shortfall: validation.shortfall } : {}),
     };
   } catch (err) {
-    console.error("[budgetGate] state budget validation failed (failing open):", err);
+    logger.error("budgetGate", "state budget validation failed (failing open)", err);
     return null;
   }
 }
@@ -247,9 +248,11 @@ export async function finalizeStateBillEnactment(
         );
       }
     }
-    console.log(
-      `[StateBill] Budget gate rejected bill ${bill._id} (${rejection.error}, shortfall ${rejection.shortfall ?? 0})`
-    );
+    logger.info("StateBill", "Budget gate rejected bill", {
+      billId: bill._id.toString(),
+      error: rejection.error,
+      shortfall: rejection.shortfall ?? 0,
+    });
     return { enacted: false, rejection };
   }
 
@@ -445,7 +448,9 @@ export async function processStateBillTimers(
         resolutionCache.refundCaps
       );
       if (autoSignOutcome.enacted) {
-        console.log(`[StateBill] Auto-signed bill ${claimed._id} (governor deadline passed)`);
+        logger.info("StateBill", "Auto-signed bill after governor deadline passed", {
+          billId: claimed._id.toString(),
+        });
       }
 
       await afterCommit(db, () => createNotifications(notificationInputs));
@@ -679,9 +684,12 @@ async function resolveStateBillVoting(
       }
     }
 
-    console.log(
-      `[StateBill] Bill ${bill._id} passed (${votesFor} for / ${votesAgainst} against of ${totalSeats} seats)`
-    );
+    logger.info("StateBill", "Bill passed", {
+      billId: bill._id.toString(),
+      votesFor,
+      votesAgainst,
+      totalSeats,
+    });
   } else {
     const failed = await stateBillsCollection(db).updateOne(
       { _id: bill._id },
@@ -724,9 +732,12 @@ async function resolveStateBillVoting(
       }
     }
 
-    console.log(
-      `[StateBill] Bill ${bill._id} failed (${votesFor} for / ${votesAgainst} against of ${totalSeats} seats)`
-    );
+    logger.info("StateBill", "Bill failed", {
+      billId: bill._id.toString(),
+      votesFor,
+      votesAgainst,
+      totalSeats,
+    });
   }
 }
 
@@ -823,9 +834,11 @@ async function resolveOverrideVoting(
       }
     }
 
-    console.log(
-      `[StateBill] Override succeeded for bill ${bill._id} (${overrideVotesFor}/${totalSeats} seats)`
-    );
+    logger.info("StateBill", "Override succeeded", {
+      billId: bill._id.toString(),
+      overrideVotesFor,
+      totalSeats,
+    });
   } else {
     const failed = await stateBillsCollection(db).updateOne(
       { _id: bill._id },
@@ -868,8 +881,11 @@ async function resolveOverrideVoting(
       }
     }
 
-    console.log(
-      `[StateBill] Override failed for bill ${bill._id} (${overrideVotesFor}/${totalSeats} seats, needed ${supermajority})`
-    );
+    logger.info("StateBill", "Override failed", {
+      billId: bill._id.toString(),
+      overrideVotesFor,
+      totalSeats,
+      supermajority,
+    });
   }
 }

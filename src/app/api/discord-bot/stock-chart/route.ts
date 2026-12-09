@@ -36,9 +36,12 @@ export async function GET(request: Request) {
     // --- Per-corporation mode ---
     if (corpName) {
       const escapedName = corpName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const corporation = await corporationsCollection(db).findOne({
-        name: { $regex: new RegExp(`^${escapedName}$`, "i") },
-      });
+      const corporation = await corporationsCollection(db).findOne(
+        {
+          name: { $regex: new RegExp(`^${escapedName}$`, "i") },
+        },
+        { projection: { _id: 1, name: 1, sequentialId: 1, type: 1, countryId: 1 } }
+      );
 
       if (!corporation) {
         return NextResponse.json({ found: false });

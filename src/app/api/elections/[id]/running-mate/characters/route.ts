@@ -117,7 +117,16 @@ export async function GET(request: Request, { params }: RouteParams) {
             .find({ _id: { $in: userIds } })
             .toArray()
         : [],
-      politicalPartiesCollection(db).find({ countryId: electionCountry }).toArray(),
+      politicalPartiesCollection(db)
+        .find({ countryId: electionCountry })
+        .project<Pick<PoliticalParty, "_id" | "countryId" | "sequentialId" | "name" | "color">>({
+          _id: 1,
+          countryId: 1,
+          sequentialId: 1,
+          name: 1,
+          color: 1,
+        })
+        .toArray(),
       electionCandidatesCollection(db)
         // Suspended candidates (who dropped out to endorse) remain eligible as a
         // running mate — only genuinely-active candidates in this race are excluded.

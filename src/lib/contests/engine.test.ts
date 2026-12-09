@@ -15,7 +15,11 @@ vi.mock("@/lib/turn/withTurnValueSettlement", () => ({
   ) => work(db),
 }));
 vi.mock("./achievements", () => ({ reconcileContestAchievements: vi.fn() }));
-vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
+vi.mock("@sentry/nextjs", () => ({
+  addBreadcrumb: vi.fn(),
+  captureException: vi.fn(),
+  withScope: vi.fn((fn: (scope: { setTag: () => void }) => void) => fn({ setTag: vi.fn() })),
+}));
 vi.mock("@/lib/patreon/service", () => ({ applyPatreonStatus: vi.fn() }));
 vi.mock("@/lib/notifications", () => ({
   createNotification: vi.fn(),

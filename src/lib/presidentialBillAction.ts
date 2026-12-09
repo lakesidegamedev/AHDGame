@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 /**
  * Shared logic for presidential sign/veto on bills.
@@ -132,7 +133,9 @@ async function executePresidentialBillActionInTransaction(
           await awardAchievement(sponsorUserId, "lawmaker", bill.sponsorId);
         }
       } catch (e) {
-        console.error("Achievement check failed:", e);
+        logger.error("PresidentialBillAction", "Achievement check failed", e, {
+          billId: bill._id.toString(),
+        });
       }
       const sponsor = await charactersCollection(db).findOne(
         { _id: bill.sponsorId },
@@ -164,7 +167,9 @@ async function executePresidentialBillActionInTransaction(
         "Unknown")
       : (bill.sponsorName ?? "Unknown");
     afterCommit(db, () => generateBillSignedNews(bill.title, sponsorName, "federal")).catch((err) =>
-      console.error("[News] Failed to generate bill signed news:", err)
+      logger.error("News", "Failed to generate bill signed news", err, {
+        billId: bill._id.toString(),
+      })
     );
 
     return { success: true, message: `"${bill.title}" has been signed into law.` };
@@ -231,7 +236,9 @@ async function executePresidentialBillActionInTransaction(
       // The status claim cannot be rolled back safely after the new voting
       // window becomes visible. Every reader also phase-scopes whips, so stale
       // rows are inert even when this best-effort cleanup encounters an outage.
-      console.error("[PresidentialBillAction] Failed to delete passage whips:", error);
+      logger.error("PresidentialBillAction", "Failed to delete passage whips", error, {
+        billId: bill._id.toString(),
+      });
     }
 
     // Single choke point for a presidential veto — shared by the congress
@@ -300,13 +307,21 @@ async function executePresidentialBillActionInTransaction(
             })
           )
         )
-      ).catch((err) => console.error("[Notification] Failed to notify override vote:", err));
+      ).catch((err) =>
+        logger.error("Notification", "Failed to notify override vote", err, {
+          billId: bill._id.toString(),
+        })
+      );
     }
 
     // Generate system news (fire-and-forget)
     afterCommit(db, () =>
       generateBillVetoedNews(bill.title, "federal", undefined, bill.countryId)
-    ).catch((err) => console.error("[News] Failed to generate bill veto news:", err));
+    ).catch((err) =>
+      logger.error("News", "Failed to generate bill veto news", err, {
+        billId: bill._id.toString(),
+      })
+    );
 
     // Announce the veto on the bill country's game-events Discord webhook (fire-and-forget).
     const president = await charactersCollection(db).findOne(
