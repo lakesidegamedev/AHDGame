@@ -39,7 +39,7 @@ export type AnnualBudgetPreviewResult =
     }
   | { ok: false; error: string };
 
-const TAX_BASE_BY_TYPE: Record<string, string> = {
+const TAX_BASE_BY_TYPE: Partial<Record<string, keyof FederalBudget["taxBases"]>> = {
   incomeTax: "taxableIncome",
   incomeTaxLow: "taxableIncome",
   incomeTaxMiddle: "taxableIncome",
@@ -81,6 +81,7 @@ export async function buildAnnualBudgetProvisions(
     { projection: { taxRates: 1 } }
   );
 
+  const currentRates: Record<string, number | undefined> = { ...currentBudget?.taxRates };
   const provisions: BillProvision[] = [];
   for (const [lawId, targetRate] of Object.entries(measures.taxRates)) {
     const law = taxLaws.get(lawId);
@@ -89,9 +90,7 @@ export async function buildAnnualBudgetProvisions(
     const currentRate =
       tier && currentBudget?.taxRates
         ? incomeTaxRate(currentBudget.taxRates, tier)
-        : ((currentBudget?.taxRates as unknown as Record<string, number> | undefined)?.[
-            law.taxPolicy.taxType
-          ] ?? law.taxPolicy.baselineRate);
+        : (currentRates[law.taxPolicy.taxType] ?? law.taxPolicy.baselineRate);
     if (Math.abs(targetRate - currentRate) < 1e-9) continue;
 
     const resolved = await resolveTaxSliderProvisionFields(
@@ -152,6 +151,7 @@ export async function previewAnnualBudget(
   ]);
   if (!budget) return { ok: false, error: "The UK fiscal ledger is unavailable." };
 
+  const currentRates: Record<string, number | undefined> = { ...budget.taxRates };
   let taxLikeDelta = 0;
   let phaseInTurns = 0;
   for (const [lawId, targetRate] of Object.entries(measures.taxRates)) {
@@ -160,13 +160,10 @@ export async function previewAnnualBudget(
     const tier = incomeTierForTaxKey(law.taxPolicy.taxType);
     const currentRate = tier
       ? incomeTaxRate(budget.taxRates, tier)
-      : ((budget.taxRates as unknown as Record<string, number>)[law.taxPolicy.taxType] ??
-        law.taxPolicy.baselineRate);
+      : (currentRates[law.taxPolicy.taxType] ?? law.taxPolicy.baselineRate);
     if (Math.abs(targetRate - currentRate) < 1e-9) continue;
     const baseKey = TAX_BASE_BY_TYPE[law.taxPolicy.taxType];
-    const taxBase = baseKey
-      ? ((budget.taxBases as unknown as Record<string, number> | undefined)?.[baseKey] ?? 0)
-      : 0;
+    const taxBase = baseKey ? (budget.taxBases?.[baseKey] ?? 0) : 0;
     taxLikeDelta +=
       (((targetRate - currentRate) * taxBase) / 100) *
       (tier ? (budget.incomeTaxShares ?? incomeBaseShares(DEFAULT_INCOME_POPULATION))[tier] : 1);
