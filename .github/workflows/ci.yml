@@ -251,13 +251,13 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .cache/typecheck
-          key: typecheck-v2-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json', 'scripts/ci/typecheck.mjs', 'scripts/ci/typecheckPartition.mjs') }}-${{ github.sha }}
+          key: typecheck-v3-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json', 'scripts/ci/typecheck.mjs', 'scripts/ci/typecheckPartition.mjs') }}-${{ github.sha }}
           restore-keys: |
-            typecheck-v2-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json', 'scripts/ci/typecheck.mjs', 'scripts/ci/typecheckPartition.mjs') }}-
+            typecheck-v3-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json', 'scripts/ci/typecheck.mjs', 'scripts/ci/typecheckPartition.mjs') }}-
       - name: Typecheck
         run: npm run typecheck
         env:
-          # Partitioned projects peak around 4.1 GiB per tsc process.
+          # Native tsgo peaks ~5.0 GiB on lib; heap flag remains for --tsc fallback.
           NODE_OPTIONS: --max-old-space-size=6144
       - name: Architecture audit
         if: ${{ !cancelled() }}
