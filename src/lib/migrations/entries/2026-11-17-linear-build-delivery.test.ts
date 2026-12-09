@@ -70,3 +70,20 @@ it("does not attach a scanned delivery baseline to a replacement order of the sa
   expect(result.documentsUpdated).toBe(0);
   expect(sectors.docs[0].buildQueue).toEqual([{ unitsOrdered: 250, startTurn: 4, onlineTurn: 12 }]);
 });
+
+it("skips safely when gameState/current does not exist yet on an unbootstrapped database", async () => {
+  const memory = createInMemoryDb();
+  const result = await migration.execute(memory as never, { dryRun: false });
+  expect(result).toEqual({
+    documentsScanned: 0,
+    notes: ["skipped: gameState/current is not initialized yet"],
+  });
+});
+
+it("still rejects an existing gameState document with a missing or non-numeric currentTurn", async () => {
+  const memory = createInMemoryDb();
+  memory.seed("gameState", [{ _id: "current" }]);
+  await expect(migration.execute(memory as never, { dryRun: false })).rejects.toThrow(
+    "linear-build-delivery: gameState.currentTurn is missing or not a number"
+  );
+});
