@@ -1,4 +1,14 @@
-import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeAll,
+  beforeEach,
+  afterEach,
+  type MockInstance,
+} from "vitest";
+import type { logger } from "@/lib/observability/logger";
 
 // Mock node-cron
 vi.mock("node-cron", () => ({
@@ -79,12 +89,8 @@ describe("cron jobs", () => {
   let mockGetGameState: ReturnType<typeof vi.fn>;
   let mockInitializeGameState: ReturnType<typeof vi.fn>;
   let mockShouldFireBackupTurn: ReturnType<typeof vi.fn>;
-  let infoSpy: ReturnType<
-    typeof vi.spyOn<typeof import("@/lib/observability/logger").logger, "info">
-  >;
-  let errorSpy: ReturnType<
-    typeof vi.spyOn<typeof import("@/lib/observability/logger").logger, "error">
-  >;
+  let infoSpy: MockInstance<typeof logger.info>;
+  let errorSpy: MockInstance<typeof logger.error>;
 
   // Module loading has its own setup budget; cron callback assertions keep their timeout.
   beforeAll(async () => {
