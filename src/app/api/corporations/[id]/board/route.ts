@@ -2,8 +2,7 @@ import { z } from "zod";
 import { ObjectId } from "mongodb";
 import { NextResponse } from "next/server";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { requireBasicAuth } from "@/lib/api/requireAuth";
-import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
+import { requireAuth, requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { getDb } from "@/lib/mongodb";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
@@ -38,7 +37,7 @@ import {
   complianceScore,
   doInsuranceCost,
 } from "@/lib/corporations/board/expandedRules";
-import { totalVotingPower } from "@/lib/corporations/superShares";
+import { totalVotingPower, shareholderVotingPower } from "@/lib/corporations/superShares";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import {
   loadBoardHolders,
@@ -161,7 +160,7 @@ interface RouteParams {
 
 export async function GET(_request: Request, { params }: RouteParams) {
   try {
-    const auth = await requireBasicAuth();
+    const auth = await requireAuth();
     if (!auth.ok) return auth.response;
 
     const { id } = await params;
@@ -169,6 +168,8 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const resolved = await resolveCorporation(db, id);
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
+
+    const character = auth.user.character ?? null;
 
     const gameState = await getGameState();
     const currentTurn = gameState?.currentTurn ?? 0;
@@ -208,6 +209,11 @@ export async function GET(_request: Request, { params }: RouteParams) {
 
     const holders = await loadBoardHolders(db, corporation);
 
+    const canVote =
+      character != null
+        ? (await findVoterIdentities(db, corporation, character._id)).length > 0
+        : false;
+
     const candidateHolders = holders
       .filter((holder) => holder.kind === "character")
       .filter((holder) => isEligibleForBoard(holder.shares, false, false));
@@ -223,22 +229,55 @@ export async function GET(_request: Request, { params }: RouteParams) {
     // Names are resolved here: the stored candidate row can be old or partial.
     const holderNames = new Map(holders.map((holder) => [holder.id, holder.name]));
     const declaredCandidates = corporation.boardElectionCandidates ?? [];
-    const ballots = upForElection.map((seat) => ({
-      seat,
-      candidates: declaredCandidates
-        .filter((candidate) => candidate.seat === seat)
-        .map((candidate) => ({
-          characterId: candidate.characterId,
-          name:
-            candidate.name ??
-            holderNames.get(candidate.characterId) ??
-            `Character ${candidate.characterId.slice(-6)}`,
-          shares:
-            candidate.shares ??
-            holders.find((holder) => holder.id === candidate.characterId)?.shares ??
-            0,
-        })),
-    }));
+    // Voter -> voting power (super shares count extra) for live vote tallies.
+    const voterPower = new Map<string, number>();
+    for (const sh of corporation.shareholders ?? []) {
+      let key: string | null = null;
+      if (sh.characterId) key = sh.characterId.toString();
+      else if (sh.corporationId) key = `corp:${sh.corporationId.toString()}`;
+      else if (sh.nppId) key = `npp:${sh.nppId.toString()}`;
+      if (key) voterPower.set(key, shareholderVotingPower(corporation, sh));
+    }
+
+    // Collapse historical duplicate candidacies: a character runs for one seat.
+    const seenCandidateIds = new Set<string>();
+    const dedupedCandidates = declaredCandidates.filter((candidate) => {
+      if (seenCandidateIds.has(candidate.characterId)) return false;
+      seenCandidateIds.add(candidate.characterId);
+      return true;
+    });
+
+    const ballots = upForElection.map((seat) => {
+      // Tally votes cast so far for this seat.
+      const tally = new Map<string, number>();
+      const seatVotes =
+        (corporation as { boardElectionVotes?: Record<string, Record<string, string>> })
+          .boardElectionVotes?.[String(seat)] ?? {};
+      for (const [voterId, candidateId] of Object.entries(seatVotes)) {
+        const weight = Math.max(1, voterPower.get(voterId) ?? 0);
+        tally.set(candidateId, (tally.get(candidateId) ?? 0) + weight);
+      }
+      const seatTotal = [...tally.values()].reduce((sum, value) => sum + value, 0);
+
+      return {
+        seat,
+        totalVotes: seatTotal,
+        candidates: dedupedCandidates
+          .filter((candidate) => candidate.seat === seat)
+          .map((candidate) => ({
+            characterId: candidate.characterId,
+            name:
+              candidate.name ??
+              holderNames.get(candidate.characterId) ??
+              `Character ${candidate.characterId.slice(-6)}`,
+            shares:
+              candidate.shares ??
+              holders.find((holder) => holder.id === candidate.characterId)?.shares ??
+              0,
+            votes: tally.get(candidate.characterId) ?? 0,
+          })),
+      };
+    });
 
     const filledSeats = board.filter((s) => s.directorName).length;
     const effectiveness = computeBoardEffectiveness({
@@ -371,6 +410,9 @@ export async function GET(_request: Request, { params }: RouteParams) {
       holders,
       candidates,
       ballots,
+      nppVoteStats:
+        (corporation as { boardNppVoteStats?: Record<string, number> }).boardNppVoteStats ?? {},
+      canVote,
       currentTurn,
       totalVotingPower: totalVotingPower(corporation),
       effectiveness,
@@ -521,12 +563,13 @@ export async function POST(request: Request, { params }: RouteParams) {
         seat,
         shares: shResult.shares,
       };
-      // Remove any existing candidacy for this character on this seat
+      // A candidate runs for one seat at a time: drop any earlier candidacy for
+      // this character on any seat before adding the new one.
       await corporationsCollection(db).updateOne(
         { _id: corporation._id },
         {
           $pull: {
-            boardElectionCandidates: { characterId: character._id.toString(), seat },
+            boardElectionCandidates: { characterId: character._id.toString() },
           } as never,
         }
       );

@@ -1156,6 +1156,8 @@ export interface Corporation {
   }>;
   /** Votes cast in the current board election cycle, keyed by seat index then voter characterId. */
   boardElectionVotes?: Record<string, Record<string, string>>;
+  /** Last board election's NPP voting distribution: candidate characterId -> NPP voting power. */
+  boardNppVoteStats?: Record<string, number>;
   /** Recall votes for board directors, keyed by seat index then voter characterId. */
   boardRecallVotes?: Record<string, Record<string, string>>;
   /** Shareholder proposals. */
