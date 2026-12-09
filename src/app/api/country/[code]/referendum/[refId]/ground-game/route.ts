@@ -78,7 +78,18 @@ export async function POST(
       const targetMember =
         parsed.data.target === "whole" ? null : cohortMember(parsed.data.target.groupId);
       const [partyDoc, stateParties] = await Promise.all([
-        politicalPartiesCollection(db).findOne({ countryId, sequentialId: Number(partyId) }),
+        politicalPartiesCollection(db).findOne(
+          { countryId, sequentialId: Number(partyId) },
+          {
+            projection: {
+              abbreviation: 1,
+              chairId: 1,
+              viceChairId: 1,
+              treasurerId: 1,
+              campaignerIds: 1,
+            },
+          }
+        ),
         statePartyOrgCollection(db)
           .find({ countryId, stateId: { $in: members }, partyId: String(partyId) })
           .toArray(),

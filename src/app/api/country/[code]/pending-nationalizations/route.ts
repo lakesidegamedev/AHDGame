@@ -55,6 +55,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     if (sectorIds.length > 0) {
       const sectors = await corporateSectorsCollection(db)
         .find({ _id: { $in: sectorIds } })
+        .project<CorporateSector>({ _id: 1, corporationId: 1, sectorType: 1 })
         .toArray();
       for (const s of sectors) sectorById.set(String(s._id), s);
     }
