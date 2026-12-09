@@ -466,7 +466,7 @@ async function findShareholderForUser(
 ): Promise<{ shares: number; voterKey: string } | null> {
   // Direct character shareholder
   const charSh = (corporation.shareholders ?? []).find(
-    (sh) => sh.characterId?.equals(characterId) && (sh.shares ?? 0) > 0
+    (sh) => String(sh.characterId) === String(characterId) && (sh.shares ?? 0) > 0
   );
   if (charSh) {
     return { shares: charSh.shares, voterKey: characterId.toString() };
@@ -477,12 +477,12 @@ async function findShareholderForUser(
     .toArray();
   const holdingCorp = managedCorps.find((mc) =>
     (corporation.shareholders ?? []).some(
-      (sh) => sh.corporationId?.equals(mc._id) && (sh.shares ?? 0) > 0
+      (sh) => String(sh.corporationId) === String(mc._id) && (sh.shares ?? 0) > 0
     )
   );
   if (holdingCorp) {
     const corpSh = (corporation.shareholders ?? []).find(
-      (sh) => sh.corporationId?.equals(holdingCorp._id) && (sh.shares ?? 0) > 0
+      (sh) => String(sh.corporationId) === String(holdingCorp._id) && (sh.shares ?? 0) > 0
     );
     if (corpSh) {
       return { shares: corpSh.shares, voterKey: `corp:${holdingCorp._id.toString()}` };
@@ -503,7 +503,7 @@ async function findVoterIdentities(
 ): Promise<Array<{ voterKey: string; shares: number; name: string }>> {
   const identities: Array<{ voterKey: string; shares: number; name: string }> = [];
   const charSh = (corporation.shareholders ?? []).find(
-    (sh) => sh.characterId?.equals(characterId) && (sh.shares ?? 0) > 0
+    (sh) => String(sh.characterId) === String(characterId) && (sh.shares ?? 0) > 0
   );
   if (charSh) {
     identities.push({
@@ -518,7 +518,7 @@ async function findVoterIdentities(
     .toArray();
   for (const corp of managedCorps) {
     const corpSh = (corporation.shareholders ?? []).find(
-      (sh) => sh.corporationId?.equals(corp._id) && (sh.shares ?? 0) > 0
+      (sh) => String(sh.corporationId) === String(corp._id) && (sh.shares ?? 0) > 0
     );
     if (corpSh) {
       identities.push({
@@ -614,7 +614,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (body.action === "resign") {
       const board = corporation.boardOfDirectors ?? [];
       const seat = board.find((s) => s.seat === body.seat);
-      if (!seat || !seat.directorCharacterId?.equals(character._id)) {
+      if (!seat || !(String(seat.directorCharacterId) === character._id.toString())) {
         return errorResponse(403, "You do not hold this board seat");
       }
 
@@ -638,8 +638,8 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     if (body.action === "propose_agenda") {
       const shResult = await findShareholderForUser(db, corporation, character._id);
-      const isDirector = (corporation.boardOfDirectors ?? []).some((s) =>
-        s.directorCharacterId?.equals(character._id)
+      const isDirector = (corporation.boardOfDirectors ?? []).some(
+        (s) => String(s.directorCharacterId) === character._id.toString()
       );
       if (!shResult && !isDirector) {
         return errorResponse(403, "You must be a shareholder or director to propose agenda items");
@@ -683,8 +683,8 @@ export async function POST(request: Request, { params }: RouteParams) {
         return errorResponse(400, "This agenda item has already been resolved");
       }
 
-      const isDirector = (corporation.boardOfDirectors ?? []).some((s) =>
-        s.directorCharacterId?.equals(character._id)
+      const isDirector = (corporation.boardOfDirectors ?? []).some(
+        (s) => String(s.directorCharacterId) === character._id.toString()
       );
       if (!isDirector) {
         return errorResponse(403, "Only board directors may vote on agenda items");
@@ -708,8 +708,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "approve_dividend") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some((s) =>
-        s.directorCharacterId?.equals(character._id)
+      const isDirector = (corporation.boardOfDirectors ?? []).some(
+        (s) => String(s.directorCharacterId) === character._id.toString()
       );
       if (!isDirector) {
         return errorResponse(403, "Only board directors may approve dividend changes");
@@ -732,8 +732,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "veto_deal") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some((s) =>
-        s.directorCharacterId?.equals(character._id)
+      const isDirector = (corporation.boardOfDirectors ?? []).some(
+        (s) => String(s.directorCharacterId) === character._id.toString()
       );
       if (!isDirector) {
         return errorResponse(403, "Only board directors may veto deals");
@@ -746,8 +746,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "elect_chair") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some((s) =>
-        s.directorCharacterId?.equals(character._id)
+      const isDirector = (corporation.boardOfDirectors ?? []).some(
+        (s) => String(s.directorCharacterId) === character._id.toString()
       );
       if (!isDirector) return errorResponse(403, "Only directors may vote for chair");
       const seat = (corporation.boardOfDirectors ?? []).find((s) => s.seat === body.seat);
@@ -764,8 +764,8 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     if (body.action === "propose_resolution") {
       const shResult = await findShareholderForUser(db, corporation, character._id);
-      const isDirector = (corporation.boardOfDirectors ?? []).some((s) =>
-        s.directorCharacterId?.equals(character._id)
+      const isDirector = (corporation.boardOfDirectors ?? []).some(
+        (s) => String(s.directorCharacterId) === character._id.toString()
       );
       if (!shResult && !isDirector)
         return errorResponse(403, "Must be a shareholder or director to propose resolutions");
@@ -826,8 +826,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "adopt_poison_pill") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some((s) =>
-        s.directorCharacterId?.equals(character._id)
+      const isDirector = (corporation.boardOfDirectors ?? []).some(
+        (s) => String(s.directorCharacterId) === character._id.toString()
       );
       if (!isDirector) return errorResponse(403, "Only directors may adopt a poison pill");
       await corporationsCollection(db).updateOne(
@@ -841,8 +841,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "remove_poison_pill") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some((s) =>
-        s.directorCharacterId?.equals(character._id)
+      const isDirector = (corporation.boardOfDirectors ?? []).some(
+        (s) => String(s.directorCharacterId) === character._id.toString()
       );
       if (!isDirector) return errorResponse(403, "Only directors may remove a poison pill");
       await corporationsCollection(db).updateOne(
@@ -853,8 +853,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "enable_golden_parachute") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some((s) =>
-        s.directorCharacterId?.equals(character._id)
+      const isDirector = (corporation.boardOfDirectors ?? []).some(
+        (s) => String(s.directorCharacterId) === character._id.toString()
       );
       if (!isDirector) return errorResponse(403, "Only directors may enable golden parachute");
       await corporationsCollection(db).updateOne(
@@ -869,8 +869,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "disable_golden_parachute") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some((s) =>
-        s.directorCharacterId?.equals(character._id)
+      const isDirector = (corporation.boardOfDirectors ?? []).some(
+        (s) => String(s.directorCharacterId) === character._id.toString()
       );
       if (!isDirector) return errorResponse(403, "Only directors may disable golden parachute");
       await corporationsCollection(db).updateOne(
@@ -913,8 +913,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "appoint_observer") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some((s) =>
-        s.directorCharacterId?.equals(character._id)
+      const isDirector = (corporation.boardOfDirectors ?? []).some(
+        (s) => String(s.directorCharacterId) === character._id.toString()
       );
       if (!isDirector) return errorResponse(403, "Only directors may appoint observers");
       const totalShares = corporation.totalShares ?? 1;
@@ -942,8 +942,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "remove_observer") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some((s) =>
-        s.directorCharacterId?.equals(character._id)
+      const isDirector = (corporation.boardOfDirectors ?? []).some(
+        (s) => String(s.directorCharacterId) === character._id.toString()
       );
       if (!isDirector) return errorResponse(403, "Only directors may remove observers");
       await corporationsCollection(db).updateOne(
@@ -957,8 +957,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "approve_ceo_compensation") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some((s) =>
-        s.directorCharacterId?.equals(character._id)
+      const isDirector = (corporation.boardOfDirectors ?? []).some(
+        (s) => String(s.directorCharacterId) === character._id.toString()
       );
       if (!isDirector) return errorResponse(403, "Only directors may approve CEO compensation");
       await corporationsCollection(db).updateOne(
@@ -969,8 +969,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (body.action === "purchase_do_insurance") {
-      const isDirector = (corporation.boardOfDirectors ?? []).some((s) =>
-        s.directorCharacterId?.equals(character._id)
+      const isDirector = (corporation.boardOfDirectors ?? []).some(
+        (s) => String(s.directorCharacterId) === character._id.toString()
       );
       if (!isDirector) return errorResponse(403, "Only directors may purchase D&O insurance");
       await corporationsCollection(db).updateOne(
