@@ -40,7 +40,10 @@ import {
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { equityPoolCurrency } from "@/lib/equities/marketPool";
-import { atomicallyDebitCorpLiquidCapital } from "@/lib/financialTxLog/atomicCashGuard";
+import {
+  atomicallyDebitCorpLiquidCapital,
+  refundCorpLiquidCapital,
+} from "@/lib/financialTxLog/atomicCashGuard";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import { creditTreasuryProceedsPaired } from "@/lib/nationalization/treasury";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -57,8 +60,8 @@ import { isEligibleAsSubsidiaryParent } from "../helpers";
 import { whollyOwnedBy } from "../sectorTransferSelection";
 import { sectorTransferObligationRefusal } from "../sectorTransferObligations";
 import {
-  GROUP_MERGE_COOLDOWN_TURNS,
   GROUP_TRANSFER_COOLDOWN_TURNS,
+  checkGroupMergeCooldown,
   groupCooldownRemaining,
   quoteGroupMerge,
   quoteGroupSectorTransfer,
@@ -75,9 +78,11 @@ function hasActiveTransitionOn(parent: Corporation, corpId: string): boolean {
 }
 
 /**
- * Debits the total restructuring fee from the parent, credits the 20%
- * regulatory slice to the federal treasury, and appends the 80% financial_services
- * advisory purchase schedule onto `parent.groupAdvisorySchedules`.
+ * Debits the total restructuring fee from the parent, credits the regulatory
+ * slice to the federal treasury, and appends the financial_services advisory
+ * purchase schedule onto `parent.groupAdvisorySchedules`. When `guardedTransition`
+ * is provided, the transition and schedule are pushed atomically under a
+ * no-overlap guard before treasury credit, refunding the debit on conflict.
  */
 async function chargeRestructuringFee(
   db: Db,
@@ -90,10 +95,65 @@ async function chargeRestructuringFee(
     scheduleId: string;
     now: Date;
     meta: Record<string, unknown>;
+    guardedTransition?: {
+      transition: NonNullable<Corporation["pendingGroupTransitions"]>[number];
+      involvedCorpIds: string[];
+    };
   }
 ): Promise<SubsidiaryCommandResult<{ debitedLocal: number }>> {
-  const { parent, split, startTurn, durationTurns, source, scheduleId, now, meta } = input;
-  if (!(split.totalFeeAnchor > 0)) return { ok: true, debitedLocal: 0 };
+  const {
+    parent,
+    split,
+    startTurn,
+    durationTurns,
+    source,
+    scheduleId,
+    now,
+    meta,
+    guardedTransition,
+  } = input;
+  const scheduleDoc =
+    split.advisoryPerTurnAnchor > 0
+      ? {
+          id: scheduleId,
+          countryId: parent.countryId,
+          startTurn: startTurn + 1,
+          endTurn: startTurn + Math.max(1, durationTurns),
+          perTurnAnchor: split.advisoryPerTurnAnchor,
+          source,
+        }
+      : null;
+
+  if (!(split.totalFeeAnchor > 0)) {
+    if (guardedTransition) {
+      const pushRes = await corporationsCollection(db).updateOne(
+        {
+          _id: parent._id,
+          pendingGroupTransitions: {
+            $not: {
+              $elemMatch: {
+                $or: [
+                  { fromCorpId: { $in: guardedTransition.involvedCorpIds } },
+                  { toCorpId: { $in: guardedTransition.involvedCorpIds } },
+                ],
+              },
+            },
+          },
+        },
+        {
+          $push: { pendingGroupTransitions: guardedTransition.transition },
+          $set: { updatedAt: now },
+        }
+      );
+      if (pushRes.matchedCount === 0) {
+        return fail(
+          "One of these corporations already has a merger or sector transfer in progress.",
+          409
+        );
+      }
+    }
+    return { ok: true, debitedLocal: 0 };
+  }
 
   const fxRate = await getCorpFxRate(db, parent);
   const currency = resolveCorpLiquidCurrencyCode(parent) ?? "USD";
@@ -108,6 +168,44 @@ async function chargeRestructuringFee(
   const debit = await atomicallyDebitCorpLiquidCapital(db, parent._id, totalLocal);
   if (!debit.ok) {
     return fail("The parent lacks funds to cover the restructuring fee.");
+  }
+
+  if (guardedTransition) {
+    const pushFields: Record<string, unknown> = {
+      pendingGroupTransitions: guardedTransition.transition,
+    };
+    if (scheduleDoc) pushFields.groupAdvisorySchedules = scheduleDoc;
+    const pushRes = await corporationsCollection(db).updateOne(
+      {
+        _id: parent._id,
+        pendingGroupTransitions: {
+          $not: {
+            $elemMatch: {
+              $or: [
+                { fromCorpId: { $in: guardedTransition.involvedCorpIds } },
+                { toCorpId: { $in: guardedTransition.involvedCorpIds } },
+              ],
+            },
+          },
+        },
+      },
+      { $push: pushFields, $set: { updatedAt: now } }
+    );
+    if (pushRes.matchedCount === 0) {
+      await refundCorpLiquidCapital(db, parent._id, totalLocal);
+      return fail(
+        "One of these corporations already has a merger or sector transfer in progress.",
+        409
+      );
+    }
+  } else if (scheduleDoc) {
+    await corporationsCollection(db).updateOne(
+      { _id: parent._id },
+      {
+        $push: { groupAdvisorySchedules: scheduleDoc },
+        $set: { updatedAt: now },
+      }
+    );
   }
 
   if (regulatoryLocal > 0) {
@@ -156,25 +254,6 @@ async function chargeRestructuringFee(
       ...meta,
     },
   });
-
-  if (split.advisoryPerTurnAnchor > 0) {
-    await corporationsCollection(db).updateOne(
-      { _id: parent._id },
-      {
-        $push: {
-          groupAdvisorySchedules: {
-            id: scheduleId,
-            countryId: parent.countryId,
-            startTurn,
-            endTurn: startTurn + Math.max(1, durationTurns) - 1,
-            perTurnAnchor: split.advisoryPerTurnAnchor,
-            source,
-          },
-        },
-        $set: { updatedAt: now },
-      }
-    );
-  }
 
   return { ok: true, debitedLocal: totalLocal };
 }
@@ -414,6 +493,8 @@ export interface StartGroupMergeInput {
   fromCorpId: string;
   toCorpId: string;
   dealMode: "stock" | "cash";
+  /** Optional shortened merge duration (clamped to [12, baseTurns]). */
+  targetTurns?: number;
   design?: {
     name: string;
     isPrivate: boolean;
@@ -491,13 +572,15 @@ export async function startGroupMerge(
     );
   }
 
-  const cdLeft = groupCooldownRemaining(
-    toCorp.lastGroupMergeTurn,
-    GROUP_MERGE_COOLDOWN_TURNS,
-    turn
-  );
-  if (cdLeft > 0) {
-    return fail(`${toCorp.name} is on merger cooldown for ${cdLeft} more turn(s).`, 409);
+  const cooldown = checkGroupMergeCooldown({
+    fromName: fromCorp.name,
+    fromLastMergeTurn: fromCorp.lastGroupMergeTurn,
+    toName: toCorp.name,
+    toLastMergeTurn: toCorp.lastGroupMergeTurn,
+    currentTurn: turn,
+  });
+  if (cooldown.blocked) {
+    return fail(cooldown.reason!, 409);
   }
 
   for (const corp of [parent, fromCorp, toCorp]) {
@@ -567,6 +650,7 @@ export async function startGroupMerge(
     toHasActiveBank: toCorp.bankCharter?.status === "active",
     fromBankCurrency: fromCorp.bankCharter?.currency ?? null,
     toBankCurrency: toCorp.bankCharter?.currency ?? null,
+    targetTurns: input.targetTurns,
   });
 
   if (quote.currencyConflict) {
@@ -575,6 +659,15 @@ export async function startGroupMerge(
   if (input.dealMode === "stock" && quote.hasMinority && !quote.stockAllowed) {
     return fail(
       quote.stockBlockReason ?? "Stock-for-stock rollover is not available for this pair."
+    );
+  }
+  if (
+    quote.effectiveMode === "stock" &&
+    toCorp.isPrivate &&
+    (!design || design.isPrivate || !(design.tickerSymbol?.trim() || toCorp.tickerSymbol))
+  ) {
+    return fail(
+      "Enter a 2 to 6 character ticker symbol to list a private surviving subsidiary publicly."
     );
   }
 
@@ -620,25 +713,14 @@ export async function startGroupMerge(
     }
   }
 
-  const freshParentForFee = (await corps.findOne({ _id: parent._id })) ?? parent;
-  const feeRes = await chargeRestructuringFee(db, {
-    parent: freshParentForFee,
-    split: quote.advisory,
-    startTurn: turn,
-    durationTurns: quote.turns,
-    source: "merge",
-    scheduleId: transitionId,
-    now,
-    meta: { fromCorpId: fromCorp._id.toString(), toCorpId: toCorp._id.toString() },
-  });
-  if (!feeRes.ok) return feeRes;
-
   const endsTurn = turn + quote.turns;
+  const fromIdHex = fromCorp._id.toString();
+  const toIdHex = toCorp._id.toString();
   const transition = {
     id: transitionId,
     kind: "merge" as const,
-    fromCorpId: fromCorp._id.toString(),
-    toCorpId: toCorp._id.toString(),
+    fromCorpId: fromIdHex,
+    toCorpId: toIdHex,
     fromName: fromCorp.name,
     toName: toCorp.name,
     dealMode: quote.effectiveMode,
@@ -646,8 +728,11 @@ export async function startGroupMerge(
     startedTurn: turn,
     endsTurn,
     totalTurns: quote.turns,
+    baseTurns: quote.baseTurns,
+    baseIntegrationFeeAnchor: quote.integrationFeeAnchor,
+    speedupFeeAnchor: quote.speedupFeeAnchor,
     marginPenaltyPts: quote.marginPenaltyPts,
-    upfrontFeeAnchor: quote.integrationFeeAnchor,
+    upfrontFeeAnchor: quote.advisory.totalFeeAnchor,
     buyoutPaidAnchor,
     advisoryPerTurnAnchor: quote.advisory.advisoryPerTurnAnchor,
     ...(design
@@ -663,16 +748,33 @@ export async function startGroupMerge(
       : {}),
   };
 
-  await Promise.all([
-    corps.updateOne(
-      { _id: parent._id },
-      { $push: { pendingGroupTransitions: transition }, $set: { updatedAt: now } }
-    ),
-    corps.updateMany(
-      { _id: { $in: [fromCorp._id, toCorp._id] } },
-      { $set: { "groupRestructuringPenalty.mergeUntilTurn": endsTurn, updatedAt: now } }
-    ),
-  ]);
+  const freshParentForFee = (await corps.findOne({ _id: parent._id })) ?? parent;
+  const feeRes = await chargeRestructuringFee(db, {
+    parent: freshParentForFee,
+    split: quote.advisory,
+    startTurn: turn,
+    durationTurns: quote.turns,
+    source: "merge",
+    scheduleId: transitionId,
+    now,
+    meta: {
+      fromCorpId: fromIdHex,
+      toCorpId: toIdHex,
+      baseTurns: quote.baseTurns,
+      targetTurns: quote.turns,
+      speedupFeeAnchor: quote.speedupFeeAnchor,
+    },
+    guardedTransition: {
+      transition,
+      involvedCorpIds: [fromIdHex, toIdHex],
+    },
+  });
+  if (!feeRes.ok) return feeRes;
+
+  await corps.updateMany(
+    { _id: { $in: [fromCorp._id, toCorp._id] } },
+    { $set: { "groupRestructuringPenalty.mergeUntilTurn": endsTurn, updatedAt: now } }
+  );
 
   return { ok: true, transitionId, endsTurn };
 }

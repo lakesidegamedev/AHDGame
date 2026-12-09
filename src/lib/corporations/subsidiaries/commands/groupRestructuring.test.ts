@@ -55,6 +55,7 @@ import {
   startGroupMerge,
   startGroupSectorTransfer,
 } from "./groupRestructuring";
+import { cancelGroupMerge, expediteGroupMerge } from "./groupMergeLifecycle";
 import { settleDueGroupTransitions } from "./groupRestructuringSettle";
 
 describe("subsidiary group restructuring & unformalized visibility", () => {
@@ -256,6 +257,8 @@ describe("subsidiary group restructuring & unformalized visibility", () => {
     expect(parentMid.pendingGroupTransitions).toHaveLength(1);
     expect(parentMid.groupAdvisorySchedules).toHaveLength(1);
     expect(parentMid.groupAdvisorySchedules![0]!.countryId).toBe("US");
+    expect(parentMid.groupAdvisorySchedules![0]!.startTurn).toBe(483);
+    expect(parentMid.groupAdvisorySchedules![0]!.endTurn).toBe(518);
 
     const jpmMid = await loadCorp(jpmId);
     expect(jpmMid.groupRestructuringPenalty?.mergeUntilTurn).toBe(518);
@@ -502,5 +505,278 @@ describe("subsidiary group restructuring & unformalized visibility", () => {
     expect(parentAfter.pendingGroupTransitions ?? []).toHaveLength(0);
     const jpmAfter = await loadCorp(jpmId);
     expect(jpmAfter.groupRestructuringPenalty?.mergeUntilTurn).toBeUndefined();
+  });
+
+  it("enforces the 48-turn merger cooldown on fromCorp as well as toCorp", async () => {
+    // Make BofA 100% owned so JPM stays wholly owned after the first merge and can
+    // attempt a subsequent wholly-owned absorption into the parent without needing buyout pools.
+    await memory.collection("corporations").updateOne(
+      { _id: bofaId },
+      {
+        $set: {
+          shareholders: [{ corporationId: parentId, shares: 10_000 }],
+          publicFloat: 0,
+        },
+      }
+    );
+
+    const start = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: bofaId.toString(),
+      toCorpId: jpmId.toString(),
+      dealMode: "cash",
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(start.ok).toBe(true);
+    if (!start.ok) return;
+
+    await settleDueGroupTransitions(
+      db,
+      [await loadCorp(parentId), await loadCorp(jpmId), await loadCorp(bofaId)],
+      start.endsTurn,
+      now
+    );
+
+    const jpmSettled = await loadCorp(jpmId);
+    expect(jpmSettled.lastGroupMergeTurn).toBe(518);
+
+    // Putting JPM in the Absorb (fromCorp) slot must still be blocked for 48 turns.
+    const blockedSwap = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: jpmId.toString(),
+      toCorpId: parentId.toString(),
+      dealMode: "cash",
+      actor: { userId: userId.toString() },
+      turn: 518 + 47,
+      now,
+    });
+    expect(blockedSwap.ok).toBe(false);
+    if (!blockedSwap.ok) {
+      expect(blockedSwap.status).toBe(409);
+      expect(blockedSwap.error).toContain("1 more turn");
+    }
+
+    // At turn 518 + 48, cooldown has cleared.
+    const allowedAfter = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: jpmId.toString(),
+      toCorpId: parentId.toString(),
+      dealMode: "cash",
+      actor: { userId: userId.toString() },
+      turn: 518 + 48,
+      now,
+    });
+    expect(allowedAfter.ok).toBe(true);
+  });
+
+  it("cancels an in-progress merger, clears penalties, refunds unspent advisory, and prevents double-refund", async () => {
+    const cashBefore = (await loadCorp(parentId)).liquidCapital;
+    const start = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: jpmId.toString(),
+      toCorpId: parentId.toString(),
+      dealMode: "cash",
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(start.ok).toBe(true);
+    if (!start.ok) return;
+
+    const parentMid = await loadCorp(parentId);
+    const feeDebited = cashBefore - parentMid.liquidCapital;
+    const viewMid = await groupManagementView(db, parentMid, userId.toString());
+    expect(viewMid!.activeAdvisoryPerTurnAnchor).toBe(
+      Math.round(parentMid.pendingGroupTransitions![0]!.advisoryPerTurnAnchor)
+    );
+
+    // Cancel after 6 turns elapsed (turns 483..488 delivered, 18 turns left).
+    const cancelled = await cancelGroupMerge(db, {
+      parent: parentMid,
+      transitionId: start.transitionId,
+      actor: { userId: userId.toString() },
+      turn: 488,
+      now,
+    });
+    expect(cancelled.ok).toBe(true);
+    if (!cancelled.ok) return;
+    expect(cancelled.elapsedTurns).toBe(6);
+    expect(cancelled.unspentTurns).toBe(18);
+    expect(cancelled.buyoutRetained).toBe(false);
+
+    const parentAfter = await loadCorp(parentId);
+    const jpmAfter = await loadCorp(jpmId);
+    expect(parentAfter.pendingGroupTransitions ?? []).toHaveLength(0);
+    expect(parentAfter.groupAdvisorySchedules ?? []).toHaveLength(0);
+    expect(parentAfter.groupRestructuringPenalty?.mergeUntilTurn).toBeUndefined();
+    expect(jpmAfter.groupRestructuringPenalty?.mergeUntilTurn).toBeUndefined();
+    expect(parentAfter.lastGroupMergeTurn).toBeUndefined();
+    expect(jpmAfter.lastGroupMergeTurn).toBeUndefined();
+
+    // Exact cash conservation: paid = 20% regulatory + 6/24 advisory + refund.
+    const expectedRegulatory = Math.round(feeDebited * 0.2);
+    const expectedAdvisory = feeDebited - expectedRegulatory;
+    const expectedRefund = Math.round((expectedAdvisory * 18) / 24);
+    expect(cancelled.refundLocal).toBe(expectedRefund);
+    expect(parentAfter.liquidCapital).toBe(parentMid.liquidCapital + expectedRefund);
+
+    // View advisory spend immediately drops to 0.
+    const viewAfter = await groupManagementView(db, parentAfter, userId.toString());
+    expect(viewAfter!.activeAdvisoryPerTurnAnchor).toBe(0);
+
+    // Repeating cancel on a stale parent snapshot cannot double-refund.
+    const repeat = await cancelGroupMerge(db, {
+      parent: parentMid,
+      transitionId: start.transitionId,
+      actor: { userId: userId.toString() },
+      turn: 488,
+      now,
+    });
+    expect(repeat.ok).toBe(false);
+    expect((await loadCorp(parentId)).liquidCapital).toBe(parentAfter.liquidCapital);
+  });
+
+  it("supports speeding up a merger at initiation and mid-flight down to the 12-turn floor", async () => {
+    // 1. Initiation speedup: 24t -> 12t costs baseFee + 3x baseFee (100% of speedup -> financial_services).
+    const cashStart = (await loadCorp(parentId)).liquidCapital;
+    const fastStart = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: jpmId.toString(),
+      toCorpId: parentId.toString(),
+      dealMode: "cash",
+      targetTurns: 12,
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(fastStart.ok).toBe(true);
+    if (!fastStart.ok) return;
+    expect(fastStart.endsTurn).toBe(482 + 12);
+    const parentFast = await loadCorp(parentId);
+    const fastTr = parentFast.pendingGroupTransitions![0]!;
+    expect(fastTr.kind).toBe("merge");
+    if (fastTr.kind === "merge") {
+      expect(fastTr.baseTurns).toBe(24);
+      expect(fastTr.speedupFeeAnchor).toBe(fastTr.baseIntegrationFeeAnchor! * 3);
+      expect(cashStart - parentFast.liquidCapital).toBe(
+        fastTr.baseIntegrationFeeAnchor! + fastTr.speedupFeeAnchor!
+      );
+    }
+
+    // Cancel immediately so we can test mid-merger speedup cleanly on the same pair.
+    const cancelFast = await cancelGroupMerge(db, {
+      parent: parentFast,
+      transitionId: fastStart.transitionId,
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(cancelFast.ok).toBe(true);
+
+    // 2. Start standard 24t merge at turn 482, then accelerate mid-flight on turn 488 down to 12t.
+    const stdStart = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: jpmId.toString(),
+      toCorpId: parentId.toString(),
+      dealMode: "cash",
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(stdStart.ok).toBe(true);
+    if (!stdStart.ok) return;
+    expect(stdStart.endsTurn).toBe(506);
+
+    const parentBeforeBoost = await loadCorp(parentId);
+    const boost = await expediteGroupMerge(db, {
+      parent: parentBeforeBoost,
+      transitionId: stdStart.transitionId,
+      targetTotalTurns: 12,
+      actor: { userId: userId.toString() },
+      turn: 488,
+      now,
+    });
+    expect(boost.ok).toBe(true);
+    if (!boost.ok) return;
+    expect(boost.endsTurn).toBe(494);
+    expect(boost.totalTurns).toBe(12);
+    expect(boost.turnsSaved).toBe(12);
+
+    const parentAfterBoost = await loadCorp(parentId);
+    const jpmAfterBoost = await loadCorp(jpmId);
+    expect(parentAfterBoost.liquidCapital).toBe(parentBeforeBoost.liquidCapital - boost.extraLocal);
+    expect(parentAfterBoost.groupRestructuringPenalty?.mergeUntilTurn).toBe(494);
+    expect(jpmAfterBoost.groupRestructuringPenalty?.mergeUntilTurn).toBe(494);
+    expect(parentAfterBoost.groupAdvisorySchedules).toHaveLength(1);
+    expect(parentAfterBoost.groupAdvisorySchedules![0]!.startTurn).toBe(489);
+    expect(parentAfterBoost.groupAdvisorySchedules![0]!.endTurn).toBe(494);
+
+    // View active advisory spend reconciles with the repacked transition rate on turn 488.
+    await memory
+      .collection("gameState")
+      .updateOne({ _id: "current" }, { $set: { currentTurn: 488 } });
+    const viewBoost = await groupManagementView(db, parentAfterBoost, userId.toString());
+    expect(viewBoost!.activeAdvisoryPerTurnAnchor).toBe(Math.round(boost.advisoryPerTurnAnchor));
+
+    // Cannot speed up below the 12-turn floor.
+    const belowFloor = await expediteGroupMerge(db, {
+      parent: parentAfterBoost,
+      transitionId: stdStart.transitionId,
+      targetTotalTurns: 10,
+      actor: { userId: userId.toString() },
+      turn: 488,
+      now,
+    });
+    expect(belowFloor.ok).toBe(false);
+
+    // Settles cleanly on the accelerated turn 494 and prunes the schedule.
+    const settled = await settleDueGroupTransitions(
+      db,
+      [parentAfterBoost, jpmAfterBoost],
+      494,
+      now
+    );
+    expect(settled.mergesCompleted).toBe(1);
+    expect(settled.schedulesPruned).toBe(1);
+  });
+
+  it("allows stock-for-stock merge into a private subsidiary when design lists it publicly", async () => {
+    await memory
+      .collection("corporations")
+      .updateOne({ _id: jpmId }, { $set: { isPrivate: true }, $unset: { tickerSymbol: "" } });
+    const start = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: bofaId.toString(),
+      toCorpId: jpmId.toString(),
+      dealMode: "stock",
+      design: {
+        name: "Public Combined Bank",
+        isPrivate: false,
+        tickerSymbol: "PCB",
+        primaryType: "financial",
+        secondaryType: null,
+        ceoSource: "to",
+        dividendFloorPct: 10,
+        directiveSource: "to",
+      },
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(start.ok).toBe(true);
+    if (!start.ok) return;
+
+    const settled = await settleDueGroupTransitions(
+      db,
+      [await loadCorp(parentId), await loadCorp(jpmId), await loadCorp(bofaId)],
+      start.endsTurn,
+      now
+    );
+    expect(settled.mergesCompleted).toBe(1);
+    const merged = await loadCorp(jpmId);
+    expect(merged.isPrivate).toBe(false);
+    expect(merged.tickerSymbol).toBe("PCB");
   });
 });
