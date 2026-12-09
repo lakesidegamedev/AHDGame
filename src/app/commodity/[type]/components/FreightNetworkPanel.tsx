@@ -61,13 +61,13 @@ export default function FreightNetworkPanel({ data }: { data: CommodityDetail })
                 <td className="py-2 text-right tabular-nums text-foreground">
                   {row.fullCapacityOneHopEstimate == null
                     ? t("estimateUnavailable")
-                    : formatUnits(row.fullCapacityOneHopEstimate, "TEU/day")}
+                    : formatUnits(row.fullCapacityOneHopEstimate, "TEU/turn")}
                 </td>
                 <td className="py-2 text-right tabular-nums text-muted">
-                  {formatUnits(row.observedLoad, "TEU/day")}
+                  {formatUnits(row.observedLoad, "TEU/turn")}
                 </td>
                 <td className="py-2 text-right tabular-nums text-muted">
-                  {formatUnits(row.capacity, "TEU/day")}
+                  {formatUnits(row.capacity, "TEU/turn")}
                 </td>
               </tr>
             ))}
@@ -76,13 +76,13 @@ export default function FreightNetworkPanel({ data }: { data: CommodityDetail })
                 {unavailableStates > 0 ? t("subtotal") : t("total")}
               </td>
               <td className="py-2 text-right tabular-nums text-foreground">
-                {formatUnits(totals.estimate, "TEU/day")}
+                {formatUnits(totals.estimate, "TEU/turn")}
               </td>
               <td className="py-2 text-right tabular-nums text-muted">
-                {formatUnits(totals.load, "TEU/day")}
+                {formatUnits(totals.load, "TEU/turn")}
               </td>
               <td className="py-2 text-right tabular-nums text-muted">
-                {formatUnits(totals.capacity, "TEU/day")}
+                {formatUnits(totals.capacity, "TEU/turn")}
               </td>
             </tr>
           </tbody>

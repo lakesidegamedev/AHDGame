@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import RegionalBreakdown, { regionFooterRows } from "./RegionalBreakdown";
 
@@ -25,6 +25,43 @@ const base = {
 };
 
 describe("RegionalBreakdown", () => {
+  it("uses the state card’s rounded freight balance", () => {
+    render(
+      <RegionalBreakdown
+        {...base}
+        reconcileFreight
+        stateSupply={{ CA: 10.4 }}
+        stateDemand={{ CA: 5.6 }}
+        nationalSupply={{ US: 20.4 }}
+        nationalDemand={{ US: 25.6 }}
+        unit="TEU"
+      />
+    );
+    expect(screen.getAllByText("10 TEU").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("6 TEU").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("+4 TEU").length).toBeGreaterThan(0);
+    expect(screen.queryByText("+4.8 TEU")).toBeNull();
+    const national = within(screen.getByRole("row", { name: /country total/i }));
+    expect(national.getByText("20 TEU")).toBeTruthy();
+    expect(national.getByText("26 TEU")).toBeTruthy();
+    expect(national.getByText("-6 TEU")).toBeTruthy();
+  });
+
+  it("makes the rendered regional and national freight rows add up", () => {
+    const [other, total] = regionFooterRows({
+      ids: ["CA"],
+      visible: ["CA"],
+      stateSupply: { CA: 4507.95 },
+      stateDemand: { CA: 1382.69 },
+      total: { supply: 47655.88, demand: 49890.46 },
+      reconcileFreight: true,
+    });
+
+    expect(other.label).toBe("Other national volume");
+    expect(4508 + other.supply).toBe(total.supply);
+    expect(1383 + other.demand).toBe(total.demand);
+  });
+
   it("lists countries without regions as economy-only rows without repeating active countries", () => {
     render(
       <RegionalBreakdown

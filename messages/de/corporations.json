@@ -49,6 +49,30 @@
       }
     },
     "sectorInvestment": {
+      "fundedFreight": {
+        "title": "Fracht im Bundesstaat",
+        "turn": "{state} (Runde {turn})",
+        "state_short": "Lokaler Engpass",
+        "national_short": "Lokaler Überschuss",
+        "covered": "Angebot deckt Nachfrage",
+        "quiet": "Kein lokaler Markt",
+        "rule": "Lokale Angebote werden zuerst mit Käufern im Bundesstaat abgeglichen. Überschüsse können im landesweiten Markt angeboten werden. Die Frachtseite zeigt dieselben Werte pro Runde.",
+        "surplusNote": "Überschüsse in {state} können auf dem landesweiten Markt ({country}) angeboten werden. Dort übersteigt die Nachfrage das Angebot.",
+        "shortageNote": "Die Frachtnachfrage in {state} übersteigt das lokale Angebot. Käufer können auf dem landesweiten Markt ({country}) weitere Kapazität suchen.",
+        "supply": "Lokales Angebot",
+        "demand": "Lokale Nachfrage",
+        "units": "TEU/Runde",
+        "chart": "Frachtmarkt {state}, Angebot {supply} und Nachfrage {demand} TEU pro Runde",
+        "national": "Landesweiter Markt ({country})",
+        "modelledNational": "Geschätzte Landeswerte ({country})",
+        "totals": "{supply} Angebot / {demand} Nachfrage TEU/Runde",
+        "link": "Frachtmarkt ansehen",
+        "explainer": "So funktioniert Fracht",
+        "funded": "Jedes Land hat einen Frachtmarkt. Käufer im selben Bundesstaat werden zuerst bedient. Überschüsse fließen in den landesweiten Markt. Prüfe bei der Standortwahl die Werte des Bundesstaats und des Landes.",
+        "legacy": "Fracht ist ein gemeinsamer Dienstleistungsmarkt. Schüttgut und Spezialfracht sind Ladungsarten ohne eigene Produkte oder reservierte Kapazitäten. Beide nutzen dieselbe Flotte. Spezialfracht benötigt pro Einheit dreimal so viele TEU.",
+        "scope": "Diese Seite zeigt das gesamte Angebot und die gesamte Nachfrage pro Runde. Der Verkaufsanteil eines Unternehmenssektors bezieht sich allein auf seine eigenen Verkäufe und kann daher vom Marktwert abweichen.",
+        "modelled": "Für diese Runde liegt kein Abrechnungsbuch vor. Die Landeswerte stammen aus dem Marktmodell."
+      },
       "freightNoneEstimate": "Die Produktion dieses Sektors läuft über Kabel oder Leitung, nicht per Fracht, und braucht daher keine eigenen TEU.",
       "forecastUnavailableReasons": {
         "noCapacity": "Noch kein Gewinn und keine Amortisation: In diesem Sektor laufen keine Anlagen, daher gibt es kein Ergebnis zum Hochrechnen. Die Anzeige erscheint, sobald die ersten Anlagen eröffnet sind und eine Runde gelaufen ist.",
