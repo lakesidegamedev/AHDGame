@@ -69,6 +69,8 @@ interface BoardData {
   holders: BoardElectionHolder[];
   candidates: BoardCandidate[];
   ballots: BoardBallot[];
+  nppVoteStats?: Record<string, number>;
+  canVote?: boolean;
   currentTurn: number;
   totalVotingPower: number;
   effectiveness: Effectiveness;
@@ -632,7 +634,8 @@ export default function BoardTab({
   }
 
   const myShareholder = corporation.shareholders.find((sh) => sh.characterId === myCharacterId);
-  const isShareholder = !!myShareholder && myShareholder.shares > 0;
+  const isShareholder =
+    (!!myShareholder && myShareholder.shares > 0) || boardData?.canVote === true;
   const isDirector = boardData.board.some((s) => s.directorCharacterId === myCharacterId);
 
   return (
@@ -782,6 +785,8 @@ export default function BoardTab({
           ballots={boardData.ballots}
           holders={boardData.holders}
           canVote
+          myCharacterId={myCharacterId}
+          nppVoteStats={boardData.nppVoteStats}
           runningFor={runningFor}
           votingFor={votingFor}
           onRun={handleRunForSeat}
