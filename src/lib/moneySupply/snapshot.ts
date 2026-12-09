@@ -1,9 +1,10 @@
-import type { Db } from "mongodb";
+import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { ZOD_CURRENCY_ENUM, type CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
-import type { GameConfig, MoneySupplySnapshot } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { MoneySupplySnapshot } from "@/lib/db/types/moneySupply";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
-import { annualizedMoneyGrowthPct, MONEY_ACCOUNTING_VERSION } from "./calculate";
+import { annualizedMoneyGrowthPct, MONEY_ACCOUNTING_VERSION } from "./rules/calculate";
 import { seedMoneySupplyBaselines } from "./seed";
 import { isMoneySupplyEnabledFromConfig } from "./featureFlag";
 import {
@@ -20,7 +21,7 @@ import {
   HOUSEHOLD_LIQUID_RATIO,
   HOUSEHOLD_SAVINGS_RATIO,
   type MutableComponents,
-} from "./assemble";
+} from "@/lib/moneySupply/rules/assemble";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
@@ -55,17 +56,24 @@ type SnapshotMoneySupplyConfig = GameConfig & {
 };
 
 export async function snapshotMoneySupply(db: Db, turn: number): Promise<number> {
-  const config = await gameConfigCollection<SnapshotMoneySupplyConfig>(db).findOne(
-    { _id: "default" },
-    {
-      projection: {
-        moneySupplyEnabled: 1,
-        treasuryCashLedgerEnabled: 1,
-        privateBankingEnabled: 1,
-        bankConstructionFinanceEnabled: 1,
-      },
-    }
-  );
+  const [config, gameState] = await Promise.all([
+    gameConfigCollection<SnapshotMoneySupplyConfig>(db).findOne(
+      { _id: "default" },
+      {
+        projection: {
+          moneySupplyEnabled: 1,
+          treasuryCashLedgerEnabled: 1,
+          privateBankingEnabled: 1,
+          bankConstructionFinanceEnabled: 1,
+        },
+      }
+    ),
+    gameStateCollection<{
+      _id: string;
+      preset?: string;
+      worldEpochId?: string;
+    }>(db).findOne({ _id: "current" }, { projection: { preset: 1, worldEpochId: 1 } }),
+  ]);
   if (!isMoneySupplyEnabledFromConfig(config)) return 0;
   const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
   const constructionCashEnabled =
@@ -73,11 +81,6 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     config?.privateBankingEnabled === true &&
     config?.bankConstructionFinanceEnabled === true;
 
-  const gameState = await gameStateCollection<{
-    _id: string;
-    preset?: string;
-    worldEpochId?: string;
-  }>(db).findOne({ _id: "current" }, { projection: { preset: 1, worldEpochId: 1 } });
   const preset = gameState?.preset ?? DEFAULT_SEED_PRESET;
   const currencyFor = (countryId: CountryId) => homeCurrency(countryId, preset);
   const bankProjection = {
@@ -87,6 +90,7 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     forexRevenue: 1,
     spreadFeeReserveBalances: 1,
     netMoneyCreatedLifetime: 1,
+    overnightRepoBalance: 1,
   };
   let banks = await centralBanksCollection(db).find({}, { projection: bankProjection }).toArray();
   if (banks.some((bank) => bank.externalBroadMoney == null)) {
@@ -399,28 +403,32 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
   ]);
 
   const now = new Date();
-  let written = 0;
-
-  // Writes one moneySupplySnapshot row for a currency, reading whatever this
-  // turn's byCurrency pass already accumulated for it (household/government/
-  // corporate/NPP/party components are keyed by currency and populated above
-  // regardless of central-bank existence — only the write itself was ever
-  // gated on having a bank doc).
-  async function writeSnapshot(
+  const snapshots = moneySupplySnapshotsCollection<MoneySupplySnapshot>(db);
+  const queued: Array<{
+    countryId: CountryId;
+    bankId: string;
+    netMoneyCreatedLifetime: number;
+    overnightRepoBalance: number;
+  }> = [];
+  const queueSnapshot = (
     countryId: CountryId,
     bankId: string,
-    netMoneyCreatedLifetime: number
-  ): Promise<void> {
+    netMoneyCreatedLifetime: number,
+    overnightRepoBalance: number
+  ) => {
+    queued.push({ countryId, bankId, netMoneyCreatedLifetime, overnightRepoBalance });
+  };
+  // Every currency shares one component total, including countries without a central bank.
+  function buildSnapshot(
+    countryId: CountryId,
+    bankId: string,
+    netMoneyCreatedLifetime: number,
+    overnightRepoBalance: number,
+    priorByCurrency: ReadonlyMap<CurrencyCode, { turn: number; m2: number }>
+  ): MoneySupplySnapshot {
     const currencyCode = currencyFor(countryId);
     const aggregates = aggregatesForCurrency(byCurrency, currencyCode);
-    const prior = await moneySupplySnapshotsCollection<MoneySupplySnapshot>(db).findOne(
-      {
-        currencyCode,
-        accountingVersion: MONEY_ACCOUNTING_VERSION,
-        turn: { $lte: Math.max(0, turn - 12) },
-      },
-      { sort: { turn: -1 }, projection: { turn: 1, m2: 1 } }
-    );
+    const prior = priorByCurrency.get(currencyCode);
     const doc: MoneySupplySnapshot = {
       _id: `${turn}:${currencyCode}`,
       turn,
@@ -441,25 +449,19 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
       newHouseholdIncomeLifetime: newHouseholdIncome.get(currencyCode)?.lifetime ?? 0,
       householdSpendingPowerTurn: spendingPower.get(currencyCode)?.turn ?? 0,
       householdSpendingPowerLifetime: spendingPower.get(currencyCode)?.lifetime ?? 0,
+      overnightRepoBalance,
       createdAt: now,
     };
-    await moneySupplySnapshotsCollection<MoneySupplySnapshot>(db).replaceOne(
-      { _id: doc._id },
-      doc,
-      { upsert: true }
-    );
-    written++;
+    return doc;
   }
 
-  const writesByCurrency = new Map<CurrencyCode, Array<() => Promise<void>>>();
-  const queueSnapshot = (countryId: CountryId, bankId: string, netMoneyCreatedLifetime: number) => {
-    const currencyCode = currencyFor(countryId);
-    const queue = writesByCurrency.get(currencyCode) ?? [];
-    queue.push(() => writeSnapshot(countryId, bankId, netMoneyCreatedLifetime));
-    writesByCurrency.set(currencyCode, queue);
-  };
   for (const bank of banks)
-    queueSnapshot(bank.countryId, bank._id, bank.netMoneyCreatedLifetime ?? 0);
+    queueSnapshot(
+      bank.countryId,
+      bank._id,
+      bank.netMoneyCreatedLifetime ?? 0,
+      Math.max(0, bank.overnightRepoBalance ?? 0)
+    );
 
   // Countries with no central bank still accumulate real money-supply
   // components above, keyed by their own currency. The loop below writes a
@@ -476,16 +478,41 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     const currencyCode = currencyFor(countryId);
     if (writtenCurrencies.has(currencyCode)) continue;
     writtenCurrencies.add(currencyCode);
-    queueSnapshot(countryId, countryId, 0);
+    queueSnapshot(countryId, countryId, 0, 0);
   }
 
-  await Promise.all(
-    [...writesByCurrency.values()].map(async (queue) => {
-      for (const write of queue) await write();
-    })
-  );
-
-  return written;
+  if (queued.length === 0) return 0;
+  const priorRows = await snapshots
+    .aggregate<{
+      _id: CurrencyCode;
+      turn: number;
+      m2: number;
+    }>([
+      {
+        $match: {
+          currencyCode: { $in: [...new Set(queued.map((row) => currencyFor(row.countryId)))] },
+          accountingVersion: MONEY_ACCOUNTING_VERSION,
+          turn: { $lte: Math.max(0, turn - 12) },
+        },
+      },
+      { $sort: { currencyCode: 1, turn: -1 } },
+      { $group: { _id: "$currencyCode", turn: { $first: "$turn" }, m2: { $first: "$m2" } } },
+    ])
+    .toArray();
+  const priorByCurrency = new Map(priorRows.map((row) => [row._id, row]));
+  const ops: AnyBulkWriteOperation<MoneySupplySnapshot>[] = queued.map((row) => {
+    const doc = buildSnapshot(
+      row.countryId,
+      row.bankId,
+      row.netMoneyCreatedLifetime,
+      row.overnightRepoBalance,
+      priorByCurrency
+    );
+    return { replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true } };
+  });
+  // Shared-currency banks replace the same row in bank order.
+  await snapshots.bulkWrite(ops, { ordered: true });
+  return queued.length;
 }
 
 /** @internal test helper — empty component row */

@@ -13,7 +13,6 @@ import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import { admittedStateIdsAsOf } from "./statehoodAdmission";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { statesCollection } from "@/lib/db/repositories/states";
-import type { Document } from "mongodb";
 import { SOVEREIGNTY_REGIONS } from "@/lib/referendum/rules/sovereigntyRegions";
 import {
   departedRegions,
@@ -185,17 +184,12 @@ export async function loadApportionment(
 ): Promise<Apportionment> {
   // One read covers the US states and any successor country that has seceded.
   const successors = successorCountryIds(SOVEREIGNTY_REGIONS, "US");
-  const rows = (await statesCollection<Document>(db)
-    .find(
+  const rows = await statesCollection(db)
+    .find<{ _id: string; countryId?: string; houseDistricts?: number; admittedYear?: number }>(
       { countryId: { $in: ["US", ...successors] } },
       { projection: { _id: 1, countryId: 1, houseDistricts: 1, admittedYear: 1 } }
     )
-    .toArray()) as unknown as Array<{
-    _id: string;
-    countryId?: string;
-    houseDistricts?: number;
-    admittedYear?: number;
-  }>;
+    .toArray();
   const successorSet: ReadonlySet<string> = new Set(successors);
   const usStates = rows.filter((row) => !successorSet.has(row.countryId ?? ""));
   const seated = new Set(

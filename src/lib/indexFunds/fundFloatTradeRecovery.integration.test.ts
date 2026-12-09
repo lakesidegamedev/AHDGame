@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MongoClient, ObjectId, type Db } from "mongodb";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { getDb } from "@/lib/mongodb";
 import { executeFundShareBuy, type FundShareBuyBatch } from "./fundCron";

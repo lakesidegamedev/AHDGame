@@ -1,7 +1,7 @@
 import { corporateDiscretionaryCashGuard } from "@/lib/corporations/rules/discretionaryCash";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 
 import { corpDailyGrossRevenuePricingLocal } from "@/lib/corporations/dailyGrossRevenue";
@@ -14,13 +14,12 @@ import {
   getCommittedLane,
   getExclusiveRivalIds,
   getNodePrereqIds,
-  sumStrengthGrants,
-  techNodeCashCost,
-  type CanUnlockResult,
-  type UnlockBlockReason,
-} from "@/lib/constants/techTree";
+  getSectorTechEffectBreakdown,
+} from "@/lib/techTree/rules/selectors";
+import { sumStrengthGrants } from "@/lib/constants/techTree/effects";
+import { techNodeCashCost } from "@/lib/constants/techTree/costs";
+import type { CanUnlockResult, UnlockBlockReason } from "@/lib/constants/techTree/selectorsTables";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
-import { getSectorTechEffectBreakdown } from "@/lib/techTree/rules/selectors";
 import { inputEfficiencyHeadroom } from "@/lib/techTree/rules/inputEfficiencyHeadroom";
 import { loadLegacyTechContext } from "@/lib/corporations/techTree/legacyTechContext";
 

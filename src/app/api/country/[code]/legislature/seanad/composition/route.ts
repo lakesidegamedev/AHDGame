@@ -7,7 +7,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { deriveSeanadComposition } from "@/lib/ireland/seanadComposition";
+import { deriveSeanadComposition } from "@/lib/countries/ie/data/seanadComposition";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ code: string }> }) {

@@ -10,7 +10,7 @@ import {
   type SupplyAgreementOffer,
   type SupplyAgreement,
 } from "@/lib/db/types/supplyAgreement";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { GameState } from "@/lib/db/types/gameState";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commodities";

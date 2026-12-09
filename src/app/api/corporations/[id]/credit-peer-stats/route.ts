@@ -4,8 +4,9 @@ import { handleRouteError } from "@/lib/api/errors";
 import { getAuthUser } from "@/lib/auth";
 import { shouldRedactCorporationForViewer } from "@/lib/corporations/reservedCorporateHoldings";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { getBondCouponRate } from "@/lib/constants/bonds";
+import { loadCountryExpectedInflationForBonds } from "@/lib/bonds/expectedInflationSpread";
 import { getCountryConfig } from "@/lib/constants/countries";
 import { CREDIT_RATINGS, type CreditRating } from "@/lib/db/types/centralBank";
 import { getGameState } from "@/lib/gameState";
@@ -45,7 +46,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     // Scope the corps scan by country in the DB rather than filtering in
     // memory. Share the centralBanks load with other corp-detail routes via
     // the per-turn cache.
-    const [sameCountryCorps, refData] = await Promise.all([
+    const [sameCountryCorps, refData, expectedInflation] = await Promise.all([
       corporationsCollection(db)
         .find({ countryId })
         .project<
@@ -62,6 +63,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
         })
         .toArray(),
       getTurnReferenceData(db, currentTurn),
+      loadCountryExpectedInflationForBonds(db, countryId),
     ]);
     const { centralBanks } = refData;
 
@@ -96,7 +98,12 @@ export async function GET(_request: Request, { params }: RouteParams) {
       let sumCoupon = 0;
       for (const p of peers) {
         sumC += p.creditCompositeSnapshot ?? 0;
-        sumCoupon += getBondCouponRate(prime, parseRating(p.creditRatingSnapshot));
+        sumCoupon += getBondCouponRate(
+          prime,
+          parseRating(p.creditRatingSnapshot),
+          undefined,
+          expectedInflation
+        );
       }
       const n = peers.length;
       return {

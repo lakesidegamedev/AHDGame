@@ -4,11 +4,11 @@ import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";
-import { JP_REGIONS } from "@/lib/constants/japan";
-import type { State } from "@/lib/db/types";
-import { loadUsPoliticalStateIds } from "@/lib/elections/usPoliticalHome";
+import { JP_REGIONS } from "@/lib/countries/jp/data/jpRegionDirectory";
+import { loadUsPoliticalStateIds } from "@/lib/countries/us/politicalHome";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { statesCollection } from "@/lib/db/repositories/states";
+import { stateProjection } from "./projection";
 
 /** JP playable region `_id`s — must match `jpRegions` / `JP_REGIONS`. */
 const JP_PLAYABLE_REGION_IDS = JP_REGIONS.map((r) => r.id);
@@ -42,7 +42,10 @@ export async function GET(request: NextRequest) {
       }
       query = { $or: orClauses };
     }
-    let states = await statesCollection(db).find(query).sort({ name: 1 }).toArray();
+    let states = await statesCollection(db)
+      .find(query, { projection: stateProjection })
+      .sort({ name: 1 })
+      .toArray();
 
     if (playableHome) {
       const { residentPoliticalIds } = await loadUsPoliticalStateIds(db);

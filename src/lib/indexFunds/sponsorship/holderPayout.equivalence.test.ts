@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { countRoundTrips } from "@/lib/test-utils/roundTripCounter";
-import type { IndexFund, IndexFundPosition } from "@/lib/db/types";
+import type { IndexFund, IndexFundPosition } from "@/lib/db/types/indexFund";
 import { payFundHolderCash, payFundHoldersCash, type FundHolderCashPayout } from "./holderPayout";
 
 const T0 = new Date("2000-01-01T00:00:00Z");

@@ -8,7 +8,8 @@ import { publicServiceShare, publicServiceTotals } from "./rules/settledEnterpri
 import { floorUnitsToPlants } from "@/lib/corporations/wholePlants/rules";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
 import type { Db, AnyBulkWriteOperation } from "mongodb";
-import type { Corporation, CorporateSector, SectorBuildOrder, StateMetrics } from "@/lib/db/types";
+import type { Corporation, CorporateSector, SectorBuildOrder } from "@/lib/db/types/corporation";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   loadValuationFxRates,

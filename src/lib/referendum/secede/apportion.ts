@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 function weightsBy(seeds: State[], pick: (s: State) => number): Record<string, number> {
   const total = seeds.reduce((sum, s) => sum + pick(s), 0);

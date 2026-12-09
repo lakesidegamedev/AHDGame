@@ -1,6 +1,7 @@
 import { withShareCancellationTransaction } from "./shareCancellationTransaction";
 import type { Db, ObjectId } from "mongodb";
-import type { Character, Corporation, ShareOrder } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
 import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import {

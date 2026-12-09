@@ -11,6 +11,9 @@ import { producerEconomyTurnChunksCollection } from "@/lib/db/repositories/produ
 import { runInLanes } from "@/lib/turn/settlementLanes";
 
 export const RECEIPT_CHUNK_DECODE_LIMIT = 8 * 1024 * 1024;
+// Cap payloads below Mongo's BSON document limit with room for command overhead.
+export const RECEIPT_WRITE_MAX_BATCH_BYTES = 12 * 1024 * 1024;
+export const RECEIPT_WRITE_MAX_BATCH_CHUNKS = 64;
 export interface ReceiptChunk {
   _id: string;
   payload: Binary | string;
@@ -74,18 +77,29 @@ export async function stageReceiptChunks(
     typeof payload === "string" ? Buffer.byteLength(payload) : payload.length();
   const CHUNK_WRITE_LANES = 8;
   const unique = [...new Map(chunks.map((row) => [row._id, row])).values()];
-  const lanes = Array.from({ length: CHUNK_WRITE_LANES }, () => ({
+  const totalBytes = unique.reduce((sum, chunk) => sum + sizeOf(chunk), 0);
+  const targetBatches = Math.max(
+    1,
+    Math.ceil(totalBytes / RECEIPT_WRITE_MAX_BATCH_BYTES),
+    Math.ceil(unique.length / RECEIPT_WRITE_MAX_BATCH_CHUNKS)
+  );
+  const laneCount = Math.min(CHUNK_WRITE_LANES, targetBatches);
+  const lanes = Array.from({ length: laneCount }, () => ({
     bytes: 0,
     batchBytes: 0,
     batches: [] as ReceiptChunk[][],
   }));
-  for (const chunk of unique.length <= 8 ? [] : [...unique].sort((a, b) => sizeOf(b) - sizeOf(a))) {
+  for (const chunk of laneCount <= 1 ? [] : [...unique].sort((a, b) => sizeOf(b) - sizeOf(a))) {
     const lane = lanes.reduce((best, candidate) =>
       candidate.bytes < best.bytes ? candidate : best
     );
     const size = sizeOf(chunk);
     let batch = lane.batches.at(-1);
-    if (!batch || lane.batchBytes + size > 5 * 1024 * 1024) {
+    if (
+      !batch ||
+      batch.length >= RECEIPT_WRITE_MAX_BATCH_CHUNKS ||
+      lane.batchBytes + size > RECEIPT_WRITE_MAX_BATCH_BYTES
+    ) {
       batch = [];
       lane.batches.push(batch);
       lane.batchBytes = 0;
@@ -135,8 +149,8 @@ export async function stageReceiptChunks(
       }
     }
   };
-  const batches = unique.length <= 8 ? [unique] : lanes.flatMap(({ batches }) => batches);
-  await runInLanes(batches, CHUNK_WRITE_LANES, (batch) => insertBatch(batch));
+  const batches = laneCount <= 1 ? [unique] : lanes.flatMap(({ batches }) => batches);
+  await runInLanes(batches, laneCount, (batch) => insertBatch(batch));
   const verify = unique.filter((chunk) => {
     const encoded = encodedChunks.get(chunk);
     return (

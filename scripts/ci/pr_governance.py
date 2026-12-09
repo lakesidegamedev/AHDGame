@@ -202,8 +202,8 @@ def main():
     if is_promote(pr):
         print("Promote PR from this repository: governance checks do not apply.")
         return 0
-    # The guard workflow runs on pull_request_target, so it uses the base branch's copy of
-    # this script and workflow; it checks only the rule files and leaves the rest to custom-rules.
+    # The guard workflow checks out the base branch's copy of this script and checks
+    # only the rule files, leaving the rest to custom-rules.
     guard_only = os.environ.get("GOVERNANCE_GUARD_ONLY") == "1"
     files = [f["filename"] for f in paged(f"pulls/{pr['number']}/files")]
     n = pr["number"]

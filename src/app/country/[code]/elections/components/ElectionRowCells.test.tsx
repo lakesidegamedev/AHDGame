@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import type { ElectionDisplay } from "@/lib/db/types";
+import type { ElectionDisplay } from "@/lib/db/types/display";
 import { FieldCell, RegionCell } from "./ElectionRowCells";
 
 const race = (over: Partial<ElectionDisplay>) =>

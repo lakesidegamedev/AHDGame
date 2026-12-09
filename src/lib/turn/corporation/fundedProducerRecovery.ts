@@ -11,11 +11,9 @@ import { FISCAL_SCALE_STAGE } from "@/lib/budget/rules/fiscalScale";
 import { producerWalletId, type ProducerWalletScope } from "./producerWallets";
 import { publishHostState } from "./producerMarketPhase";
 import { stateAdvanceKey } from "./stateRunAdvance";
-import {
-  fundedReceiptOf,
-  producerMoveApplier,
-  type RunFundedProducerTurnStageContext as C,
-} from "./fundedProducerTurn";
+import { fundedReceiptOf } from "./fundedProducerReceipt";
+import { producerMoveApplier } from "./producerMoveApplier";
+import type { RunFundedProducerTurnStageContext as C } from "./fundedProducerTurn";
 import {
   publishFundedProducerTurn,
   type FundedPublicationContext as P,

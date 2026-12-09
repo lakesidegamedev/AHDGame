@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import * as v8 from "v8";
 import * as Sentry from "@sentry/nextjs";
 
@@ -230,8 +231,16 @@ function logHeapSample(snapshot: HeapSnapshot, spaces: HeapSpaceStat[]): void {
   const pct = (snapshot.heapUsedPct * 100).toFixed(1);
   const oldSpace = spaces.find((s) => s.name === "old_space");
   const oldSpaceBlurb = oldSpace ? ` old_space=${formatMb(oldSpace.usedBytes)}` : "";
-  console.log(
-    `[heapWatchdog] sample: heap=${formatMb(snapshot.heapUsed)}/${formatMb(snapshot.heapSizeLimit)} (${pct}%) rss=${formatMb(snapshot.rss)} uptime=${(snapshot.uptimeSec / 60).toFixed(1)}min${oldSpaceBlurb}`
+  logger.info(
+    "heapWatchdog",
+    `sample: heap=${formatMb(snapshot.heapUsed)}/${formatMb(snapshot.heapSizeLimit)} (${pct}%) rss=${formatMb(snapshot.rss)} uptime=${(snapshot.uptimeSec / 60).toFixed(1)}min${oldSpaceBlurb}`,
+    {
+      heapUsed: snapshot.heapUsed,
+      heapSizeLimit: snapshot.heapSizeLimit,
+      heapUsedPct: snapshot.heapUsedPct,
+      rss: snapshot.rss,
+      uptimeSec: snapshot.uptimeSec,
+    }
   );
 }
 
@@ -241,10 +250,8 @@ async function defaultOnCritical(snapshot: HeapSnapshot, deps: HeapWatchdogDeps)
   const rssPct = snapshot.rssPct;
   const reason = heapPct >= rssPct ? "heap" : "rss";
 
-  // Trip log lands FIRST so it always shows up in Railway logs even if
-  // Sentry's transport is the failure mode hanging us. Each line is self-
-  // contained so grep + tail works.
-  console.error(`[heapWatchdog] TRIP (${reason}) — exiting clean before OOM`, {
+  // The logger writes the trip to stderr before capturing it in Sentry.
+  logger.error("heapWatchdog", `TRIP (${reason}) — exiting clean before OOM`, undefined, {
     heapUsedMB: Math.round(snapshot.heapUsed / 1_000_000),
     heapLimitMB: Math.round(snapshot.heapSizeLimit / 1_000_000),
     heapPct: Math.round(heapPct * 1000) / 1000,
@@ -253,13 +260,11 @@ async function defaultOnCritical(snapshot: HeapSnapshot, deps: HeapWatchdogDeps)
     uptimeSec: Math.round(snapshot.uptimeSec),
   });
 
-  // Snapshot capture intentionally omitted — see file-level NOTE. The light
-  // dumps below stay because they are instant console.error calls; they cost
-  // no memory allocation worth speaking of.
+  // Small diagnostic summaries avoid the memory cost of a heap snapshot.
   const spaces = captureHeapSpaceStats({ getHeapSpaceStatistics: deps.getHeapSpaceStatistics });
   const deltas = getRecentTurnDeltas();
-  console.error("[heapWatchdog] heap spaces:", spaces);
-  console.error("[heapWatchdog] recent turn deltas:", deltas);
+  logger.error("heapWatchdog", "heap spaces:", undefined, { spaces });
+  logger.error("heapWatchdog", "recent turn deltas:", undefined, { deltas });
 
   // Release this process's turn lock BEFORE exiting. A trip that fires mid-turn
   // used to strand gameState.isProcessing with a frozen heartbeat, and since the
@@ -292,9 +297,14 @@ async function defaultOnCritical(snapshot: HeapSnapshot, deps: HeapWatchdogDeps)
     ]).finally(() => {
       if (releaseTimer) clearTimeout(releaseTimer);
     });
-    console.error(`[heapWatchdog] turn lock release on trip: ${released ? "released" : "no-op"}`);
+    logger.error(
+      "heapWatchdog",
+      `turn lock release on trip: ${released ? "released" : "no-op"}`,
+      undefined,
+      { released }
+    );
   } catch (err) {
-    console.error("[heapWatchdog] turn lock release on trip failed:", err);
+    logger.error("heapWatchdog", "turn lock release on trip failed:", err);
   }
 
   Sentry.captureMessage("Heap watchdog tripped — exiting before OOM", {
@@ -358,7 +368,7 @@ export function startHeapWatchdog(deps: HeapWatchdogDeps = {}): NodeJS.Timeout {
     // crashCapture would catch and exit, but with the wrong source tag and
     // without the heap snapshot context).
     checkHeapAndMaybeTrip(deps).catch((err) => {
-      console.error("[heapWatchdog] check failed:", err);
+      logger.error("heapWatchdog", "check failed:", err);
     });
   }, intervalMs);
   // node-cron and Next.js dev refresh can re-import; the timer is intentionally

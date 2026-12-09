@@ -13,13 +13,19 @@ vi.mock("@/lib/mongodb", () => ({
   getDb: vi.fn(),
 }));
 
+function mockCursor(rows: unknown[]) {
+  const c = { project: vi.fn(), toArray: vi.fn().mockResolvedValue(rows) };
+  c.project.mockReturnValue(c);
+  return c;
+}
+
 function mockDb() {
   return {
     collection: vi.fn().mockImplementation((name: string) => {
       if (name === "states") {
         return {
-          find: vi.fn().mockReturnValue({
-            toArray: vi.fn().mockResolvedValue([
+          find: vi.fn().mockReturnValue(
+            mockCursor([
               {
                 _id: "BW",
                 name: "Baden-Württemberg",
@@ -34,53 +40,37 @@ function mockDb() {
                 cachedEconomicLean: 1,
                 cachedSocialLean: -1,
               },
-            ]),
-          }),
+            ])
+          ),
         };
       }
       if (name === "stateDemographics") {
-        return {
-          find: vi.fn().mockReturnValue({
-            toArray: vi.fn().mockResolvedValue([]),
-          }),
-        };
+        return { find: vi.fn().mockReturnValue(mockCursor([])) };
       }
       if (name === "demographicCategories") {
-        return {
-          find: vi.fn().mockReturnValue({
-            toArray: vi.fn().mockResolvedValue([]),
-          }),
-        };
+        return { find: vi.fn().mockReturnValue(mockCursor([])) };
       }
       if (name === "macroMetrics") {
         return {
-          find: vi.fn().mockReturnValue({
-            toArray: vi.fn().mockResolvedValue([
+          find: vi.fn().mockReturnValue(
+            mockCursor([
               { _id: "BW", approval: 62 },
               { _id: "BY", approval: 58 },
-            ]),
-          }),
+            ])
+          ),
         };
       }
       if (name === "statePartyOrg") {
-        return {
-          find: vi.fn().mockReturnValue({
-            toArray: vi.fn().mockResolvedValue([]),
-          }),
-        };
+        return { find: vi.fn().mockReturnValue(mockCursor([])) };
       }
       if (name === "seats") {
-        return {
-          find: vi.fn().mockReturnValue({
-            toArray: vi.fn().mockResolvedValue([]),
-          }),
-        };
+        return { find: vi.fn().mockReturnValue(mockCursor([])) };
       }
       if (name === "gameState") {
         return { findOne: vi.fn().mockResolvedValue({ preset: "2019-default" }) };
       }
       return {
-        find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+        find: vi.fn().mockReturnValue(mockCursor([])),
         findOne: vi.fn().mockResolvedValue(null),
       };
     }),

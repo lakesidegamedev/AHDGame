@@ -19,7 +19,7 @@ import { NextResponse } from "next/server";
 import { anchorHoldingPosition, positionHoldingTerms } from "@/lib/corporations/rules/holdingTerms";
 import { pendingStockTaxReceipt } from "@/lib/corporations/rules/stockTaxReceipt";
 import { recordCorporationExit } from "@/lib/corporations/exits/recordCorporationExit";
-import type { ObjectId } from "mongodb";
+import type { AnyBulkWriteOperation, ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
@@ -31,7 +31,7 @@ import {
   resolveCorporation,
   requireCeo,
 } from "@/lib/api/corporations/resolveQuery";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
@@ -813,11 +813,9 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
           // fields and SUMMED `capitalStock`, which capital mode owns and
           // re-derives from revenue every turn (see sectorTurn's capital block).
           const plantsEnabled = marketAtLeast(await getMarketSystemModeForDb(db), "plants");
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const sectorMergeOps: any[] = [];
+          const sectorMergeOps: AnyBulkWriteOperation<CorporateSector>[] = [];
           const sectorDeleteIds: ObjectId[] = [];
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const sectorReassignOps: any[] = [];
+          const sectorReassignOps: AnyBulkWriteOperation<CorporateSector>[] = [];
 
           for (const ts of targetSectors) {
             const existing = parentSectorMap.get(parentSectorKey(ts));

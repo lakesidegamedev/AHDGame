@@ -11,7 +11,8 @@ import { alignSeedIncomeTaxTierRecords } from "@/lib/budget/incomeTaxSeedPolicie
 import { connectDb, closeDb } from "../utils/db";
 import { getBasePolicies } from "../seeds/basePolicies";
 import { getGameStatePresetOrDefault } from "../../src/lib/db/collections/gameState";
-import type { StatePolicyRecord, FederalBudget, LegislationType } from "../../src/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { StatePolicyRecord, LegislationType } from "@/lib/db/types/legislation";
 import {
   alignIncomeTaxPolicyRecords,
   INCOME_TAX_POLICY_JURISDICTIONS,

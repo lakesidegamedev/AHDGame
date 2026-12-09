@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { NG_CABINET_POSITIONS } from "./ngCabinet";
+import { NG_CABINET_POSITIONS } from "@/lib/countries/ng/cabinet/ngCabinet";
 import { getCabinetPositions, getCabinetPositionGroup } from "./cabinetMechanics";
-import { NG_CABINET_MECHANICS } from "./ngCabinetMechanics";
+import { NG_CABINET_MECHANICS } from "@/lib/countries/ng/cabinet/ngCabinetMechanics";
 
 const VALID_GROUPS = new Set([
   "Centre",

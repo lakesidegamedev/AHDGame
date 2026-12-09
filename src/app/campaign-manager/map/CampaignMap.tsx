@@ -15,13 +15,8 @@ import {
 import { usePanZoom } from "@/app/elections/[id]/blend/presMap/usePanZoom";
 import { shadeColorForTier } from "@/lib/elections/marginTierShade";
 import type { MarginTier } from "@/lib/elections/generalViewModel";
-import {
-  filterRaces,
-  partyLines,
-  regionFill,
-  type CmRace,
-  type RaceFilter,
-} from "@/lib/campaignManager/rules";
+import { filterRaces, type CmRace, type RaceFilter } from "@/lib/campaignManager/rules/raceIndex";
+import { partyLines, regionFill } from "@/lib/campaignManager/rules/standing";
 import { LoadingBlock } from "../components/LoadingBlock";
 import { typeLabel } from "../raceLabels";
 import { ratingChipStyle } from "../ui";

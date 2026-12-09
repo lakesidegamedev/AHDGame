@@ -187,7 +187,7 @@ function motionAction(
   ) {
     return { ...base, allowed: false, reason: "Only a player chair can table the motion." };
   }
-  if (meeting.ballots.some((b) => !b.auto)) {
+  if (meeting.ballots.some((b) => !b.auto && b.seatId !== chair.seatId)) {
     return { ...base, allowed: false, reason: "Governors have already voted on this motion." };
   }
   return base;

@@ -1,0 +1,371 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { scaleMoney } from "@/lib/constants/moneyTimescale";
+import { formatCount, formatScore } from "@/lib/ui/numbers";
+import type {
+  BalanceSheet,
+  BondInfo,
+  CorporationDetail,
+  FinancialFogMeta,
+} from "../CorporationPageTypes";
+import { BalanceSheetRings } from "./BalanceSheetRings";
+import { valuation } from "../financials/financialsModel";
+import {
+  DenseSection,
+  KVList,
+  KVRow,
+  SmallButton,
+  StatementGroup,
+  StatementLine,
+  StatementTable,
+  TableScroll,
+  Td,
+  Th,
+} from "../dense/DenseKit";
+
+const NPV_PAGE_SIZE = 10;
+
+export interface BalanceSheetViewProps {
+  corporation: CorporationDetail;
+  balanceSheet: BalanceSheet;
+  bondInfo: BondInfo | null;
+  corpId: string;
+  fogged: boolean;
+  lastQ: FinancialFogMeta["lastQuarterly"] | undefined;
+  creditRating?: string;
+  creditScore?: number;
+  fmt: (local: number) => string;
+  fmtSigned: (local: number) => string;
+  fmtRaw: (local: number) => string;
+}
+
+/** Balance sheet statement, valuation summary, and paginated Sector NPV breakdown. */
+export function BalanceSheetView({
+  corporation,
+  balanceSheet,
+  bondInfo,
+  corpId,
+  fogged,
+  lastQ,
+  creditRating,
+  creditScore,
+  fmt,
+  fmtSigned,
+  fmtRaw,
+}: BalanceSheetViewProps) {
+  const [npvPage, setNpvPage] = useState(0);
+  const npvRows = balanceSheet.assets.sectorNPVs ?? [];
+  const npvPages = Math.max(1, Math.ceil(npvRows.length / NPV_PAGE_SIZE));
+  const npvSlice = npvRows.slice(npvPage * NPV_PAGE_SIZE, (npvPage + 1) * NPV_PAGE_SIZE);
+
+  return (
+    <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <DenseSection
+        title={fogged ? "Balance sheet (estimate)" : "Balance sheet"}
+        actions={
+          !corporation.countryOwnerId ? (
+            <Link
+              href={`/portfolio/corporation/${corpId}`}
+              className="text-body-sm text-foreground underline decoration-card-border underline-offset-2 hover:decoration-foreground"
+            >
+              Investment portfolio
+            </Link>
+          ) : undefined
+        }
+      >
+        <BalanceSheetRings sheet={balanceSheet} fmt={fmt} />
+        <details className="group mt-5 border-t border-card-border pt-3">
+          <summary className="cursor-pointer list-none text-body-sm font-semibold text-muted hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <span className="group-open:hidden">Every line</span>
+            <span className="hidden group-open:inline">Hide lines</span>
+          </summary>
+          <div className="mt-3">
+            <StatementTable>
+              <StatementGroup>Assets</StatementGroup>
+              <StatementLine
+                indent
+                label="Cash"
+                amount={fmt(balanceSheet.assets.cashOnHand)}
+                note={
+                  fogged && lastQ?.liquidCapital != null
+                    ? `last report ${fmtRaw(lastQ.liquidCapital)}`
+                    : undefined
+                }
+              />
+              {(corporation.shareEscrowBalance ?? 0) > 0 && (
+                <StatementLine
+                  indent
+                  label="Share buyback escrow"
+                  amount={fmtRaw(corporation.shareEscrowBalance ?? 0)}
+                  note="funds sell-backs, not spendable"
+                />
+              )}
+              {balanceSheet.assets.bankEquity != null && (
+                <>
+                  <StatementLine
+                    indent
+                    label="Bank valuation"
+                    amount={fmtSigned(balanceSheet.assets.bankValuation ?? 0)}
+                    note="75% of book equity"
+                    title="The ring-fenced bank's residual equity at the same 75% haircut the share-price model uses. Deposits belong to the bank."
+                  />
+                  <StatementLine
+                    indent
+                    label="Bank book equity"
+                    amount={fmtSigned(balanceSheet.assets.bankEquity)}
+                  />
+                  {(balanceSheet.assets.bankNPV ?? 0) !== 0 && (
+                    <StatementLine
+                      indent
+                      label="Banking NPV"
+                      amount={fmt(balanceSheet.assets.bankNPV ?? 0)}
+                    />
+                  )}
+                </>
+              )}
+              <StatementLine
+                indent
+                label="Sector NPV"
+                amount={fmt(balanceSheet.assets.totalSectorNPV)}
+                note={`${npvRows.length} sector${npvRows.length === 1 ? "" : "s"}, discounted at 15% a year`}
+              />
+              {balanceSheet.assets.stockHoldingsValue > 0 && (
+                <StatementLine
+                  indent
+                  label="Stock holdings"
+                  amount={fmt(balanceSheet.assets.stockHoldingsValue)}
+                  note="at market price"
+                />
+              )}
+              {balanceSheet.assets.bondHoldingsValue > 0 && (
+                <StatementLine
+                  indent
+                  label="Bond holdings"
+                  amount={fmt(balanceSheet.assets.bondHoldingsValue)}
+                  note="at market price"
+                />
+              )}
+              {(balanceSheet.assets.fundHoldingsValue ?? 0) > 0 && (
+                <StatementLine
+                  indent
+                  label="Index fund holdings"
+                  amount={fmt(balanceSheet.assets.fundHoldingsValue ?? 0)}
+                  note="at current fund NAV"
+                />
+              )}
+              {(balanceSheet.assets.heldFunds ?? []).map((holding) => (
+                <StatementLine
+                  key={holding.fundId}
+                  indent
+                  label={
+                    holding.slug ? (
+                      <Link
+                        href={`/stockmarket/global/fund/${holding.slug}`}
+                        className="text-primary hover:underline"
+                      >
+                        {holding.name}
+                      </Link>
+                    ) : (
+                      holding.name
+                    )
+                  }
+                  amount={`${formatCount(holding.units)} units`}
+                />
+              ))}
+              {(balanceSheet.assets.imfFacilityReceivablesValue ?? 0) > 0 && (
+                <StatementLine
+                  indent
+                  label="IMF facility loans"
+                  amount={fmt(balanceSheet.assets.imfFacilityReceivablesValue)}
+                />
+              )}
+              {balanceSheet.assets.techAssetValue > 0 && (
+                <StatementLine
+                  indent
+                  label="Technology"
+                  amount={fmt(balanceSheet.assets.techAssetValue)}
+                  note="unlocked tech nodes, older decades discounted"
+                />
+              )}
+              <StatementLine
+                strong
+                label="Total assets"
+                amount={fmt(balanceSheet.assets.totalAssets)}
+              />
+
+              <StatementGroup>Liabilities</StatementGroup>
+              {balanceSheet.liabilities.totalDebt > 0 ? (
+                <>
+                  {(balanceSheet.liabilities.bondCount > 0 ||
+                    (balanceSheet.liabilities.debtBreakdown?.bonds ?? 0) > 0 ||
+                    !balanceSheet.liabilities.debtBreakdown) && (
+                    <StatementLine
+                      indent
+                      label={`Bond debt, ${balanceSheet.liabilities.bondCount} issue${balanceSheet.liabilities.bondCount === 1 ? "" : "s"}`}
+                      amount={fmt(
+                        balanceSheet.liabilities.debtBreakdown?.bonds ??
+                          balanceSheet.liabilities.totalDebt
+                      )}
+                      note={`interest ${fmtRaw(scaleMoney(balanceSheet.liabilities.dailyInterestCost, "turn"))} a turn`}
+                    />
+                  )}
+                  {Object.entries(balanceSheet.liabilities.debtBreakdown ?? {})
+                    .filter(([key, value]) => key !== "bonds" && value > 0)
+                    .map(([key, value]) => {
+                      const loanCount = balanceSheet.liabilities.bankLoanCount ?? 0;
+                      const loanTurnPayment = scaleMoney(
+                        (balanceSheet.liabilities.dailyBankLoanInterestCost ?? 0) +
+                          (balanceSheet.liabilities.dailyBankLoanPrincipalCost ?? 0),
+                        "turn"
+                      );
+                      return (
+                        <StatementLine
+                          key={key}
+                          indent
+                          label={
+                            key === "loans"
+                              ? loanCount > 0
+                                ? `Bank loans, ${loanCount} ${loanCount === 1 ? "loan" : "loans"}`
+                                : "Bank loans"
+                              : key === "arrears"
+                                ? "Operating and tax payables"
+                                : "IMF facility principal"
+                          }
+                          amount={fmt(value)}
+                          note={
+                            key === "loans" && loanTurnPayment > 0
+                              ? `payment ${fmtRaw(Math.round(loanTurnPayment))} a turn (P+I)`
+                              : undefined
+                          }
+                        />
+                      );
+                    })}
+                  <StatementLine
+                    strong
+                    label="Total liabilities"
+                    amount={fmt(balanceSheet.liabilities.totalDebt)}
+                  />
+                </>
+              ) : (
+                <StatementLine indent label="No outstanding debt" amount={fmtRaw(0)} />
+              )}
+
+              <StatementGroup>Equity</StatementGroup>
+              <StatementLine
+                strong
+                label="Book value"
+                amount={fmt(balanceSheet.equity.bookValue)}
+                title="Assets minus liabilities: the net worth attributable to shareholders."
+              />
+            </StatementTable>
+          </div>
+        </details>
+      </DenseSection>
+
+      <aside className="min-w-0 space-y-6">
+        <DenseSection title="Valuation">
+          <KVList>
+            <KVRow label="Market cap" value={fmtRaw(balanceSheet.equity.marketCapitalization)} />
+            {(() => {
+              const v = valuation(
+                balanceSheet.equity.marketCapitalization,
+                balanceSheet.equity.bookValue
+              );
+              return (
+                <KVRow
+                  label="Price to book"
+                  value={v.ratio > 0 ? `${formatScore(v.ratio, 2)}x` : "N/A"}
+                  hint={v.ratio > 0 ? v.label.toLowerCase() : undefined}
+                  title="Above 1 the market values the corporation above its book value."
+                />
+              );
+            })()}
+            {creditRating && bondInfo && bondInfo.totalDebt > 0 && (
+              <KVRow
+                label="Leverage rating"
+                title="Measures debt load and the ability to service it, not profitability: a company with no debt rates AAA."
+                value={creditRating}
+                hint={creditScore != null ? `${creditScore}/100` : undefined}
+              />
+            )}
+          </KVList>
+        </DenseSection>
+
+        {npvRows.length > 0 && (
+          <DenseSection
+            title="Sector NPV"
+            actions={
+              npvPages > 1 ? (
+                <>
+                  <SmallButton
+                    onClick={() => setNpvPage((p) => Math.max(0, p - 1))}
+                    disabled={npvPage === 0}
+                  >
+                    Prev
+                  </SmallButton>
+                  <span className="font-mono text-body-sm text-muted">
+                    {npvPage + 1}/{npvPages}
+                  </span>
+                  <SmallButton
+                    onClick={() => setNpvPage((p) => Math.min(npvPages - 1, p + 1))}
+                    disabled={npvPage >= npvPages - 1}
+                  >
+                    Next
+                  </SmallButton>
+                </>
+              ) : undefined
+            }
+          >
+            <TableScroll>
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr>
+                    <Th>Region</Th>
+                    <Th
+                      align="right"
+                      title="The outside-sales earnings basis used for valuation. Internal site allocations are excluded."
+                    >
+                      Outside-sales margin
+                    </Th>
+                    <Th align="right">NPV</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {npvSlice.map((row) => {
+                    const margin = row.effectiveProfitMargin;
+                    return (
+                      <tr key={row.sectorId} className="hover:bg-card-elevated/40">
+                        <Td className="max-w-[10rem] truncate">
+                          <Link
+                            href={`/corporation/${corpId}/sector/${row.sectorId}`}
+                            className="text-foreground hover:underline"
+                          >
+                            {row.stateName}
+                          </Link>
+                        </Td>
+                        <Td align="right" className={margin <= 0 ? "text-error" : "text-muted"}>
+                          {margin}%
+                        </Td>
+                        <Td
+                          align="right"
+                          className={row.npv > 0 ? "text-foreground" : "text-muted"}
+                          title={
+                            row.npv === 0 ? "Zero because the margin is zero or less." : undefined
+                          }
+                        >
+                          {fmt(row.npv)}
+                        </Td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableScroll>
+          </DenseSection>
+        )}
+      </aside>
+    </div>
+  );
+}

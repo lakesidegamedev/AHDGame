@@ -9,7 +9,7 @@ import {
   APPROVAL_MAX_STEP_PER_TURN,
   BASE_APPROVAL,
 } from "@/lib/utils/governmentApproval";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 
 function makeStateMetrics(
   stateId: string,

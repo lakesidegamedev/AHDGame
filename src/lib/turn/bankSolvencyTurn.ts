@@ -5,7 +5,7 @@ import { ensureBankFailureResponseWindow } from "@/lib/crises/bankFailureRespons
  * confidence, returns fleeing household deposits with their cash, and resolves
  * failed banks through deposit insurance and the creditor waterfall.
  */
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
 import type { BankCharter } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -21,7 +21,7 @@ import { getCashReserves } from "@/lib/banking/bankCash";
 import { turnMoveKey } from "@/lib/banking/moneyMove";
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import { oid } from "@/lib/banking/rules/boundary";
-import { computeConfidence, type ConfidenceBand } from "@/lib/banking/confidence";
+import { computeConfidence, type ConfidenceBand } from "@/lib/banking/rules/confidence";
 import { resolveFailedBankDepositors } from "@/lib/banking/insurance";
 import {
   computePropEquityBase,
@@ -30,7 +30,7 @@ import {
 } from "@/lib/banking/propTrading";
 import { getReserveRequirement } from "@/lib/banking/reserves";
 import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
-import { discountWindowStigma } from "@/lib/banking/discountWindow";
+import { discountWindowStigma } from "@/lib/banking/rules/discountWindow";
 import { isDepositTakingCharter } from "@/lib/banking/charterKinds";
 import { charterMay } from "@/lib/banking/rules/capabilities";
 import {
@@ -234,6 +234,7 @@ export async function processBankSolvencyTurn(
       }
     }
 
+    const healthWrites: AnyBulkWriteOperation<Corporation>[] = [];
     for (const row of evals) {
       const hex = row.corpId.toString();
       if (row.failed) {
@@ -249,27 +250,32 @@ export async function processBankSolvencyTurn(
         panicTurns = Math.max(0, row.panicTurnsBefore - 1);
       }
 
-      await corporationsCollection(db).updateOne(
-        {
-          _id: row.corpId,
-          "bankCharter.status": "active",
-          $or: [
-            { "bankCharter.lastSolvencyTurn": { $ne: turn } },
-            { "bankCharter.lastSolvencyTurn": { $exists: false } },
-          ],
-        },
-        {
-          $set: {
-            "bankCharter.confidence": row.confidence,
-            "bankCharter.warningBand": row.warningBand,
-            "bankCharter.npcDeposits": row.npcDeposits,
-            "bankCharter.totalDeposits": row.totalDeposits,
-            "bankCharter.panicTurns": panicTurns,
-            "bankCharter.lastSolvencyTurn": turn,
-            updatedAt: new Date(),
+      healthWrites.push({
+        updateOne: {
+          filter: {
+            _id: row.corpId,
+            "bankCharter.status": "active",
+            $or: [
+              { "bankCharter.lastSolvencyTurn": { $ne: turn } },
+              { "bankCharter.lastSolvencyTurn": { $exists: false } },
+            ],
           },
-        }
-      );
+          update: {
+            $set: {
+              "bankCharter.confidence": row.confidence,
+              "bankCharter.warningBand": row.warningBand,
+              "bankCharter.npcDeposits": row.npcDeposits,
+              "bankCharter.totalDeposits": row.totalDeposits,
+              "bankCharter.panicTurns": panicTurns,
+              "bankCharter.lastSolvencyTurn": turn,
+              updatedAt: new Date(),
+            },
+          },
+        },
+      });
+    }
+    if (healthWrites.length > 0) {
+      await corporationsCollection(db).bulkWrite(healthWrites);
     }
 
     // Cure-window stamps change rarely, so only the banks whose stamp moved are
@@ -289,17 +295,23 @@ export async function processBankSolvencyTurn(
       await corporationsCollection(db).bulkWrite(cureWrites, { ordered: false });
     }
 
+    const panicWrites: AnyBulkWriteOperation<Corporation>[] = [];
     for (const [hex, panicTurns] of newlyPanicked) {
       summary.contagionTriggered += 1;
-      await corporationsCollection(db).updateOne(
-        { _id: new ObjectId(hex), "bankCharter.status": "active" },
-        {
-          $set: {
-            "bankCharter.panicTurns": panicTurns,
-            updatedAt: new Date(),
+      panicWrites.push({
+        updateOne: {
+          filter: { _id: new ObjectId(hex), "bankCharter.status": "active" },
+          update: {
+            $set: {
+              "bankCharter.panicTurns": panicTurns,
+              updatedAt: new Date(),
+            },
           },
-        }
-      );
+        },
+      });
+    }
+    if (panicWrites.length > 0) {
+      await corporationsCollection(db).bulkWrite(panicWrites);
     }
   }
 

@@ -1,3 +1,4 @@
+import type { createQueuedPayoutWave } from "./queuedPayoutWave";
 /** Queued payouts retain forward pricing, pro rata cash and their original settlement plan. */
 import { randomUUID } from "node:crypto";
 import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
@@ -11,17 +12,21 @@ import {
   type AnyBulkWriteOperation,
   type Collection,
 } from "mongodb";
-import type { IndexFund, IndexFundRedemptionQueueEntry, IndexFundSnapshot } from "@/lib/db/types";
+import type {
+  IndexFund,
+  IndexFundRedemptionQueueEntry,
+  IndexFundSnapshot,
+} from "@/lib/db/types/indexFund";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { getFundById, listFundsByIds, listPendingRedemptions } from "./fundQueries";
 import {
   sellFundHoldingsForRedemptionCash,
-  sellQueuedEquityWave,
+  sellQueuedEquityWaves,
   type CorpQuoteRow,
   type QueuedEquitySale,
 } from "./fundRedemptionLiquidity";
-import type { EquityMarketPool } from "@/lib/db/types";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
 import {
   BondSaleGuardMiss,
   REDEMPTION_BOND_PROJECTION,
@@ -54,6 +59,7 @@ import { nppsCollection } from "@/lib/db/repositories/npps";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { indexFundSnapshotsCollection } from "@/lib/db/repositories/indexFundSnapshots";
 import { indexFundRedemptionQueueCollection } from "@/lib/db/repositories/indexFundRedemptionQueue";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Queue claims one redemption pass may make, shared by every fund in the pass.
@@ -84,11 +90,13 @@ export interface QueuedRedemptionPassContext {
   audit: Awaited<ReturnType<typeof loadQueuedPayoutAuditContext>>;
   corpById?: ReadonlyMap<string, CorpQuoteRow>;
   holderLocks?: KeyedQueue;
+  payoutWave?: ReturnType<typeof createQueuedPayoutWave>;
   equityLiquidityLocks?: KeyedQueue;
   bondLiquidity?: ReturnType<typeof lazyRedemptionBondLiquidity>;
   equityPools?: Map<CurrencyCode, EquityMarketPool>;
   fxByCurrency?: ReadonlyMap<CurrencyCode, number>;
   turn?: number;
+  deferReporting?: boolean;
   upfrontLiquidity?: Map<string, { fund: IndexFund } | { error: unknown }>;
 }
 
@@ -399,18 +407,23 @@ export async function prepareUpfrontRedemptionLiquidity(
       return plan;
     })
   );
-  const raised = await sellQueuedEquityWave(db, equityPlans.flat(), pools);
-  if (!raised) return;
+  const { raised, refused, errors } = await sellQueuedEquityWaves(
+    db,
+    equityPlans.flat(),
+    pools,
+    context.deferReporting
+  );
+  const serviceable = short.filter(({ id }) => !refused.has(id) && !errors.has(id));
   const liquidity = await context.bondLiquidity();
   const sales = await Promise.allSettled(
-    short.map(({ id, fund, needed }) => {
+    serviceable.map(({ id, fund, needed }) => {
       const remaining = needed - (raised.get(id)?.cashRaisedAnchor ?? 0);
       return remaining > 0
         ? liquidity.sell(redemptionBondSaleRequest(fund, remaining, turn, forexEnabled, context))
         : undefined;
     })
   );
-  const changed = short.flatMap(({ fund, id }, index) => {
+  const changed = serviceable.flatMap(({ fund, id }, index) => {
     const sale = sales[index]!;
     return (raised.get(id)?.cashRaisedAnchor ?? 0) > 0 ||
       (sale.status === "fulfilled" && (sale.value?.proceedsAnchor ?? 0) > 0)
@@ -421,7 +434,7 @@ export async function prepareUpfrontRedemptionLiquidity(
     (await listFundsByIds(db, changed)).map((fund) => [String(fund._id), fund])
   );
   context.upfrontLiquidity = new Map(
-    short.map(({ id, fund }, index) => {
+    serviceable.map(({ id, fund }, index) => {
       const sale = sales[index]!;
       return [
         id,
@@ -429,6 +442,7 @@ export async function prepareUpfrontRedemptionLiquidity(
       ];
     })
   );
+  for (const [id, error] of errors) context.upfrontLiquidity.set(id, { error });
 }
 
 export async function processQueuedRedemptions(
@@ -482,8 +496,14 @@ export async function processQueuedRedemptions(
     };
     if (!fxResult.ok) {
       // Rate unavailable - defer payouts to a later cycle.
-      console.warn(
-        `[indexfund-cron] deferring ${pending.length} queued redemption(s) for ${fund.slug}: FX rate for ${fund.anchorCurrencyCode} unavailable`
+      logger.warn(
+        "indexfund-cron",
+        "Deferring queued redemptions because the FX rate is unavailable",
+        {
+          fundSlug: fund.slug,
+          currencyCode: fund.anchorCurrencyCode,
+          redemptionCount: pending.length,
+        }
       );
       return 0;
     }
@@ -594,11 +614,13 @@ export async function processQueuedRedemptions(
       if (simCash <= 0) break;
     }
     if (consumed < 2) return 0;
-    const paidCount = await lockPayout(
-      members.map(({ entry }) => entry),
-      () =>
-        fenceAndSettleQueuedPayoutBatch(db, { fund: fundState, members, turn: currentTurn, audit })
-    );
+    const input = { fund: fundState, members, turn: currentTurn, audit };
+    const paidCount = context.payoutWave
+      ? await context.payoutWave(input)
+      : await lockPayout(
+          members.map(({ entry }) => entry),
+          () => fenceAndSettleQueuedPayoutBatch(db, input)
+        );
     if (paidCount === null) return 0;
     budget.claimsLeft -= consumed;
     unservedUnits = simUnserved;
@@ -706,8 +728,14 @@ export async function processQueuedRedemptions(
           },
         });
       } else {
-        console.warn(
-          `[indexfund-cron] queued redemption ${pendingEntry._id} for ${fund.slug}: holder ${queuedRedemptionHolderKey(pendingEntry)} no longer exists; its units were not burned at request, so the row stays queued`
+        logger.warn(
+          "indexfund-cron",
+          "Redemption stays queued because the holder is missing and the units were not burned at request",
+          {
+            fundSlug: fund.slug,
+            redemptionId: String(pendingEntry._id),
+            holder: queuedRedemptionHolderKey(pendingEntry),
+          }
         );
       }
       unservedUnits = Math.max(0, unservedUnits - owedUnits);
@@ -927,9 +955,11 @@ export async function processQueuedRedemptions(
       db
     ).bulkWrite(cancellations, { ordered: false });
     if (cancelled.matchedCount > 0)
-      console.warn(
-        `[indexfund-cron] cancelled queued redemptions for ${fund.slug}: ${cancelled.matchedCount} holder_missing claims with units burned at request`
-      );
+      logger.warn("indexfund-cron", "Cancelled queued redemptions with units burned at request", {
+        fundSlug: fund.slug,
+        redemptionCount: cancelled.matchedCount,
+        reason: "holder_missing",
+      });
   }
   return paid;
 }

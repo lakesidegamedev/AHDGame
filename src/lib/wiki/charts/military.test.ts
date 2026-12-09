@@ -3,7 +3,7 @@ import { MILITARY_CHARTS } from "./military";
 import { expectValidChart } from "./chartTestUtils";
 import { WAR_DECLARATION_COOLDOWN_TURNS } from "@/lib/military/warGoals";
 import { TRUCE_TURNS } from "@/lib/db/types/peaceOffer";
-import { TECH_UPKEEP_MULT } from "@/lib/constants/militaryCore";
+import { TECH_UPKEEP_MULT } from "@/lib/constants/militaryCoreTables";
 import { CAPACITY } from "@/lib/military/config";
 import { MARINE_SUSTAINMENT_SEA_CONTROL } from "@/lib/navair/frontSupport";
 import { BLOCKADE } from "@/lib/navair/blockade";

@@ -14,7 +14,7 @@
  * silently kill the independence mechanic and the national budget sync.
  */
 import type { Db } from "mongodb";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import { MACRO_CATEGORIES } from "./paths";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";

@@ -84,7 +84,12 @@ export function MergerReviewQueuePanel({ data, onDecided, canAct }: Props) {
           <h4 className="mt-4 text-body-sm font-medium text-muted">Already decided</h4>
           <ul className="mt-2 space-y-2">
             {decided.map((review) => (
-              <MergerReviewCard key={review.id} review={review} />
+              <MergerReviewCard
+                key={review.id}
+                review={review}
+                busy={busyId === review.id}
+                {...(canAct && review.status === "blocked" ? { onDecide: decide } : {})}
+              />
             ))}
           </ul>
         </>

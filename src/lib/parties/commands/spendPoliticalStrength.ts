@@ -3,13 +3,13 @@ import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { PartyPoliticalStrengthLedgerRow } from "@/lib/db/types";
+import type { PartyPoliticalStrengthLedgerRow } from "@/lib/db/types/partyPoliticalStrengthLedger";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   PRESSURE_LADDER_INCREMENT,
   PRESSURE_LADDER_MAX_VALUE,
   effectivePsCost,
-} from "@/lib/turn/politicalStrength/strengthConstants";
+} from "@/lib/politicalStrength/strengthConstants";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { partyStrengthPressureCollection } from "@/lib/db/repositories/partyStrengthPressure";

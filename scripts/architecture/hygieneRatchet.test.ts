@@ -7,6 +7,7 @@ import {
   lowerBaseline,
   readBaseline,
   scanRepo,
+  total,
 } from "./hygieneRatchet";
 
 describe("hygiene counters", () => {
@@ -66,6 +67,17 @@ describe("hygiene ratchet", () => {
     expect(findRegressions(baseline, current)).toEqual([
       { metric: "console", file: "a.ts", baseline: 2, current: 3 },
       { metric: "emptyCatch", file: "b.ts", baseline: 0, current: 1 },
+    ]);
+  });
+  it.each(["eslintDisable", "explicitAny"] as const)("accepts an empty %s baseline", (metric) => {
+    const baseline = emptyCounts();
+    const current = emptyCounts();
+    expect(total(baseline[metric])).toBe(0);
+    expect(findRegressions(baseline, current)).toEqual([]);
+
+    current[metric]["src/a.ts"] = 1;
+    expect(findRegressions(baseline, current)).toEqual([
+      { metric, file: "src/a.ts", baseline: 0, current: 1 },
     ]);
   });
   it("lowers counts, drops cleaned files, never raises or adds", () => {

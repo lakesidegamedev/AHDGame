@@ -1,6 +1,7 @@
 import { withSessionDb, afterCommit, boundSession } from "@/lib/db/sessionDb";
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation, IndexFund, IndexFundTransaction, ShareOrder } from "@/lib/db/types";
+import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
+import type { IndexFund, IndexFundTransaction } from "@/lib/db/types/indexFund";
 import { corpLiquidCapitalToAnchor } from "@/lib/currency/corporationCapital";
 import { insertFundTransaction, insertFundTransactionsBulk } from "@/lib/indexFunds/fundQueries";
 import { emitTx, emitTxBulk, loadTxThresholds, type TxInput } from "@/lib/financialTxLog/emit";

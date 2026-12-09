@@ -1,6 +1,8 @@
 import { ObjectId, type ClientSession, type Db } from "mongodb";
 
-import type { Corporation, Bond, CentralBank, CorporateSector } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { CentralBank } from "@/lib/db/types/centralBank";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import type { BondMaturityTurns } from "@/lib/db/types/bond";
 import {
@@ -11,6 +13,7 @@ import {
   getBondCouponRate,
 } from "@/lib/constants/bonds";
 import { loadCorpExitEquityAnchor } from "@/lib/bonds/corpExitEquity";
+import { loadCountryExpectedInflationForBonds } from "@/lib/bonds/expectedInflationSpread";
 import {
   sumCorporateSectorNpv,
   corporateBondMaturityLiquidity,
@@ -184,10 +187,12 @@ export async function previewRelocationBond(
   const centralBank = centralBanks.find((bank) => bank.countryId === corporation.countryId);
   const primeRate =
     centralBank?.primeRate ?? getCountryConfig(corporation.countryId).centralBank.defaultPrimeRate;
+  const expectedInflation = await loadCountryExpectedInflationForBonds(db, corporation.countryId);
   const couponRate = getBondCouponRate(
     primeRate,
     creditResult.rating,
-    RELOCATION_BOND_MATURITY_TURNS
+    RELOCATION_BOND_MATURITY_TURNS,
+    expectedInflation
   );
 
   const withinLeverage =

@@ -2,7 +2,7 @@ import { formatSectorTypeSlugsInText } from "@/lib/utils/formatSectorTypeSlugsIn
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { badRequest } from "@/lib/api/errors";
 import { ObjectId, type Db } from "mongodb";
-import type { NewsPost } from "@/lib/db/types";
+import type { NewsPost } from "@/lib/db/types/newsPost";
 import { withPublicNewsVisibility } from "@/lib/news/publicModeration";
 import {
   serializeNewsPost,
@@ -16,6 +16,21 @@ import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 import { newsReactionsCollection } from "@/lib/db/repositories/newsReactions";
 
 export type NewsSort = "newest" | "popular";
+
+const NEWS_FEED_CACHE_TTL_MS = 15_000;
+const MAX_NEWS_FEED_CACHE_ENTRIES = 25;
+
+type CachedNewsFeed = {
+  posts: NewsPost[];
+  authorPresentationMap: Map<string, NewsAuthorPresentation>;
+  expiresAt: number;
+};
+
+const newsFeedCache = new WeakMap<Db, Map<string, CachedNewsFeed>>();
+
+export function invalidateNewsFeedCache(db?: Db): void {
+  if (db) newsFeedCache.delete(db);
+}
 
 export interface GetNewsFeedInput {
   limit: number;
@@ -31,48 +46,72 @@ export async function getNewsFeed(
   { limit, offset, authorId, feed, userId, sort }: GetNewsFeedInput
 ): Promise<{ posts: NewsPostView[] }> {
   const feedParam = feed ?? "article";
+  const sortParam: NewsSort = feedParam === "article" && sort === "popular" ? "popular" : "newest";
+  const normalizedAuthorId = authorId && ObjectId.isValid(authorId) ? authorId : "";
   const userOid = userId ? new ObjectId(userId) : null;
+  const cacheKey = `${feedParam}:${sortParam}:${limit}:${offset}:${normalizedAuthorId}`;
+  const now = Date.now();
 
-  const query: Record<string, unknown> = { parentId: { $exists: false } };
-  if (feedParam === "ticker") {
-    query.isSystem = { $ne: true };
-  } else if (feedParam === "advertisement") {
-    query.feedType = "advertisement";
-    query.isSystem = { $ne: true };
-  } else {
-    query.$or = [{ isSystem: true }, { feedType: { $ne: "advertisement" } }];
-  }
-  if (authorId && ObjectId.isValid(authorId)) {
-    query.authorId = new ObjectId(authorId);
-  }
+  let bucket = newsFeedCache.get(db);
+  let cached = bucket?.get(cacheKey);
+  if (!cached || cached.expiresAt <= now) {
+    const query: Record<string, unknown> = { parentId: { $exists: false } };
+    if (feedParam === "ticker") {
+      query.isSystem = { $ne: true };
+    } else if (feedParam === "advertisement") {
+      query.feedType = "advertisement";
+      query.isSystem = { $ne: true };
+    } else {
+      query.$or = [{ isSystem: true }, { feedType: { $ne: "advertisement" } }];
+    }
+    if (normalizedAuthorId) {
+      query.authorId = new ObjectId(normalizedAuthorId);
+    }
 
-  const visible = withPublicNewsVisibility(query);
-  const news = newsPostsCollection(db);
-  const posts =
-    feedParam === "article" && sort === "popular"
-      ? await news
-          .aggregate<NewsPost>([
-            { $match: visible },
-            {
-              $set: {
-                popularity: {
-                  $subtract: [
-                    { $ifNull: ["$reactions.agree", 0] },
-                    { $ifNull: ["$reactions.disagree", 0] },
-                  ],
+    const visible = withPublicNewsVisibility(query);
+    const news = newsPostsCollection(db);
+    const posts =
+      sortParam === "popular"
+        ? await news
+            .aggregate<NewsPost>([
+              { $match: visible },
+              {
+                $set: {
+                  popularity: {
+                    $subtract: [
+                      { $ifNull: ["$reactions.agree", 0] },
+                      { $ifNull: ["$reactions.disagree", 0] },
+                    ],
+                  },
                 },
               },
-            },
-            { $sort: { popularity: -1, createdAt: -1, _id: -1 } },
-            { $skip: offset },
-            { $limit: limit },
-            { $unset: "popularity" },
-          ])
-          .toArray()
-      : await news.find(visible).sort({ createdAt: -1 }).skip(offset).limit(limit).toArray();
+              { $sort: { popularity: -1, createdAt: -1, _id: -1 } },
+              { $skip: offset },
+              { $limit: limit },
+              { $unset: "popularity" },
+            ])
+            .toArray()
+        : await news.find(visible).sort({ createdAt: -1 }).skip(offset).limit(limit).toArray();
 
+    const authorPresentationMap = await getAuthorPresentationMap(db, posts);
+    if (!bucket) {
+      bucket = new Map();
+      newsFeedCache.set(db, bucket);
+    }
+    if (bucket.size >= MAX_NEWS_FEED_CACHE_ENTRIES && !bucket.has(cacheKey)) {
+      const oldestKey = bucket.keys().next().value;
+      if (oldestKey !== undefined) bucket.delete(oldestKey);
+    }
+    cached = {
+      posts,
+      authorPresentationMap,
+      expiresAt: now + NEWS_FEED_CACHE_TTL_MS,
+    };
+    bucket.set(cacheKey, cached);
+  }
+
+  const { posts, authorPresentationMap } = cached;
   const userReactionMap = await getUserReactionMap(db, posts, userOid);
-  const authorPresentationMap = await getAuthorPresentationMap(db, posts);
 
   return {
     posts: posts.map((post) => {

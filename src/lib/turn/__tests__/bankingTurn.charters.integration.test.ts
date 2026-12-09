@@ -20,7 +20,7 @@ import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemor
 import type { Corporation } from "@/lib/db/types";
 import type { BankCharter, BankCharterType, BankLoan } from "@/lib/db/types/bank";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import { remainingLoanTurns } from "@/lib/banking/lendingMath";
+import { remainingLoanTurns } from "@/lib/banking/rules/lendingMath";
 import { originateLoan } from "@/lib/banking/lending";
 import { processBankingTurn } from "../bankingTurn";
 
@@ -353,6 +353,7 @@ describe("banking turn sub-step telemetry", () => {
       "loanBookOnly",
       "deadBankLoans",
       "interbank",
+      "iorb",
       "bankTreasury",
       "unfinishedCount",
     ]);

@@ -1,8 +1,8 @@
 import type { IncomeTaxBatchReceipt } from "./incomeTax";
 import type { IncomeTier } from "@/lib/budget/rules/incomeTaxTiers";
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
-import type { CurrencyCode } from "../../constants/currencies";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import type { CharacterStats, StatXp } from "../../stats/statsConstants";
 import type {
   TutorialExperience,

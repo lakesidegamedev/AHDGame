@@ -28,7 +28,7 @@ import {
   setProposalCooldown,
   withdrawVote,
 } from "./proposals";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { POSITION_SHIFT_COOLDOWN_TURNS, PROPOSAL_COOLDOWN_TURNS } from "./proposalConstants";
 import type { CommitteeProposal } from "@/lib/db/types/committeeProposal";
 import * as gameTimeModule from "@/lib/time/gameTime";

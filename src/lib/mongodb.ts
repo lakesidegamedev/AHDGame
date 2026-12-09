@@ -11,10 +11,6 @@ import { runtimeConfig } from "@/lib/config/runtime";
 import { serverEnv } from "@/lib/config/read";
 import { databaseConfig } from "@/lib/config/database";
 
-declare global {
-  var _mongoClientPromise: Promise<MongoClient> | undefined;
-}
-
 export const DEFAULT_MONGODB_DB_NAME = "a-house-divided";
 
 type MongoDbNameEnv = {

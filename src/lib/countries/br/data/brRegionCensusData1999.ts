@@ -11,7 +11,7 @@
  * Norte trailing. Income uses era-neutral relative tiers.
  */
 
-import type { BRRegionLayer1 } from "@/lib/seeds/br/brRegionCensusData";
+import type { BRRegionLayer1 } from "@/lib/countries/br/data/brRegionCensusData";
 
 export const brRegionCensusData1999: Record<string, BRRegionLayer1> = {
   // Norte — frontier cities (Manaus Zona Franca, Belém) growing; interior still rural.

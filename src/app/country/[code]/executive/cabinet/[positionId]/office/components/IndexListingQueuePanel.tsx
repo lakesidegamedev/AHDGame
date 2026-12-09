@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useAbortableEffectFetch } from "@/hooks/useAbortableEffectFetch";
 import {
   DenseSection,
@@ -28,7 +28,7 @@ export function IndexListingQueuePanel({ canAct }: { canAct: boolean }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const reload = useAbortableEffectFetch(async (signal) => {
+  const run = useCallback(async (signal: AbortSignal) => {
     try {
       const res = await fetch("/api/index-petitions", { signal });
       if (!res.ok) throw new Error("Could not load index listing requests.");
@@ -38,6 +38,7 @@ export function IndexListingQueuePanel({ canAct }: { canAct: boolean }) {
       if (!signal.aborted) setError(e instanceof Error ? e.message : "Failed to load requests.");
     }
   }, []);
+  const reload = useAbortableEffectFetch(run);
 
   async function decide(id: string, grant: boolean) {
     setLoading(true);

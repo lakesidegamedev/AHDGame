@@ -7,16 +7,14 @@ import {
 } from "@/lib/elections/liveResults/primaryNight";
 import { loadCampaignProjectionContext } from "@/lib/campaignTargeting/audience";
 import type { Db } from "mongodb";
-import type {
-  ElectionCandidate,
-  Character,
-  NPP,
-  PoliticalParty,
-  StatePartyOrg,
-  ElectionVoteTally,
-  State,
-  StateDemographics,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { type CountryId } from "@/lib/constants/countries";
 import {
   type EnrichedCandidate,

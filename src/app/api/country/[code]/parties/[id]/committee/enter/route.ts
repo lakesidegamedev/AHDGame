@@ -12,10 +12,12 @@ import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import type {
   NationalCommitteeElection,
   NationalCommitteeCandidate,
+} from "@/lib/db/types/nationalCommitteeElection";
+import type {
   NationalPartyElection,
   NationalPartyCandidate,
   NationalPartyElectionPosition,
-} from "@/lib/db/types";
+} from "@/lib/db/types/nationalPartyElection";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getGameTime } from "@/lib/time/gameTime";

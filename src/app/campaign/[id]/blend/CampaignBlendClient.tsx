@@ -28,7 +28,7 @@ import { StatePresencePanel } from "../components/StatePresencePanel";
 import { StateOperationsSection } from "../components/StateOperationsSection";
 import { useStateOperations } from "@/components/campaign/useCampaignDesk";
 import { raceCampaignHref } from "@/lib/campaignManager/links";
-import type { PrimaryStateActionKind } from "@/lib/db/types";
+import type { PrimaryStateActionKind } from "@/lib/db/types/primaryStateAction";
 import type { PickerResult } from "./BlendCharacterPicker";
 
 export interface CampaignBlendClientProps {

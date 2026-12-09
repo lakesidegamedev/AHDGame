@@ -2,7 +2,7 @@ import { convertCorpCurrency } from "@/lib/corporations/convertCorpCurrency";
 import { sellFundBondHoldingsForCash } from "@/lib/bonds/sellFundBondUnits";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Corporation, CorporateSector, SectorBuildOrder } from "@/lib/db/types";
+import type { Corporation, CorporateSector, SectorBuildOrder } from "@/lib/db/types/corporation";
 import { getMongoClient } from "@/lib/mongodb";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";

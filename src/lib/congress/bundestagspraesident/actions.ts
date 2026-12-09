@@ -16,7 +16,7 @@ import { getBundestagComposition } from "@/lib/congress/bundestagComposition";
 import { getGameTime } from "@/lib/time/gameTime";
 import { isLeadershipElectionClosed } from "@/lib/congress/leadershipElections";
 import { resolveBundestagspraesidentElection } from "./resolveElection";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import {
   buildChamberLeadershipContext,
   describeEligibility,

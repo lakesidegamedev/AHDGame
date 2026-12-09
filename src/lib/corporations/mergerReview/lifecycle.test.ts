@@ -27,11 +27,15 @@ vi.mock("./divestiture", () => ({
   controlledGroupIds: vi.fn(),
   settleDivestitureIfSatisfied: vi.fn().mockResolvedValue(false),
 }));
+vi.mock("../commands/acquisitions/resolveAcquisitionOfferStatus", () => ({
+  resolveAcquisitionOfferStatus: vi.fn().mockResolvedValue({ ok: true }),
+}));
 
 import { atomicallyDebitCorpLiquidCapital } from "@/lib/financialTxLog/atomicCashGuard";
 import { creditTreasuryProceedsFromAnchor } from "@/lib/nationalization/treasury";
 import { loadIndustryBasis } from "../corpMarketShare";
 import { controlledGroupIds, settleDivestitureIfSatisfied } from "./divestiture";
+import { resolveAcquisitionOfferStatus } from "../commands/acquisitions/resolveAcquisitionOfferStatus";
 import {
   attachMergerRemedy,
   decideMergerReview,
@@ -67,9 +71,17 @@ function makeReview(over: Partial<MergerReview> = {}): MergerReview {
   } as MergerReview;
 }
 
-function makeDb(opts: { claimed?: boolean; pending?: MergerReview[]; overdue?: unknown[] } = {}) {
+function makeDb(
+  opts: {
+    claimed?: boolean;
+    pending?: MergerReview[];
+    overdue?: unknown[];
+    pendingOffers?: unknown[];
+  } = {}
+) {
   const reviewUpdate = vi.fn().mockResolvedValue({ matchedCount: opts.claimed === false ? 0 : 1 });
   const corpUpdate = vi.fn().mockResolvedValue({ matchedCount: 1 });
+  const offerFind = vi.fn(() => ({ toArray: () => Promise.resolve(opts.pendingOffers ?? []) }));
   const db = {
     collection: vi.fn((name: string) => {
       if (name === "mergerReviews")
@@ -85,10 +97,14 @@ function makeDb(opts: { claimed?: boolean; pending?: MergerReview[]; overdue?: u
             project: () => ({ toArray: () => Promise.resolve([]) }),
           }),
         };
+      if (name === "acquisitionOffers")
+        return {
+          find: offerFind,
+        };
       return {};
     }),
   } as unknown as Db;
-  return { db, reviewUpdate, corpUpdate };
+  return { db, reviewUpdate, corpUpdate, offerFind };
 }
 
 describe("decideMergerReview", () => {
@@ -145,6 +161,112 @@ describe("decideMergerReview", () => {
     });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.status).toBe(409);
+  });
+
+  it("routes matching pending acquisition offers through resolveAcquisitionOfferStatus when blocked", async () => {
+    const review = makeReview();
+    const pendingOffer = {
+      _id: new ObjectId(),
+      acquirerCorporationId: review.acquirerCorporationId,
+      targetCorporationId: review.targetCorporationId,
+      status: "pending",
+    };
+    const { db, offerFind } = makeDb({ pendingOffers: [pendingOffer] });
+    const r = await decideMergerReview(db, {
+      review,
+      decision: "blocked",
+      currentTurn: 124,
+    });
+    expect(r.ok).toBe(true);
+    expect(offerFind).toHaveBeenCalledWith({
+      acquirerCorporationId: review.acquirerCorporationId,
+      targetCorporationId: review.targetCorporationId,
+      status: "pending",
+    });
+    expect(vi.mocked(resolveAcquisitionOfferStatus)).toHaveBeenCalledWith(
+      db,
+      pendingOffer,
+      "rejected",
+      124
+    );
+  });
+
+  it("leaves matching pending acquisition offers open when a review is cleared", async () => {
+    const { db, offerFind } = makeDb();
+    const r = await decideMergerReview(db, {
+      review: makeReview(),
+      decision: "cleared",
+      currentTurn: 110,
+      decidedByCharacterId: new ObjectId(),
+    });
+    expect(r.ok).toBe(true);
+    expect(offerFind).not.toHaveBeenCalled();
+    expect(vi.mocked(resolveAcquisitionOfferStatus)).not.toHaveBeenCalled();
+  });
+
+  it("lets a seated authority overturn a blocked review to cleared or clearedWithRemedy", async () => {
+    const { db, reviewUpdate } = makeDb();
+    const ag = new ObjectId();
+    const blocked = makeReview({
+      status: "blocked",
+      resolvedBy: "deadline",
+      decisionNote: "old note",
+    });
+
+    const cleared = await decideMergerReview(db, {
+      review: blocked,
+      decision: "cleared",
+      currentTurn: 130,
+      decidedByCharacterId: ag,
+    });
+    expect(cleared.ok).toBe(true);
+    expect(reviewUpdate.mock.calls[0][0]).toEqual({ _id: blocked._id, status: "blocked" });
+    expect(reviewUpdate.mock.calls[0][1].$set).toMatchObject({
+      status: "cleared",
+      resolvedBy: "authority",
+      decidedByCharacterId: ag,
+      resolvedAtTurn: 130,
+    });
+    expect(reviewUpdate.mock.calls[0][1].$unset).toEqual({ decisionNote: "" });
+
+    const withRemedy = await decideMergerReview(db, {
+      review: makeReview({
+        status: "blocked",
+        resolvedBy: "authority",
+        leadSectorType: "steel" as never,
+      }),
+      decision: "clearedWithRemedy",
+      currentTurn: 131,
+      decidedByCharacterId: ag,
+      decisionNote: "Approve with divestiture",
+    });
+    expect(withRemedy.ok).toBe(true);
+    expect(reviewUpdate.mock.calls[1][1].$set).toMatchObject({
+      status: "clearedWithRemedy",
+      remedySectorType: "steel",
+      decisionNote: "Approve with divestiture",
+    });
+  });
+
+  it("refuses deadline overturns and re-blocking an already blocked review", async () => {
+    const { db, reviewUpdate } = makeDb();
+    const blocked = makeReview({ status: "blocked", resolvedBy: "deadline" });
+
+    const byDeadline = await decideMergerReview(db, {
+      review: blocked,
+      decision: "cleared",
+      currentTurn: 130,
+    });
+    expect(byDeadline).toMatchObject({ ok: false, status: 409 });
+
+    const reblock = await decideMergerReview(db, {
+      review: blocked,
+      decision: "blocked",
+      currentTurn: 130,
+      decidedByCharacterId: new ObjectId(),
+    });
+    expect(reblock).toMatchObject({ ok: false, status: 409 });
+    expect(reviewUpdate).not.toHaveBeenCalled();
   });
 });
 

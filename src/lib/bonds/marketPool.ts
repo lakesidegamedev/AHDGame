@@ -11,9 +11,10 @@
  * holding anchor values must convert first.
  */
 
-import type { ClientSession, Db, Filter, UpdateFilter } from "mongodb";
+import type { ClientSession, Db, Filter } from "mongodb";
 import { SETTLED_KEYS_CAP, SETTLED_KEYS_FIELD } from "@/lib/banking/moneyMove";
-import type { Bond, BondMarketPool, BondMarketPoolFlowKind } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { BondMarketPool, BondMarketPoolFlowKind } from "@/lib/db/types/bondMarketPool";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import { witnessBondPoolCash, type BondPoolLedgerContext } from "./marketPoolLedger";
@@ -111,7 +112,7 @@ export async function debitBondPoolGated(
       ...(stamp
         ? { $push: { [SETTLED_KEYS_FIELD]: { $each: [stamp], $slice: -SETTLED_KEYS_CAP } } }
         : {}),
-    } as unknown as UpdateFilter<BondMarketPool>,
+    },
     {
       returnDocument: "after",
       projection: { cashLocal: 1 },
@@ -147,7 +148,7 @@ export async function refundBondPoolDebit(
       $inc: { cashLocal: amount, [`lifetime.${kind}`]: -amount },
       $set: { updatedAt: now },
       ...(options?.stamp ? { $pull: { [SETTLED_KEYS_FIELD]: options.stamp } } : {}),
-    } as unknown as UpdateFilter<BondMarketPool>
+    }
   );
   if (result.modifiedCount > 0) await witnessBondPoolCash(db, currency, amount, kind, now, options);
 }

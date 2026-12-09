@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Suggestion } from "@/lib/db/types";
+import type { Suggestion } from "@/lib/db/types/suggestion";
 import { getSuggestionCommentsCollection } from "@/lib/db/collections/suggestionComments";
 import { getSuggestionReadsCollection } from "@/lib/db/collections/suggestionReads";
 

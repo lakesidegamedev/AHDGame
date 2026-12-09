@@ -28,7 +28,7 @@ import {
 } from "@/lib/turn/stockExchangeSnapshot";
 import { snapshotMetricHistory } from "@/lib/metricHistory";
 import { appendMacroTelemetry } from "@/lib/telemetry/longHorizon/telemetry";
-import { reconcilePartyMemberCounts } from "@/lib/turn/partyOrg";
+import { reconcilePartyMemberCounts } from "@/lib/turn/partyOrg/reconcileMemberCounts";
 import { processTopSectorsRecompute } from "@/lib/turn/state/topSectorsRecompute";
 import type { PostLockReportingStep } from "@/simulation/engine/postLockReporting";
 import { getSnapshotCadencePredicate } from "./snapshotCadence";
@@ -124,6 +124,9 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
     ],
     async execute(context, runtime) {
       const { db, newTurn, gameNow, phaseResults } = context;
+      let longHorizonContextP: ReturnType<typeof resolveLongHorizonContext> | undefined;
+      const getLongHorizonContext = () =>
+        (longHorizonContextP ??= resolveLongHorizonContext(db, newTurn));
       const loanInterestP = publishBankLoanInterestHistory(db, newTurn).catch((error: unknown) => {
         Sentry.captureException(error, {
           tags: { operation: "publish-bank-loan-interest" },
@@ -165,13 +168,14 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
         });
       await Promise.all([
         runtime.runPhase("approvalSnapshot", async () => {
-          const longHorizonCtx = await resolveLongHorizonContext(db, newTurn);
+          const longHorizonCtx = await getLongHorizonContext();
           const result = await snapshotApprovalsForTurn(
             db,
             newTurn,
             longHorizonCtx ?? undefined,
             context.config?.privateBankingEnabled === true,
-            context.config?.marketAdjustmentStage ?? 0
+            context.config?.marketAdjustmentStage ?? 0,
+            ...(context.config?.consumerInflationExpectationsEnabled === true ? [true] : [])
           );
           phaseResults.approvalSnapshot = { countriesProcessed: result?.countriesProcessed ?? 0 };
         }),
@@ -182,7 +186,7 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
         moneySupplyP,
         vitalSignsP,
         runtime.runPhase("metricHistory", async () => {
-          const longHorizonCtx = await resolveLongHorizonContext(db, newTurn);
+          const longHorizonCtx = await getLongHorizonContext();
           const [snapshotsTaken] = await Promise.all([
             snapshotMetricHistory(db, newTurn),
             longHorizonCtx ? appendMacroTelemetry(db, longHorizonCtx, newTurn) : Promise.resolve(),

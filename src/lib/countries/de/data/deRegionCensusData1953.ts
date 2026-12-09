@@ -8,7 +8,7 @@
  * scaled from other eras.
  */
 
-import type { DERegionLayer1 } from "@/lib/seeds/de/deRegionCensusData";
+import type { DERegionLayer1 } from "@/lib/countries/de/data/deRegionCensusData";
 
 export const deRegionCensusData1953: Record<string, DERegionLayer1> = {
   // ── Süden ─────────────────────────────────────────────────────────────────

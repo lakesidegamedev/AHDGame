@@ -3,7 +3,7 @@ import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { getNationalBillDetail } from "@/lib/legislature/queries/nationalBillQueries";
 import BillDetailClient from "./BillDetailClient";
-import type { BillDetail } from "./types";
+import type { BillDetail } from "../../../../lib/legislature/dto/billDetail";
 
 // Per-viewer: the detail carries the viewer's own vote and controls, so this
 // render must never be cached or shared between viewers.

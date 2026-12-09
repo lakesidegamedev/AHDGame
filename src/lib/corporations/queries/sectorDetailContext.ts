@@ -1,18 +1,6 @@
 /** Loads the world and sibling-sector context the sector detail view is computed from. */
-import { flowToRatioGdp } from "@/lib/budget/gdpDenominator";
-import type {
-  Corporation,
-  CorporateSector,
-  User,
-  ImperialCharacter,
-  State,
-  CommodityPrice,
-  GameState,
-  StateBudget,
-  Union,
-  Tariff,
-  Subsidy,
-} from "@/lib/db/types";
+import { flowToRatioGdp } from "@/lib/budget/rules/gdpDenominator";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import { canDirectSubsidiaryAsParent } from "@/lib/corporations/subsidiaries/authorization";
 import { ObjectId } from "mongodb";
@@ -21,15 +9,14 @@ import { isCeoActor } from "@/lib/corporations/ceoActor";
 import { isAdminOnlyView, shouldRedactCorporation } from "@/lib/corporations/redaction";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import {
-  getCorpFxRate,
-  getSectorHostFxRate,
+  fxRateForCorpFromMap,
+  fxRateForSectorHostFromMap,
   resolveSectorHostCurrencyCode,
   resolveCorpLiquidCurrencyCode,
   loadValuationFxRates,
 } from "@/lib/currency/corporationCapital";
 import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import { isPoliticalApprovalCountry } from "@/lib/politicalLegislation/politicalApprovalProvider";
-import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
 import { findMergedRegionMetrics } from "@/lib/macroMetrics/merge";
 import { loadOwnedMetricInputs } from "@/lib/resetMetrics/loadOwnedInputs";
 import { ownedPoliticalModifiers } from "@/lib/resetMetrics/rules/ownedInputs";
@@ -177,11 +164,10 @@ export async function loadSectorDetailContext({
   // before sending to the client (splitCost / attackCost are in ₳; mixing units
   // makes the Split panel warn "Need $X capital" against a raw local-currency
   // balance that the client's formatAmount helper then interprets as ₳).
-  const [viewerCorpFxRate, sectorHostFxRate, corporationFxRate] = await Promise.all([
-    viewerCorporation ? getCorpFxRate(db, viewerCorporation) : Promise.resolve(1.0),
-    getSectorHostFxRate(db, sector, corporation),
-    getCorpFxRate(db, corporation),
-  ]);
+  const siblingFxByCurrency = await loadValuationFxRates(db);
+  const viewerCorpFxRate = fxRateForCorpFromMap(viewerCorporation, siblingFxByCurrency);
+  const sectorHostFxRate = fxRateForSectorHostFromMap(sector, corporation, siblingFxByCurrency);
+  const corporationFxRate = fxRateForCorpFromMap(corporation, siblingFxByCurrency);
   // The sector's economic fields are stored in its HOST-state currency (the
   // market it operates in), not the owning corp's, resolve that code/rate to
   // normalize sector.revenue to ₳ for the retool/cancel/attack cost previews.
@@ -307,6 +293,7 @@ export async function loadSectorDetailContext({
             investorConfidence: 1,
             stateOwnershipConcentration: 1,
             minimumWageKaitzRatio: 1,
+            unionLawBias: 1,
           },
         }
       ),
@@ -361,7 +348,7 @@ export async function loadSectorDetailContext({
   const representingUnionDoc = sector.representingUnionId
     ? await unionsCollection(db).findOne(
         { _id: sector.representingUnionId },
-        { projection: { name: 1, undergroundStrength: 1 } }
+        { projection: { name: 1, undergroundStrength: 1, approval: 1 } }
       )
     : null;
   const macroEcon: MacroEconomicValues = {
@@ -414,7 +401,7 @@ export async function loadSectorDetailContext({
   const siblingCorpIds = [...new Set(siblingsSectors.map((s) => s.corporationId.toString()))].map(
     (id) => new ObjectId(id)
   );
-  const [corpsForLookup, siblingCorps, siblingFxByCurrency] = await Promise.all([
+  const [corpsForLookup, siblingCorps] = await Promise.all([
     corpIds.length > 0
       ? corporationsCollection(db)
           .find(
@@ -453,7 +440,6 @@ export async function loadSectorDetailContext({
           })
           .toArray()
       : Promise.resolve([] as SiblingCorpProjection[]),
-    loadValuationFxRates(db),
   ]);
   const corpByIdForLookup = new Map(corpsForLookup.map((c) => [c._id.toString(), c]));
   return {
@@ -494,3 +480,5 @@ export async function loadSectorDetailContext({
     parentDirection,
   };
 }
+
+export type SectorDetailContext = Awaited<ReturnType<typeof loadSectorDetailContext>>;

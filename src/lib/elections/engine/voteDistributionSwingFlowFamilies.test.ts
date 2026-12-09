@@ -21,7 +21,7 @@ import { distributeVotesBySwingFlow } from "./voteDistributionSwingFlow";
 import { distributeVotesByGroupLevelAllocation } from "./voteDistribution";
 import type { EnrichedCandidate, DistributeVotesOptions } from "./types";
 import type { CountryId } from "@/lib/constants/countries";
-import type { DemographicCategory, CensusGroupView } from "@/lib/db/types";
+import type { DemographicCategory, CensusGroupView } from "@/lib/db/types/demographics";
 
 type Family = {
   /** Race family name (matches the §7.3.3 table). */

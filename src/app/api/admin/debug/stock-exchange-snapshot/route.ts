@@ -7,7 +7,8 @@ import {
   generateStockExchangeSnapshots,
   generateInvestorRankingSnapshot,
 } from "@/lib/turn/stockExchangeSnapshot";
-import type { StockExchangeSnapshot, InvestorRankingSnapshot } from "@/lib/db/types";
+import type { InvestorRankingSnapshot } from "@/lib/db/types/investorRankingSnapshot";
+import type { StockExchangeSnapshot } from "@/lib/db/types/stockExchangeSnapshot";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import type { Document } from "mongodb";

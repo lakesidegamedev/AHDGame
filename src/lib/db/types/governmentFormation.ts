@@ -1,5 +1,5 @@
 import { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { ReshuffleRecord } from "@/lib/countries/uk/cabinet/reshuffleLimit";
 import type { WhippedFromVoteMap } from "./legislation";
 import type { GoverningAgenda } from "@/lib/nppAutonomy/governingAgenda";
@@ -27,6 +27,7 @@ export interface PersistedElectoralMandate {
 }
 
 export interface GovernmentFormation {
+  directiveRevision?: number;
   billConfidenceRevision?: number;
   /** Serializes native Hungarian mandate changes with a new chamber handover. */
   hu1991MandateGeneration?: number;

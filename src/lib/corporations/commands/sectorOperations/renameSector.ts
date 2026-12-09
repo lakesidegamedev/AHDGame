@@ -7,7 +7,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { setSectorDisplayNameSchema } from "@/lib/api/schemas/corporations";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 

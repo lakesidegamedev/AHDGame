@@ -8,7 +8,8 @@ import { getVotingUpperChamberKey } from "@/lib/countries/rules/officeLayout";
 import type { Db } from "mongodb";
 import { getSubNationalLegislatureKey } from "@/lib/constants/countries";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
-import type { Character, ElectedOfficial } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { BillDiscussionScope } from "./types";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 

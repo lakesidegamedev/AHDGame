@@ -12,7 +12,7 @@ import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import type { Referendum } from "@/lib/db/types/referendum";
 import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { CONVERSION_WINDOW_TURNS } from "@/lib/constants/referendum";

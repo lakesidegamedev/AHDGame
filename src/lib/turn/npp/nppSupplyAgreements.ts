@@ -61,7 +61,7 @@ import { ObjectId } from "mongodb";
 import type { Corporation, CorporateSector, GameConfig, GameState } from "@/lib/db/types";
 import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
 import type { SupplyListing, SupplyListingSizingBasis } from "@/lib/db/types/supplyListing";
-import { isCurtained, isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { isCurtained, isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { COMMODITY_LABELS } from "@/lib/constants/commodities";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";

@@ -29,7 +29,7 @@ vi.mock("@/lib/time/gameTime", async (importActual) => ({
 
 import { contributeCampaignStrength } from "./campaignCommands";
 import type { AuthUserWithCharacter } from "@/lib/auth";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 
 function makeAuthUser(
   characterId: ObjectId,

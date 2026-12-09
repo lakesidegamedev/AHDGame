@@ -8,7 +8,7 @@ import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { pushesValueUp } from "@/lib/utils/policyDirection";
 import { optionIntensity } from "@/lib/legislature/optionIntensity";
 import { MIRROR_CONTROLLED_METRIC_IDS } from "@/lib/metricEngine/fiscalMirror";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 
 // Metric display names for common metrics
 const METRIC_NAMES: Record<string, string> = {

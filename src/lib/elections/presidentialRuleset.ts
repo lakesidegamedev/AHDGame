@@ -1,4 +1,4 @@
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { SUSPEND_ENDORSE_TRANSFER_MAX_FRACTION } from "@/lib/campaigns/constants/suspendEndorse";
 
 /**

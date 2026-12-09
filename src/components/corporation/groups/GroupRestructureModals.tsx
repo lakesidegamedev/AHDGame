@@ -6,6 +6,8 @@ import {
   type OperatingSectorType,
 } from "@/lib/constants/corporationsClient";
 import {
+  GROUP_MERGE_MIN_TURNS,
+  checkGroupMergeCooldown,
   quoteGroupMerge,
   quoteGroupSectorTransfer,
   quoteSubsidiaryFocusChange,
@@ -13,21 +15,16 @@ import {
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { formatPercent, formatScore } from "@/lib/ui/numbers";
 import type { GroupManagementView } from "./useGroupManagement";
+import { CancelMergeModal, ExpediteMergeModal } from "./GroupMergeActionsModals";
+import {
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  INPUT,
+  ModalShell,
+  type RestructureFn,
+} from "./RestructureModalShell";
 
 type Member = GroupManagementView["members"][number];
-type RestructureFn = (
-  command: Record<string, unknown>,
-  targetId?: string
-) => Promise<{ ok: true; payload: unknown } | { ok: false; error: string }>;
-
-const BTN_PRIMARY =
-  "inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--corp-rad,6px)-2px)] border border-foreground bg-foreground px-2.5 text-body-sm font-medium text-background hover:bg-foreground/90 disabled:cursor-not-allowed disabled:opacity-45";
-const BTN_SECONDARY =
-  "inline-flex h-7 items-center justify-center gap-1.5 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2.5 text-body-sm font-medium text-foreground hover:bg-card-elevated disabled:cursor-not-allowed disabled:opacity-45";
-const BTN_QUIET =
-  "inline-flex h-7 items-center justify-center rounded-[calc(var(--corp-rad,6px)-2px)] px-2 text-body-sm text-muted hover:bg-card-elevated hover:text-foreground";
-const INPUT =
-  "h-8 w-full rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-card px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none";
 
 const BRAND_SWATCHES = [
   { label: "Cobalt", hex: "#3b82f6" },
@@ -40,6 +37,8 @@ const BRAND_SWATCHES = [
 
 export type RestructureModalState =
   | { kind: "merge"; fromId?: string }
+  | { kind: "cancel_merge"; transitionId: string }
+  | { kind: "expedite_merge"; transitionId: string }
   | { kind: "transfer"; fromId?: string; toId?: string }
   | { kind: "focus"; targetId: string }
   | null;
@@ -63,6 +62,28 @@ export function GroupRestructureModal({
       <MergeCompaniesModal
         data={data}
         initialFromId={modal.fromId}
+        busy={busy}
+        onClose={onClose}
+        onSubmit={onSubmit}
+      />
+    );
+  }
+  if (modal.kind === "cancel_merge") {
+    return (
+      <CancelMergeModal
+        data={data}
+        transitionId={modal.transitionId}
+        busy={busy}
+        onClose={onClose}
+        onSubmit={onSubmit}
+      />
+    );
+  }
+  if (modal.kind === "expedite_merge") {
+    return (
+      <ExpediteMergeModal
+        data={data}
+        transitionId={modal.transitionId}
         busy={busy}
         onClose={onClose}
         onSubmit={onSubmit}
@@ -96,45 +117,6 @@ function ownershipPctOf(m: Member): number {
   return m.isRoot ? 100 : (m.parentControl?.votingPercent ?? 100);
 }
 
-function ModalShell({
-  title,
-  maxWidth = "max-w-xl",
-  onClose,
-  children,
-}: {
-  title: string;
-  maxWidth?: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className={`w-full ${maxWidth} max-h-[92vh] overflow-y-auto rounded-[var(--corp-rad,6px)] border border-card-border bg-background p-5 shadow-2xl space-y-4`}
-      >
-        <div className="flex items-center justify-between border-b border-card-border pb-2.5">
-          <div className="flex items-center gap-2">
-            <span aria-hidden className="h-3 w-[3px] rounded-full bg-primary/80" />
-            <h2 className="text-body font-semibold text-foreground">{title}</h2>
-          </div>
-          <button type="button" onClick={onClose} className={BTN_QUIET}>
-            Close
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 function MergeCompaniesModal({
   data,
   initialFromId,
@@ -160,6 +142,7 @@ function MergeCompaniesModal({
   const [fromId, setFromId] = useState(defaultFrom);
   const [toId, setToId] = useState(defaultTo);
   const [dealMode, setDealMode] = useState<"stock" | "cash">("stock");
+  const [targetTurns, setTargetTurns] = useState<number | null>(null);
   const [preset, setPreset] = useState<"to" | "from" | "custom">("to");
   const [localError, setLocalError] = useState("");
 
@@ -220,8 +203,9 @@ function MergeCompaniesModal({
       toHasActiveBank: Boolean(toCorp.bankCharter),
       fromBankCurrency: fromCorp.bankCharter?.currency ?? null,
       toBankCurrency: toCorp.bankCharter?.currency ?? null,
+      targetTurns,
     });
-  }, [fromCorp, toCorp, dealMode, takePrivate]);
+  }, [fromCorp, toCorp, dealMode, takePrivate, targetTurns]);
 
   if (!fromCorp || !toCorp || !quote) {
     return (
@@ -247,18 +231,30 @@ function MergeCompaniesModal({
     ),
   ];
 
+  const cooldown = checkGroupMergeCooldown({
+    fromName: fromCorp.name,
+    fromLastMergeTurn: fromCorp.lastGroupMergeTurn,
+    toName: toCorp.name,
+    toLastMergeTurn: toCorp.lastGroupMergeTurn,
+    currentTurn: data.currentTurn,
+  });
+  const missingPublicTicker =
+    quote.effectiveMode === "stock" && toCorp.isPrivate && !ticker.trim() && !toCorp.tickerSymbol;
+
   const blocked =
     fromId === toId
       ? "Choose two different companies."
-      : toCorp.mergeCooldownLeft > 0
-        ? `${toCorp.name} has ${toCorp.mergeCooldownLeft} turn(s) left on merger cooldown.`
+      : cooldown.blocked
+        ? cooldown.reason
         : quote.currencyConflict
           ? "Cannot combine active banks operating in different currencies."
           : isSubToSub && name.trim().length < 2
             ? "Enter a name for the resulting corporation."
-            : !canAfford
-              ? `Parent needs ${formatAmount(quote.totalUpfrontAnchor)} cash.`
-              : null;
+            : missingPublicTicker
+              ? "Enter a 2 to 6 character ticker symbol to list a private surviving subsidiary publicly."
+              : !canAfford
+                ? `Parent needs ${formatAmount(quote.totalUpfrontAnchor)} cash.`
+                : null;
 
   const combinedDeposits =
     (fromCorp.bankCharter?.totalDeposits ?? 0) + (toCorp.bankCharter?.totalDeposits ?? 0);
@@ -278,6 +274,7 @@ function MergeCompaniesModal({
         fromCorpId: fromId,
         toCorpId: toId,
         dealMode: quote!.effectiveMode === "stock" ? "stock" : "cash",
+        targetTurns: quote!.turns,
         ...(isSubToSub
           ? {
               design: {
@@ -318,6 +315,7 @@ function MergeCompaniesModal({
                   : toId;
               setFromId(nextFrom);
               setToId(nextTo);
+              setTargetTurns(null);
               applyPreset(
                 "to",
                 data.members.find((m) => m.id === nextFrom),
@@ -327,7 +325,8 @@ function MergeCompaniesModal({
           >
             {subs.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name} ({formatPercent(ownershipPctOf(c), 1)} · {formatAmount(c.marketCapAnchor)})
+                {c.name} ({formatPercent(ownershipPctOf(c), 1)} · {formatAmount(c.marketCapAnchor)}
+                {c.mergeCooldownLeft > 0 ? ` · cooldown ${c.mergeCooldownLeft}t` : ""})
               </option>
             ))}
           </select>
@@ -342,6 +341,7 @@ function MergeCompaniesModal({
             onChange={(e) => {
               const nextTo = e.target.value;
               setToId(nextTo);
+              setTargetTurns(null);
               applyPreset(
                 "to",
                 fromCorp,
@@ -354,6 +354,7 @@ function MergeCompaniesModal({
               .map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name} {c.isRoot ? "(Parent)" : `(${formatPercent(ownershipPctOf(c), 1)})`}
+                  {c.mergeCooldownLeft > 0 ? ` · cooldown ${c.mergeCooldownLeft}t` : ""}
                 </option>
               ))}
           </select>
@@ -621,16 +622,85 @@ function MergeCompaniesModal({
         </div>
       )}
 
+      <div className="space-y-2 rounded-[var(--corp-rad,6px)] border border-card-border bg-card p-3 text-body-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold uppercase tracking-[0.08em] text-muted">
+            Integration speed
+          </span>
+          <div className="flex flex-wrap gap-1">
+            {(quote.twoBanks ? [36, 24, 18, 12] : [24, 18, 12]).map((turnsOpt) => (
+              <button
+                key={turnsOpt}
+                type="button"
+                onClick={() => setTargetTurns(turnsOpt === quote.baseTurns ? null : turnsOpt)}
+                className={`rounded-[4px] border px-2 py-0.5 font-mono text-body-sm ${
+                  quote.turns === turnsOpt
+                    ? "border-primary bg-background font-semibold text-foreground"
+                    : "border-card-border text-muted hover:text-foreground"
+                }`}
+              >
+                {turnsOpt === quote.baseTurns
+                  ? `Standard (${turnsOpt}t)`
+                  : turnsOpt === GROUP_MERGE_MIN_TURNS
+                    ? `Fastest (${turnsOpt}t)`
+                    : `${turnsOpt}t`}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="block space-y-1">
+          <span className="sr-only">Turns to cut</span>
+          <input
+            type="range"
+            min={0}
+            max={quote.baseTurns - GROUP_MERGE_MIN_TURNS}
+            value={quote.expediteTurns}
+            onChange={(e) => {
+              const cut = Number(e.target.value) || 0;
+              setTargetTurns(cut === 0 ? null : quote.baseTurns - cut);
+            }}
+            className="w-full accent-primary"
+          />
+          <div className="flex justify-between font-mono text-body-sm text-muted">
+            <span>Standard ({quote.baseTurns}t)</span>
+            <span>
+              {quote.expediteTurns > 0
+                ? `${quote.turns}t (-${quote.expediteTurns}t)`
+                : "No speedup"}
+            </span>
+            <span>Min ({GROUP_MERGE_MIN_TURNS}t)</span>
+          </div>
+        </label>
+        <p className="text-muted">
+          Speedups buy extra financial services advisory capacity (100% financial services). Each
+          additional turn cut costs increasingly more.
+        </p>
+      </div>
+
       <dl className="divide-y divide-card-border/60 border-t border-card-border pt-2 text-body-sm">
         <div className="flex justify-between py-1.5">
           <dt className="text-muted">Duration</dt>
-          <dd className="font-mono font-semibold tabular-nums">{quote.turns} turns</dd>
+          <dd className="font-mono font-semibold tabular-nums">
+            {quote.turns} turns
+            {quote.expediteTurns > 0 ? ` (-${quote.expediteTurns}t from ${quote.baseTurns}t)` : ""}
+          </dd>
         </div>
         <div className="flex justify-between py-1.5">
-          <dt className="text-muted">Integration fee (80% financial services / 20% filing)</dt>
+          <dt className="text-muted">Base integration fee (80% financial services / 20% filing)</dt>
+          <dd className="font-mono tabular-nums">{formatAmount(quote.integrationFeeAnchor)}</dd>
+        </div>
+        {quote.speedupFeeAnchor > 0 && (
+          <div className="flex justify-between py-1.5 text-info">
+            <dt>Speedup advisory surcharge (100% financial services)</dt>
+            <dd className="font-mono font-semibold tabular-nums">
+              {formatAmount(quote.speedupFeeAnchor)}
+            </dd>
+          </div>
+        )}
+        <div className="flex justify-between py-1.5">
+          <dt className="text-muted">Financial services advisory spend</dt>
           <dd className="font-mono tabular-nums">
-            {formatAmount(quote.integrationFeeAnchor)} (
-            {formatAmount(Math.round(quote.advisory.advisoryPerTurnAnchor))}/t advisory)
+            {formatAmount(Math.round(quote.advisory.advisoryPerTurnAnchor))}/t for {quote.turns}t
           </dd>
         </div>
         {quote.buyoutCostAnchor > 0 && (

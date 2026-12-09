@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { loadResetLawPolicyRecords } from "@/lib/policy/resetLawPolicyRecords";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
-import type { StatePolicyRecord, GovernorExecutiveOrder, Subsidy } from "@/lib/db/types";
+import type { GovernorExecutiveOrder } from "@/lib/db/types/governorExecutiveOrder";
+import type { StatePolicyRecord } from "@/lib/db/types/legislation";
+import type { Subsidy } from "@/lib/db/types/subsidy";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getLegislationTypeById } from "@/lib/legislationTypeAliases";
 import {

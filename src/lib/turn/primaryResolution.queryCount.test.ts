@@ -22,9 +22,13 @@ vi.mock("@/lib/achievements", () => ({
   awardAchievement: vi.fn(),
   resolveUserIdFromCharacter: vi.fn().mockResolvedValue(new ObjectId()),
 }));
-vi.mock("@/lib/elections/engine", () => ({
+vi.mock("@/lib/elections/engine/candidateEnrichment", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/elections/engine/candidateEnrichment")>()),
   fetchEnrichedCandidates: vi.fn(),
-  initElectionVoteTally: vi.fn(),
+}));
+vi.mock("@/lib/elections/engine/tallyInitialization", () => ({ initElectionVoteTally: vi.fn() }));
+vi.mock("@/lib/elections/engine/tallyManagement", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/elections/engine/tallyManagement")>()),
   accumulateVoteTurn: vi.fn(),
 }));
 vi.mock("@/lib/elections/presidential/presidentialElectionEngine", () => ({
@@ -121,7 +125,7 @@ describe("resolvePrimariesIfNeeded query batching", () => {
       return makeCursor(allCandidates);
     });
 
-    const { fetchEnrichedCandidates } = await import("@/lib/elections/engine");
+    const { fetchEnrichedCandidates } = await import("@/lib/elections/engine/candidateEnrichment");
     vi.mocked(fetchEnrichedCandidates).mockImplementation(
       async (cands: unknown[]) =>
         (cands as Array<{ _id: ObjectId }>).map((c, i) => ({

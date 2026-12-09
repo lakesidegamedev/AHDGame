@@ -15,7 +15,8 @@
  */
 
 import type { Db, ObjectId } from "mongodb";
-import type { Election, ElectionCandidate, PoliticalParty } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { NPP } from "@/lib/db/types/npp";
 import type { CountryId } from "@/lib/constants/countries";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";

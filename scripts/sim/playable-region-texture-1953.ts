@@ -15,10 +15,10 @@ import type {
   PoliticalMetricId,
   PoliticalMetricsCountryId,
 } from "../../src/lib/politicalMetrics/types";
-import { states1953 } from "../../src/lib/seeds/reference/states1953";
-import { ukRegions1953 } from "../../src/lib/seeds/uk/ukRegions1953";
-import { ruRegions1953 } from "../../src/lib/seeds/ru/ruRegions1953";
-import { ddRegions1953 } from "../../src/lib/seeds/dd/ddRegions1953";
+import { states1953 } from "../../src/lib/countries/us/data/usStates1953";
+import { ukRegions1953 } from "../../src/lib/countries/uk/data/ukRegions1953";
+import { ruRegions1953 } from "../../src/lib/countries/ru/data/ruRegions1953";
+import { ddRegions1953 } from "../../src/lib/countries/dd/data/ddRegions1953";
 import { deRegions1953 } from "../../src/lib/countries/de/data/deRegions1953";
 import { cnRegions1953 } from "../../src/lib/countries/cn/data/cnRegions1953";
 import { jpRegions1953 } from "../../src/lib/countries/jp/data/jpRegions1953";

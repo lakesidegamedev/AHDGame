@@ -13,8 +13,8 @@ import { CANONICAL_REAL_ELECTION_YEARS_BY_PRESET } from "@/lib/elections/cycleAn
 import { dataPresetFor } from "@/lib/seeds/presetSelector";
 import { REGION_TABLES } from "@/lib/seeds/contract/regionTables";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
-import { IE_DAIL_SEATS_PER_REGION } from "@/lib/seeds/ie/ieRegions";
-import { NG_SEATS_PER_REGION } from "@/lib/seeds/ng/ngRegions";
+import { IE_DAIL_SEATS_PER_REGION } from "@/lib/countries/ie/data/ieRegions";
+import { NG_SEATS_PER_REGION } from "@/lib/countries/ng/data/ngRegions";
 import { IE_LOCAL_COUNCIL_SEATS } from "@/lib/countries/ie/data/ieLocalCouncilSeats";
 
 type Doc = Record<string, unknown>;
@@ -29,7 +29,7 @@ const dbState = vi.hoisted(() => ({
   landeslisten: [] as unknown[],
 }));
 
-vi.mock("@/lib/elections/germanyLandesliste", () => ({
+vi.mock("@/lib/countries/de/elections/germanyLandesliste", () => ({
   generateLandeslistenForCycle: vi.fn(async (_db: unknown, cycle: unknown) => {
     dbState.landeslisten.push(cycle);
   }),

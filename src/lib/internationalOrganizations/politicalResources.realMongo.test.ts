@@ -1,4 +1,4 @@
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import { processBillVoting } from "@/lib/turn/npp/billVoting";
 import type { NPPContext } from "@/lib/turn/npp/context";
 import { adjustPopularLegitimacy } from "@/lib/turn/popularLegitimacy";

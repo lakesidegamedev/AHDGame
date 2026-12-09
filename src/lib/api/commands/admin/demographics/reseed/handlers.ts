@@ -139,7 +139,7 @@ export async function POST(request: Request) {
     const override = (await loadEraFullOverride(era)) ?? undefined;
 
     // Era-aware census bundle
-    const { stateCensusData } = await import("@/lib/seeds/stateCensusData");
+    const { stateCensusData } = await import("@/lib/countries/us/data/usStateCensusData");
     const censusBundle = await resolveUsCensusBundle(
       era,
       stateCensusData as Record<string, Layer1Config>
@@ -272,31 +272,31 @@ async function resolveUsCensusBundle(
     case "1953": {
       // 1979 shares proxy with the 1979-authored positions blocks stripped
       // (previously fell through to the 2019 fallback bundle).
-      const { stateCensusData1953 } = await import("@/lib/seeds/stateCensusData1953");
+      const { stateCensusData1953 } = await import("@/lib/countries/us/data/usStateCensusData1953");
       return stateCensusData1953;
     }
     case "1979": {
-      const { stateCensusData1979 } = await import("@/lib/seeds/stateCensusData1979");
+      const { stateCensusData1979 } = await import("@/lib/countries/us/data/usStateCensusData1979");
       return stateCensusData1979;
     }
     case "1991": {
-      const { stateCensusData1991 } = await import("@/lib/seeds/stateCensusData1991");
+      const { stateCensusData1991 } = await import("@/lib/countries/us/data/usStateCensusData1991");
       return stateCensusData1991;
     }
     case "1999": {
-      const { stateCensusData1999 } = await import("@/lib/seeds/stateCensusData1999");
+      const { stateCensusData1999 } = await import("@/lib/countries/us/data/usStateCensusData1999");
       return stateCensusData1999;
     }
     case "2007": {
-      const { stateCensusData2007 } = await import("@/lib/seeds/stateCensusData2007");
+      const { stateCensusData2007 } = await import("@/lib/countries/us/data/usStateCensusData2007");
       return stateCensusData2007;
     }
     case "2023": {
-      const { stateCensusData2023 } = await import("@/lib/seeds/stateCensusData2023");
+      const { stateCensusData2023 } = await import("@/lib/countries/us/data/usStateCensusData2023");
       return stateCensusData2023;
     }
     case "2027": {
-      const { stateCensusData2027 } = await import("@/lib/seeds/stateCensusData2027");
+      const { stateCensusData2027 } = await import("@/lib/countries/us/data/usStateCensusData2027");
       return stateCensusData2027;
     }
     case "2019":

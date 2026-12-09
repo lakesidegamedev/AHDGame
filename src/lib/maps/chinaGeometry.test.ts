@@ -5,7 +5,7 @@ import {
   CHINA_GEO_URL_PRE_HANDOVER,
   CN_REGION_CODES,
   isChinaRegion,
-} from "./chinaGeometry";
+} from "@/lib/countries/cn/data/chinaGeometry";
 
 describe("chinaGeometry", () => {
   it("lists the seven Chinese macro-region codes", () => {

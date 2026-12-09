@@ -5,3 +5,7 @@ export const IE_REGIONAL_EXECUTIVE_TITLES: Readonly<Record<string, string>> = {
   LIM: "Mayor of Limerick",
   GAL: "Mayor of Galway",
 };
+
+export function ieRegionalExecutiveTitle(stateId: string): string {
+  return IE_REGIONAL_EXECUTIVE_TITLES[stateId] ?? "Cathaoirleach";
+}

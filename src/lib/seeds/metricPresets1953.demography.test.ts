@@ -8,14 +8,14 @@
  */
 import { describe, expect, it } from "vitest";
 import { applyMetricPresetToMetrics, getRegionMetricPresets } from "@/lib/seeds/metricPresets";
-import { applyEra1953Adjustments } from "@/lib/seeds/reference/stateMetricsEra1953";
+import { applyEra1953Adjustments } from "@/lib/countries/us/data/usStateMetricsEra1953";
 import { jpStateMetrics } from "@/lib/countries/jp/data/jpStateMetrics";
-import { ieStateMetrics } from "@/lib/seeds/ie/ieStateMetrics";
-import { cnStateMetrics } from "@/lib/seeds/cn/cnStateMetrics";
-import { brStateMetrics } from "@/lib/seeds/br/brStateMetrics";
-import { ngStateMetrics } from "@/lib/seeds/ng/ngStateMetrics";
+import { ieStateMetrics } from "@/lib/countries/ie/data/ieStateMetrics";
+import { cnStateMetrics } from "@/lib/countries/cn/data/cnStateMetrics";
+import { brStateMetrics } from "@/lib/countries/br/data/brStateMetrics";
+import { ngStateMetrics } from "@/lib/countries/ng/data/ngStateMetrics";
 import type { CountryId } from "@/lib/constants/countries";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 
 /** Defensible 1953 national bands around UN WPP 1950 medians. */
 const MEDIAN_AGE_BANDS: Record<

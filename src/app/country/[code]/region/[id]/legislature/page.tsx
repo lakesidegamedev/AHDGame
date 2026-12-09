@@ -4,7 +4,7 @@ import { getAuthUserWithCharacter } from "@/lib/auth";
 import { resolvePartyNppProposalAccess } from "@/lib/legislature/queries/partyNppProposalAccess";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { canonicalRegionId, type CountryId } from "@/lib/constants/countries";
 import { subNationalChamberSeats } from "@/lib/constants/states";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";

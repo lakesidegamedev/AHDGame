@@ -1,6 +1,7 @@
 import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS, COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
-import type { Character, ElectedOfficial } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { OfficeType } from "@/lib/db/types/character";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";

@@ -1,6 +1,9 @@
 import { regionUrl } from "@/lib/urls";
 // src/lib/actions/recommendations.ts
-import type { Character, PartyBudget, PoliticalParty, StatePartyOrg } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { PartyBudget } from "@/lib/db/types/partyBudget";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import { orgBuildCashPrice } from "@/lib/politicalStrength/buildOrgFunding";
 import { BUILD_ORG_BASE_PS_COST } from "@/lib/politicalStrength/strengthConstants";

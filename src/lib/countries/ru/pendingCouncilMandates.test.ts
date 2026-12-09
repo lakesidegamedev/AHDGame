@@ -1,6 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import { describe, expect, it } from "vitest";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { loadPendingRussianCouncilOwners } from "./pendingCouncilMandates";
 import { validateRussianDumaPlayerFiling } from "./dumaPlayerFiling";

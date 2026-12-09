@@ -50,7 +50,7 @@ import { dominanceCostPct, monopolyChargePct } from "@/lib/corporations/rules/do
 import { groupRestructuringMarginPenalty } from "@/lib/corporations/subsidiaries/rules/restructuring";
 import { resolveSectorMandate } from "@/lib/nationalization/soeMandates";
 import { corpAlignmentModifier } from "@/lib/economicModels/effects";
-import type { getSectorTechEffects } from "@/lib/constants/techTree";
+import type { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CorporateSector, Corporation } from "@/lib/db/types";
 import type { PoliticalMetricId } from "@/lib/politicalMetrics/types";
@@ -743,9 +743,6 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
         economicModel: economicModelAlignmentMod,
         strategy: strategyMarginMod,
         typeSwitch: typeSwitchMod,
-        // The funded market already charges import tariffs when its stage is on.
-        ...(lookups.fundedTariffs ? {} : { domesticTariff: domesticTariffMod }),
-        ...(lookups.fundedTariffs ? {} : { foreignTariff: foreignTariffMod }),
         exportPremium: exportPremiumMod,
         expropriationRisk: expropriationRiskMod,
         disaster: disasterMarginMod,
@@ -753,6 +750,10 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
         strike: strikeMarginMod,
       }
     : {};
+  if (revenueEffectsOn && !lookups.fundedTariffs) {
+    revenueEffectLegs.domesticTariff = domesticTariffMod;
+    revenueEffectLegs.foreignTariff = foreignTariffMod;
+  }
   if (monopolyChargePp !== 0) revenueEffectLegs.regulatoryBurden = monopolyChargePp;
   const totalMarginMod = skipLegacyMargin
     ? 0

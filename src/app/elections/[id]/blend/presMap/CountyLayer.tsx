@@ -48,10 +48,7 @@ export function useCountyRows(
     return () => {
       live = false;
     };
-    // The source is identified by its id; a new object with the same id is the
-    // same source.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [electionId, turn, idsKey, source?.id]);
+  }, [electionId, turn, idsKey, source]);
 
   // Every state requested so far, in first-seen order. Grown during render
   // rather than in an effect, so a newly visible state is included in the

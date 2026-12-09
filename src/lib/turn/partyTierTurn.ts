@@ -4,7 +4,7 @@ import type { PoliticalParty } from "@/lib/db/types";
 import {
   REGION_COUNT_BY_COUNTRY,
   nationalCapForCountry,
-} from "@/lib/turn/politicalStrength/strengthConstants";
+} from "@/lib/politicalStrength/strengthConstants";
 import {
   UK_TIER_GRADUATION_REGION_FRACTION,
   resolvePartyPsCap,

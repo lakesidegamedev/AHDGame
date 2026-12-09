@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import * as pcMod from "polygon-clipping";
 import { computeRegionBlobs } from "./regionOverlay";
-import { RU_REGION_CODES } from "./ruGeometry";
+import { RU_REGION_CODES } from "@/lib/countries/ru/data/ruGeometry";
 import { REGION_SHARDS } from "./regionManifest";
 
 // Drives the real /world blob pipeline (same polygon-clipping

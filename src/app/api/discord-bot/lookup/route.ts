@@ -9,14 +9,11 @@ import { getDiscordAvatarUrl, toAbsoluteUploadUrl } from "@/lib/discord";
 import { escapeRegex } from "@/lib/utils/escapeRegex";
 import { buildCharacterHref } from "@/lib/utils/profileUrls";
 import { partyUrl } from "@/lib/urls";
-import type {
-  Character,
-  User,
-  PoliticalParty,
-  State,
-  ElectionCandidate,
-  Election,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ElectionCandidate, Election } from "@/lib/db/types/election";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { User } from "@/lib/db/types/user";
 import type { CountryId } from "@/lib/constants/countries";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -26,8 +23,9 @@ import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { investorRankingSnapshotsCollection } from "@/lib/db/repositories/investorRankingSnapshots";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 const characterProjection = {
   _id: 1,

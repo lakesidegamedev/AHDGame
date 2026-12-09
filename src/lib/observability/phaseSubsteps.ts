@@ -25,13 +25,12 @@ import { maybeInjectTurnFault } from "@/lib/turn/faultInjection";
 export type PhaseSubstep = { ms: number; roundTrips?: number; calls: number };
 export type PhaseSubsteps = Record<string, PhaseSubstep>;
 
-declare global {
-  var _ahdPhaseSubsteps: Map<string, PhaseSubsteps> | undefined;
-}
+type GlobalWithPhaseSubsteps = typeof globalThis & {
+  _ahdPhaseSubsteps?: Map<string, PhaseSubsteps>;
+};
 
 function store(): Map<string, PhaseSubsteps> {
-  globalThis._ahdPhaseSubsteps ??= new Map();
-  return globalThis._ahdPhaseSubsteps;
+  return ((globalThis as GlobalWithPhaseSubsteps)._ahdPhaseSubsteps ??= new Map());
 }
 
 export type SubstepMarker = { mark(name: string): void };

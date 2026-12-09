@@ -40,7 +40,7 @@ import {
   requiredReserves,
   upstreamCapacity,
 } from "@/lib/banking/bankCash";
-import { buildRiskReadout } from "@/lib/banking/riskReadout";
+import { buildRiskReadout } from "@/lib/banking/rules/riskReadout";
 import { bankBalanceSheet, explainBankCaps } from "@/lib/banking/balanceSheet";
 import { buildBankOutlook } from "@/lib/banking/outlook";
 import { isDepositTakingCharter } from "@/lib/banking/charterKinds";
@@ -55,7 +55,7 @@ import {
   bandOriginationTargets,
   bandsForProfile,
   getCreditBand,
-} from "@/lib/banking/creditBands";
+} from "@/lib/banking/rules/creditBands";
 
 import type { BankCharter, BankCharterType, BankLoan } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";

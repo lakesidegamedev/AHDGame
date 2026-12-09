@@ -4,7 +4,9 @@
  * recorded ballots; an enacted bound result advances only untouched campaigns.
  */
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type { Bill, Character, GameState } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { Bill } from "@/lib/db/types/legislation";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import {
   Bg1991ConstitutionalConflict,

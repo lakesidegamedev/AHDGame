@@ -5,7 +5,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
-import type { Election, GameState } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
 
 vi.mock("@/lib/elections/liveResults/electionNight", () => ({
   buildNationalElectionNight: vi.fn().mockResolvedValue(null),

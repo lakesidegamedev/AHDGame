@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { Character, CentralBank, NPP, PoliticalParty } from "@/lib/db/types";
-import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/calculate";
+import type { CentralBank } from "@/lib/db/types/centralBank";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/rules/calculate";
 import {
   alignInflationBreakdownToDisplayRate,
   buildCentralBankChairData,
@@ -418,6 +421,7 @@ describe("loadCountryCentralBankDetail money supply", () => {
       rateHistory: Array.from({ length: 20 }, (_, i) => ({ turn: 100 + i, rate: 1.4 })),
     };
 
+    const historyReads: unknown[] = [];
     const db = {
       collection: (name: string) => ({
         findOne: async (filter: Record<string, unknown>) => {
@@ -444,9 +448,13 @@ describe("loadCountryCentralBankDetail money supply", () => {
           toArray: async () => {
             if (name === "commodityPrices") return commodityPriceDocs;
             if (name === "commodityPriceHistory") {
-              return filter?.turn == null
-                ? commodityPriceHistoryDocs
-                : commodityPriceHistoryDocs.filter((doc) => doc.turn === filter.turn);
+              historyReads.push(filter);
+              const turns = filter?.turn;
+              return commodityPriceHistoryDocs.filter((doc) =>
+                typeof turns === "number"
+                  ? doc.turn === turns
+                  : (turns as { $in?: number[] } | undefined)?.$in?.includes(doc.turn)
+              );
             }
             return [];
           },
@@ -463,6 +471,7 @@ describe("loadCountryCentralBankDetail money supply", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error(result.error);
+    expect(historyReads).toEqual([{ turn: { $in: [120, 96, 108] } }]);
     // Falling commodity prices must show negative cost-push, never +3.00pp from 4x basePrice level.
     expect(result.body.inflationBreakdown.commodity).toBeLessThan(-1.5);
     expect(result.body.inflationBreakdown.commodity).toBeGreaterThanOrEqual(-2.0);

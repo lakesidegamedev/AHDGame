@@ -13,7 +13,8 @@ import { loadTreasuryCashContext } from "./treasuryLedger";
 import { withInjectedCrash, InjectedCrash } from "@/lib/test-utils/faultyDb";
 import { settleFundedWholeCorpShareholderPool } from "./ownershipTransition";
 import { completeCompensationRecovery } from "./clawbackCompensation";
-import type { Character, Corporation } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 function world() {
   const db = createInMemoryDb();

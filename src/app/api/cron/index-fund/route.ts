@@ -6,6 +6,7 @@ import { requireCron } from "@/lib/api/requireCron";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { runIndexFundCron } from "@/lib/indexFunds/fundCron";
 import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
+import { logger } from "@/lib/observability/logger";
 
 // GET /api/cron/index-fund — Manual/debug index-fund engine (not scheduled in lib/cron.ts).
 // Recompute NAV, absorb float, rebalance constituents, process queued redemptions, snapshot.
@@ -39,7 +40,7 @@ export async function GET(req: Request) {
     logRequest("GET", "/api/cron/index-fund", 200, durationMs);
 
     if (result.errors.length > 0) {
-      console.warn("[cron/index-fund] Errors:", result.errors);
+      logger.warn("cron/index-fund", "Completed with errors", { errors: result.errors });
     }
 
     return NextResponse.json({
@@ -48,7 +49,7 @@ export async function GET(req: Request) {
       durationMs,
     });
   } catch (error) {
-    console.error("[cron/index-fund] Failed:", {
+    logger.warn("cron/index-fund", "Failed", {
       error: error instanceof Error ? error.message : String(error),
     });
     return handleRouteError(error);

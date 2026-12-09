@@ -1,5 +1,5 @@
 /** Journal-owned same-document transfers publish cash and their read model atomically. */
-import { type Db, type Document, type Filter, type UpdateFilter } from "mongodb";
+import { type Db, type Document, type Filter } from "mongodb";
 import { isDeepStrictEqual } from "node:util";
 import { claimMoneyMove, SETTLED_KEYS_FIELD, SETTLED_KEYS_CAP } from "./moneyMove";
 import type { BankingTransition, TransitionProjection } from "./rules/boundary";
@@ -10,7 +10,7 @@ import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 type AtomicUpdate = {
   $set?: Record<string, unknown>;
   $inc?: Record<string, number>;
-  $unset?: Record<string, unknown>;
+  $unset?: Record<string, "" | true | 1>;
 };
 interface AtomicPlan {
   collection: string;
@@ -18,7 +18,7 @@ interface AtomicPlan {
   guard: Record<string, unknown>;
   update: AtomicUpdate;
   receipt: string;
-  receiptGuard: unknown;
+  receiptGuard: readonly string[] | { $exists: false };
   receiptProtocol?: "protected_v1";
   nonCashMode?: "central_bank_bond_exchange" | "bank_treasury_inventory";
   cashMode?: "central_bank_reserve_pool";
@@ -38,6 +38,11 @@ interface ProtectedReceipt {
   outcome: "applied" | "rejected";
   error?: string;
 }
+interface AtomicTarget {
+  [SETTLED_KEYS_FIELD]?: readonly string[];
+  [PROTECTED_RECEIPT]?: ProtectedReceipt;
+}
+
 function mentionsProtectedReceipt(value: unknown): boolean {
   if (typeof value === "string")
     return value === `$${PROTECTED_RECEIPT}` || value.startsWith(`$${PROTECTED_RECEIPT}.`);
@@ -257,7 +262,7 @@ export async function settleAtomicDocumentTransition(
   // Freeze the document generation before claiming. An old intent must not
   // become eligible again after another journal operation restores the same values.
   const original = await db
-    .collection(projection.collection)
+    .collection<AtomicTarget>(projection.collection)
     .findOne(identity, { projection: { [SETTLED_KEYS_FIELD]: 1 } });
   if (target.expectedSettledKeys !== undefined) {
     // An existing claim owns its original plan even when its own delivery has
@@ -343,7 +348,7 @@ export async function resumeAtomicDocumentSettlement(
   };
   if (!record?.atomicDocument) return { ...result, error: "No atomic settlement record" };
   const plan = record.atomicDocument;
-  const collection = db.collection(plan.collection);
+  const collection = db.collection<AtomicTarget>(plan.collection);
   const completedResult = (status: "applied" | "replayed"): SettlementResult => ({
     status,
     key,
@@ -368,9 +373,8 @@ export async function resumeAtomicDocumentSettlement(
         ...(!plan.receiptProtocol ? { [SETTLED_KEYS_FIELD]: 1 } : {}),
       },
     });
-  const ownerOf = (document: Document | null) =>
-    document?.[PROTECTED_RECEIPT] as ProtectedReceipt | undefined;
-  const hasLegacyReceipt = (document: Document | null) =>
+  const ownerOf = (document: AtomicTarget | null) => document?.[PROTECTED_RECEIPT];
+  const hasLegacyReceipt = (document: AtomicTarget | null) =>
     !plan.receiptProtocol &&
     Array.isArray(document?.[SETTLED_KEYS_FIELD]) &&
     document[SETTLED_KEYS_FIELD].includes(plan.receipt);
@@ -426,14 +430,17 @@ export async function resumeAtomicDocumentSettlement(
     if (!latest) throw new Error("Atomic journal disappeared before refusal");
     const prior = await terminal(latest);
     if (prior) return prior;
-    await collection.updateOne({ ...plan.identity, [PROTECTED_RECEIPT]: { $exists: false } }, {
-      $set: {
-        [PROTECTED_RECEIPT]: { key: plan.receipt, journalKey: key, outcome: "rejected", error },
-      },
-      $push: {
-        [SETTLED_KEYS_FIELD]: { $each: [`${plan.receipt}:rejected`], $slice: -SETTLED_KEYS_CAP },
-      },
-    } as unknown as UpdateFilter<Document>);
+    await collection.updateOne(
+      { ...plan.identity, [PROTECTED_RECEIPT]: { $exists: false } },
+      {
+        $set: {
+          [PROTECTED_RECEIPT]: { key: plan.receipt, journalKey: key, outcome: "rejected", error },
+        },
+        $push: {
+          [SETTLED_KEYS_FIELD]: { $each: [`${plan.receipt}:rejected`], $slice: -SETTLED_KEYS_CAP },
+        },
+      }
+    );
     const target = await readTarget(),
       owner = ownerOf(target);
     if (owner?.key !== plan.receipt)
@@ -539,7 +546,7 @@ export async function resumeAtomicDocumentSettlement(
             { [SETTLED_KEYS_FIELD]: { $ne: plan.receipt } },
             { [PROTECTED_RECEIPT]: { $exists: false } },
           ],
-        } as Filter<Document>,
+        } as Filter<AtomicTarget>,
         {
           ...plan.update,
           $set: {
@@ -547,7 +554,7 @@ export async function resumeAtomicDocumentSettlement(
             [PROTECTED_RECEIPT]: { key: plan.receipt, journalKey: key, outcome: "applied" },
           },
           $push: { [SETTLED_KEYS_FIELD]: { $each: [plan.receipt], $slice: -SETTLED_KEYS_CAP } },
-        } as unknown as UpdateFilter<Document>
+        }
       );
       if (changed.matchedCount !== 1) {
         observed = await readTarget();

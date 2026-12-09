@@ -4,7 +4,7 @@ import { z } from "zod";
 import { errorResponse } from "@/lib/api/errors";
 import { normalizeMarketFormationSnapshot } from "@/lib/economy/marketFormationSnapshot";
 import { computeMarketAccessVisibility } from "@/lib/economy/marketAccessVisibility";
-import type { EconomicVitalSigns } from "@/lib/db/types";
+import type { EconomicVitalSigns } from "@/lib/db/types/economicVitalSigns";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { CommoditySourcingDoc, SourcingNetworkDoc } from "@/lib/logistics/sourcingLedger";
 import { getDb } from "@/lib/mongodb";

@@ -24,7 +24,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { getIeModel, ieLayer1Model, ieGroupIds } from "./ie";
+import { getIeModel, ieLayer1Model, ieGroupIds } from "@/lib/countries/ie/layer1Model";
 import { modelRegionLean } from "./modelRegionLean";
 import type { EraId } from "@/lib/seeds/presetSelector";
 

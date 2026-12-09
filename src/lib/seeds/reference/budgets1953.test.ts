@@ -3,13 +3,13 @@ import { SEED_TAX_RATES_1953 } from "@/lib/politicalLegislation/seedTaxRates";
 import { calculateEnactedLawAnnualCost } from "@/lib/budget/costs";
 import { isLegislationTypeActive } from "@/lib/era/legislationCatalog";
 import { getCostClass } from "@/lib/era/legislationCostCatalog";
-import { atLegislationTypes } from "@/lib/seeds/at/atLegislationTypes";
-import { fiLegislationTypes } from "@/lib/seeds/fi/fiLegislationTypes";
-import { frLegislationTypes } from "@/lib/seeds/fr/frLegislationTypes";
-import { grLegislationTypes } from "@/lib/seeds/gr/grLegislationTypes";
-import { itLegislationTypes } from "@/lib/seeds/it/itLegislationTypes";
-import { seLegislationTypes } from "@/lib/seeds/se/seLegislationTypes";
-import { trLegislationTypes } from "@/lib/seeds/tr/trLegislationTypes";
+import { atLegislationTypes } from "@/lib/countries/at/data/atLegislationTypes";
+import { fiLegislationTypes } from "@/lib/countries/fi/data/fiLegislationTypes";
+import { frLegislationTypes } from "@/lib/countries/fr/data/frLegislationTypes";
+import { grLegislationTypes } from "@/lib/countries/gr/data/grLegislationTypes";
+import { itLegislationTypes } from "@/lib/countries/it/data/itLegislationTypes";
+import { seLegislationTypes } from "@/lib/countries/se/data/seLegislationTypes";
+import { trLegislationTypes } from "@/lib/countries/tr/data/trLegislationTypes";
 import {
   generateDefaultEnactedLaws,
   getInitialNationalBudgetsForPreset,

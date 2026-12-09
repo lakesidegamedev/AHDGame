@@ -134,7 +134,9 @@ describe("detector sources", () => {
     expect(DETECTOR_SOURCES.map((s) => s.spec.definitionId).sort()).toEqual([
       "emergent-banking-panic",
       "emergent-debt-crisis",
+      "emergent-deflation-trap",
       "emergent-energy-shortage",
+      "emergent-inflation-crisis",
       "emergent-recession",
       "emergent-regional-unemployment",
       "emergent-unrest-wave",

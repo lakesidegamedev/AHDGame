@@ -122,7 +122,7 @@ import type {
   CensusGroupView,
   Layer1TurnoutOverlay,
   StateDemographics,
-} from "@/lib/db/types";
+} from "@/lib/db/types/demographics";
 import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
 import type { EnrichedCandidate } from "@/lib/elections/engine/types";
 import type { CountryId } from "@/lib/constants/countries";

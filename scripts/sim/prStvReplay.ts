@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { BSON, MongoClient, ObjectId, type Db, type Document } from "mongodb";
-import type { Election, ElectionCandidate, ElectionVoteTally } from "../../src/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { countPrStv, validateRankedBallots } from "@/lib/elections/rules/prStv";
 
 const arg = (name: string) =>

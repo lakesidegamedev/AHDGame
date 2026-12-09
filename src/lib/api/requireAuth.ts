@@ -12,7 +12,7 @@ import { setUserContext, setAuditRequestContext } from "@/lib/observability/cont
 import { setGameContext } from "@/lib/observability/gameContext";
 import { getGameState } from "@/lib/gameState";
 import type { AuthUser, AuthUserWithCharacter } from "@/lib/auth";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 
 /**
  * Mint a per-request `traceId` and stamp it + the resolved actor into the

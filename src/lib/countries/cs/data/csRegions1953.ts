@@ -1,4 +1,4 @@
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 /** Czechoslovakia 1953 — Gottwald/Novotný Stalinist era. Pop ~12.4M; GDP in millions of koruna.
  *  Most industrialized Eastern Bloc country — prewar Skoda/ČKD tradition. Uranium from Jáchymov

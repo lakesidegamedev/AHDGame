@@ -17,7 +17,7 @@ import {
   PURGE_CHAIR_INFAMY_ESCALATION,
   PURGE_CHAIR_INFAMY_MAX,
 } from "@/lib/constants/partyActions";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import {
   withdrawFromMismatchedPrimaries,
@@ -85,7 +85,21 @@ export async function POST(
 
       const targetId = new ObjectId(parsed.data.characterId);
       // Characters collection contains only player characters; NPPs live in 'npps'
-      const target = await charactersCollection(db).findOne({ _id: targetId });
+      const target = await charactersCollection(db).findOne(
+        { _id: targetId },
+        {
+          projection: {
+            _id: 1,
+            party: 1,
+            countryId: 1,
+            partyInfluence: 1,
+            purgeRejoinBlocks: 1,
+            homeState: 1,
+            userId: 1,
+            name: 1,
+          },
+        }
+      );
 
       if (!target) {
         return errorResponse(404, "Character not found");

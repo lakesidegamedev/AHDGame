@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import enProfile from "../../../../messages/en/profile.json";
 import { CareerHistory } from "./CareerHistory";
 

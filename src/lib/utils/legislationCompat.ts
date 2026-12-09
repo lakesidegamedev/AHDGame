@@ -1,4 +1,8 @@
-import type { LegislationType, LegislationEffectTargetV2, AllowedScope } from "@/lib/db/types";
+import type {
+  LegislationType,
+  LegislationEffectTargetV2,
+  AllowedScope,
+} from "@/lib/db/types/legislation";
 
 /**
  * Get allowed scope from legacy or new field

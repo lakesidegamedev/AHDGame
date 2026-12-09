@@ -66,6 +66,7 @@ type LabourWageGameConfig = Pick<
   | "producerLabourWageStep"
   | "producerWageShareTarget"
   | "producerWageShareSurplusCap"
+  | "consumerInflationExpectationsEnabled"
 >;
 
 const LABOUR_WAGE_CONFIG_PROJECTION = {
@@ -77,6 +78,7 @@ const LABOUR_WAGE_CONFIG_PROJECTION = {
   producerLabourWageStep: 1,
   producerWageShareTarget: 1,
   producerWageShareSurplusCap: 1,
+  consumerInflationExpectationsEnabled: 1,
 } as const;
 
 type LabourWageSector = {
@@ -275,8 +277,14 @@ export async function processFiscalBaseGrowth(
           currentGdp > 0 && shareBaseline && Object.keys(shareBaseline).length > 0
             ? { currentGdp, shareBaseline }
             : undefined;
+        const allowDeflationDrag = gameConfig?.consumerInflationExpectationsEnabled === true;
         for (let step = 0; step < cadence; step++) {
-          grownBases = applyPerTurnGrowthToFederalBases(grownBases, factors, gravity);
+          grownBases = applyPerTurnGrowthToFederalBases(
+            grownBases,
+            factors,
+            gravity,
+            allowDeflationDrag
+          );
         }
         set.taxBases = grownBases;
       }

@@ -11,7 +11,8 @@ import {
 } from "@/lib/campaigns/campaignCurrency";
 import { getCurrentTurn } from "@/lib/campaigns/commands/campaignManagementCommands";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
-import type { Campaign, CampaignFieldOffice } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { CampaignFieldOffice } from "@/lib/db/types/campaignFieldOffice";
 import { loadCampaignOrientation, loadFieldOfficeRegions } from "./commands";
 import { fieldOfficeRamp, fieldOfficeRegionEffect, fieldOfficeYield } from "./effects";
 import { loadLiveStateLean } from "./liveLean";

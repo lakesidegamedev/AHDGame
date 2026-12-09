@@ -31,15 +31,13 @@ import {
 } from "@/lib/tickets/contextNeeds";
 import { buildCharacterHref } from "@/lib/utils/profileUrls";
 import type { Ticket, TicketMessage } from "@/lib/db/types/ticket";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = (process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com").replace(
-  /\/$/,
-  ""
-);
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault().replace(/\/$/, "");
 
 /**
  * Resolve game-side context (profile link + corporation) for a linked user.

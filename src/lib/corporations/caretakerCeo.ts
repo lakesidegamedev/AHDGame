@@ -25,7 +25,8 @@
 
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { Corporation, NPP } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
+import type { NPP } from "@/lib/db/types/npp";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { openCeoTenure, closeCeoTenure } from "./ceoHistory";
 import { chooseNppCorpCeo, type NppCorpCeoAffiliation } from "@/lib/admin/nppCorpCeoSelection";

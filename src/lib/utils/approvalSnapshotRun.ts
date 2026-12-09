@@ -29,7 +29,7 @@ import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { governorAddressesCollection } from "@/lib/db/repositories/governorAddresses";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
-import type { GovernorAddress } from "@/lib/db/types";
+import type { GovernorAddress } from "@/lib/db/types/governorAddress";
 import type { LongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
 import {
   belligerentsOf,
@@ -37,6 +37,19 @@ import {
   planApprovalSnapshot,
 } from "@/lib/utils/approvalSnapshotTargets";
 import { statesCollection } from "@/lib/db/repositories/states";
+import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
+import { congressionalDistrictsCollection } from "@/lib/db/repositories/congressionalDistricts";
+import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
+import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
+import { getHeadOfGovernmentCharacterIds } from "@/lib/api/headOfGovernment";
+import { governmentLeaderReference, type LeaderReference } from "@/lib/government/leaderReference";
+import {
+  REDISTRICT_AUTHORITY_LAW,
+  REDISTRICT_COMPACTNESS_LAW,
+  REDISTRICT_FAIRNESS_LAW,
+  type FairnessGapPreload,
+} from "@/lib/redistricting/fairnessApproval";
+import type { CongressionalDistrict } from "@/lib/db/types";
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -73,7 +86,8 @@ export async function snapshotApprovalsForTurn(
   turn: number,
   telemetryCtx?: LongHorizonContext,
   bankFailurePolitics = false,
-  marketAdjustmentStage = 0
+  marketAdjustmentStage = 0,
+  consumerInflationExpectationsEnabled = false
 ): Promise<ApprovalSnapshotRun> {
   const activeIds = COUNTRY_ORDER.filter((id) => COUNTRY_CONFIGS[id].status === "active");
   const approvals = governmentApprovalsCollection(db);
@@ -93,17 +107,41 @@ export async function snapshotApprovalsForTurn(
     budgets,
     regionalHistory,
     orgStatements,
+    politicalMetrics,
+    congressionalDistricts,
+    redistrictPolicies,
+    presidents,
   ] = await Promise.all([
     getConflictsCollection(db)
-      .find({
-        $or: [
-          { status: { $ne: "resolved" } },
-          {
-            status: "resolved",
-            endTurn: { $gte: turn - (WAR_DEFEAT_WINDOW_TURNS - 1), $lte: turn },
+      .find(
+        {
+          $or: [
+            { status: { $ne: "resolved" } },
+            {
+              status: "resolved",
+              endTurn: { $gte: turn - (WAR_DEFEAT_WINDOW_TURNS - 1), $lte: turn },
+            },
+          ],
+        },
+        {
+          projection: {
+            status: 1,
+            startTurn: 1,
+            endTurn: 1,
+            control: 1,
+            controlStart: 1,
+            controlSample: 1,
+            "sideA.countries": 1,
+            "sideB.countries": 1,
+            "joinTurns.countryId": 1,
+            "joinTurns.turn": 1,
+            "joinTurns.control": 1,
+            "treatyEntries.countryId": 1,
+            "treatyEntries.joinedTurn": 1,
+            "outcome.winner": 1,
           },
-        ],
-      })
+        }
+      )
       .toArray(),
     // Existing documents keep healing exhaustion until a guest can be released.
     approvals.find({}, { projection: APPROVAL_SNAPSHOT_PROJECTION }).toArray(),
@@ -118,13 +156,43 @@ export async function snapshotApprovalsForTurn(
           startingYear: 1,
           manuallyEnabledSeats: 1,
           preset: 1,
+          resetWorldId: 1,
+          resetVersionSeeds: 1,
+          metricsSystemVersion: 1,
+          cabinetSystemVersion: 1,
+          isProcessing: 1,
+          processingKind: 1,
+          processingTargetTurn: 1,
         },
       }
     ),
-    statesCollection<{ _id: string; countryId: string; population?: number }>(db)
-      .find({}, { projection: { _id: 1, countryId: 1, population: 1 } })
+    statesCollection<{
+      _id: string;
+      countryId: string;
+      population?: number;
+      cachedEconomicLean?: number;
+      cachedSocialLean?: number;
+      gdp?: number;
+    }>(db)
+      .find(
+        {},
+        {
+          projection: {
+            _id: 1,
+            countryId: 1,
+            population: 1,
+            cachedEconomicLean: 1,
+            cachedSocialLean: 1,
+            gdp: 1,
+          },
+        }
+      )
       .toArray(),
-    findMergedRegionMetricsMany(db, { _id: { $nin: [...NATIONAL_SCOPE_IDS] } }),
+    findMergedRegionMetricsMany(
+      db,
+      { _id: { $nin: [...NATIONAL_SCOPE_IDS] } },
+      { projectFields: true }
+    ),
     loadElectorateGroups(db, {}),
     governorAddressesCollection<GovernorAddress>(db)
       .find(
@@ -135,13 +203,13 @@ export async function snapshotApprovalsForTurn(
             stateId: 1,
             title: 1,
             deliveredByName: 1,
-            approvalEffect: 1,
+            "approvalEffect.amount": 1,
           },
         }
       )
       .toArray(),
     getGovernmentFormationsCollection(db)
-      .find({}, { projection: { formedTurn: 1 } })
+      .find({}, { projection: { formedTurn: 1, pmCharacterId: 1, pmNppId: 1 } })
       .toArray(),
     cabinetMembersCollection(db)
       .find({}, { projection: { countryId: 1, acting: 1, positionId: 1 } })
@@ -154,6 +222,8 @@ export async function snapshotApprovalsForTurn(
             countryId: 1,
             unionsBanned: 1,
             unionEnforcementPosture: 1,
+            "economicFactors.inflationRate": 1,
+            "economicFactors.offTargetInflationStreak": 1,
             "fiscalConsolidation.lastPackage.appliedTurn": 1,
             "fiscalConsolidation.lastPackage.approvalCost": 1,
           },
@@ -179,6 +249,32 @@ export async function snapshotApprovalsForTurn(
             proposingCountryId: 1,
           },
         }
+      )
+      .toArray(),
+    politicalMetricsCollection(db)
+      .find({}, { projection: { countryId: 1, values: 1 }, batchSize: 10_000 })
+      .toArray(),
+    congressionalDistrictsCollection(db)
+      .find({}, { projection: { countryId: 1, stateId: 1, squares: 1 }, batchSize: 10_000 })
+      .toArray() as Promise<CongressionalDistrict[]>,
+    statePoliciesCollection<{
+      stateId?: string;
+      legislationTypeId?: string;
+      policyOptionIndex?: number;
+    }>(db)
+      .find(
+        {
+          legislationTypeId: {
+            $in: [REDISTRICT_AUTHORITY_LAW, REDISTRICT_COMPACTNESS_LAW, REDISTRICT_FAIRNESS_LAW],
+          },
+        },
+        { projection: { stateId: 1, legislationTypeId: 1, policyOptionIndex: 1 } }
+      )
+      .toArray(),
+    electedOfficialsCollection(db)
+      .find(
+        { officeType: "president" },
+        { projection: { _id: 0, countryId: 1, characterId: 1, electedAt: 1 } }
       )
       .toArray(),
   ]);
@@ -223,18 +319,53 @@ export async function snapshotApprovalsForTurn(
     orgStatementModifiersByCountry.set(countryId, modifiers);
   }
   const statesByCountry = groupByCountry(worldStates);
+  const redistrictPoliciesByState = new Map<
+    string,
+    { authority?: number; compactness?: number; fairness?: number }
+  >();
+  for (const policy of redistrictPolicies) {
+    if (!policy.stateId || !policy.legislationTypeId) continue;
+    const entry = redistrictPoliciesByState.get(policy.stateId) ?? {};
+    if (policy.legislationTypeId === REDISTRICT_AUTHORITY_LAW) {
+      entry.authority = policy.policyOptionIndex;
+    } else if (policy.legislationTypeId === REDISTRICT_COMPACTNESS_LAW) {
+      entry.compactness = policy.policyOptionIndex;
+    } else if (policy.legislationTypeId === REDISTRICT_FAIRNESS_LAW) {
+      entry.fairness = policy.policyOptionIndex;
+    }
+    redistrictPoliciesByState.set(policy.stateId, entry);
+  }
+  const districtsByCountry = groupByCountry(congressionalDistricts);
+  const fairnessByCountry = new Map<string, FairnessGapPreload>();
+  for (const id of activeIds) {
+    fairnessByCountry.set(id, {
+      districts: districtsByCountry.get(id) ?? [],
+      policiesByState: redistrictPoliciesByState,
+    });
+  }
+  const presidentElectedAtByKey = new Map<string, Date | undefined>();
+  for (const row of presidents) {
+    if (row.countryId && row.characterId) {
+      presidentElectedAtByKey.set(`${row.countryId}:${row.characterId.toString()}`, row.electedAt);
+    }
+  }
+  const formationsByCountry = new Map(formations.map((formation) => [formation._id, formation]));
   const world: ApprovalSnapshotWorldReads = {
     gameStateDoc,
     statesByCountry,
     metricsByCountry: groupByCountry(worldMetrics),
     groupsByState,
     addressesByCountry: groupByCountry(addresses),
-    formationsByCountry: new Map(formations.map((formation) => [formation._id, formation])),
+    formationsByCountry,
     approvalsByCountry: new Map(documentedDocs.map((doc) => [doc._id, doc])),
     cabinetsByCountry: groupByCountry(cabinetMembers),
     unionBudgetsByCountry: groupByCountry(budgets),
     regionalHistoryByCountry: groupByCountry(regionalHistory),
     orgStatementModifiersByCountry,
+    politicalMetricsByCountry: groupByCountry(politicalMetrics),
+    fairnessByCountry,
+    presidentElectedAtByKey,
+    consumerInflationExpectationsEnabled,
   };
 
   const known = (id: unknown): id is CountryId => typeof id === "string" && id in COUNTRY_CONFIGS;
@@ -251,12 +382,38 @@ export async function snapshotApprovalsForTurn(
   const seeded = [...statesByCountry.keys()].filter(known);
 
   const plan = planApprovalSnapshot(activeIds, belligerents, documented, seeded);
+  for (const id of plan.ids) {
+    if (!fairnessByCountry.has(id)) {
+      fairnessByCountry.set(id, {
+        districts: districtsByCountry.get(id) ?? [],
+        policiesByState: redistrictPoliciesByState,
+      });
+    }
+  }
+  try {
+    const headCharsByCountry = await getHeadOfGovernmentCharacterIds(db, plan.ids, {
+      preset: gameStateDoc?.preset,
+      formations: formationsByCountry,
+      presidents,
+    });
+    const headRefByCountry = new Map<CountryId, LeaderReference | null>();
+    for (const id of plan.ids) {
+      const charId = headCharsByCountry.get(id) ?? null;
+      headRefByCountry.set(
+        id,
+        charId ?? governmentLeaderReference(formationsByCountry.get(id) ?? null)
+      );
+    }
+    world.headRefByCountry = headRefByCountry;
+  } catch {
+    // Fall back to per-country lookup inside snapshotApprovalHistory when batched state cannot be read.
+  }
   const ratingBefore = new Map(
     documentedDocs.flatMap((doc) =>
       typeof doc.approvalRating === "number" ? [[doc._id, doc.approvalRating] as const] : []
     )
   );
-  await boundedParallelMap(plan.ids, 8, (id) => {
+  await boundedParallelMap(plan.ids, 16, (id) => {
     const modifiers = [
       ...bankFailureApprovalModifiers(bankFailures.get(id)),
       ...marketAdjustmentApprovalModifiers(marketAdjustment.get(id)),
@@ -273,9 +430,11 @@ export async function snapshotApprovalsForTurn(
     );
   });
 
-  const updated = plan.ids.length
+  const releaseCandidates = new Set(plan.guests.filter((id) => !conflictsByCountry.has(id)));
+  const rereadIds = plan.ids.filter((id) => ratingBefore.has(id) || releaseCandidates.has(id));
+  const updated = rereadIds.length
     ? await approvals
-        .find({ _id: { $in: plan.ids } }, { projection: { approvalRating: 1, warExhaustion: 1 } })
+        .find({ _id: { $in: rereadIds } }, { projection: { approvalRating: 1, warExhaustion: 1 } })
         .toArray()
     : [];
   const ratingAfter = new Map(updated.map((doc) => [doc._id, doc.approvalRating]));

@@ -1,4 +1,4 @@
-import type { BillDiscussion } from "@/lib/db/types";
+import type { BillDiscussion } from "@/lib/db/types/billDiscussion";
 import type { BillDiscussionView } from "../types";
 
 export function serializeBillDiscussion(

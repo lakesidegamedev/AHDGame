@@ -33,7 +33,7 @@ import {
 } from "@/lib/market/producerMarket/fundedSectorRules";
 import { fundedSectorValuation } from "./fundedSectorValuation";
 import { prepareInternalSupplySectorResults } from "./internalSupplySectorPass";
-import { DEMAND_PROBE_MARGIN, DEMAND_THROTTLE_FLOOR } from "./demandThrottle";
+import { DEMAND_PROBE_MARGIN, DEMAND_THROTTLE_FLOOR } from "./rules/demandThrottle";
 
 /**
  * Plants tier (P2, buildable sectors): capacity is authoritative and revenue is

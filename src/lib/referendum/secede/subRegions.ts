@@ -1,7 +1,7 @@
 import type { CountryId } from "@/lib/constants/countriesCore";
-import type { State } from "@/lib/db/types";
-import { scoRegions } from "@/lib/seeds/sco/scoRegions";
-import { walRegions } from "@/lib/seeds/wal/walRegions";
+import type { State } from "@/lib/db/types/state";
+import { scoRegions } from "@/lib/countries/sco/data/scoRegions";
+import { walRegions } from "@/lib/countries/wal/data/walRegions";
 import { QC_CAPITAL_REGION, qcRegions } from "@/lib/countries/qc/data/qcRegions";
 import { AB_CAPITAL_REGION, abRegions } from "@/lib/countries/ab/data/abRegions";
 import { RTX_CAPITAL_REGION, rtxRegions } from "@/lib/countries/rtx/data/rtxRegions";

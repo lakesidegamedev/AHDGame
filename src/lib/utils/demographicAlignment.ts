@@ -54,7 +54,7 @@ export interface DemographicGroup {
 // LAYER1_DEMOGRAPHICS (US Layer-1 leans) lives in `@/lib/demographics/usDemographics`
 // so the country demographics SSOT can import it without a runtime import cycle.
 // Re-exported here to preserve this module's long-standing public API.
-export { LAYER1_DEMOGRAPHICS } from "@/lib/demographics/usDemographics";
+export { LAYER1_DEMOGRAPHICS } from "@/lib/countries/us/data/usDemographics";
 
 /**
  * Human-readable labels for demographic groups.

@@ -6,12 +6,12 @@ import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { getGameTime } from "@/lib/time/gameTime";
 import { hasTurnBackedWindowClosed } from "@/lib/time/turnBackedWindow";
 import { CANONICAL_VOTING_ELECTION_SORT } from "@/lib/elections/canonicalVotingElection";
+import type { Character } from "@/lib/db/types/character";
+import type { State } from "@/lib/db/types/state";
 import type {
   StatePartyElection,
   StatePartyElectionPosition,
-  State,
-  Character,
-} from "@/lib/db/types";
+} from "@/lib/db/types/statePartyElection";
 import { errorResponse } from "@/lib/api/errors";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { statePartyElectionsCollection } from "@/lib/db/repositories/statePartyElections";

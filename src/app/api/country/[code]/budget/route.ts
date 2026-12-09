@@ -20,7 +20,7 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getGameState } from "@/lib/gameState";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { calculateFiscalYear } from "@/lib/budget/fiscalYear";
-import { UK_LAWS } from "@/lib/politicalLegislation/laws/ukLaws";
+import { UK_LAWS } from "@/lib/countries/uk/data/ukLaws";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getEnactedLevels } from "@/lib/politicalLegislation/enactedLevels";
@@ -28,12 +28,13 @@ import {
   getBudgetForFiscalYear,
   upsertBudgetDraft,
   compileAndTableBudget,
-} from "@/lib/db/collections/ukBudgets";
+} from "@/lib/countries/uk/db/budgets";
 import { validateBudget } from "@/lib/countries/uk/budget/budgetValidation";
 import {
   previewAnnualBudget,
   resolveAnnualBudgetAuthority,
 } from "@/lib/countries/uk/budget/annualBudget";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { billsCollection } from "@/lib/db/repositories/bills";
@@ -119,7 +120,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
 
     const [budget, federalBudget, enactedLevels, voteBill] = await Promise.all([
       getBudgetForFiscalYear(ctx.db, ctx.fiscalYear),
-      federalBudgetCollection(ctx.db).findOne({ _id: "UK" }),
+      federalBudgetCollection(ctx.db).findOne<
+        FederalBudget & { taxRates: Record<string, number | undefined> }
+      >({ _id: "UK" }),
       getEnactedLevels(ctx.db, "UK"),
       billsCollection(ctx.db)
         .find(
@@ -149,10 +152,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       chancellorVacant: ctx.chancellorVacant,
       taxLevers: TAX_LEVERS.map((lever) => ({
         ...lever,
-        currentRate:
-          (federalBudget?.taxRates as unknown as Record<string, number> | undefined)?.[
-            lever.taxType
-          ] ?? 0,
+        currentRate: federalBudget?.taxRates?.[lever.taxType] ?? 0,
       })),
       programLevers: PROGRAM_LEVERS.map((lever) => ({
         ...lever,

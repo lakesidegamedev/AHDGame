@@ -8,7 +8,7 @@ import { StatePickerModal } from "@/components/elections/primary/StatePickerModa
 import { STATE_ORG_COST_ACTIONS } from "@/lib/elections/engine/constants";
 import { statePresenceNextCost } from "@/lib/campaigns/statePresenceCost";
 import { trackAction } from "@/lib/observability/actionBreadcrumb";
-import type { PrimaryStateActionKind } from "@/lib/db/types";
+import type { PrimaryStateActionKind } from "@/lib/db/types/primaryStateAction";
 import type {
   AttackOption,
   LiveAttackRow,

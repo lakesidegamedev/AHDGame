@@ -11,7 +11,7 @@ import {
   type IsolatedMongod,
 } from "@/lib/test-utils/realMongoFixture";
 import type { BankCharter } from "@/lib/db/types/bank";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { resetCorpFxRateCacheForTests } from "@/lib/currency/corporationCapital";
 import { estimatePerTurnCurrencyIncomeHomeFace } from "@/lib/lineOfCredit/currencyIncomeEstimate";
 import {

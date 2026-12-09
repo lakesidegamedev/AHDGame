@@ -14,7 +14,7 @@ import {
   type CommodityPriceRatioFn,
   type NppPlantsContext,
 } from "./nppCorporationBehavior";
-import { ceoArchetypeModifiers } from "./ceoArchetype";
+import { ceoArchetypeModifiers } from "../npp/ceoArchetype";
 import { CAPACITY_ANCHOR_YEAR } from "@/lib/constants/capacityEconomy";
 import { STRANDED_DIVEST_TURNS } from "@/lib/corporations/strandedPlant";
 import type { PlacementSignals } from "@/lib/turn/npp/marketSignals";

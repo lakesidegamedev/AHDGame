@@ -1,4 +1,5 @@
 import type { Db } from "mongodb";
+import { subsidyProvisionSchema, endSubsidyProvisionSchema } from "@/lib/api/schemas/congress";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   checkDuplicateProvisions,
@@ -6,12 +7,8 @@ import {
   checkCurrentPolicyLevel,
   STATE_TERMINAL_STATUSES,
 } from "@/lib/congress/billProposalLimits";
-import type {
-  LegislationType,
-  ResetLawProvision,
-  StateBill,
-  StateBillProvision,
-} from "@/lib/db/types";
+import type { LegislationType, ResetLawProvision } from "@/lib/db/types/legislation";
+import type { StateBill, StateBillProvision } from "@/lib/db/types/stateBill";
 import {
   countProvisionsChargedNationalInfluence,
   SUBSIDY_BILL_CATEGORIES,
@@ -261,52 +258,30 @@ export async function validateStateBillProvisions(
       error: "This world accepts only reviewed regional law, tax and subsidy provisions.",
     };
   }
+  const subsidies = new Map<unknown, StateBillProvision>();
+  for (const provision of legacyEffectiveProvisions) {
+    if (!provision || typeof provision !== "object" || !("type" in provision)) continue;
+    if (!isSubsidyType(provision.type)) continue;
+
+    const parsed =
+      provision.type === "subsidy"
+        ? subsidyProvisionSchema.safeParse(provision)
+        : endSubsidyProvisionSchema.safeParse(provision);
+    if (!parsed.success) {
+      return { ok: false, status: 400, error: "Invalid subsidy provision." };
+    }
+    const { targetSectorType, targetStrategyId, ...subsidy } = parsed.data;
+    const target = {
+      ...(targetSectorType ? { targetSectorType: targetSectorType as OperatingSectorType } : {}),
+      ...(targetStrategyId ? { targetStrategyId } : {}),
+    };
+    subsidies.set(provision, { ...subsidy, ...target });
+  }
+
   const sanitizedProvisions: StateBillProvision[] | undefined = Array.isArray(effectiveProvisions)
     ? legacyEffectiveProvisions.map((provision) => {
-        if (
-          typeof provision === "object" &&
-          provision != null &&
-          "type" in provision &&
-          provision.type === "subsidy"
-        ) {
-          const subsidy = provision as unknown as {
-            scopeType: "economy_wide" | "sector";
-            targetSectorType?: string;
-            targetStrategyId?: string;
-            domesticOnly: boolean;
-          };
-          return {
-            type: "subsidy" as const,
-            scopeType: subsidy.scopeType,
-            ...(subsidy.targetSectorType
-              ? { targetSectorType: subsidy.targetSectorType as OperatingSectorType }
-              : {}),
-            ...(subsidy.targetStrategyId ? { targetStrategyId: subsidy.targetStrategyId } : {}),
-            domesticOnly: subsidy.domesticOnly,
-          };
-        }
-        if (
-          typeof provision === "object" &&
-          provision != null &&
-          "type" in provision &&
-          provision.type === "end_subsidy"
-        ) {
-          const endSubsidy = provision as unknown as {
-            scopeType: "economy_wide" | "sector";
-            targetSectorType?: string;
-            targetStrategyId?: string;
-          };
-          return {
-            type: "end_subsidy" as const,
-            scopeType: endSubsidy.scopeType,
-            ...(endSubsidy.targetSectorType
-              ? { targetSectorType: endSubsidy.targetSectorType as OperatingSectorType }
-              : {}),
-            ...(endSubsidy.targetStrategyId
-              ? { targetStrategyId: endSubsidy.targetStrategyId }
-              : {}),
-          };
-        }
+        const subsidy = subsidies.get(provision);
+        if (subsidy) return subsidy;
 
         const policyProvision = provision as {
           legislationTypeId?: string;

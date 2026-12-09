@@ -157,4 +157,53 @@ describe("awarded board listing", () => {
     expect(listing.tenders[0]).not.toHaveProperty("awardSelfDealing");
     expect(listing.awardedSummary?.contractors[0]).toMatchObject({ name: "Acme Arms" });
   });
+  it("counts contracts signed before tenders when the country has no awarded tenders", async () => {
+    const db = createMockDb();
+    const acme = new ObjectId();
+    const contract = new ObjectId();
+    const minister = new ObjectId();
+    db.collection("governmentTenders").find().toArray.mockResolvedValue([]);
+    db.collection("defenceContracts")
+      .find()
+      .toArray.mockResolvedValue([
+        {
+          _id: contract,
+          countryId: "US",
+          corporationId: acme,
+          lotsOrdered: 4,
+          pricePerLot: 250,
+          awardedTurn: 7,
+          status: "active",
+          programmeName: "Rifle order",
+          selfDealing: {
+            basis: "owner",
+            stakeShare: 0.5,
+            ministerCharacterId: minister,
+            ministerName: "Public minister",
+            favorabilityPenalty: 2,
+          },
+        },
+      ]);
+    db.collection("corporations")
+      .find()
+      .toArray.mockResolvedValue([{ _id: acme, name: "Acme Arms" }]);
+
+    const summary = await awardedBoardSummary(db as unknown as Db, "US");
+
+    expect(summary.awardedCount).toBe(1);
+    expect(summary.contractors).toEqual([
+      { corporationId: acme.toHexString(), name: "Acme Arms", value: 1_000, orders: 1 },
+    ]);
+    expect(summary.ministerAwards).toEqual([
+      {
+        tenderId: contract.toHexString(),
+        title: "Rifle order",
+        corporationName: "Acme Arms",
+        ministerName: "Public minister",
+        favorabilityPenalty: 2,
+        value: 1_000,
+      },
+    ]);
+    expect(JSON.stringify(summary)).not.toContain(minister.toHexString());
+  });
 });

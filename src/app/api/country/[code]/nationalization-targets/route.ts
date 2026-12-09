@@ -1,3 +1,4 @@
+import type { Corporation } from "@/lib/db/types/corporation";
 // GET /api/country/[code]/nationalization-targets
 // Eligible whole-corp executive nationalization targets (NPC-owned or distressed
 // player corps HQ'd in this country) for the Nationalize wizard. Read-only; the
@@ -52,6 +53,21 @@ export async function GET(request: Request, { params }: RouteParams) {
     // Candidate pool: corps HQ'd here that are not already state-owned.
     const candidates = await corporationsCollection(db)
       .find({ countryId, countryOwnerId: { $exists: false } })
+      .project<Corporation>({
+        _id: 1,
+        countryOwnerId: 1,
+        ownershipState: 1,
+        name: 1,
+        userId: 1,
+        ceoVacant: 1,
+        ceoVacantSinceTurn: 1,
+        financialDistressSinceTurn: 1,
+        producerPayables: 1,
+        liquidCapital: 1,
+        liquidCurrencyCode: 1,
+        sharePrice: 1,
+        totalShares: 1,
+      })
       .toArray();
 
     const targets: Array<{

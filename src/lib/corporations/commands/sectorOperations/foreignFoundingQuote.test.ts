@@ -3,7 +3,7 @@ vi.mock("@/lib/db/sessionDb", () => ({
   withSessionDb: async (db: Db, work: (tx: Db) => Promise<unknown>) => work(db),
 }));
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { getBankId } from "@/lib/centralBank/helpers";

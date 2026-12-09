@@ -4,7 +4,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { PoliticalParty, Suggestion, User } from "@/lib/db/types";
+import type { Suggestion } from "@/lib/db/types/suggestion";
 import { getSuggestionsCollection } from "@/lib/db/collections/suggestions";
 import { getSuggestionReactionsCollection } from "@/lib/db/collections/suggestionReactions";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
@@ -49,8 +49,10 @@ export const GET = withNoStore(async function GET(
 
     if (s.userId) {
       const [u, character] = await Promise.all([
-        usersCollection(db)
-          .findOne({ _id: s.userId }, { projection: { username: 1, discordUsername: 1 } }),
+        usersCollection(db).findOne(
+          { _id: s.userId },
+          { projection: { username: 1, discordUsername: 1 } }
+        ),
         getCharacterByUserId(db, s.userId),
       ]);
       reporterUsername = u?.username ?? null;
@@ -62,10 +64,10 @@ export const GET = withNoStore(async function GET(
       reporterCountryId = character?.countryId ?? null;
 
       if (character?.party && character.party !== "independent") {
-        const party = await politicalPartiesCollection(db).findOne({
-          sequentialId: parseInt(character.party),
-          countryId: character.countryId,
-        });
+        const party = await politicalPartiesCollection(db).findOne(
+          { sequentialId: parseInt(character.party), countryId: character.countryId },
+          { projection: { _id: 0, abbreviation: 1, name: 1 } }
+        );
         reporterPartyAbbrev =
           party?.abbreviation?.trim() || party?.name.slice(0, 3).toUpperCase() || null;
       } else if (character?.party === "independent") {

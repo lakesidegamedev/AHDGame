@@ -11,7 +11,7 @@ import {
   getNoConfidenceVotesCollection,
 } from "@/lib/db/collections/governmentFormation";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 
@@ -136,7 +136,7 @@ export async function POST(request: Request) {
     const now = new Date();
 
     if (action === "retrigger_formation") {
-      const { updateGovernmentSeats } = await import("@/lib/turn/ukGovernmentFormation");
+      const { updateGovernmentSeats } = await import("@/lib/countries/uk/governmentFormation");
       await updateGovernmentSeats();
       return NextResponse.json({ success: true, action: "retrigger_formation" });
     }
@@ -151,7 +151,7 @@ export async function POST(request: Request) {
         return errorResponse(404, "Character not found.");
       }
 
-      const { appointUKPrimeMinister } = await import("@/lib/turn/ukGovernment");
+      const { appointUKPrimeMinister } = await import("@/lib/countries/uk/government");
       await appointUKPrimeMinister(character._id, null, character.name, now);
 
       // Also update governmentFormations to reflect the appointment

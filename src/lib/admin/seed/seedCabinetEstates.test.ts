@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildPortfolioRoster } from "./seedCabinetEstates";
-import { getEstateArchetype } from "@/lib/constants/cabinetEstates";
+import { getEstateArchetype } from "@/lib/cabinet/rules/estates";
 
 describe("buildPortfolioRoster", () => {
   it("is deterministic for the same inputs", () => {

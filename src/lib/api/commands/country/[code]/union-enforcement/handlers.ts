@@ -12,7 +12,7 @@ import { COUNTRY_CONFIGS, getOfficeTypeConfig, type CountryId } from "@/lib/cons
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { requireConfirmedSecretary } from "@/lib/api/requireConfirmedSecretary";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 
 import {
   undergroundHeat,

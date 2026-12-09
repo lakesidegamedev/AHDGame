@@ -26,25 +26,39 @@ export async function GET(request: Request) {
 
     const db = await getDb();
     const rows = await corporationsCollection(db)
-      .find({
-        // Not state-owned; player-run (a human CEO must be able to accept) or
-        // genuinely AI-run (offers auto-resolve). Any country is eligible.
-        countryOwnerId: { $exists: false },
-        $or: [
-          ...PLAYER_RUN_CEO_FILTER.$or,
-          // A formalized subsidiary belongs to its parent, which decides a sale:
-          // an AI-run one is not offered as an auto-resolving target.
-          {
-            ceoType: "npp" as const,
-            caretakerCeo: { $exists: false },
-            subsidiaryFormalizedAtTurn: { $exists: false },
+      .find(
+        {
+          // Not state-owned; player-run (a human CEO must be able to accept) or
+          // genuinely AI-run (offers auto-resolve). Any country is eligible.
+          countryOwnerId: { $exists: false },
+          $or: [
+            ...PLAYER_RUN_CEO_FILTER.$or,
+            // A formalized subsidiary belongs to its parent, which decides a sale:
+            // an AI-run one is not offered as an auto-resolving target.
+            {
+              ceoType: "npp" as const,
+              caretakerCeo: { $exists: false },
+              subsidiaryFormalizedAtTurn: { $exists: false },
+            },
+          ],
+          ...(excludeId && ObjectId.isValid(excludeId)
+            ? { _id: { $ne: new ObjectId(excludeId) } }
+            : {}),
+          name: { $regex: escapeRegex(q), $options: "i" },
+        },
+        {
+          projection: {
+            _id: 1,
+            name: 1,
+            tickerSymbol: 1,
+            countryId: 1,
+            ceoType: 1,
+            caretakerCeo: 1,
+            countryOwnerId: 1,
+            ownershipState: 1,
           },
-        ],
-        ...(excludeId && ObjectId.isValid(excludeId)
-          ? { _id: { $ne: new ObjectId(excludeId) } }
-          : {}),
-        name: { $regex: escapeRegex(q), $options: "i" },
-      })
+        }
+      )
       .limit(10)
       .toArray();
 

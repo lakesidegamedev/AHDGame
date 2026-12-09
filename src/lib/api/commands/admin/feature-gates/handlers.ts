@@ -10,7 +10,7 @@ import type {
   NppAutonomyLevel,
   NppForeignPolicyMode,
   NppForeignPolicyStage,
-} from "@/lib/db/types";
+} from "@/lib/db/types/gameState";
 import {
   foreignPolicyModeFrom,
   foreignPolicyStageFrom,

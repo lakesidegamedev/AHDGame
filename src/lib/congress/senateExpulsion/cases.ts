@@ -1,5 +1,5 @@
 import { MongoServerError, ObjectId, type Db } from "mongodb";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { charactersCollection } from "@/lib/db/repositories/characters";

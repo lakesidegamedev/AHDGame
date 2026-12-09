@@ -9,10 +9,10 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Db } from "mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import type { EasternBlocSeedConfig } from "./seedEasternBloc";
 import { seedEasternBlocCountry } from "./seedEasternBloc";
-import { seedRuStatePartyOrg } from "./seedRuStatePartyOrg";
+import { seedRuStatePartyOrg } from "@/lib/countries/ru/seedRuStatePartyOrg";
 import { seedDdStatePartyOrg } from "./seedDdStatePartyOrg";
 import { isEasternBlocEra } from "@/lib/seeds/presetSelector";
 
@@ -166,7 +166,7 @@ describe("seedDdStatePartyOrg (National Front) era gating", () => {
 describe("DD National Front org tables", () => {
   it("gives the SED a majority of the organized pool in every Land, both eras, sums ≤ 100", async () => {
     const { DD_REGION_ORG_1953, DD_REGION_ORG_1979 } =
-      await import("@/lib/seeds/dd/ddStatePartyOrgCalculations");
+      await import("@/lib/countries/dd/data/ddStatePartyOrgCalculations");
     for (const table of [DD_REGION_ORG_1953, DD_REGION_ORG_1979]) {
       expect(Object.keys(table).sort()).toEqual(["BB", "BEO", "MV", "SN", "ST", "TH"]);
       for (const [land, row] of Object.entries(table)) {
@@ -227,7 +227,7 @@ describe("seedEasternBlocCountry party era gating", () => {
   }
 
   it("1953-default upserts only MDP and prunes MSZMP", async () => {
-    const { huParties } = await import("@/lib/seeds/hu/huParties");
+    const { huParties } = await import("@/lib/countries/hu/data/huParties");
     const { PARTY_ROSTERS_2027 } = await import("@/lib/seeds/partyRosters2027");
     const { db, calls, politicalParties } = makePartyAwareDb();
     await seedEasternBlocCountry(db, false, vi.fn(), "1953-default", {
@@ -251,7 +251,7 @@ describe("seedEasternBlocCountry party era gating", () => {
   });
 
   it("1979-default upserts only MSZMP and prunes MDP", async () => {
-    const { huParties } = await import("@/lib/seeds/hu/huParties");
+    const { huParties } = await import("@/lib/countries/hu/data/huParties");
     const { PARTY_ROSTERS_2027 } = await import("@/lib/seeds/partyRosters2027");
     const { db, calls, politicalParties } = makePartyAwareDb();
     await seedEasternBlocCountry(db, false, vi.fn(), "1979-default", {

@@ -7,7 +7,7 @@
  * score sorts after every ranked nation as unranked, not as zero.
  */
 
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 
 export interface RankableMetric {
   value: number;

@@ -1,5 +1,5 @@
-import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export const BOND_MARKET_POOLS_COLLECTION = "bondMarketPools";
 

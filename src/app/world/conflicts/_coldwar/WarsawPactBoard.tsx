@@ -23,7 +23,7 @@ import {
 } from "./orgForces";
 import { WP_BASE_COHESION, WP_MEMBERS, WP_TREATY_FLOOR } from "./warsawPact";
 
-const mono = "'IBM Plex Mono',monospace";
+const mono = "var(--font-cold-war-mono, monospace)";
 const headingFont = "var(--font-geist-sans),system-ui,sans-serif";
 const ACCENT = "#dc2626";
 

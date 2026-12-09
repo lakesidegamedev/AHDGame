@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation, CeoTenure } from "@/lib/db/types";
+import type { Corporation, CeoTenure } from "@/lib/db/types/corporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 export type { CeoTenure };

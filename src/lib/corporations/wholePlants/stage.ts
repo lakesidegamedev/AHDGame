@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { wholePlantsOn } from "./rules";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 

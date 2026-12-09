@@ -1,7 +1,7 @@
 /**
  * Representative hero images for the USSR's 17 macro-regions (Wikimedia
  * Commons via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/ru/ruRegions.ts` — the same codes
+ * (= `states._id`, matching the codes in `src/lib/countries/ru/data/ruRegions.ts`
  * in the 1953 and 1979 presets). Era-flexible landmarks: nothing shown here
  * postdates the mid-century skylines the Cold-War presets depict.
  */

@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Greece's six macro-regions (Wikimedia Commons
  * via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/gr/grRegions.ts` /
+ * (= `states._id`, matching `src/lib/countries/gr/data/grRegions.ts` /
  * `grRegions1953.ts`).
  */
 const GR_REGION_IMAGES: Record<string, string> = {

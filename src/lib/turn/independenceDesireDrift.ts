@@ -23,8 +23,8 @@ export async function processIndependenceDesireDrift(
   cadence = 1
 ): Promise<IndependenceDesireDriftResult | null> {
   const steps = Number.isFinite(cadence) ? Math.max(1, Math.floor(cadence)) : 1;
-  return withTurnValueSettlement(db, "independence-desire-drift", currentTurn, async (db) => {
-    const snapshots = await loadIndependenceDesireSnapshots(db);
+  const snapshots = await loadIndependenceDesireSnapshots(db);
+  return withTurnValueSettlement(db, "independence-desire-drift", currentTurn, async (txDb) => {
     const perRegion = snapshots.map((row) => {
       if (steps === 1) return row;
       let next = row.previous;
@@ -71,7 +71,7 @@ export async function processIndependenceDesireDrift(
     }));
     // A PM decision or referendum count may have changed Desire since the read.
     // Leave that newer value intact; the next turn computes a fresh drift.
-    const result = await macroMetricsCollection<MacroMetricsDoc>(db).bulkWrite(writes);
+    const result = await macroMetricsCollection<MacroMetricsDoc>(txDb).bulkWrite(writes);
     return { regionsProcessed: result.matchedCount, perRegion };
   });
 }

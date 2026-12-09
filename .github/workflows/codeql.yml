@@ -1,21 +1,18 @@
 name: CodeQL
 
 on:
-  # Not on pull requests (2026-10-27): CodeQL is advisory, not a required gate,
-  # and its long PR runs held hosted-runner slots the required checks queued
-  # behind. Every change is still scanned once it lands on development, and
-  # staging is skipped because it only ever carries development's trees.
+  # Moved off development pushes (2026-12-09): advisory full-repo CodeQL scans
+  # took ~26m per commit and stacked behind rapid merges while Semgrep custom-rules
+  # already gates every PR. Runs daily on default branch plus main releases.
   push:
-    branches: [main, development]
+    branches: [main]
   schedule:
-    - cron: "0 6 * * 1" # Weekly Monday 6am UTC
+    - cron: "0 5 * * *" # Daily 5am UTC
+  workflow_dispatch:
 
 concurrency:
   group: codeql-${{ github.ref }}
-  # A cancelled default-branch scan records an unsuccessful overlay-base build
-  # in the Actions cache, disabling incremental PR analysis for later runs.
-  # Let that baseline finish; superseded pull requests still cancel normally.
-  cancel-in-progress: ${{ github.event_name != 'push' || github.ref_name != github.event.repository.default_branch }}
+  cancel-in-progress: true
 
 jobs:
   analyze:

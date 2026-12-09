@@ -24,7 +24,7 @@ import {
   INCUMBENCY_BUDGET,
 } from "./persuasionDrivers";
 import type { EnrichedCandidate } from "./types";
-import type { DemographicCategory, CensusGroupView } from "@/lib/db/types";
+import type { DemographicCategory, CensusGroupView } from "@/lib/db/types/demographics";
 
 // Two-party FPTP fixture: Dem vs Rep in a single state with two
 // demographic groups. Identical position / Support / influence — only

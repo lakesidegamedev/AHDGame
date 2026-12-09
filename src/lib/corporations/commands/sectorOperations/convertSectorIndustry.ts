@@ -9,7 +9,8 @@ import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQu
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
 import { convertSectorIndustrySchema } from "@/lib/api/schemas/corporations";
-import type { CorporateSector, GameState } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { GameState } from "@/lib/db/types/gameState";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import { type OperatingSectorType } from "@/lib/constants/corporations";
 import { SECTOR_STRATEGIES, STRATEGY_COOLDOWN_TURNS } from "@/lib/constants/sectorStrategies";

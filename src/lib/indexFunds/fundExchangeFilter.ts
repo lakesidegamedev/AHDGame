@@ -1,4 +1,4 @@
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import type { CountryId } from "@/lib/constants/countries";
 
 /** Match stock-market exchange selector to visible index funds. */

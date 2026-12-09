@@ -1,5 +1,5 @@
-import type { CorporationType } from "@/lib/constants/corporations";
-import type { CurrencyCode } from "@/lib/constants/currencies";
+import type { CorporationType } from "@/lib/constants/corporationsClient";
+import type { CurrencyCode } from "./currencyCodes";
 import type { EraSeedModels } from "@/lib/constants/economicModels";
 import {
   type CountryId,
@@ -369,10 +369,10 @@ export interface CountryConfig {
    * Public-mood axis weights driving the per-turn `popularLegitimacy`
    * drift. Only meaningful when `hasLeaderConfidenceModel === true` —
    * the per-turn driver short-circuits with `null` when this field is
-   * absent. See `src/lib/constants/popularMoodProfiles.ts` for the
+   * absent. See `src/lib/countries/cn/data/popularMoodProfiles.ts` for the
    * shape and CN seed value.
    */
-  popularMoodProfile?: import("./popularMoodProfiles").PopularMoodAxisProfile;
+  popularMoodProfile?: import("../countries/cn/data/popularMoodProfiles").PopularMoodAxisProfile;
 
   /**
    * Player-facing name for the spinoff party created when Stage 3
@@ -391,9 +391,9 @@ export interface CountryConfig {
    * Ruling-party priority profile (9-axis ideology weights). Only meaningful
    * when `governmentType === "onePartyState"`. Drives per-turn confidence
    * drift in `processRulingPartyConfidenceTurn`. Use the shape from
-   * `RulingPartyPriorityProfile` in `@/lib/turn/rulingPartyPriorities`.
+   * `RulingPartyPriorityProfile` in `@/lib/onePartyState/rulingPartyPriorities`.
    */
-  priorityProfile?: import("@/lib/turn/rulingPartyPriorities").RulingPartyPriorityProfile;
+  priorityProfile?: import("@/lib/onePartyState/rulingPartyPriorities").RulingPartyPriorityProfile;
 
   /**
    * Per-country policy-category → axis-effect map. Each enacted bill's
@@ -403,7 +403,7 @@ export interface CountryConfig {
    */
   policyAxisEffects?: Record<
     string,
-    Array<import("@/lib/turn/rulingPartyPriorities").PolicyAxisEffect>
+    Array<import("@/lib/onePartyState/rulingPartyPriorities").PolicyAxisEffect>
   >;
 
   /**
@@ -642,3 +642,40 @@ export interface CountryConfig {
    * "Found Corp" button.
    */
 }
+
+/** Institutional fields that may diverge by historical era for a CountryId. */
+export type EraCountryConfigOverride = Partial<
+  Pick<
+    CountryConfig,
+    | "name"
+    | "flagEmoji"
+    | "executiveTitle"
+    | "headOfStateTitle"
+    | "executiveRealmPhrase"
+    | "governmentType"
+    | "governmentTypeLabel"
+    | "coalitionThreshold"
+    | "legislature"
+    | "subNationalChamber"
+    | "lowerElectionSystem"
+    | "upperElectionSystem"
+    | "electionSystems"
+    | "officeTypes"
+    | "tagline"
+    | "descriptor"
+    | "executiveLabel"
+    | "regionLabel"
+    | "regionLabelPlural"
+    | "rulingPartyId"
+    | "headOfStateSelection"
+    | "majorPartyIds"
+    | "currencyCode"
+    | "usdExchangeRate"
+    | "centralGovernmentLabel"
+    | "exchangeName"
+    | "exchangeKind"
+    | "onePartyRegionalBudget"
+    | "federalEqualizationGrantPerCapita"
+    | "priorityProfile"
+  >
+>;

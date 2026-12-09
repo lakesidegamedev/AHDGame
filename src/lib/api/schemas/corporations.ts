@@ -244,10 +244,15 @@ export const setSectorPolicySchema = z.object({
   productionPolicy: z.number().min(-25).max(25),
 });
 
-// Sell-all vs build-inventory toggle (design-realization-legs §6).
-export const setSectorStockpileSchema = z.object({
-  stockpileUnsold: z.boolean(),
-});
+// Sell-all vs build-inventory and full-run stockpiling opt-in toggles.
+export const setSectorStockpileSchema = z
+  .object({
+    stockpileUnsold: z.boolean().optional(),
+    runFullToStockpile: z.boolean().optional(),
+  })
+  .refine((data) => data.stockpileUnsold !== undefined || data.runFullToStockpile !== undefined, {
+    message: "Provide stockpileUnsold or runFullToStockpile",
+  });
 
 // Posted-price market clearing (marketSystemMode >= "clearing"): posture is
 // the CEO's price relative to market, -20%..+20%; null reverts to auto.
@@ -266,9 +271,15 @@ export const setSectorWageLevelSchema = z.object({
 
 export const bulkSectorOperationsSchema = z
   .object({
-    countryId: countryIdSchema,
+    countryId: countryIdSchema.optional(),
     // Omitted/null → apply to every sector type the corp holds in this country (Corporate-Wide).
     sectorType: z.enum(OPERATING_SECTOR_TYPES).optional(),
+    /** Optional explicit sector selection; allows targeting checked rows across states or types. */
+    sectorIds: z
+      .array(z.string().regex(/^[0-9a-fA-F]{24}$/))
+      .min(1)
+      .max(100)
+      .optional(),
     targetGrowthRate: z
       .number()
       .min(MIN_GROWTH_RATE, `Growth rate cannot be below ${MIN_GROWTH_RATE}%`)
@@ -282,6 +293,9 @@ export const bulkSectorOperationsSchema = z
     // sent on its own, never combined with the other levers.
     capacity: z.enum(["mothball", "reactivate"]).optional(),
     preview: z.boolean().optional().default(false),
+  })
+  .refine((d) => d.countryId !== undefined || (d.sectorIds?.length ?? 0) > 0, {
+    message: "Specify a country or at least one sector",
   })
   .refine(
     (d) =>

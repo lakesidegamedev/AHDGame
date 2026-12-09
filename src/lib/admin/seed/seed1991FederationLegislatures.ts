@@ -1,11 +1,14 @@
 import type { Db } from "mongodb";
-import type { HistoricalSeat } from "@/lib/constants/historicalSeats";
+import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
 import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import {
   getLowerChamberOfficeType,
   getUpperChamberOfficeType,
 } from "@/lib/legislature/chamberOfficeType";
-import type { ElectedOfficial, PoliticalParty, State, StatePartyOrg } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { buildProportionalChamberSeats, sumSeatsHeld } from "@/lib/seeds/proportionalChamberSeats";
 import { seedFromSeats, type SeedMode } from "@/lib/npp/seedHistorical";
 import { statesCollection } from "@/lib/db/repositories/states";

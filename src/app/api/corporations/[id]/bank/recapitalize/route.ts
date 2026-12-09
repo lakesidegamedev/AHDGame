@@ -17,11 +17,8 @@ import { emitTx } from "@/lib/financialTxLog/emit";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
-import {
-  assessCapital,
-  borrowingsFromCharter,
-  capitalShortfall,
-} from "@/lib/banking/capitalAdequacy";
+import { assessCapital, capitalShortfall } from "@/lib/banking/rules/capitalAdequacy";
+import { borrowingsFromCharter } from "@/lib/banking/rules/balanceSheet";
 import { isPrivateBankingEnabled } from "@/lib/banking/featureFlag";
 import { injectBankCapital } from "@/lib/banking/bankCash";
 

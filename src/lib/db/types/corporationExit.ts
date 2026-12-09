@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
-import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 /** Why a corporation left the game. */
 export type CorporationExitReason =

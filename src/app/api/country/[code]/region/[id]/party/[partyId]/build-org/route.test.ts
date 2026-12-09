@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { BUILD_ORG_BASE_PS_COST } from "@/lib/turn/politicalStrength/strengthConstants";
+import { BUILD_ORG_BASE_PS_COST } from "@/lib/politicalStrength/strengthConstants";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuthWithCharacter: vi.fn() }));
@@ -907,6 +907,10 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       ],
     } as never);
 
+    db.collectionMocks["politicalParties"]!.find.mockReturnValue({
+      toArray: async () => [{ sequentialId: 2, name: "Rival Party", abbreviation: "RP" }],
+    });
+
     const { POST } = await import("./route");
     const response = await POST(makeRequest(), {
       params: Promise.resolve({ code: "us", id: stateId, partyId }),
@@ -919,6 +923,13 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
     expect(body.dilutions).toHaveLength(2);
     const a = body.dilutions.find((p: { partyId: string }) => p.partyId === "2");
     const b = body.dilutions.find((p: { partyId: string }) => p.partyId === "3");
+    expect(db.collectionMocks["politicalParties"]!.find).toHaveBeenCalledTimes(2);
+    expect(db.collectionMocks["politicalParties"]!.find).toHaveBeenCalledWith(
+      { countryId: "US", sequentialId: { $in: [2, 3] } },
+      { projection: { _id: 0, sequentialId: 1, name: 1, abbreviation: 1 } }
+    );
+    expect(a).toMatchObject({ partyName: "Rival Party", abbreviation: "RP" });
+    expect(b).not.toHaveProperty("partyName");
     expect(b.loss).toBeCloseTo(a.loss, 6);
     // Part of the gain also comes from diluting the permanent Unaffiliated
     // stake, so it is larger than the two rival losses alone.

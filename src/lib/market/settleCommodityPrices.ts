@@ -2,7 +2,7 @@ import { commodityPricingOpening } from "@/lib/turn/commodity/rules/pricingOpeni
 import type { CommodityPriceTurnResult } from "@/lib/turn/commodityPriceTurn";
 
 import { buildDemandCapGaps } from "@/lib/market/rules/buildDemandCap";
-import type { CommodityPrice } from "@/lib/db/types";
+import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
 
 import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commodities";
 
@@ -67,7 +67,7 @@ import {
   buildOwnFreightCapacity,
   buildOwnMarketSupply,
   buildOwnRoutes,
-} from "@/lib/logistics/ownRoutes";
+} from "@/lib/logistics/rules/ownRoutes";
 import { stateHops } from "@/lib/logistics/stateDistance";
 import { ownRouteIdentity, resolveSupplyPolicies } from "@/lib/market/internalSupply/rules";
 import { persistTurnOutputs } from "@/lib/turn/commodity/persistence";

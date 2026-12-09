@@ -8,7 +8,8 @@ import { actionCardProps } from "@/app/actions/actionCardProps";
 import type { ActionsController } from "@/app/actions/useActionsController";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
-import { myRaceSummary, partyLines, type CmRace } from "@/lib/campaignManager/rules";
+import { myRaceSummary, partyLines } from "@/lib/campaignManager/rules/standing";
+import type { CmRace } from "@/lib/campaignManager/rules/raceIndex";
 import { EYEBROW } from "../ui";
 import { LoadingBlock } from "./LoadingBlock";
 

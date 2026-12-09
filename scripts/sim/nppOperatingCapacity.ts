@@ -2,7 +2,7 @@
 import { strict as assert } from "node:assert";
 import { writeFileSync } from "node:fs";
 import { BSON } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { TURNS_PER_DAY } from "@/lib/constants/corporations";
 import { assemblePhysicalPnl } from "@/lib/corporations/physicalPnl";
 import { scenario, runCase, SECTOR_ID } from "@/lib/test-utils/nppOperatingCapacityFixture";

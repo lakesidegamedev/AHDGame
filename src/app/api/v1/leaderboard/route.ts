@@ -7,13 +7,15 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { getAuthUser } from "@/lib/auth";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
-import type { Character, NPP } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 type Metric = "influence" | "favorability" | "funds";
 
@@ -104,7 +106,27 @@ export async function GET(request: Request) {
     const npps = playersOnly
       ? []
       : await nppsCollection(db)
-          .find({ retiredAt: null, ...countryFilter })
+          .find(
+            { retiredAt: null, ...countryFilter },
+            {
+              projection: {
+                _id: 1,
+                name: 1,
+                party: 1,
+                homeState: 1,
+                "currentOffice.type": 1,
+                "currentOffice.state": 1,
+                "currentOffice.seatsHeld": 1,
+                "currentOffice.senateClass": 1,
+                "currentOffice.constituency": 1,
+                "currentOffice.chamberClass": 1,
+                "currentOffice.positionId": 1,
+                politicalInfluence: 1,
+                favorability: 1,
+                avatarUrl: 1,
+              },
+            }
+          )
           .sort({ [sortField]: -1, name: 1 })
           .toArray();
 

@@ -16,7 +16,8 @@ import { computeHouseholdConsumption } from "../../src/lib/turn/householdConsump
 import { pandemicMortality } from "../../src/lib/livingConflict/rules/pandemic";
 import { crisisMacroOutputMultiplier } from "../../src/lib/livingConflict/rules/economicExposure";
 import type { Crisis, CrisisInteraction } from "../../src/lib/db/types/crisis";
-import type { Corporation, FederalBudget } from "../../src/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { LivingConflictState } from "../../src/lib/livingConflict/types";
 import type { MacroCountryState } from "../../src/lib/world/macro/types";
 

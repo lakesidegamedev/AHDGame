@@ -155,8 +155,11 @@ describe("CorporationMasthead", () => {
     expect(screen.queryByText("Settings")).toBeNull();
   });
 
-  it("opens the settings dialog for the CEO", async () => {
-    renderMasthead({}, { isCeo: true });
+  it("opens the settings dialog for the CEO without Bulk pricing or Resolutions buttons", async () => {
+    renderMasthead({ autopilot: { enabledAtTurn: 10, advisories: [] } }, { isCeo: true });
+    expect(screen.queryByText("Bulk pricing")).toBeNull();
+    expect(screen.queryByText("Resolutions")).toBeNull();
+    expect(screen.getByText("Autopilot: On")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Corporation settings" }));
     expect(await screen.findByRole("dialog")).toBeTruthy();
   });

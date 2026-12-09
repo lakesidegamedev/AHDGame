@@ -9,10 +9,11 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { COUNTRY_BILL_PHASES } from "@/lib/turn/countryPhases";
 
 describe("country coverage: state baselines", () => {
   it("US: stateBaselines seed is non-empty", async () => {
-    const { stateBaselines } = await import("@/lib/seeds/reference/stateBaselines");
+    const { stateBaselines } = await import("@/lib/countries/us/data/usStateBaselines");
     expect(stateBaselines.length).toBeGreaterThan(0);
     for (const baseline of stateBaselines) {
       expect(baseline._id).toBeTruthy();
@@ -20,7 +21,7 @@ describe("country coverage: state baselines", () => {
   });
 
   it("UK: stateBaselines seed is non-empty", async () => {
-    const { ukStateBaselines } = await import("@/lib/seeds/uk/ukStateBaselines");
+    const { ukStateBaselines } = await import("@/lib/countries/uk/data/ukStateBaselines");
     expect(ukStateBaselines.length).toBeGreaterThan(0);
     for (const baseline of ukStateBaselines) {
       expect(baseline._id).toBeTruthy();
@@ -36,7 +37,7 @@ describe("country coverage: state baselines", () => {
   });
 
   it("DE: stateBaselines seed is non-empty", async () => {
-    const { deStateBaselines } = await import("@/lib/seeds/de/deStateBaselines");
+    const { deStateBaselines } = await import("@/lib/countries/de/data/deStateBaselines");
     expect(deStateBaselines.length).toBeGreaterThan(0);
     for (const baseline of deStateBaselines) {
       expect(baseline._id).toBeTruthy();
@@ -44,7 +45,7 @@ describe("country coverage: state baselines", () => {
   });
 
   it("IE: stateBaselines seed is non-empty", async () => {
-    const { ieStateBaselines } = await import("@/lib/seeds/ie/ieStateBaselines");
+    const { ieStateBaselines } = await import("@/lib/countries/ie/data/ieStateBaselines");
     expect(ieStateBaselines.length).toBeGreaterThan(0);
     for (const baseline of ieStateBaselines) {
       expect(baseline._id).toBeTruthy();
@@ -52,7 +53,7 @@ describe("country coverage: state baselines", () => {
   });
 
   it("BR: stateBaselines seed is non-empty", async () => {
-    const { brStateBaselines } = await import("@/lib/seeds/br/brStateBaselines");
+    const { brStateBaselines } = await import("@/lib/countries/br/data/brStateBaselines");
     expect(brStateBaselines.length).toBeGreaterThan(0);
     for (const baseline of brStateBaselines) {
       expect(baseline._id).toBeTruthy();
@@ -60,7 +61,7 @@ describe("country coverage: state baselines", () => {
   });
 
   it("CN: stateBaselines seed is non-empty", async () => {
-    const { cnStateBaselines } = await import("@/lib/seeds/cn/cnStateBaselines");
+    const { cnStateBaselines } = await import("@/lib/countries/cn/data/cnStateBaselines");
     expect(cnStateBaselines.length).toBeGreaterThan(0);
     for (const baseline of cnStateBaselines) {
       expect(baseline._id).toBeTruthy();
@@ -88,7 +89,7 @@ describe("country coverage: state baselines", () => {
 
 describe("country coverage: China seed completeness", () => {
   it("CN: regions are non-empty and cover 7 macro-regions", async () => {
-    const { cnRegions } = await import("@/lib/seeds/cn/cnRegions");
+    const { cnRegions } = await import("@/lib/countries/cn/data/cnRegions");
     expect(cnRegions.length).toBe(7);
     const expectedIds = ["DB", "HB", "HD", "HZ", "HN", "XN", "XB"];
     for (const id of expectedIds) {
@@ -97,7 +98,7 @@ describe("country coverage: China seed completeness", () => {
   });
 
   it("CN: parties include CCP as governing party with correct seed order", async () => {
-    const { cnParties } = await import("@/lib/seeds/cn/cnParties");
+    const { cnParties } = await import("@/lib/countries/cn/data/cnParties");
     expect(cnParties.length).toBeGreaterThanOrEqual(3);
     const ccp = cnParties.find((p) => p.abbreviation === "CCP");
     expect(ccp).toBeTruthy();
@@ -113,7 +114,7 @@ describe("country coverage: China seed completeness", () => {
   });
 
   it("CN: government formation document exists", async () => {
-    const { cnGovernmentFormation } = await import("@/lib/seeds/cn/cnGovernmentFormation");
+    const { cnGovernmentFormation } = await import("@/lib/countries/cn/data/cnGovernmentFormation");
     expect(cnGovernmentFormation).toBeTruthy();
     // governmentFormations uses countryId as _id (see UK/JP/DE seeds).
     expect(cnGovernmentFormation._id).toBe("CN");
@@ -121,7 +122,7 @@ describe("country coverage: China seed completeness", () => {
   });
 
   it("CN: region demographics cover all 7 macro-regions", async () => {
-    const { cnRegionDemographics } = await import("@/lib/seeds/cn/cnRegionDemographics");
+    const { cnRegionDemographics } = await import("@/lib/countries/cn/data/cnRegionDemographics");
     expect(cnRegionDemographics.length).toBe(7);
     const expectedIds = ["DB", "HB", "HD", "HZ", "HN", "XN", "XB"];
     for (const id of expectedIds) {
@@ -130,7 +131,7 @@ describe("country coverage: China seed completeness", () => {
   });
 
   it("CN: demographic turnout covers all 7 macro-regions", async () => {
-    const { cnDemographicTurnout } = await import("@/lib/seeds/cn/cnDemographicTurnout");
+    const { cnDemographicTurnout } = await import("@/lib/countries/cn/data/cnDemographicTurnout");
     expect(cnDemographicTurnout.length).toBe(7);
     const expectedIds = ["DB", "HB", "HD", "HZ", "HN", "XN", "XB"];
     for (const id of expectedIds) {
@@ -139,7 +140,7 @@ describe("country coverage: China seed completeness", () => {
   });
 
   it("CN: state metrics cover all 7 macro-regions", async () => {
-    const { cnStateMetrics } = await import("@/lib/seeds/cn/cnStateMetrics");
+    const { cnStateMetrics } = await import("@/lib/countries/cn/data/cnStateMetrics");
     expect(cnStateMetrics.length).toBe(7);
     const expectedIds = ["DB", "HB", "HD", "HZ", "HN", "XN", "XB"];
     for (const id of expectedIds) {
@@ -160,7 +161,7 @@ describe("country coverage: Nigeria seed completeness", () => {
   ];
 
   it("NG: regions cover all 6 geopolitical zones", async () => {
-    const { ngRegions } = await import("@/lib/seeds/ng/ngRegions");
+    const { ngRegions } = await import("@/lib/countries/ng/data/ngRegions");
     expect(ngRegions.length).toBe(6);
     for (const id of NG_ZONES) {
       expect(ngRegions.some((r) => r._id === id)).toBe(true);
@@ -168,7 +169,7 @@ describe("country coverage: Nigeria seed completeness", () => {
   });
 
   it("NG: parties include APC as a default party scoped to NG", async () => {
-    const { ngParties } = await import("@/lib/seeds/ng/ngParties");
+    const { ngParties } = await import("@/lib/countries/ng/data/ngParties");
     expect(ngParties.length).toBeGreaterThanOrEqual(2);
     const apc = ngParties.find((p) => p.abbreviation === "APC");
     expect(apc).toBeTruthy();
@@ -177,15 +178,15 @@ describe("country coverage: Nigeria seed completeness", () => {
   });
 
   it("NG: government formation document exists", async () => {
-    const { ngGovernmentFormation } = await import("@/lib/seeds/ng/ngGovernmentFormation");
+    const { ngGovernmentFormation } = await import("@/lib/countries/ng/data/ngGovernmentFormation");
     expect(ngGovernmentFormation._id).toBe("NG");
     expect(ngGovernmentFormation.countryId).toBe("NG");
   });
 
   it("NG: demographics, turnout, and state metrics each cover 6 zones", async () => {
-    const { ngRegionDemographics } = await import("@/lib/seeds/ng/ngRegionDemographics");
-    const { ngDemographicTurnout } = await import("@/lib/seeds/ng/ngDemographicTurnout");
-    const { ngStateMetrics } = await import("@/lib/seeds/ng/ngStateMetrics");
+    const { ngRegionDemographics } = await import("@/lib/countries/ng/data/ngRegionDemographics");
+    const { ngDemographicTurnout } = await import("@/lib/countries/ng/data/ngDemographicTurnout");
+    const { ngStateMetrics } = await import("@/lib/countries/ng/data/ngStateMetrics");
     expect(ngRegionDemographics.length).toBe(6);
     expect(ngDemographicTurnout.length).toBe(6);
     expect(ngStateMetrics.length).toBe(6);
@@ -200,7 +201,7 @@ describe("country coverage: Nigeria seed completeness", () => {
   });
 
   it("NG: legislation types are non-empty and scoped to ng", async () => {
-    const { ngLegislationTypes } = await import("@/lib/seeds/ng/ngLegislationTypes");
+    const { ngLegislationTypes } = await import("@/lib/countries/ng/data/ngLegislationTypes");
     expect(ngLegislationTypes.length).toBeGreaterThan(0);
     for (const lt of ngLegislationTypes) {
       expect(lt.countryScope).toBe("ng");
@@ -211,8 +212,8 @@ describe("country coverage: Nigeria seed completeness", () => {
 
 describe("country coverage: RU (Soviet Union) seed surfaces", () => {
   it("RU: stateBaselines seed is non-empty and covers all 17 regions", async () => {
-    const { ruStateBaselines } = await import("@/lib/seeds/ru/ruStateBaselines");
-    const { ruRegions1953 } = await import("@/lib/seeds/ru/ruRegions1953");
+    const { ruStateBaselines } = await import("@/lib/countries/ru/data/ruStateBaselines");
+    const { ruRegions1953 } = await import("@/lib/countries/ru/data/ruRegions1953");
     expect(ruStateBaselines.length).toBeGreaterThan(0);
     const baselineIds = new Set(ruStateBaselines.map((b) => b._id));
     for (const region of ruRegions1953) {
@@ -222,9 +223,9 @@ describe("country coverage: RU (Soviet Union) seed surfaces", () => {
 
   it("RU: statePartyOrg era tables cover every region in both Cold-War eras", async () => {
     const { RU_REGION_ORG_1953, RU_REGION_ORG_1979 } =
-      await import("@/lib/seeds/ru/ruStatePartyOrgCalculations");
-    const { ruRegions1953 } = await import("@/lib/seeds/ru/ruRegions1953");
-    const { ruRegions } = await import("@/lib/seeds/ru/ruRegions");
+      await import("@/lib/countries/ru/data/ruStatePartyOrgCalculations");
+    const { ruRegions1953 } = await import("@/lib/countries/ru/data/ruRegions1953");
+    const { ruRegions } = await import("@/lib/countries/ru/data/ruRegions");
     for (const region of ruRegions1953) {
       expect(RU_REGION_ORG_1953[region._id], `1953 org missing ${region._id}`).toBeDefined();
       expect(RU_REGION_ORG_1953[region._id].cpsu).toBeGreaterThanOrEqual(90);
@@ -236,8 +237,8 @@ describe("country coverage: RU (Soviet Union) seed surfaces", () => {
   });
 
   it("RU: turnout rows cover all 17 regions with the su_voterGroups group ids", async () => {
-    const { ruDemographicTurnout } = await import("@/lib/seeds/ru/ruDemographicTurnout");
-    const { ruRegions1953 } = await import("@/lib/seeds/ru/ruRegions1953");
+    const { ruDemographicTurnout } = await import("@/lib/countries/ru/data/ruDemographicTurnout");
+    const { ruRegions1953 } = await import("@/lib/countries/ru/data/ruRegions1953");
 
     expect(ruDemographicTurnout).toHaveLength(ruRegions1953.length);
     const turnoutIds = new Set(ruDemographicTurnout.map((t) => t._id));
@@ -257,8 +258,8 @@ describe("country coverage: RU (Soviet Union) seed surfaces", () => {
 
 describe("country coverage: DD (East Germany) seed surfaces", () => {
   it("DD: turnout rows cover every Land with the dd_voterGroups group ids (ticket #1121)", async () => {
-    const { ddDemographicTurnout } = await import("@/lib/seeds/dd/ddDemographicTurnout");
-    const { ddRegions1953 } = await import("@/lib/seeds/dd/ddRegions1953");
+    const { ddDemographicTurnout } = await import("@/lib/countries/dd/data/ddDemographicTurnout");
+    const { ddRegions1953 } = await import("@/lib/countries/dd/data/ddRegions1953");
 
     expect(ddDemographicTurnout).toHaveLength(ddRegions1953.length);
     const turnoutIds = new Set(ddDemographicTurnout.map((t) => t._id));
@@ -277,9 +278,9 @@ describe("country coverage: DD (East Germany) seed surfaces", () => {
   });
 
   it("DD 1953: metrics + baselines cover every Land (BEO/MV/BB/ST/SN/TH)", async () => {
-    const { ddStateMetrics1953 } = await import("@/lib/seeds/dd/ddStateMetrics1953");
+    const { ddStateMetrics1953 } = await import("@/lib/countries/dd/data/ddStateMetrics1953");
     const { ddStateBaselines1953 } = await import("@/lib/seeds/dd/ddStateBaselines1953");
-    const { ddRegions1953 } = await import("@/lib/seeds/dd/ddRegions1953");
+    const { ddRegions1953 } = await import("@/lib/countries/dd/data/ddRegions1953");
     expect(ddRegions1953.length).toBeGreaterThan(0);
     const metricIds = new Set(ddStateMetrics1953.map((m) => m._id));
     const baselineIds = new Set(ddStateBaselines1953.map((b) => b._id));
@@ -295,10 +296,10 @@ describe("country coverage: DD (East Germany) seed surfaces", () => {
   // must never reappear in the 1953 (or 1979) seed surface — a states↔metrics
   // id mismatch leaves GDP compounding as a cold-start no-op.
   it("DD 1953/1979: never seed the retired DD_BER/NOR/SOU macro-region ids", async () => {
-    const { ddRegions1953 } = await import("@/lib/seeds/dd/ddRegions1953");
-    const { ddRegions } = await import("@/lib/seeds/dd/ddRegions");
-    const { ddStateMetrics1953 } = await import("@/lib/seeds/dd/ddStateMetrics1953");
-    const { ddStateMetrics } = await import("@/lib/seeds/dd/ddStateMetrics");
+    const { ddRegions1953 } = await import("@/lib/countries/dd/data/ddRegions1953");
+    const { ddRegions } = await import("@/lib/countries/dd/data/ddRegions");
+    const { ddStateMetrics1953 } = await import("@/lib/countries/dd/data/ddStateMetrics1953");
+    const { ddStateMetrics } = await import("@/lib/countries/dd/data/ddStateMetrics");
     const { ddRegionCensusData1953 } = await import("@/lib/seeds/dd/ddRegionCensusData1953");
     const { ddRegionCensusData } = await import("@/lib/seeds/dd/ddRegionCensusData");
     const legacy = new Set(["DD_BER", "DD_NOR", "DD_SOU"]);
@@ -311,9 +312,9 @@ describe("country coverage: DD (East Germany) seed surfaces", () => {
   });
 
   it("DD 1979: metrics + baselines cover every Land region (BEO/MV/BB/ST/SN/TH)", async () => {
-    const { ddStateMetrics } = await import("@/lib/seeds/dd/ddStateMetrics");
+    const { ddStateMetrics } = await import("@/lib/countries/dd/data/ddStateMetrics");
     const { ddStateBaselines } = await import("@/lib/seeds/dd/ddStateBaselines");
-    const { ddRegions } = await import("@/lib/seeds/dd/ddRegions");
+    const { ddRegions } = await import("@/lib/countries/dd/data/ddRegions");
     const metricIds = new Set(ddStateMetrics.map((m) => m._id));
     const baselineIds = new Set(ddStateBaselines.map((b) => b._id));
     for (const region of ddRegions) {
@@ -323,9 +324,9 @@ describe("country coverage: DD (East Germany) seed surfaces", () => {
   });
 
   it("DD: the Layer-1 census keys match the seeded regions in each era", async () => {
-    const { getDdModel } = await import("@/lib/seeds/international/dd");
-    const { ddRegions1953 } = await import("@/lib/seeds/dd/ddRegions1953");
-    const { ddRegions } = await import("@/lib/seeds/dd/ddRegions");
+    const { getDdModel } = await import("@/lib/countries/dd/layer1Model");
+    const { ddRegions1953 } = await import("@/lib/countries/dd/data/ddRegions1953");
+    const { ddRegions } = await import("@/lib/countries/dd/data/ddRegions");
     const census1953 = new Set(Object.keys(getDdModel("1953").census));
     for (const region of ddRegions1953) {
       expect(census1953.has(region._id), `1953 census missing ${region._id}`).toBe(true);
@@ -337,7 +338,7 @@ describe("country coverage: DD (East Germany) seed surfaces", () => {
   });
 
   it("DD: National Front parties are preset-valid and resolve via SLUG_TO_NAME", async () => {
-    const { ddParties } = await import("@/lib/seeds/dd/ddParties");
+    const { ddParties } = await import("@/lib/countries/dd/data/ddParties");
     const { SLUG_TO_NAME } = await import("@/lib/npp/seedHistorical");
     const seededNames = new Set(ddParties.map((p) => p.name));
     for (const slug of ["dd_sed", "dd_cdu", "dd_ldpd", "dd_ndpd", "dd_dbd"]) {
@@ -361,8 +362,7 @@ describe("country coverage: DD (East Germany) seed surfaces", () => {
 // getLowerChamberOfficeType("DD") = "volkskammerDeputy", so the SED tallied 0 seats
 // and no General Secretary could be appointed. Plus the cabinet (placeholder → real).
 describe("country wiring: DD (East Germany) is a fully playable one-party state", () => {
-  it("DD is registered for the one-party bill lifecycle", async () => {
-    const { COUNTRY_BILL_PHASES } = await import("@/lib/turn/countryPhases");
+  it("DD is registered for the one-party bill lifecycle", () => {
     expect(COUNTRY_BILL_PHASES.DD).toBeDefined();
     expect(COUNTRY_BILL_PHASES.DD?.phaseName).toBe("ddBillLifecycle");
   });
@@ -370,7 +370,7 @@ describe("country wiring: DD (East Germany) is a fully playable one-party state"
   it("DD Volkskammer seed office type matches the government-formation tally office type", async () => {
     const { getLowerChamberOfficeType } = await import("@/lib/legislature/chamberOfficeType");
     const { DD_VOLKSKAMMER_1953, DD_VOLKSKAMMER_1979 } =
-      await import("@/lib/constants/historicalSeats");
+      await import("@/lib/constants/historicalSeatsTables");
     const lowerOffice = getLowerChamberOfficeType("DD");
     expect(lowerOffice).toBe("volkskammerDeputy");
     const seats = [...DD_VOLKSKAMMER_1953, ...DD_VOLKSKAMMER_1979];

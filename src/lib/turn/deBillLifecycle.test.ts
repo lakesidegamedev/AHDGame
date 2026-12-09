@@ -83,7 +83,7 @@ describe("DE bill lifecycle via unified engine (characterization)", () => {
 
   async function run() {
     const { runBillLifecycleForCountry } = await import("@/lib/turn/billLifecycle/dispatch");
-    const { DE_NATIONAL_CONFIG } = await import("@/lib/turn/billLifecycle/configs/de");
+    const { DE_NATIONAL_CONFIG } = await import("@/lib/countries/de/elections/billLifecycle");
     return runBillLifecycleForCountry(DE_NATIONAL_CONFIG, NOW);
   }
 

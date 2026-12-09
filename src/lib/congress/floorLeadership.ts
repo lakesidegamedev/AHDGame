@@ -1,6 +1,6 @@
 import { isUsFloorLeadershipCountry } from "@/lib/countries/us/elections/floorLeadership";
 import type { Db, ObjectId } from "mongodb";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 

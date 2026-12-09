@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { calculateIEStatePartyOrgs } from "./ieStatePartyOrgCalculations";
-import { ieParties } from "./ieParties";
-import { ieRegions1953 } from "./ieRegions1953";
+import { calculateIEStatePartyOrgs } from "@/lib/countries/ie/data/ieStatePartyOrgCalculations";
+import { ieParties } from "../../countries/ie/data/ieParties";
+import { ieRegions1953 } from "../../countries/ie/data/ieRegions1953";
 
 let db: MockDb;
 

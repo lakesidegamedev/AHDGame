@@ -3,18 +3,18 @@ import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
-import type {
-  Character,
-  State,
-  PoliticalParty,
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  CongressLeader,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { CongressLeader } from "@/lib/db/types/leadership";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { generatePoliticianFlavor } from "@/lib/wiki/politicianFlavor";
-import type { PoliticianOverride, PoliticianElectionEntry } from "@/lib/db/types";
+import type {
+  PoliticianOverride,
+  PoliticianElectionEntry,
+} from "@/lib/db/types/politicianOverride";
 import { formatElectionTypeLabel, MULTI_SEAT_TYPES } from "@/lib/utils/electionLabels";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";

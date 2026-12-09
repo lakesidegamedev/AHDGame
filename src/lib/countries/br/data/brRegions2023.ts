@@ -10,7 +10,7 @@
  * distribution from the latest (2018) redistribution. `stateSenateSeats`
  * (Senate, 81) is structural.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const brRegions2023: State[] = [
   {

@@ -1,20 +1,16 @@
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
-import type {
-  Election,
-  ElectionCandidate,
-  NPP,
-  PoliticalParty,
-  CareerEvent,
-  OfficeType,
-} from "@/lib/db/types";
+import type { CareerEvent, OfficeType } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import { sendCountryGameEvent, DISCORD_COLORS, type DiscordEmbed } from "@/lib/discordWebhooks";
 import { recordCountryEvent } from "@/lib/turn/history/recordCountryEvent";
 import { getGameStateCollection } from "@/lib/db/collections";
 import { isNppContingentId } from "@/lib/elections/resolution/contingentPersonIds";
-import type { ContingentElectionResult } from "@/lib/elections/resolution/contingentElection";
+import type { ContingentElectionResult } from "@/lib/elections/contingentElection";
 import { logger } from "@/lib/observability/logger";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
@@ -106,7 +102,7 @@ export async function sendPresidentResolutionMessaging(
           await checkOfficeHeldAchievements(winnerUserId, winnerCandidate.characterId, "president");
         }
       } catch (e) {
-        console.error("Achievement check failed:", e);
+        logger.error("Turn", "President achievement check failed", e);
       }
     }
   }
@@ -143,7 +139,7 @@ export async function sendPresidentResolutionMessaging(
           await checkOfficeHeldAchievements(vpUserId, vpCharId, "vicePresident");
         }
       } catch (e) {
-        console.error("VP achievement check failed:", e);
+        logger.error("Turn", "VP achievement check failed", e);
       }
     }
   }

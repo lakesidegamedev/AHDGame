@@ -30,13 +30,9 @@ import { recordEuroAdoption } from "@/lib/currency/euro/adoption";
 import { reconcileEnactedUKDevolution } from "@/lib/countries/uk/devolution/service";
 import type { Db, ObjectId } from "mongodb";
 
-import type {
-  Bill,
-  StateBill,
-  LegislationType,
-  LegislationPolicyOption,
-  StatePolicy,
-} from "@/lib/db/types";
+import type { Bill, LegislationType, LegislationPolicyOption } from "@/lib/db/types/legislation";
+import type { StateBill } from "@/lib/db/types/stateBill";
+import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import type { EnactedLaw } from "@/lib/db/types/budget";
 import { isPolicyProvision } from "@/lib/db/types/legislation";
 import { COST_INCOME_ANCHORS } from "@/lib/politicalLegislation/costAnchors";
@@ -101,6 +97,8 @@ import { legislationTypesCollection } from "@/lib/db/repositories/legislationTyp
 
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { governorExecutiveOrdersCollection } from "@/lib/db/repositories/governorExecutiveOrders";
+import { runtimeConfig } from "@/lib/config/runtime";
+import { logger } from "@/lib/observability/logger";
 
 type EnactableBill = Pick<
   Bill | StateBill,
@@ -272,8 +270,8 @@ export async function onBillEnacted(
         bill,
         getNationalBudgetId(budgetCountryId)
       );
-      await billsCollection<Document>(db).updateOne(
-        { _id: bill._id as unknown as ObjectId },
+      await billsCollection(db).updateOne(
+        { _id: bill._id },
         {
           $set: {
             budgetValidation: {
@@ -295,7 +293,7 @@ export async function onBillEnacted(
       }
     } catch (err) {
       // Validation is advisory on the national lane — never block enactment.
-      console.error("[budgetGate] national budget validation failed:", err);
+      logger.error("budgetGate", "National budget validation failed", err);
     }
   }
 
@@ -310,14 +308,14 @@ export async function onBillEnacted(
         turn: currentTurn,
         eventType: "bill_enacted",
         title: `Enacted: ${bill.title}`,
-        billId: bill._id as unknown as ObjectId,
+        billId: bill._id,
         billScope: "national",
         details: {
           sponsorId: bill.sponsorId?.toString(),
           legislationTypeId: bill.legislationTypeId,
         },
       });
-    })().catch((err) => console.error("[countryHistory] bill_enacted failed:", err));
+    })().catch((err) => logger.error("countryHistory", "bill_enacted failed", err));
   }
 
   // Audit spine — single choke point for "a bill became law", regardless of
@@ -606,7 +604,7 @@ export async function onBillEnacted(
     : undefined;
 
   // Build URL: national bills deep-link to shared bill page; subnational → state legislature hub
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+  const baseUrl = runtimeConfig.publicBaseUrlOrDefault();
   const billUrl =
     nationalScopeCountry != null
       ? `${baseUrl}/congress/bills/${bill._id.toString()}`

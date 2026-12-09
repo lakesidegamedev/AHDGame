@@ -19,7 +19,8 @@ import {
   type MoneyFlowLegOutcome,
   type MoneyFlowStepRef,
 } from "@/lib/db/nonAtomicMoneyFlow";
-import type { ElectionCandidate, GameState } from "@/lib/db/types";
+import type { ElectionCandidate } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
 import { z } from "zod";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

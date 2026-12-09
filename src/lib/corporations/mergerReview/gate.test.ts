@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { createNotification } from "@/lib/notifications";
@@ -33,6 +33,7 @@ import { loadCommandEconomyBlockedCountries } from "@/lib/economy/queries/comman
 import { computeMergerConcentration } from "./concentration";
 import { resolveMergerAuthority } from "./authority";
 import { acquisitionsBarredByDivestiture, assertMergerClearance } from "./gate";
+import { MERGER_REVIEW_TURNS } from "./constants";
 import { getMechanicalLawLevel, getMechanicalLawLevels } from "@/lib/mechanicalLaws/levels";
 
 const ACQ = new ObjectId();
@@ -47,16 +48,23 @@ function makeCorp(over: Partial<Corporation> = {}): Corporation {
   } as Corporation;
 }
 
-function makeDb(existingReview: MergerReview | null = null) {
+function makeDb(
+  existingReview: MergerReview | null = null,
+  opts: { matchedCount?: number; latestReview?: MergerReview | null } = {}
+) {
   const insertOne = vi.fn().mockResolvedValue({ acknowledged: true });
+  const updateOne = vi.fn().mockResolvedValue({ matchedCount: opts.matchedCount ?? 1 });
+  const findOne = vi.fn().mockResolvedValueOnce(existingReview);
+  if (opts.latestReview !== undefined) {
+    findOne.mockResolvedValueOnce(opts.latestReview);
+  }
   const db = {
     collection: vi.fn((name: string) => {
-      if (name === "mergerReviews")
-        return { findOne: vi.fn().mockResolvedValue(existingReview), insertOne };
+      if (name === "mergerReviews") return { findOne, insertOne, updateOne };
       return {};
     }),
   } as unknown as Db;
-  return { db, insertOne };
+  return { db, insertOne, updateOne, findOne };
 }
 
 const acquirer = () => makeCorp();
@@ -93,7 +101,7 @@ describe("assertMergerClearance", () => {
       expect(r.status).toBe(409);
       expect(r.review.status).toBe("pending");
       expect(r.review.thresholdPercent).toBe(60);
-      expect(r.review.decideByTurn).toBeGreaterThan(100);
+      expect(r.review.decideByTurn).toBe(100 + MERGER_REVIEW_TURNS);
     }
     expect(insertOne).toHaveBeenCalledTimes(1);
   });
@@ -234,12 +242,99 @@ describe("assertMergerClearance", () => {
     expect(insertOne).not.toHaveBeenCalled();
   });
 
-  it("blocks permanently on a blocked review", async () => {
-    const blocked = { status: "blocked", countryId: "US" } as unknown as MergerReview;
-    const { db } = makeDb(blocked);
+  it("blocks permanently on an explicit authority block", async () => {
+    const blocked = {
+      status: "blocked",
+      resolvedBy: "authority",
+      countryId: "US",
+    } as unknown as MergerReview;
+    const { db, updateOne, insertOne } = makeDb(blocked);
     const r = await assertMergerClearance(db, acquirer(), target(), "hostileTakeover", 101);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.status).toBe(400);
+    expect(updateOne).not.toHaveBeenCalled();
+    expect(insertOne).not.toHaveBeenCalled();
+  });
+
+  it("reopens a deadline-blocked review in place for a fresh 24-turn window on refile", async () => {
+    const blockedId = new ObjectId();
+    const createdAt = new Date("2026-01-01T00:00:00Z");
+    const deadlineBlocked = {
+      _id: blockedId,
+      status: "blocked",
+      resolvedBy: "deadline",
+      countryId: "US",
+      createdAt,
+    } as unknown as MergerReview;
+    const { db, updateOne, insertOne } = makeDb(deadlineBlocked);
+    const r = await assertMergerClearance(db, acquirer(), target(), "agreedAcquisition", 150);
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.status).toBe(409);
+      expect(r.referred).toBe(true);
+      expect(r.review._id).toBe(blockedId);
+      expect(r.review.status).toBe("pending");
+      expect(r.review.openedAtTurn).toBe(150);
+      expect(r.review.decideByTurn).toBe(150 + MERGER_REVIEW_TURNS);
+    }
+    expect(insertOne).not.toHaveBeenCalled();
+    expect(updateOne).toHaveBeenCalledWith(
+      { _id: blockedId, status: "blocked", resolvedBy: "deadline" },
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          status: "pending",
+          openedAtTurn: 150,
+          decideByTurn: 150 + MERGER_REVIEW_TURNS,
+        }),
+        $unset: expect.objectContaining({
+          resolvedAtTurn: "",
+          resolvedBy: "",
+          decidedByCharacterId: "",
+          decisionNote: "",
+          remedySectorType: "",
+        }),
+      })
+    );
+  });
+
+  it("lets a deadline-blocked pair through when concentration is now below threshold", async () => {
+    vi.mocked(computeMergerConcentration).mockResolvedValue({
+      overlaps: [],
+      leadSectorType: "manufacturing",
+      combinedSharePercent: 45,
+    } as never);
+    const deadlineBlocked = {
+      _id: new ObjectId(),
+      status: "blocked",
+      resolvedBy: "deadline",
+      countryId: "US",
+      createdAt: new Date(),
+    } as unknown as MergerReview;
+    const { db, updateOne, insertOne } = makeDb(deadlineBlocked);
+    const r = await assertMergerClearance(db, acquirer(), target(), "agreedAcquisition", 150);
+    expect(r.ok).toBe(true);
+    expect(updateOne).not.toHaveBeenCalled();
+    expect(insertOne).not.toHaveBeenCalled();
+  });
+
+  it("honors a concurrent authority clearance when reopening a deadline-blocked review races", async () => {
+    const blockedId = new ObjectId();
+    const deadlineBlocked = {
+      _id: blockedId,
+      status: "blocked",
+      resolvedBy: "deadline",
+      countryId: "US",
+      createdAt: new Date(),
+    } as unknown as MergerReview;
+    const clearedNow = {
+      ...deadlineBlocked,
+      status: "cleared",
+      resolvedBy: "authority",
+    } as unknown as MergerReview;
+    const { db } = makeDb(deadlineBlocked, { matchedCount: 0, latestReview: clearedNow });
+    const r = await assertMergerClearance(db, acquirer(), target(), "agreedAcquisition", 150);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.review?.status).toBe("cleared");
   });
 
   it("passes a cleared pair straight through, carrying the clearance", async () => {

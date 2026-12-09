@@ -7,7 +7,7 @@ import {
   uniformDemandSignals,
 } from "./__fixtures__/marketCandidates";
 import { CAPACITY_ANCHOR_YEAR } from "@/lib/constants/capacityEconomy";
-import { ceoArchetypeModifiers } from "../ceoArchetype";
+import { ceoArchetypeModifiers } from "../../npp/ceoArchetype";
 import type { NppCorpDecisionContext } from "./corpDecisionTypes";
 import { makeNppCorpDecision } from "./makeCorpDecision";
 import { getNppCashFloorAnchor } from "./nppCashReserve";

@@ -32,7 +32,7 @@ import { sovereignPrimaryTransition } from "./rules/sovereignPrimary";
 /** Fund a frozen sovereign maturity from a journaled primary placement. */
 import type { Db, ObjectId } from "mongodb";
 import type { TransitionLeg, TransitionProjection } from "@/lib/banking/rules/boundary";
-import type { Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
@@ -259,7 +259,7 @@ export async function refundSovereignMaturityShortfall(
       }
     : {
         collection: "bonds",
-        insert: refunding as unknown as Record<string, unknown>,
+        insert: { ...refunding },
         note: "Refunding issue for an unfunded sovereign maturity",
       };
   const holderFunding = input.holderEscrow;
@@ -479,8 +479,7 @@ export async function batchSovereignMaturityRefunding(
   turn: number,
   now: Date
 ): Promise<void> {
-  if (ordered.length < 2 || boundSession(db) || typeof db.client?.startSession !== "function")
-    return;
+  if (!ordered.length || boundSession(db) || typeof db.client?.startSession !== "function") return;
   const byCountry = new Map<CountryId, Bond[]>();
   for (const bond of ordered) {
     if (!bond.countryId) continue;
@@ -491,7 +490,7 @@ export async function batchSovereignMaturityRefunding(
   const countries = [...byCountry].flatMap(([countryId, bonds]) => {
     const budgetId = getNationalBudgetId(countryId);
     if (
-      bonds.length < 2 ||
+      !bonds.length ||
       wave.budgetsWithBankClaims.has(budgetId) ||
       wave.partialWaveReceipts.has(countryId)
     )
@@ -727,7 +726,7 @@ export async function batchSovereignMaturityRefunding(
       if (
         !identity ||
         !Number.isSafeInteger(totalUnits) ||
-        members.length < 2 ||
+        !members.length ||
         Math.abs(openingPool - amount - poolCash) > 0.005
       )
         continue;

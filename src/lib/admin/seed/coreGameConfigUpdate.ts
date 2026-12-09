@@ -1,5 +1,5 @@
 import type { UpdateFilter } from "mongodb";
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { gameConfig } from "@/lib/seeds/reference/gameConfig";
 import { playerInvestmentBankingSeedFlags } from "@/lib/banking/rules/charterAccess";
 import { splitFreshWorldGameConfigFlags } from "@/lib/seeds/reference/featureFlagDefaults";

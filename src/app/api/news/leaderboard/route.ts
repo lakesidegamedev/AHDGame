@@ -91,7 +91,19 @@ export async function GET() {
       characterFilter.countryId = { $in: enabledCountries };
     }
 
-    const characters = await charactersCollection(db).find(characterFilter).toArray();
+    const characters = await charactersCollection(db)
+      .find(characterFilter, {
+        projection: {
+          _id: 1,
+          sequentialId: 1,
+          name: 1,
+          avatarUrl: 1,
+          party: 1,
+          homeState: 1,
+          userId: 1,
+        },
+      })
+      .toArray();
 
     const userIds = characters.map((c) => c.userId).filter(Boolean);
     const borderMap = await fetchBordersByUserIds(db, userIds);

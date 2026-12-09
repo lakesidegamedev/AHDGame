@@ -34,12 +34,10 @@ export function serializePlainObjectRows(
 ): string {
   const parts: string[] = [];
   for (let i = start; i < end; i += 128) {
-    const properties: string[] = [];
-    for (let j = i; j < Math.min(i + 128, end); j++) {
-      const value = JSON.stringify(values[j]);
-      if (value !== undefined) properties.push(`${JSON.stringify(keys[j])}:${value}`);
-    }
-    parts.push(`{${properties.join(",")}}`);
+    const fragment: Record<string, unknown> = Object.create(null);
+    const limit = Math.min(i + 128, end);
+    for (let j = i; j < limit; j++) fragment[keys[j]] = values[j];
+    parts.push(JSON.stringify(fragment));
   }
   return parts.join(",");
 }

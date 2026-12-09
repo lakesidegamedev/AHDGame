@@ -136,20 +136,27 @@ describe.skipIf(!enabled)("public-float sovereign novation on sandbox Mongo", ()
         note: "Pay private holder",
       },
     ];
-    const bond = {
+    const bond: Bond = {
       _id: id,
       issuerType: "sovereign",
       countryId: "CN",
       currencyCode: "CNY",
       issuerName: "Fixture Treasury",
       corporationId: new ObjectId(),
+      faceValue: 1_000,
       totalIssued: 10_000,
       publicFloat: 9,
       holders: [{ characterId: holderId, units: 1 }],
       couponRate: 5,
+      maturityTurns: 48,
+      issuedAtTurn: 0,
       maturityTurn: 48,
+      marketPrice: 1,
       matured: false,
       defaulted: false,
+      defaultedAtTurn: null,
+      createdAt: now,
+      updatedAt: now,
       sovereignMaturityClaim: {
         id: `sovereign-maturity:${id.toHexString()}:48`,
         dueTurn: 48,
@@ -169,7 +176,7 @@ describe.skipIf(!enabled)("public-float sovereign novation on sandbox Mongo", ()
           refusal: "existing_maturity_funding",
         },
       },
-    } as Bond;
+    };
     try {
       await bonds.insertOne(bond);
       await budgets.insertOne({

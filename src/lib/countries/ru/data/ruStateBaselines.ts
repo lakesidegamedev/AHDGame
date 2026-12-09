@@ -1,6 +1,6 @@
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import { toStateMetricBaseline } from "@/lib/seeds/shared/stateMetricBaseline";
-import { ruStateMetrics } from "@/lib/seeds/ru/ruStateMetrics";
+import { ruStateMetrics } from "@/lib/countries/ru/data/ruStateMetrics";
 
 /**
  * USSR region metric baselines — the resting value each metric decays toward.

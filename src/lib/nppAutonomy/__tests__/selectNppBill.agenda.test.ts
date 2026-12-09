@@ -6,7 +6,8 @@
  * supplied.
  */
 import { describe, it, expect } from "vitest";
-import type { LegislationType, LegislationPolicyOption, NPP } from "@/lib/db/types";
+import type { LegislationType, LegislationPolicyOption } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
 import type { GoverningAgendaItem } from "../governingAgenda";
 import { selectNppBill, type ConditionsSignal } from "../selectNppBill";
 

@@ -11,7 +11,8 @@ import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { buildAuctionListings } from "@/lib/nationalization/auctionListing";
-import { EXCHANGE_API_KEYS, getCountryForExchange } from "@/lib/constants/exchangeRegistry";
+import { EXCHANGE_API_KEYS } from "@/lib/constants/exchangeRegistryTables";
+import { getCountryForExchange } from "@/lib/stockExchange/rules/exchangeRegistry";
 
 export async function GET(request: Request) {
   try {

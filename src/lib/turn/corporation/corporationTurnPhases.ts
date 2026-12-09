@@ -34,7 +34,6 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
-import type { Document } from "mongodb";
 
 /**
  * v2: persist the per-state labour wage index (+ v2-3b: automation index) to
@@ -129,8 +128,7 @@ async function applyLabourIndices(args: {
         },
       };
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await macroMetricsCollection<Document>(db).bulkWrite(wageIndexOps as any[]);
+    await macroMetricsCollection(db).bulkWrite(wageIndexOps);
   }
 }
 
@@ -187,8 +185,7 @@ export async function persistLabourDemand(args: {
     },
   }));
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  await macroMetricsCollection<Document>(db).bulkWrite(ops as any[]);
+  await macroMetricsCollection(db).bulkWrite(ops);
 }
 
 /**
@@ -774,6 +771,7 @@ export async function settleShareMarketTurn(args: {
   rng: () => number;
   mark: (phase: string) => void;
   afterOrders?: () => void;
+  publishMarketCap?: Parameters<typeof snapshotMarketCap>[10];
 }): Promise<void> {
   const {
     db,
@@ -786,6 +784,7 @@ export async function settleShareMarketTurn(args: {
     rng,
     mark,
     afterOrders,
+    publishMarketCap,
   } = args;
   // A company below its operating reserve gets escrow back from its unconfirmed
   // resting buy orders before they fill (shareOrderReserveTrim.ts).
@@ -806,7 +805,7 @@ export async function settleShareMarketTurn(args: {
       rng,
       dividendIncomeReceivedByCorpId,
       dividendTaxPaidByCountry,
-      deferAfterTurn
+      publishMarketCap ?? deferAfterTurn
     );
   mark("snapshotMarketCap");
 }

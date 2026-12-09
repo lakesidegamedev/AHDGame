@@ -42,11 +42,17 @@ const SEAT_MIN_BY_PRESET: Partial<
   },
 };
 
+type InitialReadinessOverride = Partial<CountryReadinessExpectations> & {
+  fullRegionCoverage?: boolean;
+};
+
 const INITIAL_READINESS_BY_PRESET: Partial<
-  Record<string, Partial<Record<CountryId, Partial<CountryReadinessExpectations>>>>
+  Record<string, Partial<Record<CountryId, InitialReadinessOverride>>>
 > = {
   "1991-default": {
     RU: {
+      // The full Union bundle supplies demographics and metrics for every region.
+      fullRegionCoverage: true,
       // The leader-confidence document is part of the Soviet one-party
       // premier system. January 1991 Russia has a multiparty successor
       // roster; it still needs a formed government, but its missing Soviet
@@ -101,16 +107,13 @@ export function getReadinessExpectations(
   const regions = expectedRegionCount(countryId, preset);
   const parties = partySeedsForPreset(countryId, preset);
   const seats = SEAT_MIN_BY_PRESET[preset]?.[countryId];
-  const eraOverride = INITIAL_READINESS_BY_PRESET[preset]?.[countryId];
-  // January 1991 seeds the whole Soviet Union: ten Russian economic regions
-  // plus fourteen republics, each with its own demographics and macro vector.
-  // The older Soviet bundles deliberately omit three demographic/metric rows.
-  const fullSovietCoverage = countryId === "RU" && preset === "1991-default";
-  const sovietRegions = fullSovietCoverage ? regionBundleFor(countryId, preset) : null;
+  const { fullRegionCoverage, ...eraOverride }: InitialReadinessOverride =
+    INITIAL_READINESS_BY_PRESET[preset]?.[countryId] ?? {};
+  const coveredRegions = fullRegionCoverage ? regionBundleFor(countryId, preset) : null;
 
   return {
     ...authored,
-    ...(eraOverride ?? {}),
+    ...eraOverride,
     ...(seats ?? {}),
     regionCount: regions ?? authored.regionCount,
     // Both track the region count, and both are era-varying for the same reason.
@@ -118,20 +121,20 @@ export function getReadinessExpectations(
     // rows, the Soviet republics being checked under their own entries), the
     // difference is carried through as an offset rather than flattened.
     demographicsCount:
-      eraOverride?.demographicsCount ??
+      eraOverride.demographicsCount ??
       (regions === null
         ? authored.demographicsCount
-        : regions - (fullSovietCoverage ? 0 : authored.regionCount - authored.demographicsCount)),
+        : regions - (fullRegionCoverage ? 0 : authored.regionCount - authored.demographicsCount)),
     stateMetricsCount:
-      eraOverride?.stateMetricsCount ??
+      eraOverride.stateMetricsCount ??
       (regions === null
         ? authored.stateMetricsCount
-        : regions - (fullSovietCoverage ? 0 : authored.regionCount - authored.stateMetricsCount)),
+        : regions - (fullRegionCoverage ? 0 : authored.regionCount - authored.stateMetricsCount)),
     // Union republic vectors use SU_* identities, while the legacy filter
     // names only Russian regions and older aggregate rows. Match the roster
     // that supplies the expected count and exclude national summaries.
-    stateMetricsFilter: sovietRegions
-      ? { countryId, _id: { $in: sovietRegions.map((region) => region._id) } }
+    stateMetricsFilter: coveredRegions
+      ? { countryId, _id: { $in: coveredRegions.map((region) => region._id) } }
       : authored.stateMetricsFilter,
     // `Math.min` keeps the authored floor as a ceiling on itself: when an era
     // seeds fewer parties than the entry demands, the expectation drops to what

@@ -8,6 +8,7 @@ import type {
   FinancialFogMeta,
   SectorDetail,
 } from "./CorporationPageTypes";
+import { reconcileLastTurn } from "@/lib/corporations/rules/lastTurnReconciliation";
 import messages from "../../../messages/en/corporations.json";
 
 vi.mock("next-intl", () => ({
@@ -22,7 +23,9 @@ vi.mock("@/contexts/CurrencyContext", () => ({
     toInternalFrom: (n: number, code: string) => (code === "CAD" ? n / 2 : n),
   }),
 }));
-vi.mock("./GroupOverviewCard", () => ({ GroupOverviewCard: () => null }));
+vi.mock("./GroupOverviewCard", () => ({
+  GroupOverviewCard: () => <div data-testid="group-overview-card">Group Overview</div>,
+}));
 vi.mock("@/contexts/RegisteredCountriesContext", () => ({
   useCountryDisplayName: () => (id: string) =>
     ({ US: "United States", UK: "United Kingdom", JP: "Japan" })[id] ?? id,
@@ -81,7 +84,20 @@ describe("corporation income statement", () => {
     expect(row).toBeTruthy();
     expect(within(row!).getByText("M700")).toBeTruthy();
   });
-  it("shows arrears separately without annualizing the balance or last-turn payment", () => {
+  it("hides cash arrears on Income statement and shows non-zero arrears unscaled in Cash flow", () => {
+    const lastTurnReconciliation = reconcileLastTurn(
+      {
+        turn: 23,
+        revenue: 128000,
+        totalCosts: 200000,
+        retained: -73100,
+        dividendPaid: 0,
+        tax: 0,
+        cashBefore: 500000,
+        cashAfter: 426900,
+      },
+      []
+    );
     const props = {
       corporation: {
         countryId: "US",
@@ -89,7 +105,11 @@ describe("corporation income statement", () => {
         currentTurn: 626,
         passThroughTaxStartTurn: 626,
       } as CorporationDetail,
-      financials: { ...financials, arrears: { turn: 23, paidLastTurn: 123, remaining: 456 } },
+      financials: {
+        ...financials,
+        lastTurnReconciliation,
+        arrears: { turn: 23, paidLastTurn: 123, remaining: 456 },
+      },
       balanceSheet: null,
       bondInfo: null,
       corpId: "test",
@@ -99,6 +119,10 @@ describe("corporation income statement", () => {
     };
     const view = render(<FinancialsTab {...props} />);
     expect(screen.getByText(/Currently applying 4.17%/)).toBeTruthy();
+    // Arrears no longer sit at the top of the Income statement.
+    expect(screen.queryByText("Arrears remaining")).toBeNull();
+    // Switching to Cash flow shows active arrears unscaled.
+    fireEvent.click(screen.getByRole("radio", { name: "Cash flow (Turn 23)" }));
     expect(screen.getByText("Arrears paid last turn")).toBeTruthy();
     expect(screen.getByText("Arrears remaining")).toBeTruthy();
     expect(screen.getByText("M123")).toBeTruthy();
@@ -106,13 +130,160 @@ describe("corporation income statement", () => {
     view.rerender(<FinancialsTab {...props} periodView="annual" />);
     expect(screen.getByText("M123")).toBeTruthy();
     expect(screen.getByText("M456")).toBeTruthy();
-    view.rerender(<FinancialsTab {...props} periodView="turn" />);
-    expect(screen.getByText("M123")).toBeTruthy();
-    expect(screen.getByText("M456")).toBeTruthy();
+    // Zero arrears stay hidden even on Cash flow.
+    view.rerender(
+      <FinancialsTab
+        {...props}
+        financials={{
+          ...props.financials,
+          arrears: { turn: 23, paidLastTurn: 0, remaining: 0 },
+        }}
+      />
+    );
+    expect(screen.queryByText("Arrears remaining")).toBeNull();
+    // Fogged outsiders never see arrears or Cash flow.
     view.rerender(<FinancialsTab {...props} financialFogOfWar={{} as FinancialFogMeta} />);
     expect(screen.queryByText("Arrears remaining")).toBeNull();
-    view.rerender(<FinancialsTab {...props} financials={financials} />);
+  });
+
+  it("falls back to showing active unscaled arrears on Income view when no recorded turn exists", () => {
+    const props = {
+      corporation: { countryId: "US", liquidCurrencyCode: "USD" } as CorporationDetail,
+      financials: {
+        ...financials,
+        arrears: { turn: 1, paidLastTurn: 123, remaining: 456 },
+      },
+      balanceSheet: null,
+      bondInfo: null,
+      corpId: "test",
+      periodView: "daily" as const,
+      onPeriodViewChange: vi.fn(),
+      sectors: [],
+    };
+    const view = render(<FinancialsTab {...props} />);
+    expect(screen.getByText("Arrears paid last turn")).toBeTruthy();
+    expect(screen.getByText("Arrears remaining")).toBeTruthy();
+    expect(screen.getByText("M123")).toBeTruthy();
+    expect(screen.getByText("M456")).toBeTruthy();
+
+    view.rerender(<FinancialsTab {...props} periodView="annual" />);
+    expect(screen.getByText("M123")).toBeTruthy();
+    expect(screen.getByText("M456")).toBeTruthy();
+
+    view.rerender(
+      <FinancialsTab
+        {...props}
+        financials={{ ...financials, arrears: { turn: 1, paidLastTurn: 0, remaining: 0 } }}
+      />
+    );
     expect(screen.queryByText("Arrears remaining")).toBeNull();
+  });
+
+  it("places Subsidy received after Gross profit so the operating waterfall reconciles", () => {
+    const withSubsidy: Financials = {
+      ...financials,
+      totalRevenue: 368_000,
+      maintenanceCosts: 206_000,
+      laborCosts: 18_500,
+      storeGoodsCost: 4_100,
+      freightCosts: 400,
+      growthCosts: 0,
+      subsidyReceived: 33_800,
+      marketingCosts: 1_000,
+      logisticsCosts: 500,
+      rdCosts: 1_000,
+      regulatoryBurden: 0,
+      pensionContributionCost: 0,
+      pensionTopUpCost: 0,
+      ceoSalaryCost: 0,
+      operatingIncome: 170_300,
+      revenueEffects: [{ key: "trade", label: "Trade deals", amount: 30_500 }],
+    };
+
+    render(
+      <FinancialsTab
+        corporation={{ countryId: "US", liquidCurrencyCode: "USD" } as CorporationDetail}
+        financials={withSubsidy}
+        balanceSheet={null}
+        bondInfo={null}
+        corpId="test"
+        periodView="daily"
+        onPeriodViewChange={vi.fn()}
+        sectors={[]}
+      />
+    );
+
+    // Revenue modifiers render directly without a toggle button.
+    expect(screen.queryByText(/toggle modifiers/i)).toBeNull();
+    expect(screen.getByText("Trade deals")).toBeTruthy();
+
+    const rows = screen
+      .getByRole("heading", { name: "Income statement" })
+      .closest("section")!
+      .querySelectorAll("tbody tr");
+    const texts = Array.from(rows, (r) => r.textContent ?? "");
+    const grossRevenueIdx = texts.findIndex((t) => t.includes("Gross revenue"));
+    const grossProfitIdx = texts.findIndex((t) => t.includes("Gross profit"));
+    const subsidyIdx = texts.findIndex((t) => t.includes("Subsidy received"));
+    const operatingIncomeIdx = texts.findIndex((t) => t.includes("Operating income"));
+
+    expect(grossRevenueIdx).toBeGreaterThan(-1);
+    expect(grossProfitIdx).toBeGreaterThan(grossRevenueIdx);
+    expect(subsidyIdx).toBeGreaterThan(grossProfitIdx);
+    expect(operatingIncomeIdx).toBeGreaterThan(subsidyIdx);
+    expect(texts[subsidyIdx]).toContain("+M33800");
+    expect(texts[subsidyIdx]).toContain("9.2%");
+    expect(texts[subsidyIdx]).not.toContain("not in gross revenue");
+    expect(texts[grossProfitIdx]).toContain("+M139000");
+    expect(texts[operatingIncomeIdx]).toContain("+M170300");
+  });
+
+  it("separates Recorded income and Cash flow bridge instead of stacking duplicate cards", () => {
+    const lastTurnReconciliation = reconcileLastTurn(
+      {
+        turn: 505,
+        revenue: 369_552,
+        totalCosts: 221_272,
+        retained: 126_877,
+        dividendPaid: 31_178,
+        tax: 1_957,
+        cashBefore: 617_780,
+        cashAfter: 738_494,
+      },
+      [{ type: "corp_fine", amount: -1_369 }]
+    );
+
+    render(
+      <FinancialsTab
+        corporation={{ countryId: "US", liquidCurrencyCode: "USD" } as CorporationDetail}
+        financials={{ ...financials, lastTurnReconciliation }}
+        balanceSheet={null}
+        bondInfo={null}
+        corpId="test"
+        periodView="turn"
+        onPeriodViewChange={vi.fn()}
+        sectors={[]}
+      />
+    );
+
+    // On Forecast, the recorded card is not stacked above Income statement.
+    expect(screen.queryByText("Cash at the previous recorded close")).toBeNull();
+    expect(screen.getByText("Forecast, next turn")).toBeTruthy();
+
+    // Switching to Recorded shows Turn 505 P&L inside the same card without Cash bridge.
+    fireEvent.click(screen.getByRole("radio", { name: "Recorded (Turn 505)" }));
+    expect(screen.getByText("Income, as recorded")).toBeTruthy();
+    expect(screen.queryByText("Cash at the previous recorded close")).toBeNull();
+
+    // Switching to Cash flow shows grouped Operating/Investing/Financing + Cash position sidebar without GroupOverviewCard.
+    expect(screen.getByTestId("group-overview-card")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Cash flow (Turn 505)" }));
+    expect(screen.getByText("Cash at the previous recorded close")).toBeTruthy();
+    expect(screen.getByText("Operating activities")).toBeTruthy();
+    expect(screen.getByText("Fines")).toBeTruthy();
+    expect(screen.getByText("Cash position")).toBeTruthy();
+    expect(screen.queryByText("Income, as recorded")).toBeNull();
+    expect(screen.queryByTestId("group-overview-card")).toBeNull();
   });
   it("labels a fogged statement as an estimate in the header, not only in a tooltip", () => {
     const props = {
@@ -140,7 +311,7 @@ describe("corporation income statement", () => {
     );
     expect(screen.getByRole("heading", { name: "Income statement (estimate)" })).toBeTruthy();
   });
-  it("always lists construction ordered and in progress outside the costs", () => {
+  it("places non-zero construction memos outside direct costs and hides zero rows", () => {
     const props = {
       corporation: { countryId: "US", liquidCurrencyCode: "USD" } as CorporationDetail,
       financials,
@@ -151,9 +322,8 @@ describe("corporation income statement", () => {
       onPeriodViewChange: vi.fn(),
     };
     const none = render(<FinancialsTab {...props} sectors={[]} />);
-    expect(screen.getByText("Construction ordered on the latest turn")).toBeTruthy();
-    expect(screen.getByText("Construction in progress (paid, still to arrive)")).toBeTruthy();
-    expect(screen.getAllByText("M0").length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText("Construction ordered on the latest turn")).toBeNull();
+    expect(screen.queryByText("Construction in progress (paid, still to arrive)")).toBeNull();
     none.unmount();
     render(
       <FinancialsTab
@@ -166,6 +336,7 @@ describe("corporation income statement", () => {
         ]}
       />
     );
+    expect(screen.getByText("Capital expenditure (memo)")).toBeTruthy();
     expect(screen.getByText("M11000")).toBeTruthy();
     expect(screen.getByText("M4000")).toBeTruthy();
   });

@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import type { BattleDeclarationDoc } from "@/lib/db/types/battleDeclaration";
 import type { ConflictDoc, ConflictSide } from "@/lib/db/types/conflict";
 import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";

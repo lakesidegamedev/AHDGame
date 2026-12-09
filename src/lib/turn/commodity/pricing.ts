@@ -33,7 +33,7 @@ import { laneKeyOf } from "@/lib/market/producerMarket/laneKey";
 import { COMMODITY_FIX_STAGE, commodityFixStageActive } from "@/lib/market/commodityFixStages";
 import { dampedMemoryMultiplier } from "@/lib/market/marketRecoveryStages";
 import { administeredNationalPrice, dualTrackPrice } from "@/lib/economy/administeredPricing";
-import { isPlannedEconomy, plannedShare } from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy, plannedShare } from "@/lib/economy/rules/commandEconomy";
 import { buildReachableBooks } from "@/lib/trade/reachableBook";
 import { relativeLaggedPriceRatio } from "@/lib/market/commodityNominalIndex";
 import { latentShortageFields, latentShortagePersistence } from "@/lib/turn/latentShortage";

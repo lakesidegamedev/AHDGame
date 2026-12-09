@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Scotland's seven post-independence
  * sub-regions (Wikimedia Commons via the stable Special:FilePath redirect),
- * keyed by region id (= `states._id`, matching `src/lib/seeds/sco/scoRegions.ts`).
+ * keyed by region id (= `states._id`, matching `src/lib/countries/sco/data/scoRegions.ts`).
  */
 const SCO_REGION_IMAGES: Record<string, string> = {
   // Greater Glasgow — Glasgow Cathedral.

@@ -6,8 +6,7 @@
  * Debt principal and Treasury cash are untouched by the exchange itself.
  */
 import type { Db, Document } from "mongodb";
-import type { Bond } from "@/lib/db/types";
-import { BOND_UNIT_FACE_VALUE, type BondMaturityTurns } from "@/lib/db/types/bond";
+import { BOND_UNIT_FACE_VALUE, type Bond, type BondMaturityTurns } from "@/lib/db/types/bond";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { planForcedPoolRollover } from "./rules/forcedSovereignRollover";
 import { primaryDocumentId } from "./sovereignPrimarySettlement";

@@ -7,7 +7,7 @@
  * route already reads, rather than into `congressLeaders`. This keeps the NG
  * Leadership tab a single source of truth.
  */
-import type { NgChamberLeadershipRole } from "@/lib/db/types";
+import type { NgChamberLeadershipRole } from "@/lib/db/types/leadership";
 
 export interface NgRoleConfig {
   role: NgChamberLeadershipRole;

@@ -414,7 +414,7 @@ async function completeMergeTransition(
       );
       return "aborted";
     }
-  } else if (toIsParent || toCorp.isPrivate) {
+  } else if (toIsParent || (toCorp.isPrivate && tr.design?.isPrivate !== false)) {
     await abortTransition(
       db,
       parent,
@@ -710,8 +710,8 @@ export async function settleDueGroupTransitions(
     }
 
     const schedules = corp.groupAdvisorySchedules;
-    if (schedules && schedules.some((s) => s.endTurn < turn)) {
-      const kept = schedules.filter((s) => s.endTurn >= turn);
+    if (schedules && schedules.some((s) => s.endTurn <= turn)) {
+      const kept = schedules.filter((s) => s.endTurn > turn);
       schedulesPruned += 1;
       bulkOps.push({
         updateOne: {

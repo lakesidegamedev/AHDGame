@@ -172,4 +172,29 @@ describe("allocateDemandCurve", () => {
     expect(dearShare).toBeLessThan(0.14);
     expect(out.reduce((n, g) => n + g.units, 0)).toBeCloseTo(8291, 6);
   });
+
+  it("prunes sub-dust overpriced tail groups when surviving supply covers demand and preserves scarce markets", () => {
+    const tailOffers: DemandCurveOffer[] = [
+      offer("cheap", 10, 500),
+      offer("mid", 12, 500),
+      offer("overpriced", 100, 100),
+    ];
+    const nonScarce = allocateDemandCurve({
+      offers: tailOffers,
+      wanted: 50,
+      budget: 1e9,
+      curve: curve(),
+    })!;
+    expect(unitsOf(nonScarce, "overpriced")).toBe(0);
+    expect(nonScarce.reduce((n, g) => n + g.units, 0)).toBeCloseTo(50, 9);
+
+    const tight = allocateDemandCurve({
+      offers: tailOffers,
+      wanted: 1050,
+      budget: 1e9,
+      curve: curve(),
+    })!;
+    expect(unitsOf(tight, "overpriced")).toBeGreaterThan(50);
+    expect(tight.reduce((n, g) => n + g.units, 0)).toBeCloseTo(1050, 6);
+  });
 });

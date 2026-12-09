@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brLegislationTypes } from "./brLegislationTypes";
+import { brLegislationTypes } from "@/lib/countries/br/data/brLegislationTypes";
 import { calculatePolicyOptionAnnualCost, calculateEnactedLawAnnualCost } from "@/lib/budget/costs";
 import {
   generateDefaultEnactedLaws,

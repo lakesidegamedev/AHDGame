@@ -32,7 +32,7 @@ import {
   getCreditBand,
   type CreditBandId,
   type LendingProfileId,
-} from "@/lib/banking/creditBands";
+} from "@/lib/banking/rules/creditBands";
 
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -580,18 +580,43 @@ export async function settleNpcBulkBookWave(
   requests: NpcBulkBookRequest[],
   canBatch: boolean
 ): Promise<NpcBulkResult[]> {
-  const first = requests[0];
-  if (!first) return [];
-  let freshInputs: ReadonlyMap<string, NpcBulkInput> | undefined;
-  if (canBatch && first.state.cb && requests.every((request) => request.preloaded)) {
+  if (!requests.length) return [];
+  let freshInputs: Map<string, NpcBulkInput> | undefined;
+  const uniqueCurrencies = new Set(requests.map(({ currency }) => currency));
+  if (canBatch && requests.every((request) => request.state.cb && request.preloaded)) {
     const results = await settleNpcBulkBookBatch(db, turn, requests);
     if (results) return results;
+    if (uniqueCurrencies.size > 1) {
+      const byCurrency = new Map<
+        CurrencyCode,
+        Array<{ index: number; request: NpcBulkBookRequest }>
+      >();
+      requests.forEach((request, index) => {
+        const group = byCurrency.get(request.currency) ?? [];
+        group.push({ index, request });
+        byCurrency.set(request.currency, group);
+      });
+      const out = new Array<NpcBulkResult>(requests.length);
+      for (const group of byCurrency.values()) {
+        const groupResults = await settleNpcBulkBookWave(
+          db,
+          turn,
+          group.map(({ request }) => request),
+          canBatch
+        );
+        group.forEach(({ index }, i) => {
+          out[index] = groupResults[i]!;
+        });
+      }
+      return out;
+    }
+    const first = requests[0]!;
     const [pool, inputs] = await Promise.all([
       centralBanksCollection(db).findOne({ _id: first.state.cbDocId }, BROAD_MONEY_ONLY),
       loadNpcBulkInputs(db, turn, requests),
     ]);
-    if (pool) first.state.cb.externalBroadMoney = pool.externalBroadMoney;
-    freshInputs = inputs;
+    if (pool) first.state.cb!.externalBroadMoney = pool.externalBroadMoney;
+    freshInputs = new Map(inputs);
   }
   const results: NpcBulkResult[] = [];
   for (const request of requests) {
@@ -618,7 +643,6 @@ async function settleNpcBulkBookBatch(
   turn: number,
   requests: NpcBulkBookRequest[]
 ): Promise<NpcBulkResult[] | undefined> {
-  const { currency, state } = requests[0]!;
   if (
     requests.some(
       ({ preloaded }) =>
@@ -626,40 +650,83 @@ async function settleNpcBulkBookBatch(
     )
   )
     return;
-  const openingPool = poolBalance(state);
-  if (state.cb?.externalBroadMoney !== openingPool) return;
+  const byCb = new Map<
+    string,
+    {
+      currency: CurrencyCode;
+      state: NpcBulkState;
+      items: Array<{ index: number; request: NpcBulkBookRequest }>;
+    }
+  >();
+  for (const [index, request] of requests.entries()) {
+    const existing = byCb.get(request.state.cbDocId);
+    if (existing) {
+      if (existing.currency !== request.currency) return;
+      existing.items.push({ index, request });
+    } else {
+      byCb.set(request.state.cbDocId, {
+        currency: request.currency,
+        state: request.state,
+        items: [{ index, request }],
+      });
+    }
+  }
   const now = new Date();
-  let projected = openingPool;
-  const plans = requests.map((request) => {
-    const plan = planNpcBulkBook(
-      turn,
-      request.bankId,
-      request.charteredTurn,
-      currency,
-      request.lendingRatePercent,
-      { ...request.state, cb: { externalBroadMoney: projected } },
-      request.preloaded!.loans,
-      now
-    );
-    projected += plan.netToPool;
-    return { ...plan, request };
-  });
-  const net = projected - openingPool;
-  if (
-    openingPool + net !== projected ||
-    plans.some(
-      (plan) =>
+  const orderedPlans = new Array<
+    ReturnType<typeof planNpcBulkBook> & { request: NpcBulkBookRequest }
+  >(requests.length);
+  const poolOps: AnyBulkWriteOperation<CentralBank>[] = [];
+  const projectedByCb: Array<{ state: NpcBulkState; projected: number }> = [];
+  for (const { currency, state, items } of byCb.values()) {
+    const openingPool = poolBalance(state);
+    if (state.cb?.externalBroadMoney !== openingPool) return;
+    let projected = openingPool;
+    let hasMembers = false;
+    for (const { index, request } of items) {
+      const plan = planNpcBulkBook(
+        turn,
+        request.bankId,
+        request.charteredTurn,
+        currency,
+        request.lendingRatePercent,
+        { ...request.state, cb: { externalBroadMoney: projected } },
+        request.preloaded!.loans,
+        now
+      );
+      if (
         plan.openingPool + plan.netToPool < 0 ||
         !Number.isFinite(plan.result.cashReserves) ||
         plan.result.cashReserves < 0
-    )
-  )
-    return;
-  const members = plans.flatMap(({ transition }) => (transition ? [transition] : []));
-  if (!members.length) return plans.map(({ result }) => result);
+      )
+        return;
+      if (plan.transition) hasMembers = true;
+      projected += plan.netToPool;
+      orderedPlans[index] = { ...plan, request };
+    }
+    const net = projected - openingPool;
+    if (openingPool + net !== projected) return;
+    if (hasMembers) {
+      poolOps.push({
+        updateOne: {
+          filter: {
+            _id: state.cbDocId,
+            externalBroadMoney: openingPool,
+            pendingMoneyMoveReceipt: { $exists: false },
+          },
+          update: {
+            $inc: { externalBroadMoney: net, ...(net !== 0 ? { moneyMoveRevision: 1 } : {}) },
+            $set: { updatedAt: now },
+          },
+        },
+      });
+      projectedByCb.push({ state, projected });
+    }
+  }
+  const members = orderedPlans.flatMap(({ transition }) => (transition ? [transition] : []));
+  if (!members.length) return orderedPlans.map(({ result }) => result);
   const loans: AnyBulkWriteOperation<Document>[] = [];
   let loanUpdates = 0;
-  const vaults = plans.flatMap(({ transition, request, netToPool, result }) => {
+  const vaults = orderedPlans.flatMap(({ transition, request, netToPool, result }) => {
     if (!transition) return [];
     const originals = new Map(
       request.preloaded!.loans.map((loan) => [loan._id.toHexString(), loan])
@@ -700,7 +767,7 @@ async function settleNpcBulkBookBatch(
             _id: request.bankId,
             "bankCharter.status": "active",
             "bankCharter.charteredTurn": request.charteredTurn,
-            "bankCharter.currency": currency,
+            "bankCharter.currency": request.currency,
             "bankCharter.cashReserves": request.state.cashReserves,
             "bankCharter.totalLoans": request.state.totalLoans,
             pendingMoneyMoveReceipt: { $exists: false },
@@ -722,6 +789,9 @@ async function settleNpcBulkBookBatch(
       },
     ];
   });
+  const currenciesLabel = [...new Set([...byCb.values()].map((entry) => entry.currency))]
+    .sort()
+    .join("+");
   const digest = createHash("sha256")
     .update(members.map(({ key }) => key).join(":"))
     .digest("hex");
@@ -734,24 +804,16 @@ async function settleNpcBulkBookBatch(
       await settleBankStageBatch(
         tx,
         {
-          key: turnMoveKey("npc-book-wave", `${currency}:${digest}`, turn),
+          key: turnMoveKey("npc-book-wave", `${currenciesLabel}:${digest}`, turn),
           write: async () => {
-            const pool = await centralBanksCollection(tx).updateOne(
-              {
-                _id: state.cbDocId,
-                externalBroadMoney: openingPool,
-                pendingMoneyMoveReceipt: { $exists: false },
-              },
-              {
-                $inc: { externalBroadMoney: net, ...(net !== 0 ? { moneyMoveRevision: 1 } : {}) },
-                $set: { updatedAt: now },
-              }
-            );
-            if (pool.matchedCount !== 1) throw new BankStageBatchGuardMiss();
+            const pools = await centralBanksCollection(tx).bulkWrite(poolOps);
+            if (pools.matchedCount !== poolOps.length) throw new BankStageBatchGuardMiss();
             const banks = await corporationsCollection(tx).bulkWrite(vaults);
             if (banks.matchedCount !== vaults.length) throw new BankStageBatchGuardMiss();
-            const book = await bankLoansCollection<Document>(tx).bulkWrite(loans);
-            if (book.matchedCount !== loanUpdates) throw new BankStageBatchGuardMiss();
+            if (loans.length) {
+              const book = await bankLoansCollection<Document>(tx).bulkWrite(loans);
+              if (book.matchedCount !== loanUpdates) throw new BankStageBatchGuardMiss();
+            }
           },
         },
         members
@@ -765,9 +827,11 @@ async function settleNpcBulkBookBatch(
       return;
     throw error;
   }
-  if (state.cb) state.cb.externalBroadMoney = projected;
-  forgetSettlementTarget(db, "cash", "centralBanks", state.cbDocId);
-  for (const { request, entry, transition } of plans) {
+  for (const { state, projected } of projectedByCb) {
+    if (state.cb) state.cb.externalBroadMoney = projected;
+    forgetSettlementTarget(db, "cash", "centralBanks", state.cbDocId);
+  }
+  for (const { request, entry, transition } of orderedPlans) {
     if (transition) {
       forgetSettlementTarget(db, "cash", "corporations", request.bankId);
       forgetSettlementTarget(db, "projection", "corporations", request.bankId);
@@ -775,7 +839,7 @@ async function settleNpcBulkBookBatch(
     if (entry && request.interestEntries) request.interestEntries.push(entry);
     else if (entry) await emitTx(db, entry, request.thresholds);
   }
-  return plans.map(({ result }) => result);
+  return orderedPlans.map(({ result }) => result);
 }
 
 export type DepositFlowRequest = {
@@ -843,37 +907,111 @@ export async function settleDepositFlowWave(
   requests: DepositFlowRequest[],
   canBatch: boolean
 ) {
-  const first = requests[0];
-  if (canBatch && first?.setOpeningPool) {
+  if (!requests.length) return;
+  const uniqueCurrencies = new Set(requests.map(({ currency }) => currency));
+  if (canBatch && requests.every((request) => request.setOpeningPool)) {
     if (await settleDepositFlowBatch(db, turn, requests)) return;
+    if (uniqueCurrencies.size > 1) {
+      const byCurrency = new Map<CurrencyCode, DepositFlowRequest[]>();
+      for (const request of requests) {
+        const group = byCurrency.get(request.currency) ?? [];
+        group.push(request);
+        byCurrency.set(request.currency, group);
+      }
+      for (const group of byCurrency.values()) {
+        await settleDepositFlowWave(db, turn, group, canBatch);
+      }
+      return;
+    }
+    const first = requests[0]!;
     const pool = await centralBanksCollection(db).findOne({ _id: first.cbDocId }, BROAD_MONEY_ONLY);
-    if (pool?.externalBroadMoney !== undefined) first.setOpeningPool(pool.externalBroadMoney);
+    if (pool?.externalBroadMoney !== undefined) first.setOpeningPool!(pool.externalBroadMoney);
   }
   for (const request of requests) await request.fallback();
 }
 
 async function settleDepositFlowBatch(db: Db, turn: number, requests: DepositFlowRequest[]) {
-  const first = requests[0]!;
-  if (requests.some(({ currency }) => currency !== first.currency)) return false;
-  const opening = first.openingPool();
-  let projected = opening;
-  const plans = requests.flatMap((request) => {
-    const plan = request.plan(projected);
-    if (!plan) return [];
-    projected -= plan.delta;
-    return [{ ...plan, request, affordable: projected >= 0 }];
-  });
-  const net = opening - projected;
-  // Preserve the closing cash produced by the sequential quotes.
-  if (!plans.length) return true;
-  if (plans.some((p) => !p.affordable) || opening - net !== projected) return false;
-  const digest = createHash("sha256")
-    .update(plans.map(({ transition }) => transition.key).join(":"))
-    .digest("hex");
-  const key = turnMoveKey("npc-deposit-wave", `${first.currency}:${digest}`, turn);
-  const transitions = plans.map(({ transition }) => transition);
+  const byCb = new Map<string, { currency: CurrencyCode; items: DepositFlowRequest[] }>();
+  for (const request of requests) {
+    const existing = byCb.get(request.cbDocId);
+    if (existing) {
+      if (existing.currency !== request.currency) return false;
+      existing.items.push(request);
+    } else {
+      byCb.set(request.cbDocId, { currency: request.currency, items: [request] });
+    }
+  }
   const now = new Date();
-  const vaults = plans.map(({ transition, delta, request }) => ({
+  const allPlans: Array<{
+    delta: number;
+    transition: BankingTransition;
+    request: DepositFlowRequest;
+  }> = [];
+  const poolOps: AnyBulkWriteOperation<CentralBank>[] = [];
+  const batchMoves: Array<{
+    _id: string;
+    kind: string;
+    status: string;
+    turn: number;
+    currency: CurrencyCode;
+    event: { kind: string; command: string };
+    createdAt: Date;
+    completedAt: Date;
+    projectionsCompletedAt: Date;
+  }> = [];
+  const aliasGroups: Array<{ key: string; transitions: BankingTransition[] }> = [];
+  const cbIdsToForget: string[] = [];
+  for (const [cbDocId, { currency, items }] of byCb) {
+    const opening = items[0]!.openingPool();
+    let projected = opening;
+    const plans = items.flatMap((request) => {
+      const plan = request.plan(projected);
+      if (!plan) return [];
+      projected -= plan.delta;
+      return [{ ...plan, request, affordable: projected >= 0 }];
+    });
+    const net = opening - projected;
+    if (!plans.length) continue;
+    // Preserve the closing cash produced by the sequential quotes.
+    if (plans.some((p) => !p.affordable) || opening - net !== projected) return false;
+    const digest = createHash("sha256")
+      .update(plans.map(({ transition }) => transition.key).join(":"))
+      .digest("hex");
+    const key = turnMoveKey("npc-deposit-wave", `${currency}:${digest}`, turn);
+    const transitions = plans.map(({ transition }) => transition);
+    poolOps.push({
+      updateOne: {
+        filter: {
+          _id: cbDocId,
+          externalBroadMoney: opening,
+          ...representedCashDelta("externalBroadMoney", -net),
+          pendingMoneyMoveReceipt: { $exists: false },
+        },
+        update: {
+          $inc: { externalBroadMoney: -net, ...(net ? { moneyMoveRevision: 1 } : {}) },
+          $set: { updatedAt: now },
+        },
+      },
+    });
+    batchMoves.push({
+      _id: key,
+      kind: "npc_deposit_flow_batch",
+      status: "applied",
+      turn,
+      currency,
+      event: { kind: "account.deposited", command: "bank.household.flow.batch" },
+      createdAt: now,
+      completedAt: now,
+      projectionsCompletedAt: now,
+    });
+    aliasGroups.push({ key, transitions });
+    cbIdsToForget.push(cbDocId);
+    allPlans.push(
+      ...plans.map(({ delta, transition, request }) => ({ delta, transition, request }))
+    );
+  }
+  if (!allPlans.length) return true;
+  const vaults = allPlans.map(({ transition, delta, request }) => ({
     updateOne: {
       filter: {
         ...transition.legs[1]!.filter,
@@ -899,33 +1037,39 @@ async function settleDepositFlowBatch(db: Db, turn: number, requests: DepositFlo
         tx,
         requests.flatMap(({ flowKeys }) => flowKeys)
       );
-      const pool = await centralBanksCollection(tx).updateOne(
-        {
-          _id: first.cbDocId,
-          externalBroadMoney: opening,
-          ...representedCashDelta("externalBroadMoney", -net),
-          pendingMoneyMoveReceipt: { $exists: false },
-        },
-        {
-          $inc: { externalBroadMoney: -net, ...(net ? { moneyMoveRevision: 1 } : {}) },
-          $set: { updatedAt: now },
-        }
-      );
-      if (pool.matchedCount !== 1) throw new BankStageBatchGuardMiss();
+      const pools = await centralBanksCollection(tx).bulkWrite(poolOps);
+      if (pools.matchedCount !== poolOps.length) throw new BankStageBatchGuardMiss();
       const banks = await corporationsCollection(tx).bulkWrite(vaults);
       if (banks.matchedCount !== vaults.length) throw new BankStageBatchGuardMiss();
-      await bankMoneyMovesCollection<{ _id: string } & Record<string, unknown>>(tx).insertOne({
-        _id: key,
-        kind: "npc_deposit_flow_batch",
-        status: "applied",
-        turn,
-        currency: first.currency,
-        event: { kind: "account.deposited", command: "bank.household.flow.batch" },
-        createdAt: now,
-        completedAt: now,
-        projectionsCompletedAt: now,
-      });
-      await insertBankStageAliases(tx, key, transitions);
+      await bankMoneyMovesCollection<(typeof batchMoves)[number]>(tx).insertMany(batchMoves);
+      const aliasDocs: BankStageAlias[] = [];
+      const createdAt = new Date();
+      for (const { key, transitions } of aliasGroups) {
+        for (const member of transitions) {
+          aliasDocs.push({
+            _id: member.key,
+            kind: member.kind,
+            status: "applied",
+            batchKey: key,
+            turn: member.turn,
+            currency: member.currency,
+            event: member.event,
+            legs: reviveObjectIds(member.legs).map((leg) => ({ ...leg, applied: true })),
+            projections: member.projections.map((projection) => ({
+              collection: projection.collection,
+              note: projection.note,
+              projection,
+              applied: true,
+              appliedAt: createdAt,
+            })),
+            createdAt,
+            completedAt: createdAt,
+            projectionsCompletedAt: createdAt,
+          });
+        }
+      }
+      if (aliasDocs.length)
+        await bankMoneyMovesCollection<BankStageAlias>(tx).insertMany(aliasDocs);
     });
   } catch (error) {
     // A guard miss throws from the transaction body, so no wave leg can survive.
@@ -936,8 +1080,8 @@ async function settleDepositFlowBatch(db: Db, turn: number, requests: DepositFlo
       return false;
     throw error;
   }
-  forgetSettlementTarget(db, "cash", "centralBanks", first.cbDocId);
-  for (const { delta, request } of plans) {
+  for (const cbDocId of cbIdsToForget) forgetSettlementTarget(db, "cash", "centralBanks", cbDocId);
+  for (const { delta, request } of allPlans) {
     forgetSettlementTarget(db, "cash", "corporations", request.bankId);
     forgetSettlementTarget(db, "projection", "corporations", request.bankId);
     request.apply(delta);

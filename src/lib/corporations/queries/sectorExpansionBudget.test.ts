@@ -134,7 +134,7 @@ describe("sector expansion budget payload", () => {
     expect((await loadPlants()).measuredDemandGapUnits).toBeCloseTo(3700 / 1.3);
   });
   it("reserves technology-amplified idle capacity and quotes new builds in plant units", async () => {
-    const tech = await import("@/lib/constants/techTree");
+    const tech = await import("@/lib/techTree/rules/selectors");
     const effects = tech.getSectorTechEffects({ type: "media" }, "media", {
       startingYear: 1940,
       mode: "baseline",

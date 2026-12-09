@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Italy's eight macro-regions (Wikimedia
  * Commons via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/it/itRegions.ts` /
+ * (= `states._id`, matching `src/lib/countries/it/data/itRegions.ts` /
  * `itRegions1953.ts`).
  */
 const IT_REGION_IMAGES: Record<string, string> = {

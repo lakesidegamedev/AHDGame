@@ -50,10 +50,10 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     const db = await getDb();
-    const target = await corporationsCollection(db).findOne({
-      ...idQuery,
-      countryOwnerId: countryId,
-    });
+    const target = await corporationsCollection(db).findOne(
+      { ...idQuery, countryOwnerId: countryId },
+      { projection: { _id: 1, countryOwnerId: 1, ownershipState: 1, ceoVacant: 1, ceoId: 1 } }
+    );
     if (!target || !isStateOwned(target)) {
       return errorResponse(404, "National Corporation not found for this country.");
     }

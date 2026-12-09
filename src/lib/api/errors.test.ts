@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import * as Sentry from "@sentry/nextjs";
+import { logger } from "@/lib/observability/logger";
 import {
   ApiError,
   badRequest,
@@ -27,6 +28,7 @@ vi.mock("next/server", () => ({
 
 vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
+  captureMessage: vi.fn(),
 }));
 
 describe("ApiError", () => {
@@ -176,14 +178,13 @@ describe("isDuplicateKeyError", () => {
 });
 
 describe("handleRouteError", () => {
-  const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(logger, "warn").mockImplementation(() => {});
   });
 
   afterEach(() => {
-    consoleErrorSpy.mockRestore();
+    vi.restoreAllMocks();
     vi.unstubAllEnvs();
   });
 
@@ -215,7 +216,22 @@ describe("handleRouteError", () => {
 
   it("returns the captured event ID so a player can reference a server failure", () => {
     vi.mocked(Sentry.captureException).mockReturnValueOnce("1234567890abcdef1234567890abcdef");
-    const result = handleRouteError(new Error("private diagnostic"));
+    const error = new Error("private diagnostic");
+    const result = handleRouteError(error, {
+      request: new Request("https://example.test/api/bonds/123", { method: "POST" }),
+      route: "/api/bonds/[bondId]",
+      extra: { bondId: "123" },
+    });
+    expect(Sentry.captureException).toHaveBeenCalledExactlyOnceWith(error, {
+      tags: {
+        component: "api",
+        "http.method": "POST",
+        "http.route": "/api/bonds/[bondId]",
+        "error.code": "INTERNAL_ERROR",
+      },
+      extra: { bondId: "123" },
+    });
+    expect(Sentry.captureMessage).not.toHaveBeenCalled();
     expect((result as any).data).toMatchObject({
       error: "Internal server error",
       code: "INTERNAL_ERROR",

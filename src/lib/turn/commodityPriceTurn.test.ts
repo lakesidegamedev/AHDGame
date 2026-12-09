@@ -98,6 +98,9 @@ describe("commodityPriceTurn", () => {
       existingPrices?: any[];
       stateBudgets?: any[];
       productsEnabled?: boolean;
+      worldEpochId?: string;
+      producerMarketLiveFromTurn?: number;
+      simTurnPhaseMode?: "full" | "elections-only" | "economy-only" | "macro-only";
     } = {}
   ) {
     const rowsByCollection: Record<string, unknown[]> = {
@@ -117,12 +120,27 @@ describe("commodityPriceTurn", () => {
     };
     mockCollection.mockImplementation((name: string) => {
       const fallback = fallbackCollection(name);
+      if (name === "gameState" && overrides.worldEpochId) {
+        return {
+          ...fallback,
+          findOne: vi.fn().mockResolvedValue({
+            _id: "current",
+            worldEpochId: overrides.worldEpochId,
+          }),
+        };
+      }
       if (name === "gameConfig") {
         return {
           ...fallback,
           findOne: vi.fn().mockResolvedValue({
             marketSystemMode: overrides.productsEnabled ? "plants" : "off",
             productLinesV2Enabled: overrides.productsEnabled === true,
+            ...(overrides.producerMarketLiveFromTurn != null
+              ? { producerMarketLiveFromTurn: overrides.producerMarketLiveFromTurn }
+              : {}),
+            ...(overrides.simTurnPhaseMode != null
+              ? { simTurnPhaseMode: overrides.simTurnPhaseMode }
+              : {}),
           }),
         };
       }
@@ -1045,6 +1063,34 @@ describe("commodityPriceTurn", () => {
       // and the whole 4e8 worth lands in the shared HQ state.
       const expected = ((4e8 * 0.9) / 150) * Math.pow(2, -0.15);
       expect(op.updateOne.update.$set.stateDemand["us_ny"]).toBeCloseTo(expected, 0);
+    });
+  });
+
+  describe("funded-world fallback guard", () => {
+    it("refuses silent legacy pricing when a funded world has no settled turn claim or outcome", async () => {
+      setupMocks({
+        productsEnabled: true,
+        worldEpochId: "epoch-live",
+        producerMarketLiveFromTurn: 10,
+      });
+
+      await expect(processCommodityPriceTurn(515)).rejects.toThrow(
+        /Funded turn 515 has no settled supply and demand/
+      );
+      expect(mockBulkWrite).not.toHaveBeenCalled();
+    });
+
+    it("allows macro-only sim profiles to reprice without a corporationTurn claim", async () => {
+      setupMocks({
+        productsEnabled: true,
+        worldEpochId: "epoch-sim",
+        producerMarketLiveFromTurn: 10,
+        simTurnPhaseMode: "macro-only",
+      });
+
+      await expect(processCommodityPriceTurn(515)).resolves.toMatchObject({
+        commoditiesUpdated: expect.any(Number),
+      });
     });
   });
 });

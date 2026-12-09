@@ -12,29 +12,23 @@ export function editorConfigFromSeed(
   era: EraId,
   seed: Layer1Config
 ): EditorStateConfig {
-  const dims: string[] = [...US_DIMS];
+  const dims = [...US_DIMS];
   const comp = getEraComposition(era);
   // State-aware: per-state era overrides (STATE_POSITION_OVERRIDES) apply so the
   // editor opens on the same positions the seed path uses for this state.
   const eraPositions = getEraPositions(era, stateId);
   // Use state-specific positions if available, falling back to era-global
-  const statePositions = (seed as unknown as Record<string, unknown>).positions as
-    Record<string, Record<string, { economicLean: number; socialLean: number }>> | undefined;
+  const statePositions = seed.positions;
   const layer1 = {} as EditorLayer1Config;
   for (const dim of dims) {
     const out: Record<string, EditorLayer1Config[string][string]> = {};
-    for (const [key, share] of Object.entries(
-      (seed as unknown as Record<string, Record<string, number>>)[dim] ?? {}
-    )) {
+    const positions: Record<string, { economicLean: number; socialLean: number }> | undefined =
+      eraPositions[dim];
+    const turnoutRates: Record<string, number> | undefined = comp.turnoutRates[dim];
+    for (const [key, share] of Object.entries(seed[dim] ?? {})) {
       const pos = statePositions?.[dim]?.[key] ??
-        (
-          eraPositions as Record<
-            string,
-            Record<string, { economicLean: number; socialLean: number }>
-          >
-        )[dim]?.[key] ?? { economicLean: 0, socialLean: 0 };
-      const turnout =
-        (comp.turnoutRates as unknown as Record<string, Record<string, number>>)[dim]?.[key] ?? 55;
+        positions?.[key] ?? { economicLean: 0, socialLean: 0 };
+      const turnout = turnoutRates?.[key] ?? 55;
       out[key] = {
         share,
         turnout,

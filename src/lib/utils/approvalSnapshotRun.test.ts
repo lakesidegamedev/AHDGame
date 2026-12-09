@@ -150,6 +150,26 @@ describe("snapshotApprovalsForTurn", () => {
 
     await snapshotApprovalsForTurn(db as unknown as Db, 500);
 
+    expect(db.collection("politicalMetrics").find).toHaveBeenCalledWith(
+      {},
+      {
+        projection: { countryId: 1, values: 1 },
+        batchSize: 10_000,
+      }
+    );
+    expect(db.collection("congressionalDistricts").find).toHaveBeenCalledWith(
+      {},
+      {
+        projection: { countryId: 1, stateId: 1, squares: 1 },
+        batchSize: 10_000,
+      }
+    );
+    expect(db.collection("macroMetrics").find).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        projection: expect.objectContaining({ economic: 1, governance: 1 }),
+      })
+    );
     expect(db.collection("states").distinct).not.toHaveBeenCalled();
     for (const name of [
       "cabinetMembers",
@@ -182,6 +202,53 @@ describe("snapshotApprovalsForTurn", () => {
       expect.stringContaining("45.0% to 51.0%"),
       "general",
       expect.objectContaining({ db, id: expect.any(ObjectId) })
+    );
+  });
+
+  it("uses the preloaded president and formation rows to resolve the head of government", async () => {
+    wire({});
+    const usPresident = new ObjectId();
+    const ukPm = new ObjectId();
+    db.collection("countryState").find.mockReturnValue(
+      cursorOf(
+        ACTIVE.map((_id) => ({
+          _id,
+          countryId: _id,
+          governmentType: _id === "US" ? "presidential" : "parliamentary",
+        }))
+      )
+    );
+    db.collection("governmentFormations").find.mockReturnValue(
+      cursorOf([{ _id: "UK", pmCharacterId: ukPm }])
+    );
+    db.collection("electedOfficials").find.mockReturnValue(
+      cursorOf([{ countryId: "US", characterId: usPresident }])
+    );
+
+    await snapshotApprovalsForTurn(db as unknown as Db, 500);
+
+    const world = vi.mocked(snapshotApprovalHistory).mock.calls[0]?.[6];
+    expect(world?.headRefByCountry?.get("US")).toBe(usPresident);
+    expect(world?.headRefByCountry?.get("UK")).toBe(ukPm);
+    expect(db.collection("gameState").findOne).toHaveBeenCalledOnce();
+    expect(db.collection("governmentFormations").find).toHaveBeenCalledOnce();
+    expect(db.collection("electedOfficials").find).toHaveBeenCalledOnce();
+  });
+
+  it("rereads only previous ratings and guests eligible for release", async () => {
+    wire({
+      conflicts: [conflict({ sideB: { label: "East", countries: ["DD"], kind: "coalition" } })],
+      documented: ["US", "UK", "DD", "RU"],
+      ratingsBefore: { US: 45 },
+      ratingsAfter: { US: 45 },
+    });
+
+    await snapshotApprovalsForTurn(db as unknown as Db, 500);
+
+    expect(db.collection("governmentApprovals").find).toHaveBeenNthCalledWith(
+      2,
+      { _id: { $in: ["US", "RU"] } },
+      { projection: { approvalRating: 1, warExhaustion: 1 } }
     );
   });
 

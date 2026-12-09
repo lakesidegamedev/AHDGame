@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { Election } from "../types";
+import type { Election } from "@/lib/db/types/election";
 import type { CollectionSource } from "./source";
 
 /**

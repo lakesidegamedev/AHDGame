@@ -54,7 +54,7 @@ import {
   buildCrossCorpStockHoldingsByHolderCorpId,
   buildPortfolioAnchorValueByCorpId,
 } from "@/lib/corporations/portfolioAnchorValuation";
-import { buildFtaCoverageLookup } from "@/lib/tariffs/ftaOverrides";
+import type { FtaCoverage } from "@/lib/tariffs/ftaOverrides";
 import type { Crisis } from "@/lib/db/types/crisis";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { buildDisasterEffectsByState } from "@/lib/crises/disasterMarginPenalty";
@@ -278,7 +278,7 @@ export async function buildExtractionAndPortfolioLookups({
   globalCommodityBalances,
   corporations,
   bondsHeldByCorpId,
-  activeFtaPairs,
+  ftaCoverage,
   states,
   allStateMetrics,
   extractionRebalanceConfig,
@@ -342,7 +342,7 @@ export async function buildExtractionAndPortfolioLookups({
   >;
   corporations: WithId<Corporation>[];
   bondsHeldByCorpId: Map<string, { bond: Bond; units: number }[]>;
-  activeFtaPairs: Set<string>;
+  ftaCoverage: FtaCoverage;
   states: WithId<State>[];
   allStateMetrics: StateMetrics[];
   extractionRebalanceConfig?: {
@@ -551,11 +551,6 @@ export async function buildExtractionAndPortfolioLookups({
     exchangeRatesByCurrency,
     { bondAndImfPortfolioAnchorByCorpId, crossCorpStockHoldingsByHolderCorpId }
   );
-
-  // FTA coverage shares : used by getDomesticTariffMalus and getTariffBlendWeights
-  // to scale supply-chain friction and commodity-blend tilt by partner exposure.
-  // Built from already-loaded sectors + corpById; no extra DB roundtrips.
-  const ftaCoverage = buildFtaCoverageLookup(allSectors, corpById, activeFtaPairs);
 
   // Active crisis decay margin effects indexed by stateId. One batched query;
   // no per-sector reads. Covers ALL active crises (auto-spawned disasters,

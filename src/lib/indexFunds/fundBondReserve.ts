@@ -6,7 +6,9 @@
 
 import { withBondPoolLedgerSnapshot } from "@/lib/bonds/marketPoolLedger";
 import { ObjectId, type Db } from "mongodb";
-import type { Bond, BondMarketPool, IndexFund, IndexFundTransaction } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
+import type { IndexFund, IndexFundTransaction } from "@/lib/db/types/indexFund";
 import type { CountryId } from "@/lib/constants/countries";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { corpCapitalToAnchor, loadFxRatesRecord } from "@/lib/currency/corporationCapital";

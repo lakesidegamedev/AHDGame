@@ -29,7 +29,8 @@ import { getDiscordAvatarUrl } from "@/lib/discord";
 import { getPublicShareQuote } from "@/lib/corporations/marketQuote";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import type { CountryId } from "@/lib/constants/countries";
-import { ALL_EXCHANGES, isStateRegister } from "@/lib/constants/exchangeRegistry";
+import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistryTables";
+import { isStateRegister } from "@/lib/stockExchange/rules/exchangeRegistry";
 import {
   computeCharacterWealth,
   CHARACTER_WEALTH_PROJECTION,
@@ -65,7 +66,7 @@ export async function generateInvestorRankingSnapshot(currentTurn: number, db?: 
   // comparable USD-equivalent wealth.
   const [corporations, fxByCurrency] = await Promise.all([
     corporationsCollection(database)
-      .find({})
+      .find({ "shareholders.0": { $exists: true } })
       .project<{
         _id: ObjectId;
         shareholders: Array<{ characterId: ObjectId; shares: number }>;
@@ -74,7 +75,8 @@ export async function generateInvestorRankingSnapshot(currentTurn: number, db?: 
         countryId?: string;
       }>({
         _id: 1,
-        shareholders: 1,
+        "shareholders.characterId": 1,
+        "shareholders.shares": 1,
         sharePrice: 1,
         liquidCurrencyCode: 1,
         countryId: 1,
@@ -192,7 +194,7 @@ export async function generateWealthListSnapshots(currentTurn: number, db?: Db):
   const [forexEnabled, characters] = await Promise.all([
     isForexEnabled(),
     charactersCollection(database)
-      .find({})
+      .find({}, { batchSize: 10_000 })
       .project<
         Pick<
           Character,
@@ -296,7 +298,7 @@ export async function generateWealthListSnapshots(currentTurn: number, db?: Db):
         })
         .toArray(),
       loadFundValueByCharacter(database, characterIds, characterIdSet),
-      loadUnpaidIncomeTaxByCharacter(database, exchangeRates),
+      loadUnpaidIncomeTaxByCharacter(database, exchangeRates, characterIds),
     ]);
 
   const stateNameMap = new Map(states.map((s) => [s._id, s.name]));

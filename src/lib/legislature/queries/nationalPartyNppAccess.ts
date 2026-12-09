@@ -3,7 +3,11 @@
  * checks country and membership, blocks any in-flight party NPP bill, and selects a sponsor.
  */
 import type { Db } from "mongodb";
-import type { Character, PoliticalParty, ElectedOfficial, NPP, Bill } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Bill } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { isSameCountry } from "@/lib/api/sameCountry";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";

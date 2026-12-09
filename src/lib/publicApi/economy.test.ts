@@ -3,7 +3,7 @@ import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
-vi.mock("@/lib/constants/exchangeRegistry", () => ({
+vi.mock("@/lib/stockExchange/rules/exchangeRegistry", () => ({
   getExchangeApiKey: vi.fn().mockReturnValue("nyse"),
 }));
 

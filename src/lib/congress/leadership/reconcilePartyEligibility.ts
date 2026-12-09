@@ -41,10 +41,12 @@ import {
   type ChamberElectionRole,
 } from "@/lib/congress/leadership/openElection";
 import { openSpeakerElection } from "@/lib/congress/speaker/openSpeakerElection";
-import type { CongressLeader, ElectedOfficial, LeadershipRole } from "@/lib/db/types";
+import type { CongressLeader, LeadershipRole } from "@/lib/db/types/leadership";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * The majority-party-gated roles, per chamber, paired with the per-chamber
@@ -330,7 +332,10 @@ export async function openElectionsForVacatedRoles(
 
     opened.push(leaderRole);
     const label = leadershipRoleLabel(leaderRole);
-    console.log(`[Leadership] ${leaderRole} vacated (${reason}); 24-turn election opened`);
+    logger.info("Leadership", "Opened a 24-turn election for a vacant leadership role", {
+      leaderRole,
+      reason,
+    });
     sendCountryGameEvent("US", {
       title: `Leadership Vacancy — ${label}`,
       description: vacancyNotice(reason, label, formerHolderName),
@@ -356,13 +361,11 @@ async function buildContextsSafely(
   try {
     return await buildContextsForRoles(db, roles);
   } catch (err) {
-    console.error(
-      JSON.stringify({
-        error: "leadership_context_unavailable",
-        operation: "vacate_leadership_roles",
-        details: err instanceof Error ? err.message : "Unknown error",
-      })
-    );
+    logger.error("Leadership", "Leadership context unavailable", err, {
+      error: "leadership_context_unavailable",
+      operation: "vacate_leadership_roles",
+      details: err instanceof Error ? err.message : "Unknown error",
+    });
     return { house: null, senate: null };
   }
 }

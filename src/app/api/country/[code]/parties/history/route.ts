@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { unstable_cache } from "next/cache";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { PartyHistorySnapshot } from "@/lib/db/types";
+import type { PartyHistorySnapshot } from "@/lib/db/types/partyHistory";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { partyHistoryCollection } from "@/lib/db/repositories/partyHistory";

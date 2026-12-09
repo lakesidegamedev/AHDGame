@@ -29,7 +29,10 @@ import { fundraiseYieldLocal } from "@/lib/actions";
 import { resolveStartingCountryId } from "@/lib/utils/profileDemographics";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { getSiteUrl } from "@/lib/siteMetadata";
-import type { Character, CongressLeader, SupremeCourtSeat, ElectedOfficial } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CongressLeader } from "@/lib/db/types/leadership";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { SupremeCourtSeat } from "@/lib/db/types/scotus";
 import { PolicyDemographicsCard } from "@/app/profile/components/PolicyDemographicsCard";
 import type { CompassMarker } from "@/components/PoliticalCompass";
 import { ProfileMessageButton } from "@/app/profile/components/ProfileMessageButton";
@@ -61,7 +64,7 @@ import {
   computeTurnGain,
   computeBonusActions,
   loadLeadershipBonusOptions,
-} from "@/lib/parties/influenceQueries";
+} from "@/lib/turn/partyInfluenceTurn";
 import { buildCharacterHref } from "@/lib/utils/profileUrls";
 import { playerWikiSlug } from "@/lib/wiki/playerPages";
 import type { CountryId } from "@/lib/constants/countries";

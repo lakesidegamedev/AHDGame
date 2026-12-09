@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import type { PlayerCharacter, ContestWorld } from "@/lib/contests/standings";
 import {
@@ -613,9 +614,12 @@ export interface ContestRunSummary {
   referrals?: "opened" | "awarded" | "running" | "failed";
 }
 
-declare global {
-  var _ahdContestsRunning: boolean | undefined;
-  var _ahdContestsOpenCheckedAt: number | undefined;
+function logContestError(message: string, error: unknown, step?: string): void {
+  Sentry.withScope((scope) => {
+    scope.setTag("area", "contests");
+    if (step) scope.setTag("step", step);
+    logger.error("contests", message, error);
+  });
 }
 
 /**
@@ -705,8 +709,7 @@ export async function runContests(
     summary.referrals = await runIterationReferrals(db, world);
   } catch (err) {
     summary.referrals = "failed";
-    Sentry.captureException(err, { tags: { area: "contests", step: "iterationReferrals" } });
-    console.error("[contests] iteration referral step failed", err);
+    logContestError("iteration referral step failed", err, "iterationReferrals");
   }
   try {
     await reconcileContestAchievements(db);
@@ -723,13 +726,16 @@ export async function runContestsAfterTurn(db: Db, turn: number): Promise<void> 
   try {
     const summary = await runContests(db, turn);
     if (summary.settled || summary.opened || summary.voided || summary.referrals === "awarded") {
-      console.log(
-        `[contests] turn ${turn}: settled ${summary.settled}, opened ${summary.opened}, voided ${summary.voided}, referrals ${summary.referrals}`
-      );
+      logger.info("contests", "Post-turn run completed", {
+        turn,
+        settled: summary.settled,
+        opened: summary.opened,
+        voided: summary.voided,
+        referrals: summary.referrals,
+      });
     }
   } catch (err) {
-    Sentry.captureException(err, { tags: { area: "contests" } });
-    console.error("[contests] post-turn run failed", err);
+    logContestError("post-turn run failed", err);
   } finally {
     globalThis._ahdContestsRunning = false;
   }
@@ -761,8 +767,7 @@ export async function ensureContestsOpen(db: Db, now: Date = new Date()): Promis
     });
     await runContests(db, gameState?.currentTurn ?? 0, now);
   } catch (err) {
-    Sentry.captureException(err, { tags: { area: "contests", step: "ensureOpen" } });
-    console.error("[contests] opening rounds from the page failed", err);
+    logContestError("opening rounds from the page failed", err, "ensureOpen");
   } finally {
     globalThis._ahdContestsRunning = false;
   }

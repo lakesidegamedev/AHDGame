@@ -1,3 +1,5 @@
+import { refreshFeeBondPrincipal } from "./fundCronRebalance";
+import { createQueuedPayoutWave } from "./queuedPayoutWave";
 import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
 import { settleBankFundSubscriptions } from "./subscriptions";
 /**
@@ -43,7 +45,7 @@ import {
 import { assertTransactionSupportAtBoot } from "@/lib/db/transactionSupport";
 import { recordPhaseSubstep, substepMarker } from "@/lib/observability/phaseSubsteps";
 import { ObjectId, type Db } from "mongodb";
-import type { IndexFund, IndexFundTransaction } from "@/lib/db/types";
+import type { IndexFund, IndexFundTransaction } from "@/lib/db/types/indexFund";
 import { currentTurnPhase } from "@/lib/observability/mongoRoundTrips";
 import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import {
@@ -88,7 +90,7 @@ import {
 import { boundSession, unboundDb, withSessionDb } from "@/lib/db/sessionDb";
 import { lazyFundBondCandidates } from "@/lib/bonds/fundBondCandidates";
 import { loadBondPoolsByCurrency } from "@/lib/bonds/marketPool";
-import type { BondMarketPool } from "@/lib/db/types";
+import type { BondMarketPool } from "@/lib/db/types/bondMarketPool";
 import {
   domesticCoverageEnabled,
   ensureDomesticSovereignBondFunds,
@@ -125,13 +127,12 @@ import {
   loadExchangeRates,
   shouldRebalanceIndexFundConstituents,
   shouldRunCrossFundRebalancing,
-  executeFundTargetFloatTrades,
+  executeFundTargetFloatPass,
   settleFundTargetQuoteStages,
   fundFxRateMap,
   rebalanceConstituents,
   resolveListingWaivers,
   type FundRebalanceReads,
-  type TargetQuoteStage,
   type FundCronResult,
 } from "./fundCronRebalance";
 import { applyFundMarkToMarket, indexFundQuotesByCorpId } from "./fundCronMarkToMarket";
@@ -143,7 +144,8 @@ import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { isStaggeredTurn } from "@/lib/turn/staggerPhase";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { emitTxBulk, type TxInput } from "@/lib/financialTxLog/emit";
-import type { EquityMarketPool, ShareOrder } from "@/lib/db/types";
+import type { ShareOrder } from "@/lib/db/types/corporation";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
 import { workerConfig } from "@/lib/config/worker";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -447,6 +449,14 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     _tPrev = nowMs;
   };
 
+  const referenceReads = Promise.all([
+    isForexEnabled(),
+    loadExchangeRates(db),
+    loadTxThresholds(db),
+    loadTurnLengthMinutes(db),
+    assertTransactionSupportAtBoot().catch(() => false),
+  ]);
+  void referenceReads.catch(() => undefined);
   const inputs = Promise.all([
     gameConfigCollection(db).findOne(
       { _id: "default" },
@@ -477,7 +487,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
       `Fund settlement recovery: ${error instanceof Error ? error.message : String(error)}`
     );
     // Do not reprice or trade against a fund whose original payout is incomplete.
-    await Promise.allSettled([inputs]);
+    await Promise.allSettled([inputs, referenceReads]);
     return result;
   }
 
@@ -505,11 +515,18 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     }
   }
   const equityLiquidityEnabled = liquidityConfig?.equityLiquidityFacilityEnabled === true;
-  const [forexEnabled, exchangeRates, candidateCorps, serviceableFunds] = await Promise.all([
-    isForexEnabled(),
-    loadExchangeRates(db),
+  const [
+    [forexEnabled, exchangeRates, bondDeployThresholds, turnLengthMinutes, bondSettleInTransaction],
+    candidateCorps,
+    serviceableFunds,
+    allOpenOrderEscrow,
+    allQueuedUnits,
+  ] = await Promise.all([
+    referenceReads,
     loadIndexFundCandidateCorporations(db),
     listServiceableFunds(db),
+    loadOpenOrdersEscrowByFundId(db),
+    loadQueuedRedemptionUnitsByFundId(db),
   ]);
   const ratesByCurrency = fundFxRateMap(exchangeRates);
   const floatCorps = candidateCorps.filter((corp) => (corp.publicFloat ?? 0) > 0);
@@ -527,25 +544,12 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   // The macro kernel marks national indexes to output. This pass only serves
   // their redemptions and snapshots.
   let funds = serviceableFunds.filter((fund) => !fund.nationalIndex);
-  // Load valuation side ledgers once before Pass 1 so NAV includes committed
-  // bid escrow and counts queued redemption units as the claims they are.
-  const [
-    openOrdersEscrowByFundId,
-    queuedUnitsByFundId,
-    initialBondPrincipalByFundId,
-    bondDeployThresholds,
-    turnLengthMinutes,
-    bondSettleInTransaction,
-  ] = await Promise.all([
-    loadOpenOrdersEscrowByFundId(db, redemptionServiceFundIds),
-    loadQueuedRedemptionUnitsByFundId(db, redemptionServiceFundIds),
-    sumFundBondHoldingsByFundId(db, funds, exchangeRates),
-    loadTxThresholds(db),
-    loadTurnLengthMinutes(db),
-    assertTransactionSupportAtBoot().catch(() => false),
-  ]);
-
-  const bondPrincipalByFundId = new Map(initialBondPrincipalByFundId);
+  const serviceableIds = new Set(redemptionServiceFundIds.map(String));
+  const openOrdersEscrowByFundId = new Map(
+    [...allOpenOrderEscrow].filter(([id]) => serviceableIds.has(id))
+  );
+  const queuedUnitsByFundId = new Map([...allQueuedUnits].filter(([id]) => serviceableIds.has(id)));
+  const bondPrincipalByFundId = await sumFundBondHoldingsByFundId(db, funds, exchangeRates);
   let passAudit: ReturnType<typeof loadQueuedPayoutAuditContext> | undefined;
   const loadPassAudit = () =>
     (passAudit ??= loadQueuedPayoutAuditContext(db, {
@@ -569,8 +573,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
       try {
         const workingFund = await applyFundMarkToMarket(db, fund, candidateCorpById, exchangeRates);
 
-        const bondPrincipalAnchor =
-          initialBondPrincipalByFundId.get(workingFund._id.toString()) ?? 0;
+        const bondPrincipalAnchor = bondPrincipalByFundId.get(workingFund._id.toString()) ?? 0;
         const openOrdersEscrowAnchor =
           openOrdersEscrowByFundId.get(workingFund._id.toString()) ?? 0;
         const queuedRedemptionUnits = queuedUnitsByFundId.get(workingFund._id.toString()) ?? 0;
@@ -763,7 +766,40 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
         needsReload = true;
       }
     };
-    await commit([...byFund.values()]);
+    const components: PlannedFundBondPurchase[][][] = [];
+    const resourceComponents = new Map<string, number>();
+    const fundGroups = [...byFund.values()];
+    const parent = fundGroups.map((_, index) => index);
+    const findRoot = (index: number): number => {
+      while (parent[index] !== index) {
+        parent[index] = parent[parent[index]!]!;
+        index = parent[index]!;
+      }
+      return index;
+    };
+    const union = (a: number, b: number) => {
+      const rootA = findRoot(a);
+      const rootB = findRoot(b);
+      if (rootA !== rootB) parent[rootB] = rootA;
+    };
+    fundGroups.forEach((purchases, index) => {
+      for (const { plan } of purchases) {
+        for (const resource of [`bond:${plan.bond._id}`, `pool:${plan.currency}`]) {
+          const owner = resourceComponents.get(resource);
+          if (owner !== undefined) union(owner, index);
+          else resourceComponents.set(resource, index);
+        }
+      }
+    });
+    const byRoot = new Map<number, PlannedFundBondPurchase[][]>();
+    fundGroups.forEach((purchases, index) => {
+      const root = findRoot(index);
+      const bucket = byRoot.get(root);
+      if (bucket) bucket.push(purchases);
+      else byRoot.set(root, [purchases]);
+    });
+    for (const group of byRoot.values()) components.push(group);
+    await runInLanes(components, 6, commit);
     bondPools = needsReload ? await loadBondPoolsByCurrency(db) : planPools;
     if (!needsReload) bondCandidates = planCandidates;
   }
@@ -1030,54 +1066,26 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
         `Rebalance shared reads: ${err instanceof Error ? err.message : String(err)}`
       );
     }
-    const rebalanceLocks = new KeyedQueue();
-    const quoteStages: TargetQuoteStage[] = [];
-    await runInLanes(rebalancing, 4, (fund) => {
-      const corpIds = [
-        ...fund.holdings.map((holding) => String(holding.corporationId)),
-        ...fund.targetConstituents.map((target) => String(target.corporationId)),
-      ];
-      const lockKeys = corpIds.map((id) => `corporations:${id}`);
-      for (const id of corpIds) {
-        const corp = candidateCorpById.get(id);
-        if (corp) lockKeys.push(`equityPools:${equityPoolCurrency(corp)}`);
-      }
-      return rebalanceLocks.run(lockKeys, async () => {
-        try {
-          const shared: FundRebalanceReads = {
-            audit: sharedAudit,
-            bondPrincipalAnchor: bondPrincipalByFundId.get(fund._id.toString()),
-            ...(equityPools ? { equityPools } : {}),
-            resolveSellTurn,
-            ...(openBidsByFundId
-              ? { openBids: openBidsByFundId.get(fund._id.toString()) ?? [] }
-              : {}),
-            resolveSellRates,
-            ...(options?.reuseRebalanceReads !== false
-              ? { txThresholds: bondDeployThresholds, turnLengthMinutes }
-              : {}),
-          };
-          const float = await executeFundTargetFloatTrades(
-            db,
-            fund,
-            candidateCorps,
-            exchangeRates,
-            capRemainingByCorpId,
-            currentTurn,
-            shared
-          );
-          if (float) {
-            result.floatPurchases += float.buys;
-            if (float.buys || float.sells) dirtyFunds.add(String(fund._id));
-            quoteStages.push({ fund, plan: float.plan, shared });
-          }
-        } catch (err) {
-          dirtyFunds.add(String(fund._id));
-          const message = err instanceof Error ? err.message : String(err);
-          result.errors.push(`Fund ${fund.slug} rebalance: ${message}`);
-        }
-      });
-    });
+    const quoteStages = await executeFundTargetFloatPass(
+      db,
+      rebalancing,
+      candidateCorps,
+      exchangeRates,
+      capRemainingByCorpId,
+      currentTurn,
+      (fund): FundRebalanceReads => ({
+        audit: sharedAudit,
+        bondPrincipalAnchor: bondPrincipalByFundId.get(String(fund._id)),
+        equityPools,
+        resolveSellTurn,
+        openBids: openBidsByFundId && (openBidsByFundId.get(String(fund._id)) ?? []),
+        resolveSellRates,
+        ...(options?.reuseRebalanceReads !== false
+          ? { txThresholds: bondDeployThresholds, turnLengthMinutes }
+          : {}),
+      }),
+      { result, dirtyFunds }
+    );
     try {
       await settleFundTargetQuoteStages(
         db,
@@ -1199,6 +1207,12 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   if (redemptionPassContext) {
     redemptionPassContext.corpById = new Map(corps.map((corp) => [String(corp._id), corp]));
     redemptionPassContext.holderLocks = new KeyedQueue();
+    redemptionPassContext.payoutWave = createQueuedPayoutWave(
+      db,
+      redemptionPassContext.holderLocks,
+      deferReporting,
+      claimOrder
+    );
     redemptionPassContext.equityLiquidityLocks = new KeyedQueue();
     redemptionPassContext.equityPools = pools;
     redemptionPassContext.bondLiquidity = lazyRedemptionBondLiquidity(
@@ -1207,6 +1221,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     );
     redemptionPassContext.fxByCurrency = ratesByCurrency;
     redemptionPassContext.turn = currentTurn;
+    redemptionPassContext.deferReporting = deferReporting;
   }
   const claimAllotments = new Map<string, number>();
   for (const fundId of claimOrder) {
@@ -1384,6 +1399,14 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
         const feeFunds = [...settledFunds.values()].filter((fund) => fund.status === "active");
         const fees = await chargeSponsorExpenseFees(db, feeFunds, currentTurn, {
           txThresholds: bondDeployThresholds,
+          exchangeRates,
+          bondPrincipalByFundId: await refreshFeeBondPrincipal(
+            db,
+            feeFunds,
+            exchangeRates,
+            bondPrincipalByFundId,
+            changedRedemptionFundIds
+          ),
         });
         result.expenseFeesCharged = fees.fundsCharged;
         result.expenseFeeAnchor = fees.totalFeeAnchor;

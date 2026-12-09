@@ -1,4 +1,5 @@
-import type { Corporation, ShareListing, ShareOrder } from "@/lib/db/types";
+import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
+import type { ShareListing } from "@/lib/db/types/shareListings";
 
 /**
  * Compute the number of shares accounted for in a corporation's books.

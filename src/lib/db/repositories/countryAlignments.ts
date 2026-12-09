@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { CountryAlignment } from "../types";
+import type { CountryAlignment } from "@/lib/db/types/countryAlignment";
 import type { CollectionSource } from "./source";
 
 /**

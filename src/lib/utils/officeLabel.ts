@@ -1,6 +1,6 @@
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
-import type { OfficeType } from "@/lib/db/types";
+import type { OfficeType } from "@/lib/db/types/character";
 
 /**
  * Resolve the human-readable office label for a player. Reads the country's

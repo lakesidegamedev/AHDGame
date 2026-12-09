@@ -632,7 +632,8 @@ fn support_indices(bits: &[u64]) -> impl Iterator<Item = usize> + '_ {
 }
 
 struct Tableau {
-    coefficients: Vec<Vec<f64>>,
+    coefficients: Vec<f64>,
+    col_cap: usize,
     physical_columns: Vec<usize>,
     width: usize,
     row_stride: usize,
@@ -643,19 +644,20 @@ struct Tableau {
 
 impl Tableau {
     fn new(n: usize, m: usize) -> Self {
-        let width = n + m;
-        let row_stride = width.div_ceil(64);
+        let col_cap = n + m;
+        let row_stride = col_cap.div_ceil(64);
         let column_stride = m.div_ceil(64);
         let mut physical_columns: Vec<_> = (0..n).collect();
-        physical_columns.resize(width, usize::MAX);
+        physical_columns.resize(col_cap, usize::MAX);
         Self {
-            coefficients: vec![vec![0.0; n]; m],
+            coefficients: vec![0.0; m * col_cap],
+            col_cap,
             physical_columns,
             width: n,
             row_stride,
             column_stride,
             by_row: vec![0; row_stride * m],
-            by_column: vec![0; column_stride * width],
+            by_column: vec![0; column_stride * col_cap],
         }
     }
 
@@ -672,7 +674,8 @@ impl Tableau {
 
     #[inline]
     fn set(&mut self, row: usize, column: usize, value: f64) {
-        self.coefficients[row][self.physical_columns[column]] = value;
+        let physical = self.physical_columns[column];
+        self.coefficients[row * self.col_cap + physical] = value;
         if value != 0.0 {
             self.mark(row, column, true);
         }
@@ -682,13 +685,6 @@ impl Tableau {
         if self.physical_columns[column] == usize::MAX {
             self.physical_columns[column] = self.width;
             self.width += 1;
-            let reserve = (self.physical_columns.len() - self.width + 1).min(16);
-            for values in &mut self.coefficients {
-                if values.len() == values.capacity() {
-                    values.reserve_exact(reserve);
-                }
-                values.push(0.0);
-            }
             self.set(row, column, 1.0);
         }
     }
@@ -822,8 +818,9 @@ fn solve_tableau_from_bounds(
         pivot_rows.clear();
         pivot_rows.extend(support_indices(tableau.rows_for(ent)));
         let ent_physical = tableau.physical_columns[ent];
+        let col_cap = tableau.col_cap;
         for &i in &pivot_rows {
-            let movement = tableau.coefficients[i][ent_physical] * direction;
+            let movement = tableau.coefficients[i * col_cap + ent_physical] * direction;
             let available = if movement > tolerance {
                 values[i] / movement
             } else if movement < -tolerance {
@@ -849,14 +846,14 @@ fn solve_tableau_from_bounds(
         let entering_value = nonbasic[ent] + direction * step;
         // Implicit zero movements matter only for a negative-zero RHS.
         negative_zero_rows.retain(|&i| {
-            let coefficient = tableau.coefficients[i][ent_physical];
+            let coefficient = tableau.coefficients[i * col_cap + ent_physical];
             if coefficient == 0.0 {
                 values[i] -= coefficient * direction * step;
             }
             values[i].to_bits() == (-0.0_f64).to_bits()
         });
         for &i in &pivot_rows {
-            values[i] -= tableau.coefficients[i][ent_physical] * direction * step;
+            values[i] -= tableau.coefficients[i * col_cap + ent_physical] * direction * step;
             if values[i].to_bits() == (-0.0_f64).to_bits() {
                 negative_zero_rows.insert(i);
             } else {
@@ -880,14 +877,15 @@ fn solve_tableau_from_bounds(
         };
 
         tableau.materialize_slack(lv, old_basic);
-        let pivot_row = &mut tableau.coefficients[lv];
-        let pivot_value = pivot_row[ent_physical];
+        let pivot_row_start = lv * col_cap;
+        let pivot_value = tableau.coefficients[pivot_row_start + ent_physical];
         pivot_columns.clear();
         let row_start = lv * tableau.row_stride;
         for column in support_indices(&tableau.by_row[row_start..row_start + tableau.row_stride]) {
             let physical = tableau.physical_columns[column];
-            pivot_row[physical] /= pivot_value;
-            pivot_columns.push((column, physical, pivot_row[physical]));
+            let v = tableau.coefficients[pivot_row_start + physical] / pivot_value;
+            tableau.coefficients[pivot_row_start + physical] = v;
+            pivot_columns.push((column, physical, v));
         }
         for &(column, _, value) in &pivot_columns {
             if value == 0.0 {
@@ -907,8 +905,8 @@ fn solve_tableau_from_bounds(
                 let mut offset = 0;
                 for &i in &pivot_rows {
                     if i != lv {
-                        let (_, tail) = remaining.split_at_mut(i - offset);
-                        let (row, tail) = tail.split_first_mut().unwrap();
+                        let (_, rest) = remaining.split_at_mut((i - offset) * col_cap);
+                        let (row, tail) = rest.split_at_mut(col_cap);
                         rows.push((i, row));
                         remaining = tail;
                         offset = i + 1;
@@ -944,7 +942,7 @@ fn solve_tableau_from_bounds(
                     let by_row = &mut tableau.by_row[i * row_stride..];
                     let by_column = &mut tableau.by_column;
                     eliminate_row(
-                        &mut tableau.coefficients[i],
+                        &mut tableau.coefficients[i * col_cap..(i + 1) * col_cap],
                         ent_physical,
                         &pivot_columns,
                         |column, present| {

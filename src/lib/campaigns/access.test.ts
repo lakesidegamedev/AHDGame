@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { isCampaignRunningMateUser } from "./access";
-import type { Campaign } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
 
 function makeCampaign(overrides: Partial<Campaign> = {}): Campaign {
   return {

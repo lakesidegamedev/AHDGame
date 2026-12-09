@@ -19,7 +19,7 @@ import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { getSimulatedCountryIds } from "@/lib/countryAccess";
 import { NATIONAL_SCOPE } from "@/lib/constants/nationalScope";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
-import { getSeatIdFromElection } from "@/lib/seats";
+import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import {
   findCountriesMissingFederalBudget,
   findFederalBudgetCountryMismatches,

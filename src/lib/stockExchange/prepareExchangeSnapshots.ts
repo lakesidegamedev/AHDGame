@@ -179,8 +179,8 @@ export async function prepareExchangeSnapshots(currentTurn: number, db?: Db) {
   // corporation that needs the fallback for any target has no row at or
   // before turn48Ago, so every row it owns is inside the window and its
   // oldest row in the window is its oldest row.
-  const earliestBranch = () => [
-    { $match: { corporationId: { $in: corpIds }, turn: { $gte: turn48Ago } } },
+  const earliestBranch = (fallbackCorpIds: ObjectId[] = corpIds) => [
+    { $match: { corporationId: { $in: fallbackCorpIds }, turn: { $gte: turn48Ago } } },
     // Exact reverse of { corporationId: 1, turn: -1 } so the index is walked
     // backwards as a DISTINCT_SCAN. { corporationId: 1, turn: 1 } matches
     // neither direction and sorts the whole window in memory.

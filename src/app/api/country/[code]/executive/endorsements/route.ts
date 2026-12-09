@@ -17,14 +17,11 @@ import { isPrimaryEnded } from "@/lib/elections/phases";
 import { createExecutiveEndorsement } from "@/lib/governorOffice/endorsements/createExecutiveEndorsement";
 import { getNationalStateId } from "@/lib/policy/nationalStateId";
 import { GOVERNOR_ENDORSEMENT_ACTION_COST } from "@/lib/constants/governorOffice";
-import type {
-  Election,
-  ElectionCandidate,
-  ExecutiveEndorsement,
-  GovernorOfficeState,
-  PoliticalParty,
-  State,
-} from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { ExecutiveEndorsement } from "@/lib/db/types/executiveEndorsement";
+import type { GovernorOfficeState } from "@/lib/db/types/governorOfficeState";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
 import { buildPartyIdResolver } from "@/lib/parties/partyMatch";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";

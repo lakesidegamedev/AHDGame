@@ -11,7 +11,7 @@ import { corporateDiscretionaryCashGuard } from "@/lib/corporations/rules/discre
 import type { Db, ObjectId } from "mongodb";
 import { withSessionDb, boundSession } from "@/lib/db/sessionDb";
 import { hasProtectedConstructionProperty } from "@/lib/corporations/securedConstructionProperty";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {

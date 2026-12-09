@@ -13,7 +13,7 @@ import {
   PRIORITY_REGION_GOVERNOR_ANCHOR_BONUS,
   PRIORITY_REGION_LOCKOUT_TURNS,
   PRIORITY_REGION_MAX_STATES,
-} from "@/lib/turn/politicalStrength/strengthConstants";
+} from "@/lib/politicalStrength/strengthConstants";
 
 describe("maxClusterSize", () => {
   it("returns the base MAX_STATES without anchor", () => {

@@ -13,9 +13,9 @@
  * the same keys would move money twice, so resume the receipt first.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { Bond } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
-import { buildSovereignMaturityPayoutLegs } from "@/lib/bonds/sovereign";
+import { getNationalBudgetId, buildSovereignMaturityPayoutLegs } from "@/lib/bonds/sovereign";
 import {
   resolveSovereignMaturityPayoutLegs,
   type SovereignMaturityLiveTargets,
@@ -133,6 +133,119 @@ export async function settleSovereignMaturityWaves(
   };
 }
 
+/** Settle already-escrow-funded per-bond maturities (e.g. after rollover refunding) in per-country waves. */
+export async function settleFundedSovereignMaturityWaves(
+  db: Db,
+  input: {
+    turn: number;
+    now: Date;
+    perBond: readonly Bond[];
+    maturityPlans: ReadonlyMap<string, SovereignMaturityPlan>;
+    wave: SovereignMaturityWave;
+    liveTargets?: SovereignMaturityLiveTargets;
+    lock: KeyedQueue;
+    lanes: number;
+  }
+): Promise<{ settled: Map<string, PartialTxEntry[] | null>; remaining: Bond[] }> {
+  const settled = new Map<string, PartialTxEntry[] | null>();
+  if (!input.perBond.length) return { settled, remaining: [] };
+  const refreshed = await bondsCollection(db)
+    .find({ _id: { $in: input.perBond.map((bond) => bond._id) } })
+    .toArray();
+  const byCountry = new Map<string, SovereignMaturityWaveCountry>();
+  for (const bond of refreshed) {
+    const bondId = bond._id.toHexString();
+    const plan = input.maturityPlans.get(bondId);
+    const claim = bond.sovereignMaturityClaim;
+    if (!bond.countryId || !plan || !claim) continue;
+    const novation =
+      claim.publicFloatDisposition?.mode === "novation" &&
+      claim.publicFloatDisposition.status === "applied"
+        ? claim.publicFloatDisposition
+        : undefined;
+    const budgetId = getNationalBudgetId(bond.countryId);
+    const owed = novation?.residualAmountLocal ?? claim.amountLocal;
+    if (
+      bond.matured ||
+      bond.defaulted ||
+      plan.bankUnits > 0 ||
+      claim.id !== `sovereign-maturity:${bondId}:${bond.maturityTurn}` ||
+      claim.dueTurn !== bond.maturityTurn ||
+      claim.currencyCode !== plan.currencyCode ||
+      claim.amountLocal !== plan.nonBankRepaymentLocal ||
+      claim.paid === true ||
+      claim.forcedRollover ||
+      claim.fundingAttemptTurn !== undefined ||
+      input.wave.inFlightMaturityClaimIds.has(claim.id) ||
+      input.wave.waveOwnedBondIds.has(bondId) ||
+      !isCashSovereignMaturityDisposition(claim.publicFloatDisposition) ||
+      !Number.isFinite(owed) ||
+      owed < 0 ||
+      claim.escrowLocal !== owed ||
+      bond.publicFloat > (novation?.acceptedUnits ?? 0) ||
+      (novation &&
+        (novation.budgetId !== budgetId ||
+          novation.budgetCountryId !== input.wave.budgetById.get(budgetId)?.countryId ||
+          novation.budgetCurrencyCode !==
+            (input.wave.budgetById.get(budgetId)?.currencyCode ?? null) ||
+          claim.treasuryLocalPerAnchor !== plan.treasuryValuation.anchorRate))
+    )
+      continue;
+    const existing = byCountry.get(bond.countryId);
+    if (existing) {
+      if (
+        existing.currencyCode !== claim.currencyCode ||
+        existing.localPerAnchor !== claim.treasuryLocalPerAnchor
+      )
+        continue;
+      existing.bonds.push({ bond, plan });
+    } else {
+      byCountry.set(bond.countryId, {
+        countryId: bond.countryId,
+        budgetId,
+        currencyCode: claim.currencyCode,
+        localPerAnchor: claim.treasuryLocalPerAnchor,
+        bonds: [{ bond, plan }],
+        bankClaimReserveLocal: 0,
+      });
+    }
+  }
+  if (byCountry.size > 0) {
+    await runInLanes(
+      interleaveByKey([...byCountry.values()], (wave) => wave.countryId),
+      input.lanes,
+      async (waveCountry) => {
+        const claims = new Map(
+          waveCountry.bonds.map(({ bond }) => [
+            bond._id.toHexString(),
+            bond.sovereignMaturityClaim!,
+          ])
+        );
+        const keys = [
+          `federalBudget:${waveCountry.budgetId}`,
+          ...waveCountry.bonds.flatMap(({ bond, plan }) => [
+            `bonds:${bond._id.toHexString()}`,
+            ...plan.holderLegs.map((leg) => `${leg.collection}:${String(leg.filter._id)}`),
+          ]),
+        ];
+        await input.lock.run(keys, async () => {
+          if (!(await reserveWaveFundingTurn(db, waveCountry, claims, input.turn))) return;
+          const outcome = await settleWavePayoutChunks(db, input, waveCountry, "refunded-payout");
+          for (const [bondId, entries] of outcome.entries) settled.set(bondId, entries);
+          for (const bondId of outcome.held) settled.set(bondId, null);
+        });
+      }
+    );
+  }
+  const byId = new Map(refreshed.map((bond) => [bond._id.toHexString(), bond] as const));
+  const remaining = input.perBond.flatMap((bond) => {
+    const id = bond._id.toHexString();
+    if (settled.has(id)) return [];
+    return [byId.get(id) ?? bond];
+  });
+  return { settled, remaining };
+}
+
 /**
  * Finish a wave a crash left half applied, then report the bonds it matured.
  * Its receipt froze the legs and the retirements, so finishing it moves exactly
@@ -247,6 +360,20 @@ async function settleCountryWave(
   if (!(funding.status === "applied" || (funding.status === "replayed" && !funding.error)))
     return { entries: new Map(), skipped: [], held: skipped };
 
+  return settleWavePayoutChunks(db, input, fundedWave, "payout");
+}
+
+async function settleWavePayoutChunks(
+  db: Db,
+  input: {
+    turn: number;
+    now: Date;
+    liveTargets?: SovereignMaturityLiveTargets;
+  },
+  fundedWave: SovereignMaturityWaveCountry,
+  stage: "payout" | "refunded-payout"
+): Promise<WaveOutcome> {
+  const bonds = fundedWave.bonds;
   const entries = new Map<string, PartialTxEntry[]>();
   const payoutSkipped: string[] = [];
   const payoutHeld: string[] = [];
@@ -263,7 +390,7 @@ async function settleCountryWave(
       const resolved = await resolveSovereignMaturityPayoutLegs(
         db,
         quote.holderLegs,
-        { currencyCode: waveCountry.currencyCode, localPerAnchor: waveCountry.localPerAnchor },
+        { currencyCode: fundedWave.currencyCode, localPerAnchor: fundedWave.localPerAnchor },
         input.liveTargets
       );
       payoutLegsByBond.set(
@@ -271,25 +398,26 @@ async function settleCountryWave(
         buildSovereignMaturityPayoutLegs({
           bondId: bond._id,
           claimId: quote.id,
-          currencyCode: waveCountry.currencyCode,
-          treasuryLocalPerAnchor: waveCountry.localPerAnchor,
+          currencyCode: fundedWave.currencyCode,
+          treasuryLocalPerAnchor: fundedWave.localPerAnchor,
           amountLocal: quote.amountLocal,
           holderLegs: resolved,
         })
       );
       figuresByBond.set(bond._id.toHexString(), sovereignMaturityRetirementFigures(bond, quote));
     }
-    let payout = await settleTransition(
-      db,
-      sovereignMaturityWavePayoutTransition({
-        wave: { ...fundedWave, bonds: chunk },
-        turn: input.turn,
-        now: input.now,
-        payoutLegsByBond,
-        figuresByBond,
-        chunk: start / PAYOUT_CHUNK_BONDS,
-      })
-    );
+    const transition = sovereignMaturityWavePayoutTransition({
+      wave: { ...fundedWave, bonds: chunk },
+      turn: input.turn,
+      now: input.now,
+      payoutLegsByBond,
+      figuresByBond,
+      chunk: start / PAYOUT_CHUNK_BONDS,
+    });
+    if (stage === "refunded-payout") {
+      transition.key = `sovereign-maturity-wave:${fundedWave.countryId}:${input.turn}:refunded-payout:${start / PAYOUT_CHUNK_BONDS}`;
+    }
+    let payout = await settleTransition(db, transition);
     if (payout.status === "partial" || (payout.status === "replayed" && payout.error))
       payout = await resumeSettlement(db, payout.key);
     // A refused payout moved nothing: the escrow stays funded and the per-bond
@@ -302,20 +430,32 @@ async function settleCountryWave(
       payoutHeld.push(...chunkIds);
       continue;
     }
-    for (const { bond, plan } of chunk)
+    for (const { bond, plan } of chunk) {
+      const claim = bond.sovereignMaturityClaim;
+      const novation =
+        claim?.publicFloatDisposition?.mode === "novation" &&
+        claim.publicFloatDisposition.status === "applied"
+          ? claim.publicFloatDisposition
+          : undefined;
+      const paidLocal =
+        stage === "refunded-payout" && claim
+          ? (novation?.residualAmountLocal ?? claim.amountLocal)
+          : undefined;
       entries.set(
         bond._id.toHexString(),
         sovereignMaturityLedgerEntries(
           {
             bondId: bond._id.toHexString(),
-            countryId: waveCountry.countryId,
+            countryId: fundedWave.countryId,
             couponRate: bond.couponRate,
           },
           plan,
           input.turn,
-          input.now
+          input.now,
+          paidLocal
         )
       );
+    }
   }
   return { entries, skipped: payoutSkipped, held: payoutHeld };
 }
@@ -450,9 +590,10 @@ function sovereignMaturityLedgerEntries(
   bond: { bondId: string; countryId: string; couponRate: number },
   plan: SovereignMaturityPlan,
   turn: number,
-  now: Date
+  now: Date,
+  paidLocalOverride?: number
 ): PartialTxEntry[] {
-  const paidLocal = plan.nonBankRepaymentLocal;
+  const paidLocal = paidLocalOverride ?? plan.nonBankRepaymentLocal;
   return [
     ...plan.maturityEntries,
     {

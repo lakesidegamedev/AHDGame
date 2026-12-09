@@ -2,7 +2,6 @@
 
 import { PresidentialBillRequests } from "@/app/congress/components/PresidentialBillRequests";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
-import { CountryAnnouncement } from "./CountryAnnouncement";
 
 import { useHasSession } from "@/contexts/AuthDataContext";
 import { InlineError } from "@/components/ui/InlineError";
@@ -13,6 +12,7 @@ import Link from "next/link";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { PartyChip } from "@/app/congress/components/CongressShared";
 import ImpeachmentPanel from "./ImpeachmentPanel";
+import { VetoMessageModal } from "@/app/country/[code]/region/[id]/office/tabs/legislation/VetoMessageModal";
 import { ExecutiveStatusBanner } from "./ExecutiveStatusBanner";
 import { useToast } from "@/contexts/ToastContext";
 import { Skeleton, CardSkeleton, TabRowSkeleton, ListRowSkeleton } from "@/components/ui";
@@ -151,6 +151,7 @@ export default function WhiteHouseClient({
   const [submitting, setSubmitting] = useState(false);
   const [resignLoading, setResignLoading] = useState(false);
   const [billActionId, setBillActionId] = useState<string | null>(null);
+  const [vetoModalBill, setVetoModalBill] = useState<PendingBill | null>(null);
   // Seeded from `?tab=` so a link can open a specific tab (matches
   // CentralBankClient/CongressClient). Initial state only: clicking a tab does
   // not rewrite the URL. The seed is re-gated once `data` arrives, since viewer
@@ -561,8 +562,6 @@ export default function WhiteHouseClient({
           />
         )}
 
-        <CountryAnnouncement countryId={countryId as CountryId} />
-
         {/* Tabs — Address + Orders tabs only visible to President + admin */}
         <nav
           className="-mt-2 flex min-w-0 gap-1 overflow-x-auto border-b border-card-border pb-2"
@@ -605,7 +604,9 @@ export default function WhiteHouseClient({
           )}
         </nav>
 
-        {activeTab === "address" && <WhiteHouseAddressTab countryId={countryId} />}
+        {activeTab === "address" && (data.isPresident || data.isAdmin) && (
+          <WhiteHouseAddressTab countryId={countryId} />
+        )}
         {activeTab === "orders" && <WhiteHouseOrdersTab countryId={countryId} />}
         {activeTab === "endorsements" && <WhiteHouseEndorsementsTab countryId={countryId} />}
 
@@ -930,7 +931,7 @@ export default function WhiteHouseClient({
                                   Sign
                                 </button>
                                 <button
-                                  onClick={() => handleBillAction(b.id, "veto")}
+                                  onClick={() => setVetoModalBill(b)}
                                   disabled={billActionId !== null}
                                   className="min-h-[36px] touch-manipulation rounded-md border border-error/50 bg-error/20 px-3.5 py-1 text-body-sm font-medium text-error transition-colors hover:bg-error/30 disabled:opacity-50"
                                 >
@@ -949,6 +950,20 @@ export default function WhiteHouseClient({
           </>
         )}
       </main>
+
+      <VetoMessageModal
+        key={vetoModalBill?.id ?? "closed"}
+        open={vetoModalBill !== null}
+        billTitle={vetoModalBill?.title ?? ""}
+        endpointUrl={`/api/whitehouse/bills/${vetoModalBill?.id ?? ""}/action`}
+        basePayload={{ decision: "veto" }}
+        onClose={() => setVetoModalBill(null)}
+        onSuccess={() => {
+          setVetoModalBill(null);
+          showToast("Bill vetoed", "success");
+          void fetchData();
+        }}
+      />
 
       {/* VP Nominate Modal */}
       {vpNominateModal && (

@@ -17,9 +17,9 @@ import {
   processNppBillSponsorship,
 } from "../../turn/npp/billSponsorship";
 import type { NPPContext } from "../../turn/npp/context";
-import type { NPP } from "../../db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import type { ElectedOfficial } from "../../db/types/officials";
-import type { LegislationType } from "../../db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

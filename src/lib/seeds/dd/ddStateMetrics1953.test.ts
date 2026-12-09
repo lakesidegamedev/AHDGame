@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ddStateMetrics1953 } from "./ddStateMetrics1953";
+import { ddStateMetrics1953 } from "../../countries/dd/data/ddStateMetrics1953";
 
 describe("1953 GDR regional macro texture", () => {
   it("varies labor friction, poverty, and fertility without moving the national baseline", () => {

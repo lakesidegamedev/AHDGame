@@ -24,9 +24,11 @@
 
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { GameConfig, GameState, State } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
 import type { CountryId } from "@/lib/constants/countries";
-import { commandEconomySoeSectors, isCommandEconomy } from "@/lib/constants/commandEconomy";
+import { commandEconomySoeSectors, isCommandEconomy } from "@/lib/economy/rules/commandEconomy";
 import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 import { generateCountryOwnedSeedData } from "@/lib/seeds/reference/budgets";

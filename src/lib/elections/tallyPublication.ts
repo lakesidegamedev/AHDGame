@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { VoteTurnSnapshot } from "@/lib/db/types";
+import type { VoteTurnSnapshot } from "@/lib/db/types/voteTally";
 
 /** Publish only over the exact cumulative revision underlying a slice. */
 export function tallyPublicationFilter(input: {

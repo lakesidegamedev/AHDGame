@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { fetchAllElections } from "@/lib/elections/fetchAllElections";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import type { RaceIndexElection } from "@/lib/campaignManager/raceIndexResponse";
-import { buildRaceIndex, type CmRace } from "@/lib/campaignManager/rules";
+import { buildRaceIndex, type CmRace } from "@/lib/campaignManager/rules/raceIndex";
 
 /**
  * One read per country, race type and turn: finished races only change when a

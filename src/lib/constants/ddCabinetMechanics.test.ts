@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DD_CABINET_MECHANICS } from "./ddCabinetMechanics";
-import { DD_CABINET_POSITIONS } from "./ddCabinet";
+import { DD_CABINET_MECHANICS } from "@/lib/countries/dd/cabinet/ddCabinetMechanics";
+import { DD_CABINET_POSITIONS } from "@/lib/countries/dd/cabinet/ddCabinet";
 import { PERPETUAL_YEAR } from "@/lib/cabinet/rosterEra";
 
 describe("DD cabinet departments", () => {

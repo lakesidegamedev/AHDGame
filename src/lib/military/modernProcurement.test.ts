@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  UNIT_TYPES,
-  archetypeResearchBlock,
-  getUnitTypesForYear,
-  type UnitArchetype,
-} from "@/lib/constants/militaryCore";
+import { UNIT_TYPES, type UnitArchetype } from "@/lib/constants/militaryCoreTables";
+import { archetypeResearchBlock, getUnitTypesForYear } from "@/lib/military/rules/unitModel";
 import { DEFENCE_STRATEGY_COMPONENT } from "./arsenalComponents";
 import type { UnitDomain } from "@/lib/db/types/militaryUnit";
 

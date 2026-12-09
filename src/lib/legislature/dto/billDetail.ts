@@ -1,6 +1,6 @@
 import type { CountryId } from "@/lib/constants/countries";
 import type { BillWhipPanelData } from "@/lib/congress/billWhipPanelData";
-import type { ProvisionDisplay } from "@/lib/legislature/provisionEnrichment";
+import type { ProvisionDisplay } from "@/lib/legislature/provisionEnrichment/types";
 import type { VoteShiftPreview } from "@/lib/legislature/voteShiftPreview";
 
 export interface BillDetail {

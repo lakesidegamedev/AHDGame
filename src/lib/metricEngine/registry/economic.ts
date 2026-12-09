@@ -501,6 +501,16 @@ export const wageGrowthNode: RegistryNode = {
       real = ((cur - prev) / prev) * TURNS_PER_YEAR * 100;
     }
     const realClamped = Math.max(REAL_WAGE_CLAMP[0], Math.min(REAL_WAGE_CLAMP[1], real));
+    if (trade?.consumerExpectationsEnabled === true) {
+      const expInfl = trade.expectedInflation ?? laggedInflation;
+      const target = trade.targetInflation ?? 2;
+      // Downward nominal wage rigidity: wages resist cuts in deflation while chasing high inflation.
+      if (laggedInflation < 0) {
+        return realClamped + Math.max(-0.05, laggedInflation * 0.05);
+      }
+      const passthrough = expInfl > target + 3 ? 0.65 : 0.35;
+      return realClamped + passthrough * laggedInflation;
+    }
     return realClamped + WAGE_INFLATION_PASSTHROUGH * laggedInflation;
   },
 };
@@ -594,7 +604,7 @@ export const consumerConfidenceNode: RegistryNode = {
   categoryId: "economic",
   metricId: "consumerConfidence",
   kind: "derived",
-  inputs: ["economic.unemploymentRate", "economic.costOfLiving"],
+  inputs: ["economic.unemploymentRate", "economic.costOfLiving", { provider: "fiscalTradeInputs" }],
   bounds: [0, 100],
   inertia: 0.8,
   maxPolicyDelta: 25,
@@ -603,9 +613,18 @@ export const consumerConfidenceNode: RegistryNode = {
   compute: (ctx) => {
     const unemployment = ctx.current["economic.unemploymentRate"] ?? 5;
     const costOfLiving = ctx.current["economic.costOfLiving"] ?? 100; // 100-centered index
-    // Target centered at 60: each point of unemployment above 5 shaves ~2.5;
-    // each cost-of-living point above 100 shaves ~0.3. Bounds clamp the extremes.
-    return 60 - (unemployment - 5) * 2.5 - (costOfLiving - 100) * 0.3;
+    const trade = ctx.providers["fiscalTradeInputs"] as FiscalTradeInputs | undefined;
+    let priceInstabilityDrag = 0;
+    if (trade?.consumerExpectationsEnabled === true) {
+      const exp = trade.expectedInflation ?? trade.inflationRate ?? 2;
+      const target = trade.targetInflation ?? 2;
+      if (exp < -0.5) {
+        priceInstabilityDrag = Math.min(18, (-exp - 0.5) * 3.0);
+      } else if (exp > target + 1.5) {
+        priceInstabilityDrag = Math.min(20, (exp - (target + 1.5)) * 2.0);
+      }
+    }
+    return 60 - (unemployment - 5) * 2.5 - (costOfLiving - 100) * 0.3 - priceInstabilityDrag;
   },
 };
 
@@ -624,7 +643,11 @@ export const investorConfidenceNode: RegistryNode = {
   categoryId: "economic",
   metricId: "investorConfidence",
   kind: "derived",
-  inputs: ["economic.gdpGrowth", "economic.smallBusinessFormation"],
+  inputs: [
+    "economic.gdpGrowth",
+    "economic.smallBusinessFormation",
+    { provider: "fiscalTradeInputs" },
+  ],
   bounds: [0, 100],
   inertia: 0.8,
   maxPolicyDelta: 25,
@@ -633,9 +656,18 @@ export const investorConfidenceNode: RegistryNode = {
   compute: (ctx) => {
     const gdp = ctx.current["economic.gdpGrowth"] ?? NEUTRAL_GDP_GROWTH;
     const smallBusiness = ctx.current["economic.smallBusinessFormation"] ?? 8; // root
-    // Target centered at 60: each point of growth above neutral adds ~4; each
-    // small-business-formation point above 8 adds ~1.5.
-    return 60 + (gdp - NEUTRAL_GDP_GROWTH) * 4 + (smallBusiness - 8) * 1.5;
+    const trade = ctx.providers["fiscalTradeInputs"] as FiscalTradeInputs | undefined;
+    let valuationDrag = 0;
+    if (trade?.consumerExpectationsEnabled === true) {
+      const exp = trade.expectedInflation ?? trade.inflationRate ?? 2;
+      const target = trade.targetInflation ?? 2;
+      if (exp < -0.5) {
+        valuationDrag = Math.min(18, (-exp - 0.5) * 3.5);
+      } else if (exp > target + 2.5) {
+        valuationDrag = Math.min(20, (exp - (target + 2.5)) * 2.0);
+      }
+    }
+    return 60 + (gdp - NEUTRAL_GDP_GROWTH) * 4 + (smallBusiness - 8) * 1.5 - valuationDrag;
   },
 };
 

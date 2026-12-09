@@ -106,7 +106,10 @@ export async function POST(request: Request) {
       { $set: { [`savingsAccountsOpened.${currency}`]: true, updatedAt: now } }
     );
 
-    const after = await charactersCollection(db).findOne({ _id: character._id });
+    const after = await charactersCollection(db).findOne(
+      { _id: character._id },
+      { projection: { countryId: 1, savingsOnHand: 1, currencyBalances: 1 } }
+    );
     if (after) {
       await insertSavingsLedgerEntry(db, {
         characterId: character._id,

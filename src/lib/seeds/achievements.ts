@@ -1,5 +1,5 @@
 import { ObjectId } from "mongodb";
-import type { Achievement } from "@/lib/db/types";
+import type { Achievement } from "@/lib/db/types/achievement";
 
 import { CONTEST_ACHIEVEMENTS } from "@/lib/contests/achievementDefinitions";
 import { SCOTUS_ACHIEVEMENTS } from "@/lib/scotus/achievementDefinitions";

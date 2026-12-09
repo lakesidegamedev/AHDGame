@@ -15,12 +15,14 @@ export const GROUP_ADVISORY_MARKET_SHARE = 0.8;
 
 export const GROUP_MERGE_BASE_TURNS = 24;
 export const GROUP_MERGE_BANK_EXTRA_TURNS = 12;
+export const GROUP_MERGE_MIN_TURNS = 12;
+export const GROUP_MERGE_SPEEDUP_EXPONENT = 2;
 export const GROUP_MERGE_BASE_FEE_ANCHOR = 2_500_000;
 export const GROUP_MERGE_ASSET_FEE_RATE = 0.05;
 export const GROUP_MERGE_BANK_FEE_ANCHOR = 5_000_000;
 export const GROUP_MERGE_MINORITY_PREMIUM_RATE = 0.1;
 export const GROUP_MERGE_MARGIN_PENALTY = -10;
-export const GROUP_MERGE_COOLDOWN_TURNS = 96;
+export const GROUP_MERGE_COOLDOWN_TURNS = 48;
 
 export const GROUP_TRANSFER_BASE_TURNS = 12;
 export const GROUP_TRANSFER_LARGE_BATCH_TURNS = 18;
@@ -79,13 +81,18 @@ export interface GroupMergeQuoteInput {
   toHasActiveBank: boolean;
   fromBankCurrency?: string | null;
   toBankCurrency?: string | null;
+  /** Optional shortened integration duration (clamped to [GROUP_MERGE_MIN_TURNS, baseTurns]). */
+  targetTurns?: number | null;
 }
 
 export interface GroupMergeQuote {
   twoBanks: boolean;
   currencyConflict: boolean;
+  baseTurns: number;
   turns: number;
+  expediteTurns: number;
   integrationFeeAnchor: number;
+  speedupFeeAnchor: number;
   advisory: AdvisoryFeeSplit;
   hasMinority: boolean;
   fromMinorityShare: number;
@@ -109,6 +116,58 @@ export interface GroupMergeQuote {
 
 const clampPct = (v: number): number => (Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0);
 
+export function groupMergeBaseTurns(twoBanks: boolean): number {
+  return GROUP_MERGE_BASE_TURNS + (twoBanks ? GROUP_MERGE_BANK_EXTRA_TURNS : 0);
+}
+
+export function clampGroupMergeTargetTurns(
+  baseTurns: number,
+  requestedTurns?: number | null
+): number {
+  const safeBase = Math.max(GROUP_MERGE_MIN_TURNS, Math.trunc(baseTurns));
+  if (requestedTurns == null || !Number.isFinite(requestedTurns)) return safeBase;
+  return Math.max(GROUP_MERGE_MIN_TURNS, Math.min(safeBase, Math.trunc(requestedTurns)));
+}
+
+/**
+ * Convex extra financial-services advisory cost to shorten a merger from
+ * `baseTurns` down to `targetTurns` (floor: `GROUP_MERGE_MIN_TURNS = 12`).
+ * Doubling speed (`24t -> 12t`) costs +3x the base integration fee (4x total);
+ * tripling speed on a two-bank merge (`36t -> 12t`) costs +8x (9x total).
+ */
+export function computeMergeSpeedupFeeAnchor(
+  baseIntegrationFeeAnchor: number,
+  baseTurns: number,
+  targetTurns: number
+): number {
+  if (!Number.isFinite(baseIntegrationFeeAnchor) || !(baseIntegrationFeeAnchor > 0)) return 0;
+  const safeBase = Math.max(GROUP_MERGE_MIN_TURNS, Math.trunc(baseTurns));
+  const clamped = clampGroupMergeTargetTurns(safeBase, targetTurns);
+  if (clamped >= safeBase) return 0;
+  const multiplier = Math.pow(safeBase / clamped, GROUP_MERGE_SPEEDUP_EXPONENT) - 1;
+  return Math.max(0, Math.round(baseIntegrationFeeAnchor * multiplier));
+}
+
+/**
+ * Path-independent incremental financial-services fee to accelerate a merger
+ * from `currentTotalTurns` down to `nextTotalTurns`. Accelerating in steps
+ * costs the same total as paying upfront.
+ */
+export function computeMergeSpeedupDeltaAnchor(
+  baseIntegrationFeeAnchor: number,
+  baseTurns: number,
+  currentTotalTurns: number,
+  nextTotalTurns: number
+): number {
+  const safeBase = Math.max(GROUP_MERGE_MIN_TURNS, Math.trunc(baseTurns));
+  const cur = clampGroupMergeTargetTurns(safeBase, currentTotalTurns);
+  const next = clampGroupMergeTargetTurns(safeBase, nextTotalTurns);
+  if (next >= cur) return 0;
+  const targetCumulative = computeMergeSpeedupFeeAnchor(baseIntegrationFeeAnchor, safeBase, next);
+  const currentCumulative = computeMergeSpeedupFeeAnchor(baseIntegrationFeeAnchor, safeBase, cur);
+  return Math.max(0, targetCumulative - currentCumulative);
+}
+
 export function quoteGroupMerge(input: GroupMergeQuoteInput): GroupMergeQuote {
   const fromVal = Math.max(
     0,
@@ -125,13 +184,23 @@ export function quoteGroupMerge(input: GroupMergeQuoteInput): GroupMergeQuote {
       !input.toBankCurrency ||
       input.fromBankCurrency !== input.toBankCurrency);
 
-  const turns = GROUP_MERGE_BASE_TURNS + (twoBanks ? GROUP_MERGE_BANK_EXTRA_TURNS : 0);
+  const baseTurns = groupMergeBaseTurns(twoBanks);
+  const turns = clampGroupMergeTargetTurns(baseTurns, input.targetTurns);
+  const expediteTurns = Math.max(0, baseTurns - turns);
   const integrationFeeAnchor = Math.round(
     GROUP_MERGE_BASE_FEE_ANCHOR +
       fromVal * GROUP_MERGE_ASSET_FEE_RATE +
       (twoBanks ? GROUP_MERGE_BANK_FEE_ANCHOR : 0)
   );
-  const advisory = computeAdvisoryFeeSplit(integrationFeeAnchor, turns);
+  const baseSplit = computeAdvisoryFeeSplit(integrationFeeAnchor, turns);
+  const speedupFeeAnchor = computeMergeSpeedupFeeAnchor(integrationFeeAnchor, baseTurns, turns);
+  const totalAdvisoryAnchor = baseSplit.advisoryAnchor + speedupFeeAnchor;
+  const advisory: AdvisoryFeeSplit = {
+    totalFeeAnchor: integrationFeeAnchor + speedupFeeAnchor,
+    advisoryAnchor: totalAdvisoryAnchor,
+    regulatoryAnchor: baseSplit.regulatoryAnchor,
+    advisoryPerTurnAnchor: totalAdvisoryAnchor > 0 ? totalAdvisoryAnchor / turns : 0,
+  };
 
   const fromMinorityShare = Math.max(0, (100 - fromPct) / 100);
   const toMinorityShare = input.toIsParent ? 0 : Math.max(0, (100 - toPct) / 100);
@@ -173,15 +242,18 @@ export function quoteGroupMerge(input: GroupMergeQuoteInput): GroupMergeQuote {
       : 0;
   const cashBuyoutTotalAnchor = fromBuyoutAnchor + toBuyoutAnchor;
   const buyoutCostAnchor = effectiveMode === "cash" ? cashBuyoutTotalAnchor : 0;
-  const totalUpfrontAnchor = integrationFeeAnchor + buyoutCostAnchor;
+  const totalUpfrontAnchor = integrationFeeAnchor + speedupFeeAnchor + buyoutCostAnchor;
   const resultingOwnershipPct =
     effectiveMode === "stock" ? Math.round(stockParentPct * 100) / 100 : 100;
 
   return {
     twoBanks,
     currencyConflict,
+    baseTurns,
     turns,
+    expediteTurns,
     integrationFeeAnchor,
+    speedupFeeAnchor,
     advisory,
     hasMinority,
     fromMinorityShare,
@@ -421,4 +493,231 @@ export function groupCooldownRemaining(
 ): number {
   if (typeof lastTurn !== "number" || !Number.isFinite(lastTurn)) return 0;
   return Math.max(0, lastTurn + cooldownTurns - currentTurn);
+}
+
+export interface GroupMergeCooldownCheck {
+  blocked: boolean;
+  fromLeft: number;
+  toLeft: number;
+  reason: string | null;
+}
+
+/** Checks per-corporation merger cooldown on both merging parties. */
+export function checkGroupMergeCooldown(input: {
+  fromName: string;
+  fromLastMergeTurn?: number | null;
+  toName: string;
+  toLastMergeTurn?: number | null;
+  currentTurn: number;
+}): GroupMergeCooldownCheck {
+  const fromLeft = groupCooldownRemaining(
+    input.fromLastMergeTurn,
+    GROUP_MERGE_COOLDOWN_TURNS,
+    input.currentTurn
+  );
+  const toLeft = groupCooldownRemaining(
+    input.toLastMergeTurn,
+    GROUP_MERGE_COOLDOWN_TURNS,
+    input.currentTurn
+  );
+  if (fromLeft > 0) {
+    return {
+      blocked: true,
+      fromLeft,
+      toLeft,
+      reason: `${input.fromName} is on merger cooldown for ${fromLeft} more turn(s).`,
+    };
+  }
+  if (toLeft > 0) {
+    return {
+      blocked: true,
+      fromLeft,
+      toLeft,
+      reason: `${input.toName} is on merger cooldown for ${toLeft} more turn(s).`,
+    };
+  }
+  return { blocked: false, fromLeft: 0, toLeft: 0, reason: null };
+}
+
+export interface AdvisoryScheduleSlice {
+  startTurn: number;
+  endTurn: number;
+  perTurnAnchor: number;
+}
+
+export interface AdvisoryCancellationResult {
+  elapsedTurns: number;
+  unspentTurns: number;
+  deliveredAnchor: number;
+  refundAnchor: number;
+}
+
+/**
+ * Computes how many advisory turns have already settled on `<= currentTurn`
+ * versus how many remain unspent on `> currentTurn` for a transition's
+ * schedules. Keeps cancellation refunds strictly conserved.
+ */
+export function computeAdvisoryCancellation(
+  schedules: readonly AdvisoryScheduleSlice[],
+  startedTurn: number,
+  currentTurn: number
+): AdvisoryCancellationResult {
+  let elapsedTurns = 0;
+  let unspentTurns = 0;
+  let deliveredRaw = 0;
+  let refundRaw = 0;
+
+  for (const s of schedules) {
+    if (!Number.isFinite(s.perTurnAnchor) || !(s.perTurnAnchor > 0)) continue;
+    const firstDeliverable = Math.max(Math.trunc(s.startTurn), Math.trunc(startedTurn) + 1);
+    const lastDeliverable = Math.trunc(s.endTurn);
+    if (lastDeliverable < firstDeliverable) continue;
+
+    const deliveredEnd = Math.min(lastDeliverable, Math.trunc(currentTurn));
+    const el = deliveredEnd >= firstDeliverable ? deliveredEnd - firstDeliverable + 1 : 0;
+
+    const unspentStart = Math.max(firstDeliverable, Math.trunc(currentTurn) + 1);
+    const un = lastDeliverable >= unspentStart ? lastDeliverable - unspentStart + 1 : 0;
+
+    elapsedTurns += el;
+    unspentTurns += un;
+    deliveredRaw += el * s.perTurnAnchor;
+    refundRaw += un * s.perTurnAnchor;
+  }
+
+  return {
+    elapsedTurns,
+    unspentTurns,
+    deliveredAnchor: Math.round(deliveredRaw),
+    refundAnchor: Math.round(refundRaw),
+  };
+}
+
+export interface GroupMergeExpediteInput {
+  startedTurn: number;
+  currentEndsTurn: number;
+  baseTurns: number;
+  baseIntegrationFeeAnchor: number;
+  currentTurn: number;
+  existingSchedules: readonly AdvisoryScheduleSlice[];
+  requestedEndsTurn?: number | null;
+}
+
+export interface GroupMergeExpediteQuote {
+  canExpedite: boolean;
+  blockReason: string | null;
+  minEndsTurn: number;
+  maxEndsTurn: number;
+  currentTotalTurns: number;
+  nextEndsTurn: number;
+  nextTotalTurns: number;
+  turnsSaved: number;
+  remainingTurnsAfter: number;
+  extraAdvisoryAnchor: number;
+  unspentAdvisoryAnchor: number;
+  newRemainingAdvisoryAnchor: number;
+  newPerTurnAnchor: number;
+}
+
+/**
+ * Quotes speeding up an in-progress merger using the same cumulative convex
+ * curve as initiation. Repacks unspent base/prior advisory plus 100% of the
+ * incremental speedup surcharge evenly across `[currentTurn + 1, nextEndsTurn]`.
+ */
+export function quoteGroupMergeExpedite(input: GroupMergeExpediteInput): GroupMergeExpediteQuote {
+  const safeBaseTurns = Math.max(GROUP_MERGE_MIN_TURNS, Math.trunc(input.baseTurns));
+  const started = Math.trunc(input.startedTurn);
+  const currentEnds = Math.trunc(input.currentEndsTurn);
+  const currentTurn = Math.trunc(input.currentTurn);
+  const currentTotalTurns = Math.max(1, currentEnds - started);
+
+  const minEndsTurn = Math.max(started + GROUP_MERGE_MIN_TURNS, currentTurn + 1);
+  const maxEndsTurn = currentEnds - 1;
+  const cancellation = computeAdvisoryCancellation(input.existingSchedules, started, currentTurn);
+
+  if (currentTurn >= currentEnds) {
+    return {
+      canExpedite: false,
+      blockReason: "This merger is already due to settle.",
+      minEndsTurn,
+      maxEndsTurn,
+      currentTotalTurns,
+      nextEndsTurn: currentEnds,
+      nextTotalTurns: currentTotalTurns,
+      turnsSaved: 0,
+      remainingTurnsAfter: 0,
+      extraAdvisoryAnchor: 0,
+      unspentAdvisoryAnchor: cancellation.refundAnchor,
+      newRemainingAdvisoryAnchor: cancellation.refundAnchor,
+      newPerTurnAnchor: 0,
+    };
+  }
+
+  if (minEndsTurn > maxEndsTurn) {
+    return {
+      canExpedite: false,
+      blockReason: `Merger is already at the ${GROUP_MERGE_MIN_TURNS}-turn minimum or finishes next turn.`,
+      minEndsTurn,
+      maxEndsTurn,
+      currentTotalTurns,
+      nextEndsTurn: currentEnds,
+      nextTotalTurns: currentTotalTurns,
+      turnsSaved: 0,
+      remainingTurnsAfter: Math.max(0, currentEnds - currentTurn),
+      extraAdvisoryAnchor: 0,
+      unspentAdvisoryAnchor: cancellation.refundAnchor,
+      newRemainingAdvisoryAnchor: cancellation.refundAnchor,
+      newPerTurnAnchor: 0,
+    };
+  }
+
+  const rawRequested =
+    input.requestedEndsTurn != null && Number.isFinite(input.requestedEndsTurn)
+      ? Math.trunc(input.requestedEndsTurn)
+      : minEndsTurn;
+  const nextEndsTurn = Math.max(minEndsTurn, Math.min(maxEndsTurn, rawRequested));
+  const nextTotalTurns = nextEndsTurn - started;
+  const turnsSaved = currentEnds - nextEndsTurn;
+  const remainingTurnsAfter = Math.max(1, nextEndsTurn - currentTurn);
+
+  const extraAdvisoryAnchor = computeMergeSpeedupDeltaAnchor(
+    input.baseIntegrationFeeAnchor,
+    safeBaseTurns,
+    currentTotalTurns,
+    nextTotalTurns
+  );
+  const newRemainingAdvisoryAnchor = cancellation.refundAnchor + extraAdvisoryAnchor;
+  const newPerTurnAnchor = newRemainingAdvisoryAnchor / remainingTurnsAfter;
+
+  return {
+    canExpedite: true,
+    blockReason: null,
+    minEndsTurn,
+    maxEndsTurn,
+    currentTotalTurns,
+    nextEndsTurn,
+    nextTotalTurns,
+    turnsSaved,
+    remainingTurnsAfter,
+    extraAdvisoryAnchor,
+    unspentAdvisoryAnchor: cancellation.refundAnchor,
+    newRemainingAdvisoryAnchor,
+    newPerTurnAnchor,
+  };
+}
+
+/** Active per-turn advisory spend scheduled for the next upcoming turn (`currentTurn + 1`). */
+export function activeAdvisorySpendPerTurn(
+  schedules: readonly AdvisoryScheduleSlice[] | undefined,
+  currentTurn: number
+): number {
+  if (!schedules || schedules.length === 0) return 0;
+  const nextTurn = Math.trunc(currentTurn) + 1;
+  return schedules.reduce(
+    (sum, s) =>
+      nextTurn >= s.startTurn && nextTurn <= s.endTurn && Number.isFinite(s.perTurnAnchor)
+        ? sum + Math.max(0, s.perTurnAnchor)
+        : sum,
+    0
+  );
 }
