@@ -420,6 +420,8 @@ export interface CorporationLookups {
   recessionCapacityFactorByCountry?: Map<string, number>;
   /** gameConfig.wholePlantsStage on: capacity is kept to whole plants (corporations/wholePlants). */
   wholePlantsOn?: boolean;
+  /** gameConfig.consumerInflationExpectationsEnabled on: adaptive consumer expectations drive demand. */
+  consumerInflationExpectationsEnabled?: boolean;
   /**
    * gameState.buildDeliverySettledTurn, set by the corporation turn after the
    * lookup build: the last turn this world's builds were delivered. Absent on

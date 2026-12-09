@@ -83,6 +83,7 @@ export function RateCorridor({
   inflationHistory,
   primeRate,
   currentInflation,
+  expectedInflation,
   neutralPrimeRate,
   isSharedPolicyArea,
 }: {
@@ -90,6 +91,7 @@ export function RateCorridor({
   inflationHistory: TurnSnapshot[];
   primeRate: number;
   currentInflation: number;
+  expectedInflation?: number;
   neutralPrimeRate?: number;
   isSharedPolicyArea: boolean;
 }) {
@@ -443,9 +445,16 @@ export function RateCorridor({
       title="Policy rate & inflation"
       meta={`${STANCE_LABEL[verdict.stance]} stance · ${trend}`}
     >
-      <div className="mb-4 grid grid-cols-2 gap-4 border-b border-card-border/60 pb-3.5 sm:grid-cols-4">
+      <div
+        className={`mb-4 grid grid-cols-2 gap-4 border-b border-card-border/60 pb-3.5 ${
+          expectedInflation != null ? "sm:grid-cols-5" : "sm:grid-cols-4"
+        }`}
+      >
         <CentralBankFigure label="Prime rate" value={formatPercent(primeRate, 2)} />
         <CentralBankFigure label="Inflation (CPI)" value={formatPercent(currentInflation, 2)} />
+        {expectedInflation != null && (
+          <CentralBankFigure label="Expected CPI" value={formatPercent(expectedInflation, 2)} />
+        )}
         <CentralBankFigure
           label="Real rate"
           value={formatPercentagePoints(realSpread, 2)}

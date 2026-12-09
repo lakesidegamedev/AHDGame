@@ -140,4 +140,5 @@ export const CORPORATION_TURN_GAME_CONFIG_PROJECTION = {
   mediaEditorialEnabled: 1,
   mediaOperatingModelsEnabled: 1,
   mediaRegulationEnabled: 1,
+  consumerInflationExpectationsEnabled: 1,
 } as const;

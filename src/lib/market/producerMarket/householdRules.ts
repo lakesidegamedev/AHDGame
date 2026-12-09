@@ -8,6 +8,7 @@ import {
   incomeAdjustedWeights,
 } from "@/lib/market/rules/demandCurve";
 import { storeRoutedShare, wholesaleBudget } from "@/lib/stores/rules/storeRules";
+import { commodityExpectationElasticity } from "@/lib/budget/rules/inflationExpectations";
 
 export const HOUSEHOLD_CONSUMER_BASKET: Partial<Record<CommodityType, number>> = {
   food: 0.14,
@@ -61,7 +62,7 @@ export function householdPurchaseOrders(input: {
   /**
    * Absent: one order per good. Present: basket weights shift with `incomeIndex` and each good becomes a price ladder; see market/rules/demandCurve.
    */
-  demandCurve?: { incomeIndex?: number };
+  demandCurve?: { incomeIndex?: number; durableElasticityScale?: number };
   /** Opt-in: settle whole purchases per commodity across all of this household’s orders. */
   wholeUnits?: boolean;
   /** Freight orders defer their state-first pass until higher-priority orders clear (see PurchaseOrder). */
@@ -220,7 +221,7 @@ function clamp01(n: number): number {
 function demandCurveOrders(
   input: Parameters<typeof householdPurchaseOrders>[0],
   items: readonly BasketItem[],
-  curve: { incomeIndex?: number }
+  curve: { incomeIndex?: number; durableElasticityScale?: number }
 ): PurchaseOrder[] {
   const products = incomeAdjustedWeights(items, curve.incomeIndex ?? 1);
   const totalWeight = products.reduce((n, p) => n + p.weight, 0);
@@ -249,11 +250,21 @@ function demandCurveOrders(
       ]),
       maximumSpend: budget,
     };
+    const baseElasticity = demandElasticity(p.commodity).price;
+    const expElast = commodityExpectationElasticity(p.commodity);
+    const durableScale =
+      typeof curve.durableElasticityScale === "number" &&
+      Number.isFinite(curve.durableElasticityScale) &&
+      curve.durableElasticityScale >= 0 &&
+      curve.durableElasticityScale < 1 &&
+      expElast > 0
+        ? 1 - (1 - curve.durableElasticityScale) * expElast
+        : 1;
     for (const step of demandSteps({
       budget,
       maximumUnitPrice: p.maximumUnitPrice,
       ceilingUnitPrice: p.ceilingUnitPrice,
-      priceElasticity: demandElasticity(p.commodity).price,
+      priceElasticity: baseElasticity * durableScale,
     })) {
       orders.push({
         fairShare: input.fairShare === false ? undefined : true,

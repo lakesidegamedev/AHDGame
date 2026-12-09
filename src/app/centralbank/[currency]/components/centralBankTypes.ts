@@ -1,3 +1,4 @@
+import type { BaselineInflationOutlook } from "@/lib/budget/rules/inflationOutlook";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CreditRating } from "@/lib/db/types/centralBank";
 
@@ -209,8 +210,12 @@ export interface BankData {
   lastRateChangeTurn: number | null;
   currentSavingsPressure: number;
   currentInflation: number;
+  expectedInflation?: number;
+  offTargetInflationStreak?: number;
+  consumerExpectationsOutlook?: BaselineInflationOutlook;
   inflationRegimeV2Enabled?: boolean;
-  inflationRegime?: "deflation" | "anchored" | "elevated" | "high" | "hyperinflation";
+  consumerInflationExpectationsEnabled?: boolean;
+  inflationRegime?: "deflation" | "anchored" | "elevated" | "high" | "runaway" | "hyperinflation";
   targetInflation: number;
   eraTargetInflation?: number;
   policyTools?: PolicyToolsSnapshot;
@@ -237,6 +242,7 @@ export interface BankData {
   lobbyingTotals: LobbyingTotal[];
   interestRateHistory: TurnSnapshot[];
   inflationHistory: TurnSnapshot[];
+  expectedInflationHistory?: TurnSnapshot[];
   gdpGrowthHistory: TurnSnapshot[];
   savingsFlowHistory: TurnSnapshot[];
   isChair: boolean;

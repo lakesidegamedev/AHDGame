@@ -13,6 +13,7 @@ import {
   getBondCouponRate,
 } from "@/lib/constants/bonds";
 import { loadCorpExitEquityAnchor } from "@/lib/bonds/corpExitEquity";
+import { loadCountryExpectedInflationForBonds } from "@/lib/bonds/expectedInflationSpread";
 import {
   sumCorporateSectorNpv,
   corporateBondMaturityLiquidity,
@@ -186,10 +187,12 @@ export async function previewRelocationBond(
   const centralBank = centralBanks.find((bank) => bank.countryId === corporation.countryId);
   const primeRate =
     centralBank?.primeRate ?? getCountryConfig(corporation.countryId).centralBank.defaultPrimeRate;
+  const expectedInflation = await loadCountryExpectedInflationForBonds(db, corporation.countryId);
   const couponRate = getBondCouponRate(
     primeRate,
     creditResult.rating,
-    RELOCATION_BOND_MATURITY_TURNS
+    RELOCATION_BOND_MATURITY_TURNS,
+    expectedInflation
   );
 
   const withinLeverage =

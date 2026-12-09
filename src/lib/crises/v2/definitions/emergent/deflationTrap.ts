@@ -1,0 +1,91 @@
+import type { CrisisDefinition } from "../../types";
+
+export const deflationTrapDefinition: CrisisDefinition = {
+  id: "emergent-deflation-trap",
+  source: "emergent",
+  scope: "national",
+  label: "Deflationary stagnation",
+  stages: {
+    signal: { minTurns: 2, maxTurns: 6 },
+    onset: { minTurns: 3, maxTurns: 12 },
+    peak: { minTurns: 4, maxTurns: 24 },
+    aftermath: { minTurns: 4, maxTurns: 16 },
+  },
+  thresholds: { onset: 24, peak: 52, easing: 36, resolve: 12, surge: 82 },
+  maxRelapses: 1,
+  severity: {
+    initial: 22,
+    drivers: [
+      { id: "deflation-depth", input: "deflationDepth", coefficient: 0.7 },
+      { id: "real-rate-squeeze", input: "deflationRealRateGap", coefficient: 0.35 },
+      { id: "unemployment", input: "unemploymentGap", coefficient: 0.1 },
+      { id: "safety-net", input: "safetyNetGap", coefficient: -0.08 },
+    ],
+    mitigationCap: 7,
+    actingThreshold: 1,
+    inaction: { graceTurns: 2, perTurn: 0.8, growthPerTurn: 0.3, maxPerTurn: 2.5 },
+    stageDecay: { aftermath: 1.4 },
+  },
+  levers: [
+    {
+      id: "emergency-rate-cut-qe",
+      role: "centralBankChair",
+      label: "Commit to emergency easing and asset purchases",
+      mitigation: 4,
+      cost: { politicalCapital: 3 },
+      cooldownTurns: 6,
+    },
+    {
+      id: "household-stimulus-rebate",
+      role: "headOfState",
+      label: "Launch household demand rebate package",
+      mitigation: 3.5,
+      cost: { treasuryCash: 2_500_000_000, politicalCapital: 4 },
+      cooldownTurns: 8,
+    },
+    {
+      id: "demand-infrastructure-bill",
+      role: "legislature",
+      label: "Pass emergency public demand and infrastructure bill",
+      mitigation: 3.5,
+      cost: { treasuryCash: 3_000_000_000 },
+      cooldownTurns: 10,
+      stages: ["onset", "peak"],
+    },
+    {
+      id: "workforce-retention-pledge",
+      role: "corpCeo",
+      label: "Commit to workforce retention and domestic orders",
+      mitigation: 1.5,
+      cost: { corpCash: 400_000 },
+      cooldownTurns: 6,
+    },
+  ],
+  effectModules: [
+    { moduleId: "rotdm.production", params: { maxCut: 0.05 } },
+    { moduleId: "rotdm.approval", params: { max: 0.45 } },
+    { moduleId: "rotdm.electionSwing", params: { maxPoints: 0.4 } },
+  ],
+  spillover: [
+    {
+      id: "deflation-recession-drag",
+      channel: "trade",
+      targetDefinitionId: "emergent-recession",
+      minSeverity: 60,
+      minStage: "peak",
+      transmission: 0.25,
+      delayTurns: 3,
+    },
+  ],
+  scarRules: [
+    {
+      id: "stagnation-output-scar",
+      kind: "regionalOutput",
+      onStage: "aftermath",
+      minPeakSeverity: 58,
+      magnitudePerPoint: 0.0005,
+      recoveryTurns: 36,
+    },
+  ],
+  forcedEvents: [],
+};

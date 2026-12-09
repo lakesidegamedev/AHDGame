@@ -447,6 +447,8 @@ export interface CentralBank {
   interestRateHistory: TurnSnapshot[];
   /** Per-turn snapshots of the inflation rate (capped at 48 = 1 game year) */
   inflationHistory: TurnSnapshot[];
+  /** Per-turn snapshots of consumer expected annual CPI (capped to macro chart history). */
+  expectedInflationHistory?: TurnSnapshot[];
   /** Per-turn snapshots of national GDP growth (capped at 48 = 1 game year) */
   gdpGrowthHistory: TurnSnapshot[];
   /** Mirrored from FederalBudget.economicFactors.tradeGrowth each turn (read-cache) */

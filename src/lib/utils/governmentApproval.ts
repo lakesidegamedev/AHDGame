@@ -32,6 +32,8 @@ import { isDuplicateKeyError } from "@/lib/api/errors";
 import type { GameState } from "@/lib/db/types/gameState";
 
 import { enforcementApprovalModifier } from "@/lib/unions/enforcementCosts";
+import { computePriceStabilityApprovalModifier } from "@/lib/country/rules/priceStabilityApproval";
+import { getInflationTarget } from "@/lib/budget/inflation";
 import type { StateApprovalHistory } from "@/lib/db/types/stateApproval";
 import {
   type CountryId,
@@ -517,7 +519,7 @@ export interface ApprovalSnapshotWorldReads {
   cabinetsByCountry?: ReadonlyMap<string, { acting?: boolean; positionId?: string }[]>;
   unionBudgetsByCountry?: ReadonlyMap<
     string,
-    Pick<FederalBudget, "unionsBanned" | "unionEnforcementPosture">[]
+    Pick<FederalBudget, "unionsBanned" | "unionEnforcementPosture" | "economicFactors">[]
   >;
   regionalHistoryByCountry?: ReadonlyMap<string, StateApprovalHistory[]>;
   orgStatementModifiersByCountry?: ReadonlyMap<string, ActiveModifier[]>;
@@ -525,6 +527,7 @@ export interface ApprovalSnapshotWorldReads {
   fairnessByCountry?: ReadonlyMap<string, FairnessGapPreload>;
   headRefByCountry?: ReadonlyMap<CountryId, LeaderReference | null>;
   presidentElectedAtByKey?: ReadonlyMap<string, Date | undefined>;
+  consumerInflationExpectationsEnabled?: boolean;
 }
 
 async function snapshotApprovalHistoryInSession(
@@ -826,6 +829,15 @@ async function snapshotApprovalHistoryInSession(
     unionBudget?.unionsBanned === true,
     unionBudget?.unionEnforcementPosture
   );
+  const priceStabilityMod =
+    world?.consumerInflationExpectationsEnabled === true &&
+    typeof unionBudget?.economicFactors?.inflationRate === "number"
+      ? computePriceStabilityApprovalModifier({
+          inflationRate: unionBudget.economicFactors.inflationRate,
+          targetInflation: getInflationTarget(countryId, gameStateDoc?.currentYear),
+          offTargetInflationStreak: unionBudget.economicFactors.offTargetInflationStreak,
+        })
+      : null;
 
   // The war block now contributes one modifier per term rather than one netted
   // total, so its positive terms compete for POSITIVE_MODIFIER_NET_CAP alongside
@@ -842,6 +854,7 @@ async function snapshotApprovalHistoryInSession(
     ...cabinetMods,
     ...bankFailureMods,
     ...(unionEnforcementMod ? [unionEnforcementMod] : []),
+    ...(priceStabilityMod ? [priceStabilityMod] : []),
   ];
   const crisisApproval = nationalCrisisApprovalSnapshot(
     approvalDoc?.nationalCrisisApproval,

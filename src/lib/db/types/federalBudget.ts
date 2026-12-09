@@ -207,6 +207,10 @@ export interface EconomicGrowthFactors {
    * It is a readout for real purchasing power, never an input to CPI.
    */
   householdPriceIndex?: number;
+  /** Adaptive consumer expected annual CPI (%) anchored by central-bank credibility and guidance. */
+  expectedInflation?: number;
+  /** Signed consecutive turn streak outside the price-stability band (+ high, - deflation). */
+  offTargetInflationStreak?: number;
 
   // ── Command-economy readouts (P1+) ────────────────────────────────────────
   // Present only for planned economies while `commandEconomyEnabled` is on;

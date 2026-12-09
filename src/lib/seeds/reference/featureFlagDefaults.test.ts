@@ -109,7 +109,9 @@ describe("fresh-world flag policy", () => {
       const expected =
         key === "electricityNetworkMode"
           ? "shadow"
-          : key === "groupSupplyCoordinationEnabled" || key === "inflationRegimeV2Enabled"
+          : key === "groupSupplyCoordinationEnabled" ||
+              key === "inflationRegimeV2Enabled" ||
+              key === "consumerInflationExpectationsEnabled"
             ? false
             : typeof value === "boolean"
               ? true
