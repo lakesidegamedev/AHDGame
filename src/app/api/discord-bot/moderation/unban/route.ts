@@ -4,7 +4,6 @@ import { clearAccountBan } from "@/lib/account/clearAccountBan";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { requireBotToken } from "@/lib/api/requireBotToken";
 import { parseJsonBody } from "@/lib/api/validate";
-import { authMigrationFenceAbsentFilter } from "@/lib/auth/sourceFence";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { createModAuditLog } from "@/lib/modAuditLog";
@@ -21,10 +20,6 @@ const unbanRequest = z
     targets: z.array(z.string().trim().min(1).max(100)).min(1).max(10),
   })
   .strict();
-
-function exactName(value: string) {
-  return new RegExp(`^${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
-}
 
 // POST /api/discord-bot/moderation/unban — Lift bans requested by a linked moderator in Discord.
 // Auth: requireBotToken with the andy-unban scope and a current moderator account.
@@ -45,9 +40,11 @@ export async function POST(request: Request) {
 
     const db = await getDb();
     const users = usersCollection(db);
+    // Andy verifies the current Discord member and staff role. This link supplies
+    // the game account for permission checks and audit attribution.
     const actors = await users
       .find(
-        { discordId: actorDiscordId, ...authMigrationFenceAbsentFilter() },
+        { discordId: actorDiscordId },
         { projection: { role: 1, isAdmin: 1, isBanned: 1, username: 1 } }
       )
       .limit(2)
@@ -63,9 +60,20 @@ export async function POST(request: Request) {
 
     const results = [];
     for (const target of new Set(targets)) {
-      const name = exactName(target);
       const characters = await charactersCollection(db)
-        .find({ name }, { projection: { _id: 1, userId: 1 } })
+        .find(
+          { name: target },
+          {
+            projection: { _id: 1, userId: 1 },
+            collation: {
+              locale: "en",
+              strength: 2,
+              alternate: "shifted",
+              maxVariable: "punct",
+              normalization: true,
+            },
+          }
+        )
         .toArray();
       const matches = await users
         .find(

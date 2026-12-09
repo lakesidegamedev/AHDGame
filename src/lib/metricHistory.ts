@@ -22,6 +22,31 @@ const METRIC_CATEGORIES: MetricCategoryId[] = [
   "mediaInformation",
 ];
 
+// Keep dynamic metric keys while dropping metadata such as trends and baselines.
+const METRIC_VALUE_PROJECTION = Object.fromEntries(
+  METRIC_CATEGORIES.map((category) => {
+    const path = `$${category}`;
+    return [
+      category,
+      {
+        $cond: [
+          { $eq: [{ $type: path }, "object"] },
+          {
+            $arrayToObject: {
+              $map: {
+                input: { $objectToArray: path },
+                as: "metric",
+                in: { k: "$$metric.k", v: { value: "$$metric.v.value" } },
+              },
+            },
+          },
+          path,
+        ],
+      },
+    ];
+  })
+);
+
 // stateMetricHistory documents use string state IDs as _id
 interface MetricHistoryDoc {
   _id: string;
@@ -48,7 +73,7 @@ export async function snapshotMetricHistory(db: Db, turn: number): Promise<numbe
     .find(
       {},
       {
-        projection: Object.fromEntries(METRIC_CATEGORIES.map((category) => [category, 1])),
+        projection: METRIC_VALUE_PROJECTION,
         batchSize: 10_000,
       }
     )

@@ -50,13 +50,21 @@ describe("Andy moderator unbans", () => {
     mocks.findUser.mockResolvedValue({ isBanned: false });
   });
 
-  it("uses the current linked moderator, exact target, canonical unban and readback", async () => {
+  it("uses the current linked moderator, a unique target, canonical unban and readback", async () => {
     const response = await POST(request());
     expect(await response.json()).toEqual({
       results: [{ target: "Test Player.", state: "unbanned" }],
     });
-    expect(mocks.findCharacters.mock.calls[0][0].name.test("test player.")).toBe(true);
-    expect(mocks.findCharacters.mock.calls[0][0].name.test("test playera")).toBe(false);
+    expect(mocks.findCharacters).toHaveBeenCalledWith(
+      { name: "Test Player." },
+      expect.objectContaining({
+        collation: expect.objectContaining({
+          strength: 2,
+          alternate: "shifted",
+          maxVariable: "punct",
+        }),
+      })
+    );
     expect(mocks.clearAccountBan).toHaveBeenCalledWith(
       mocks.db,
       player._id,
@@ -77,6 +85,21 @@ describe("Andy moderator unbans", () => {
       (await POST(request({ ...payload, requestedAt: new Date(0).toISOString() }))).status
     ).toBe(400);
     expect(mocks.findUsers).not.toHaveBeenCalled();
+  });
+
+  it("uses the current game role for a Discord-verified moderator with migrated sign-in", async () => {
+    const migratedActor = { ...actor, authMigrationFence: { v: 1 } };
+    mocks.findUsers
+      .mockReset()
+      .mockImplementationOnce((filter) => {
+        expect(filter).toEqual({ discordId: payload.actorDiscordId });
+        return cursor([migratedActor]);
+      })
+      .mockReturnValueOnce(cursor([player]));
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.createModAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ moderatorId: migratedActor._id.toHexString() })
+    );
   });
 
   it("rejects Discord users without current game moderator permissions", async () => {

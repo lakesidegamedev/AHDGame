@@ -11,7 +11,8 @@ import type { CommoditySourcingDoc } from "@/lib/logistics/sourcingLedger";
 import { computeSectorCommodityUnits } from "@/lib/corporations/corpCommodityFlows";
 import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
-import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
+import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
+import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
 import type { SovereignDemandGapFund } from "@/lib/bonds/sovereignIssueDiagnostics";
 import {
   computeFundAllocationBreakdown,
@@ -31,6 +32,7 @@ import {
 } from "./economicVitalSignsMetrics";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
+import { NUMERIC_BSON_TYPE } from "@/lib/db/queryHelpers";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -246,14 +248,30 @@ export async function snapshotEconomicVitalSigns(
     corporations,
     states,
     entryFunnel,
-    eraUnitScale,
     historyDocs,
     demandFunds,
     demandRatings,
     demandLiquidity,
     inputReliefWorld,
   ] = await Promise.all([
-    commodityFlowsCollection(db).find({ turn }).toArray(),
+    commodityFlowsCollection(db)
+      .find(
+        { turn },
+        {
+          projection: {
+            _id: 0,
+            commodity: 1,
+            supplyUnits: 1,
+            demandUnitsLedger: 1,
+            demandUnits: 1,
+            clearedUnitsPooled: 1,
+            clearedUnits: 1,
+            price: 1,
+            byCountry: 1,
+          },
+        }
+      )
+      .toArray(),
     commodityFlowsCollection(db)
       // Historical fill-rate medians only need these pooled totals. In
       // particular, do not decode each turn's large `byCountry` diagnostic
@@ -262,6 +280,7 @@ export async function snapshotEconomicVitalSigns(
         { turn: { $gte: windowStart, $lte: turn } },
         {
           projection: {
+            _id: 0,
             turn: 1,
             demandUnitsLedger: 1,
             demandUnits: 1,
@@ -307,16 +326,12 @@ export async function snapshotEconomicVitalSigns(
         }
       )
       .toArray(),
-    // This diagnostics pass needs only commodity-flow inputs, production-health
-    // readings, and the market-formation identity fields below. An exclusion
-    // projection still decoded every other scalar on ~4,500 sectors; this
-    // explicit read contract cuts the local payload from ~6.6MB to ~1.8MB.
     corporateSectorsCollection(db)
       .find(
         {},
         {
           projection: {
-            _id: 1,
+            _id: 0,
             corporationId: 1,
             countryId: 1,
             stateId: 1,
@@ -345,8 +360,6 @@ export async function snapshotEconomicVitalSigns(
             "producerSettlement.products.soldUnits": 1,
             "producerSettlement.products.internalDeliveredUnits": 1,
             stockpileUnsold: 1,
-            createdAt: 1,
-            updatedAt: 1,
           },
         }
       )
@@ -422,7 +435,20 @@ export async function snapshotEconomicVitalSigns(
         }
       )
       .toArray(),
-    ledgerReconciliationsCollection<LedgerReconciliation>(db).findOne({ turn }),
+    ledgerReconciliationsCollection<LedgerReconciliation>(db).findOne(
+      { turn },
+      {
+        projection: {
+          _id: 0,
+          status: 1,
+          "trialBalance.unbalancedCount": 1,
+          "stockVsFlow.divergentCount": 1,
+          "stockVsFlow.skipped": 1,
+          "stockVsFlow.byKind": 1,
+          "moneySupply.findings": 1,
+        },
+      }
+    ),
     balanceSnapshotsCollection<BalanceSnapshot>(db).findOne(
       { turn },
       { projection: { balances: 1 } }
@@ -431,12 +457,22 @@ export async function snapshotEconomicVitalSigns(
     exchangeRatesCollection(db)
       .find({}, { projection: { currencyCode: 1, rate: 1, capitalControls: 1 } })
       .toArray(),
+    // Only formalized subsidiaries add ownership edges. Standalone firms
+    // without ring-fenced cash use their own id as the ownership root.
     corporationsCollection(db)
       .find(
-        {},
+        {
+          $or: [
+            { subsidiaryFormalizedAtTurn: { $type: NUMERIC_BSON_TYPE } },
+            { "bankCharter.status": "active" },
+            { shareEscrowBalance: { $type: NUMERIC_BSON_TYPE } },
+          ],
+        },
         {
           projection: {
-            shareholders: 1,
+            "shareholders.corporationId": 1,
+            "shareholders.shares": 1,
+            "shareholders.superShares": 1,
             totalShares: 1,
             superShareMultiplier: 1,
             subsidiaryFormalizedAtTurn: 1,
@@ -452,8 +488,21 @@ export async function snapshotEconomicVitalSigns(
     statesCollection(db)
       .find({}, { projection: { _id: 1, countryId: 1 } })
       .toArray(),
-    nppMarketEntryFunnelsCollection<NppMarketEntryFunnel>(db).findOne({ _id: `turn:${turn}` }),
-    loadWorldEraUnitScale(db),
+    nppMarketEntryFunnelsCollection<NppMarketEntryFunnel>(db).findOne(
+      { _id: `turn:${turn}` },
+      {
+        projection: {
+          _id: 0,
+          corporationsObserved: 1,
+          entered: 1,
+          rejected: 1,
+          reasonCounts: 1,
+          "diagnostics.targetStateId": 1,
+          "diagnostics.targetSectorType": 1,
+          "diagnostics.reason": 1,
+        },
+      }
+    ),
     // Narrow projection on purpose: the full snapshot carries per-cell arrays.
     economicVitalSignsCollection<EconomicVitalSigns>(db)
       .find({ turn: { $gte: windowStart, $lt: turn } })
@@ -467,9 +516,7 @@ export async function snapshotEconomicVitalSigns(
       })
       .sort({ turn: 1 })
       .toArray(),
-    // Demand-gap inputs: three batched projected reads, no per-row loop.
-    // Fund holdings arrays stay out of the projection; the bond principal
-    // comes from the `bonds` read above, computed in memory below.
+    // Equity backing needs the latest holding values and the cost fallback.
     indexFundsCollection(db)
       .find(
         {},
@@ -505,6 +552,7 @@ export async function snapshotEconomicVitalSigns(
       db
     ).findOne({ _id: "current" }, { projection: { preset: 1, hardwareInputReliefStartTurn: 1 } }),
   ]);
+  const eraUnitScale = getEraUnitScale(resolvePresetIdFromGameState(inputReliefWorld));
   const fxByCurrency = new Map(exchangeRates.map((row) => [row.currencyCode, row.rate]));
   if (!fxByCurrency.has("USD")) fxByCurrency.set("USD", 1);
   const groupMembership = resolveGroupRows(corporations);
