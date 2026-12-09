@@ -57,6 +57,43 @@ export async function processBoardTurn(
     const seatCount = board.length;
     if (seatCount === 0) continue;
 
+    // A director may hold only one seat. Historical duplicates (from the old
+    // run-for-every-seat bug) are cleaned up here: keep the lowest-numbered
+    // seat for each character and vacate the rest.
+    const seatsByDirector = new Map<string, number[]>();
+    for (const s of board) {
+      if (s.directorCharacterId) {
+        const key = s.directorCharacterId.toString();
+        const list = seatsByDirector.get(key) ?? [];
+        list.push(s.seat);
+        seatsByDirector.set(key, list);
+      }
+    }
+    const seatsToVacate: number[] = [];
+    for (const [, seatList] of seatsByDirector) {
+      if (seatList.length <= 1) continue;
+      const sorted = [...seatList].sort((a, b) => a - b);
+      // Keep the first (lowest number); vacate the rest.
+      for (const seat of sorted.slice(1)) {
+        seatsToVacate.push(seat);
+      }
+    }
+    for (const seat of seatsToVacate) {
+      ops.push({
+        updateOne: {
+          filter: { _id: corp._id },
+          update: {
+            $set: {
+              [`boardOfDirectors.${seat}.directorCharacterId`]: null,
+              [`boardOfDirectors.${seat}.directorName`]: null,
+              [`boardOfDirectors.${seat}.termEndTurn`]: 0,
+              updatedAt: new Date(),
+            },
+          },
+        },
+      });
+    }
+
     const currentTurn = turn;
     const rawCandidates =
       (
