@@ -79,6 +79,21 @@ describe("Andy moderator unbans", () => {
     expect(mocks.findUsers).not.toHaveBeenCalled();
   });
 
+  it("uses the current game role for a Discord-verified moderator with migrated sign-in", async () => {
+    const migratedActor = { ...actor, authMigrationFence: { v: 1 } };
+    mocks.findUsers
+      .mockReset()
+      .mockImplementationOnce((filter) => {
+        expect(filter).toEqual({ discordId: payload.actorDiscordId });
+        return cursor([migratedActor]);
+      })
+      .mockReturnValueOnce(cursor([player]));
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.createModAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ moderatorId: migratedActor._id.toHexString() })
+    );
+  });
+
   it("rejects Discord users without current game moderator permissions", async () => {
     mocks.findUsers.mockReset().mockReturnValue(cursor([{ ...actor, role: "junior_dev" }]));
     expect((await POST(request())).status).toBe(403);

@@ -4,7 +4,6 @@ import { clearAccountBan } from "@/lib/account/clearAccountBan";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { requireBotToken } from "@/lib/api/requireBotToken";
 import { parseJsonBody } from "@/lib/api/validate";
-import { authMigrationFenceAbsentFilter } from "@/lib/auth/sourceFence";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { createModAuditLog } from "@/lib/modAuditLog";
@@ -45,9 +44,11 @@ export async function POST(request: Request) {
 
     const db = await getDb();
     const users = usersCollection(db);
+    // Andy verifies the current Discord member and staff role. This link supplies
+    // the game account for permission checks and audit attribution.
     const actors = await users
       .find(
-        { discordId: actorDiscordId, ...authMigrationFenceAbsentFilter() },
+        { discordId: actorDiscordId },
         { projection: { role: 1, isAdmin: 1, isBanned: 1, username: 1 } }
       )
       .limit(2)
