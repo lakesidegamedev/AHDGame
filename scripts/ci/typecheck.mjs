@@ -40,6 +40,17 @@ export function resolveTypecheckEngine(options = {}) {
   return "tsgo";
 }
 
+/**
+ * Decide whether the on-disk typecheck cache must be discarded before this run.
+ * A cache written by an older version of this script carries no `engine` field,
+ * so a missing value is treated as a mismatch rather than as a match. Otherwise
+ * stamps produced by `tsc` would be trusted by a `tsgo` run (and the reverse).
+ */
+export function shouldResetCache({ clean = false, stampsEngine, engine }) {
+  if (clean) return true;
+  return stampsEngine !== engine;
+}
+
 function loadJson(filePath) {
   if (!fs.existsSync(filePath)) return {};
   try {
@@ -194,16 +205,20 @@ export function computeTier2Concurrency(options = {}) {
 
 async function runPool(jobs, concurrency, onEachDone) {
   let nextIdx = 0;
+  let failed = false;
   const results = new Array(jobs.length);
 
   async function worker() {
-    while (nextIdx < jobs.length) {
+    // Stop handing out work once any partition has failed: on a 16 GiB runner a
+    // second concurrent tsgo partition is what pushes the job into swap.
+    while (!failed && nextIdx < jobs.length) {
       const idx = nextIdx;
       nextIdx += 1;
       const job = jobs[idx];
       const result = await job.run();
       results[idx] = { job, result };
       await onEachDone(job, result);
+      if (result.code !== 0) failed = true;
     }
   }
 
@@ -214,8 +229,11 @@ async function runPool(jobs, concurrency, onEachDone) {
 
 async function main() {
   const engine = resolveTypecheckEngine({ forceTscFlag: useLegacyTsc });
+  // Always name the engine: a silent fallback to tsc and a real tsgo run look
+  // identical in the log otherwise, so a regression in the fast path is invisible.
+  process.stdout.write(`[typecheck] engine=${engine}\n`);
   let stamps = clean ? {} : loadJson(stampsPath);
-  if (clean || (stamps.engine && stamps.engine !== engine)) {
+  if (shouldResetCache({ clean, stampsEngine: stamps.engine, engine })) {
     fs.rmSync(cacheDir, { recursive: true, force: true });
     stamps = {};
   }
@@ -347,9 +365,9 @@ async function main() {
   });
 
   saveState(stamps);
-  const failed = outcomes.find((entry) => entry.result.code !== 0);
-  if (failed) {
-    process.exit(failed.result.code);
+  const failedOutcome = outcomes.find((entry) => entry && entry.result.code !== 0);
+  if (failedOutcome) {
+    process.exit(failedOutcome.result.code);
   }
 }
 

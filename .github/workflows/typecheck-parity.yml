@@ -1,0 +1,41 @@
+name: Typecheck parity
+
+# CI typechecks with the native `tsgo` preview compiler, which is fast but is a
+# preview build. This job typechecks the same tree with the JS `tsc` the
+# repository pins, so a divergence between the two compilers shows up here
+# instead of as a type error that reached main or a pull request blocked by a
+# false positive. Not a required check: it gates nothing.
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/typecheck-parity.yml"
+      - "scripts/ci/typecheck.mjs"
+      - "package.json"
+      - "package-lock.json"
+
+concurrency:
+  group: typecheck-parity-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      # --clean keeps this independent of any restored cache, and --tsc is the
+      # documented fallback path, so the job exercises it every night.
+      - name: Typecheck with the pinned JS compiler
+        run: npm run typecheck -- --tsc --clean
+        env:
+          NODE_OPTIONS: --max-old-space-size=12288

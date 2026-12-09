@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeTier2Concurrency, resolveTypecheckEngine } from "./typecheck.mjs";
+import { computeTier2Concurrency, resolveTypecheckEngine, shouldResetCache } from "./typecheck.mjs";
 
 const GIB = 1024 ** 3;
 
@@ -12,6 +12,25 @@ describe("typecheck engine selection", () => {
     expect(resolveTypecheckEngine({ forceTscFlag: true, hasTsgo: true })).toBe("tsc");
     expect(resolveTypecheckEngine({ envEngine: "tsc", hasTsgo: true })).toBe("tsc");
     expect(resolveTypecheckEngine({ hasTsgo: false, envEngine: undefined })).toBe("tsc");
+  });
+});
+
+describe("typecheck cache reuse", () => {
+  it("keeps the cache when the engine that wrote it matches", () => {
+    expect(shouldResetCache({ clean: false, stampsEngine: "tsgo", engine: "tsgo" })).toBe(false);
+  });
+
+  it("discards a cache written by a different engine", () => {
+    expect(shouldResetCache({ clean: false, stampsEngine: "tsc", engine: "tsgo" })).toBe(true);
+    expect(shouldResetCache({ clean: false, stampsEngine: "tsgo", engine: "tsc" })).toBe(true);
+  });
+
+  it("discards a cache with no engine stamp, such as one written before tsgo existed", () => {
+    expect(shouldResetCache({ clean: false, stampsEngine: undefined, engine: "tsgo" })).toBe(true);
+  });
+
+  it("discards the cache on an explicit clean", () => {
+    expect(shouldResetCache({ clean: true, stampsEngine: "tsgo", engine: "tsgo" })).toBe(true);
   });
 });
 
