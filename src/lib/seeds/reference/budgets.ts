@@ -506,7 +506,7 @@ function deriveTaxRates(
   config: NationalBudgetSeedConfig,
   typesById: Map<string, LegislationType>
 ): SupportedNationalBudget["taxRates"] {
-  const taxRates: SupportedNationalBudget["taxRates"] = {
+  const taxRates: SupportedNationalBudget["taxRates"] & Record<string, number | undefined> = {
     incomeTax: 0,
     domesticCorporateTax: 0,
     foreignCorporateTax: 0,
@@ -530,7 +530,7 @@ function deriveTaxRates(
       : undefined;
     const rate = defaultOption?.rate;
     if (rate !== undefined) {
-      (taxRates as unknown as Record<string, number>)[taxType] = rate;
+      taxRates[taxType] = rate;
     }
   }
 
@@ -546,7 +546,7 @@ function deriveTaxRates(
   if (config.taxRateOverrides) {
     for (const [taxType, rate] of Object.entries(config.taxRateOverrides)) {
       if (typeof rate === "number" && Number.isFinite(rate)) {
-        (taxRates as unknown as Record<string, number>)[taxType] = rate;
+        taxRates[taxType] = rate;
       }
     }
   }

@@ -259,7 +259,7 @@ export async function refundSovereignMaturityShortfall(
       }
     : {
         collection: "bonds",
-        insert: refunding as unknown as Record<string, unknown>,
+        insert: { ...refunding },
         note: "Refunding issue for an unfunded sovereign maturity",
       };
   const holderFunding = input.holderEscrow;

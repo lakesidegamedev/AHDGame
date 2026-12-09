@@ -4,7 +4,7 @@
 import { getIncompatibleOfficeHolders } from "@/lib/cabinet/officeCompatibility";
 
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
+import { ObjectId, type OptionalId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
@@ -205,9 +205,8 @@ export async function POST(request: Request) {
 
     let result;
     try {
-      result = await cabinetNominationsCollection(db).insertOne(
-        nomination as unknown as CabinetNomination
-      );
+      result =
+        await cabinetNominationsCollection<OptionalId<CabinetNomination>>(db).insertOne(nomination);
     } catch (error) {
       if (isActiveCabinetNominationDuplicateKey(error)) {
         return errorResponse(409, "An active nomination for this cabinet position already exists");

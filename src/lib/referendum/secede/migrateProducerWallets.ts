@@ -44,8 +44,10 @@ export async function migrateProducerWallets(
   ]);
   const originals = new Map([...source, ...otherWallets].map((row) => [row._id, row]));
   for (const row of [...originals.values(), ...corporations]) {
-    const pending = row as unknown as Record<string, unknown>;
-    if (pending.pendingMoneyMoveReceipt || pending.pendingSettlementProjection)
+    if (
+      ("pendingMoneyMoveReceipt" in row && row.pendingMoneyMoveReceipt) ||
+      ("pendingSettlementProjection" in row && row.pendingSettlementProjection)
+    )
       throw new Error("A producer wallet payment must settle before independence");
   }
   const rates = await exchangeRatesCollection(db)
