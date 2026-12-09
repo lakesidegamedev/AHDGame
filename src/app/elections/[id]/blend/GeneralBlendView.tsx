@@ -261,7 +261,7 @@ export function GeneralBlendView({
     if (c.isYou) return null;
     if (!election.myCharId) {
       return (
-        <details className="text-sm font-normal normal-case tracking-normal">
+        <details className="text-body-sm font-normal normal-case tracking-normal">
           <summary className="cursor-pointer underline">How to endorse</summary>
           <p className="my-2">
             You can follow the results here as a guest. To endorse a candidate, you need a character
