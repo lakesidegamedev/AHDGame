@@ -42,7 +42,6 @@ import {
   tallyMeeting,
   seatedBallots,
 } from "@/lib/centralBank/fomc";
-import type { FomcBallot, FomcSeat } from "@/lib/db/types/centralBank";
 import type {
   BallotState,
   DeadlineEvent,
@@ -69,7 +68,7 @@ export function majorityNeeded(board: readonly SeatState[]): number {
 
 /** Whether the seated (non-vacant) members can still carry a motion. */
 export function boardCanCarry(board: SeatState[]): boolean {
-  return boardCanCarryMotionsLib(board as unknown as FomcSeat[]);
+  return boardCanCarryMotionsLib(board);
 }
 
 function chairSeat(board: SeatState[]): SeatState | undefined {
@@ -165,7 +164,7 @@ function resolveMeetingInto(
   const chair = chairSeat(next.board);
   const seatedChairId = chair && chair.occupantType !== "vacant" ? chair.seatId : null;
   const tally = tallyMeeting(
-    seatedBallots(meeting.ballots, next.board) as unknown as FomcBallot[],
+    seatedBallots(meeting.ballots, next.board),
     meeting.motion,
     seatedCount(next.board),
     seatedChairId

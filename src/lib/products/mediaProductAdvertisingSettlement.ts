@@ -277,7 +277,7 @@ export function productAdvertisingTransition(
     projections: [
       {
         collection: PRODUCT_ADVERTISING_PAYABLES_COLLECTION,
-        insert: payable as unknown as Record<string, unknown>,
+        insert: { ...payable },
         note: "Record the order's frozen seller payables as owed",
       },
       receiptProjection(corporationId, obligation, family),
@@ -851,12 +851,9 @@ export async function settleProductAdvertisingObligations(
   const journal = bankMoneyMovesCollection<{ _id: string }>(db);
 
   const parsed = rows.map((row) => {
-    const fields = row as unknown as Record<string, unknown>;
-    const receipt = fields[receiptField] as
-      { turn?: number; sellerCorporationIds?: string[] } | undefined;
-    const obligations = Array.isArray(fields[obligationsField])
-      ? (fields[obligationsField] as ProductAdvertisingObligation[])
-      : [];
+    const receipt = row[receiptField];
+    const storedObligations = row[obligationsField];
+    const obligations = Array.isArray(storedObligations) ? storedObligations : [];
     const due = receipt ? [] : obligations.filter((obligation) => obligation.turn <= currentTurn);
     const keys = due.map((obligation) =>
       productAdvertisingSettlementKey(row._id.toHexString(), obligation, family)

@@ -273,7 +273,7 @@ export async function loadFederalBudgetDetail(params: {
           : COUNTRY_CONFIGS[budgetCountryId].regionLabel;
 
   const snapshotDocs = await federalBudgetSnapshotsCollection(db)
-    .find(
+    .find<FyHistorySnap>(
       { countryId },
       {
         projection: {
@@ -295,7 +295,7 @@ export async function loadFederalBudgetDetail(params: {
     )
     .toArray();
   const availableFiscalYears = snapshotDocs.map((s) => s.fiscalYear).sort((a, b) => b - a);
-  const fyHistorySnaps = snapshotDocs as unknown as FyHistorySnap[];
+  const fyHistorySnaps = snapshotDocs;
 
   const { searchParams } = new URL(requestUrl);
   const rawFiscalYear = searchParams.get("fiscalYear");

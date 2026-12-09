@@ -165,7 +165,7 @@ export async function fundSovereignSeries(
   const projections: TransitionProjection[] = [
     {
       collection: "bonds",
-      inserts: funded as unknown as Record<string, unknown>[],
+      inserts: funded.map((bond) => ({ ...bond })),
       note: "Issued sovereign tranches",
     },
   ];
