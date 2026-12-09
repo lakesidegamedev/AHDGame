@@ -136,6 +136,97 @@ const MARKET_AND_TREASURY_RECORDS_INDEXES: readonly {
     key: { sourceCountry: 1, targetCountry: 1, expiresTurn: 1 },
     options: { name: "tradeEmbargoes_source_target_expiry" },
   },
+  // Commodity quality refreshes upsert by commodity, and snapshot retention prunes by turn.
+  {
+    collection: "commodityQuality",
+    key: { commodity: 1 },
+    options: { name: "commodityQuality_commodity" },
+  },
+  {
+    collection: "corporationCountryHistory",
+    key: { turn: 1 },
+    options: { name: "corporationCountryHistory_turn" },
+  },
+  // Budget seed refreshes upsert grants by programme and remove obsolete programmes.
+  {
+    collection: "formulaGrants",
+    key: { programId: 1 },
+    options: { name: "formulaGrants_programId" },
+  },
+  // Auction listings and closeout use different scopes for open auctions.
+  {
+    collection: "nationalizationAuctions",
+    key: { status: 1, countryId: 1 },
+    options: { name: "nationalizationAuctions_status_countryId" },
+  },
+  {
+    collection: "nationalizationAuctions",
+    key: { status: 1, closesAtTurn: 1 },
+    options: { name: "nationalizationAuctions_status_closesAtTurn" },
+  },
+  {
+    collection: "nationalizationAuctions",
+    key: { corporationId: 1, status: 1 },
+    options: { name: "nationalizationAuctions_corporationId_status" },
+  },
+  // Country notices, due actions and both company status lookups need pending rows.
+  {
+    collection: "pendingNationalizations",
+    key: { countryId: 1, status: 1 },
+    options: { name: "pendingNationalizations_countryId_status" },
+  },
+  {
+    collection: "pendingNationalizations",
+    key: { status: 1, noticeDeadlineTurn: 1 },
+    options: { name: "pendingNationalizations_status_noticeDeadlineTurn" },
+  },
+  {
+    collection: "pendingNationalizations",
+    key: { targetCorporationId: 1, status: 1 },
+    options: { name: "pendingNationalizations_targetCorporationId_status" },
+  },
+  {
+    collection: "pendingNationalizations",
+    key: { targetSectorId: 1, status: 1 },
+    options: { name: "pendingNationalizations_targetSectorId_status" },
+  },
+  // Contribution calculations batch schemes by union; payments and recovery select funded work.
+  {
+    collection: "pensionSchemes",
+    key: { unionId: 1 },
+    options: { name: "pensionSchemes_unionId" },
+  },
+  {
+    collection: "pensionSchemes",
+    key: { liabilitiesAnchor: 1 },
+    options: { name: "pensionSchemes_liabilitiesAnchor" },
+  },
+  {
+    collection: "pensionSchemes",
+    key: { "pendingInvestment.turn": 1 },
+    options: { name: "pensionSchemes_pendingInvestmentTurn", sparse: true },
+  },
+  {
+    collection: "pensionSchemes",
+    key: { pendingInvestment: 1, assetsAnchor: 1 },
+    options: { name: "pensionSchemes_pendingInvestment_assetsAnchor" },
+  },
+  // Keep the sentiment expiry index identical to the runtime installer.
+  {
+    collection: "sentimentPulses",
+    key: { createdAt: 1 },
+    options: { name: "ttl_createdAt", expireAfterSeconds: 86400 },
+  },
+  {
+    collection: "strategicSectorDesignations",
+    key: { countryId: 1, sectorType: 1 },
+    options: { name: "strategicSectorDesignations_countryId_sectorType" },
+  },
+  {
+    collection: "treasuryOperations",
+    key: { activeOp: 1 },
+    options: { name: "treasuryOperations_activeOp" },
+  },
 ];
 
 export async function seedMarketAndTreasuryRecordsIndexes(db: Db, log: (msg: string) => void) {

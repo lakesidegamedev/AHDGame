@@ -149,6 +149,39 @@ const ELECTION_TRANSITION_RECORDS_INDEXES: readonly {
     key: { officialId: 1, status: 1 },
     options: { name: "ukRecallPetitions_official_status" },
   },
+  // The count reads a whole cycle; list submissions match one party and Land.
+  {
+    collection: "landeslisten",
+    key: { countryId: 1, cycle: 1, partyId: 1, landId: 1 },
+    options: { name: "landeslisten_countryId_cycle_partyId_landId" },
+  },
+  // Date synchronization removes legacy snapshots for replaced elections.
+  {
+    collection: "primarySnapshot",
+    key: { electionId: 1 },
+    options: { name: "primarySnapshot_electionId" },
+  },
+  // Common queries locate a live vacancy, a constituency roster or an election assignment.
+  {
+    collection: "ukCommonsVacancies",
+    key: { officialId: 1, status: 1 },
+    options: { name: "ukCommonsVacancies_officialId_status" },
+  },
+  {
+    collection: "ukCommonsVacancies",
+    key: { countryId: 1, status: 1, state: 1 },
+    options: { name: "ukCommonsVacancies_countryId_status_state" },
+  },
+  {
+    collection: "ukCommonsVacancies",
+    key: { electionId: 1, status: 1 },
+    options: { name: "ukCommonsVacancies_electionId_status" },
+  },
+  {
+    collection: "ukCommonsVacancies",
+    key: { countryId: 1, vacatedTurn: 1, reason: 1 },
+    options: { name: "ukCommonsVacancies_countryId_vacatedTurn_reason" },
+  },
 ];
 
 export async function seedElectionTransitionRecordsIndexes(db: Db, log: (msg: string) => void) {
