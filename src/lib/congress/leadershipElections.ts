@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import type { Document } from "mongodb";
 import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { ObjectId } from "mongodb";
@@ -214,16 +215,13 @@ async function resolveLeadershipElectionInTransaction(
       const { markCongressLeadershipHeld } = await import("@/lib/wiki/markCongressLeadership");
       await markCongressLeadershipHeld(unboundDb(db), winner.nomineeId.toString(), now);
     } catch (err) {
-      console.error(
-        JSON.stringify({
-          error: "mark_leadership_failed",
-          operation: "leadership_election_resolution",
-          chamber,
-          role,
-          timestamp: now.toISOString(),
-          details: err instanceof Error ? err.message : "Unknown error",
-        })
-      );
+      logger.error("Turn", "Failed to mark leadership", err, {
+        errorCode: "mark_leadership_failed",
+        operation: "leadership_election_resolution",
+        chamber,
+        role,
+        timestamp: now.toISOString(),
+      });
     }
   });
 
@@ -523,7 +521,10 @@ export async function triggerLeadershipElectionsAfterChamberVote(
         { upsert: true }
       );
       await autoNominateIncumbent(db, role, leaderRole, "house", policy, ctx, now);
-      console.log(`[Turn] House ${role} leadership election opened (ends ${endsAt.toISOString()})`);
+      logger.info("Turn", "House leadership election opened", {
+        role,
+        endsAt: endsAt.toISOString(),
+      });
     }
 
     // ── Speaker ───────────────────────────────────────────────────────────────
@@ -573,7 +574,7 @@ export async function triggerLeadershipElectionsAfterChamberVote(
         ctx,
         now
       );
-      console.log(`[Turn] Speaker election opened (ends ${endsAt.toISOString()})`);
+      logger.info("Turn", "Speaker election opened", { endsAt: endsAt.toISOString() });
     }
   } else {
     // ── Senate Pro Tempore / Majority / Minority Leader / Whip ────────────────
@@ -640,9 +641,10 @@ export async function triggerLeadershipElectionsAfterChamberVote(
       } else {
         await autoNominateIncumbent(db, role, leaderRole, "senate", policy, ctx, now);
       }
-      console.log(
-        `[Turn] Senate ${role} leadership election opened (ends ${endsAt.toISOString()})`
-      );
+      logger.info("Turn", "Senate leadership election opened", {
+        role,
+        endsAt: endsAt.toISOString(),
+      });
     }
   }
 }
@@ -670,7 +672,7 @@ export async function resolveExpiredLeadershipElections(db: Db): Promise<void> {
     const el = await houseLeadershipElectionsCollection(db).findOne({ _id: role });
     if (el?.status === "voting" && isLeadershipElectionClosed(el, currentTurn, now)) {
       await resolveLeadershipElection(db, role, houseRoleToLeader[role], "house", true);
-      console.log(`[Turn] Auto-resolved house ${role} leadership election`);
+      logger.info("Turn", "Auto-resolved house leadership election", { role });
     }
   }
 
@@ -686,7 +688,7 @@ export async function resolveExpiredLeadershipElections(db: Db): Promise<void> {
     const el = await senateLeadershipElectionsCollection(db).findOne({ _id: role });
     if (el?.status === "voting" && isLeadershipElectionClosed(el, currentTurn, now)) {
       await resolveLeadershipElection(db, role, senateRoleToLeader[role], "senate", true);
-      console.log(`[Turn] Auto-resolved senate ${role} leadership election`);
+      logger.info("Turn", "Auto-resolved senate leadership election", { role });
     }
   }
 
@@ -697,7 +699,7 @@ export async function resolveExpiredLeadershipElections(db: Db): Promise<void> {
       await import("@/lib/congress/speaker/resolveSpeakerElection");
     const partyMap = await getPartyMap(db, "US");
     await resolveSpeakerElection(db, partyMap, true);
-    console.log(`[Turn] Auto-resolved Speaker election`);
+    logger.info("Turn", "Auto-resolved Speaker election");
   }
 
   // Bundestagspräsident (DE) — same auto-resolve pattern. Imported lazily
@@ -713,7 +715,7 @@ export async function resolveExpiredLeadershipElections(db: Db): Promise<void> {
       await import("@/lib/congress/bundestagspraesident/resolveElection");
     const partyMap = await getPartyMap(db, "DE");
     await resolveBundestagspraesidentElection(db, partyMap, true);
-    console.log(`[Turn] Auto-resolved Bundestagspräsident election`);
+    logger.info("Turn", "Auto-resolved Bundestagspräsident election");
   }
 
   // NPC Standing Committee Chairman (CN) — same auto-resolve pattern. Imported
@@ -726,7 +728,7 @@ export async function resolveExpiredLeadershipElections(db: Db): Promise<void> {
     const { resolveNpcscChairElection } = await import("@/lib/congress/npcscChair/resolveElection");
     const partyMap = await getPartyMap(db, "CN");
     await resolveNpcscChairElection(db, partyMap, true);
-    console.log(`[Turn] Auto-resolved NPC Standing Committee Chairman election`);
+    logger.info("Turn", "Auto-resolved NPC Standing Committee Chairman election");
   }
 
   // CPPCC Chairman (CN) — same auto-resolve pattern.
@@ -738,7 +740,7 @@ export async function resolveExpiredLeadershipElections(db: Db): Promise<void> {
     const { resolveCppccChairElection } = await import("@/lib/congress/cppccChair/resolveElection");
     const partyMap = await getPartyMap(db, "CN");
     await resolveCppccChairElection(db, partyMap, true);
-    console.log(`[Turn] Auto-resolved CPPCC Chairman election`);
+    logger.info("Turn", "Auto-resolved CPPCC Chairman election");
   }
 }
 
@@ -853,9 +855,11 @@ export async function vacateLeadershipForLostSeats(db: Db): Promise<number> {
     if (seatedByChamber.get(chamber)?.has(charId)) continue;
     if (!(await chamberHasSeats(chamber))) continue;
 
-    console.log(
-      `[Turn] Vacating ${role}: ${leaderDoc.characterName} no longer holds a ${chamber} seat`
-    );
+    logger.info("Turn", "Vacating leadership role because the leader no longer holds a seat", {
+      role,
+      chamber,
+      characterName: leaderDoc.characterName,
+    });
     lostSeats.push({
       leaderRole: role,
       holderId: leaderDoc.characterId,

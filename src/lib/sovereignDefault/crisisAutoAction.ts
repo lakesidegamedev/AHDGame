@@ -6,6 +6,7 @@
  * `crisisPending`.
  */
 
+import { logger } from "@/lib/observability/logger";
 import type { Db } from "mongodb";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { applyRepudiateResolution } from "./resolution/repudiate";
@@ -82,9 +83,10 @@ export async function processCrisisAutoActions(
       continue;
     }
 
-    console.log(
-      `[crisisAutoAction] ${countryCode}: executive window expired, auto-triggering Repudiate (decision ${decision._id})`
-    );
+    logger.info("crisisAutoAction", "Executive window expired; auto-triggering Repudiate", {
+      countryCode,
+      decisionId: decision._id.toString(),
+    });
 
     try {
       const result = await applyRepudiateResolution(db, {
@@ -99,16 +101,18 @@ export async function processCrisisAutoActions(
 
       if (result.ok) {
         report.autoRepudiated.push(countryCode);
-        console.log(
-          `[crisisAutoAction] ${countryCode}: auto-Repudiate complete (${result.bondsAffected} bonds affected)`
-        );
+        logger.info("crisisAutoAction", "Auto-Repudiate complete", {
+          countryCode,
+          bondsAffected: result.bondsAffected,
+        });
       } else {
-        console.error(
-          `[crisisAutoAction] ${countryCode}: applyRepudiateResolution returned not-ok: ${result.reason}`
-        );
+        logger.error("crisisAutoAction", "Auto-Repudiate returned a failure", undefined, {
+          countryCode,
+          reason: result.reason,
+        });
       }
     } catch (err) {
-      console.error(`[crisisAutoAction] ${countryCode}: auto-Repudiate threw:`, err);
+      logger.error("crisisAutoAction", "Auto-Repudiate threw", err, { countryCode });
     }
   }
 
@@ -117,9 +121,9 @@ export async function processCrisisAutoActions(
       { _id: { $in: missingDecisionIds }, sovereignCrisisState: "crisisPending" },
       { $set: { crisisAutoActionAt: null } }
     );
-    console.warn(
-      `[crisisAutoAction] Cleared expired timers with no open decisions: ${missingDecisionIds.join(", ")}`
-    );
+    logger.warn("crisisAutoAction", "Cleared expired timers with no open decisions", {
+      missingDecisionIds,
+    });
   }
   return report;
 }
