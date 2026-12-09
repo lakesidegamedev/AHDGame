@@ -11,7 +11,13 @@ import { getDb } from "@/lib/mongodb";
 import { canCallTier, resolveStaffRole } from "@/lib/staff/rules";
 
 const requestLifetimeMs = 5 * 60 * 1000;
-const snowflake = z.string().regex(/^\d{17,22}$/);
+const snowflake = z
+  .string()
+  .min(17)
+  .max(22)
+  .refine((value) => [...value].every((character) => character >= "0" && character <= "9"), {
+    message: "Expected a Discord ID",
+  });
 const unbanRequest = z
   .object({
     actorDiscordId: snowflake,

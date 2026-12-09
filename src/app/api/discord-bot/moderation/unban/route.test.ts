@@ -87,6 +87,14 @@ describe("Andy moderator unbans", () => {
     expect(mocks.findUsers).not.toHaveBeenCalled();
   });
 
+  it("rejects malformed Discord IDs before looking up the requester", async () => {
+    expect((await POST(request({ ...payload, actorDiscordId: "12345678901234567a" }))).status).toBe(
+      400
+    );
+    expect((await POST(request({ ...payload, messageId: "+12345678901234567" }))).status).toBe(400);
+    expect(mocks.findUsers).not.toHaveBeenCalled();
+  });
+
   it("uses the current game role for a Discord-verified moderator with migrated sign-in", async () => {
     const migratedActor = { ...actor, authMigrationFence: { v: 1 } };
     mocks.findUsers
