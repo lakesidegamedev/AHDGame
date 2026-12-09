@@ -174,7 +174,14 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
           collection
             .find(
               { _id: { $in: [...budgetIdSet] } },
-              { projection: { "economicFactors.inflationRate": 1, gdp: 1 } }
+              {
+                projection: {
+                  "economicFactors.inflationRate": 1,
+                  "economicFactors.expectedInflation": 1,
+                  "economicFactors.offTargetInflationStreak": 1,
+                  gdp: 1,
+                },
+              }
             )
             .toArray()
         )
@@ -222,7 +229,7 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
     ),
     gameConfigCollection(db).findOne(
       { _id: "default" },
-      { projection: { commandEconomyEnabled: 1 } }
+      { projection: { commandEconomyEnabled: 1, consumerInflationExpectationsEnabled: 1 } }
     ),
   ]);
   const budgetById = new Map(budgets.map((b) => [b._id.toString(), b]));
@@ -237,6 +244,8 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
   const startingYear =
     gameState?.startingYear ?? getStartingYearForPreset(gameState?.preset ?? DEFAULT_SEED_PRESET);
   const commandEconomyEnabled = chairGameConfig?.commandEconomyEnabled === true;
+  const consumerExpectationsEnabled =
+    chairGameConfig?.consumerInflationExpectationsEnabled === true;
 
   // At v6 the player-country rail admits both player and NPP countries.
   const autonomyLevel =
@@ -344,42 +353,44 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
     // values when any member's common-policy indicators are unavailable. Hold
     // scrutiny and its recovery streak until the complete shared input returns.
     const previousResolveStreak = finiteOr(bank.resolveStreak, 0);
+    const offTargetInflationStreak = finiteOr(budget?.economicFactors?.offTargetInflationStreak, 0);
+    const chairActivity =
+      (bank.chairMode === "npp" || consumerExpectationsEnabled) && !area
+        ? {
+            outputGap: (() => {
+              const m = nationalOutputGap(regionsByCountry.get(countryId) ?? [], currentTurn);
+              return m ? m.gap * m.weight : null;
+            })(),
+            unemploymentRate: finiteOr(
+              nationalMetricsDoc?.economic?.unemploymentRate?.value,
+              Number.NaN
+            ),
+          }
+        : undefined;
+    const isStanceCorrect = sharedPolicyInputsMissing
+      ? false
+      : stanceIsCorrect(
+          finiteOr(bank.primeRate, targetInflation),
+          inflationRate,
+          targetInflation,
+          neutralRate,
+          gdpGrowth,
+          bank.chairMode === "npp" ? bank.chairAlignment : undefined,
+          chairActivity
+        );
     const rawDelta = sharedPolicyInputsMissing
       ? 0
-      : computeScrutinyDelta(inflationRate, gdpGrowth, currentInfamy, targetInflation);
-    // One bad print must not ruin a bank outright: ruin is earned over turns and
-    // can be seen coming. Improvements (negative delta) are never capped.
+      : computeScrutinyDelta(inflationRate, gdpGrowth, currentInfamy, targetInflation, {
+          offTargetInflationStreak,
+          stanceIsCorrect: isStanceCorrect,
+          consumerExpectationsEnabled,
+        });
     const totalDelta = capScrutinyGain(rawDelta);
 
-    // Resolve: holding the stance the corridor calls for pays down scrutiny even
-    // before inflation responds. This is the escape hatch from the credibility
-    // spiral — the recovery input is an action the chair controls, unlike the
-    // outcome that drives the penalty. Exempt from the high-scrutiny dampener in
-    // computeScrutinyDelta on purpose: dampening it would narrow the way out
-    // exactly when it is needed most.
     const resolve = sharedPolicyInputsMissing
       ? { resolveStreak: previousResolveStreak, relief: 0 }
       : resolveRecoveryDelta({
-          correctStance: stanceIsCorrect(
-            finiteOr(bank.primeRate, targetInflation),
-            inflationRate,
-            targetInflation,
-            neutralRate,
-            gdpGrowth,
-            bank.chairMode === "npp" ? bank.chairAlignment : undefined,
-            bank.chairMode === "npp" && !area
-              ? {
-                  outputGap: (() => {
-                    const m = nationalOutputGap(regionsByCountry.get(countryId) ?? [], currentTurn);
-                    return m ? m.gap * m.weight : null;
-                  })(),
-                  unemploymentRate: finiteOr(
-                    nationalMetricsDoc?.economic?.unemploymentRate?.value,
-                    Number.NaN
-                  ),
-                }
-              : undefined
-          ),
+          correctStance: isStanceCorrect,
           previousStreak: previousResolveStreak,
         });
 

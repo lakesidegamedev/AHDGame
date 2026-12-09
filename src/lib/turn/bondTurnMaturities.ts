@@ -54,6 +54,7 @@ export function resolveBondMaturitiesAndDefaults({
   sovereignMaturityCandidateIds,
   bondsMatured,
   cbByCountry,
+  expectedInflationByCountry,
   activeCorporateBondsByIssuer,
   fxByCurrency,
   natcorpIds,
@@ -73,12 +74,16 @@ export function resolveBondMaturitiesAndDefaults({
   config:
     | (Pick<
         GameConfig,
-        "treasuryCashLedgerEnabled" | "fiscalScaleStage" | "sovereignRolloverConsolidationEnabled"
+        | "treasuryCashLedgerEnabled"
+        | "fiscalScaleStage"
+        | "sovereignRolloverConsolidationEnabled"
+        | "consumerInflationExpectationsEnabled"
       > & { captureSovereignCashProceeds?: boolean })
     | undefined;
   sovereignMaturityCandidateIds: Set<string>;
   bondsMatured: number;
   cbByCountry: Map<CountryId, Pick<CentralBank, "_id" | "countryId" | "primeRate">>;
+  expectedInflationByCountry?: ReadonlyMap<CountryId, number>;
   activeCorporateBondsByIssuer: Map<string, Bond[]>;
   fxByCurrency: Map<CurrencyCode, number>;
   natcorpIds: Set<string>;
@@ -175,7 +180,8 @@ export function resolveBondMaturitiesAndDefaults({
 
       let currentRate = primeRate;
       if (isCorporateBond(bond)) {
-        const rateCacheKey = `${corpIdStr}:${primeRate}`;
+        const expectedInflation = expectedInflationByCountry?.get(countryId);
+        const rateCacheKey = `${corpIdStr}:${primeRate}:${expectedInflation ?? ""}`;
         const cachedRate = corpEffectiveRateCache.get(rateCacheKey);
         if (cachedRate !== undefined) {
           currentRate = cachedRate;
@@ -239,7 +245,12 @@ export function resolveBondMaturitiesAndDefaults({
                 }).liquidityScore ?? undefined,
             }
           );
-          currentRate = getBondCouponRate(primeRate, creditResult.rating);
+          currentRate = getBondCouponRate(
+            primeRate,
+            creditResult.rating,
+            undefined,
+            expectedInflation
+          );
           corpEffectiveRateCache.set(rateCacheKey, currentRate);
         }
       }

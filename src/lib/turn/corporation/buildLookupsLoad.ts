@@ -495,6 +495,8 @@ export function loadCorporationFederalBudgets(db: Db, politicalMediaMarketEnable
         projection: {
           countryId: 1,
           "economicFactors.inflationRate": 1,
+          "economicFactors.expectedInflation": 1,
+          "economicFactors.offTargetInflationStreak": 1,
           // Annual real growth sizes new household income (newHouseholdIncomeRules).
           "economicFactors.gdpGrowth": 1,
           debtToGdpRatio: 1,

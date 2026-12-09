@@ -1077,6 +1077,8 @@ export interface CreditRatingData {
   effectiveCouponRate?: number;
   couponRatesByDuration?: Partial<Record<96 | 240 | 336, number>>;
   primeRate?: number;
+  expectedInflation?: number;
+  deflationCreditSpreadPct?: number;
 }
 
 export interface BondData {

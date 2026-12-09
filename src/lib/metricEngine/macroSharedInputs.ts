@@ -56,6 +56,7 @@ export async function loadMacroSharedInputs(db: Db, forPoliticalDynamics = false
       gdp: 1,
       gdpSmoothed: 1,
       "economicFactors.inflationRate": 1,
+      "economicFactors.expectedInflation": 1,
       "taxRates.salesTax": 1,
       "taxRates.tariffs": 1,
       "taxRates.foreignCorporateTax": 1,

@@ -17,6 +17,8 @@ import {
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { sovereignBondOutstanding } from "@/lib/bonds/sovereignPrincipal";
 import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
+import { getInflationTarget } from "@/lib/budget/inflation";
+import type { CountryId } from "@/lib/constants/countries";
 import { loadActiveFtaPairs } from "@/lib/tariffs/ftaOverrides";
 import type { OrganizationMembership } from "@/lib/db/types/internationalOrganization";
 import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
@@ -84,7 +86,10 @@ type FiscalStateBudgets = readonly (Pick<StateBudget, "_id" | "surplus" | "state
   financing?: Pick<NonNullable<StateBudget["financing"]>, "principal">;
 })[];
 type TradeBudgets = readonly (Pick<FederalBudget, "_id" | "countryId" | "taxRates"> & {
-  economicFactors?: Pick<NonNullable<FederalBudget["economicFactors"]>, "inflationRate">;
+  economicFactors?: Pick<
+    NonNullable<FederalBudget["economicFactors"]>,
+    "inflationRate" | "expectedInflation"
+  >;
 })[];
 type TradeRates = readonly Pick<ExchangeRate, "_id" | "countryId" | "rate" | "baseRate">[];
 
@@ -428,6 +433,12 @@ export interface FiscalTradeInputs {
   ftaPartnerCount: number;
   blocMember: boolean;
   inflationRate: number; // % - lagged (last fiscalYear's persisted economicFactors.inflationRate)
+  /** Consumer expected annual CPI (%), when consumer expectations mode is active. */
+  expectedInflation?: number;
+  /** Central bank target inflation (%) for expectations deviation checks. */
+  targetInflation?: number;
+  /** True when gameConfig.consumerInflationExpectationsEnabled is active. */
+  consumerExpectationsEnabled?: boolean;
 }
 
 export async function fiscalTradeInputsProvider(
@@ -435,9 +446,14 @@ export async function fiscalTradeInputsProvider(
   preloaded?: {
     federalBudgets?: PreloadedMetricInput<TradeBudgets>;
     exchangeRates?: PreloadedMetricInput<TradeRates>;
+    gameConfig?: PreloadedMetricInput<Pick<
+      GameConfig,
+      "consumerInflationExpectationsEnabled"
+    > | null>;
+    gameState?: PreloadedMetricInput<Pick<GameState, "currentYear"> | null>;
   }
 ): Promise<Map<string, FiscalTradeInputs>> {
-  const [budgets, exRates, ftaPairs, memberships] = await Promise.all([
+  const [budgets, exRates, ftaPairs, memberships, gc, gs] = await Promise.all([
     preloaded?.federalBudgets ??
       federalBudgetCollection(db)
         .find({})
@@ -445,6 +461,7 @@ export async function fiscalTradeInputsProvider(
           countryId: 1,
           taxRates: 1,
           "economicFactors.inflationRate": 1,
+          "economicFactors.expectedInflation": 1,
         })
         .toArray(),
     preloaded?.exchangeRates ??
@@ -464,6 +481,8 @@ export async function fiscalTradeInputsProvider(
         organizationId: 1,
       })
       .toArray(),
+    preloaded?.gameConfig ?? Promise.resolve(null),
+    preloaded?.gameState ?? Promise.resolve(null),
   ]);
 
   // FTA partner count per country (each pair key is "A|B").
@@ -487,17 +506,28 @@ export async function fiscalTradeInputsProvider(
     }
   }
 
+  const expectationsOn = gc?.consumerInflationExpectationsEnabled === true;
+  const currentYear = gs?.currentYear;
   const byCountry = new Map<string, FiscalTradeInputs>();
   for (const b of budgets) {
     const countryId = b.countryId || (String(b._id) === "federal" ? "US" : String(b._id));
+    const inflationRate = b.economicFactors?.inflationRate ?? 2;
+    const expectedInflation = b.economicFactors?.expectedInflation ?? inflationRate;
+    const targetInflation = getInflationTarget(countryId as CountryId, currentYear);
     byCountry.set(countryId, {
       tariff: b.taxRates?.tariffs ?? 0,
       foreignCorporateTax: b.taxRates?.foreignCorporateTax ?? 0,
       forexStrength: forex.get(countryId) ?? 0,
       ftaPartnerCount: ftaCount.get(countryId) ?? 0,
       blocMember: bloc.has(countryId),
-      // Lagged: last fiscalYear's persisted inflation (default 2% when unseeded).
-      inflationRate: b.economicFactors?.inflationRate ?? 2,
+      inflationRate,
+      ...(expectationsOn
+        ? {
+            expectedInflation,
+            targetInflation,
+            consumerExpectationsEnabled: true,
+          }
+        : {}),
     });
   }
   return byCountry;
