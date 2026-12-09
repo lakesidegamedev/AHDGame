@@ -309,6 +309,7 @@ export async function processBoardTurn(
             noVotes: number;
             abstentions: number;
             proposedTurn: number;
+            rate?: number;
           }>;
         }
       ).boardAgenda ?? [];
@@ -326,6 +327,14 @@ export async function processBoardTurn(
         "boardAgenda.$.resolvedTurn": currentTurn,
         updatedAt: new Date(),
       };
+
+      // Apply the effect of approved agenda items. A dividend_change item sets
+      // the corporate dividend rate to the proposed value once the board votes
+      // yes, so a single director cannot set it alone.
+      if (approved && item.type === "dividend_change" && typeof item.rate === "number") {
+        updateFields.dividendRate = item.rate;
+        updateFields.lastDividendChange = new Date();
+      }
 
       ops.push({
         updateOne: {

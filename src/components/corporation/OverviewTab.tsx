@@ -56,6 +56,7 @@ import { RevenueMixStrip } from "./overview/RevenueMixStrip";
 import { SectorCards } from "./overview/SectorCards";
 import { OwnershipRing } from "./overview/OwnershipRing";
 import { VoteDocket, type OpenVote } from "./overview/VoteDocket";
+import QuarterlyReportPanel from "./QuarterlyReportPanel";
 import { CollapsibleSection } from "./ledger/CollapsibleSection";
 import { LedgerTicket } from "./ledger/LedgerTicket";
 import { sectorTypeTones } from "./ledger/sectorTypeTone";
@@ -992,6 +993,8 @@ export default function OverviewTab({
           </>
         )}
       </DenseSection>
+
+      <QuarterlyReportPanel corporationId={corpId} isCeo={isCeo} onRefresh={() => {}} />
     </div>
   );
 }
