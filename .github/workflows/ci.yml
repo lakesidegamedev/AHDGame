@@ -212,7 +212,7 @@ jobs:
             npm run lint
           fi
       - name: Build recovery and promotion qualification tests
-        run: node --test scripts/ci/change-scope.test.mjs scripts/ci/staging-qualification.test.mjs scripts/build-with-cache-recovery.test.mjs
+        run: node --test scripts/ci/change-scope.test.mjs scripts/ci/staging-qualification.test.mjs scripts/build-with-cache-recovery.test.mjs scripts/ci/check-client-bundle-budget.test.mjs
       - name: PR governance tests
         run: python3 -m unittest discover -s scripts/ci -p 'test_*.py'
 
@@ -351,6 +351,8 @@ jobs:
           # 2026-10-08 (killed at 568 of 758 pages). Static generation takes
           # about 8 s when healthy, so one worker costs little.
           NEXT_BUILD_CPUS: "1"
+      - name: Check client JavaScript budget
+        run: node scripts/ci/check-client-bundle-budget.mjs
       - name: Report compiler cache size
         run: du -sh .next/cache/turbopack || true
       - name: Save Turbopack compiler cache
