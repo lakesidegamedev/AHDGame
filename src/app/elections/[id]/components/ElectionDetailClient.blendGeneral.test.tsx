@@ -61,6 +61,10 @@ vi.mock("../blend/PrimaryBlendView", () => ({
 }));
 vi.mock("../blend/ResultsBlendView", () => ({ ResultsBlendView: () => null }));
 
+vi.mock("@/app/campaign-manager/components/PublicPositions", () => ({
+  PublicPositions: () => null,
+}));
+
 import { ElectionDetailClient } from "./ElectionDetailClient";
 
 function election(over: Partial<ElectionDetail> = {}): ElectionDetail {

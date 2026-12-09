@@ -28,6 +28,10 @@ vi.mock("../blend/PrimaryBlendView", () => ({
 vi.mock("./GeneralPhaseView", () => ({ GeneralPhaseView: () => null }));
 vi.mock("./AdminSection", () => ({ AdminSection: () => null }));
 
+vi.mock("@/app/campaign-manager/components/PublicPositions", () => ({
+  PublicPositions: () => null,
+}));
+
 import { ElectionDetailClient } from "./ElectionDetailClient";
 
 function primary(over: Partial<ElectionDetail> = {}): ElectionDetail {

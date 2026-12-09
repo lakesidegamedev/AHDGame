@@ -1,5 +1,11 @@
 {
   "elections": {
+    "publicPositions": {
+      "title": "Public NPP statements",
+      "unavailable": "Public statements are unavailable.",
+      "support": "{npp} publicly supported {candidate}.",
+      "oppose": "{npp} publicly opposed {candidate}."
+    },
     "campaignPresence": {
       "loadFailed": "Failed to load campaign presence. Please refresh and try again.",
       "buildFailed": "Could not confirm the build. Refresh to check its result before trying again.",

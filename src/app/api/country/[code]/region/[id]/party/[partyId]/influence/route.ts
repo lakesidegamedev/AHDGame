@@ -8,7 +8,6 @@ import { crossCountryActionGuard } from "@/lib/api/crossCountryGuard";
 import { parseJsonBody } from "@/lib/api/validate";
 import { partyInfluenceSchema, partyInfluenceQueueSchema } from "@/lib/api/schemas/influence";
 import type { InfluenceType } from "@/lib/db/types/nppInfluence";
-import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import {
   NPP_MANAGEMENT_AP_COST,
@@ -25,6 +24,11 @@ import {
 import { INFLUENCE_ACTIONS } from "@/lib/influence/constants";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { NPP_MANAGEMENT_LIMITS, checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
+import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
+import { isElectionEnded } from "@/lib/elections/phases";
+import { electionsCollection } from "@/lib/db/repositories/elections";
+import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 
 interface RouteParams {
@@ -115,7 +119,47 @@ export async function GET(_request: Request, { params }: RouteParams) {
       };
     });
 
+    const gameState = await gameStateCollection(db).findOne(
+      { _id: "current" },
+      { projection: { currentTurn: 1, pausedAt: 1, lastTurnProcessed: 1 } }
+    );
+    const turn = gameState?.currentTurn ?? 0;
+    const effectiveNow = gameState?.pausedAt ?? gameState?.lastTurnProcessed ?? new Date();
+    const races = await electionsCollection(db)
+      .find({
+        countryId,
+        state: { $in: [statePartyOrg.stateId, countryId] },
+        status: "active",
+        resolving: { $ne: true },
+      })
+      .limit(100)
+      .toArray();
+    const open = races.filter((race) => !isElectionEnded(race, turn, { effectiveNow }));
+    const candidates = open.length
+      ? await electionCandidatesCollection(db)
+          .find({ electionId: { $in: open.map((race) => race._id) }, status: "active" })
+          .project({ _id: 1, electionId: 1, characterName: 1 })
+          .toArray()
+      : [];
+    const electionRaces = open
+      .map((race) => ({
+        id: race._id.toString(),
+        name: [
+          formatElectionTypeLabel(race.electionType, countryId),
+          race.senateClass ? `Class ${race.senateClass}` : null,
+          race.chamberClass ? `Class ${race.chamberClass}` : null,
+          race.electionYear ? String(race.electionYear) : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        candidates: candidates
+          .filter((candidate) => candidate.electionId.equals(race._id))
+          .map((candidate) => ({ id: candidate._id.toString(), name: candidate.characterName })),
+      }))
+      .filter((race) => race.candidates.length);
     return NextResponse.json({
+      electionRaces,
+      canRequestElectionPositions: !!(isChair || isViceChair),
       partyId,
       partyName: party.name,
       stateId: statePartyOrg.stateId,
@@ -167,7 +211,10 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     const queue = "queue" in parsed.data ? parsed.data.queue : [parsed.data];
     const unsupported = queue.find(
-      (item) => !STATE_PARTY_MANAGEMENT_ACTIONS.includes(item.influenceType)
+      (item) =>
+        !STATE_PARTY_MANAGEMENT_ACTIONS.includes(item.influenceType) &&
+        item.influenceType !== "endorse_candidate" &&
+        item.influenceType !== "oppose_candidate"
     );
     if (unsupported) {
       return errorResponse(

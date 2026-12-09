@@ -18,6 +18,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { electionsCollection } from "@/lib/db/repositories/elections";
+import { nppEndorsementsCollection } from "@/lib/db/repositories/nppEndorsements";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 
 // Loyalty and stubbornness have no per-turn decay, so their boosts stay flat.
@@ -142,9 +143,11 @@ export async function applyPartyInfluenceEffects(
           !isSelfEndorsementCandidate(npp, candidate) &&
           nppCanPlausiblyEndorseElection(npp, election)
         ) {
-          const gameState = await gameStateCollection<{ _id: string; currentTurn?: number }>(
-            db
-          ).findOne({ _id: "current" }, { projection: { currentTurn: 1 } });
+          const gameState = await gameStateCollection(db).findOne(
+            { _id: "current" },
+            { projection: { currentTurn: 1, pausedAt: 1, lastTurnProcessed: 1 } }
+          );
+          const effectiveNow = gameState?.pausedAt ?? gameState?.lastTurnProcessed ?? now;
           await upsertNppEndorsement(db, {
             npp,
             candidate,
@@ -155,7 +158,7 @@ export async function applyPartyInfluenceEffects(
             electionPhaseAtDecision: getEndorsementDecisionPhase(
               election,
               gameState?.currentTurn ?? 0,
-              now
+              effectiveNow
             ),
             arrangedBy: input.actorCharacterId,
             arrangedByParty: String(party.sequentialId),
@@ -188,7 +191,25 @@ export async function applyPartyInfluenceEffects(
       await removeWithdrawnCandidateFromTally(db, electionObjId, withdrawCandidate._id.toString());
       return { withdrawApplied: true };
     }
-    case "oppose_candidate":
+    case "oppose_candidate": {
+      if (!input.stateId || !input.context.electionId || !input.context.candidateId) return {};
+      const candidate = await electionCandidatesCollection(db).findOne({
+        _id: new ObjectId(input.context.candidateId),
+        electionId: new ObjectId(input.context.electionId),
+        status: "active",
+      });
+      if (!candidate) throw new Error("Election candidate changed");
+      await nppEndorsementsCollection(db).updateMany(
+        {
+          nppId: npp._id,
+          electionId: candidate.electionId,
+          candidateId: candidate.characterId,
+          isActive: true,
+        },
+        { $set: { isActive: false, withdrawnAt: now, withdrawnReason: "switched" } }
+      );
+      return {};
+    }
     case "support_leadership":
       return {};
   }
