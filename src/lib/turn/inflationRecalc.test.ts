@@ -14,7 +14,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/calculate";
+import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/rules/calculate";
 
 // ── Module mocks ──────────────────────────────────────────────────────────────
 

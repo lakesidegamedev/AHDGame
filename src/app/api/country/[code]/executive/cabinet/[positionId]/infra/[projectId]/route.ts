@@ -10,7 +10,7 @@ import { requireConfirmedSecretary } from "@/lib/api/requireConfirmedSecretary";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { getInfraProjectsCollection } from "@/lib/db/collections/infraProjects";
-import { resolveInfraPosition } from "@/lib/constants/cabinetInfra";
+import { resolveInfraPosition } from "@/lib/cabinet/rules/infra";
 
 interface RouteParams {
   params: Promise<{ code: string; positionId: string; projectId: string }>;

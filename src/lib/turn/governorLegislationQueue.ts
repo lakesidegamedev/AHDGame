@@ -10,7 +10,7 @@ import { getSubNationalLegislatureKey } from "@/lib/constants/countries";
 import { STATE_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
 import { cancelQueue } from "@/lib/governorOffice/legislation/cancelQueue";
 import { canManageOffice } from "@/lib/governorOffice/access";
-import { snapshotPolicyProvisionsInPlace } from "@/lib/legislature/provisionEnrichment";
+import { snapshotPolicyProvisionsInPlace } from "@/lib/legislature/provisionEnrichment/snapshot";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";

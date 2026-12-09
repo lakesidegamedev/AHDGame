@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { TreasuryGotvControl } from "./TreasuryGotvControl";
-import type { PartyData } from "./types";
+import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 
 describe("TreasuryGotvControl demographic catalog", () => {
   it("renders the same section and bucket labels as the region demographics view", () => {

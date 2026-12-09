@@ -1,7 +1,7 @@
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { getRegisteredCountryIds } from "@/lib/country/registeredCountries";
 import type { PoliticalParty } from "@/lib/db/types/party";
-import { getUKPartyConferencesCollection } from "@/lib/db/collections/ukPartyConferences";
+import { getUKPartyConferencesCollection } from "@/lib/countries/uk/db/ukPartyConferences";
 import {
   applyConferencePayoff,
   conferencePayoffNeedsSettle,

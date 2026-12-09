@@ -28,7 +28,7 @@ import {
   getEffectiveStrategyRates,
   plannedEconomyMediaSupplyFactor,
 } from "@/lib/constants/sectorStrategies";
-import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import { applyExtractionResourceCapacityToSupply } from "@/lib/corporations/extractionResourceSupply";
 import {
   eraScaledBasePrices,

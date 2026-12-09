@@ -19,7 +19,7 @@ import { US_PRESIDENT_DURATIONS } from "@/lib/countries/us/rules/presidentialEle
 import { pickNextCanonicalCycle, turnToWallClock } from "@/lib/elections/canonicalCycle";
 import type { CycleAnchorContext } from "@/lib/elections/cycleAnchorContext";
 import { electionToLarpYear } from "@/lib/utils/formatters";
-import { getSeatIdFromElection } from "@/lib/seats";
+import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import { IE_LOCAL_COUNCIL_SEATS } from "@/lib/countries/ie/data/ieLocalCouncilSeats";
 import { planNextLowerChamberCycle } from "@/lib/elections/snapShift";
 import {

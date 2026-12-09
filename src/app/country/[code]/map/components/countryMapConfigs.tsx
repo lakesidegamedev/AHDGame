@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import type { MapOverviewResponse } from "@/lib/map/overviewTypes";
 import type { State } from "@/lib/db/types/state";
-import { UK_REGIONS, UK_NATIONS } from "@/lib/constants/uk";
+import { UK_REGIONS, UK_NATIONS } from "@/lib/countries/uk/data/ukRegionDirectory";
 import { BRITISH_ISLES_GEO_URL, UK_REGION_CODES } from "@/lib/maps/britishIslesGeometry";
 import { GERMANY_GEO_URL, GERMANY_REGION_CODES } from "@/lib/countries/de/data/germanyGeometry";
 import {
@@ -18,7 +18,7 @@ import {
   CN_REGION_CODES,
 } from "@/lib/countries/cn/data/chinaGeometry";
 import { JAPAN_GEO_URL, JP_REGION_CODES } from "@/lib/maps/japanGeometry";
-import { JP_REGIONS } from "@/lib/constants/japan";
+import { JP_REGIONS } from "@/lib/countries/jp/data/jpRegionDirectory";
 import { deRegions } from "@/lib/countries/de/data/deRegions";
 import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
 import { brRegions } from "@/lib/countries/br/data/brRegions";

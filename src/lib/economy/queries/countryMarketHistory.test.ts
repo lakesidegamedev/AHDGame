@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { buildCountryMarketHistory } from "./countryMarketHistory";
-import { getExchangeApiKey } from "@/lib/constants/exchangeRegistry";
+import { getExchangeApiKey } from "@/lib/stockExchange/rules/exchangeRegistry";
 
 describe("country market history", () => {
   it("uses the country's exchange and completed-turn window, without inventing missing points", async () => {

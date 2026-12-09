@@ -30,7 +30,7 @@ import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { Tariff } from "@/lib/db/types/tariff";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { CountryId } from "@/lib/constants/countries";
-import { isCommandEconomy } from "@/lib/constants/commandEconomy";
+import { isCommandEconomy } from "@/lib/economy/rules/commandEconomy";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { STARTING_YEAR } from "@/lib/constants/turnTime";
 import { MONETARY_BASELINES } from "@/lib/constants/currencies";

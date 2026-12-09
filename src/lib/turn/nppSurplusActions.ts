@@ -1,5 +1,5 @@
 /** NPP surplus sweeps that sell stock, build party organisation and found corporations. */
-import { deriveCeoArchetype } from "@/lib/turn/ceoArchetype";
+import { deriveCeoArchetype } from "@/lib/npp/ceoArchetype";
 import type { Db, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { NPP } from "@/lib/db/types";

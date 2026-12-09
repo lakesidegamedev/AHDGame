@@ -12,7 +12,7 @@ import { MANIFESTO_PLEDGE_COUNT } from "@/lib/db/types/manifesto";
 import {
   getUKPartyConferencesCollection,
   getUKPartyPlatformsCollection,
-} from "@/lib/db/collections/ukPartyConferences";
+} from "@/lib/countries/uk/db/ukPartyConferences";
 import { pledgeCatalogFor } from "@/lib/countries/uk/manifesto/pledgeCatalog";
 import { selectNppPledges } from "@/lib/countries/uk/manifesto/nppManifesto";
 import {

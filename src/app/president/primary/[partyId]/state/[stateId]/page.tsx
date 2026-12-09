@@ -12,7 +12,7 @@ import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { projectPrimaryByState } from "@/lib/primaryProjection";
 import { loadCampaignProjectionContext } from "@/lib/campaignTargeting/audience";
-import { fetchEnrichedCandidates } from "@/lib/elections/engine";
+import { fetchEnrichedCandidates } from "@/lib/elections/engine/candidateEnrichment";
 import {
   PRIMARY_WAVES,
   resolvePartyFamily,

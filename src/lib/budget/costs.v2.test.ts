@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import * as costCatalog from "@/lib/era/legislationCostCatalog";
-import { UK_LAWS } from "@/lib/politicalLegislation/laws/ukLaws";
+import { UK_LAWS } from "@/lib/countries/uk/data/ukLaws";
 import { projectLawToLegislationType } from "@/lib/politicalLegislation/project";
 import type { EnactedLaw } from "@/lib/db/types/budget";
 import { calculateEnactedLawAnnualCost, calculatePolicyOptionAnnualCost } from "./costs";

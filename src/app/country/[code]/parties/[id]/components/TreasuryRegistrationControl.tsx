@@ -1,7 +1,7 @@
 import { Slider } from "@/components/ui";
 import { useTranslations } from "next-intl";
 import { REG_DRIVE_MAX_BOOST_PER_STATE } from "@/lib/parties/registrationDrive";
-import type { PartyData } from "./types";
+import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 import type { TreasuryAction } from "./treasuryReducer";
 import { fmt } from "./helpers";
 

@@ -14,7 +14,7 @@ import {
 } from "./states";
 import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
 import { cnRegions1953 } from "@/lib/countries/cn/data/cnRegions1953";
-import { CN_NPC_1953 } from "./historicalSeats";
+import { CN_NPC_1953 } from "./historicalSeatsTables";
 import { getCountryConfig } from "./countries";
 
 /**

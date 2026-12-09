@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
 import { updateCountryState } from "@/lib/countryState";
 import { getCountryStateCollection } from "@/lib/db/collections/countryState";
-import { triggerSnapElection } from "@/lib/turn/snapElection";
+import { triggerSnapElection } from "@/lib/elections/resolution/snapElection";
 
 /**
  * Fire the election a system conversion promised.

@@ -4,14 +4,16 @@ import {
   INFRA_ARCHETYPES,
   INFRA_POSITION_BY_COUNTRY,
   BUILD_FUNDING,
+  INFRA_DISCRETIONARY_FRACTION,
+} from "./cabinetInfraTables";
+import {
   resolveInfraPosition,
   getInfraArchetype,
   turnsRemaining,
   progressPct,
   aggregateInfra,
-  INFRA_DISCRETIONARY_FRACTION,
-} from "./cabinetInfra";
-import { ESTATE_PORTFOLIO_BY_COUNTRY } from "./cabinetEstates";
+} from "../cabinet/rules/infra";
+import { ESTATE_PORTFOLIO_BY_COUNTRY } from "./cabinetEstatesTables";
 import { ENERGY_POSITION_BY_COUNTRY } from "./cabinetEnergy";
 import type { InfraProject } from "@/lib/db/types/infraProject";
 

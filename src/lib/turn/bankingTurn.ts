@@ -96,7 +96,7 @@ import {
 } from "@/lib/banking/namedLoanBook";
 import { loanCharterEpoch } from "@/lib/banking/loanEpoch";
 import { type MoneyTarget } from "@/lib/banking/moneyMove";
-import { getCreditBand } from "@/lib/banking/creditBands";
+import { getCreditBand } from "@/lib/banking/rules/creditBands";
 import { ZERO_BANKING_TURN_SUMMARY, type BankingTurnSummary } from "@/lib/turn/bankingTurnSummary";
 import { serviceInterbankAndCbMargin } from "./bankingInterbankTurn";
 import { processIorbPayouts } from "@/lib/banking/iorbTurn";

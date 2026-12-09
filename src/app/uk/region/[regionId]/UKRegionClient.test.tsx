@@ -2,7 +2,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import UKRegionClient from "./UKRegionClient";
-import { getUKCouncilName, UK_REGIONS } from "@/lib/constants/uk";
+import { getUKCouncilName, UK_REGIONS } from "@/lib/countries/uk/data/ukRegionDirectory";
 import { regionUrl } from "@/lib/urls";
 vi.mock("@/components/RegionDropdown", () => ({ RegionDropdown: () => null }));
 vi.mock("@/components/RelocateButton", () => ({ RelocateButton: () => null }));

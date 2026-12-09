@@ -41,12 +41,12 @@ import { EXECUTIVE_SEALS } from "../../src/lib/constants/executiveSeals";
 import { EXECUTIVE_SURFACE } from "../../src/lib/constants/executiveSurface";
 import { COUNTRY_HISTORICAL_NAMES, COUNTRY_MODERN_NAMES } from "../../src/lib/banking/npcBanks";
 import { LEGISLATIVE_PROCESS } from "../../src/lib/legislature/process";
-import { ESTATE_PORTFOLIO_BY_COUNTRY } from "../../src/lib/constants/cabinetEstates";
+import { ESTATE_PORTFOLIO_BY_COUNTRY } from "../../src/lib/constants/cabinetEstatesTables";
 import { GROUPS } from "../../src/lib/constants/cabinetPositionGroups";
 import { ORDERS_BY_COUNTRY } from "../../src/lib/constants/cabinetOrders";
 import { MECHANICS_BY_COUNTRY } from "../../src/lib/constants/cabinetMechanics";
 import { ENERGY_POSITION_BY_COUNTRY } from "../../src/lib/constants/cabinetEnergy";
-import { INFRA_POSITION_BY_COUNTRY } from "../../src/lib/constants/cabinetInfra";
+import { INFRA_POSITION_BY_COUNTRY } from "../../src/lib/constants/cabinetInfraTables";
 import {
   DEFENSE_POSITION_BY_COUNTRY,
   MILITARY_BRANCHES_BY_COUNTRY,

@@ -1,5 +1,5 @@
 import type { CountryId } from "@/lib/constants/countriesCore";
-import type { RaceFilter } from "./rules";
+import type { RaceFilter } from "./rules/raceIndex";
 
 /**
  * Campaign Manager deep links: `race` opens one race (`electionId`, or

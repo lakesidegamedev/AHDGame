@@ -30,7 +30,7 @@ import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQu
 import type { Corporation, CorporateSector, SectorBuildOrder } from "@/lib/db/types/corporation";
 import type { GameState } from "@/lib/db/types/gameState";
 import { isStrategyBuildSite } from "@/lib/corporations/sectorLocation";
-import { getSectorTechEffects } from "@/lib/constants/techTree";
+import { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";

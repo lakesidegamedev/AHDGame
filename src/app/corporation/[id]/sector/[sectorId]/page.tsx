@@ -11,7 +11,7 @@ import Link from "next/link";
 import { PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS } from "@/lib/constants/sectorStrategyTypes";
 import { Button, Skeleton } from "@/components/ui";
 import BackButton from "@/components/BackButton";
-import { getExchangeForCountry } from "@/lib/constants/exchangeRegistry";
+import { getExchangeForCountry } from "@/lib/stockExchange/rules/exchangeRegistry";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { regionApiSubUrl, regionUrl } from "@/lib/urls";

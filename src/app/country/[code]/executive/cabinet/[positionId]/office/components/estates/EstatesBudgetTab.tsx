@@ -1,8 +1,9 @@
 "use client";
 
 import type { EstateView, EstateSummaryView } from "../../useCabinetOffice";
-import { ESTATE_UPKEEP_UNIT } from "@/lib/constants/cabinetEstates";
-import { SectionCard, Meter } from "../dossier";
+import { ESTATE_UPKEEP_UNIT } from "@/lib/constants/cabinetEstatesTables";
+import { SectionCard } from "../dossier/SectionCard";
+import { Meter } from "../dossier/Meter";
 import { fmtMoneyM, fmtMoneyAbs } from "./estatesUi";
 
 export function EstatesBudgetTab({

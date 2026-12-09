@@ -15,7 +15,7 @@ import {
 import { selectPresetBundle } from "@/lib/seeds/presetSelector";
 import { HOUSE_SEATS_1991, ELECTORAL_VOTES_1991 } from "@/lib/constants/states";
 import { getStateSectorWeights } from "./sectorSeedWeights";
-import { getPresetSeats } from "@/lib/constants/historicalSeats";
+import { getPresetSeats } from "@/lib/seats/rules/historicalSeats";
 import {
   stateMetrics1991,
   applyEra1991Adjustments,

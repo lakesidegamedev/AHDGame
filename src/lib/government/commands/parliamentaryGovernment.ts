@@ -6,7 +6,7 @@ import { buildEmbeddedVoteTallyUpdate } from "@/lib/votes/embeddedVoteTally";
 import { getGameTime } from "@/lib/time/gameTime";
 import { getGameState } from "@/lib/gameState";
 import { checkAppointmentEligibility, isVoteClosed } from "@/lib/turn/parliamentaryGovernment";
-import { triggerSnapElection, SnapElectionError } from "@/lib/turn/snapElection";
+import { triggerSnapElection, SnapElectionError } from "@/lib/elections/resolution/snapElection";
 import {
   PM_VOTE_DURATION_HOURS,
   NO_CONFIDENCE_COOLDOWN_TURNS,

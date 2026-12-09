@@ -6,7 +6,8 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
-import { COMMAND_CEILING, scheduledMarketizationLevel } from "@/lib/constants/commandEconomy";
+import { COMMAND_CEILING } from "@/lib/constants/commandEconomyTables";
+import { scheduledMarketizationLevel } from "@/lib/economy/rules/commandEconomy";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import type { StateContext } from "./governanceShell";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";

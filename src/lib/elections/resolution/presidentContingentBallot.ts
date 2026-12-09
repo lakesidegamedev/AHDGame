@@ -5,7 +5,7 @@ import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import {
   resolveContingentElection,
   type ContingentElectionResult,
-} from "@/lib/elections/resolution/contingentElection";
+} from "@/lib/elections/contingentElection";
 import { loadContingentElectionData } from "@/lib/elections/resolution/loadContingentElectionData";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 

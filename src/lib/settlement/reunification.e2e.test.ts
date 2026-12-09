@@ -321,7 +321,7 @@ describe("reunification pipeline, end to end", () => {
 
   it("carries the command-economy dial onto the survivor", async () => {
     const { clearStoredMarketizationLevels, getStoredMarketizationLevel } =
-      await import("@/lib/constants/commandEconomy");
+      await import("@/lib/economy/rules/commandEconomy");
     clearStoredMarketizationLevels();
     db.collection("federalBudget").findOne.mockImplementation(async (f: { _id: string }) =>
       f._id === "DE"

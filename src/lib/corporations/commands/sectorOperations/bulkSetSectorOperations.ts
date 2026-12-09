@@ -24,7 +24,7 @@ import { getMarketSystemMode, isMarketSystemMode, marketAtLeast } from "@/lib/ma
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { fetchSectorMarketSharePercent } from "@/lib/corporations/marketShare";
 import { growthCostFor, resolveCountryPrimeRate } from "@/lib/corporations/sectorGrowthCost";
-import { getSectorTechEffects } from "@/lib/constants/techTree";
+import { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
 import { loadLegacyTechContext } from "@/lib/corporations/techTree/legacyTechContext";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 import { logEconomicAction } from "@/lib/corporations/economicActionLog";

@@ -1,4 +1,3 @@
-// src/lib/turn/ceoArchetype.ts
 /**
  * CEO Corporate Archetypes
  *

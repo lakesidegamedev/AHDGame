@@ -22,7 +22,7 @@ import {
   convertFaceBetweenCurrencies,
   namedLoanPaymentDue,
   remainingLoanTurns,
-} from "@/lib/banking/lendingMath";
+} from "@/lib/banking/rules/lendingMath";
 import { quoteConstructionFinance } from "@/lib/banking/rules/constructionFinance";
 import { CAPACITY_BUILD_CANCEL_REFUND } from "@/lib/constants/capacityEconomy";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";

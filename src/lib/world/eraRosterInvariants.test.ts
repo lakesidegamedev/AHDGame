@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { COUNTRY_CONFIGS, COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
 import { ERA_CONFIGS } from "@/components/landing/eraThemes";
-import { RESET_PRESETS } from "@/lib/constants/historicalSeats";
+import { RESET_PRESETS } from "@/lib/constants/historicalSeatsTables";
 import { SHIPPING_PRESETS, tierFor, isShippingPreset, ERA_ROSTER } from "./eraRoster";
 
 /**

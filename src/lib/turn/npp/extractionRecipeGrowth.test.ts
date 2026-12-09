@@ -4,7 +4,7 @@ import type { Corporation, CorporateSector } from "@/lib/db/types";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { computeBuildCost, CAPACITY_ANCHOR_YEAR } from "@/lib/constants/capacityEconomy";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
-import { ceoArchetypeModifiers } from "../ceoArchetype";
+import { ceoArchetypeModifiers } from "../../npp/ceoArchetype";
 import { makeNppCorpDecision } from "./makeCorpDecision";
 import { getNppCashFloorAnchor } from "./nppCashReserve";
 

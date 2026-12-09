@@ -12,7 +12,8 @@
  */
 import type { SectorStrategy } from "../sectorStrategies";
 import { isDecadeReached } from "./decades";
-import { autoGrantedNodeIds, getUnlockedStrategyIds, type TechCorpView } from "./selectors";
+import { autoGrantedNodeIds, getUnlockedStrategyIds } from "../../techTree/rules/selectors";
+import type { TechCorpView } from "./selectorsTables";
 import { arePrerequisiteLanesReached, isBreakthroughReached } from "./breakthrough";
 import { isStrategySunset } from "./sunset";
 import {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getPresetSeats } from "@/lib/constants/historicalSeats";
+import { getPresetSeats } from "@/lib/seats/rules/historicalSeats";
 import { seatsForCountry } from "@/lib/constants/presetSeatGroups";
 import { backgroundCountriesFor } from "@/lib/world/eraRoster";
 import { getPresetEnablementTier, getPresetEnablementCountries } from "./seedCountryGameStates";

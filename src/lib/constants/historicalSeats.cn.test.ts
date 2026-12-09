@@ -10,9 +10,8 @@ import {
   CN_GOVERNORS_2020,
   CN_CCP_NPPS_PER_REGION,
   splitCNNPCDelegates,
-  getPresetSeats,
-  getHistoricalSeats,
-} from "@/lib/constants/historicalSeats";
+} from "@/lib/constants/historicalSeatsTables";
+import { getPresetSeats, getHistoricalSeats } from "@/lib/seats/rules/historicalSeats";
 import { getCountryConfig } from "@/lib/constants/countries";
 import { cnRegions1953 } from "@/lib/countries/cn/data/cnRegions1953";
 import { INDEPENDENT_SLUGS, SLUG_TO_NAME } from "@/lib/npp/seedHistorical";

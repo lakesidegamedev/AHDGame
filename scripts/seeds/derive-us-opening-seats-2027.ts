@@ -32,7 +32,7 @@ const groups = [
 async function main() {
   for (const [file, exports] of groups) {
     const header =
-      '/** Dated provisional 2026 results, emitted by scripts/seeds/derive-us-opening-seats-2027.ts. */\nimport type { HistoricalSeat } from "@/lib/constants/historicalSeats";\n';
+      '/** Dated provisional 2026 results, emitted by scripts/seeds/derive-us-opening-seats-2027.ts. */\nimport type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";\n';
     const body = Object.entries(exports)
       .map(
         ([name, rows]) =>

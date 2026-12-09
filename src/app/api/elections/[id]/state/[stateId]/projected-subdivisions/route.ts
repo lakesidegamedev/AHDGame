@@ -22,7 +22,7 @@ import {
   primaryCandidateColor,
   projectSubunits,
   type ProjectionCandidate,
-} from "@/lib/campaignManager/rules";
+} from "@/lib/campaignManager/rules/projection";
 
 // GET /api/elections/[id]/state/[stateId]/projected-subdivisions[?party=ID] —
 // a race in progress, projected sub-unit by sub-unit from its current shares:

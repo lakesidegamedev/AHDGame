@@ -55,7 +55,7 @@ import {
 import {
   loadUsPoliticalStateIds,
   unplayableTerritoryHomeError,
-} from "@/lib/elections/usPoliticalHome";
+} from "@/lib/countries/us/politicalHome";
 import { isUsResidentPoliticalRegion } from "@/lib/elections/statehoodAdmission";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { canCharacterJoinParty } from "@/lib/parties/partyFrontier";

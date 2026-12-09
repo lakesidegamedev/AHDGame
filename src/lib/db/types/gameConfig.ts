@@ -162,7 +162,7 @@ export interface GameConfig extends ProducerGameConfig {
    * monobank (no Taylor-rule auto-rate), and soft budget constraints (state
    * firms are exempt from insolvency dissolution). Default OFF — absent means
    * off, so existing worlds are unchanged until an operator opts in.
-   * See `@/lib/constants/commandEconomy`.
+   * See `@/lib/economy/rules/commandEconomy`.
    */
   commandEconomyEnabled?: boolean;
   /**

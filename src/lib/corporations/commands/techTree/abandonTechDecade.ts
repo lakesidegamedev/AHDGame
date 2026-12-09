@@ -4,8 +4,8 @@ import {
   getCommittedLane,
   getPassedDecadeIds,
   getUnlockedNodes,
-  sumStrengthGrants,
-} from "@/lib/constants/techTree";
+} from "@/lib/techTree/rules/selectors";
+import { sumStrengthGrants } from "@/lib/constants/techTree/effects";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 export type AbandonTechDecadeResult =

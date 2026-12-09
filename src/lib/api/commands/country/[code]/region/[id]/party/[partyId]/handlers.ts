@@ -30,7 +30,7 @@ import {
   psInvestmentRate,
   PS_INVESTMENT_MAX_TIERS,
   STATE_PASSIVE_PS_PER_TURN,
-} from "@/lib/turn/politicalStrength/strengthConstants";
+} from "@/lib/politicalStrength/strengthConstants";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { coerceStoredNumber } from "@/lib/utils/coerceStoredNumber";
 import { getGameTime } from "@/lib/time/gameTime";

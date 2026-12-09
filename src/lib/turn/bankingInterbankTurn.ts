@@ -40,7 +40,7 @@ import type {
 } from "@/lib/banking/rules/boundary";
 import { cbMarginRatePercent } from "@/lib/banking/interbank";
 import { interestBearingCbMarginDebt } from "@/lib/banking/rules/facilityInterest";
-import { discountWindowRatePercent } from "@/lib/banking/discountWindow";
+import { discountWindowRatePercent } from "@/lib/banking/rules/discountWindow";
 import { getCashReserves } from "@/lib/banking/bankCash";
 import type { BankingTurnSummary } from "./bankingTurn";
 import { getCorporationsCollection } from "@/lib/db/collections/corporations";

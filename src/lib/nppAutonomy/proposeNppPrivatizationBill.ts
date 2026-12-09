@@ -17,7 +17,7 @@ import type { Bill, BillChamber, BillStatus } from "@/lib/db/types/legislation";
 import type { NPP } from "@/lib/db/types/npp";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { PoliticalParty } from "@/lib/db/types/party";
-import { MARKETIZATION_SCHEDULE } from "@/lib/constants/commandEconomy";
+import { MARKETIZATION_SCHEDULE } from "@/lib/constants/marketizationSchedule";
 import { CORPORATION_TYPE_LABELS } from "@/lib/constants/corporations";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import {
