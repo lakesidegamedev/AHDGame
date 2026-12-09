@@ -22,21 +22,57 @@ import { LeanSpectrum } from "./LeanSpectrum";
 import { listOverrides } from "@/lib/positionEditor/storage";
 import { fetchDerivedPreviews } from "@/lib/positionEditor/previewClient";
 import { allStatesFullToCsv, downloadCsv } from "@/lib/positionEditor/csv";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import type { EraId, EditorStateConfig } from "@/lib/positionEditor/types";
 
 const ERAS: EraId[] = ["1979", "1991", "1999", "2007", "2019", "2023", "2027"];
 
-type CountryId = "US" | "UK" | "DE" | "JP" | "IE" | "BR" | "CN";
+type RenderMap = (
+  data: Record<string, StateMapData>,
+  onClick: (id: string) => void
+) => React.ReactNode;
 
-const COUNTRIES: { value: CountryId; label: string }[] = [
-  { value: "US", label: "United States" },
-  { value: "UK", label: "United Kingdom" },
-  { value: "DE", label: "Germany" },
-  { value: "JP", label: "Japan" },
-  { value: "IE", label: "Ireland" },
-  { value: "BR", label: "Brazil" },
-  { value: "CN", label: "China" },
-];
+function renderRegionMap(geoUrl: string, width: number): RenderMap {
+  return function renderMap(data, onClick) {
+    return (
+      <RegionMapPaths
+        geoUrl={geoUrl}
+        width={width}
+        height={440}
+        regionData={data}
+        onRegionClick={onClick}
+      />
+    );
+  };
+}
+
+const COUNTRY_MAPS = {
+  US: {
+    label: "United States",
+    render: (data, onClick) => <USAMapPaths stateData={data} onStateClick={onClick} />,
+  },
+  UK: {
+    label: "United Kingdom",
+    render: (data, onClick) => <UKMapPaths regionData={data} onRegionClick={onClick} />,
+  },
+  DE: {
+    label: "Germany",
+    render: (data, onClick) => <GermanyMapPaths regionData={data} onRegionClick={onClick} />,
+  },
+  JP: {
+    label: "Japan",
+    render: (data, onClick) => <JapanMapPaths regionData={data} onRegionClick={onClick} />,
+  },
+  IE: { label: "Ireland", render: renderRegionMap(CDN_GEO.ieRegions, 300) },
+  BR: { label: "Brazil", render: renderRegionMap(CDN_GEO.brRegions, 300) },
+  CN: { label: "China", render: renderRegionMap(CDN_GEO.cnRegions, 500) },
+} satisfies Partial<Record<CountryId, { label: string; render: RenderMap }>>;
+
+type MapCountryId = keyof typeof COUNTRY_MAPS;
+const COUNTRY_OPTIONS = Object.entries(COUNTRY_MAPS).map(([value, { label }]) => ({
+  value,
+  label,
+}));
 
 interface PresetState {
   stateId: string;
@@ -46,7 +82,7 @@ interface PresetState {
 
 export function PositionMapView() {
   const [era, setEra] = useState<EraId>("2019");
-  const [country, setCountry] = useState<CountryId>("US");
+  const [country, setCountry] = useState<MapCountryId>("US");
   const [states, setStates] = useState<PresetState[]>([]);
   const [selected, setSelected] = useState<PresetState | null>(null);
   const [axis, setAxis] = useState<"display" | "economic" | "social">("display");
@@ -109,53 +145,6 @@ export function PositionMapView() {
     return out;
   }, [states, axis]);
 
-  function renderMap(
-    c: CountryId,
-    data: Record<string, StateMapData>,
-    onClick: (id: string) => void
-  ) {
-    switch (c) {
-      case "US":
-        return <USAMapPaths stateData={data} onStateClick={onClick} />;
-      case "UK":
-        return <UKMapPaths regionData={data} onRegionClick={onClick} />;
-      case "DE":
-        return <GermanyMapPaths regionData={data} onRegionClick={onClick} />;
-      case "JP":
-        return <JapanMapPaths regionData={data} onRegionClick={onClick} />;
-      case "IE":
-        return (
-          <RegionMapPaths
-            geoUrl={CDN_GEO.ieRegions}
-            width={300}
-            height={440}
-            regionData={data}
-            onRegionClick={onClick}
-          />
-        );
-      case "BR":
-        return (
-          <RegionMapPaths
-            geoUrl={CDN_GEO.brRegions}
-            width={300}
-            height={440}
-            regionData={data}
-            onRegionClick={onClick}
-          />
-        );
-      case "CN":
-        return (
-          <RegionMapPaths
-            geoUrl={CDN_GEO.cnRegions}
-            width={500}
-            height={440}
-            regionData={data}
-            onRegionClick={onClick}
-          />
-        );
-    }
-  }
-
   return (
     <div className="mx-auto max-w-7xl px-4 pb-16 sm:px-6">
       <div className="flex flex-col gap-3 border-b border-card-border py-4 sm:flex-row sm:items-end sm:justify-between">
@@ -195,8 +184,8 @@ export function PositionMapView() {
         <ToolbarSelect
           label="Country"
           value={country}
-          onChange={(v) => setCountry(v as CountryId)}
-          options={COUNTRIES.map((c) => ({ value: c.value, label: c.label }))}
+          onChange={(v) => setCountry(v as MapCountryId)}
+          options={COUNTRY_OPTIONS}
         />
         <ToolbarSelect
           label="Color by"
@@ -217,7 +206,7 @@ export function PositionMapView() {
       ) : (
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
           <div className="rounded-xl border border-card-border bg-card p-2 shadow-card">
-            {renderMap(country, stateData, (id) =>
+            {COUNTRY_MAPS[country].render(stateData, (id) =>
               setSelected(states.find((s) => s.stateId === id) ?? null)
             )}
           </div>
