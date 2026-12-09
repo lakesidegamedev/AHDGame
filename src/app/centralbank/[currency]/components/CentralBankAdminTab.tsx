@@ -156,6 +156,12 @@ export function CentralBankAdminTab({ countryId, onChanged }: Props) {
   const [inflationV2Busy, setInflationV2Busy] = useState(false);
   const [inflationV2Error, setInflationV2Error] = useState<string | null>(null);
 
+  const [consumerExpectationsEnabled, setConsumerExpectationsEnabled] = useState<boolean | null>(
+    null
+  );
+  const [consumerExpectationsBusy, setConsumerExpectationsBusy] = useState(false);
+  const [consumerExpectationsError, setConsumerExpectationsError] = useState<string | null>(null);
+
   const [tracker, setTracker] = useState<TrackerResponse | null>(null);
   const [trackerLoading, setTrackerLoading] = useState(true);
   const [trackerError, setTrackerError] = useState<string | null>(null);
@@ -179,6 +185,7 @@ export function CentralBankAdminTab({ countryId, onChanged }: Props) {
       setPendingRate(null);
       setChairLocked(j.chairControlsLocked === true);
       setInflationV2Enabled(j.inflationRegimeV2Enabled === true);
+      setConsumerExpectationsEnabled(j.consumerInflationExpectationsEnabled === true);
     } catch {
       setPrimeRate(null);
     }
@@ -203,6 +210,34 @@ export function CentralBankAdminTab({ countryId, onChanged }: Props) {
       setInflationV2Error(e instanceof Error ? e.message : "Failed to update inflation regime");
     } finally {
       setInflationV2Busy(false);
+    }
+  };
+
+  const toggleConsumerExpectations = async () => {
+    if (consumerExpectationsEnabled === null) return;
+    setConsumerExpectationsBusy(true);
+    setConsumerExpectationsError(null);
+    try {
+      const next = !consumerExpectationsEnabled;
+      const res = await fetch("/api/admin/config/inflation-regime", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ consumerExpectationsEnabled: next }),
+      });
+      const j = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        consumerExpectationsEnabled?: boolean;
+      };
+      if (!res.ok)
+        throw new Error(apiErrorText(j, "Failed to update consumer expectations regime"));
+      setConsumerExpectationsEnabled(j.consumerExpectationsEnabled === true);
+      onChanged?.();
+    } catch (e) {
+      setConsumerExpectationsError(
+        e instanceof Error ? e.message : "Failed to update consumer expectations regime"
+      );
+    } finally {
+      setConsumerExpectationsBusy(false);
     }
   };
 
@@ -429,6 +464,50 @@ export function CentralBankAdminTab({ countryId, onChanged }: Props) {
           QT, or ON RRP sterilization.
         </p>
         <InlineError error={inflationV2Error} className="mt-2 text-body-sm text-error" />
+      </CentralBankSection>
+
+      {/* Feature switch: Consumer Inflation Expectations & Macro Penalties */}
+      <CentralBankSection
+        title="Consumer expectations & macro penalties"
+        meta="Global world switch. Activates adaptive two-sided CPI expectations, household durable deferral and front-loading, real-rate spending, stronger CEO and political price-instability penalties, and emergent inflation and deflation crises."
+        action={
+          <div className="flex items-center gap-3">
+            <span
+              className={`rounded-md border px-2 py-0.5 font-mono text-body-sm font-semibold ${
+                consumerExpectationsEnabled
+                  ? "border-warning/40 bg-warning/10 text-warning"
+                  : "border-card-border bg-card-elevated text-muted"
+              }`}
+            >
+              {consumerExpectationsEnabled === null
+                ? "Loading..."
+                : consumerExpectationsEnabled
+                  ? "ACTIVE"
+                  : "OFF"}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant={consumerExpectationsEnabled ? "secondary" : "primary"}
+              disabled={consumerExpectationsBusy || consumerExpectationsEnabled === null}
+              onClick={() => void toggleConsumerExpectations()}
+            >
+              {consumerExpectationsBusy
+                ? "Switching..."
+                : consumerExpectationsEnabled
+                  ? "Disable Expectations"
+                  : "Enable Expectations"}
+            </Button>
+          </div>
+        }
+      >
+        <p className="max-w-3xl text-body-sm text-muted">
+          When active, households defer big-ticket durables during deflation (while essentials stay
+          100% protected) and front-load spending during persistent inflation. Passive central banks
+          remain stuck in inflation or deflation until they act decisively on real rates, liquidity,
+          or fiscal support.
+        </p>
+        <InlineError error={consumerExpectationsError} className="mt-2 text-body-sm text-error" />
       </CentralBankSection>
 
       <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2">

@@ -18,6 +18,7 @@ import {
   computeNppChairRateStep,
 } from "@/lib/nppAutonomy/nppChairAutoRate";
 import type { ChairAlignment } from "@/lib/centralBank/chairAlignment";
+import type { ChairActivityInputs } from "@/lib/nppAutonomy/rules/chairRateTarget";
 import type { FomcVote, FomcBallot, FomcSeat } from "@/lib/db/types/centralBank";
 
 /** Below this absolute rate step (pp) a seat prefers to hold rather than move. */
@@ -30,6 +31,10 @@ export interface FomcMacroContext {
   targetInflation: number;
   gdpGrowth: number;
   currentRate: number;
+  /** Optional consumer expected annual CPI (%) when expectations mode is active. */
+  expectedInflation?: number;
+  /** Optional measured activity inputs (prevents raw GDP noise from voting HIKE in deflation). */
+  activity?: ChairActivityInputs;
 }
 
 /**
@@ -43,12 +48,17 @@ export function seatDesiredStep(alignment: ChairAlignment, ctx: FomcMacroContext
     targetInflation: ctx.targetInflation,
     gdpGrowth: ctx.gdpGrowth,
     alignment,
+    expectedInflation: ctx.expectedInflation,
+    activity: ctx.activity,
   });
   return computeNppChairRateStep({
     currentRate: ctx.currentRate,
     targetRate: target,
     alignment,
-    inflationGap: ctx.inflationRate - ctx.targetInflation,
+    inflationGap:
+      (ctx.expectedInflation !== undefined
+        ? Math.max(ctx.inflationRate, ctx.expectedInflation)
+        : ctx.inflationRate) - ctx.targetInflation,
   });
 }
 

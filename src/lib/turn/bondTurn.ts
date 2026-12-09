@@ -103,6 +103,7 @@ import { KeyedQueue, interleaveByKey, runInLanes } from "@/lib/turn/settlementLa
 import type { BondTurnResult, SovereignMaturityPlan } from "./bondTurnTypes";
 import { accrueBondCoupons } from "./bondTurnCoupons";
 import { resolveBondMaturitiesAndDefaults, payMaturedBonds } from "./bondTurnMaturities";
+import { loadExpectedInflationByCountryForBonds } from "@/lib/bonds/expectedInflationSpread";
 import { createSovereignMaturityPlanner } from "./bondTurnSovereignPlan";
 import { getCorporationsCollection } from "@/lib/db/collections/corporations";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
@@ -174,7 +175,10 @@ export async function processBondTurn(
 
 type BondTurnConfig = Pick<
   GameConfig,
-  "treasuryCashLedgerEnabled" | "fiscalScaleStage" | "sovereignRolloverConsolidationEnabled"
+  | "treasuryCashLedgerEnabled"
+  | "fiscalScaleStage"
+  | "sovereignRolloverConsolidationEnabled"
+  | "consumerInflationExpectationsEnabled"
 > & {
   captureSovereignCashProceeds?: boolean;
 };
@@ -313,32 +317,36 @@ async function processBondTurnInScope(
     ? undefined
     : loadLingeringDefaultIds(db, turn);
   void lingeringDefaults?.catch(() => undefined);
-  const [activeBonds, centralBanks, funds, pricing] = await waitForBondWork([
-    frozenBondTurnInput(
-      db,
-      "bonds",
-      turn,
-      (tx) => loadActiveBondInputs(tx, turn, config?.treasuryCashLedgerEnabled === true),
-      worldId,
-      (bonds) => {
-        prefetchedCorps = loadBondCorporations(db, bonds);
-        void prefetchedCorps.catch(() => undefined);
-        prefetchedBonds = bonds;
-      }
-    ),
-    centralBanksCollection(db)
-      .find({})
-      .project<Pick<CentralBank, "_id" | "countryId" | "primeRate" | "monetaryAuthorityId">>({
-        countryId: 1,
-        primeRate: 1,
-        monetaryAuthorityId: 1,
-      })
-      .toArray(),
-    indexFundsCollection<Document>(db)
-      .find({}, { projection: { anchorCurrencyCode: 1, name: 1 } })
-      .toArray(),
-    loadFrozenBondQuotes(db, turn, worldId, forexEnabled, gameState?.euroMonetaryUnion),
-  ]);
+  const [activeBonds, centralBanks, funds, pricing, expectedInflationByCountry] =
+    await waitForBondWork([
+      frozenBondTurnInput(
+        db,
+        "bonds",
+        turn,
+        (tx) => loadActiveBondInputs(tx, turn, config?.treasuryCashLedgerEnabled === true),
+        worldId,
+        (bonds) => {
+          prefetchedCorps = loadBondCorporations(db, bonds);
+          void prefetchedCorps.catch(() => undefined);
+          prefetchedBonds = bonds;
+        }
+      ),
+      centralBanksCollection(db)
+        .find({})
+        .project<Pick<CentralBank, "_id" | "countryId" | "primeRate" | "monetaryAuthorityId">>({
+          countryId: 1,
+          primeRate: 1,
+          monetaryAuthorityId: 1,
+        })
+        .toArray(),
+      indexFundsCollection<Document>(db)
+        .find({}, { projection: { anchorCurrencyCode: 1, name: 1 } })
+        .toArray(),
+      loadFrozenBondQuotes(db, turn, worldId, forexEnabled, gameState?.euroMonetaryUnion),
+      config?.consumerInflationExpectationsEnabled === true
+        ? loadExpectedInflationByCountryForBonds(db)
+        : Promise.resolve(undefined),
+    ]);
   steps.mark("load.frozenActiveBonds");
 
   // Legacy bridge funding must commit before holder credits escape.
@@ -894,6 +902,7 @@ async function processBondTurnInScope(
     sovereignMaturityCandidateIds,
     bondsMatured,
     cbByCountry,
+    expectedInflationByCountry,
     activeCorporateBondsByIssuer,
     fxByCurrency,
     natcorpIds,

@@ -86,7 +86,8 @@ export async function snapshotApprovalsForTurn(
   turn: number,
   telemetryCtx?: LongHorizonContext,
   bankFailurePolitics = false,
-  marketAdjustmentStage = 0
+  marketAdjustmentStage = 0,
+  consumerInflationExpectationsEnabled = false
 ): Promise<ApprovalSnapshotRun> {
   const activeIds = COUNTRY_ORDER.filter((id) => COUNTRY_CONFIGS[id].status === "active");
   const approvals = governmentApprovalsCollection(db);
@@ -221,6 +222,8 @@ export async function snapshotApprovalsForTurn(
             countryId: 1,
             unionsBanned: 1,
             unionEnforcementPosture: 1,
+            "economicFactors.inflationRate": 1,
+            "economicFactors.offTargetInflationStreak": 1,
             "fiscalConsolidation.lastPackage.appliedTurn": 1,
             "fiscalConsolidation.lastPackage.approvalCost": 1,
           },
@@ -362,6 +365,7 @@ export async function snapshotApprovalsForTurn(
     politicalMetricsByCountry: groupByCountry(politicalMetrics),
     fairnessByCountry,
     presidentElectedAtByKey,
+    consumerInflationExpectationsEnabled,
   };
 
   const known = (id: unknown): id is CountryId => typeof id === "string" && id in COUNTRY_CONFIGS;

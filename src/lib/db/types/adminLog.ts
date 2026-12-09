@@ -119,7 +119,9 @@ export type AdminLogAction =
   | "settlement_crisis_opened"
   | "settlement_crisis_closed"
   | "inflation_regime_v2_enabled"
-  | "inflation_regime_v2_disabled";
+  | "inflation_regime_v2_disabled"
+  | "consumer_inflation_expectations_enabled"
+  | "consumer_inflation_expectations_disabled";
 
 export interface AdminLog {
   _id: ObjectId;

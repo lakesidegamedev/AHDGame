@@ -122,6 +122,8 @@ export interface DemandScaleRampTelemetry {
   laborCoverage?: number;
   /** Mean extraction deposit ceiling factor across extraction sectors (1.0 = unbound). */
   extractionCeilingFactor: number;
+  /** Optional consumer expected annual CPI (%) when expectations coupling is active. */
+  expectedInflationPct?: number;
 }
 
 export type DemandScaleRampTripwire =
@@ -346,13 +348,27 @@ export function stepDemandScaleRamp(
   else if (walletHeat >= tripwireHeatThreshold) tripwireReason = "wallet_overhang";
   else if (config.paused) tripwireReason = "operator_paused";
 
+  const expectedInfl =
+    typeof telemetry.expectedInflationPct === "number" &&
+    Number.isFinite(telemetry.expectedInflationPct)
+      ? telemetry.expectedInflationPct
+      : null;
+  const deflationExpectationsCaution = expectedInfl != null && expectedInfl < -0.5;
+  const m4HouseholdPceMultiplier = deflationExpectationsCaution
+    ? Math.max(0.75, 1 - Math.abs(expectedInfl) * 0.06)
+    : 1;
+
   // Same-turn replay: keep exact state, scale, and EMAs without double-stepping.
   if (prev && prev.turn === turn && Number.isFinite(prev.demandScale) && prev.demandScale > 0) {
     const frozenScale = clamp(prev.demandScale, 0, activeCeiling);
     return {
       nextState: { ...prev, demandScale: frozenScale },
       demandScale: frozenScale,
-      householdSpendingPowerShare: clamp(frozenScale * config.targetHouseholdPceShare, 0, 1),
+      householdSpendingPowerShare: clamp(
+        frozenScale * config.targetHouseholdPceShare * m4HouseholdPceMultiplier,
+        0,
+        1
+      ),
       residualWideEconomyFactor: Math.max(0, 1 - frozenScale),
       leadMultiplier: 1,
       activeCeiling,
@@ -434,10 +450,10 @@ export function stepDemandScaleRamp(
     ? clamp(effectiveTarget, Math.min(minDown, activeCeiling), Math.min(maxUp, activeCeiling))
     : startupScale;
 
-  // Milestone plateau verification gate (strictly consecutive turns, frozen when paused or braking).
+  // Milestone plateau verification gate (strictly consecutive turns, frozen when paused, braking, or in deflation expectations).
   const isConsecutiveTurn = prev != null && prev.turn === turn - 1;
   let greenStreak = isConsecutiveTurn ? Math.max(0, Math.trunc(prev.greenStreakAtPlateau ?? 0)) : 0;
-  if (config.paused) {
+  if (config.paused || deflationExpectationsCaution) {
     greenStreak = 0;
   } else if (hasPlateaus && plateauIndex < plateaus.length - 1) {
     const nearPlateau = capShare >= activeCeiling * 0.82 || nextScale >= activeCeiling * 0.95;
@@ -486,7 +502,7 @@ export function stepDemandScaleRamp(
     },
     demandScale: nextScale,
     householdSpendingPowerShare: clamp(
-      nextScale * config.targetHouseholdPceShare,
+      nextScale * config.targetHouseholdPceShare * m4HouseholdPceMultiplier,
       0,
       config.targetHouseholdPceShare
     ),

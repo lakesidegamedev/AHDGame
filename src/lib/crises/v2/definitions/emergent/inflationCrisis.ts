@@ -1,0 +1,91 @@
+import type { CrisisDefinition } from "../../types";
+
+export const inflationCrisisDefinition: CrisisDefinition = {
+  id: "emergent-inflation-crisis",
+  source: "emergent",
+  scope: "national",
+  label: "Cost-of-living crisis",
+  stages: {
+    signal: { minTurns: 2, maxTurns: 6 },
+    onset: { minTurns: 3, maxTurns: 12 },
+    peak: { minTurns: 4, maxTurns: 24 },
+    aftermath: { minTurns: 4, maxTurns: 16 },
+  },
+  thresholds: { onset: 25, peak: 54, easing: 38, resolve: 12, surge: 84 },
+  maxRelapses: 1,
+  severity: {
+    initial: 22,
+    drivers: [
+      { id: "inflation-excess", input: "inflationExcess", coefficient: 0.35 },
+      { id: "behind-the-curve", input: "negativeRealRateGap", coefficient: 0.45 },
+      { id: "discontent", input: "unrestGap", coefficient: 0.06 },
+      { id: "safety-net", input: "safetyNetGap", coefficient: -0.06 },
+    ],
+    mitigationCap: 7,
+    actingThreshold: 1,
+    inaction: { graceTurns: 2, perTurn: 0.9, growthPerTurn: 0.35, maxPerTurn: 2.8 },
+    stageDecay: { aftermath: 1.5 },
+  },
+  levers: [
+    {
+      id: "emergency-tightening-drain",
+      role: "centralBankChair",
+      label: "Execute emergency rate hike and liquidity drain",
+      mitigation: 4.5,
+      cost: { politicalCapital: 3 },
+      cooldownTurns: 6,
+    },
+    {
+      id: "supply-bottleneck-relief",
+      role: "headOfState",
+      label: "Clear supply bottlenecks and restrain discretionary spending",
+      mitigation: 3,
+      cost: { politicalCapital: 5 },
+      cooldownTurns: 8,
+    },
+    {
+      id: "anti-inflation-package",
+      role: "legislature",
+      label: "Pass deficit reduction and price-stability package",
+      mitigation: 3.5,
+      cost: { politicalCapital: 5 },
+      cooldownTurns: 10,
+      stages: ["onset", "peak"],
+    },
+    {
+      id: "wage-supply-compact",
+      role: "corpCeo",
+      label: "Sign supply expansion and price-restraint compact",
+      mitigation: 1.5,
+      cost: { corpCash: 400_000 },
+      cooldownTurns: 6,
+    },
+  ],
+  effectModules: [
+    { moduleId: "rotdm.production", params: { maxCut: 0.04 } },
+    { moduleId: "rotdm.approval", params: { max: 0.55 } },
+    { moduleId: "rotdm.electionSwing", params: { maxPoints: 0.5 } },
+  ],
+  spillover: [
+    {
+      id: "cost-of-living-unrest",
+      channel: "alliance",
+      targetDefinitionId: "emergent-unrest-wave",
+      minSeverity: 62,
+      minStage: "peak",
+      transmission: 0.25,
+      delayTurns: 2,
+    },
+  ],
+  scarRules: [
+    {
+      id: "inflation-trust-scar",
+      kind: "institutionalTrust",
+      onStage: "aftermath",
+      minPeakSeverity: 58,
+      magnitudePerPoint: 0.0005,
+      recoveryTurns: 40,
+    },
+  ],
+  forcedEvents: [],
+};

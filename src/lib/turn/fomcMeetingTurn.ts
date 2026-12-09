@@ -53,22 +53,55 @@ async function loadMacroContext(
     bank.targetInflationOverride
   );
 
-  const budget = await (
-    await getFederalBudgetCollection(db)
-  ).findOne({ _id: getNationalBudgetId(countryId) });
-  const inflationRate = finiteOr(budget?.economicFactors?.inflationRate, targetInflation);
-
   const nationalDocId = getNationalDocId(countryId);
-  const nationalMetrics = nationalDocId
-    ? await macroMetricsCollection(db).findOne({ _id: nationalDocId })
-    : null;
+  const [budget, nationalMetrics, gc] = await Promise.all([
+    getFederalBudgetCollection(db).then((col) =>
+      col.findOne(
+        { _id: getNationalBudgetId(countryId) },
+        {
+          projection: {
+            "economicFactors.inflationRate": 1,
+            "economicFactors.expectedInflation": 1,
+          },
+        }
+      )
+    ),
+    nationalDocId
+      ? macroMetricsCollection(db).findOne(
+          { _id: nationalDocId },
+          { projection: { "economic.gdpGrowth.value": 1, "economic.unemploymentRate.value": 1 } }
+        )
+      : Promise.resolve(null),
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { consumerInflationExpectationsEnabled: 1 } }
+    ),
+  ]);
+  const inflationRate = finiteOr(budget?.economicFactors?.inflationRate, targetInflation);
   const gdpGrowth = finiteOr(nationalMetrics?.economic?.gdpGrowth?.value, NPP_CHAIR_TARGET_GROWTH);
+  const expectationsOn = gc?.consumerInflationExpectationsEnabled === true;
+  const expectedInflation = expectationsOn
+    ? finiteOr(budget?.economicFactors?.expectedInflation, inflationRate)
+    : undefined;
+  const unemploymentRate = nationalMetrics?.economic?.unemploymentRate?.value;
+  const activity =
+    expectationsOn && typeof unemploymentRate === "number" && Number.isFinite(unemploymentRate)
+      ? { outputGap: null, unemploymentRate }
+      : undefined;
 
   const neutralRate =
     getEraMonetaryBaseline(countryId, currentYear)?.neutralPrimeRate ??
     COUNTRY_CONFIGS[countryId].centralBank.defaultPrimeRate;
 
-  return { neutralRate, inflationRate, targetInflation, gdpGrowth, currentRate: bank.primeRate };
+  return {
+    neutralRate,
+    inflationRate,
+    targetInflation,
+    gdpGrowth,
+    currentRate: bank.primeRate,
+    ...(expectedInflation !== undefined ? { expectedInflation } : {}),
+    ...(activity ? { activity } : {}),
+  };
 }
 
 /**

@@ -389,6 +389,12 @@ export interface InflationInputs {
    * Omitted or 1 is the ordinary turn and computes exactly as before.
    */
   stepFraction?: number;
+  /** Enables adaptive two-sided consumer expectations and real-rate monetary stance. */
+  consumerExpectationsEnabled?: boolean;
+  /** Persisted consumer expected annual CPI (%). */
+  expectedInflation?: number;
+  /** Signed consecutive turns outside the price-stability band. */
+  offTargetInflationStreak?: number;
 }
 
 /** Fraction of the spot rate that takes effect immediately (before lag). */
@@ -482,7 +488,7 @@ export function calculateInflationWithBreakdown(inputs: InflationInputs): {
   rate: number;
   breakdown: InflationBreakdown;
 } {
-  if (inputs.regimeV2Enabled === true) {
+  if (inputs.regimeV2Enabled === true || inputs.consumerExpectationsEnabled === true) {
     const primeIn = finiteOr(inputs.primeRate, finiteOr(inputs.neutralPrimeRate, NEUTRAL_RATE));
     const historyIn = inputs.primeRateHistory?.filter(
       (rate): rate is number => typeof rate === "number" && Number.isFinite(rate)
@@ -509,6 +515,9 @@ export function calculateInflationWithBreakdown(inputs: InflationInputs): {
       moneyGrowthCoeff: inputs.moneyGrowthCoeff,
       centralBankScrutiny: inputs.centralBankScrutiny,
       stepFraction: inputs.stepFraction,
+      consumerExpectationsEnabled: inputs.consumerExpectationsEnabled === true,
+      expectedInflation: inputs.expectedInflation,
+      offTargetInflationStreak: inputs.offTargetInflationStreak,
     });
     return { rate: v2.rate, breakdown: v2.breakdown };
   }
@@ -810,6 +819,7 @@ export async function calculateCountryInflation(
           commandEconomyEnabled: 1,
           moneySupplyEnabled: 1,
           inflationRegimeV2Enabled: 1,
+          consumerInflationExpectationsEnabled: 1,
         },
       }
     ),
@@ -941,6 +951,9 @@ export async function calculateCountryInflation(
     commodityPressure: finiteOr(commodityPressure, 0),
     shortagePressure: finiteOr(shortagePressure, 0),
     regimeV2Enabled: gc?.inflationRegimeV2Enabled === true,
+    consumerExpectationsEnabled: gc?.consumerInflationExpectationsEnabled === true,
+    expectedInflation: finiteOr(budget.economicFactors?.expectedInflation, previousInflation),
+    offTargetInflationStreak: finiteOr(budget.economicFactors?.offTargetInflationStreak, 0),
     forexPressure: finiteOr(forexPressure, 0),
     savingsPressure: finiteOr(savingsPressure, 0),
     policyStancePressure: effectivePolicyPressure,

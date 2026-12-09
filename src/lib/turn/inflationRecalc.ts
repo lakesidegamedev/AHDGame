@@ -25,11 +25,18 @@ import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { FederalBudget } from "@/lib/db/types/budget";
 
 import { calculateCountryInflation, PEGGED_MONEY_GROWTH_COEFF } from "@/lib/budget/inflation";
+import { stepInflationExpectations } from "@/lib/budget/rules/inflationExpectations";
+import { resolveEffectiveInflationTarget } from "@/lib/centralBank/rules/policyTarget";
+import { getEraMonetaryBaseline } from "@/lib/constants/monetaryEra";
 import { moneyGrowthCoefficient, resolveMonetaryRegime } from "@/lib/monetary/brettonWoods";
 import { savingsFlowPressureRatio } from "@/lib/budget/savingsFlowPressure";
 import { getCentralBankScope } from "@/lib/centralBank/helpers";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import { COUNTRY_CURRENCY_MAP, getCountryIdForCurrency } from "@/lib/constants/currencies";
+import {
+  COUNTRY_CURRENCY_MAP,
+  getCountryIdForCurrency,
+  MONETARY_BASELINES,
+} from "@/lib/constants/currencies";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { ensureFederalBudget } from "@/lib/turn/ensureFederalBudget";
@@ -154,7 +161,16 @@ async function loadInflationInputs(db: Db, turn: number, priceTurn: number) {
   const banksRead = centralBanksCollection(db)
     .find(
       {},
-      { projection: { countryId: 1, nationalSavingsBalance: 1, policyInflationPressure: 1 } }
+      {
+        projection: {
+          countryId: 1,
+          nationalSavingsBalance: 1,
+          policyInflationPressure: 1,
+          chairInfamy: 1,
+          forwardGuidance: 1,
+          targetInflationOverride: 1,
+        },
+      }
     )
     .toArray();
   const scopesRead = banksRead.then(
@@ -181,7 +197,7 @@ async function loadInflationInputs(db: Db, turn: number, priceTurn: number) {
     getGameStateCollection(db).then((col) =>
       col.findOne(
         { _id: "current" },
-        { projection: { preset: 1, resetWorldId: 1, worldEpochId: 1 } }
+        { projection: { preset: 1, currentYear: 1, resetWorldId: 1, worldEpochId: 1 } }
       )
     ),
     loadCommodityPressureSnapshots(db, priceTurn),
@@ -259,6 +275,8 @@ async function loadInflationBudgets(db: Db) {
           surplus: 1,
           "economicFactors.inflationRate": 1,
           "economicFactors.householdPriceIndex": 1,
+          "economicFactors.expectedInflation": 1,
+          "economicFactors.offTargetInflationStreak": 1,
           "economicFactors.wageGrowth": 1,
           inflationAppliedTurn: 1,
           subhourStep: 1,
@@ -293,7 +311,13 @@ async function prepareInflationRecalc(
    */
   const settle = async (
     budget: FederalBudget,
-    compute: (start: FederalBudget) => Promise<number>
+    compute: (start: FederalBudget) => Promise<number>,
+    expectationMeta?: {
+      countryId: CountryId;
+      chairInfamy?: number;
+      forwardGuidance?: CentralBank["forwardGuidance"];
+      targetInflationOverride?: number | null;
+    }
   ): Promise<boolean> => {
     if (budget.inflationAppliedTurn != null && budget.inflationAppliedTurn >= turn) {
       stats.alreadyStepped++;
@@ -367,9 +391,42 @@ async function prepareInflationRecalc(
       start.economicFactors?.householdPriceIndex,
       newInflation
     );
+    const countryId = (expectationMeta?.countryId ?? budget.countryId) as CountryId | undefined;
+    const eraTarget = countryId
+      ? (getEraMonetaryBaseline(countryId, inputs.gameStateDoc?.currentYear)?.targetInflation ??
+        MONETARY_BASELINES[countryId]?.targetInflation ??
+        2.0)
+      : 2.0;
+    const effectiveTarget = resolveEffectiveInflationTarget(
+      eraTarget,
+      expectationMeta?.targetInflationOverride
+    );
+    const prevExpected =
+      typeof start.economicFactors?.expectedInflation === "number" &&
+      Number.isFinite(start.economicFactors.expectedInflation)
+        ? start.economicFactors.expectedInflation
+        : typeof start.economicFactors?.inflationRate === "number" &&
+            Number.isFinite(start.economicFactors.inflationRate)
+          ? start.economicFactors.inflationRate
+          : effectiveTarget;
+    const prevStreak =
+      typeof start.economicFactors?.offTargetInflationStreak === "number" &&
+      Number.isFinite(start.economicFactors.offTargetInflationStreak)
+        ? start.economicFactors.offTargetInflationStreak
+        : 0;
+    const nextExpectations = stepInflationExpectations({
+      prevExpectedInflation: prevExpected,
+      prevOffTargetStreak: prevStreak,
+      realizedInflation: newInflation,
+      targetInflation: effectiveTarget,
+      chairInfamy: expectationMeta?.chairInfamy ?? 0,
+      forwardGuidance: expectationMeta?.forwardGuidance ?? "neutral",
+    });
     const set = {
       inflationAppliedTurn: turn,
       "economicFactors.inflationRate": newInflation,
+      "economicFactors.expectedInflation": nextExpectations.expectedInflation,
+      "economicFactors.offTargetInflationStreak": nextExpectations.offTargetInflationStreak,
       "economicFactors.householdPriceIndex": householdPriceIndex,
       "economicFactors.lastUpdated": new Date(),
     };
@@ -533,22 +590,30 @@ async function prepareInflationRecalc(
           );
           const extraArgs: [] | [number] | [number | undefined, number] =
             shortagePressure > 0 ? [stepFraction, shortagePressure] : stepArgs;
-          const stepped = await settle(budget, (start) =>
-            calculateCountryInflation(
-              db,
-              countryId,
-              start,
-              commodityPressure,
-              forexPressure,
-              savingsPressure,
-              policyStancePressure,
-              moneySupplyGrowthPct,
-              bwMoneyGrowthCoeff,
-              measuredTariffInflationRate(
-                countryTurnTariffInflationExposure(tariffExposureSnapshot, countryId)
+          const stepped = await settle(
+            budget,
+            (start) =>
+              calculateCountryInflation(
+                db,
+                countryId,
+                start,
+                commodityPressure,
+                forexPressure,
+                savingsPressure,
+                policyStancePressure,
+                moneySupplyGrowthPct,
+                bwMoneyGrowthCoeff,
+                measuredTariffInflationRate(
+                  countryTurnTariffInflationExposure(tariffExposureSnapshot, countryId)
+                ),
+                ...extraArgs
               ),
-              ...extraArgs
-            )
+            {
+              countryId,
+              chairInfamy: bank.chairInfamy,
+              forwardGuidance: bank.forwardGuidance,
+              targetInflationOverride: bank.targetInflationOverride,
+            }
           );
           if (!stepped) return;
 
