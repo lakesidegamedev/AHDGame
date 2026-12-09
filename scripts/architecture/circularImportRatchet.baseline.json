@@ -1,0 +1,18 @@
+{
+  "note": "Track strongly connected components of static runtime imports under src. Remove cleared cycles with npm run cycles:lower.",
+  "cycles": [
+    "src/lib/banking/bankCash.ts | src/lib/banking/legacyDepositInterest.ts | src/lib/banking/npcBulkLoanService.ts | src/lib/banking/settlementJournal.ts | src/lib/banking/underwritingSettlement.ts | src/lib/bonds/forcedSovereignRollover.ts | src/lib/bonds/primaryMarket.ts | src/lib/bonds/publicFloatSovereignNovation.ts | src/lib/bonds/sovereign.ts | src/lib/bonds/sovereignFunding.ts | src/lib/bonds/sovereignMaturity.ts | src/lib/bonds/sovereignMaturityRefunding.ts | src/lib/bonds/sovereignMaturityWave.ts | src/lib/bonds/sovereignPrimarySettlement.ts | src/lib/bonds/sovereignRolloverBond.ts | src/lib/budget/incomePayout.ts | src/lib/budget/incomePayoutContext.ts | src/lib/budget/stockSaleWithholding.ts | src/lib/budget/treasuryReserveTransfer.ts",
+    "src/lib/bonds/sovereignPrincipal.ts | src/lib/budget/debt.ts | src/lib/budget/rules/sovereignDebtService.ts",
+    "src/lib/budget/rules/capitalGainsTax.ts | src/lib/budget/rules/stockWithholding.ts",
+    "src/lib/commodities/rules/commodityMarket.ts | src/lib/constants/commodities.ts | src/lib/corporations/rules/capacityEconomy.ts | src/lib/extraction/rules/extractionCapacityRebase.ts",
+    "src/lib/corporations/commands/shareTrading/shareFillAudit.ts | src/lib/corporations/commands/shareTrading/shareFillMoney.ts",
+    "src/lib/crises/createCrisisFromTemplate.ts | src/lib/crises/interactionEngine.ts | src/lib/crises/optionActions.ts | src/lib/crises/unionBanStrike.ts",
+    "src/lib/indexFunds/queuedPayoutBatch.ts | src/lib/indexFunds/queuedPayoutSettlement.ts",
+    "src/lib/lineOfCredit/serviceSettlement.ts | src/lib/lineOfCredit/settlement.ts",
+    "src/lib/onePartyState/constitutionalConvention.ts | src/lib/turn/regimeEscalationTurn.ts",
+    "src/lib/politicalLegislation/politicalApprovalProvider.ts | src/lib/utils/governmentApproval.ts",
+    "src/lib/referendum/secede/secedeBloc.ts | src/lib/referendum/secede/secedeRegion.ts",
+    "src/lib/turn/corporation/fundedProducerRecovery.ts | src/lib/turn/corporation/fundedProducerTurn.ts",
+    "src/lib/unions/commands/bargaining.ts | src/lib/unions/commands/ratifySettlement.ts"
+  ]
+}
