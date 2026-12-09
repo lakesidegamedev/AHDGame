@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Slider } from "@/components/ui";
+import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { WAGE_LEVEL_MIN, WAGE_LEVEL_MAX } from "@/lib/labour/laborCost";
 import { buildPeopleWagePreview } from "@/lib/labour/rules/peoplePreview";
@@ -145,13 +146,13 @@ export default function WageLevelPanel({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-heading font-bold text-foreground">Workforce &amp; wage policy</h2>
-          <span className="rounded-full border border-primary/35 bg-primary/10 px-2.5 py-0.5 text-caption font-semibold tabular-nums text-primary">
+          <span className="rounded-full border border-primary/35 bg-primary/10 px-2.5 py-0.5 text-body-sm font-semibold tabular-nums text-primary">
             {activeLevel.toFixed(2)}× baseline ({pctVsBaseline(activeLevel)})
           </span>
           <InfoTooltip
             width={280}
             trigger={
-              <span className="cursor-help border-b border-dotted border-muted/50 text-caption text-muted">
+              <span className="cursor-help border-b border-dotted border-muted/50 text-body-sm text-muted">
                 ?
               </span>
             }
@@ -170,7 +171,7 @@ export default function WageLevelPanel({
       {/* 3 unique Workforce & Pay summary tiles (shown once, never duplicated) */}
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
         <div className="space-y-1.5 rounded-lg border border-card-border bg-background/50 p-3">
-          <div className="flex items-center justify-between text-caption">
+          <div className="flex items-center justify-between text-body-sm">
             <span className="text-muted">Headcount &amp; staffing</span>
             <span
               className={`font-bold tabular-nums ${
@@ -195,11 +196,11 @@ export default function WageLevelPanel({
               style={{ width: `${Math.max(4, Math.min(100, staffingPct))}%` }}
             />
           </div>
-          <p className="text-caption text-muted">{poolLabel}</p>
+          <p className="text-body-sm text-muted">{poolLabel}</p>
         </div>
 
         <div className="space-y-1 rounded-lg border border-card-border bg-background/50 p-3">
-          <div className="flex items-center justify-between text-caption">
+          <div className="flex items-center justify-between text-body-sm">
             <span className="text-muted">Current wage bill</span>
             {wageRevShare != null && (
               <span className="tabular-nums text-muted">{wageRevShare.toFixed(1)}% of rev</span>
@@ -208,7 +209,7 @@ export default function WageLevelPanel({
           <p className="text-body font-bold tabular-nums text-foreground">
             {labourCostPerTurn != null && formatCost ? fmtPeriodCost(labourCostPerTurn) : "n/a"}
           </p>
-          <p className="text-caption tabular-nums text-muted">
+          <p className="text-body-sm tabular-nums text-muted">
             {perWorkerBill != null && formatCost
               ? `${formatCost(perWorkerBill)} / worker ${perLabel}`
               : `${activeLevel.toFixed(2)}× industry baseline`}
@@ -216,29 +217,27 @@ export default function WageLevelPanel({
         </div>
 
         <div className="space-y-1 rounded-lg border border-card-border bg-background/50 p-3">
-          <div className="flex items-center justify-between gap-2 text-caption">
-            <span className="text-muted">Pay vs median industry</span>
-            {baselineVsMedian != null && (
-              <span className="tabular-nums text-muted">
-                Industry baseline: {baselineVsMedian.toFixed(2)}× the median industry
-              </span>
-            )}
-          </div>
+          <span className="block text-body-sm text-muted">Pay vs median industry</span>
           <p className="text-body font-bold tabular-nums text-foreground">
             {baselineVsMedian != null
               ? `Your pay: ${(activeLevel * baselineVsMedian).toFixed(2)}× the median industry`
               : `${activeLevel.toFixed(2)}× baseline`}
           </p>
+          {baselineVsMedian != null && (
+            <p className="text-body-sm tabular-nums text-muted">
+              Industry baseline: {baselineVsMedian.toFixed(2)}× the median industry
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             {floorBinds ? (
               <span
-                className="rounded-md bg-warning/15 px-2 py-0.5 text-caption font-medium text-warning"
+                className="rounded-md bg-warning/15 px-2 py-0.5 text-body-sm font-medium text-warning"
                 title="A national minimum-wage law forces labour costs up by this much here."
               >
                 Minimum-wage floor: +{Math.round(sector.minWageUplift! * 100)}% labour cost
               </span>
             ) : (
-              <span className="text-caption text-muted">No minimum-wage uplift</span>
+              <span className="text-body-sm text-muted">No minimum-wage uplift</span>
             )}
           </div>
         </div>
@@ -269,27 +268,30 @@ export default function WageLevelPanel({
       {isCeo ? (
         <div className="space-y-3.5 rounded-lg border border-card-border bg-background/50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-caption text-muted">Presets:</span>
-              {WAGE_PRESETS.map((p) => {
-                const isSelected = Math.abs(draft - p.val) < 0.005;
-                return (
-                  <button
-                    key={p.val}
-                    type="button"
-                    onClick={() => onWageChange(p.val)}
-                    className={`rounded-md border px-2 py-1 text-caption font-semibold tabular-nums transition-colors ${
-                      isSelected
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-card-border bg-card text-foreground hover:bg-card-elevated"
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-body-sm text-muted">Presets:</span>
+              <div
+                className={`${PILL_TRACK} border border-card-border`}
+                role="group"
+                aria-label="Wage presets"
+              >
+                {WAGE_PRESETS.map((p) => {
+                  const isSelected = Math.abs(draft - p.val) < 0.005;
+                  return (
+                    <button
+                      key={p.val}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => onWageChange(p.val)}
+                      className={`px-2 py-0.5 text-body-sm tabular-nums ${pillClass(isSelected)}`}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <span className="text-caption text-muted">
+            <span className="text-body-sm text-muted">
               {Math.abs(draft - activeLevel) < 0.005
                 ? "Drag slider to preview cash & labour impact"
                 : `Unsaved change: ${activeLevel.toFixed(2)}× → ${draft.toFixed(2)}×`}
@@ -338,13 +340,13 @@ export default function WageLevelPanel({
             data-testid="wage-impact-preview"
           >
             <div className="space-y-0.5 rounded-lg border border-card-border bg-card p-3">
-              <span className="block text-caption text-muted">Projected wage bill</span>
-              <p className="text-body-sm font-bold tabular-nums text-foreground">
+              <span className="block text-body-sm text-muted">Projected wage bill</span>
+              <p className="text-body font-bold tabular-nums text-foreground">
                 {preview.projectedBillPerTurn != null && formatCost
                   ? fmtPeriodCost(preview.projectedBillPerTurn)
                   : "n/a"}
               </p>
-              <p className="text-caption tabular-nums text-muted">
+              <p className="text-body-sm tabular-nums text-muted">
                 {preview.currentBillPerTurn != null && formatCost
                   ? `Currently ${fmtPeriodCost(preview.currentBillPerTurn)}`
                   : "Wage data unavailable"}
@@ -352,9 +354,9 @@ export default function WageLevelPanel({
             </div>
 
             <div className="space-y-0.5 rounded-lg border border-card-border bg-card p-3">
-              <span className="block text-caption text-muted">Cash change (wages)</span>
+              <span className="block text-body-sm text-muted">Cash change (wages)</span>
               <p
-                className={`text-body-sm font-bold tabular-nums ${
+                className={`text-body font-bold tabular-nums ${
                   preview.cashDeltaPerTurn == null || Math.abs(preview.cashDeltaPerTurn) < 0.5
                     ? "text-muted"
                     : preview.cashDeltaPerTurn > 0
@@ -368,7 +370,7 @@ export default function WageLevelPanel({
                     : `${preview.cashDeltaPerTurn > 0 ? "+" : "-"}${formatCost(Math.abs(preview.cashDeltaPerTurn) * periodMult)}${suffix}`
                   : "n/a"}
               </p>
-              <p className="text-caption tabular-nums text-muted">
+              <p className="text-body-sm tabular-nums text-muted">
                 {preview.projectedProfitPerTurn != null && formatCost
                   ? `Est. profit: ${fmtPeriodCost(preview.projectedProfitPerTurn)}`
                   : "Output held constant"}
@@ -376,9 +378,9 @@ export default function WageLevelPanel({
             </div>
 
             <div className="space-y-0.5 rounded-lg border border-card-border bg-card p-3">
-              <span className="block text-caption text-muted">Unionization drift target</span>
+              <span className="block text-body-sm text-muted">Unionization drift target</span>
               <p
-                className={`text-body-sm font-bold tabular-nums ${
+                className={`text-body font-bold tabular-nums ${
                   preview.projectedUnionTarget >= 55
                     ? "text-error"
                     : preview.projectedUnionTarget >= 35
@@ -388,7 +390,7 @@ export default function WageLevelPanel({
               >
                 {preview.projectedUnionTarget.toFixed(1)}%
               </p>
-              <p className="text-caption tabular-nums text-muted">
+              <p className="text-body-sm tabular-nums text-muted">
                 {preview.tracksRepresentingUnion
                   ? "Tracks union approval"
                   : Math.abs(driftDelta) < 0.5
@@ -398,9 +400,9 @@ export default function WageLevelPanel({
             </div>
 
             <div className="space-y-0.5 rounded-lg border border-card-border bg-card p-3">
-              <span className="block text-caption text-muted">Staffing fill target</span>
+              <span className="block text-body-sm text-muted">Staffing fill target</span>
               <p
-                className={`text-body-sm font-bold tabular-nums ${
+                className={`text-body font-bold tabular-nums ${
                   preview.projectedStaffingTarget >= 0.98
                     ? "text-success"
                     : preview.projectedStaffingTarget >= 0.8
@@ -410,7 +412,7 @@ export default function WageLevelPanel({
               >
                 {Math.round(preview.projectedStaffingTarget * 100)}%
               </p>
-              <p className="text-caption text-muted">
+              <p className="text-body-sm text-muted">
                 {preview.poolIsTight
                   ? "Higher pay wins share in tight pool"
                   : "State pool has spare labour"}
@@ -421,7 +423,7 @@ export default function WageLevelPanel({
           {preview.currentBillPerTurn != null &&
             preview.projectedBillPerTurn != null &&
             formatCost && (
-              <p className="text-caption text-muted" role="status">
+              <p className="text-body-sm text-muted" role="status">
                 Wage bill at {draft.toFixed(2)}×: about {formatCost(preview.projectedBillPerTurn)}{" "}
                 per turn, now {formatCost(preview.currentBillPerTurn)}. An estimate: output and
                 other costs held constant.
@@ -448,7 +450,7 @@ export default function WageLevelPanel({
           </div>
           {sector.unionWageDemand != null && (
             <span
-              className={`rounded-md border px-2 py-0.5 text-caption font-semibold ${
+              className={`rounded-md border px-2 py-0.5 text-body-sm font-semibold ${
                 activeLevel >= sector.unionWageDemand
                   ? "border-success/40 bg-success/10 text-success"
                   : "border-warning/40 bg-warning/10 text-warning"

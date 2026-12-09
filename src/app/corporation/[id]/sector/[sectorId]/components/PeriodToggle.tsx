@@ -6,6 +6,7 @@ import {
   MONEY_PERIOD_LABEL,
   type MoneyPeriod,
 } from "@/lib/constants/moneyTimescale";
+import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 
 interface PeriodToggleProps {
   period: MoneyPeriod;
@@ -17,7 +18,7 @@ interface PeriodToggleProps {
 export default function PeriodToggle({ period, onChange, className }: PeriodToggleProps) {
   return (
     <div
-      className={`inline-flex shrink-0 items-center rounded-lg border border-card-border bg-background p-0.5 ${className ?? ""}`}
+      className={`${PILL_TRACK} shrink-0 border border-card-border ${className ?? ""}`}
       role="tablist"
       aria-label="Time period"
       title={MONEY_PERIOD_HELP}
@@ -31,11 +32,7 @@ export default function PeriodToggle({ period, onChange, className }: PeriodTogg
             role="tab"
             aria-selected={active}
             onClick={() => onChange(p)}
-            className={`rounded-md px-2 py-0.5 text-caption font-semibold transition-colors ${
-              active
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted hover:text-foreground"
-            }`}
+            className={`px-2 py-0.5 text-body-sm ${pillClass(active)}`}
           >
             {MONEY_PERIOD_LABEL[p]}
           </button>
