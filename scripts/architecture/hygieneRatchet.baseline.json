@@ -408,7 +408,6 @@
       "src/components/uk/UKRegionPageTabsMetrics.tsx": 1,
       "src/contexts/AuthDataContext.tsx": 1,
       "src/hooks/useUserData.ts": 1,
-      "src/lib/admin/resetGameWorld.ts": 2,
       "src/lib/admin/seed/runCoreSeed.ts": 1,
       "src/lib/admin/seed/seedBR.ts": 2,
       "src/lib/admin/seed/seedNG.ts": 2,
