@@ -451,7 +451,7 @@ export default function InputsOutputsPanel({
       {/* Color legend */}
       <div className="flex flex-wrap items-center gap-4 text-body-sm text-muted">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-primary/60" aria-hidden />
+          <span className="h-2 w-2 rounded-full bg-foreground/65" aria-hidden />
           Own sites (free internal supply)
         </span>
         <span className="inline-flex items-center gap-1.5">
@@ -554,9 +554,12 @@ export default function InputsOutputsPanel({
                     {/* Reconciled stacked source bar */}
                     {needed > 0 && (
                       <div className="space-y-1">
-                        <div className="flex h-1 w-full overflow-hidden rounded-full bg-track">
+                        <div className="flex h-1 w-full gap-px overflow-hidden rounded-full bg-track">
                           {ownPct > 0 && (
-                            <div className="h-full bg-primary/60" style={{ width: `${ownPct}%` }} />
+                            <div
+                              className="h-full bg-foreground/65"
+                              style={{ width: `${ownPct}%` }}
+                            />
                           )}
                           {boughtPct > 0 && (
                             <div
@@ -829,7 +832,7 @@ export default function InputsOutputsPanel({
 
                     {/* Stacked destination bar */}
                     <div className="space-y-1">
-                      <div className="flex h-1 w-full overflow-hidden rounded-full bg-track">
+                      <div className="flex h-1 w-full gap-px overflow-hidden rounded-full bg-track">
                         {soldPct > 0 && (
                           <div
                             className="h-full bg-foreground/35"
@@ -837,7 +840,10 @@ export default function InputsOutputsPanel({
                           />
                         )}
                         {ownPct > 0 && (
-                          <div className="h-full bg-primary/60" style={{ width: `${ownPct}%` }} />
+                          <div
+                            className="h-full bg-foreground/65"
+                            style={{ width: `${ownPct}%` }}
+                          />
                         )}
                         {unsoldPct > 0 && (
                           <div
