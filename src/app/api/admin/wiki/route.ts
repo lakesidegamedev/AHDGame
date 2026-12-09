@@ -7,7 +7,7 @@ import { createWikiPageSchema } from "@/lib/api/schemas/wiki";
 import type { WikiPage } from "@/lib/db/types/wikiPage";
 import { getGameStamp } from "@/lib/wiki/gameConfig";
 import { revalidatePath } from "next/cache";
-import { ObjectId } from "mongodb";
+import { ObjectId, type OptionalId } from "mongodb";
 import { wikiPagesCollection } from "@/lib/db/repositories/wikiPages";
 
 // POST /api/admin/wiki — Creates and immediately publishes a new wiki page, bypassing the review queue.
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     }
 
     const db = await getDb();
-    const wikiPages = wikiPagesCollection(db);
+    const wikiPages = wikiPagesCollection<OptionalId<WikiPage>>(db);
 
     // Check slug uniqueness
     const existing = await wikiPages.findOne({ slug: parsed.data.slug });
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       ],
     };
 
-    const result = await wikiPages.insertOne(wikiPage as unknown as WikiPage);
+    const result = await wikiPages.insertOne(wikiPage);
     const created = await wikiPages.findOne({ _id: result.insertedId });
 
     revalidatePath("/wiki");

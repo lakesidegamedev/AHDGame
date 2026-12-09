@@ -1,5 +1,6 @@
 import type { Db, Filter } from "mongodb";
 import { ObjectId } from "mongodb";
+import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { Character } from "@/lib/db/types/character";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { PoliticalParty } from "@/lib/db/types/party";
@@ -185,7 +186,12 @@ export async function queryGovernment(db: Db, country: string) {
 
   // Government formation
   const gfCollection = getGovernmentFormationsCollection(db);
-  const gfDoc = await gfCollection.findOne({ countryId: country as CountryId });
+  const gfDoc = await gfCollection.findOne<
+    GovernmentFormation & {
+      governingPartyName?: string | null;
+      coalitionPartyNames?: string[] | null;
+    }
+  >({ countryId: country as CountryId });
 
   let governmentFormation: Record<string, unknown>;
 
@@ -223,12 +229,9 @@ export async function queryGovernment(db: Db, country: string) {
       pmCharacterId: gfDoc.pmCharacterId?.toString() ?? null,
       pmName: gfDoc.pmName ?? null,
       governingPartyId: gfDoc.governingPartyId ?? null,
-      governingPartyName:
-        ((gfDoc as unknown as Record<string, unknown>).governingPartyName as string | null) ?? null,
+      governingPartyName: gfDoc.governingPartyName ?? null,
       coalitionPartyIds: gfDoc.coalitionPartyIds ?? null,
-      coalitionPartyNames:
-        ((gfDoc as unknown as Record<string, unknown>).coalitionPartyNames as string[] | null) ??
-        null,
+      coalitionPartyNames: gfDoc.coalitionPartyNames ?? null,
       totalSeatsSupporting: gfDoc.totalSeatsSupporting ?? 0,
       majorityThreshold: gfDoc.majorityThreshold ?? 0,
       totalSeats: gfDoc.totalSeats ?? 0,

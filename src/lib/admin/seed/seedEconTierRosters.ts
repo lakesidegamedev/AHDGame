@@ -165,10 +165,10 @@ export async function seedEconTierRostersForCountry(
   // Default parties actually seeded for this preset, in ascending sequentialId
   // (≈ seed order, so the first two are the majors — same convention as
   // challengerSupply's top-2 default parties).
-  const parties = (await politicalPartiesCollection(db)
-    .find({ countryId, isDefault: true }, { projection: { sequentialId: 1, name: 1 } })
+  const parties = await politicalPartiesCollection(db)
+    .find<RosterParty>({ countryId, isDefault: true }, { projection: { sequentialId: 1, name: 1 } })
     .sort({ sequentialId: 1 })
-    .toArray()) as unknown as RosterParty[];
+    .toArray();
   if (parties.length === 0) return empty;
 
   const regions = await statesCollection(db)

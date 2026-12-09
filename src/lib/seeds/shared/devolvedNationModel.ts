@@ -1,4 +1,4 @@
-import { convertLayer1Census } from "@/lib/seeds/international/convertLayer1Census";
+import { censusRecords } from "@/lib/seeds/international/convertLayer1Census";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import type { CountryLayer1Model } from "@/lib/seeds/international/types";
 import type { UKRegionLayer1 } from "@/lib/countries/uk/data/ukRegionCensusData";
@@ -23,18 +23,17 @@ import { getUkModel } from "@/lib/countries/uk/layer1Model";
  */
 
 type Dim = keyof UKRegionLayer1;
+type Census = CountryLayer1Model["census"];
 const DIMS: Dim[] = ["ethnicity", "age", "education", "income", "urbanization"];
 
 /** Population-weighted mean of a nation's regions, per dimension bucket. */
-function nationalMean(
-  census: Record<string, UKRegionLayer1>
-): Record<string, Record<string, number>> {
+function nationalMean(census: Census): Record<string, Record<string, number>> {
   const regions = Object.values(census);
   const out: Record<string, Record<string, number>> = {};
   for (const dim of DIMS) {
     const sums: Record<string, number> = {};
     for (const region of regions) {
-      for (const [key, v] of Object.entries(region[dim] as Record<string, number>)) {
+      for (const [key, v] of Object.entries(region[dim])) {
         sums[key] = (sums[key] ?? 0) + v;
       }
     }
@@ -63,13 +62,13 @@ function normalise(dist: Record<string, number>): Record<string, number> {
  * restores the sum.
  */
 function projectRegion(
-  modernRegion: UKRegionLayer1,
+  modernRegion: Census[string],
   modernUkMean: Record<string, Record<string, number>>,
   eraUkMean: Record<string, Record<string, number>>
-): UKRegionLayer1 {
+): Census[string] {
   const out: Record<string, Record<string, number>> = {};
   for (const dim of DIMS) {
-    const region = modernRegion[dim] as Record<string, number>;
+    const region = modernRegion[dim];
     const modern = modernUkMean[dim] ?? {};
     const era = eraUkMean[dim] ?? {};
     const projected: Record<string, number> = {};
@@ -82,7 +81,7 @@ function projectRegion(
     }
     out[dim] = normalise(projected);
   }
-  return out as unknown as UKRegionLayer1;
+  return out;
 }
 
 /**
@@ -92,32 +91,15 @@ function projectRegion(
 export function deriveDevolvedCensus(
   modernCensus: Record<string, UKRegionLayer1>,
   era: EraId
-): Record<string, UKRegionLayer1> {
-  const modernUk = ukEraCensus("2019");
-  const eraUk = ukEraCensus(era);
+): Census {
+  const modernUk = getUkModel("2019").census;
+  const eraUk = getUkModel(era).census;
   const modernUkMean = nationalMean(modernUk);
   const eraUkMean = nationalMean(eraUk);
   return Object.fromEntries(
-    Object.entries(modernCensus).map(([regionId, region]) => [
+    Object.entries(censusRecords(modernCensus)).map(([regionId, region]) => [
       regionId,
       projectRegion(region, modernUkMean, eraUkMean),
-    ])
-  );
-}
-
-/**
- * The UK's census for an era, back in `UKRegionLayer1` shape.
- *
- * `getUkModel` returns it already flattened to the generic model form, so this
- * reads it back rather than re-importing the seven era files — one source, and a
- * corrected UK era census reaches the devolved nations automatically.
- */
-function ukEraCensus(era: EraId): Record<string, UKRegionLayer1> {
-  const model = getUkModel(era);
-  return Object.fromEntries(
-    Object.entries(model.census).map(([regionId, dims]) => [
-      regionId,
-      dims as unknown as UKRegionLayer1,
     ])
   );
 }
@@ -140,6 +122,6 @@ export function makeDevolvedNationModel(
   return {
     ...uk,
     countryId,
-    census: convertLayer1Census(census),
+    census,
   };
 }
