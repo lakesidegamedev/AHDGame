@@ -239,9 +239,7 @@ describe("bulkSetSectorOperations", () => {
   });
 
   it("resets pricingMode to market when applying a bulk market price posture", async () => {
-    await wire([
-      { ...energySector("CA"), pricingMode: "costPlus", pricingPosture: 0.1 } as never,
-    ]);
+    await wire([{ ...energySector("CA"), pricingMode: "costPlus", pricingPosture: 0.1 } as never]);
     await bulkSetSectorOperations(req({ countryId: "US", pricingPosture: -0.05 }), { params });
     const set =
       db.collectionMocks.corporateSectors.bulkWrite.mock.calls[0][0][0].updateOne.update.$set;
