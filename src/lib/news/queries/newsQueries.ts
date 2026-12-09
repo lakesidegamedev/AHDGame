@@ -2,7 +2,8 @@ import { formatSectorTypeSlugsInText } from "@/lib/utils/formatSectorTypeSlugsIn
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { badRequest } from "@/lib/api/errors";
 import { ObjectId, type Db } from "mongodb";
-import type { NewsPost } from "@/lib/db/types/newsPost";
+import type { NewsCategory, NewsPost } from "@/lib/db/types/newsPost";
+import { isWireNewsCategory } from "@/lib/news/types";
 import { withPublicNewsVisibility } from "@/lib/news/publicModeration";
 import {
   serializeNewsPost,
@@ -37,32 +38,41 @@ export interface GetNewsFeedInput {
   offset: number;
   authorId: string | null;
   feed: string | null;
+  category?: NewsCategory | null;
   userId: string | null;
   sort?: NewsSort;
 }
 
 export async function getNewsFeed(
   db: Db,
-  { limit, offset, authorId, feed, userId, sort }: GetNewsFeedInput
+  { limit, offset, authorId, feed, category, userId, sort }: GetNewsFeedInput
 ): Promise<{ posts: NewsPostView[] }> {
   const feedParam = feed ?? "article";
   const sortParam: NewsSort = feedParam === "article" && sort === "popular" ? "popular" : "newest";
-  const normalizedAuthorId = authorId && ObjectId.isValid(authorId) ? authorId : "";
+  const normalizedCategory = feedParam === "wire" && isWireNewsCategory(category) ? category : "";
+  const normalizedAuthorId =
+    feedParam !== "wire" && authorId && ObjectId.isValid(authorId) ? authorId : "";
   const userOid = userId ? new ObjectId(userId) : null;
-  const cacheKey = `${feedParam}:${sortParam}:${limit}:${offset}:${normalizedAuthorId}`;
+  const cacheKey = `${feedParam}:${sortParam}:${normalizedCategory}:${limit}:${offset}:${normalizedAuthorId}`;
   const now = Date.now();
 
   let bucket = newsFeedCache.get(db);
   let cached = bucket?.get(cacheKey);
   if (!cached || cached.expiresAt <= now) {
     const query: Record<string, unknown> = { parentId: { $exists: false } };
-    if (feedParam === "ticker") {
+    if (feedParam === "wire") {
+      query.isSystem = true;
+      if (normalizedCategory) {
+        query.category = normalizedCategory;
+      }
+    } else if (feedParam === "ticker") {
       query.isSystem = { $ne: true };
     } else if (feedParam === "advertisement") {
       query.feedType = "advertisement";
       query.isSystem = { $ne: true };
     } else {
-      query.$or = [{ isSystem: true }, { feedType: { $ne: "advertisement" } }];
+      query.isSystem = { $ne: true };
+      query.feedType = { $ne: "advertisement" };
     }
     if (normalizedAuthorId) {
       query.authorId = new ObjectId(normalizedAuthorId);

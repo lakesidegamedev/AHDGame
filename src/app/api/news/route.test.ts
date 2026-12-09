@@ -174,7 +174,8 @@ describe("GET /api/news", () => {
             {
               authorId,
               parentId: { $exists: false },
-              $or: [{ isSystem: true }, { feedType: { $ne: "advertisement" } }],
+              isSystem: { $ne: true },
+              feedType: { $ne: "advertisement" },
             },
             { $or: [{ moderation: { $exists: false } }, { "moderation.status": "visible" }] },
           ],
@@ -244,7 +245,66 @@ describe("GET /api/news", () => {
       $and: [
         {
           parentId: { $exists: false },
-          $or: [{ isSystem: true }, { feedType: { $ne: "advertisement" } }],
+          isSystem: { $ne: true },
+          feedType: { $ne: "advertisement" },
+        },
+        {
+          $or: [{ moderation: { $exists: false } }, { "moderation.status": "visible" }],
+        },
+      ],
+    });
+  });
+
+  it("queries only National Wire Service posts for feed=wire and ignores authorId and popular sort", async () => {
+    const authorId = new ObjectId();
+    const { GET } = await import("./route");
+    const res = await GET(
+      new Request(`http://localhost/api/news?feed=wire&sort=popular&authorId=${authorId}`)
+    );
+
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.newsPosts!.aggregate).not.toHaveBeenCalled();
+    expect(db.collectionMocks.newsPosts!.find).toHaveBeenCalledWith({
+      $and: [
+        {
+          parentId: { $exists: false },
+          isSystem: true,
+        },
+        {
+          $or: [{ moderation: { $exists: false } }, { "moderation.status": "visible" }],
+        },
+      ],
+    });
+  });
+
+  it("filters feed=wire by a valid category and ignores unknown categories", async () => {
+    const { GET } = await import("./route");
+    const validRes = await GET(
+      new Request("http://localhost/api/news?feed=wire&category=executive")
+    );
+    expect(validRes.status).toBe(200);
+    expect(db.collectionMocks.newsPosts!.find).toHaveBeenLastCalledWith({
+      $and: [
+        {
+          parentId: { $exists: false },
+          isSystem: true,
+          category: "executive",
+        },
+        {
+          $or: [{ moderation: { $exists: false } }, { "moderation.status": "visible" }],
+        },
+      ],
+    });
+
+    const invalidRes = await GET(
+      new Request("http://localhost/api/news?feed=wire&category=not-a-category&offset=20")
+    );
+    expect(invalidRes.status).toBe(200);
+    expect(db.collectionMocks.newsPosts!.find).toHaveBeenLastCalledWith({
+      $and: [
+        {
+          parentId: { $exists: false },
+          isSystem: true,
         },
         {
           $or: [{ moderation: { $exists: false } }, { "moderation.status": "visible" }],
