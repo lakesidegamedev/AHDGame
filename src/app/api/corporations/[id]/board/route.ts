@@ -1,3 +1,5 @@
+import { validateOperatingBudgets } from "@/lib/corporations/validateOperatingBudgets";
+import { evaluateCeoSalaryVote, openCeoSalaryVote } from "@/lib/corporations/ceoSalaryVote";
 import { z } from "zod";
 import { ObjectId } from "mongodb";
 import { NextResponse } from "next/server";
@@ -362,7 +364,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const observers = (corporation as { boardObservers?: unknown[] }).boardObservers ?? [];
     const proposals =
       (corporation as { shareholderProposals?: unknown[] }).shareholderProposals ?? [];
-    const ceoComp = (corporation as { ceoCompensation?: number }).ceoCompensation ?? 5000;
+    const ceoComp = corporation.ceoSalary ?? 0;
     const earningsHistory = (corporation as { earningsHistory?: number[] }).earningsHistory ?? [];
     const trailingProfit =
       earningsHistory.length > 0 ? earningsHistory[earningsHistory.length - 1] : 0;
@@ -977,11 +979,31 @@ export async function POST(request: Request, { params }: RouteParams) {
         (s) => String(s.directorCharacterId) === character._id.toString()
       );
       if (!isDirector) return errorResponse(403, "Only directors may approve CEO compensation");
+      const budgetError = await validateOperatingBudgets(db, corporation, {
+        ceoSalary: body.salary,
+      });
+      if (budgetError) return budgetError;
+      const gate = await evaluateCeoSalaryVote(db, corporation, body.salary);
+      if (gate.required) {
+        const gameState = await getGameState();
+        const opened = await openCeoSalaryVote({
+          db,
+          corporation,
+          newSalary: body.salary,
+          currentTurn: gameState?.currentTurn ?? 0,
+        });
+        if (!opened.ok)
+          return errorResponse(400, `Salary vote could not be opened: ${opened.error}`);
+        return NextResponse.json({
+          ok: true,
+          message: "A shareholder vote is required. The salary stays the same until it passes.",
+        });
+      }
       await corporationsCollection(db).updateOne(
         { _id: corporation._id },
-        { $set: { ceoCompensation: body.salary, updatedAt: new Date() } }
+        { $set: { ceoSalary: body.salary, updatedAt: new Date() } }
       );
-      return NextResponse.json({ ok: true, message: `CEO compensation set to ${body.salary}.` });
+      return NextResponse.json({ ok: true, message: `CEO salary set to ${body.salary} per day.` });
     }
 
     if (body.action === "purchase_do_insurance") {
