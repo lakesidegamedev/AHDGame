@@ -22,8 +22,9 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 const CABINET_POSITION_LABELS: Record<string, string> = {
   secretary_of_state: "Secretary of State",

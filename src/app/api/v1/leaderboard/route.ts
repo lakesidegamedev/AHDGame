@@ -13,8 +13,9 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 type Metric = "influence" | "favorability" | "funds";
 

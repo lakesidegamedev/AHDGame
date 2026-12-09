@@ -287,22 +287,27 @@ async function runPrimaryStaggerWaveInTransaction(
   let wavesRun =
     counterWavesRun !== undefined && counterWavesRun !== null ? counterWavesRun : historyWavesRun;
   if (counterWavesRun !== undefined && counterWavesRun !== historyWavesRun) {
-    console.warn(
-      `[Primary Stagger] Election ${election._id}: primaryStaggerWavesRun (${counterWavesRun}) disagrees with primaryWaveHistory.length (${historyWavesRun}) — trusting counter`
-    );
+    logger.warn("Primary Stagger", "Wave counter differs from history, using the counter", {
+      electionId: String(election._id),
+      counterWavesRun,
+      historyWavesRun,
+    });
   }
   // Clamp under both bounds so a corrupted counter never indexes
   // `PRIMARY_WAVES[wavesRun]` out of range. Negative counters are also clamped.
   if (wavesRun < 0) {
-    console.warn(
-      `[Primary Stagger] Election ${election._id}: wavesRun (${wavesRun}) < 0 — clamping to 0`
-    );
+    logger.warn("Primary Stagger", "Negative wave counter, clamping to 0", {
+      electionId: String(election._id),
+      wavesRun,
+    });
     wavesRun = 0;
   }
   if (wavesRun > schedule.waves.length) {
-    console.warn(
-      `[Primary Stagger] Election ${election._id}: wavesRun (${wavesRun}) exceeds wave count (${schedule.waves.length}) — clamping`
-    );
+    logger.warn("Primary Stagger", "Wave counter exceeds schedule, clamping to wave count", {
+      electionId: String(election._id),
+      wavesRun,
+      waveCount: schedule.waves.length,
+    });
     wavesRun = schedule.waves.length;
   }
   if (wavesRun >= schedule.waves.length) return null;
@@ -1029,9 +1034,15 @@ async function runPrimaryStaggerWaveInTransaction(
     }
   );
 
-  console.log(
-    `[Primary Stagger] Election ${election._id} wave ${wavesRun + 1}/${schedule.waves.length} (${wave.label}) — ${wave.states.join(", ")}; delegates awarded: ${totalDelegatesAwarded}; momentum bumps: ${totalMomentumBumps}`
-  );
+  logger.info("Primary Stagger", "Election wave resolved", {
+    electionId: String(election._id),
+    waveNumber: wavesRun + 1,
+    waveCount: schedule.waves.length,
+    waveLabel: wave.label,
+    states: wave.states,
+    totalDelegatesAwarded,
+    totalMomentumBumps,
+  });
 
   // Per-race wire: the wave that just closed and what it awarded. Fire-and-
   // forget after the tally write has committed, so it can never fail the wave.

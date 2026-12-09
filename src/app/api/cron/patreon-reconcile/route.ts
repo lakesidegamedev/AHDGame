@@ -4,6 +4,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireCron } from "@/lib/api/requireCron";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { logRequest } from "@/lib/api/requestLog";
+import { logger } from "@/lib/observability/logger";
 import { PatreonReconcileLockBusyError, runPatreonReconcile } from "@/lib/patreon/reconcile";
 
 export { runReconcile } from "@/lib/patreon/reconcile";
@@ -33,7 +34,7 @@ async function handle(req: Request): Promise<Response> {
 
   if (!requireCron(req)) {
     logRequest(req.method, path, 401, Date.now() - start);
-    console.warn("[cron/patreon-reconcile] Unauthorized cron attempt");
+    logger.warn("cron/patreon-reconcile", "Unauthorized cron attempt");
     return errorResponse(401, "Unauthorized");
   }
 
@@ -44,7 +45,7 @@ async function handle(req: Request): Promise<Response> {
     const result = await runPatreonReconcile(db, apply);
     const durationMs = Date.now() - start;
     logRequest(req.method, path, 200, durationMs);
-    console.info("[cron/patreon-reconcile] Completed", {
+    logger.info("cron/patreon-reconcile", "Completed", {
       durationMs,
       dryRun: result.dryRun,
       ...result.counts,
@@ -63,7 +64,7 @@ async function handle(req: Request): Promise<Response> {
       return errorResponse(409, "A Patreon reconciliation is already running.");
     }
     logRequest(req.method, path, 500, Date.now() - start);
-    console.error("[cron/patreon-reconcile] Failed; see sanitized reconciliation audit record.");
+    logger.warn("cron/patreon-reconcile", "Failed. See the sanitized reconciliation audit record.");
     return handleRouteError(error);
   }
 }
