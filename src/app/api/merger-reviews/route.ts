@@ -21,6 +21,7 @@ export interface MergerReviewSummary {
   thresholdPercent: number;
   reason?: "concentration" | "foreignScreening";
   status: MergerReview["status"];
+  resolvedBy?: MergerReview["resolvedBy"];
   openedAtTurn: number;
   decideByTurn: number;
   /**
@@ -90,6 +91,7 @@ export async function GET() {
       thresholdPercent: review.thresholdPercent,
       ...(review.reason ? { reason: review.reason } : {}),
       status: review.status,
+      ...(review.resolvedBy ? { resolvedBy: review.resolvedBy } : {}),
       openedAtTurn: review.openedAtTurn,
       decideByTurn: review.decideByTurn,
       defaultDecision: autoResolveDecision(review.combinedSharePercent, review.thresholdPercent),
