@@ -109,7 +109,10 @@ export async function POST(request: Request, { params }: RouteParams) {
     const db = await getDb();
 
     let stageStartedAt = Date.now();
-    const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { _id: 1 } }
+    );
     timings.stateReadMs += Date.now() - stageStartedAt;
     if (!state) {
       return finish(errorResponse(404, "State not found"));

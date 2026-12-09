@@ -52,7 +52,10 @@ export async function POST(
     const authData = auth.user;
 
     const db = await getDb();
-    const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { _id: 1 } }
+    );
     if (!state) {
       return errorResponse(404, "State not found");
     }

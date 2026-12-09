@@ -59,6 +59,17 @@ export async function GET(
         retiredAt: null,
         "personality.loyalty": { $lt: threshold },
       })
+      .project<NPP>({
+        _id: 1,
+        sequentialId: 1,
+        name: 1,
+        homeState: 1,
+        "currentOffice.type": 1,
+        "personality.loyalty": 1,
+        "personality.ambition": 1,
+        "personality.stubbornness": 1,
+        factionId: 1,
+      })
       .sort({ "personality.loyalty": 1 })
       .limit(50)
       .toArray();
