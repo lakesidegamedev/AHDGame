@@ -9,7 +9,7 @@ import { getGameState } from "@/lib/gameState";
 import { getAuthUser } from "@/lib/auth";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";
-import { getCountryForExchange } from "@/lib/constants/exchangeRegistry";
+import { getCountryForExchange } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { ObjectId } from "mongodb";
 import {
   getBondCountryId,

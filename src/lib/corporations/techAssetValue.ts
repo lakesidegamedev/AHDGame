@@ -1,6 +1,6 @@
 import type { Corporation } from "@/lib/db/types/corporation";
 import { TECH_ASSET_VALUE_PER_RD_ANCHOR } from "@/lib/constants/corporations";
-import { getUnlockedNodes } from "@/lib/constants/techTree/selectors";
+import { getUnlockedNodes } from "@/lib/techTree/rules/selectors";
 import {
   TECH_DECADES,
   getDecadeForYear,

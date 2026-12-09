@@ -8,7 +8,7 @@ import {
   rescaleCapacityForStrategyChange,
   techOutputUnitsMultiplier,
 } from "@/lib/constants/capacityEconomy";
-import { getSectorTechEffects } from "@/lib/constants/techTree";
+import { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
 import type { CorporationLookups } from "./types";
 import { processSector, type SectorTurnEnv } from "./sectorTurn";
 

@@ -6,7 +6,8 @@ import { describe, it, expect, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
-import { TECH_INPUT_EFFICIENCY_CAP, TECH_TREE } from "@/lib/constants/techTree";
+import { TECH_INPUT_EFFICIENCY_CAP } from "@/lib/constants/techTree/effects";
+import { TECH_TREE } from "@/lib/constants/techTree/nodes";
 import { unlockTechNode, NO_REMAINING_BENEFIT_MESSAGE } from "./unlockTechNode";
 
 vi.mock("@/lib/ledger/featureFlag", () => ({

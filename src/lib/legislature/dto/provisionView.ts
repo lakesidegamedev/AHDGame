@@ -1,5 +1,5 @@
 import type { NationalizationProvisionDetail } from "@/lib/nationalization/billTargetPreview";
-import type { ProvisionDisplay } from "@/lib/legislature/provisionEnrichment";
+import type { ProvisionDisplay } from "@/lib/legislature/provisionEnrichment/types";
 
 export interface BillProvisionView {
   legislationTypeName: string;

@@ -383,7 +383,7 @@ export async function seedJPGovernors2020(db: Db, reset: boolean, log: (msg: str
     );
   }
 
-  const { JP_GOVERNORS_2020 } = await import("@/lib/constants/historicalSeats");
+  const { JP_GOVERNORS_2020 } = await import("@/lib/constants/historicalSeatsTables");
   const { seedFromSeats } = await import("@/lib/npp/seedHistorical");
   const result = await seedFromSeats(db, JP_GOVERNORS_2020, "winners", {
     presetId: "2019-default",
@@ -430,7 +430,7 @@ export async function seedJPGovernors1991(db: Db, reset: boolean, log: (msg: str
     );
   }
 
-  const { JP_GOVERNORS_1991 } = await import("@/lib/constants/historicalSeats");
+  const { JP_GOVERNORS_1991 } = await import("@/lib/constants/historicalSeatsTables");
   const { seedFromSeats } = await import("@/lib/npp/seedHistorical");
   const result = await seedFromSeats(db, JP_GOVERNORS_1991, "winners", {
     presetId: "1991-default",

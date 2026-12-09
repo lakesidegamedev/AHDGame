@@ -32,7 +32,7 @@ import { bankIncomeIncludingUnbookedSovereignAssets } from "@/lib/banking/rules/
 import { getCountryConfig } from "@/lib/constants/countries";
 import type { SectorCalculationsResult } from "@/lib/turn/corporation/types";
 import { imfFacilityPaymentAnchorPerTurn } from "@/lib/imf/imfFacilityFinancials";
-import { computeSharePrices, type SharePriceInput } from "@/lib/turn/corporation/sharePriceFormula";
+import { computeSharePrices, type SharePriceInput } from "@/lib/corporations/sharePriceFormula";
 
 import { normalizedEarningsFromHistory } from "@/lib/turn/corporation/earningsRollingAverage";
 import { applyEquityMethodEarnings } from "@/lib/turn/corporation/equityMethodEarnings";

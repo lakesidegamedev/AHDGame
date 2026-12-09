@@ -37,7 +37,7 @@ import {
   resolvePriceIndex,
   smoothNationalGdpPerTurn,
   toRealOutput,
-} from "./priceLevel";
+} from "./rules/priceLevel";
 
 import { buildMacroGrowthInputs, type CountryMacroRaw } from "./macroGrowthInputs";
 import { withAuthoredEraRates } from "@/lib/currency/corporationCapital";

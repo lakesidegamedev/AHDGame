@@ -75,7 +75,7 @@ import { loadCountryTiers } from "@/lib/country/countryTier";
 import type { CountryId } from "@/lib/constants/countries";
 import { readCommodityPriceProducerPath } from "@/lib/market/producerMarket/liveMode";
 
-import { applySphereRoutedMacroContributions } from "@/lib/world/spheres";
+import { applySphereRoutedMacroContributions } from "@/lib/world/spheres/apply";
 
 import { depletedCapacityDoc, extractionOpeningDoc } from "@/lib/extraction/depletion";
 import {

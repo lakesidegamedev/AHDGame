@@ -6,7 +6,7 @@ import {
   getUKRegionalCouncilCycle1EndTurn,
   getUKRegionalCouncilElectionYear,
   isUKRegionalCouncilMidterm,
-} from "./ukRegionalCouncilStagger";
+} from "../countries/uk/elections/regionalCouncilStagger";
 
 describe("UK regional council stagger", () => {
   it("assigns every region exactly once and balances each annual cohort by seats", () => {

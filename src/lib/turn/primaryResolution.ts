@@ -39,9 +39,10 @@ import type {
 } from "@/lib/db/types";
 import {
   fetchEnrichedCandidates,
-  initElectionVoteTally,
-  accumulateVoteTurn,
-} from "@/lib/elections/engine";
+  loadCandidateEnrichmentPreload,
+} from "@/lib/elections/engine/candidateEnrichment";
+import { initElectionVoteTally } from "@/lib/elections/engine/tallyInitialization";
+import { accumulateVoteTurn, createVoteTurnMemo } from "@/lib/elections/engine/tallyManagement";
 import {
   initPresidentVoteTally,
   accumulatePresidentVoteTurn,
@@ -58,7 +59,6 @@ import { parseSeatId } from "@/lib/seats/seatId";
 import { getAllStateApprovalsForElection } from "@/lib/utils/getStateApprovalForElection";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { getPrimaryWinnersForElection, type CountryId } from "@/lib/constants/countries";
-import { createVoteTurnMemo } from "@/lib/elections/engine/tallyManagement";
 import { writeVoteTallies } from "@/lib/elections/resolution/writeVoteTallies";
 import { loadFundsByPartyForElections } from "@/lib/elections/engine/fundsByParty";
 import { ballotSharesWithinParty, scoreByPrimaryVotes } from "@/lib/turn/primaryBallots";
@@ -84,7 +84,6 @@ import { finaliseManifestosAtElectionCall } from "@/lib/countries/uk/manifesto/m
 import { getStandingPlatformsForCountry } from "@/lib/countries/uk/conference/conferenceCommands";
 import { hydrateVoteTurnMemo } from "@/lib/turn/voteAccumulationPreload";
 import { capturePrimaryOutcome } from "@/lib/analytics/electionAnalytics";
-import { loadCandidateEnrichmentPreload } from "@/lib/elections/engine/candidateEnrichment";
 import { loadEnrichmentCountryConfigsByElection } from "./electionEnrichmentPreload";
 import { forEachWithConcurrency } from "@/lib/utils/forEachWithConcurrency";
 import {
@@ -812,7 +811,7 @@ export async function accumulateGeneralElectionVotes(
   const loadBallotInputs = async (): Promise<
     readonly [
       Map<string, number> | undefined,
-      import("@/lib/elections/engine").AccumulateVoteTurnPreload | undefined,
+      import("@/lib/elections/engine/types").AccumulateVoteTurnPreload | undefined,
     ]
   > => {
     if (stateElections.length === 0) return [undefined, undefined] as const;

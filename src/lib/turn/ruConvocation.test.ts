@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { handleRuConvocationReset } from "./ruConvocation";
+import { handleRuConvocationReset } from "../countries/ru/ruConvocation";
 import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import { getCountryConfigForRuntime } from "@/lib/constants/countries";
 import { resolveCountryOfficeLayout } from "@/lib/countries/rules/officeLayout";

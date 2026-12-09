@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
 import { makeNppCorpDecision, type CommodityPriceRatioFn } from "./nppCorporationBehavior";
-import { ceoArchetypeModifiers } from "./ceoArchetype";
+import { ceoArchetypeModifiers } from "../npp/ceoArchetype";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 
 const noUnowned = new Map();

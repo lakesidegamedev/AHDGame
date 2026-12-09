@@ -13,7 +13,7 @@ import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
 import { BillProvisionsSection } from "@/components/legislature/BillProvisionsSection";
-import type { BillDetail } from "./types";
+import type { BillDetail } from "../../../../lib/legislature/dto/billDetail";
 import { chamberLabel } from "./billHelpers";
 import { otherChamber } from "@/lib/billLifecycleHelpers";
 import { BillHero } from "./components/BillHero";

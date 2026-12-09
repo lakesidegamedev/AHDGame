@@ -6,7 +6,7 @@ import type { PartyGroupFavorability } from "@/lib/db/types/partyGroupFavorabili
 import {
   getUKPartyConferencesCollection,
   getUKPartyPlatformsCollection,
-} from "@/lib/db/collections/ukPartyConferences";
+} from "@/lib/countries/uk/db/ukPartyConferences";
 import { pledgeCatalogFor } from "@/lib/countries/uk/manifesto/pledgeCatalog";
 import { resolvePartyPsCap, resolvePartyTier } from "@/lib/parties/partyTier";
 import { NATIONAL_PS_CAP } from "@/lib/politicalStrength/strengthConstants";

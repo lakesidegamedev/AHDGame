@@ -1,7 +1,7 @@
 /**
  * Corporation-turn glue between last turn's state-scoped shipping money
  * (from the sourcing pass via sourcingNetworkLoad) and the per-sector
- * apportionment in `@/lib/logistics/freightBilling`.
+ * apportionment in `@/lib/logistics/rules/freightBilling`.
  *
  * This file derives each sector's billing-relevant physical units via
  * `computeSectorCommodityUnits` (the ledger's per-sector twin) and hands the
@@ -15,7 +15,7 @@ import {
   apportionFreightBilling,
   type FreightBillingApportionment,
   type FreightBillingSectorUnits,
-} from "@/lib/logistics/freightBilling";
+} from "@/lib/logistics/rules/freightBilling";
 import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import {
   fxRateForSectorHostFromMap,

@@ -15,7 +15,8 @@ import { withAdminRoute } from "@/lib/api/withAdminAuth";
 
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
-import { fetchEnrichedCandidates, initElectionVoteTally } from "@/lib/elections/engine";
+import { fetchEnrichedCandidates } from "@/lib/elections/engine/candidateEnrichment";
+import { initElectionVoteTally } from "@/lib/elections/engine/tallyInitialization";
 import { initPresidentVoteTally } from "@/lib/elections/presidential/presidentialElectionEngine";
 import {
   calcPrimaryScore,

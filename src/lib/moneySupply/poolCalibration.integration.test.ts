@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { snapshotMoneySupply } from "./snapshot";
-import { MONEY_ACCOUNTING_VERSION } from "./calculate";
+import { MONEY_ACCOUNTING_VERSION } from "./rules/calculate";
 import { processEquityMarketPoolTurn } from "@/lib/equities/marketPoolTurn";
 import { processBondMarketPoolTurn } from "@/lib/bonds/marketPoolTurn";
 

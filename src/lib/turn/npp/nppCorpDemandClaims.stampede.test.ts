@@ -7,7 +7,7 @@ import {
   makeNppCorpDecision,
   processNppCorporationDecisions,
 } from "@/lib/turn/nppCorporationBehavior";
-import { ceoArchetypeModifiers } from "@/lib/turn/ceoArchetype";
+import { ceoArchetypeModifiers } from "@/lib/npp/ceoArchetype";
 import { getStrategy } from "@/lib/constants/sectorStrategies";
 import {
   COMMODITY_BASE_PRICES,

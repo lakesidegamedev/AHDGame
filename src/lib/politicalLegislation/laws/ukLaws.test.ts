@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { validateCatalog } from "../validate";
-import { UK_LAWS } from "./ukLaws";
+import { UK_LAWS } from "../../countries/uk/data/ukLaws";
 
 describe("UK catalog", () => {
   it("passes the full catalog validator", () => {

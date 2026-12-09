@@ -15,7 +15,7 @@ import {
   namedLoanPaymentDue,
   namedLoanPrincipalCap,
   remainingLoanTurns,
-} from "@/lib/banking/lendingMath";
+} from "@/lib/banking/rules/lendingMath";
 import type { BankCharterType } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { quoteLoanOrigination } from "@/lib/banking/rules/loanFees";

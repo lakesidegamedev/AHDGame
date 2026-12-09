@@ -3,7 +3,7 @@ import type { Election } from "@/lib/db/types/election";
 import type { State } from "@/lib/db/types/state";
 import { getCountryConfig } from "@/lib/constants/countries";
 import { getElectionMethod } from "@/lib/elections/electionMethod";
-import { getSeatIdFromElection } from "@/lib/seats";
+import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import { withCampaignRules } from "@/lib/campaignTargeting/rules";
 import { yearOfTurn } from "@/lib/utils/gameDate";
 import {

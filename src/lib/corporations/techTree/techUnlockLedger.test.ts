@@ -18,7 +18,7 @@ import {
   type TechUnlockLedgerInput,
 } from "@/lib/corporations/techTree/techUnlockLedger";
 import { maybePushNppTechUnlock } from "@/lib/turn/npp/corpBehaviorConfig";
-import { corpNodeId } from "@/lib/constants/techTree";
+import { corpNodeId } from "@/lib/constants/techTree/nodes";
 
 vi.mock("@/lib/ledger/featureFlag", () => ({
   isLedgerShadowEnabled: vi.fn().mockResolvedValue(false),

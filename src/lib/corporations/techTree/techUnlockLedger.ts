@@ -1,7 +1,8 @@
 import * as Sentry from "@sentry/nextjs";
 import type { Db, ObjectId } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { sumStrengthGrants, type TechTreeNode } from "@/lib/constants/techTree";
+import { sumStrengthGrants } from "@/lib/constants/techTree/effects";
+import type { TechTreeNode } from "@/lib/constants/techTree/nodes";
 import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
 import { emitTxStrict, loadTxThresholds, type TxInput } from "@/lib/financialTxLog/emit";
 import { frontierResearchInc } from "./frontierResearch";

@@ -26,7 +26,7 @@ import type { FederalBudget } from "@/lib/db/types/budget";
 import {
   scheduledMarketizationLevel,
   setStoredMarketizationLevel,
-} from "@/lib/constants/commandEconomy";
+} from "@/lib/economy/rules/commandEconomy";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 
 export interface MergeEconomicRegimeArgs {

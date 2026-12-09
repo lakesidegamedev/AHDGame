@@ -4,7 +4,7 @@ import type { PlantIdleCause, SectorPlantsSection, PlantBuildOrderView } from ".
 import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types/corporation";
 import { COMMODITY_LABELS } from "@/lib/constants/commoditiesCore";
 import type { CommodityType } from "@/lib/constants/commodities";
-import { SOLD_OUT_FILL } from "@/lib/turn/corporation/demandThrottle";
+import { SOLD_OUT_FILL } from "@/lib/turn/corporation/rules/demandThrottle";
 import { type OperatingSectorType, TURNS_PER_DAY } from "@/lib/constants/corporations";
 import {
   type GovernorGlide,

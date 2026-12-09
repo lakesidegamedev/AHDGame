@@ -17,7 +17,7 @@ import { computeLeanMap } from "@/lib/map/leanService";
 import { computePresidentialMap } from "@/lib/map/presidentialService";
 import { OPERATING_SECTOR_TYPE_LABELS } from "@/lib/constants/corporations";
 import { buildRegionRoster, filterPoliticalUsRoster } from "@/lib/map/rosterService";
-import { loadUsPoliticalStateIds } from "@/lib/elections/usPoliticalHome";
+import { loadUsPoliticalStateIds } from "@/lib/countries/us/politicalHome";
 
 import type { MapSectorSpecializationState, MapOverviewResponse } from "@/lib/map/overviewTypes";
 import type { State } from "@/lib/db/types/state";

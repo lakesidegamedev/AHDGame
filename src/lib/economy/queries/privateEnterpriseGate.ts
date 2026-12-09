@@ -25,10 +25,8 @@
 
 import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import {
-  MARKETIZATION_SCHEDULE,
-  scheduledMarketizationLevel,
-} from "@/lib/constants/commandEconomy";
+import { MARKETIZATION_SCHEDULE } from "@/lib/constants/marketizationSchedule";
+import { scheduledMarketizationLevel } from "@/lib/economy/rules/commandEconomy";
 import { isPrivateEnterprisePermittedAtLevel } from "./privateEnterpriseRegime";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import type { GameState } from "@/lib/db/types/gameState";

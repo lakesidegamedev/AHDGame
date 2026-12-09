@@ -9,7 +9,7 @@ import {
 import type { CorporationOperatorPolicy } from "@/lib/db/types/corporation";
 import { CAPACITY_ANCHOR_YEAR } from "@/lib/constants/capacityEconomy";
 import { AUTOPILOT_MODIFIERS } from "@/lib/corporations/autopilot";
-import { ceoArchetypeModifiers } from "../ceoArchetype";
+import { ceoArchetypeModifiers } from "../../npp/ceoArchetype";
 import { makeNppCorpDecision } from "./makeCorpDecision";
 
 const PLANTS = {

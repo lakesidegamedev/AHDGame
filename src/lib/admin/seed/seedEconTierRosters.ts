@@ -6,7 +6,7 @@ import {
   getUpperChamberOfficeType,
 } from "@/lib/legislature/chamberOfficeType";
 import { seedFromSeats, type SeedMode } from "@/lib/npp/seedHistorical";
-import type { HistoricalSeat } from "@/lib/constants/historicalSeats";
+import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { State } from "@/lib/db/types/state";
 import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";

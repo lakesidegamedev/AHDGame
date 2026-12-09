@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { buildRaceIndex, pollingSeries } from "./index";
+import { buildRaceIndex } from "./raceIndex";
+import { pollingSeries } from "./standing";
 import { election } from "./__fixtures__/election";
 
 it.each([

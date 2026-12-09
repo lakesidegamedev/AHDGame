@@ -1,5 +1,5 @@
 /** Loads the world and sibling-sector context the sector detail view is computed from. */
-import { flowToRatioGdp } from "@/lib/budget/gdpDenominator";
+import { flowToRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import { canDirectSubsidiaryAsParent } from "@/lib/corporations/subsidiaries/authorization";

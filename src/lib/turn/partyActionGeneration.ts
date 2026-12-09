@@ -20,7 +20,7 @@ import {
   effectiveStatePsCap,
   nationalCapForCountry,
   psInvestmentRate,
-} from "./politicalStrength/strengthConstants";
+} from "../politicalStrength/strengthConstants";
 import { resolvePartyPsCap, resolvePartyTier } from "@/lib/parties/partyTier";
 import { effectivePsInvestmentBudget } from "@/lib/parties/rules/nppTreasurySpendDown";
 import {

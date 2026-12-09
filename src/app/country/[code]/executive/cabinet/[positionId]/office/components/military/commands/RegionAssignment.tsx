@@ -11,7 +11,8 @@ import type { MilitaryAction } from "@/lib/military/reducer";
 import { STRATEGIC_REGIONS, groupRegionsByTheater, getRegion } from "@/lib/military/regions";
 import { MAP_FILTERS } from "@/lib/military/config";
 import { coverageStatus, commandsOfRegion } from "@/lib/military/calc";
-import { SectionCard, Badge } from "../../dossier";
+import { SectionCard } from "../../dossier/SectionCard";
+import { Badge } from "../../dossier/Badge";
 import { pillClass } from "@/components/ui/selectedState";
 
 type Tone = "muted" | "gov" | "up" | "down" | "warning" | "info" | "success";

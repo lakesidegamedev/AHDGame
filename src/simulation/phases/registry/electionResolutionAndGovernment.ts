@@ -54,7 +54,7 @@ import { processSuccessionsAndFills } from "@/lib/elections/resolution/executive
 import { processSenateExpulsions } from "@/lib/congress/senateExpulsion/cases";
 import { processImpeachmentLifecycle } from "@/lib/turn/impeachmentLifecycle";
 import { processByElectionsWithFill } from "@/lib/elections/resolution/byElectionFill";
-import { processCommonsByElectionWatcher } from "@/lib/turn/commonsByElections";
+import { processCommonsByElectionWatcher } from "@/lib/elections/resolution/commonsByElections";
 import { detectPreIterationComplete } from "@/lib/turn/preIterationLifecycle";
 
 import { runAutoReelectionEntry } from "@/lib/turn/autoReelectionEntry";

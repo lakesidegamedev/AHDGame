@@ -7,7 +7,7 @@ import {
   setStoredMarketizationLevel,
   getStoredMarketizationLevel,
   clearStoredMarketizationLevels,
-} from "@/lib/constants/commandEconomy";
+} from "@/lib/economy/rules/commandEconomy";
 const corpId = new ObjectId(),
   sectorId = new ObjectId();
 function fixture() {

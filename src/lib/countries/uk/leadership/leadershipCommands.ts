@@ -9,7 +9,7 @@ import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import {
   getUKPartyLeadershipCollection,
   getUKLeadershipChallengesCollection,
-} from "@/lib/db/collections/ukPartyLeadership";
+} from "@/lib/countries/uk/db/ukPartyLeadership";
 import {
   canTriggerChallenge,
   resolveLeadershipBallot,
