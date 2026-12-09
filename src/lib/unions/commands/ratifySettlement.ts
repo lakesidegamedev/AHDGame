@@ -30,7 +30,7 @@ import {
   type RatificationOutcome,
   type RatificationTally,
 } from "@/lib/unions/ratification";
-import { persistBargainingSettlement, restoreEscalationExpectations } from "./bargaining";
+import { persistBargainingSettlement, restoreEscalationExpectations } from "./bargainingSettlement";
 import { rejectIfTurnProcessing, type UnionActionResult } from "./unionActions";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";

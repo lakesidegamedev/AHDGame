@@ -505,9 +505,6 @@
     "src/lib/banking/sovereignCouponBatchPayout.ts": {
       "dynamic": 2
     },
-    "src/lib/corporations/commands/shareTrading/shareFillAudit.ts": {
-      "dynamic": 3
-    },
     "src/lib/politicalMedia/journal.ts": {
       "dynamic": 4
     },

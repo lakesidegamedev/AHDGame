@@ -1,6 +1,6 @@
 {
   "note": "Keep legacy route debt separate from explicitly approved manual heal and external operations callers. Lower with npm run admin-routes:lower.",
-  "manualHealAllowlist": ["/api/admin/heal/npp-district-holders"],
+  "manualHealAllowlist": ["/api/admin/heal/npp-district-holders", "/api/admin/reset/recover"],
   "externalOpsAllowlist": [],
   "unreferenced": [
     "/api/admin/account-fields",
@@ -22,7 +22,6 @@
     "/api/admin/banking/money-moves",
     "/api/admin/banking/recover",
     "/api/admin/bot-api-keys",
-    "/api/admin/campaigns/[id]/assign-manager",
     "/api/admin/central-login/summary",
     "/api/admin/characters/update-country",
     "/api/admin/characters/update-positions",
@@ -48,8 +47,6 @@
     "/api/admin/debug/heap-snapshot",
     "/api/admin/economy/market-access",
     "/api/admin/economy/npp-corp-health",
-    "/api/admin/events/definitions/[id]/approve",
-    "/api/admin/events/definitions/[id]/retire",
     "/api/admin/events/trigger-country",
     "/api/admin/financial-logs/[id]/review",
     "/api/admin/financial-logs/alerts",
@@ -75,7 +72,6 @@
     "/api/admin/patreon/search",
     "/api/admin/patreon/set-status",
     "/api/admin/reapply-tax-rates",
-    "/api/admin/reset/recover",
     "/api/admin/resources/characters",
     "/api/admin/resources/grant",
     "/api/admin/retention",

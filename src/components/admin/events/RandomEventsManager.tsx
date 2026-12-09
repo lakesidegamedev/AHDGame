@@ -203,7 +203,11 @@ export function RandomEventsManager() {
   };
 
   const approveOrRetire = async (id: string, action: "approve" | "retire") => {
-    const data = await callAdmin(`/api/admin/events/definitions/${id}/${action}`);
+    const path =
+      action === "approve"
+        ? `/api/admin/events/definitions/${id}/approve`
+        : `/api/admin/events/definitions/${id}/retire`;
+    const data = await callAdmin(path);
     if (data) {
       setMessage(`✓ Definition ${action}d`);
       await fetchDefinitions();
@@ -317,7 +321,7 @@ export function RandomEventsManager() {
               definitions.length > 0 &&
               definitions.every((d) => d.status !== "approved") && (
                 <p className="mt-2 text-body-sm font-semibold text-amber-500">
-                  ⚠ Events are enabled but no templates are approved — nothing will fire until at
+                  ⚠ Events are enabled but no templates are approved - nothing will fire until at
                   least one template below is approved.
                 </p>
               )}
@@ -370,7 +374,7 @@ export function RandomEventsManager() {
         </p>
         {definitions.length === 0 ? (
           <p className="text-body text-muted">
-            No definitions yet — seed the PREE drafts to get started.
+            No definitions yet - seed the PREE drafts to get started.
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -468,7 +472,7 @@ export function RandomEventsManager() {
                                           className="flex flex-wrap items-baseline gap-x-2 text-body-sm"
                                         >
                                           <span className="font-semibold text-amber-600">
-                                            {rollBandLabel(t)} ({t.minRoll}–{t.maxRoll})
+                                            {rollBandLabel(t)} ({t.minRoll}-{t.maxRoll})
                                           </span>
                                           <span className="text-foreground">{t.label}</span>
                                           <span className="text-muted">
@@ -486,7 +490,7 @@ export function RandomEventsManager() {
                                     </div>
                                   ) : (
                                     <p className="mt-1 text-body-sm italic text-muted">
-                                      No registered handler — outcomes unavailable.
+                                      No registered handler - outcomes unavailable.
                                     </p>
                                   )}
                                 </div>
@@ -614,15 +618,15 @@ export function RandomEventsManager() {
                           <StatusPill status={row.status} />
                         </td>
                         <td className="py-2 pr-3 text-foreground">
-                          {row.resolvedOptionLabel ?? "—"}
+                          {row.resolvedOptionLabel ?? "-"}
                           {row.resolveReason === "timeout" && (
                             <span className="ml-1.5 text-body-sm text-red-400">(timeout)</span>
                           )}
                         </td>
-                        <td className="py-2 pr-3 text-muted">{row.resolvedTierLabel ?? "—"}</td>
+                        <td className="py-2 pr-3 text-muted">{row.resolvedTierLabel ?? "-"}</td>
                         <td className="py-2 pr-3 text-muted">{row.roll}</td>
                         <td className="py-2 text-body-sm text-muted">
-                          {row.resolvedAt ? <LocalTime value={row.resolvedAt} /> : "—"}
+                          {row.resolvedAt ? <LocalTime value={row.resolvedAt} /> : "-"}
                         </td>
                       </tr>
                     ))}

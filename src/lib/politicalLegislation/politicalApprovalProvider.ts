@@ -18,9 +18,8 @@ import {
   BASE_APPROVAL,
   computeStateApprovalBase,
   computeNationalAveragesFromMetrics,
-  loadElectorateGroups,
-  weightingFor,
-} from "@/lib/utils/governmentApproval";
+} from "@/lib/utils/governmentApprovalBase";
+import { loadElectorateGroups, weightingFor } from "@/lib/utils/governmentApprovalElectorate";
 import { POLITICAL_METRIC_COUNTRY_IDS } from "@/lib/politicalMetrics/types";
 import { NON_PLAYABLE_BOARD_COUNTRY_IDS } from "@/lib/politicalMetrics/seeds/nonPlayableBoardsSchema";
 import { approvalComponent, approvalNeutralFor, electorateLean } from "./politicalApproval";
@@ -62,7 +61,7 @@ export function isPoliticalApprovalCountry(
 }
 
 export interface PoliticalApprovalBases {
-  /** stateId → base approval (BASE_APPROVAL + component, clamped 0–100, rounded 0.1). */
+  /** stateId → base approval (BASE_APPROVAL + component, clamped 0-100, rounded 0.1). */
   byRegion: Map<string, number>;
   /** Owner-derived named conditions when Metrics v2 is active. */
   modifiersByRegion?: Map<string, ActiveModifier[]>;
@@ -102,7 +101,7 @@ export interface PoliticalApprovalPreload {
 /**
  * Load every region's hybrid approval base for one playable country.
  * Returns null when the country has no politicalMetrics docs (pre-seed or
- * non-1953 world) — callers then use BASE_APPROVAL, never the legacy scorer.
+ * non-1953 world) - callers then use BASE_APPROVAL, never the legacy scorer.
  */
 export async function loadPoliticalApprovalBases(
   db: Db,
@@ -110,7 +109,7 @@ export async function loadPoliticalApprovalBases(
   turn?: number,
   preloaded?: PoliticalApprovalPreload
 ): Promise<PoliticalApprovalBases | null> {
-  // The world's preset picks which era's intercept to score against — a
+  // The world's preset picks which era's intercept to score against - a
   // non-playable's board sits at a different level per era, so the wrong
   // intercept would lurch its approval.
   const preloadedStates = preloaded?.statesByCountry?.get(countryId);
