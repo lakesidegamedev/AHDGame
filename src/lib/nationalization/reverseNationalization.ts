@@ -17,6 +17,7 @@ import {
 } from "./clawbackCompensation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { logger } from "@/lib/observability/logger";
 
 export interface ReverseNationalizationParams {
   countryId: string;
@@ -81,10 +82,9 @@ export async function reverseNationalizationTaking(
       result.compensationOwedAnchor += committed.compensationOwedAnchor;
     } catch (err) {
       if (boundSession(db)) throw err;
-      console.error(
-        `[reverseNationalization] failed to return sector ${sectorId.toString()}:`,
-        err
-      );
+      logger.error("reverseNationalization", "Failed to return sector", err, {
+        sectorId: sectorId.toString(),
+      });
       result.skipped++;
     }
   }
@@ -326,7 +326,7 @@ export async function resumePendingCompensationRecoveries(
         await resolveSpinOutMarker(db, corp._id, key, marker.sectorId);
       } catch (err) {
         unresolved.add(key);
-        console.error(`[reverseNationalization] could not resume spin-out ${key}:`, err);
+        logger.error("reverseNationalization", "Could not resume spin-out", err, { key });
       }
     }
   }
@@ -344,7 +344,7 @@ export async function resumePendingCompensationRecoveries(
         await completeCompensationRecovery(db, corp._id, key, now);
         resumed++;
       } catch (err) {
-        console.error(`[reverseNationalization] could not resume recovery ${key}:`, err);
+        logger.error("reverseNationalization", "Could not resume recovery", err, { key });
       }
     }
   }

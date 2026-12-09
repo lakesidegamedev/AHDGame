@@ -17,6 +17,7 @@ import {
   sendBatchedElectionAnnouncements,
 } from "./engine";
 import { buildDelegateSeatHealOps, countryElectionsLive, mirrorPeerRaceTiming } from "./shared";
+import { logger } from "@/lib/observability/logger";
 
 type StateSeatFields = Pick<State, "houseDistricts" | "stateSenateSeats">;
 
@@ -191,9 +192,11 @@ async function ensureClass(
   ];
   if (healOps.length > 0) {
     await elections.bulkWrite(healOps);
-    console.log(
-      `[Turn] ensureChamberElections(${countryId} ${spec.chamberId}): healed ${healOps.length} in-flight race(s)`
-    );
+    logger.info("Turn", "Healed in-flight chamber elections", {
+      countryId,
+      chamberId: spec.chamberId,
+      healedCount: healOps.length,
+    });
   }
 
   const completedElections = await elections
@@ -260,7 +263,6 @@ async function ensureClass(
   }
   if (toInsert.length === 0) return [];
 
-  const label = chamberClass ? ` class ${chamberClass}` : "";
   const announce = (docs: Omit<Election, "_id">[]) => {
     if (!spec.silent) sendBatchedElectionAnnouncements(docs, now);
   };
@@ -275,9 +277,12 @@ async function ensureClass(
     });
     if (concurrent) return [];
     await elections.insertOne(withCampaignRules(doc!) as Election);
-    console.log(
-      `[Turn] ensureChamberElections(${countryId} ${spec.chamberId}): spawned 1 election`
-    );
+    logger.info("Turn", "Spawned chamber elections", {
+      countryId,
+      chamberId: spec.chamberId,
+      electionType,
+      electionCount: 1,
+    });
     announce([doc!]);
     return [doc!];
   }
@@ -301,9 +306,13 @@ async function ensureClass(
   if (toActuallyInsert.length === 0) return [];
 
   await elections.insertMany(toActuallyInsert.map(withCampaignRules) as Election[]);
-  console.log(
-    `[Turn] ensureChamberElections(${countryId} ${spec.chamberId}): spawned ${toActuallyInsert.length} ${electionType} election(s)${label}`
-  );
+  logger.info("Turn", "Spawned chamber elections", {
+    countryId,
+    chamberId: spec.chamberId,
+    electionType,
+    electionCount: toActuallyInsert.length,
+    chamberClass,
+  });
   announce(toActuallyInsert);
   return toActuallyInsert;
 }

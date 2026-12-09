@@ -2,6 +2,7 @@ import { getDb } from "@/lib/mongodb";
 import type { Campaign, CampaignFogOfWar } from "@/lib/db/types/campaign";
 import { getMaxLevel } from "./upgradeCosts";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Applies ± variance jitter, then clamps to [0, max].
@@ -68,7 +69,9 @@ export async function updateCampaignFogOfWar(): Promise<void> {
           },
         });
       } catch (error) {
-        console.error(`[Fog Update] Error preparing fog for campaign ${campaign._id}:`, error);
+        logger.error("Fog Update", "Error preparing campaign fog", error, {
+          campaignId: String(campaign._id),
+        });
         // Continue with other campaigns
       }
     }
@@ -76,10 +79,10 @@ export async function updateCampaignFogOfWar(): Promise<void> {
     // Bulk write all updates at once
     if (updates.length > 0) {
       await campaignsCollection(db).bulkWrite(updates);
-      console.log(`[Fog Update] Updated fog of war for ${updates.length} campaign(s)`);
+      logger.info("Fog Update", "Updated campaign fog of war", { campaignCount: updates.length });
     }
   } catch (error) {
-    console.error("[Fog Update] Fatal error updating campaign fog:", error);
+    logger.error("Fog Update", "Fatal error updating campaign fog", error);
     throw error; // Re-throw fatal errors
   }
 }
