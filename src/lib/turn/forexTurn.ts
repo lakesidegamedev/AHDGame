@@ -51,7 +51,8 @@ import {
   participatesInFloat,
   resolveMonetaryRegime,
 } from "@/lib/monetary/brettonWoods";
-import { isCommandEconomy, MARKETIZATION_SCHEDULE } from "@/lib/constants/commandEconomy";
+import { isCommandEconomy } from "@/lib/economy/rules/commandEconomy";
+import { MARKETIZATION_SCHEDULE } from "@/lib/constants/marketizationSchedule";
 import { rankReserveCurrencies } from "@/lib/centralBank/reserveCurrencyRanking";
 import { computeCurrencyVolumes } from "@/lib/currency/volumeTracker";
 import { isInBand } from "@/lib/currency/interventionCalculator";

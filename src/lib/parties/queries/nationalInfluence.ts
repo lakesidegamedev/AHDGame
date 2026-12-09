@@ -3,7 +3,8 @@ import type { Character } from "@/lib/db/types/character";
 import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import type { NPP } from "@/lib/db/types/npp";
 import type { PoliticalParty } from "@/lib/db/types/party";
-import { getNationalPartyInfluenceOptions, INFLUENCE_ACTIONS } from "@/lib/influence";
+import { getNationalPartyInfluenceOptions } from "@/lib/influence/partyExecutor";
+import { INFLUENCE_ACTIONS } from "@/lib/influence/constants";
 import type { NationalPartyInfluenceResponse } from "@/lib/parties/dto/partyView";
 import {
   NPP_MANAGEMENT_AP_COST,

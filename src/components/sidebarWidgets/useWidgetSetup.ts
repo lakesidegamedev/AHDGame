@@ -5,11 +5,8 @@ import { useTranslations } from "next-intl";
 import { useOptionalAuthMe, useRefetchNav } from "@/contexts/AuthDataContext";
 import { useEnabledCountries } from "@/contexts/RegisteredCountriesContext";
 import { useToast } from "@/contexts/ToastContext";
-import {
-  ALL_EXCHANGES,
-  getExchangeApiKey,
-  getExchangeLabel,
-} from "@/lib/constants/exchangeRegistry";
+import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistryTables";
+import { getExchangeApiKey, getExchangeLabel } from "@/lib/stockExchange/rules/exchangeRegistry";
 import {
   effectiveWidgetLayout,
   SERVER_CHECKED_WIDGETS,

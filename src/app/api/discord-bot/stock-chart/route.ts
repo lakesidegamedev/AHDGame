@@ -5,7 +5,7 @@ import { requireBotToken } from "@/lib/api/requireBotToken";
 import { checkRateLimit, rateLimitResponse, BOT_FINANCIAL_LIMITS } from "@/lib/api/rateLimit";
 import type { CorporationHistory } from "@/lib/db/types/corporationHistory";
 import type { MarketCapHistory } from "@/lib/db/types/marketCapHistory";
-import { getExchangeApiKey } from "@/lib/constants/exchangeRegistry";
+import { getExchangeApiKey } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
 import { marketCapHistoryCollection } from "@/lib/db/repositories/marketCapHistory";

@@ -24,7 +24,7 @@ import {
   annualizedTrailingGrowthRate,
   computeSharePrices,
   type SharePriceInput,
-} from "./sharePriceFormula";
+} from "../../corporations/sharePriceFormula";
 import { indexFundOwnershipFraction } from "@/lib/corporations/indexOwnership";
 import {
   corporateLoanDebtAnchorByCorpId,

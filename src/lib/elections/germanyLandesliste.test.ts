@@ -9,7 +9,7 @@ import {
   lockLandesliste,
   getLandesliste,
   generateLandeslistenForCycle,
-} from "./germanyLandesliste";
+} from "../countries/de/elections/germanyLandesliste";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Lightweight in-memory Mongo-like stub — just enough to test Landesliste logic

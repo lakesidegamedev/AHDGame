@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { BLEND } from "@/components/blend/tokens";
 import type { ElectionResponse } from "@/lib/elections/electionResponseTypes";
 import { ELECTION_DAY_TURNS } from "@/lib/elections/engine/voteCalculations";
-import type { CmStage } from "@/lib/campaignManager/rules";
+import type { CmStage } from "@/lib/campaignManager/rules/raceIndex";
 
 // The statutory map reads the 72 KB 1994 constituency table, so it loads only
 // for a Japanese mixed-chamber race, after the panel paints.

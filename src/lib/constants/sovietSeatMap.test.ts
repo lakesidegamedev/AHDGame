@@ -4,11 +4,11 @@ import {
   SU_SUPREME_SOVIET_1979,
   BLOC_CHAMBERS_1953,
   BLOC_CHAMBERS_1979,
-  getPresetSeats,
   type HistoricalSeat,
-} from "@/lib/constants/historicalSeats";
+} from "@/lib/constants/historicalSeatsTables";
+import { getPresetSeats } from "@/lib/seats/rules/historicalSeats";
 import { COUNTRY_CONFIGS, COUNTRY_ORDER } from "@/lib/constants/countries";
-import { RU_NATIONALITIES_SEATS } from "@/lib/constants/ruSeats";
+import { RU_NATIONALITIES_SEATS } from "@/lib/countries/ru/data/ruSeats";
 import { states1953 } from "@/lib/countries/us/data/usStates1953";
 import { ruRegions1953 } from "@/lib/countries/ru/data/ruRegions1953";
 import { ruRegions } from "@/lib/countries/ru/data/ruRegions";

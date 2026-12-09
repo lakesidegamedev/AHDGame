@@ -12,7 +12,8 @@
  * senate shares the key.
  */
 import type { CountryId } from "./countries";
-import { seatGroupsFor, type HistoricalSeat } from "./historicalSeats";
+import { seatGroupsFor } from "../seats/rules/historicalSeats";
+import type { HistoricalSeat } from "./historicalSeatsTables";
 
 export { seatGroupsFor };
 

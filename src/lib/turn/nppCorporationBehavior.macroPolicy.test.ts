@@ -6,7 +6,7 @@ import {
   sectorShortageScore,
   type CommodityPriceRatioFn,
 } from "./nppCorporationBehavior";
-import { ceoArchetypeModifiers } from "./ceoArchetype";
+import { ceoArchetypeModifiers } from "../npp/ceoArchetype";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 

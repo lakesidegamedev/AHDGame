@@ -7,7 +7,7 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { formatFundsCompact1dp } from "@/lib/utils/formatters";
 import { Skeleton } from "@/components/ui";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
-import { resolveRatioGdp } from "@/lib/budget/gdpDenominator";
+import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 
 export interface BudgetDisplayProps {
   budget: FederalBudget | null;

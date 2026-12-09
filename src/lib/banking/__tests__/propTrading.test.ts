@@ -3,7 +3,7 @@ import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import type { BankCharter, PropPosition } from "@/lib/db/types/bank";
 import type { Corporation } from "@/lib/db/types/corporation";
-import { CONFIDENCE_FORCED_LIQUIDATION_PENALTY, computeConfidence } from "../confidence";
+import { CONFIDENCE_FORCED_LIQUIDATION_PENALTY, computeConfidence } from "../rules/confidence";
 import {
   PER_CURRENCY_FOREX_CAP_FRACTION,
   PROP_LEVERAGE_MULTIPLE,

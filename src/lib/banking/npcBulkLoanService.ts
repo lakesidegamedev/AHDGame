@@ -32,7 +32,7 @@ import {
   getCreditBand,
   type CreditBandId,
   type LendingProfileId,
-} from "@/lib/banking/creditBands";
+} from "@/lib/banking/rules/creditBands";
 
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";

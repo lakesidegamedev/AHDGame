@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { HistoricalSeat } from "@/lib/constants/historicalSeats";
+import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
 import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import {
   getLowerChamberOfficeType,

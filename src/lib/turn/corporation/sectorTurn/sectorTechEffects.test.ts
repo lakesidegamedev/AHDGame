@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
-import {
-  corpNodeId,
-  getSectorTechEffectsForYear,
-  NEUTRAL_TECH_EFFECTS,
-  sectorNodeId,
-} from "@/lib/constants/techTree";
+import { corpNodeId, sectorNodeId } from "@/lib/constants/techTree/nodes";
+import { getSectorTechEffectsForYear } from "@/lib/techTree/rules/selectors";
+import { NEUTRAL_TECH_EFFECTS } from "@/lib/constants/techTree/effects";
 import { withEnergyTransition } from "@/lib/energyTransition/policies";
 import { NO_TRANSITION_POLICY } from "@/lib/energyTransition/rules";
 import { createSectorTechEffectsResolver } from "./sectorTechEffects";

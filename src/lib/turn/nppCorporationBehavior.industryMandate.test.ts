@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { makeNppCorpDecision } from "./nppCorporationBehavior";
-import { ceoArchetypeModifiers } from "./ceoArchetype";
+import { ceoArchetypeModifiers } from "../npp/ceoArchetype";
 import { groupOperator } from "@/lib/corporations/groups/operator";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 import { candidate, candidatesByCountry, demandSignals } from "./npp/__fixtures__/marketCandidates";

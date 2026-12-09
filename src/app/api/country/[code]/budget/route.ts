@@ -20,7 +20,7 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getGameState } from "@/lib/gameState";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { calculateFiscalYear } from "@/lib/budget/fiscalYear";
-import { UK_LAWS } from "@/lib/politicalLegislation/laws/ukLaws";
+import { UK_LAWS } from "@/lib/countries/uk/data/ukLaws";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getEnactedLevels } from "@/lib/politicalLegislation/enactedLevels";
@@ -28,7 +28,7 @@ import {
   getBudgetForFiscalYear,
   upsertBudgetDraft,
   compileAndTableBudget,
-} from "@/lib/db/collections/ukBudgets";
+} from "@/lib/countries/uk/db/budgets";
 import { validateBudget } from "@/lib/countries/uk/budget/budgetValidation";
 import {
   previewAnnualBudget,

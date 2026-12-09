@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { RU_NATIONALITIES_SEATS } from "@/lib/constants/ruSeats";
+import { RU_NATIONALITIES_SEATS } from "@/lib/countries/ru/data/ruSeats";
 import { ruRegions1953 } from "@/lib/countries/ru/data/ruRegions1953";
 import { ruRegions } from "@/lib/countries/ru/data/ruRegions";
 

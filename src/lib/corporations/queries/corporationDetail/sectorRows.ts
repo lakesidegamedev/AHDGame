@@ -84,7 +84,7 @@ import {
   type FlowSector,
 } from "@/lib/corporations/corpCommodityFlows";
 import { plannedEconomyMediaSupplyFactor } from "@/lib/constants/sectorStrategies";
-import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";

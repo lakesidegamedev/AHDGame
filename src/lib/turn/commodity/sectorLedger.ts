@@ -39,7 +39,7 @@ import {
 } from "@/lib/constants/commodities";
 import { effectiveExtractionOutputScale } from "@/lib/extraction/rules/extractionRebalance";
 import { effectiveExtractionResourceSupplyScale } from "@/lib/extraction/rules/extractionCapacityRebase";
-import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import { plannedEconomyMediaSupplyFactor } from "@/lib/constants/sectorStrategies";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import type { CorporationType } from "@/lib/constants/corporations";

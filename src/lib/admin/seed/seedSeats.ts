@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
 import type { Seat } from "@/lib/db/types/seat";
 import type { CountryId } from "@/lib/constants/countries";
-import { buildSeatId, getLocalRegionId } from "@/lib/seats";
+import { buildSeatId, getLocalRegionId } from "@/lib/seats/seatId";
 import { SENATE_CLASSES, getCnPeoplesCongressSeats } from "@/lib/constants";
 import {
   STATE_IDS,

@@ -3,7 +3,7 @@ import type { CommodityPrice } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import type { TradeFlowSnapshot } from "@/lib/db/types/tradeFlowSnapshot";
 import type { CommodityType } from "@/lib/constants/commodities";
-import { buildNationalCommodityBalances } from "@/lib/commodity-map";
+import { buildNationalCommodityBalances } from "@/lib/commodity-map/nationalBalances";
 import { capInputPriceRatioAtWorld } from "@/lib/corporations/physicalPnl";
 import type { WithId } from "mongodb";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type UKRegion, getUKCouncilName } from "@/lib/constants/uk";
+import { type UKRegion, getUKCouncilName } from "@/lib/countries/uk/data/ukRegionDirectory";
 import { getOrgLabel } from "@/lib/utils/partyOrg";
 import { Avatar } from "@/components/Avatar";
 import { PartyLogo } from "@/components/PartyLogo";

@@ -503,7 +503,7 @@ async function handleUKAction(
   // If no-confidence passed via admin, collapse government to pending
   if (type === "no_confidence_vote" && action === "pass") {
     const { tallyCommonsSeatsByParty, getLargestParty } =
-      await import("@/lib/turn/ukGovernmentFormation");
+      await import("@/lib/countries/uk/governmentFormation");
     const seatsByParty = await tallyCommonsSeatsByParty(db);
     const governingPartyId = getLargestParty(seatsByParty);
 

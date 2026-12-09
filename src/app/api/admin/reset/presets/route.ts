@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError } from "@/lib/api/errors";
-import { RESET_PRESETS } from "@/lib/constants/historicalSeats";
+import { RESET_PRESETS } from "@/lib/constants/historicalSeatsTables";
 
 export async function GET() {
   try {

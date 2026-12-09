@@ -3,9 +3,8 @@ import {
   MILITARY_COUNTRY_SCALE,
   TECH_TIERS,
   TECH_UPKEEP_MULT,
-  getUnitArchetype,
-  techPowerMult,
-} from "@/lib/constants/militaryCore";
+} from "@/lib/constants/militaryCoreTables";
+import { getUnitArchetype, techPowerMult } from "@/lib/military/rules/unitModel";
 import { ARCHETYPE_COST_GDP_DIVISOR } from "@/lib/military/procurement";
 import { effectiveness } from "@/lib/military/calc";
 import { ATTRITION, CAPACITY } from "@/lib/military/config";

@@ -5,7 +5,7 @@ import VacanciesPanel from "@/components/officials/VacanciesPanel";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { publicPageMetadata } from "@/lib/siteMetadata";
 import { isFilledOfficial } from "@/lib/governors/senateVacancy";
-import { US_SENATE_2020 } from "@/lib/constants/historicalSeats";
+import { US_SENATE_2020 } from "@/lib/constants/historicalSeatsTables";
 import { statesCollection } from "@/lib/db/repositories/states";
 import type { Document } from "mongodb";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";

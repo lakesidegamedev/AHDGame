@@ -1,8 +1,8 @@
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
 import type { Bill, NPP } from "@/lib/db/types";
-import { UK_LAWS } from "@/lib/politicalLegislation/laws/ukLaws";
-import { US_LAWS } from "@/lib/politicalLegislation/laws/usLaws";
+import { UK_LAWS } from "@/lib/countries/uk/data/ukLaws";
+import { US_LAWS } from "@/lib/countries/us/data/usLaws";
 import { projectLawToLegislationType } from "@/lib/politicalLegislation/project";
 import { computeIdeologyForce } from "./crossPressure";
 

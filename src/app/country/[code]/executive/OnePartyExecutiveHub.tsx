@@ -33,12 +33,12 @@ import { ExecutiveTabsClient } from "./ExecutiveTabsClient";
 import { ExecutiveStatusBanner } from "@/app/whitehouse/ExecutiveStatusBanner";
 import { executiveStatusPayload } from "@/lib/elections/rules/successionFill";
 import { formationTurnToLarpDate } from "@/lib/government/formationDate";
+import { checkAppointmentEligibility } from "@/lib/turn/parliamentary/appointmentEligibility";
 import {
-  checkAppointmentEligibility,
   processParliamentaryGovernmentVotes,
   resolveGoverningPartyIdsFromDocuments,
-  resolveOppositionLeader,
-} from "@/lib/parliament/queries";
+} from "@/lib/turn/parliamentaryGovernment";
+import { resolveOppositionLeader } from "@/lib/turn/parliamentary/oppositionLeader";
 import { computeParliamentaryGovernmentTally } from "@/lib/congress/governmentVoteBreakdown";
 import { getGameTime } from "@/lib/time/gameTime";
 import { getCountryLeaderStatesCollection } from "@/lib/db/collections/countryLeaderState";

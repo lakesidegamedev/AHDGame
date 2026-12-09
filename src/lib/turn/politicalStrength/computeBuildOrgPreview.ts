@@ -12,10 +12,7 @@ import {
   resolveSpenderScopeEligibility,
   type SpenderScopeEligibility,
 } from "@/lib/parties/access";
-import {
-  BUILD_ORG_BASE_PS_COST,
-  effectivePsCost,
-} from "@/lib/turn/politicalStrength/strengthConstants";
+import { BUILD_ORG_BASE_PS_COST, effectivePsCost } from "@/lib/politicalStrength/strengthConstants";
 import { orgBuildCashPrice, resolveOrgBuildFunding } from "@/lib/politicalStrength/buildOrgFunding";
 import { resolveOrgBuildSizeMultiplier } from "@/lib/politicalStrength/orgBuildStateSize";
 import { applyOrganizationBuild } from "@/lib/parties/rules/organizationBucket";

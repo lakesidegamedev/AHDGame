@@ -42,9 +42,9 @@ import {
   getCabinetPositions,
   getCabinetPositionGroup,
 } from "@/lib/constants/cabinetMechanics";
-import { resolveEstatePortfolio } from "@/lib/constants/cabinetEstates";
+import { resolveEstatePortfolio } from "@/lib/cabinet/rules/estates";
 import { resolveEnergyPosition } from "@/lib/constants/cabinetEnergy";
-import { resolveInfraPosition } from "@/lib/constants/cabinetInfra";
+import { resolveInfraPosition } from "@/lib/cabinet/rules/infra";
 import { resolveFinancePosition } from "@/lib/constants/cabinetMonetary";
 import { getCabinetIdentity } from "@/lib/constants/cabinetIdentity";
 import { TRADE_MINISTER_POSITION_BY_COUNTRY } from "@/lib/constants/internationalOrganizations";

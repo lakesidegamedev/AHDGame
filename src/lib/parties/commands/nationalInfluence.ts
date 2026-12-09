@@ -1,6 +1,7 @@
 import { ObjectId, type Db } from "mongodb";
 import type { AuthUserWithCharacter } from "@/lib/auth";
-import { executeNationalPartyInfluence, INFLUENCE_ACTIONS } from "@/lib/influence";
+import { executeNationalPartyInfluence } from "@/lib/influence/partyExecutor";
+import { INFLUENCE_ACTIONS } from "@/lib/influence/constants";
 import type { InfluenceType } from "@/lib/db/types/nppInfluence";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

@@ -3,7 +3,8 @@ import { parsePreviewRows, topStocksForPreview } from "@/lib/market/overviewPrev
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import type { StockExchangeSnapshot } from "@/lib/db/types/stockExchangeSnapshot";
-import { EXCHANGE_API_KEYS, getExchangeLabel } from "@/lib/constants/exchangeRegistry";
+import { EXCHANGE_API_KEYS } from "@/lib/constants/exchangeRegistryTables";
+import { getExchangeLabel } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { stockExchangeSnapshotsCollection } from "@/lib/db/repositories/stockExchangeSnapshots";
 
 /**

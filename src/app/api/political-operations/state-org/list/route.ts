@@ -9,7 +9,7 @@ import { withNoStore } from "@/lib/api/withNoStore";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError } from "@/lib/api/errors";
-import { loadUsPoliticalStateIds } from "@/lib/elections/usPoliticalHome";
+import { loadUsPoliticalStateIds } from "@/lib/countries/us/politicalHome";
 import { getPartyHex } from "@/lib/utils/politics";
 import { resolvePresenceSubject } from "@/lib/campaigns/statePresenceAccess";
 import { loadRacePresence } from "@/lib/politicalOperations/racePresence";

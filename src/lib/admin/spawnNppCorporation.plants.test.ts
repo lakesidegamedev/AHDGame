@@ -14,7 +14,7 @@ import { ObjectId } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { nppOpeningUnits } from "@/lib/admin/seed/rules/nppOpeningSize";
 import { capacityRescaleRatio } from "@/lib/constants/capacityEconomy";
-import { autoGrantedNodeIds } from "@/lib/constants/techTree";
+import { autoGrantedNodeIds } from "@/lib/techTree/rules/selectors";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/npp/generator", () => ({

@@ -12,7 +12,10 @@ import { formatBankMoney, formatRatePercent } from "@/components/banking/formatB
 
 import { CorporationLogo } from "@/components/corporation/CorporationLogo";
 import { Avatar } from "@/components/Avatar";
-import { CHARACTER_LOAN_SPREAD_PP, convertFaceBetweenCurrencies } from "@/lib/banking/lendingMath";
+import {
+  CHARACTER_LOAN_SPREAD_PP,
+  convertFaceBetweenCurrencies,
+} from "@/lib/banking/rules/lendingMath";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { BankCharterType } from "@/lib/db/types/bank";

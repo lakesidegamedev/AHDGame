@@ -1,7 +1,7 @@
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import { GROWTH_RATE_TURNS_PER_YEAR } from "@/lib/constants/corporations";
-import { isCommandEconomy } from "@/lib/constants/commandEconomy";
+import { isCommandEconomy } from "@/lib/economy/rules/commandEconomy";
 import { getEraTrendGdpGrowth } from "@/lib/constants/monetaryEra";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { trendGrowthRate } from "@/lib/utils/sectorGrowth";

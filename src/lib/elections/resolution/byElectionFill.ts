@@ -17,7 +17,7 @@ import { getElectionsCollection } from "@/lib/db/collections/elections";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
 import { getNppsCollection } from "@/lib/db/collections/npps";
 import { getPoliticalPartiesCollection } from "@/lib/db/collections/politicalParties";
-import { getUkCommonsVacanciesCollection } from "@/lib/db/collections/ukByElection";
+import { getUkCommonsVacanciesCollection } from "@/lib/countries/uk/db/ukByElection";
 import { DEFAULT_CANDIDATE_SUPPORT } from "@/lib/elections/engine/electionFormulaFactors";
 import { isActiveElectionCandidateDuplicateKey } from "@/lib/elections/duplicateKey";
 import {

@@ -9,7 +9,7 @@ import {
   smoothNationalGdpPerTurn,
   toNominalOutput,
   toRealOutput,
-} from "./priceLevel";
+} from "./rules/priceLevel";
 
 const TURNS_PER_YEAR = 48;
 

@@ -7,7 +7,8 @@ import Link from "next/link";
 import { useState } from "react";
 import type { CorpsMember } from "@/lib/db/collections/characterGenerals";
 import { rankProgress } from "@/lib/military/generals";
-import { SectionCard, Badge } from "../dossier";
+import { SectionCard } from "../dossier/SectionCard";
+import { Badge } from "../dossier/Badge";
 import { ActingLockNote, useActingLock } from "../ActingLock";
 
 const STATE_LABEL: Record<CorpsMember["state"], { text: string; tone: "up" | "muted" }> = {

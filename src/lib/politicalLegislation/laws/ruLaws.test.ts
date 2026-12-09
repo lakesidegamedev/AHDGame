@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { validateCatalog } from "../validate";
-import { RU_LAWS } from "./ruLaws";
-import { UK_LAWS } from "./ukLaws";
-import { US_LAWS } from "./usLaws";
-import { DD_LAWS } from "./ddLaws";
+import { RU_LAWS } from "../../countries/ru/data/ruLaws";
+import { UK_LAWS } from "../../countries/uk/data/ukLaws";
+import { US_LAWS } from "../../countries/us/data/usLaws";
+import { DD_LAWS } from "../../countries/dd/data/ddLaws";
 
 describe("RU catalog", () => {
   it("passes the full catalog validator", () => {

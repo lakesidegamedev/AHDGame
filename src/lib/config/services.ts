@@ -6,6 +6,7 @@ function r2PublicUrl(): string | undefined {
 
 export const servicesConfig = {
   keirControlToken: () => process.env.KEIR_GAME_CONTROL_TOKEN,
+  andyUnbanToken: () => process.env.ANDY_GAME_UNBAN_TOKEN,
   gitToken: () => process.env.GIT_TOKEN,
   githubRepo: () => process.env.GITHUB_REPO,
 

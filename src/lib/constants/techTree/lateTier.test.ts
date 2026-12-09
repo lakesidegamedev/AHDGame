@@ -3,8 +3,8 @@ import { getStrategy } from "../sectorStrategies";
 import { COMMODITY_TYPES } from "../commodities";
 import { getStrategyAvailability, isUngatedStrategy } from "./strategyAvailability";
 import { sectorNodeId, TECH_TREE, DECADE_COST } from "./nodes";
-import type { TechCorpView } from "./selectors";
-import { getSectorTechEffectsForYear } from "./selectors";
+import type { TechCorpView } from "./selectorsTables";
+import { getSectorTechEffectsForYear } from "../../techTree/rules/selectors";
 
 // Every node counts in full: the world starts in the earliest decade.
 const ALL_COUNT = { startingYear: 1940, mode: "baseline" as const };

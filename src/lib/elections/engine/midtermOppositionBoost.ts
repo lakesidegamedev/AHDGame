@@ -1,6 +1,6 @@
 import type { Election } from "@/lib/db/types/election";
 
-import { isUKRegionalCouncilMidterm } from "@/lib/elections/ukRegionalCouncilStagger";
+import { isUKRegionalCouncilMidterm } from "@/lib/countries/uk/elections/regionalCouncilStagger";
 
 /** Modest nominal-share counterweight for parties outside national government. */
 export const MIDTERM_OPPOSITION_MULTIPLIER = 1.05;

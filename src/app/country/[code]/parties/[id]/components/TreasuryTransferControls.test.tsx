@@ -2,7 +2,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TreasuryTransferControls } from "./TreasuryTransferControls";
-import type { PartyData } from "./types";
+import type { PartyData } from "@/lib/parties/dto/partyView";
 
 function makeParty(countryId: string): PartyData {
   return {

@@ -6,7 +6,7 @@ import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { getElectionMethod } from "@/lib/elections/electionMethod";
 import { maybeReconcileBundestag } from "@/lib/elections/resolution/germanyAMS";
 import { districtedHouseResolution } from "@/lib/redistricting/districtedHouseResolution";
-import { updatePartyPresence } from "@/lib/turn/partyOrg";
+import { updatePartyPresence } from "@/lib/turn/partyOrg/presence";
 import { updatePoliticianPagesAfterElection } from "@/lib/wiki/updatePoliticianPageOnElection";
 import { logger } from "@/lib/observability/logger";
 import {
@@ -441,7 +441,7 @@ export async function applyGeneralElectionAftermath({
         _id: { $ne: election._id },
       });
       if (remaining === 0) {
-        const { handleRuConvocationReset } = await import("@/lib/turn/ruConvocation");
+        const { handleRuConvocationReset } = await import("@/lib/countries/ru/ruConvocation");
         await handleRuConvocationReset(db, election.cycle ?? 1, now, election.electionType);
       }
     } catch (err) {

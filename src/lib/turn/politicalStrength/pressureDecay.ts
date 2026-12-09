@@ -2,7 +2,7 @@ import { withTurnValueSettlement } from "../withTurnValueSettlement";
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 
-import { PRESSURE_DECAY_PER_TURN } from "./strengthConstants";
+import { PRESSURE_DECAY_PER_TURN } from "../../politicalStrength/strengthConstants";
 import { partyStrengthPressureCollection } from "@/lib/db/repositories/partyStrengthPressure";
 
 /**

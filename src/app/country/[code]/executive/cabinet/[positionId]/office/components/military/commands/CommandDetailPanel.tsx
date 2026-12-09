@@ -24,7 +24,9 @@ import {
   hasSameTypeOverlap,
   unitLoad,
 } from "@/lib/military/calc";
-import { SectionCard, Badge, Meter } from "../../dossier";
+import { SectionCard } from "../../dossier/SectionCard";
+import { Badge } from "../../dossier/Badge";
+import { Meter } from "../../dossier/Meter";
 import { PostureEffects, TypeBonuses } from "@/components/CommandEffects";
 
 const INTENT_TEXT = { success: "text-success", warn: "text-warning", error: "text-error" } as const;

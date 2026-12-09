@@ -7,7 +7,7 @@ import {
   strengthUpkeepActive,
   upkeptDominanceShield,
 } from "./strengthUpkeep";
-import { TECH_TREE } from "@/lib/constants/techTree";
+import { TECH_TREE } from "@/lib/constants/techTree/nodes";
 
 // Every node counts in full: the world starts in the earliest decade.
 const ALL_COUNT = { startingYear: 1940, mode: "baseline" as const };

@@ -8,7 +8,7 @@ import {
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import { resetCorpFxRateCacheForTests } from "@/lib/currency/corporationCapital";
-import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistry";
+import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistryTables";
 
 vi.mock("@/lib/mongodb", () => ({
   getDb: vi.fn(),

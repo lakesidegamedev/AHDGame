@@ -37,7 +37,10 @@ import {
 import { getNationalDocId, NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { resolvePipelineGdpGrowth } from "@/lib/country/nationalGdpGrowth";
 import { smoothNationalGdp } from "@/lib/metricEngine/gdpLevel";
-import { GDP_SMOOTHING_INERTIA, smoothNationalGdpPerTurn } from "@/lib/metricEngine/priceLevel";
+import {
+  GDP_SMOOTHING_INERTIA,
+  smoothNationalGdpPerTurn,
+} from "@/lib/metricEngine/rules/priceLevel";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import {
   getSharedFiscalYearStartTurnInYear,
@@ -61,7 +64,7 @@ import {
 } from "@/lib/world/macro/rules/backgroundBudget";
 import type { MacroCountryState } from "@/lib/world/macro/types";
 import { loadFxRatesByCurrency } from "@/lib/currency/corporationCapital";
-import { ensureBudgetDraftForFiscalYear } from "@/lib/db/collections/ukBudgets";
+import { ensureBudgetDraftForFiscalYear } from "@/lib/countries/uk/db/budgets";
 import { resolveRegionalSpending } from "./rules/regionalSpending";
 import { regionalLawClaims } from "./rules/regionalLawClaims";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";

@@ -4,7 +4,7 @@ import * as corporateCredit from "@/lib/bonds/corporateCredit";
 import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import { buildProductionTurnWorld } from "./__fixtures__/productionTurnWorld";
 import { processSectors } from "./sectorCalculations";
-import * as sharePriceFormula from "./sharePriceFormula";
+import * as sharePriceFormula from "../../corporations/sharePriceFormula";
 import { allocateAdvertisingSellerAnchors } from "./settleCorporationAccounts";
 
 describe("advertising seller allocation", () => {

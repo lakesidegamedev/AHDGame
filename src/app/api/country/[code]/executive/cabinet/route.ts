@@ -21,7 +21,7 @@ import { getLiveGameYear, getManuallyEnabledSeats } from "@/lib/cabinet/liveGame
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { UnifiedCabinetMember } from "@/lib/db/types/unifiedCabinetMember";
 import { ObjectId } from "mongodb";
-import { getUKCabinetCooldownsCollection } from "@/lib/db/collections/ukGovernment";
+import { getUKCabinetCooldownsCollection } from "@/lib/countries/uk/db/government";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getGameTime } from "@/lib/time/gameTime";

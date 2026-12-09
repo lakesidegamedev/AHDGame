@@ -7,7 +7,7 @@ import { aggregateEuroPolicyIndicators, euroPolicyBankId } from "@/lib/currency/
 import { getGdpAnchorRate } from "@/lib/currency/gdpAnchorRate";
 import { euroMoneyGrowth } from "./rules/euroGrowth";
 import { currentMoneyGrowth } from "./rules/growthSignal";
-import { MONEY_ACCOUNTING_VERSION } from "./calculate";
+import { MONEY_ACCOUNTING_VERSION } from "./rules/calculate";
 import type { Db } from "mongodb";
 import type {
   MonetaryPolicyDecision,

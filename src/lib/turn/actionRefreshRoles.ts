@@ -8,7 +8,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { LeadershipRole } from "@/lib/db/types/leadership";
 import type { ParliamentaryGovernment } from "@/lib/db/types/parliamentaryGovernment";
-import type { CeoNiTier } from "@/lib/actions/positionNiBonus";
+import type { CeoNiTier } from "@/lib/actions/positionNiBonus/rules";
 import { loadOrganizationHeads } from "@/lib/internationalOrganizations/orgHeadAgenda";
 import { resolveOppositionLeaderFromState } from "@/lib/parliament/oppositionLeader";
 import { getLowerChamberOfficeType } from "@/lib/legislature/chamberOfficeType";

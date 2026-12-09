@@ -24,7 +24,7 @@ import { seedInternationalOrganizations } from "./seedInternationalOrganizations
 import { seedTradeLanes } from "./seedTradeLanes";
 import { seedCountryAlignments } from "@/lib/alignment/seedAlignment";
 import { COUNTRY_ORDER } from "@/lib/constants/countries";
-import { getPresetById } from "@/lib/constants/historicalSeats";
+import { getPresetById } from "@/lib/seats/rules/historicalSeats";
 import { seedStrategicSectors } from "./seedStrategicSectors";
 import { seedMilitaryUnits } from "./seedMilitaryUnits";
 import {

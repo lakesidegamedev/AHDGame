@@ -21,7 +21,7 @@ import { getCashReserves } from "@/lib/banking/bankCash";
 import { turnMoveKey } from "@/lib/banking/moneyMove";
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import { oid } from "@/lib/banking/rules/boundary";
-import { computeConfidence, type ConfidenceBand } from "@/lib/banking/confidence";
+import { computeConfidence, type ConfidenceBand } from "@/lib/banking/rules/confidence";
 import { resolveFailedBankDepositors } from "@/lib/banking/insurance";
 import {
   computePropEquityBase,
@@ -30,7 +30,7 @@ import {
 } from "@/lib/banking/propTrading";
 import { getReserveRequirement } from "@/lib/banking/reserves";
 import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
-import { discountWindowStigma } from "@/lib/banking/discountWindow";
+import { discountWindowStigma } from "@/lib/banking/rules/discountWindow";
 import { isDepositTakingCharter } from "@/lib/banking/charterKinds";
 import { charterMay } from "@/lib/banking/rules/capabilities";
 import {

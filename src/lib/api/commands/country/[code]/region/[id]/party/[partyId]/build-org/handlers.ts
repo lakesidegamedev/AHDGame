@@ -22,10 +22,7 @@ import {
   canProxyVacantStateBuildOrg,
   resolveSpenderScopeEligibility,
 } from "@/lib/parties/access";
-import {
-  BUILD_ORG_BASE_PS_COST,
-  effectivePsCost,
-} from "@/lib/turn/politicalStrength/strengthConstants";
+import { BUILD_ORG_BASE_PS_COST, effectivePsCost } from "@/lib/politicalStrength/strengthConstants";
 import {
   clampFundedFraction,
   orgBuildCashPrice,

@@ -20,7 +20,7 @@ import { loadBankingSnapshot } from "@/lib/banking/snapshot";
 import { decideBankCommand } from "@/lib/banking/rules/decide";
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import { charterMay } from "@/lib/banking/rules/capabilities";
-import { discountWindowRatePercent, quoteDiscountWindow } from "./discountWindow";
+import { discountWindowRatePercent, quoteDiscountWindow } from "./rules/discountWindow";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 
 export type WindowResult =

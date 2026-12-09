@@ -956,7 +956,7 @@ async function preparePresidentialProjections(
   const charMap = enrichmentPreload.charactersById;
   const nppMap = enrichmentPreload.nppsById;
   const { projectPrimaryByState } = await import("@/lib/primaryProjection");
-  const { fetchEnrichedCandidates } = await import("@/lib/elections/engine");
+  const { fetchEnrichedCandidates } = await import("@/lib/elections/engine/candidateEnrichment");
   const { stateIds, statesDocs, demographicsDocs, campaignContext, stateOrgRows } = presInputs;
   const stateMap = new Map(statesDocs.map((s) => [s._id as string, s]));
   const demographicsMap = new Map(demographicsDocs.map((d) => [d._id as string, d]));

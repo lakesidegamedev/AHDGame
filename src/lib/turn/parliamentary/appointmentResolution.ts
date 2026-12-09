@@ -18,7 +18,7 @@ import {
   loadRuntimeCountryOffices,
   type RuntimeCountryOffices,
 } from "@/lib/countries/runtimeOffices";
-import { resetConfidenceGauge } from "@/lib/countries/uk/confidence/resetConfidenceGauge";
+import { resetConfidenceGauge } from "@/lib/countries/uk/confidence/confidenceGaugeStore";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { ukCabinetCooldownsCollection } from "@/lib/db/repositories/ukCabinetCooldowns";

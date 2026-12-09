@@ -43,8 +43,8 @@ import { applyExtractionResourceCapacityToSupply } from "@/lib/corporations/extr
 import {
   getStrategyAvailability,
   type StrategyAvailabilityWorld,
-  type TechCorpView,
-} from "@/lib/constants/techTree";
+} from "@/lib/constants/techTree/strategyAvailability";
+import type { TechCorpView } from "@/lib/constants/techTree/selectorsTables";
 import { COMMODITY_BASE_PRICES, computeBlendedMarginModifiers } from "@/lib/constants/commodities";
 import type { CommodityType, ExtractableResource } from "@/lib/constants/commodities";
 import type { CurrencyCode } from "@/lib/constants/currencies";

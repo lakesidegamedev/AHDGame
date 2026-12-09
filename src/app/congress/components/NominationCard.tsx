@@ -4,7 +4,11 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Avatar } from "@/components/Avatar";
 import { LegislatureSeal } from "@/components/legislature/LegislatureSeal";
-import { KickerLabel, StatusPill, TheCountRail } from "@/components/legislature/dispatch";
+import {
+  KickerLabel,
+  StatusPill,
+  TheCountRail,
+} from "@/components/legislature/dispatch/primitives";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
 import { LocalTime } from "@/components/time/LocalTime";
 import { useGameClock } from "@/contexts/useGameClock";
