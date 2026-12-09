@@ -11,10 +11,8 @@ import { COUNTRY_CONFIGS, isParliamentarySystem, type CountryId } from "@/lib/co
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import type { ParliamentaryGovernment } from "@/lib/db/types/parliamentaryGovernment";
 import type { PoliticalParty } from "@/lib/db/types/party";
-import {
-  resolveGoverningPartyIdsFromDocuments,
-  resolveOppositionLeader,
-} from "@/lib/parliament/queries";
+import { resolveGoverningPartyIdsFromDocuments } from "@/lib/turn/parliamentaryGovernment";
+import { resolveOppositionLeader } from "@/lib/turn/parliamentary/oppositionLeader";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

@@ -61,7 +61,7 @@ import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import type { Election } from "@/lib/db/types/election";
 import { seedColdWarFoundations } from "@/lib/admin/seed/seedColdWarFoundations";
 import { seedHistoricalOfficials, seedFromSeats } from "@/lib/npp/seedHistorical";
-import { getPresetSeats } from "@/lib/constants/historicalSeats";
+import { getPresetSeats } from "@/lib/seats/rules/historicalSeats";
 import { initializeOfficials } from "@/lib/admin/bootstrap/initializeOfficials";
 import { shouldSeedHistoricalOfficials } from "@/lib/admin/seed/historicalSeedGate";
 import {

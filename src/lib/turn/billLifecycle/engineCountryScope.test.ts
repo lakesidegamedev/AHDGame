@@ -9,7 +9,7 @@ import { ObjectId, type Db } from "mongodb";
 import { describe, expect, it, vi } from "vitest";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { buildConfiguredCountryBillLifecycle } from "./configs/configuredCountry";
-import { US_NATIONAL_CONFIG } from "./configs/us";
+import { US_NATIONAL_CONFIG } from "../../countries/us/elections/billLifecycle";
 import { runBillLifecycle } from "./engine";
 vi.mock("@/lib/notifications", () => ({
   createNotifications: vi.fn().mockResolvedValue(undefined),

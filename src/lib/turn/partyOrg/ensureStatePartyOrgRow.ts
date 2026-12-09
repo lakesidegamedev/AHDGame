@@ -9,7 +9,7 @@ import {
   getStatePartyOrgDocumentId,
 } from "@/lib/db/partyLookup";
 import { isUsPartyOrganizationJurisdiction } from "@/lib/constants/states";
-import { loadUsPoliticalStateIds } from "@/lib/elections/usPoliticalHome";
+import { loadUsPoliticalStateIds } from "@/lib/countries/us/politicalHome";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 

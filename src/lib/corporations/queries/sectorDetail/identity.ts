@@ -2,7 +2,7 @@ import type { Db, WithId } from "mongodb";
 import { corpCanProspect } from "@/lib/constants/prospecting";
 import { OPERATING_SECTOR_TYPE_LABELS, calculateWorkers } from "@/lib/constants/corporations";
 import { plannedEconomyMediaSupplyFactor } from "@/lib/constants/sectorStrategies";
-import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import {

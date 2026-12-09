@@ -1,19 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { getAustria1953MacroCountry } from "@/lib/world/macro";
+import { DEFAULT_SPHERE_BOUNDS } from "./bounds";
+import { applySponsorIntent, decideNppSponsorIntent, processSphereSponsorTick } from "./sponsor";
+import { getAustria1953SphereMembership } from "./austria1953";
+import { isEligibleSphereSponsor, listEligibleSphereSponsors } from "./eligibility";
 import {
-  DEFAULT_SPHERE_BOUNDS,
-  applySponsorIntent,
-  decideNppSponsorIntent,
-  getAustria1953SphereMembership,
-  isEligibleSphereSponsor,
   isSphereSponsorDecisionTurn,
-  listEligibleSphereSponsors,
-  processSphereSponsorTick,
-  routeMacroContributionThroughSpheres,
   sphereSponsorTickBucket,
   SPHERE_SPONSOR_TICK_INTERVAL,
-  type SphereMembership,
-} from "./index";
+} from "./schedule";
+import { routeMacroContributionThroughSpheres } from "./marketRouting";
+import type { SphereMembership } from "./types";
 
 function commodityTotal(contribution: {
   byCommodity: Partial<Record<string, { supply: number; demand: number }>>;

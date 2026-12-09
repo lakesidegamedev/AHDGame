@@ -6,7 +6,7 @@ import {
   getNeutralPrimeRate,
   PEGGED_MONEY_GROWTH_COEFF,
 } from "@/lib/budget/inflation";
-import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/calculate";
+import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/rules/calculate";
 import { moneyGrowthCoefficient } from "@/lib/monetary/brettonWoods";
 import { nationalOutputGap } from "@/lib/metricEngine/outputTrend";
 import { getNationalDocId } from "@/lib/constants/nationalScope";

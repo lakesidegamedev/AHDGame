@@ -4,7 +4,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { MoneySupplySnapshot } from "@/lib/db/types/moneySupply";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
-import { annualizedMoneyGrowthPct, MONEY_ACCOUNTING_VERSION } from "./calculate";
+import { annualizedMoneyGrowthPct, MONEY_ACCOUNTING_VERSION } from "./rules/calculate";
 import { seedMoneySupplyBaselines } from "./seed";
 import { isMoneySupplyEnabledFromConfig } from "./featureFlag";
 import {

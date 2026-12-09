@@ -1,5 +1,5 @@
 import type { CommodityType } from "@/lib/constants/commodities";
-import type { SourcingOwnRoute } from "@/lib/logistics/ownRoutes";
+import type { SourcingOwnRoute } from "@/lib/logistics/rules/ownRoutes";
 
 import type { CountryId } from "@/lib/constants/countries";
 import {

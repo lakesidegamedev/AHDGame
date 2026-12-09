@@ -9,7 +9,7 @@
  */
 import type { Db } from "mongodb";
 import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
-import { scheduledMarketizationLevel } from "@/lib/constants/commandEconomy";
+import { scheduledMarketizationLevel } from "@/lib/economy/rules/commandEconomy";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getCountryState } from "@/lib/countryState";
 import { getHeadOfGovernmentCharacterId } from "@/lib/api/headOfGovernment";

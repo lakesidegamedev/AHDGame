@@ -15,7 +15,7 @@ import {
 } from "./internationalOrganizations";
 import { COUNTRY_CONFIGS, ALL_COUNTRY_IDS } from "./countries";
 import { getCabinetPositions } from "./cabinetMechanics";
-import { CN_CABINET_POSITIONS } from "./cnCabinet";
+import { CN_CABINET_POSITIONS } from "../countries/cn/cabinet/cnCabinet";
 import { IE_CABINET_POSITIONS } from "@/lib/countries/ie/cabinet/ieCabinet";
 import { NG_CABINET_POSITIONS } from "@/lib/countries/ng/cabinet/ngCabinet";
 import {

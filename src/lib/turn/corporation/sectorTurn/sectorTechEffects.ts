@@ -1,9 +1,5 @@
-import type { AggregatedTechEffects } from "@/lib/constants/techTree";
-import {
-  getSectorTechEffects,
-  getSectorTechEffectsForYear,
-  NEUTRAL_TECH_EFFECTS,
-} from "@/lib/constants/techTree";
+import { type AggregatedTechEffects, NEUTRAL_TECH_EFFECTS } from "@/lib/constants/techTree/effects";
+import { getSectorTechEffects, getSectorTechEffectsForYear } from "@/lib/techTree/rules/selectors";
 import { sectorVintageYear } from "@/lib/energyTransition/policies";
 import {
   NO_TRANSITION_POLICY,

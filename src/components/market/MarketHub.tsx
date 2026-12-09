@@ -26,7 +26,7 @@ import {
   ExchangeSelector,
   type ExchangeCompareRow,
 } from "@/app/country/[code]/stockmarket/components/ExchangeSelector";
-import { getExchangeApiKey } from "@/lib/constants/exchangeRegistry";
+import { getExchangeApiKey } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { aggregateExchangeTotals } from "@/lib/stockExchange/aggregate";
 import type { ExchangeData } from "@/app/country/[code]/stockmarket/types";
 import { pillClass } from "@/components/ui/selectedState";

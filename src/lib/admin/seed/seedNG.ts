@@ -385,7 +385,7 @@ export async function seedNGGovernors(
     return;
   }
   const { NG_GOVERNORS_2019, NG_GOVERNORS_1991, NG_GOVERNORS_1953 } =
-    await import("@/lib/constants/historicalSeats");
+    await import("@/lib/constants/historicalSeatsTables");
   const { seedFromSeats } = await import("@/lib/npp/seedHistorical");
   const roster =
     preset === "1953-default"

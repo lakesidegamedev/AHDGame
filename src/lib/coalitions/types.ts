@@ -2,8 +2,6 @@
 // and the coalition UI under src/app/country/[code]/parties.
 //
 // Lives in lib/ so domain code never has to reach into src/app for types.
-// The app-layer file at src/app/country/[code]/parties/coalitionTypes.ts is a
-// re-export shim kept for backward compatibility with existing UI imports.
 
 export interface CoalitionMemberParty {
   partyId: number;

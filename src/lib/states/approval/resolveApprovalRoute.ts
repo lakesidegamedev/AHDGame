@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import { UK_REGIONS } from "@/lib/constants/uk";
+import { UK_REGIONS } from "@/lib/countries/uk/data/ukRegionDirectory";
 import type { State } from "@/lib/db/types/state";
 import { statesCollection } from "@/lib/db/repositories/states";
 

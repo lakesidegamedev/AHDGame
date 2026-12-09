@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 
-vi.mock("@/lib/constants/techTree", () => ({
+vi.mock("@/lib/techTree/rules/selectors", () => ({
   getSectorTechEffects: vi.fn(() => ({
     expansionDiscount: 0.15,
     growthCostMultiplier: 0.9,
@@ -17,7 +17,7 @@ vi.mock("@/lib/corporations/strengthUpkeep", () => ({
   upkeptDominanceShield: vi.fn(() => 0.1),
 }));
 
-import { getSectorTechEffects } from "@/lib/constants/techTree";
+import { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
 import { upkeptDominanceShield } from "@/lib/corporations/strengthUpkeep";
 import { loadFoundingTechEffects } from "./foundingTechEffects";
 

@@ -1,4 +1,4 @@
-import type { BillDetail } from "../types";
+import type { BillDetail } from "../../../../../lib/legislature/dto/billDetail";
 import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
 import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
 import { LocalTime } from "@/components/time/LocalTime";

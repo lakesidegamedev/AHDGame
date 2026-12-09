@@ -9,8 +9,8 @@ vi.mock("@/lib/db/partyLookup", async () => {
   return { ...actual, findPartyBySequentialId: vi.fn() };
 });
 
-vi.mock("@/lib/influence", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/influence")>()),
+vi.mock("@/lib/influence/partyExecutor", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/influence/partyExecutor")>()),
   executeStatePartyInfluence: vi.fn(),
 }));
 
@@ -47,7 +47,7 @@ describe("influence cross-country guard", () => {
       },
     } as never);
     const { POST } = await import("./route");
-    const { executeStatePartyInfluence } = await import("@/lib/influence");
+    const { executeStatePartyInfluence } = await import("@/lib/influence/partyExecutor");
     const response = await POST(
       new Request("http://localhost/influence", {
         method: "POST",
@@ -74,7 +74,7 @@ describe("influence cross-country guard", () => {
         character: { _id: new ObjectId(), name: "Leader", countryId: "US" },
       },
     } as never);
-    const { executeStatePartyInfluence } = await import("@/lib/influence");
+    const { executeStatePartyInfluence } = await import("@/lib/influence/partyExecutor");
     vi.mocked(executeStatePartyInfluence)
       .mockResolvedValueOnce({ success: true, outcome: "success", message: "Boosted" } as never)
       .mockResolvedValueOnce({

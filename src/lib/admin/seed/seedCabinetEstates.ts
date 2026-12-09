@@ -2,11 +2,8 @@ import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
-import {
-  ESTATE_PORTFOLIO_BY_COUNTRY,
-  getPortfolioCatalog,
-  isAbroadSited,
-} from "@/lib/constants/cabinetEstates";
+import { ESTATE_PORTFOLIO_BY_COUNTRY } from "@/lib/constants/cabinetEstatesTables";
+import { getPortfolioCatalog, isAbroadSited } from "@/lib/cabinet/rules/estates";
 import { getCabinetEstatesCollection } from "@/lib/db/collections/cabinetEstates";
 import type { CabinetEstate } from "@/lib/db/types/cabinetEstate";
 import { statesCollection } from "@/lib/db/repositories/states";

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { ProvisionDisplay } from "@/lib/legislature/provisionEnrichment";
+import type { ProvisionDisplay } from "@/lib/legislature/provisionEnrichment/types";
 import { provisionToView } from "@/lib/legislature/dto/provisionView";
 import { BillProvisionCard } from "./BillProvisionCard";
 

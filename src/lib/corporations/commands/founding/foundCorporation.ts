@@ -50,7 +50,7 @@ import { emitTx } from "@/lib/financialTxLog/emit";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { getGameState } from "@/lib/gameState";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
-import { autoGrantedNodeIds } from "@/lib/constants/techTree";
+import { autoGrantedNodeIds } from "@/lib/techTree/rules/selectors";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { getPersonalBalance, getHomeCurrency } from "@/lib/currency/characterFunds";
 import { atomicallyDebitCharacterCash } from "@/lib/financialTxLog/atomicCashGuard";

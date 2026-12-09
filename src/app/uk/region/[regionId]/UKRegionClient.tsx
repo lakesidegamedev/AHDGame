@@ -9,7 +9,7 @@ import {
   getUKRegionImage,
   type UKRegion,
   type UKNation,
-} from "@/lib/constants/uk";
+} from "@/lib/countries/uk/data/ukRegionDirectory";
 import { formatPopulation, formatGDP } from "@/lib/utils/formatters";
 import BackButton from "@/components/BackButton";
 import { HeroImage } from "@/components/HeroImage";

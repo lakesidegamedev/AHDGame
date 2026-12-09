@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateMoneyAggregates, annualizedMoneyGrowthPct } from "./calculate";
+import { calculateMoneyAggregates, annualizedMoneyGrowthPct } from "./rules/calculate";
 import {
   addCentralBankMoney,
   addComponent,

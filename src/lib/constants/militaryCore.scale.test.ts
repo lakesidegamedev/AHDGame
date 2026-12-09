@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CountryId } from "./countriesCore";
-import { MILITARY_COUNTRY_SCALE } from "./militaryCore";
+import { MILITARY_COUNTRY_SCALE } from "./militaryCoreTables";
 import { AT_MILITARY_SCALE } from "@/lib/countries/at/institutionsFacts";
 import { BAL_MILITARY_SCALE } from "@/lib/countries/bal/institutionsFacts";
 import { BG_MILITARY_SCALE } from "@/lib/countries/bg/institutionsFacts";

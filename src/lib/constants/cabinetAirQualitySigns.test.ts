@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { US_CABINET_MECHANICS } from "./usCabinetMechanics";
-import { UK_CABINET_MECHANICS } from "./ukCabinetMechanics";
+import { US_CABINET_MECHANICS } from "../countries/us/cabinet/mechanics";
+import { UK_CABINET_MECHANICS } from "../countries/uk/cabinet/mechanics";
 import { DE_CABINET_MECHANICS } from "@/lib/countries/de/cabinet/deCabinetMechanics";
-import { CN_CABINET_MECHANICS } from "./cnCabinetMechanics";
+import { CN_CABINET_MECHANICS } from "../countries/cn/cabinet/cnCabinetMechanics";
 import { IE_CABINET_MECHANICS } from "@/lib/countries/ie/cabinet/ieCabinetMechanics";
 import { JP_CABINET_MECHANICS } from "@/lib/countries/jp/cabinet/mechanics";
 import { RU_CABINET_MECHANICS } from "@/lib/countries/ru/cabinet/ruCabinetMechanics";

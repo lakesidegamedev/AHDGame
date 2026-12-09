@@ -14,7 +14,7 @@ vi.mock("@/lib/api/requireAdmin", () => ({ requireAdmin: mocks.requireAdmin }));
 vi.mock("@/lib/wiki/markCongressLeadership", () => ({
   markCongressLeadershipHeld: mocks.markCongressLeadershipHeld,
 }));
-vi.mock("@/lib/turn/ukGovernmentFormation", () => ({
+vi.mock("@/lib/countries/uk/governmentFormation", () => ({
   tallyCommonsSeatsByParty: mocks.tallyCommonsSeatsByParty,
   getLargestParty: mocks.getLargestParty,
 }));

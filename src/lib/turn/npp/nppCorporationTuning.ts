@@ -5,7 +5,7 @@
  * the 2000 LOC architecture cap. Values and comments are unchanged; every
  * constant is re-exported from the behaviour module for existing importers.
  */
-import type { CeoArchetype } from "@/lib/turn/ceoArchetype";
+import type { CeoArchetype } from "@/lib/npp/ceoArchetype";
 
 /**
  * Largest share of a sector's gross margin that may be spent on growth before an

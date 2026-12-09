@@ -13,7 +13,8 @@ import type { WealthListSnapshot } from "@/lib/db/types/wealthListSnapshot";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getDiscordAvatarUrl } from "@/lib/discord";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
-import { EXCHANGE_API_KEYS, getCountryForExchange } from "@/lib/constants/exchangeRegistry";
+import { EXCHANGE_API_KEYS } from "@/lib/constants/exchangeRegistryTables";
+import { getCountryForExchange } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 
 import type { CurrencyCode } from "@/lib/constants/currencies";

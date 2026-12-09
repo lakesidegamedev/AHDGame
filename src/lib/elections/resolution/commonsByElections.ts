@@ -38,7 +38,7 @@ import {
   seatMapFromHouseDistricts,
   type CommonsByElectionChamber,
 } from "@/lib/elections/rules/commonsByElectionChambers";
-import { getUkCommonsVacanciesCollection } from "@/lib/db/collections/ukByElection";
+import { getUkCommonsVacanciesCollection } from "@/lib/countries/uk/db/ukByElection";
 import {
   COMMONS_BY_ELECTION_FILING_TURNS,
   COMMONS_BY_ELECTION_GENERAL_TURNS,

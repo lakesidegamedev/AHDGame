@@ -1,5 +1,5 @@
 /** Dated provisional 2026 results, emitted by scripts/seeds/derive-us-opening-seats-2027.ts. */
-import type { HistoricalSeat } from "@/lib/constants/historicalSeats";
+import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
 export const US_GOVERNORS_2027: HistoricalSeat[] = [
   {
     state: "AK",

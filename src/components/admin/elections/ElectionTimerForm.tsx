@@ -1,8 +1,8 @@
 "use client";
 
 import { US_STATES } from "@/lib/countries/us/usStateCodes";
-import { UK_REGIONS } from "@/lib/constants/uk";
-import { JP_REGIONS } from "@/lib/constants/japan";
+import { UK_REGIONS } from "@/lib/countries/uk/data/ukRegionDirectory";
+import { JP_REGIONS } from "@/lib/countries/jp/data/jpRegionDirectory";
 import { deRegions } from "@/lib/countries/de/data/deRegions";
 import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";

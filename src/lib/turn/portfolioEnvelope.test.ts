@@ -5,7 +5,7 @@ import {
   ESTATE_DISC_FLOOR,
   ESTATE_DISC_CAP,
   ESTATE_UPKEEP_UNIT,
-} from "@/lib/constants/cabinetEstates";
+} from "@/lib/constants/cabinetEstatesTables";
 
 function fakeDb(budget: unknown) {
   return { collection: () => ({ findOne: async () => budget }) } as never;

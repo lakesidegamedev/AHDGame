@@ -9,7 +9,7 @@ import {
   PRESSURE_LADDER_INCREMENT,
   PRESSURE_LADDER_MAX_VALUE,
   effectivePsCost,
-} from "@/lib/turn/politicalStrength/strengthConstants";
+} from "@/lib/politicalStrength/strengthConstants";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { partyStrengthPressureCollection } from "@/lib/db/repositories/partyStrengthPressure";

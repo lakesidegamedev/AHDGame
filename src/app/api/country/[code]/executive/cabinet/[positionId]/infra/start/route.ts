@@ -22,7 +22,7 @@ import {
   spendMinisterialAction,
 } from "@/lib/cabinet/ministerialActionPool";
 import { getInfraProjectsCollection } from "@/lib/db/collections/infraProjects";
-import { resolveInfraPosition, getInfraArchetype } from "@/lib/constants/cabinetInfra";
+import { resolveInfraPosition, getInfraArchetype } from "@/lib/cabinet/rules/infra";
 import { statesCollection } from "@/lib/db/repositories/states";
 
 const startSchema = z.object({

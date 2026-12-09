@@ -15,7 +15,7 @@ import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
-import type { PolicyAxisEffect } from "@/lib/turn/rulingPartyPriorities";
+import type { PolicyAxisEffect } from "@/lib/onePartyState/rulingPartyPriorities";
 import type {
   EconomicSignals,
   ElectionCredibilitySignals,

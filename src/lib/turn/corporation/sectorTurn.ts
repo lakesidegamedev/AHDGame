@@ -85,7 +85,7 @@ export type { SectorTurnEnv, SectorTurnResult } from "./sectorTurnTypes";
 import { computeIdleUpkeep } from "./sectorTurn/idleUpkeep";
 import { contributionShare, nextLossRun } from "./rules/lossRun";
 import { isStateScopedCommodity } from "@/lib/market/commodityMarketScope";
-import { liftedThrottleBalance, throttleSoldUnits } from "./demandThrottle";
+import { liftedThrottleBalance, throttleSoldUnits } from "./rules/demandThrottle";
 import { nppOperatingCapacityTarget } from "./rules/nppOperatingCapacity";
 import { idleCapacityRetirement, IDLE_RETIRE_GRACE_TURNS } from "./rules/idleCapacityRetirement";
 import { plantCrewMaxDropPerTurn, plantCrewShare } from "./rules/plantRunShare";

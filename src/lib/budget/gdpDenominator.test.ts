@@ -6,7 +6,7 @@ import {
   impliedAnnualGrowthPct,
   liveNationalGdpUnits,
   resolveRatioGdp,
-} from "./gdpDenominator";
+} from "./rules/gdpDenominator";
 
 const TURNS_PER_YEAR = 48;
 

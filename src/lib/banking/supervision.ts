@@ -15,18 +15,17 @@ import type { BankLoan } from "@/lib/db/types/bank";
 import { createNotification } from "@/lib/notifications";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { createSystemNewsPost } from "@/lib/news";
-import type { BookTranche } from "@/lib/banking/creditBands";
+import type { BookTranche } from "@/lib/banking/rules/creditBands";
 import { getCashReserves } from "@/lib/banking/bankCash";
 import { settlePropBookChange } from "./propSettlement";
 import { revokeCharter } from "./charter";
 import {
   RECAP_GRACE_TURNS,
   assessCapital,
-  borrowingsFromCharter,
   capitalShortfall,
   recapDeadlineExpired,
-  type CapitalStanding,
-} from "./capitalAdequacy";
+} from "./rules/capitalAdequacy";
+import { borrowingsFromCharter, type CapitalStanding } from "./rules/balanceSheet";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 

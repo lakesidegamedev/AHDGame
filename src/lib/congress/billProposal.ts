@@ -73,7 +73,7 @@ import { legislationTypesCollection } from "@/lib/db/repositories/legislationTyp
 
 // snapshotBillPolicyProvisions now lives in the shared provision-enrichment core
 // so the regional bill paths can call it too. Re-exported for existing importers.
-export { snapshotBillPolicyProvisions } from "@/lib/legislature/provisionEnrichment";
+export { snapshotBillPolicyProvisions } from "@/lib/legislature/provisionEnrichment/snapshot";
 
 export interface ValidatedPolicyProvision {
   legislationTypeId: string;

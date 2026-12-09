@@ -29,7 +29,8 @@ import { getDiscordAvatarUrl } from "@/lib/discord";
 import { getPublicShareQuote } from "@/lib/corporations/marketQuote";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import type { CountryId } from "@/lib/constants/countries";
-import { ALL_EXCHANGES, isStateRegister } from "@/lib/constants/exchangeRegistry";
+import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistryTables";
+import { isStateRegister } from "@/lib/stockExchange/rules/exchangeRegistry";
 import {
   computeCharacterWealth,
   CHARACTER_WEALTH_PROJECTION,

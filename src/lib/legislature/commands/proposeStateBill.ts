@@ -26,7 +26,7 @@ import {
 import { spendPoliticalStrength } from "@/lib/parties/commands/spendPoliticalStrength";
 import type { LegislatureCommandResult } from "@/lib/legislature/commands/types";
 import { getGameState } from "@/lib/gameState";
-import { snapshotPolicyProvisionsInPlace } from "@/lib/legislature/provisionEnrichment";
+import { snapshotPolicyProvisionsInPlace } from "@/lib/legislature/provisionEnrichment/snapshot";
 import { validateStateBillProvisions } from "@/lib/legislature/commands/validateStateBillProvisions";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";

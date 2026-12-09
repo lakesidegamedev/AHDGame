@@ -1,7 +1,7 @@
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { COMMODITY_LABELS } from "@/lib/constants/commoditiesCore";
-import { SOLD_OUT_FILL } from "@/lib/turn/corporation/demandThrottle";
+import { SOLD_OUT_FILL } from "@/lib/turn/corporation/rules/demandThrottle";
 import type { PlantIdleCause } from "./sectorPlantsTypes";
 
 export type IdleWeight = { cause: PlantIdleCause["cause"]; w: number; heldInput?: string };

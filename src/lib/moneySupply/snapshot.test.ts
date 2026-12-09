@@ -6,7 +6,7 @@ import { snapshotMoneySupply, MONEY_SUPPLY_SNAPSHOTS_COLLECTION } from "./snapsh
 import type { MoneySupplySnapshot } from "@/lib/db/types/moneySupply";
 
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import { annualizedMoneyGrowthPct, MONEY_ACCOUNTING_VERSION } from "./calculate";
+import { annualizedMoneyGrowthPct, MONEY_ACCOUNTING_VERSION } from "./rules/calculate";
 
 let db: MockDb;
 

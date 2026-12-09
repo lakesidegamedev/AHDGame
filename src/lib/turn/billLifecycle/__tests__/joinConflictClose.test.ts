@@ -23,7 +23,7 @@ vi.mock("@/lib/achievements", () => ({
 }));
 
 const { runBillLifecycle } = await import("../engine");
-const { US_NATIONAL_CONFIG } = await import("../configs/us");
+const { US_NATIONAL_CONFIG } = await import("../../../countries/us/elections/billLifecycle");
 
 const NOW = new Date("2025-06-15T12:00:00Z");
 
