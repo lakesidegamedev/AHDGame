@@ -34,6 +34,14 @@ export interface PricingAsk {
   paidUnitPrice: number | null;
   /** The lane's clearing price: a market reading, not this plant's own sales. */
   marketUnitPrice: number | null;
+  /** Outside units offered last turn (offered minus own-site deliveries). */
+  offeredUnits?: number;
+  /** Outside units sold last turn. */
+  soldUnits?: number;
+  /** Operating unit cost from the last settled run (anchor per unit). */
+  unitCost?: number | null;
+  /** Book demand-to-supply ratio last turn, for projecting posture volume effects. */
+  bookDemandRatio?: number | null;
   /** Cost-plus basis of the ask; no unitCost = no cost history, so it asked the market. */
   costPlus?: { markup: number; unitCost?: number; capped?: true };
 }
@@ -47,16 +55,22 @@ export function pricingAsks(
         offeredUnits: number;
         askingUnitPrice?: number;
         soldUnits?: number;
+        internalDeliveredUnits?: number;
         revenue?: number;
         costPlus?: { markup: number; unitCost?: number; capped?: true };
       }[]
     | undefined,
-  laneClearingPrices: Readonly<Record<string, number | undefined>> | undefined
+  laneClearingPrices: Readonly<Record<string, number | undefined>> | undefined,
+  extras?: {
+    unitCostByCommodity?: ReadonlyMap<string, number>;
+    demandRatioByCommodity?: ReadonlyMap<string, number>;
+  }
 ): PricingAsk[] {
   const rows = new Map<
     string,
     {
       offered: number;
+      outsideOffered: number;
       askValue: number;
       sold: number;
       revenue: number;
@@ -70,12 +84,19 @@ export function pricingAsks(
     const market = laneClearingPrices?.[laneKeyOf(product.commodity, product.book)];
     const row = rows.get(product.commodity) ?? {
       offered: 0,
+      outsideOffered: 0,
       askValue: 0,
       sold: 0,
       revenue: 0,
       market: null,
     };
+    const ownUnits =
+      typeof product.internalDeliveredUnits === "number" && product.internalDeliveredUnits > 0
+        ? product.internalDeliveredUnits
+        : 0;
+    const outsideUnits = Math.max(0, product.offeredUnits - ownUnits);
     row.offered += product.offeredUnits;
+    row.outsideOffered += outsideUnits;
     row.askValue += ask * product.offeredUnits;
     if (typeof product.soldUnits === "number" && product.soldUnits > 0) {
       row.sold += product.soldUnits;
@@ -88,13 +109,22 @@ export function pricingAsks(
   }
   return [...rows]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([commodity, row]) => ({
-      commodity,
-      askingUnitPrice: row.askValue / row.offered,
-      paidUnitPrice: row.sold > 0 ? row.revenue / row.sold : null,
-      marketUnitPrice: row.market,
-      ...(row.costPlus ? { costPlus: row.costPlus } : {}),
-    }));
+    .map(([commodity, row]) => {
+      const unitCost =
+        row.costPlus?.unitCost ?? extras?.unitCostByCommodity?.get(commodity) ?? null;
+      const demandRatio = extras?.demandRatioByCommodity?.get(commodity) ?? null;
+      return {
+        commodity,
+        askingUnitPrice: row.askValue / row.offered,
+        paidUnitPrice: row.sold > 0 ? row.revenue / row.sold : null,
+        marketUnitPrice: row.market,
+        offeredUnits: row.outsideOffered > 0 ? row.outsideOffered : row.offered,
+        soldUnits: row.sold,
+        ...(unitCost != null ? { unitCost } : {}),
+        ...(demandRatio != null ? { bookDemandRatio: demandRatio } : {}),
+        ...(row.costPlus ? { costPlus: row.costPlus } : {}),
+      };
+    });
 }
 
 /** Prefer funded sales from the receipt, with legacy clearing figures as an estimate. */

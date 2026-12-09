@@ -95,9 +95,8 @@ describe("PricingPanel asking prices", () => {
     });
     const list = screen.getByRole("list", { name: "Asking prices last turn" });
     expect(list.textContent).toContain("Electronics");
-    expect(list.textContent).toMatch(/asked.*494.*you were paid.*480.*lane price.*395/);
+    expect(list.textContent).toMatch(/asked.*494.*paid.*480.*market price.*395/);
     expect(list.textContent).toMatch(/asked.*2,?070/);
-    expect(screen.getByText(/moves at most 6% a turn/)).toBeTruthy();
   });
 
   it("shows the cost per unit and markup a cost-plus ask used, matching the ask", () => {
@@ -129,7 +128,7 @@ describe("PricingPanel asking prices", () => {
     });
     const list = screen.getByRole("list", { name: "Asking prices last turn" });
     expect(list.textContent).toMatch(/asked.*880/);
-    expect(list.textContent).toMatch(/800 cost per unit made last run plus 10% = .*880/);
+    expect(list.textContent).toMatch(/800 unit cost plus 10% = .*880/);
     expect(list.textContent).toContain("no settled run to price from yet");
   });
 
@@ -156,5 +155,89 @@ describe("PricingPanel asking prices", () => {
     expect(marketBtn!.className).not.toContain("bg-primary");
     expect(screen.queryByRole("button", { name: "-20%" })).toBeNull();
     expect(screen.getByRole("button", { name: "+10%" })).toBeDefined();
+  });
+
+  it("projects reduced unit sales and profit when pricing +20% above market, and folds sales rules", () => {
+    render(
+      <PricingPanel
+        corporationId="c1"
+        sectorId="s1"
+        isCeo
+        sellOutsideFirst={false}
+        inventory={{
+          stockpileUnsold: false,
+          hasStorableOutput: false,
+          heldUnits: 0,
+          heldValueAnchor: 0,
+          byCommodity: [],
+          drainedUnits: 0,
+          spoiledUnits: 0,
+        }}
+        sectorLabel="Logistics"
+        pricing={{
+          posture: 0.2,
+          pricingMode: "market",
+          costPlusEnabled: true,
+          costPlusReady: true,
+          effectivePosture: null,
+          salesBasis: "settlement",
+          soldFraction: 1,
+          clearingFactor: 1,
+          asks: [
+            {
+              commodity: "freight",
+              askingUnitPrice: 1000,
+              paidUnitPrice: 1000,
+              marketUnitPrice: 1000,
+              offeredUnits: 1000,
+              soldUnits: 1000,
+              unitCost: 400,
+              bookDemandRatio: 1.0,
+            },
+          ],
+        }}
+      />
+    );
+
+    const summary = screen.getByTestId("pricing-projection-summary");
+    expect(summary.textContent).toContain("Est. outside sales");
+    expect(summary.textContent).toContain("Est. outside profit");
+    expect(screen.getByText(/Higher ask loses volume/)).toBeTruthy();
+    expect(screen.getByText(/Sales & supply rules/)).toBeTruthy();
+    expect(
+      screen.getByText(/Stockpiling not applicable: Logistics produces services/)
+    ).toBeTruthy();
+    expect(screen.queryByText("Run full & stockpile unsold goods")).toBeNull();
+  });
+
+  it("shows the stockpiling switch and warehouse pill on storable goods sectors", () => {
+    render(
+      <PricingPanel
+        corporationId="c1"
+        sectorId="s1"
+        isCeo
+        sellOutsideFirst={false}
+        inventory={{
+          stockpileUnsold: true,
+          hasStorableOutput: true,
+          heldUnits: 1420,
+          heldValueAnchor: 184000,
+          byCommodity: [{ commodity: "steel", units: 1420 }],
+          drainedUnits: 0,
+          spoiledUnits: 0,
+        }}
+        sectorLabel="Manufacturing"
+        pricing={{
+          posture: null,
+          effectivePosture: null,
+          salesBasis: "settlement",
+          soldFraction: 1,
+          clearingFactor: 1,
+        }}
+      />
+    );
+
+    expect(screen.getByText("Run full & stockpile unsold goods")).toBeTruthy();
+    expect(screen.getByText(/1,420 units/)).toBeTruthy();
   });
 });

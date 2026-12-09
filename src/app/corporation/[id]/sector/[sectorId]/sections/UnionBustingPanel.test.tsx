@@ -6,6 +6,13 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import UnionBustingPanel from "./UnionBustingPanel";
 import type { SectorData } from "../types";
 
+vi.mock("@/contexts/CurrencyContext", () => ({
+  useCurrency: () => ({
+    formatAmount: (value: number) => `$${Math.round(value).toLocaleString("en-US")}`,
+    toInternalFrom: (value: number) => value,
+  }),
+}));
+
 const baseSector = {
   _id: "s1",
   stateId: "CA",
@@ -33,8 +40,8 @@ describe("UnionBustingPanel", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders nothing for non-CEOs", () => {
-    const { container } = render(
+  it("shows shared union status while hiding the CEO busting deck for non-CEOs", () => {
+    render(
       <UnionBustingPanel
         sector={baseSector}
         isCeo={false}
@@ -43,7 +50,22 @@ describe("UnionBustingPanel", () => {
         onBusted={vi.fn()}
       />
     );
-    expect(container.firstChild).toBeNull();
+    expect(screen.getByText("42.5%")).toBeTruthy();
+    expect(screen.queryByTestId("union-busting-deck")).toBeNull();
+    expect(screen.queryByText("Bust the Union")).toBeNull();
+  });
+
+  it("formats up-front busting cash cost using the server-quoted bustingCost", () => {
+    render(
+      <UnionBustingPanel
+        sector={{ ...baseSector, bustingCost: 403_554_391 }}
+        isCeo={true}
+        corpId="c1"
+        sectorId="s1"
+        onBusted={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId("bust-cost-value").textContent).toBe("$403,554,391");
   });
 
   it("shows current unionization and disables the button during cooldown", () => {
