@@ -1,5 +1,22 @@
 /** New world collections need a bootstrap index plan or a reviewed primary-key policy. */
 export const PRIMARY_KEY_INDEX_POLICIES: Readonly<Record<string, string>> = {
+  depositInsuranceFunds:
+    "One fund per currency, loaded by currency _id or a bounded batch of currency ids.",
+  investorRankingSnapshots: "One global ranking is overwritten and read by the global _id.",
+  ledgerTurnoverByTurn:
+    "One aggregate per turn, upserted by numeric turn _id and read by the requested set of turn ids.",
+  macroMetricsHistory:
+    "Each region or national scope stores its metric series in one document, upserted and queried by scope _id.",
+  politicalMetricsHistory:
+    "Country political history is an embedded series upserted and read by country _id.",
+  politicalMetricsRegionHistory:
+    "Regional political history is an embedded series upserted and read by region _id.",
+  speakerVacateMotions:
+    "One current Speaker vacancy motion is read and written by the current _id; status is a guard on that row.",
+  stockExchangeSnapshots:
+    "One snapshot per exchange, read and replaced by exchange _id; sidebar reads batch the requested exchange ids.",
+  wealthListSnapshots:
+    "One snapshot per exchange, read and replaced by exchange _id. Retention reads the bounded exchange roster and looks up historical floors in wealthListHistory.",
   bankCharterHistory:
     "Charter snapshots are append-only by ObjectId; dead-bank loan recovery and charter-epoch migration must read every archived charter. No filtered secondary query exists.",
   bankingLaws:
