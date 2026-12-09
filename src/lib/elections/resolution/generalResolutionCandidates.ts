@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { isCanadianCommons, isCanada } from "@/lib/countries/ca/rules/localGeography";
 import type { RidingParty } from "@/lib/countries/ca/ridingResult";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
@@ -179,10 +180,12 @@ export async function loadGeneralElectionCandidates({
       }
     }
     if (executiveIneligibleCandidateIds.size > 0) {
-      console.warn(
-        `[Turn] Election ${election._id} (${election.electionType}/${election.state}): ` +
-          `excluding ${executiveIneligibleCandidateIds.size} sitting-executive candidate(s) ineligible for a non-executive seat`
-      );
+      logger.warn("Turn", "Excluding sitting executives ineligible for a non-executive seat", {
+        electionId: election._id.toString(),
+        electionType: election.electionType,
+        state: election.state,
+        excludedCount: executiveIneligibleCandidateIds.size,
+      });
     }
   }
   const droppedCandidateIds = new Set([
@@ -191,10 +194,12 @@ export async function loadGeneralElectionCandidates({
   ]);
   if (droppedCandidateIds.size > 0) {
     if (retiredNppCandidateIds.size > 0) {
-      console.warn(
-        `[Turn] Election ${election._id} (${election.electionType}/${election.state}): ` +
-          `excluding ${retiredNppCandidateIds.size} retired or missing NPP candidate(s)`
-      );
+      logger.warn("Turn", "Excluding retired or missing NPP candidates", {
+        electionId: election._id.toString(),
+        electionType: election.electionType,
+        state: election.state,
+        excludedCount: retiredNppCandidateIds.size,
+      });
     }
     effectiveVotes = Object.fromEntries(
       Object.entries(effectiveVotes).filter(([id]) => !droppedCandidateIds.has(id))
@@ -205,11 +210,13 @@ export async function loadGeneralElectionCandidates({
   // Warn if any candidate IDs in the tally have no matching document — votes would be lost.
   const missingIds = candidateIds.filter((id) => !candidateMap.has(id));
   if (missingIds.length > 0) {
-    console.warn(
-      `[Turn] Election ${election._id} (${election.electionType}/${election.state}): ` +
-        `${missingIds.length} candidate ID(s) in tally not found in electionCandidates — ` +
-        `${isPrStv ? "preferences transfer past unavailable candidates" : "votes discarded"}: ${missingIds.join(", ")}`
-    );
+    logger.warn("Turn", "Candidate IDs in tally missing from electionCandidates", {
+      electionId: election._id.toString(),
+      electionType: election.electionType,
+      state: election.state,
+      missingCandidateIds: missingIds,
+      disposition: isPrStv ? "preferences transfer past unavailable candidates" : "votes discarded",
+    });
   }
 
   // Phase 5 devolution electoral hook: UK SCO/WAL/NIR
@@ -238,11 +245,13 @@ export async function loadGeneralElectionCandidates({
     if (hookResult.firstMinisterBonusApplied !== 0) {
       totalVotesCast = Object.values(effectiveVotes).reduce((s, v) => s + v, 0);
     }
-    console.log(
-      `[Turn] Election ${election._id} (${election.electionType}/${election.state}): ` +
-        `Devolution hook applied nudge=${hookResult.nudgeApplied.toFixed(3)}, ` +
-        `firstMinisterBonus=${hookResult.firstMinisterBonusApplied.toFixed(3)}`
-    );
+    logger.info("Turn", "Devolution hook applied", {
+      electionId: election._id.toString(),
+      electionType: election.electionType,
+      state: election.state,
+      nudge: hookResult.nudgeApplied,
+      firstMinisterBonus: hookResult.firstMinisterBonusApplied,
+    });
   }
 
   // First election after a forced one-party-state conversion: the former
@@ -291,9 +300,15 @@ export async function loadGeneralElectionCandidates({
       }
     }
     if (deletedCandidateIds.size > 0) {
-      console.warn(
-        `[Turn] Election ${election._id} (${election.electionType}/${election.state}): ` +
-          `excluding ${deletedCandidateIds.size} winning-eligible candidate(s) whose character no longer exists`
+      logger.warn(
+        "Turn",
+        "Excluding winning-eligible candidates whose character no longer exists",
+        {
+          electionId: election._id.toString(),
+          electionType: election.electionType,
+          state: election.state,
+          excludedCount: deletedCandidateIds.size,
+        }
       );
     }
   }

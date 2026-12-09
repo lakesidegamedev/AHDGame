@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { leadershipEligibilityFilters } from "./leadershipVoterFilter";
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import { applyOptionalCountryScope } from "@/lib/elections/party/nationalPartyElectionScope";
@@ -139,7 +140,9 @@ export async function createMissingCommitteeElections(
   );
 
   if (toCreate.length > 0) {
-    console.log(`[NationalCommitteeElections] Created ${toCreate.length} missing elections`);
+    logger.info("NationalCommitteeElections", "Created missing elections", {
+      createdCount: toCreate.length,
+    });
   }
 
   return toCreate.length;
@@ -354,10 +357,11 @@ async function processCompletedCommitteeElectionsInTransaction(
         )
       );
     }
-    console.log(
-      `[NationalCommitteeElections] ${electionCountryId}:${partyId} committee: ` +
-        `${winners.length} elected (${winners.map((w) => `${w.characterName}:${w.voteCount}`).join(", ")})`
-    );
+    logger.info("NationalCommitteeElections", "Committee winners elected", {
+      countryId: electionCountryId,
+      partyId,
+      winners: winners.map(({ characterName, voteCount }) => ({ characterName, voteCount })),
+    });
   }
 
   await nationalCommitteeElectionsCollection(db).bulkWrite(electionOps);
@@ -376,7 +380,9 @@ async function processCompletedCommitteeElectionsInTransaction(
   await Promise.all(notifications);
 
   if (endedElections.length > 0) {
-    console.log(`[NationalCommitteeElections] Resolved ${endedElections.length} elections`);
+    logger.info("NationalCommitteeElections", "Resolved ended elections", {
+      resolvedCount: endedElections.length,
+    });
   }
 
   return endedElections.length;
@@ -411,7 +417,11 @@ export async function processNationalCommitteeElections(
     await reconcileAllCoalitionChairs(db, effectiveNow);
     return { electionsCreated, electionsCompleted };
   } catch (error) {
-    console.error("[NationalCommitteeElections] Error:", error);
+    logger.error(
+      "NationalCommitteeElections",
+      "National committee election processing failed",
+      error
+    );
     return { electionsCreated: 0, electionsCompleted: 0 };
   }
 }

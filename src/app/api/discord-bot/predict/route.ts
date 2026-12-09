@@ -92,6 +92,12 @@ export async function GET(request: Request) {
         .toArray(),
       politicalPartiesCollection(db)
         .find({ countryId: country as CountryId })
+        .project<Pick<PoliticalParty, "_id" | "sequentialId" | "name" | "color">>({
+          _id: 1,
+          sequentialId: 1,
+          name: 1,
+          color: 1,
+        })
         .toArray(),
       electionsCollection(db)
         .find({
@@ -104,7 +110,7 @@ export async function GET(request: Request) {
 
     // Party metadata lookup
     const partyMeta = new Map<string, { name: string; color: string }>(
-      parties.map((p: PoliticalParty) => [
+      parties.map((p) => [
         String(p.sequentialId),
         { name: p.name, color: getPartyHex(String(p.sequentialId), p.color) },
       ])

@@ -33,7 +33,15 @@ async function loadActiveCharacter(userId: string) {
   const query = userDoc?.activeCharacterId
     ? { _id: userDoc.activeCharacterId, userId: new ObjectId(userId) }
     : { userId: new ObjectId(userId) };
-  const character = await charactersCollection(db).findOne(query);
+  const character = await charactersCollection(db).findOne(query, {
+    projection: {
+      _id: 1,
+      countryId: 1,
+      wealthTierRepickPending: 1,
+      initialIncomeTier: 1,
+      "demographics.wealth": 1,
+    },
+  });
   return { db, character };
 }
 

@@ -73,10 +73,13 @@ export async function POST(
     }
 
     // Find the user's party and verify they are the national chair
-    const party = await politicalPartiesCollection(db).findOne({
-      chairId: character._id,
-      countryId,
-    });
+    const party = await politicalPartiesCollection(db).findOne(
+      {
+        chairId: character._id,
+        countryId,
+      },
+      { projection: { _id: 1, chairId: 1, viceChairId: 1 } }
+    );
     if (!party) {
       throw forbidden("You must be a national party chair to vote on a disband.");
     }

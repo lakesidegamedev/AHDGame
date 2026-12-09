@@ -28,7 +28,10 @@ export async function GET(
     if (!auth.ok) return auth.response;
 
     const db = await getDb();
-    const state = await statesCollection(db).findOne({ _id: id, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: id, countryId },
+      { projection: { _id: 1, name: 1 } }
+    );
     if (!state) {
       return errorResponse(404, "State not found");
     }
