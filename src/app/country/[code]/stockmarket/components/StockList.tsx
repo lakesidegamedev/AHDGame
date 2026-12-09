@@ -13,6 +13,7 @@ import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import type { StockListing, SortField, SortDir } from "../types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { finitePriceChange, isTradableListing } from "@/lib/stockExchange/listingEligibility";
+import { dividendYieldPerTurn } from "@/lib/stockExchange/rules/dividendYield";
 
 export type PriceChangeTimeframe = "1h" | "24h" | "48h";
 
@@ -453,6 +454,26 @@ export function StockList({
             ? formatListingPrice(listing.sharePrice, listing.liquidCurrencyCode as CurrencyCode)
             : formatListingPrice(listing.sharePriceAnchor ?? listing.sharePrice)}
         </div>
+        {(() => {
+          if (!listing.dividendRate) {
+            return <div className="text-body-sm text-muted">No dividend</div>;
+          }
+          const yieldPct = dividendYieldPerTurn({
+            incomePerDay: listing.income,
+            dividendRate: listing.dividendRate,
+            totalShares: listing.totalShares,
+            sharePrice: listing.sharePrice,
+          });
+          if (yieldPct == null) return null;
+          return (
+            <div
+              className="text-body-sm text-muted"
+              title="Dividend paid per turn as a share of the price"
+            >
+              {(yieldPct * 100).toFixed(2)}% yield
+            </div>
+          );
+        })()}
       </td>
       <td className="px-4 py-3 text-right">
         {renderPriceChangeBadge(getPriceChangeValue(listing, timeframe), listingTradable(listing))}
