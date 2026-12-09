@@ -10,6 +10,7 @@
 import type { CommodityType } from "@/lib/constants/commodities";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { HOUSEHOLD_CONSUMER_BASKET } from "@/lib/market/producerMarket/householdRules";
+import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 
 /**
  * Lookback windows for the commodity cost-push signal (annualized):
@@ -43,6 +44,20 @@ export interface CommodityPriceHistoryLike {
   nationalPrices?: Record<string, number>;
 }
 
+/** Per-country trade and embargo balance for one commodity from trade clearing. */
+export interface CommodityCountryTradeBook {
+  supply: number;
+  domesticDemand?: number;
+  imports: number;
+  exports: number;
+  blockedSupply?: number;
+}
+
+/** Country -> commodity -> trade book snapshot shape from tradeFlowSnapshots. */
+export type ReachableBooksLike = Partial<
+  Record<string, Partial<Record<string, CommodityCountryTradeBook>>>
+>;
+
 export interface CommodityPressureSnapshot {
   commodity: string;
   nationalPrices?: Record<string, number>;
@@ -51,6 +66,8 @@ export interface CommodityPressureSnapshot {
   globalSupply?: number;
   globalDemand?: number;
   latentShortageMultiple?: number;
+  /** Per-country trade/embargo balance for this commodity when trade clearing ran. */
+  reachableBooks?: Record<string, CommodityCountryTradeBook>;
   /** The same commodity's national prices one primary lookback window ago. */
   priorNationalPrices?: Record<string, number>;
   /** Turns between the current and primary prior snapshots, for annualizing the change. */
@@ -76,13 +93,28 @@ function pickPreferredCommodityDoc<T extends CommodityPriceLike>(
   return candidateUpdated > currentUpdated ? candidate : current;
 }
 
+function pivotReachableBooks(
+  books: ReachableBooksLike | null | undefined,
+  commodity: string
+): Record<string, CommodityCountryTradeBook> | undefined {
+  if (!books) return undefined;
+  let out: Record<string, CommodityCountryTradeBook> | undefined;
+  for (const [countryId, byCommodity] of Object.entries(books)) {
+    const entry = byCommodity?.[commodity];
+    if (!entry) continue;
+    (out ??= {})[countryId] = entry;
+  }
+  return out;
+}
+
 export function buildCommodityPressureSnapshots(
   commodityPriceDocs: CommodityPriceLike[],
   commodityPriceHistoryDocs: CommodityPriceHistoryLike[],
   priorHistoryDocs: CommodityPriceHistoryLike[],
   lookbackTurns: number,
   shortPriorHistoryDocs?: CommodityPriceHistoryLike[],
-  shortLookbackTurns?: number
+  shortLookbackTurns?: number,
+  reachableBooks?: ReachableBooksLike | null
 ): CommodityPressureSnapshot[] {
   const currentByCommodity = new Map<string, CommodityPriceLike>();
   for (const doc of commodityPriceDocs) {
@@ -101,23 +133,27 @@ export function buildCommodityPressureSnapshots(
       ? new Map(shortPriorHistoryDocs.map((doc) => [doc.commodity, doc] as const))
       : null;
 
-  return [...currentByCommodity.values()].map((doc) => ({
-    commodity: doc.commodity,
-    nationalPrices: historyByCommodity.get(doc.commodity)?.nationalPrices ?? doc.nationalPrices,
-    nationalSupply: doc.nationalSupply,
-    nationalDemand: doc.nationalDemand,
-    globalSupply: doc.globalSupply,
-    globalDemand: doc.globalDemand,
-    latentShortageMultiple: doc.latentShortageMultiple,
-    priorNationalPrices: priorByCommodity.get(doc.commodity)?.nationalPrices,
-    lookbackTurns,
-    ...(shortPriorByCommodity && shortLookbackTurns
-      ? {
-          shortPriorNationalPrices: shortPriorByCommodity.get(doc.commodity)?.nationalPrices,
-          shortLookbackTurns,
-        }
-      : {}),
-  }));
+  return [...currentByCommodity.values()].map((doc) => {
+    const commodityReachable = pivotReachableBooks(reachableBooks, doc.commodity);
+    return {
+      commodity: doc.commodity,
+      nationalPrices: historyByCommodity.get(doc.commodity)?.nationalPrices ?? doc.nationalPrices,
+      nationalSupply: doc.nationalSupply,
+      nationalDemand: doc.nationalDemand,
+      globalSupply: doc.globalSupply,
+      globalDemand: doc.globalDemand,
+      latentShortageMultiple: doc.latentShortageMultiple,
+      ...(commodityReachable ? { reachableBooks: commodityReachable } : {}),
+      priorNationalPrices: priorByCommodity.get(doc.commodity)?.nationalPrices,
+      lookbackTurns,
+      ...(shortPriorByCommodity && shortLookbackTurns
+        ? {
+            shortPriorNationalPrices: shortPriorByCommodity.get(doc.commodity)?.nationalPrices,
+            shortLookbackTurns,
+          }
+        : {}),
+    };
+  });
 }
 
 /** Median of a non-empty numeric list. */
@@ -242,16 +278,110 @@ export function commodityPressureForCountry(
 const SHORTAGE_DEADBAND_RATIO = 1.15;
 /** Cap per-commodity excess shortage ratio so one micro-good cannot dominate the entire economy. */
 const SHORTAGE_PER_ITEM_CAP = 2.0;
+const SHORTAGE_MAX_RATIO = SHORTAGE_DEADBAND_RATIO + SHORTAGE_PER_ITEM_CAP;
+
+function isFinitePositive(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+function isFiniteNonNegative(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function postImportDomesticRatio(book: CommodityCountryTradeBook): number | null {
+  if (!isFiniteNonNegative(book.domesticDemand)) return null;
+  if (book.domesticDemand <= 0) return 0;
+  const supply = isFiniteNonNegative(book.supply) ? book.supply : 0;
+  const imports = isFiniteNonNegative(book.imports) ? book.imports : 0;
+  const exports = isFiniteNonNegative(book.exports) ? book.exports : 0;
+  const available = Math.max(0, supply - exports) + imports;
+  return available > 0 ? book.domesticDemand / available : SHORTAGE_MAX_RATIO;
+}
+
+function blockedSupplyShare(doc: CommodityPressureSnapshot, blockedSupply: number): number {
+  if (isFinitePositive(doc.globalSupply)) {
+    return Math.min(1, blockedSupply / doc.globalSupply);
+  }
+  let bookWorldSupply = 0;
+  if (doc.reachableBooks) {
+    for (const entry of Object.values(doc.reachableBooks)) {
+      if (isFinitePositive(entry.supply)) bookWorldSupply += entry.supply;
+    }
+  }
+  return bookWorldSupply > 0 ? Math.min(1, blockedSupply / bookWorldSupply) : 0;
+}
+
+/**
+ * Effective demand/supply ratio for one country and commodity.
+ * Domestic-only services read local balances and guard surpluses from global caps;
+ * tradable goods read the global reachable balance and apply embargo isolation when
+ * `blockedSupply > 0`.
+ */
+function shortageRatioForCommodity(
+  doc: CommodityPressureSnapshot,
+  countryId: string
+): number | null {
+  const natSupply = doc.nationalSupply?.[countryId];
+  const natDemand = doc.nationalDemand?.[countryId];
+  const natRatio =
+    isFinitePositive(natSupply) && isFiniteNonNegative(natDemand)
+      ? natDemand / natSupply
+      : natDemand === 0 && isFiniteNonNegative(natSupply)
+        ? 0
+        : null;
+  const hasGlobal = isFinitePositive(doc.globalSupply) && isFiniteNonNegative(doc.globalDemand);
+  const rawGlobalRatio = hasGlobal ? doc.globalDemand! / doc.globalSupply! : null;
+
+  if (isStateScopedCommodity(doc.commodity as CommodityType)) {
+    let ratio: number | null = natRatio ?? rawGlobalRatio;
+    const hasLocalBalance = natRatio !== null;
+
+    if (
+      isFinitePositive(doc.latentShortageMultiple) &&
+      (!hasLocalBalance || (ratio !== null && ratio > 1.0)) &&
+      doc.latentShortageMultiple > (ratio ?? 0)
+    ) {
+      ratio = doc.latentShortageMultiple;
+    }
+    return ratio;
+  }
+
+  const book = doc.reachableBooks?.[countryId];
+  if (rawGlobalRatio !== null) {
+    let globalRatio = rawGlobalRatio;
+    if (isFinitePositive(doc.latentShortageMultiple) && doc.latentShortageMultiple > globalRatio) {
+      globalRatio = doc.latentShortageMultiple;
+    }
+    if (book && isFinitePositive(book.blockedSupply)) {
+      const blockedShare = blockedSupplyShare(doc, book.blockedSupply);
+      const unblockedShare = Math.max(0, 1 - blockedShare);
+      const unblockedGlobalRatio =
+        unblockedShare > 1e-6 ? globalRatio / unblockedShare : SHORTAGE_MAX_RATIO;
+      const domesticCoverage = postImportDomesticRatio(book) ?? natRatio;
+      if (domesticCoverage !== null) {
+        return Math.max(globalRatio, Math.min(unblockedGlobalRatio, domesticCoverage));
+      }
+      return Math.max(globalRatio, unblockedGlobalRatio);
+    }
+    return globalRatio;
+  }
+
+  let fallbackRatio = (book ? postImportDomesticRatio(book) : null) ?? natRatio;
+  if (
+    isFinitePositive(doc.latentShortageMultiple) &&
+    doc.latentShortageMultiple > (fallbackRatio ?? 0)
+  ) {
+    fallbackRatio = doc.latentShortageMultiple;
+  }
+  return fallbackRatio;
+}
 
 /**
  * Physical shortage pressure index for one country (used by Inflation Regime V2).
- * Uses a capped basket mean (50% all-commodity, 50% household-weighted) and honors
- * `latentShortageMultiple` when demand is capped, so real multi-sector shortages register
- * smoothly even below 50% breadth without binary median cliffs:
- * - Balanced economy (D/S <= 1.15 across basket): 0.0
- * - Localized / moderate shortages (e.g., 35-45% of goods at 1.3-2.3x): ~0.25 - 0.55
- * - Broad chronic shortages (>60% of goods at 1.8-3.0x): ~0.9 - 1.5
- * - Economy-wide supply collapse (D/S > 3x across most staples): ~2.0+
+ * Uses a capped basket mean (50% all-commodity, 50% household-weighted) over
+ * import-aware reachable demand/supply balances so open importers do not register
+ * phantom shortages during global surpluses while genuine local service deficits,
+ * global shortages, and embargo cutoffs register smoothly.
  */
 export function commodityShortagePressureForCountry(
   snapshots: CommodityPressureSnapshot[],
@@ -261,40 +391,7 @@ export function commodityShortagePressureForCountry(
   let inShortageCount = 0;
 
   for (const doc of snapshots) {
-    const natSupply = doc.nationalSupply?.[countryId];
-    const natDemand = doc.nationalDemand?.[countryId];
-    let ratio: number | null = null;
-
-    if (
-      typeof natSupply === "number" &&
-      Number.isFinite(natSupply) &&
-      natSupply > 0 &&
-      typeof natDemand === "number" &&
-      Number.isFinite(natDemand) &&
-      natDemand >= 0
-    ) {
-      ratio = natDemand / natSupply;
-    } else if (
-      typeof doc.globalSupply === "number" &&
-      Number.isFinite(doc.globalSupply) &&
-      doc.globalSupply > 0 &&
-      typeof doc.globalDemand === "number" &&
-      Number.isFinite(doc.globalDemand) &&
-      doc.globalDemand >= 0
-    ) {
-      ratio = doc.globalDemand / doc.globalSupply;
-    }
-
-    // When demand is capped on a scarce staple, latentShortageMultiple captures the true
-    // uncapped shortage ratio so capped goods are not masked as balanced.
-    if (
-      typeof doc.latentShortageMultiple === "number" &&
-      Number.isFinite(doc.latentShortageMultiple) &&
-      doc.latentShortageMultiple > (ratio ?? 0)
-    ) {
-      ratio = doc.latentShortageMultiple;
-    }
-
+    const ratio = shortageRatioForCommodity(doc, countryId);
     if (ratio === null || !Number.isFinite(ratio)) continue;
     const excess = Math.max(0, Math.min(SHORTAGE_PER_ITEM_CAP, ratio - SHORTAGE_DEADBAND_RATIO));
     if (excess > 0) inShortageCount += 1;
