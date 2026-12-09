@@ -43,18 +43,48 @@ export function previewDefence(context: DefencePreviewContext, policy: DefencePo
   };
 }
 
+export type InterventionBandPreset = "defend" | "steady" | "weaken" | "fundamentals";
+
+function roundRate4(value: number): number {
+  return Math.round(value * 10_000) / 10_000;
+}
+
+/** True when macro fundamentals diverge enough from spot (>=1.5%) to merit a separate preset. */
+export function fundamentalsDivergeFromSpot(context: DefencePreviewContext): boolean {
+  if (!(context.rawRate > 0) || !(context.macroTarget > 0)) return false;
+  return Math.abs(context.macroTarget - context.rawRate) / context.rawRate >= 0.015;
+}
+
+export function interventionBandPreset(
+  context: DefencePreviewContext,
+  preset: InterventionBandPreset
+): { floor: number; ceiling: number } {
+  const minBound = context.policyFloor ?? context.hardFloor;
+  const maxBound = context.policyCeiling ?? context.hardCeiling;
+  const anchor = preset === "fundamentals" ? context.macroTarget : context.rawRate;
+  const middle = Math.max(minBound, Math.min(maxBound, anchor));
+
+  // Lower exchange rate = stronger home currency.
+  // "defend" sets a tight ceiling above spot to stop weakening.
+  // "weaken" sets a tight floor below spot to cap appreciation / support exports.
+  const [lowMult, highMult] =
+    preset === "defend" ? [0.95, 1.005] : preset === "weaken" ? [0.995, 1.05] : [0.98, 1.02];
+
+  const floor = roundRate4(Math.max(minBound, middle * lowMult));
+  const ceiling = roundRate4(Math.min(maxBound, middle * highMult));
+  if (floor < ceiling) return { floor, ceiling };
+
+  // Clamped near a legal bound: preserve a valid non-empty band inside bounds.
+  const step = 0.005;
+  return {
+    floor: roundRate4(Math.max(minBound, ceiling - step)),
+    ceiling: roundRate4(Math.min(maxBound, floor + step)),
+  };
+}
+
 export function stabilizationBand(
   context: DefencePreviewContext,
   around: "current" | "fundamentals"
 ) {
-  const floor = context.policyFloor ?? context.hardFloor;
-  const ceiling = context.policyCeiling ?? context.hardCeiling;
-  const middle = Math.max(
-    floor,
-    Math.min(ceiling, around === "current" ? context.rawRate : context.macroTarget)
-  );
-  return {
-    floor: Math.max(floor, middle * 0.98),
-    ceiling: Math.min(ceiling, middle * 1.02),
-  };
+  return interventionBandPreset(context, around === "current" ? "steady" : "fundamentals");
 }

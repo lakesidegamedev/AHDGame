@@ -496,6 +496,13 @@ export interface GameConfig extends ProducerGameConfig {
   /** Per-currency M1/M2 snapshots, monetary transmission, and central-bank operations. */
   moneySupplyEnabled?: boolean;
   /**
+   * Toggleable Inflation & Hyperinflation V2 regime: adds physical commodity
+   * shortage pressure, unanchoring inflation expectations, convex M2/FX pass-throughs,
+   * and fiscal monetization feedback so sustained shortages or monetary neglect can
+   * trigger high inflation or hyperinflation. Absent/false runs legacy V1 inflation.
+   */
+  inflationRegimeV2Enabled?: boolean;
+  /**
    * Structural market rework rollout mode (audit t806, "Nothing Wants to
    * Sell"). Graduated, each tier a superset of the previous (see
    *   off         — today's economy, unchanged (default)

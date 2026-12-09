@@ -8,6 +8,9 @@ import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getInflationTarget } from "@/lib/budget/inflation";
+import { getBankId } from "@/lib/centralBank/helpers";
+import { resolveEffectiveInflationTarget } from "@/lib/centralBank/rules/policyTarget";
+import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 
 export interface InflationVsTarget {
@@ -22,14 +25,23 @@ export async function loadInflationVsTarget(
   anchorCountryId: CountryId,
   currentYear: number | null | undefined
 ): Promise<InflationVsTarget | null> {
-  const budget = await federalBudgetCollection(db).findOne(
-    { _id: getNationalBudgetId(anchorCountryId) } as { _id: "federal" },
-    {
-      projection: { "economicFactors.inflationRate": 1 },
-    }
-  );
+  const [budget, cb] = await Promise.all([
+    federalBudgetCollection(db).findOne(
+      { _id: getNationalBudgetId(anchorCountryId) } as { _id: "federal" },
+      {
+        projection: { "economicFactors.inflationRate": 1 },
+      }
+    ),
+    centralBanksCollection(db).findOne(
+      { _id: getBankId(anchorCountryId) },
+      { projection: { targetInflationOverride: 1 } }
+    ),
+  ]);
   const inflation = budget?.economicFactors?.inflationRate;
   if (typeof inflation !== "number" || !Number.isFinite(inflation)) return null;
-  const target = getInflationTarget(anchorCountryId, currentYear);
+  const target = resolveEffectiveInflationTarget(
+    getInflationTarget(anchorCountryId, currentYear),
+    cb?.targetInflationOverride
+  );
   return { inflation, target, gap: inflation - target };
 }

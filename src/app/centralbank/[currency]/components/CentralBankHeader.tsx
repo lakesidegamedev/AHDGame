@@ -32,7 +32,7 @@ export function CentralBankHeader({
   return (
     <header className="overflow-hidden rounded-xl border border-card-border bg-card">
       {heroImage && (
-        <div className="relative h-[110px] w-full sm:h-[160px]">
+        <div className="relative h-[88px] w-full sm:h-[116px]">
           <HeroImage
             src={heroImage.src}
             alt={heroImage.alt}
@@ -44,7 +44,7 @@ export function CentralBankHeader({
         </div>
       )}
 
-      <div className="flex flex-col gap-4 px-5 pt-5 sm:flex-row sm:items-end sm:justify-between sm:px-6">
+      <div className="flex flex-col gap-3 px-5 pt-4 sm:flex-row sm:items-end sm:justify-between sm:px-6">
         <div className="min-w-0">
           <h1 className="break-words text-display font-bold tracking-tight text-foreground sm:text-display sm:leading-tight">
             {identity.title}
@@ -67,7 +67,7 @@ export function CentralBankHeader({
         </div>
       </div>
 
-      <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-card-border px-5 py-4 sm:grid-cols-3 sm:px-6">
+      <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-card-border px-5 py-3 sm:grid-cols-3 lg:grid-cols-5 sm:px-6">
         {figures}
       </div>
     </header>

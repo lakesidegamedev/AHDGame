@@ -325,3 +325,42 @@ it("shows a rejected motion beside its controls and clears it while retrying bef
   expect(fetchMock).toHaveBeenCalledTimes(4);
   expect(fetchMock).toHaveBeenLastCalledWith("/api/country/us/fomc", { cache: "no-store" });
 });
+
+it("clamps motionSize when switching direction and uses semantic error classes", async () => {
+  mockFetch({
+    ...committeePayload(1),
+    viewerSeatId: "seat-1",
+    meeting: { ...votingMeeting(false), agree: 1, disagree: 0, abstain: 5, needed: 4 },
+    governance: {
+      ...governanceWith({ allowed: true }, { turn: 538, kind: "meeting_deadline" }),
+      viewerRole: "chair",
+      allowedActions: [
+        { action: "cast_ballot", allowed: true, deadlineTurn: 538 },
+        { action: "set_motion", allowed: true, deadlineTurn: 538 },
+      ],
+      rateLimits: {
+        maxHike: 0.75,
+        maxCut: 1.75,
+        widened: false,
+        inflationGap: 0,
+      },
+    },
+  });
+
+  const { container } = render(<FomcCommitteeTab countryId="US" />);
+  await screen.findByText("Board understaffed");
+
+  expect(container.innerHTML).not.toContain("danger");
+  expect(screen.getByText(/1 for \/ 0 against \/ 5 pending/)).toBeTruthy();
+
+  const motionSelect = screen.getByLabelText("Motion");
+  fireEvent.change(motionSelect, { target: { value: "cut" } });
+  const sizeSelect = screen.getByLabelText("Rate change") as HTMLSelectElement;
+  fireEvent.change(sizeSelect, { target: { value: "1.75" } });
+  expect(sizeSelect.value).toBe("1.75");
+
+  fireEvent.change(motionSelect, { target: { value: "hike" } });
+  await waitFor(() =>
+    expect((screen.getByLabelText("Rate change") as HTMLSelectElement).value).toBe("0.75")
+  );
+});

@@ -117,7 +117,9 @@ export type AdminLogAction =
   | "cgnat_soft_allow"
   | "alt_scoring_config_updated"
   | "settlement_crisis_opened"
-  | "settlement_crisis_closed";
+  | "settlement_crisis_closed"
+  | "inflation_regime_v2_enabled"
+  | "inflation_regime_v2_disabled";
 
 export interface AdminLog {
   _id: ObjectId;

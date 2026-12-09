@@ -1,6 +1,7 @@
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { shareholderVotingPower } from "@/lib/corporations/superShares";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
+import { ObjectId } from "mongodb";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
 
@@ -213,7 +214,7 @@ export async function processBoardTurn(
             filter: { _id: corp._id },
             update: {
               $set: {
-                [`boardOfDirectors.${seat}.directorCharacterId`]: winner.characterId,
+                [`boardOfDirectors.${seat}.directorCharacterId`]: new ObjectId(winner.characterId),
                 [`boardOfDirectors.${seat}.directorName`]: winner.name,
                 [`boardOfDirectors.${seat}.termStartTurn`]: currentTurn,
                 [`boardOfDirectors.${seat}.termEndTurn`]: termEnd,

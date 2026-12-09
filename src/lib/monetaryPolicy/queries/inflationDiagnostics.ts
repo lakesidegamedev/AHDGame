@@ -16,7 +16,7 @@
  * No DB writes; safe to call from any read path.
  */
 
-import type { Db } from "mongodb";
+import type { Db, Document } from "mongodb";
 import { COUNTRY_ORDER, COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP, getCountryIdForCurrency } from "@/lib/constants/currencies";
 import { getEraTrendGdpGrowth } from "@/lib/constants/monetaryEra";
@@ -32,29 +32,41 @@ import {
   getNeutralPrimeRate,
   MIN_INFLATION,
   MAX_INFLATION,
+  PEGGED_MONEY_GROWTH_COEFF,
   type InflationBreakdown,
 } from "@/lib/budget/inflation";
 import { savingsFlowPressureRatio } from "@/lib/budget/savingsFlowPressure";
 import { calculateFxInflationPressure } from "@/lib/turn/rules/fxInflationPressure";
 import {
   commodityPressureForCountry,
+  commodityShortagePressureForCountry,
   loadCommodityPressureSnapshots,
 } from "@/lib/turn/commodityInflationPressure";
 import {
   countryTurnTariffInflationExposure,
   loadTurnTariffInflationExposure,
 } from "@/lib/tariffs/tariffInflationExposure";
+import { nationalOutputGap } from "@/lib/metricEngine/outputTrend";
+import { moneyGrowthCoefficient, resolveMonetaryRegime } from "@/lib/monetary/brettonWoods";
+import { transmissionMultiplier } from "@/lib/centralBank/credibility";
+import {
+  computeToolkitPolicyPressurePp,
+  resolveEffectiveInflationTarget,
+} from "@/lib/centralBank/rules/policyTarget";
+import { defaultReserveRequirement } from "@/lib/banking/rules/reserves";
+import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
+import { isMoneySupplyEnabledFromConfig } from "@/lib/moneySupply/featureFlag";
+import { currentMoneyGrowth } from "@/lib/moneySupply/rules/growthSignal";
 import type { CentralBank, TurnSnapshot } from "@/lib/db/types/centralBank";
-import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
-import type { GameState } from "@/lib/db/types/gameState";
-import type { SavingsLedgerEntry } from "@/lib/db/types/savingsLedger";
-import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { savingsLedgerCollection } from "@/lib/db/repositories/savingsLedger";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
+import { moneySupplySnapshotsCollection } from "@/lib/db/repositories/moneySupplySnapshots";
+import { statesCollection } from "@/lib/db/repositories/states";
 
 const SAVINGS_FLOW_WINDOW_TURNS = 12;
 
@@ -85,6 +97,11 @@ export interface InflationDiagnosticInputs {
   nationalCostOfLiving: number;
   nationalCostOfLivingBaseline: number;
   housingCostPressure: number;
+  moneySupplyGrowthPct: number;
+  moneyGrowthCoeff: number;
+  centralBankScrutiny: number;
+  outputGap: number | null;
+  outputGapWeight: number | null;
   fxRate: number | null;
   fxBaseRate: number | null;
 }
@@ -125,13 +142,25 @@ export async function loadInflationDiagnostics(
   db: Db,
   currentTurn: number
 ): Promise<InflationDiagnosticsPayload> {
+  const budgetIds = COUNTRY_ORDER.filter((id) => Boolean(COUNTRY_CONFIGS[id])).map((id) =>
+    getNationalBudgetId(id)
+  );
+  const nationalIds = COUNTRY_ORDER.map((id) => getNationalDocId(id)).filter((id): id is string =>
+    Boolean(id)
+  );
+
   const [
     banks,
     exchangeRates,
     commoditySnapshots,
     savingsFlowAgg,
     gameState,
+    gameConfig,
     tariffExposureSnapshot,
+    budgets,
+    nationalMetricDocs,
+    stateDocs,
+    moneyRows,
   ] = await Promise.all([
     centralBanksCollection(db).find({}).toArray(),
     exchangeRatesCollection(db).find({}).toArray(),
@@ -154,9 +183,50 @@ export async function loadInflationDiagnostics(
       .toArray(),
     gameStateCollection(db).findOne(
       { _id: "current" },
-      { projection: { currentYear: 1, startingYear: 1 } }
+      { projection: { currentYear: 1, startingYear: 1, currentTurn: 1, preset: 1 } }
+    ),
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { moneySupplyEnabled: 1, inflationRegimeV2Enabled: 1 } }
     ),
     loadTurnTariffInflationExposure(db, currentTurn),
+    federalBudgetCollection(db)
+      .find({ _id: { $in: budgetIds as Array<"federal"> } })
+      .toArray(),
+    nationalIds.length > 0
+      ? macroMetricsCollection(db)
+          .find({ _id: { $in: nationalIds } })
+          .toArray()
+      : Promise.resolve([]),
+    statesCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            countryId: 1,
+            gdp: 1,
+            outputGap: 1,
+            outputTrendGrowth: 1,
+            realOutputStartTurn: 1,
+          },
+        }
+      )
+      .toArray(),
+    moneySupplySnapshotsCollection<Document>(db)
+      .aggregate<{ _id: string; accountingVersion?: number; annualizedM2GrowthPct: number | null }>(
+        [
+          { $match: { turn: { $lt: currentTurn } } },
+          { $sort: { currencyCode: 1, turn: -1 } },
+          {
+            $group: {
+              _id: "$currencyCode",
+              annualizedM2GrowthPct: { $first: "$annualizedM2GrowthPct" },
+              accountingVersion: { $first: "$accountingVersion" },
+            },
+          },
+        ]
+      )
+      .toArray(),
   ]);
 
   const exchangeRateByCountry = new Map(exchangeRates.map((r) => [r.countryId as CountryId, r]));
@@ -164,6 +234,20 @@ export async function loadInflationDiagnostics(
   for (const bank of banks) {
     if (bank.countryId) bankByCountry.set(bank.countryId as CountryId, bank);
   }
+  const budgetById = new Map(budgets.map((b) => [String(b._id), b]));
+  const nationalMetricsById = new Map(nationalMetricDocs.map((doc) => [String(doc._id), doc]));
+  const statesByCountry = new Map<string, typeof stateDocs>();
+  for (const state of stateDocs) {
+    const key = String(state.countryId);
+    const list = statesByCountry.get(key);
+    if (list) list.push(state);
+    else statesByCountry.set(key, [state]);
+  }
+  const moneyGrowthByCurrency = new Map<string, number | null>();
+  for (const row of moneyRows) {
+    moneyGrowthByCurrency.set(row._id, currentMoneyGrowth(row));
+  }
+  const moneySupplyEnabled = isMoneySupplyEnabledFromConfig(gameConfig);
 
   const savingsFlowByCountry = new Map<string, { deposits: number; withdrawals: number }>();
   for (const row of savingsFlowAgg) {
@@ -186,22 +270,21 @@ export async function loadInflationDiagnostics(
     const bank = bankByCountry.get(countryId) ?? banks.find((b) => b._id === bankId);
     if (!bank) continue;
 
-    const budgetId = getNationalBudgetId(countryId);
-    const budget = await federalBudgetCollection(db).findOne({ _id: budgetId } as {
-      _id: "federal";
-    });
+    const budgetId = String(getNationalBudgetId(countryId));
+    const budget = budgetById.get(budgetId) ?? null;
 
     const nationalDocId = getNationalDocId(countryId);
-    const nationalMetrics = nationalDocId
-      ? await macroMetricsCollection(db).findOne({ _id: nationalDocId })
-      : null;
+    const nationalMetrics = nationalDocId ? (nationalMetricsById.get(nationalDocId) ?? null) : null;
 
     const unemployment = finiteOr(nationalMetrics?.economic?.unemploymentRate?.value, 5.0);
     const gdpGrowth = finiteOr(
       nationalMetrics?.economic?.gdpGrowth?.value,
       getEraTrendGdpGrowth(countryId, gameState?.currentYear) ?? 2.5
     );
-    const targetInflation = getInflationTarget(countryId, gameState?.currentYear);
+    const targetInflation = resolveEffectiveInflationTarget(
+      getInflationTarget(countryId, gameState?.currentYear),
+      bank.targetInflationOverride
+    );
     const neutralPrimeRate = getNeutralPrimeRate(countryId, gameState?.currentYear);
     const primeRate = finiteOr(bank.primeRate, neutralPrimeRate);
     const primeRateHistory = (bank.interestRateHistory ?? [])
@@ -219,6 +302,7 @@ export async function loadInflationDiagnostics(
     // Same signal the turn uses: the median annualized national price change,
     // not the price level against the frozen seed base.
     const commodityPressure = commodityPressureForCountry(commoditySnapshots, countryId);
+    const shortagePressure = commodityShortagePressureForCountry(commoditySnapshots, countryId);
 
     // Members of a shared currency without their own FX doc inherit the
     // currency anchor's rate (SCO/WAL → GBP under UK) — mirrors inflationRecalc.
@@ -256,7 +340,27 @@ export async function loadInflationDiagnostics(
       nationalCostOfLiving,
       nationalCostOfLivingBaseline
     );
-    const policyStancePressure = finiteOr(bank.policyInflationPressure, 0);
+    const centralBankScrutiny = finiteOr(bank.chairInfamy, 0);
+    const policyStancePressure = computeToolkitPolicyPressurePp({
+      basePolicyStancePressure: finiteOr(bank.policyInflationPressure, 0),
+      bankReserveRequirement: bank.bankReserveRequirement,
+      baselineReserveRequirement: defaultReserveRequirement(getEraUnitScale(gameState?.preset)),
+      iorbRate: bank.iorbRate,
+      primeRate,
+      forwardGuidance: bank.forwardGuidance,
+      credibilityMultiplier: transmissionMultiplier(centralBankScrutiny),
+    });
+    const moneySupplyGrowthPct = moneySupplyEnabled
+      ? finiteOr(moneyGrowthByCurrency.get(currencyCode), gdpGrowth)
+      : gdpGrowth;
+    const moneyGrowthCoeff = moneyGrowthCoefficient(
+      resolveMonetaryRegime(fxDoc?.monetaryRegime),
+      PEGGED_MONEY_GROWTH_COEFF
+    );
+    const measuredGap = nationalOutputGap(
+      statesByCountry.get(countryId) ?? [],
+      gameState?.currentTurn ?? currentTurn
+    );
 
     const { rate: computedRate, breakdown } = calculateInflationWithBreakdown({
       targetInflation,
@@ -269,11 +373,17 @@ export async function loadInflationDiagnostics(
       tariffRate,
       wageGrowth,
       commodityPressure,
+      shortagePressure,
+      regimeV2Enabled: gameConfig?.inflationRegimeV2Enabled === true,
       forexPressure,
       savingsPressure,
       policyStancePressure,
+      moneySupplyGrowthPct,
+      moneyGrowthCoeff,
+      centralBankScrutiny,
       housingCostPressure,
       previousInflation,
+      ...(measuredGap ? { outputGap: measuredGap.gap, outputGapWeight: measuredGap.weight } : {}),
     });
 
     const storedRate =
@@ -318,6 +428,11 @@ export async function loadInflationDiagnostics(
         nationalCostOfLiving,
         nationalCostOfLivingBaseline,
         housingCostPressure,
+        moneySupplyGrowthPct,
+        moneyGrowthCoeff,
+        centralBankScrutiny,
+        outputGap: measuredGap?.gap ?? null,
+        outputGapWeight: measuredGap?.weight ?? null,
         fxRate,
         fxBaseRate,
       },
