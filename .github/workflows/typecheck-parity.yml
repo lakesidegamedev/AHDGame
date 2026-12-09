@@ -38,4 +38,4 @@ jobs:
       - name: Typecheck with the pinned JS compiler
         run: npm run typecheck -- --tsc --clean
         env:
-          NODE_OPTIONS: --max-old-space-size=12288
+          NODE_OPTIONS: --max-old-space-size=6144
