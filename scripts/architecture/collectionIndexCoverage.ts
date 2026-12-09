@@ -137,6 +137,65 @@ export const PRIMARY_KEY_INDEX_POLICIES: Readonly<Record<string, string>> = {
     "One document per country, upserted and read by its country _id; the 12-point history lives inside it.",
   crisisAlertState:
     "One document per active crisis, read in one bounded $in by crisis id and upserted by that _id once a turn; no secondary scans.",
+  commodityPrice:
+    "Retired singular name retained for reset cleanup. The current price store is commodityPrices.",
+  conflictCivilianLossHistory:
+    "Batch receipts are upserted by deterministic _id and verified by a list of those ids, with batchId guarding the verification.",
+  counters:
+    "Sequence counters are read and advanced by named _id. Reset also matches the party prefix on _id.",
+  covertNuclearPrograms:
+    "One programme document per country, read and written by country _id; the turn batches the configured country ids.",
+  crisisAutoCooldowns:
+    "One row per configured template and scope, upserted by their combined _id. The turn loads the whole cooldown map.",
+  defenceProcurementAllocations:
+    "Reservations are read and updated by the allocation window _id. Amounts and reservation markers guard writes to that window.",
+  demographicCategories:
+    "Retired voter-group catalogue retained for reset cleanup. The current electorate comes from census data.",
+  financialCrisisBankActions:
+    "The application inserts an action receipt and recovers it by deterministic _id. A replay fixture checks its interaction directly.",
+  financialCrisisCreditHistory:
+    "One document per country stores a rolling observations array. The turn reads the whole roster and upserts by country _id.",
+  gameState:
+    "The world clock and control record use _id current, with a legacy main fallback. Turn and reset predicates guard the singleton.",
+  governmentAccountability:
+    "The approval pass loads all responsibility observations and upserts by country, region scope and responsible party or officeholder encoded in _id.",
+  influenceHistory:
+    "Legislative leadership actions append influence receipts. The application has no readers.",
+  internationalOrganizations:
+    "The authored organizations are defined in code. The seeder writes the separate membership and leadership collections; this manifest name has no MongoDB access path.",
+  leadershipElections:
+    "Legacy whip target validation reads the election by _id, with status guarding that row.",
+  nuclearPrograms:
+    "One programme per country, read and written by country _id or loaded in a full roster. Turn reads batch exact country ids.",
+  officials: "Retired name retained for reset cleanup. Office data is read from electedOfficials.",
+  partyMembers:
+    "Legacy membership rows are scanned in full by the game health orphan audit, which joins to politicalParties by the party _id.",
+  playerEndorsementLocks:
+    "Each claim uses the lock _id. Expiry guards acquisition and the token guards release of that row.",
+  politicalCabinetContribution:
+    "One rollup per country, read and upserted by country _id or by a batch of requested country ids.",
+  posts: "Legacy reset collection with no application reads or writes.",
+  redistrictLedger:
+    "Redistricting appends one audit receipt per change. The application has no readers.",
+  regimeEscalation:
+    "One escalation document per country, read and updated by country _id; decision predicates guard that row.",
+  seedDiagnosticBaselines:
+    "The saved diagnostic baseline is a singleton, read and replaced by _id current.",
+  singleplayerRuntime:
+    "The singleplayer operator's control state is read and upserted by _id current.",
+  stateMetricBaselines:
+    "Legacy baseline store retained for reset cleanup by region _id. The standalone German seed also keys writes by region _id.",
+  stateMetricHistory:
+    "Non-macro series are embedded in one legacy document per scope and read by state or national scope _id.",
+  ukDevolution: "One UK devolution document, read and updated by _id UK.",
+  ukGovernment: "UK government fallback and confidence history are read by _id current.",
+  ukNhsState: "One NHS quality document, read and updated by _id current.",
+  ukPartyLeadership:
+    "One leadership rules and history document per party, read and updated by country and party encoded in _id.",
+  unifiedCabinetMembers:
+    "Dormant cabinet collection retained for reset cleanup. The application uses cabinetMembers.",
+  voteTallies:
+    "Legacy reset collection with no application reads or writes. Election tallies use electionVoteTallies.",
 };
 
 export function missingCollectionIndexPolicies(
