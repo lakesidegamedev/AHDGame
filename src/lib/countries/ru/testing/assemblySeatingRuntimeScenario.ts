@@ -1,3 +1,5 @@
+import type { RussianDumaResultRecord } from "../dumaElectionResult";
+import type { RussianCouncilResultRecord } from "../councilElectionResult";
 import { ObjectId, type ClientSession, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { russianAssemblySeatingScenario } from "./assemblySeatingScenario";
@@ -33,7 +35,7 @@ export function russianAssemblySeatingRuntimeScenario() {
     mandateSinceTurn: 129,
     resolvedOnTurn: 141,
     createdAt: new Date(1000),
-  };
+  } as const;
   const nominees = (rows: typeof ballots.duma.nominees) =>
     rows.map((row) => ({
       ...row,
@@ -50,26 +52,25 @@ export function russianAssemblySeatingRuntimeScenario() {
       ruFirstCouncilElectionCohortId: councilRoot,
     },
   ]);
-  mem.seed("russianDumaElectionResults", [
-    {
-      ...base,
-      _id: dumaRoot.toHexString(),
-      cohortId: dumaRoot,
-      ballots: ballots.duma.ballots,
-      nominees: nominees(ballots.duma.nominees),
-      result: resolveRussianDumaCohort(ballots.duma.ballots),
-    },
-  ]);
-  mem.seed("russianCouncilElectionResults", [
-    {
-      ...base,
-      _id: councilRoot.toHexString(),
-      cohortId: councilRoot,
-      ballots: ballots.council.ballots,
-      nominees: nominees(ballots.council.nominees),
-      result: resolveRussianCouncilCohort(ballots.council.ballots),
-    },
-  ]);
+  const duma: RussianDumaResultRecord & Record<string, unknown> = {
+    ...base,
+    _id: dumaRoot.toHexString(),
+    cohortId: dumaRoot,
+    ballots: ballots.duma.ballots,
+    votesByElection: {},
+    nominees: nominees(ballots.duma.nominees),
+    result: resolveRussianDumaCohort(ballots.duma.ballots),
+  };
+  const council: RussianCouncilResultRecord & Record<string, unknown> = {
+    ...base,
+    _id: councilRoot.toHexString(),
+    cohortId: councilRoot,
+    ballots: ballots.council.ballots,
+    nominees: nominees(ballots.council.nominees),
+    result: resolveRussianCouncilCohort(ballots.council.ballots),
+  };
+  mem.collection("russianDumaElectionResults").docs.push(duma);
+  mem.collection("russianCouncilElectionResults").docs.push(council);
   const owners = [
     ...new Set([...ballots.duma.nominees, ...ballots.council.nominees].map((row) => row.ownerId)),
   ];
@@ -141,6 +142,8 @@ export function russianAssemblySeatingRuntimeScenario() {
   ]);
   return {
     mem,
+    duma,
+    council,
     dumaRoot,
     councilRoot,
     owners,

@@ -125,8 +125,7 @@ export interface ConditionsSignal {
 export function buildConditionsSignal(params: {
   inflationRate: number | undefined;
   /** Raw stateMetrics document (national-scope doc). */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  stateMetrics: Record<string, any> | null | undefined;
+  stateMetrics: Record<string, unknown> | null | undefined;
 }): ConditionsSignal {
   const inflationRate = params.inflationRate;
   const weakDomains: Record<string, number> = {};
@@ -134,9 +133,10 @@ export function buildConditionsSignal(params: {
 
   const metrics = params.stateMetrics ?? {};
   for (const [category, metricMap] of Object.entries(METRIC_TO_DOMAIN)) {
-    const categoryDoc = metrics[category] ?? {};
+    const categoryDoc = metrics[category];
+    if (!categoryDoc || typeof categoryDoc !== "object") continue;
     for (const [metricId, domain] of Object.entries(metricMap)) {
-      const mv = categoryDoc[metricId];
+      const mv: unknown = Reflect.get(categoryDoc, metricId);
       if (mv == null) continue;
       // Support StateMetricValue shape {value} or a raw number
       const raw = typeof mv === "object" && "value" in mv ? mv.value : mv;

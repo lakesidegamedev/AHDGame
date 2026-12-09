@@ -118,11 +118,12 @@ export function PlayerWhipPanel({
 
   useEffect(() => {
     let cancelled = false;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    fetchJson<any>(leadershipUrl, { feature: "player-whip-leadership" })
+    fetchJson<Record<string, LeadershipElectionItem[]>>(leadershipUrl, {
+      feature: "player-whip-leadership",
+    })
       .then((data) => {
         if (cancelled) return;
-        const all = Object.values(data).flat() as LeadershipElectionItem[];
+        const all = Object.values(data).flat();
         setLeadershipItems(
           all.filter(
             (e) => !(e.targetType === "scotusNomination" || e.type?.startsWith("Cabinet:"))

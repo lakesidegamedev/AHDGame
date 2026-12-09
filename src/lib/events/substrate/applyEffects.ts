@@ -1,3 +1,4 @@
+import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";
 import { ensureGovernmentApproval } from "@/lib/approval/ensureGovernmentApproval";
 import type { AnyBulkWriteOperation } from "mongodb";
 import { approvalDeltaUpdate } from "@/lib/approval/rules/adjustment";
@@ -128,7 +129,7 @@ async function applyCountryEffects(
     );
   }
 
-  const approvalOps: AnyBulkWriteOperation<Document>[] = [];
+  const approvalOps: AnyBulkWriteOperation<GovernmentApproval>[] = [];
   for (const [effectIndex, effect] of effects.entries()) {
     const effectKey = `${ctx.instance._id.toHexString()}:${effectIndex}`;
     switch (effect.type) {
@@ -180,7 +181,7 @@ async function applyCountryEffects(
         approvalOps.push({
           updateOne: {
             filter: {
-              _id: countryId as unknown as ObjectId,
+              _id: countryId,
               ...(ctx.treasuryCashLedgerEnabled ? { appliedEventEffects: { $ne: effectKey } } : {}),
             },
             update: approvalDeltaUpdate(
@@ -290,7 +291,7 @@ async function applyCountryEffects(
   }
   if (approvalOps.length) {
     await ensureGovernmentApproval(ctx.db, [countryId]);
-    await governmentApprovalsCollection<Document>(ctx.db).bulkWrite(approvalOps, { ordered: true });
+    await governmentApprovalsCollection(ctx.db).bulkWrite(approvalOps, { ordered: true });
   }
 }
 
@@ -524,10 +525,7 @@ export async function applyCountryApprovalDelta(
   delta: number
 ): Promise<void> {
   if (delta === 0) return;
-  await governmentApprovalsCollection<Document>(db).updateOne(
-    { _id: countryId as unknown as ObjectId },
-    approvalDeltaUpdate(delta)
-  );
+  await governmentApprovalsCollection(db).updateOne({ _id: countryId }, approvalDeltaUpdate(delta));
 }
 
 export async function applyDeclarativeEffects(

@@ -6,7 +6,6 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { createModAuditLog } from "@/lib/modAuditLog";
 import { getSupporterRequestsCollection } from "@/lib/db/collections/supporterRequests";
 import type { NPP } from "@/lib/db/types/npp";
-import type { User } from "@/lib/db/types/user";
 import { nameCollidesWithUser } from "@/lib/supporter/requestValidation";
 import { notifySubmitterOfSupporterDecision } from "@/lib/supporter/reviewNotifications";
 import { escapeRegex } from "@/lib/utils/escapeRegex";
@@ -52,7 +51,7 @@ export async function POST(_request: Request, { params }: RouteContext) {
     const now = new Date();
     const moderatorId = new ObjectId(moderator.userId);
 
-    let renameTarget: NPP | null = null;
+    let renameTarget: Pick<NPP, "_id" | "countryId" | "name" | "retiredAt"> | null = null;
     if (req.kind === "wall-name") {
       if (!req.proposedName) {
         return errorResponse(400, "Request is missing a proposed name.");
@@ -61,7 +60,10 @@ export async function POST(_request: Request, { params }: RouteContext) {
       if (!req.nppId || !req.proposedNppName) {
         return errorResponse(400, "Request is missing rename details.");
       }
-      renameTarget = await nppsCollection(db).findOne({ _id: req.nppId });
+      renameTarget = await nppsCollection(db).findOne(
+        { _id: req.nppId },
+        { projection: { _id: 1, countryId: 1, name: 1, retiredAt: 1 } }
+      );
       if (!renameTarget || renameTarget.retiredAt) {
         return errorResponse(409, "The target politician no longer exists or is retired.");
       }

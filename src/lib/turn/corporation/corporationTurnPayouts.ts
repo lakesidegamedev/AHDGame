@@ -396,18 +396,15 @@ async function settleCorporationTurnPayoutsWork(
     await Promise.all([
       sectorBoostOps.length > 0
         ? runJournaledStep(journal, "rdSectorBoosts", "refuse", () =>
-            corporateSectorsCollection<Document>(db)
-              // bulkWrite op array type doesn't satisfy AnyBulkWriteOperation narrowing, runtime shape is valid
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              .bulkWrite(sectorBoostOps as any[])
+            corporateSectorsCollection(db)
+              .bulkWrite(sectorBoostOps)
               .then(() => undefined)
           )
         : Promise.resolve(),
       capacityBoostOps.length > 0
         ? runJournaledStep(journal, "rdCapacityBoosts", "refuse", () =>
-            stateResourceCapacityCollection<Document>(db)
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              .bulkWrite(capacityBoostOps as any[])
+            stateResourceCapacityCollection(db)
+              .bulkWrite(capacityBoostOps)
               .then(() => undefined)
           )
         : Promise.resolve(),

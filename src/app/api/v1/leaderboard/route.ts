@@ -105,7 +105,27 @@ export async function GET(request: Request) {
     const npps = playersOnly
       ? []
       : await nppsCollection(db)
-          .find({ retiredAt: null, ...countryFilter })
+          .find(
+            { retiredAt: null, ...countryFilter },
+            {
+              projection: {
+                _id: 1,
+                name: 1,
+                party: 1,
+                homeState: 1,
+                "currentOffice.type": 1,
+                "currentOffice.state": 1,
+                "currentOffice.seatsHeld": 1,
+                "currentOffice.senateClass": 1,
+                "currentOffice.constituency": 1,
+                "currentOffice.chamberClass": 1,
+                "currentOffice.positionId": 1,
+                politicalInfluence: 1,
+                favorability: 1,
+                avatarUrl: 1,
+              },
+            }
+          )
           .sort({ [sortField]: -1, name: 1 })
           .toArray();
 

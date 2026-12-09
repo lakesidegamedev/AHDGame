@@ -54,6 +54,29 @@ interface CollectionDescriptor {
   indexes: Document[];
 }
 
+function isDocument(value: unknown): value is Document {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function decodeCollectionDescriptor(
+  payload: Uint8Array,
+  options?: Parameters<typeof BSON.deserialize>[1]
+): CollectionDescriptor {
+  const {
+    name,
+    indexes,
+    options: collectionOptions,
+  }: Record<string, unknown> = BSON.deserialize(payload, options);
+  if (
+    typeof name !== "string" ||
+    !Array.isArray(indexes) ||
+    !indexes.every(isDocument) ||
+    (collectionOptions != null && !isDocument(collectionOptions))
+  )
+    throw new Error("The save file is damaged.");
+  return { name, options: collectionOptions ?? {}, indexes };
+}
+
 /** Collects frames into ~1 MiB writes so gzip sees large buffers, not millions of tiny ones. */
 class FrameWriter {
   private pending: Buffer[] = [];
@@ -164,8 +187,8 @@ export async function writeSaveArchive(db: Db, file: string): Promise<SaveArchiv
       let count = 0;
       const cursor = db
         .collection(collection.name)
-        .find({}, { session, raw: true, batchSize: 2000 } as never);
-      for await (const raw of cursor as unknown as AsyncIterable<Uint8Array>) {
+        .find<Uint8Array>({}, { session, raw: true, batchSize: 2000 });
+      for await (const raw of cursor) {
         await writer.frame(FRAME_DOCUMENT, raw);
         count += 1;
       }
@@ -379,12 +402,9 @@ export async function restoreSaveArchive(db: Db, file: string): Promise<SaveArch
     if (failure) break;
     switch (frame.type) {
       case FRAME_COLLECTION: {
-        const descriptor = BSON.deserialize(
-          frame.payload,
-          DECODE
-        ) as unknown as CollectionDescriptor;
+        const descriptor = decodeCollectionDescriptor(frame.payload, DECODE);
         // The same payload decoded to plain numbers gives comparable index signatures.
-        const plain = BSON.deserialize(frame.payload) as unknown as CollectionDescriptor;
+        const plain = decodeCollectionDescriptor(frame.payload);
         const existing = live.get(descriptor.name) ?? null;
         const options = JSON.stringify(plain.options ?? {});
         seen.add(descriptor.name);

@@ -92,10 +92,10 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/admin/seed/runCoreSeed.ts",
     owner: "runSeed",
     argument: "entry.name",
-    scopeHash: "29c541cd8ca28064f303d1a3582086b760d7dbba6bb709f580780e9bac492b89",
+    scopeHash: "e58d77a392105c7d043830caafc2e77365da7b6c868ac86a2964b5686f5623c6",
     count: 1,
     reason:
-      "Reviewed county reseed compatibility: only the literal states update now preserves live population, and the US census lean seeding no longer stores group rows. The reset filter no longer special-cases the retired voter-group category collection. Reviewed rebase and minor-party additions: preset forwarding and preset-filtered party seeding changed; the existing reset entry.name selector, registry, filters and dynamic call count are unchanged. Minor chapters use the existing statePartyOrg getter and lifecycle; no new dynamic collection scope is permitted.",
+      "Reviewed county reseed compatibility: only the literal states update now preserves live population, and the US census lean seeding no longer stores group rows. The reset filter no longer special-cases the retired voter-group category collection. Reviewed rebase and minor-party additions: preset forwarding and preset-filtered party seeding changed; the existing reset entry.name selector, registry, filters and dynamic call count are unchanged. Minor chapters use the existing statePartyOrg getter and lifecycle; no new dynamic collection scope is permitted. Typed db.collection<{ _id: string | ObjectId }>(entry.name) replaces as any with unchanged selector and filter.",
   },
   {
     file: "src/lib/admin/seed/seedRegionMetrics.ts",
@@ -152,17 +152,19 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/banking/atomicDocumentSettlement.ts",
     owner: "resumeAtomicDocumentSettlement",
     argument: "plan.collection",
-    scopeHash: "a0cac859223df2a6ceb00bc30219ccdf4472567e636bb97f7724d335612c2a20",
+    scopeHash: "3d13c2743d8899a830e9fccf3d5d6fe3f1888f39c365ad270508d5d038104132",
     count: 1,
-    reason: "The persisted transaction or recovery record carries its destination collection.",
+    reason:
+      "The persisted transaction or recovery record carries its destination collection. Typed db.collection<AtomicTarget>(plan.collection) preserves the same selector and recovery scope.",
   },
   {
     file: "src/lib/banking/atomicDocumentSettlement.ts",
     owner: "settleAtomicDocumentTransition",
     argument: "projection.collection",
-    scopeHash: "d866520ac2728bedb0b7e6171265146a6a966bbcff65b4d3f11952f3204bb937",
+    scopeHash: "db6c9d1854753f9cb7d6bb918d56b34162a69eb3ae0b7de457653bf2792ec279",
     count: 1,
-    reason: "The persisted transaction or recovery record carries its destination collection.",
+    reason:
+      "The persisted transaction or recovery record carries its destination collection. Typed db.collection<AtomicTarget>(projection.collection) replaces an untyped collection call with unchanged scope.",
   },
   {
     file: "src/lib/banking/sovereignCouponBatchPayout.ts",
@@ -208,9 +210,10 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/banking/moneyMove.ts",
     owner: "deliverCashLegsInBatch",
     argument: "collection",
-    scopeHash: "554017c160f5592778a1f81125547a005c5626c9214b0daf1138a06ce82d1fbf",
+    scopeHash: "a1c9201ff98eda8a64b94b4256add66f103d4be8f6f92968814cb2667ace9d09",
     count: 1,
-    reason: "The persisted transaction or recovery record carries its destination collection.",
+    reason:
+      "The persisted transaction or recovery record carries its destination collection. Typed collection generic preserves the exact batch cash-leg selector and write scope.",
   },
   {
     file: "src/lib/banking/projectionSettlement.ts",
@@ -248,10 +251,10 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/corporations/commands/acquisitions/acquisitionSettlement.ts",
     owner: "applyAcquisitionLeg",
     argument: "leg.collection",
-    scopeHash: "def0889ffde1d1f9fdd6ab9b18a438149ffb6ca5e1ed09efe246e70acda3800a",
+    scopeHash: "dc44e646b6a23794d19f4d7f9cbb0f202736cd98fe34e4866046f9c89229b7a7",
     count: 1,
     reason:
-      "Reviewed acquisition legs pin the saved wallet currency and reject pending withholding and payables. The selector still targets only characters, imperialCharacters or corporations and inherits actor reset coverage.",
+      "Reviewed acquisition legs pin the saved wallet currency and reject pending withholding and payables. The selector still targets only characters, imperialCharacters or corporations and inherits actor reset coverage. Typed collection handle replaces double cast with unchanged scope.",
   },
   {
     file: "src/lib/corporations/commands/acquisitions/acquisitionSettlement.ts",
@@ -594,19 +597,19 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/singleplayer/saveArchive.ts",
     owner: "restoreSaveArchive",
     argument: "descriptor.name",
-    scopeHash: "f373553af419b5d65fad397d24fd38caf0ffe3f4728029d3c68fc348fc70bd94",
+    scopeHash: "4a7dfa9dc37af248168ca5074f0fcb7cd0c1e4a2507b2e05edfdbf275f9ca904",
     count: 1,
     reason:
-      "Singleplayer saves copy every collection of the local world database by name, from the live database or from a save file of that world on the player's own machine. Loopback-only routes; no hosted path.",
+      "Singleplayer saves copy every collection of the local world database by name, from the live database or from a save file of that world on the player's own machine. Loopback-only routes; no hosted path. Typed collection<Document> handle replaces double cast with unchanged selector.",
   },
   {
     file: "src/lib/singleplayer/saveArchive.ts",
     owner: "writeSaveArchive",
     argument: "collection.name",
-    scopeHash: "11a465166e3a8407efa3bc8f15fb09f5883ad6c9d59f0052e1948635e6498609",
+    scopeHash: "41df11a057efc51084b2399f3736bee0d6ecbb9de1799731db514c4986d01dce",
     count: 1,
     reason:
-      "Singleplayer saves copy every collection of the local world database by name, from the live database or from a save file of that world on the player's own machine. Loopback-only routes; no hosted path.",
+      "Singleplayer saves copy every collection of the local world database by name, from the live database or from a save file of that world on the player's own machine. Loopback-only routes; no hosted path. Typed collection<Document> handle replaces double cast with unchanged selector.",
   },
 ];
 

@@ -1,3 +1,5 @@
+import type { ElectoralVoteResult, StateTurnSnapshot } from "@/lib/elections/electoralVoteService";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { NextResponse } from "next/server";
 import { oneRowPerTurn } from "@/lib/elections/rules/turnSlice";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
@@ -17,6 +19,14 @@ import { electionCandidatesCollection } from "@/lib/db/repositories/electionCand
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 import { primarySnapshotsCollection } from "@/lib/db/repositories/primarySnapshots";
 import { loadChamberResult } from "@/lib/wiki/chamberElectionResult";
+
+type WikiElectionTally = ElectionVoteTally &
+  Pick<ElectoralVoteResult, "electoralMapData" | "stateVoteData"> & {
+    stateVotesOverTime?: Record<
+      string,
+      (Omit<StateTurnSnapshot, "recordedAt"> & { recordedAt: string })[]
+    >;
+  };
 
 const ELECTION_TYPE_LABELS: Record<string, string> = {
   president: "President",
@@ -96,7 +106,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
     const [state, voteTally, parties, gameState] = await Promise.all([
       statesCollection(db).findOne({ _id: election.state, countryId: election.countryId }),
-      electionVoteTalliesCollection(db).findOne({ electionId }),
+      electionVoteTalliesCollection<WikiElectionTally>(db).findOne({ electionId }),
       // Filter parties by election's country to avoid cross-country sequential ID collisions
       politicalPartiesCollection(db)
         .find({ countryId: election.countryId ?? "US" })
@@ -217,41 +227,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
           turnSnapshots: voteTally.turnSnapshots ?? [],
           electoralVotesByCandidate: voteTally.electoralVotesByCandidate ?? undefined,
           totalVotesByUnit: voteTally.totalVotesByUnit ?? undefined,
-          electoralMapData:
-            (
-              voteTally as unknown as {
-                electoralMapData?: Record<
-                  string,
-                  { color: string; label: string; tooltip: string[] }
-                >;
-              }
-            ).electoralMapData ?? undefined,
-          stateVoteData:
-            (
-              voteTally as unknown as {
-                stateVoteData?: Record<
-                  string,
-                  {
-                    votesByCandidate: Record<string, number>;
-                    evByCandidate: Record<string, number>;
-                  }
-                >;
-              }
-            ).stateVoteData ?? undefined,
-          stateVotesOverTime:
-            (
-              voteTally as unknown as {
-                stateVotesOverTime?: Record<
-                  string,
-                  {
-                    turn: number;
-                    recordedAt: string;
-                    cumulativeVotes: Record<string, number>;
-                    sharesPct: Record<string, number>;
-                  }[]
-                >;
-              }
-            ).stateVotesOverTime ?? undefined,
+          electoralMapData: voteTally.electoralMapData ?? undefined,
+          stateVoteData: voteTally.stateVoteData ?? undefined,
+          stateVotesOverTime: voteTally.stateVotesOverTime ?? undefined,
           resolutionMode: voteTally.resolutionMode ?? undefined,
           contingentResult: voteTally.contingentResult ?? undefined,
         }

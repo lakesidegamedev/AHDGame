@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 import { handleRouteError } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { requireModerator } from "@/lib/api/requireModerator";
-import type { PoliticalParty } from "@/lib/db/types/party";
-import type { User } from "@/lib/db/types/user";
 import { eligibleIdentitySignals } from "@/lib/auth/identitySignals";
 import { loadRecentIdentityValues } from "@/lib/identityHistory/recentValues";
 import { hashSensitiveSignal } from "@/lib/utils/hashSignal";
@@ -34,7 +32,9 @@ export async function GET() {
       .find({ role: { $ne: "admin" } })
       .toArray();
 
-    const characters = await charactersCollection(db).find({}).toArray();
+    const characters = await charactersCollection(db)
+      .find({}, { projection: { _id: 1, userId: 1, name: 1, party: 1, countryId: 1 } })
+      .toArray();
     const charByUser = new Map(characters.map((c) => [c.userId.toString(), c]));
 
     const parties = await politicalPartiesCollection(db)

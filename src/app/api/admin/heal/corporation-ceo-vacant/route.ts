@@ -1,3 +1,4 @@
+import type { Corporation } from "@/lib/db/types/corporation";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
@@ -17,6 +18,8 @@ interface CeoVote {
  * missing the explicit ceoVacant field. These corps may be treated as vacant by
  * code that checks ceoVacant without a fallback.
  */
+type LegacyCorporation = Omit<Corporation, "ceoId"> & { ceoId?: Corporation["ceoId"] | null };
+
 export async function GET() {
   try {
     const auth = await requireAdmin();
@@ -25,18 +28,18 @@ export async function GET() {
     const db = await getDb();
 
     // Corps with a ceoId but no ceoVacant field at all
-    const missingField = await corporationsCollection(db)
+    const missingField = await corporationsCollection<LegacyCorporation>(db)
       .find({
-        ceoId: { $ne: null as unknown as undefined },
+        ceoId: { $ne: null },
         ceoVacant: { $exists: false },
       })
       .project({ _id: 1, name: 1, sequentialId: 1, ceoId: 1 })
       .toArray();
 
     // Corps where ceoVacant is explicitly undefined/null (not boolean)
-    const nullField = await corporationsCollection(db)
+    const nullField = await corporationsCollection<LegacyCorporation>(db)
       .find({
-        ceoId: { $ne: null as unknown as undefined },
+        ceoId: { $ne: null },
         ceoVacant: { $type: "null" },
       })
       .project({ _id: 1, name: 1, sequentialId: 1, ceoId: 1 })
@@ -82,9 +85,9 @@ export async function POST() {
     const now = new Date();
 
     // Find corps missing the ceoVacant field that have a CEO
-    const affected = await corporationsCollection(db)
+    const affected = await corporationsCollection<LegacyCorporation>(db)
       .find({
-        ceoId: { $ne: null as unknown as undefined },
+        ceoId: { $ne: null },
         $or: [{ ceoVacant: { $exists: false } }, { ceoVacant: { $type: "null" } }],
       })
       .toArray();
@@ -101,7 +104,7 @@ export async function POST() {
 
     for (const corp of affected) {
       // Set ceoVacant: false explicitly
-      await corporationsCollection(db).updateOne(
+      await corporationsCollection<LegacyCorporation>(db).updateOne(
         { _id: corp._id },
         { $set: { ceoVacant: false, updatedAt: now } }
       );

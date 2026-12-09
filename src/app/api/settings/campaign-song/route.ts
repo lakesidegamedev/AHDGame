@@ -55,9 +55,10 @@ export async function PATCH(request: Request) {
 
     const db = await getDb();
 
-    const character = await charactersCollection(db).findOne({
-      userId: new ObjectId(user.userId),
-    });
+    const character = await charactersCollection(db).findOne(
+      { userId: new ObjectId(user.userId) },
+      { projection: { _id: 1 } }
+    );
 
     if (!character) {
       return errorResponse(404, "Character not found");
