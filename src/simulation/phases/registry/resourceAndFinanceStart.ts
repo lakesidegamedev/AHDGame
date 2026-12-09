@@ -510,10 +510,20 @@ export function getResourceAndFinanceStartPhases(
               { checkpoint: true }
             )
           );
+          // Skip commodity repricing while corporation actions are paused so a funded
+          // world never reprices without a settled corporate turn or advances past it.
           const commodityTask = track(
-            runtime.runPhase("commodityPrices", () => processCommodityPriceTurn(newTurn), {
-              checkpoint: true,
-            })
+            corpActionsPaused
+              ? runtime
+                  .markPhaseSkipped(
+                    "commodityPrices",
+                    "manualPause",
+                    "Skipped because an admin paused corporation actions."
+                  )
+                  .then(() => null)
+              : runtime.runPhase("commodityPrices", () => processCommodityPriceTurn(newTurn), {
+                  checkpoint: true,
+                })
           );
           // LOC can withdraw savings, so the savings comparison must finish first.
           const lineOfCreditTask = track(
@@ -613,16 +623,24 @@ export function getResourceAndFinanceStartPhases(
           // contractIssuanceEnabled. Charges corps, credits issuers, lapses expired
           // offers/terms, and defaults on repeated non-payment.
           if (await isContractIssuanceEnabled(config)) {
-            const settlementResult = await runtime.runPhase("contractSettlement", () =>
-              settleExtractionContracts(
-                context.db,
-                newTurn,
-                context.realNow,
-                context.config?.treasuryCashLedgerEnabled === true
-              )
-            );
-            if (settlementResult) {
-              (phaseResults as Record<string, unknown>).contractSettlement = settlementResult;
+            if (corpActionsPaused) {
+              await runtime.markPhaseSkipped(
+                "contractSettlement",
+                "manualPause",
+                "Skipped because an admin paused corporation actions."
+              );
+            } else {
+              const settlementResult = await runtime.runPhase("contractSettlement", () =>
+                settleExtractionContracts(
+                  context.db,
+                  newTurn,
+                  context.realNow,
+                  context.config?.treasuryCashLedgerEnabled === true
+                )
+              );
+              if (settlementResult) {
+                (phaseResults as Record<string, unknown>).contractSettlement = settlementResult;
+              }
             }
           } else {
             await runtime.markPhaseSkipped(
