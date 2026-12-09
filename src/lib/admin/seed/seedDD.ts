@@ -83,7 +83,7 @@ export async function seedDDParties(
   // minor-tier AP/PS caps until partyTierTurn self-corrected from Org.
   preset: string
 ) {
-  const { ddParties } = await import("@/lib/seeds/dd/ddParties");
+  const { ddParties } = await import("@/lib/countries/dd/data/ddParties");
   const { isPartyValidForPreset, prunePresetMismatchedDefaultParties } =
     await import("@/lib/seeds/ensureDefaultParties");
 
@@ -204,7 +204,7 @@ export async function seedDDStateMetrics(
   // Both Cold-War bundles key the same eastern-Länder codes; each era carries
   // its own authored values. Mirror seedDDRegions' selectPresetBundle dispatch.
   const { ddStateMetrics } = await import("@/lib/countries/dd/data/ddStateMetrics");
-  const { ddStateMetrics1953 } = await import("@/lib/seeds/dd/ddStateMetrics1953");
+  const { ddStateMetrics1953 } = await import("@/lib/countries/dd/data/ddStateMetrics1953");
   const { selectPresetBundle } = await import("@/lib/seeds/presetSelector");
   const { writeSplitMetricsBulk } = await import("@/lib/macroMetrics/split");
   const metrics = selectPresetBundle<StateMetrics[]>(
@@ -264,7 +264,7 @@ export async function seedDDBaselines(
   }
   const { ddStateBaselines } = await import("@/lib/seeds/dd/ddStateBaselines");
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   for (const raw of ddStateBaselines) {
     const adjusted = is1979 ? applyEra1979BaselineAdjustments(raw) : raw;

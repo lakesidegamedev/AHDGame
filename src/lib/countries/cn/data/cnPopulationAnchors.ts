@@ -1,4 +1,4 @@
-import { cnStateMetrics } from "@/lib/seeds/cn/cnStateMetrics";
+import { cnStateMetrics } from "@/lib/countries/cn/data/cnStateMetrics";
 import type { PopulationAnchor } from "@/lib/countries/ie/data/iePopulationAnchors";
 
 /** Per-region population pyramid drivers for China, by reset preset. See

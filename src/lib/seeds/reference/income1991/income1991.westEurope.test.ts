@@ -29,13 +29,13 @@ import { frRegions1991 } from "@/lib/countries/fr/data/frRegions1991";
 import { grRegions1991 } from "@/lib/countries/gr/data/grRegions1991";
 import { itRegions1991 } from "@/lib/countries/it/data/itRegions1991";
 import { seRegions1991 } from "@/lib/countries/se/data/seRegions1991";
-import { atStateMetrics } from "@/lib/seeds/at/atStateMetrics";
-import { esStateMetrics } from "@/lib/seeds/es/esStateMetrics";
-import { fiStateMetrics } from "@/lib/seeds/fi/fiStateMetrics";
-import { frStateMetrics } from "@/lib/seeds/fr/frStateMetrics";
-import { grStateMetrics } from "@/lib/seeds/gr/grStateMetrics";
-import { itStateMetrics } from "@/lib/seeds/it/itStateMetrics";
-import { seStateMetrics } from "@/lib/seeds/se/seStateMetrics";
+import { atStateMetrics } from "@/lib/countries/at/data/atStateMetrics";
+import { esStateMetrics } from "@/lib/countries/es/data/esStateMetrics";
+import { fiStateMetrics } from "@/lib/countries/fi/data/fiStateMetrics";
+import { frStateMetrics } from "@/lib/countries/fr/data/frStateMetrics";
+import { grStateMetrics } from "@/lib/countries/gr/data/grStateMetrics";
+import { itStateMetrics } from "@/lib/countries/it/data/itStateMetrics";
+import { seStateMetrics } from "@/lib/countries/se/data/seStateMetrics";
 import {
   INCOME_1991_REGIONAL,
   gdpPerResident1991,

@@ -66,7 +66,7 @@ export async function seedHUParties(db: Db, log: (msg: string) => void, preset?:
     log(`[HU] skipping modern parties (preset ${activePreset})`);
     return;
   }
-  const { huParties } = await import("@/lib/seeds/hu/huParties");
+  const { huParties } = await import("@/lib/countries/hu/data/huParties");
   const { selectPartyRosterForPreset, prunePresetMismatchedDefaultParties } =
     await import("@/lib/seeds/ensureDefaultParties");
 

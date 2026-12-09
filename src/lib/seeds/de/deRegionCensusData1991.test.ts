@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { deRegionCensusData1991 } from "@/lib/countries/de/data/deRegionCensusData1991";
 import { deRegionCensusData } from "@/lib/countries/de/data/deRegionCensusData";
-import { deRegions } from "./deRegions";
+import { deRegions } from "../../countries/de/data/deRegions";
 
 const DIMS = {
   ethnicity: ["german", "turkish_russian_diaspora", "mena", "eu_southern_eastern", "other"],

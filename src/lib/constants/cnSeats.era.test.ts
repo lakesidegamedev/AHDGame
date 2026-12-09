@@ -12,8 +12,8 @@ import {
   getCnPeoplesCongressSeats,
   subNationalChamberSeats,
 } from "./states";
-import { cnRegions } from "@/lib/seeds/cn/cnRegions";
-import { cnRegions1953 } from "@/lib/seeds/cn/cnRegions1953";
+import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
+import { cnRegions1953 } from "@/lib/countries/cn/data/cnRegions1953";
 import { CN_NPC_1953 } from "./historicalSeats";
 import { getCountryConfig } from "./countries";
 

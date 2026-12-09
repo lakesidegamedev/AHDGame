@@ -17,7 +17,7 @@ import {
   type DeepSouthDryRun,
 } from "./deepSouthElectorateDryRun";
 import { conditionedOffsetsAtAnchor } from "@/lib/seeds/demographicCategories";
-import { stateCensusData1953 } from "@/lib/seeds/stateCensusData1953";
+import { stateCensusData1953 } from "@/lib/countries/us/data/usStateCensusData1953";
 import { ELECTORATE_REPRESENTATION_FRACTION } from "@/lib/demographics/granularElectorate";
 
 let run: DeepSouthDryRun;

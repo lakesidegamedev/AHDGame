@@ -3,8 +3,8 @@
 import { US_STATES } from "@/lib/countries/us/usStateCodes";
 import { UK_REGIONS } from "@/lib/constants/uk";
 import { JP_REGIONS } from "@/lib/constants/japan";
-import { deRegions } from "@/lib/seeds/de/deRegions";
-import { cnRegions } from "@/lib/seeds/cn/cnRegions";
+import { deRegions } from "@/lib/countries/de/data/deRegions";
+import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import type {
   ElectionsManageAction,

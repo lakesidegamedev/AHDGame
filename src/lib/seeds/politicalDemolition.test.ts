@@ -42,7 +42,7 @@ function demolishedDoc(raw: StateMetrics): StateMetrics {
 
 describe("evaluateModifiers on a demolished doc (spec §4 sweep)", () => {
   it("neither throws nor fires political-keyed named modifiers", async () => {
-    const { ukStateMetrics } = await import("@/lib/seeds/uk/ukStateMetrics");
+    const { ukStateMetrics } = await import("@/lib/countries/uk/data/ukStateMetrics");
     const doc = demolishedDoc({ ...ukStateMetrics[0], countryId: "UK" } as StateMetrics);
     const modifiers = evaluateModifiers(buildFlatMetrics(doc), {
       preset: "1953-default",

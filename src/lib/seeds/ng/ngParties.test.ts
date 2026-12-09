@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ngParties } from "./ngParties";
+import { ngParties } from "../../countries/ng/data/ngParties";
 import { isPartyValidForPreset } from "@/lib/seeds/ensureDefaultParties";
 
 const abbr = (preset: string) =>

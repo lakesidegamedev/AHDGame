@@ -58,7 +58,7 @@ export async function seedUKRegions(
 }
 
 export async function seedUKParties(db: Db, log: (msg: string) => void, preset?: string) {
-  const { ukParties } = await import("@/lib/seeds/uk/ukParties");
+  const { ukParties } = await import("@/lib/countries/uk/data/ukParties");
   const { isPartyValidForPreset, prunePresetMismatchedDefaultParties } =
     await import("@/lib/seeds/ensureDefaultParties");
 
@@ -111,7 +111,7 @@ export async function seedUKParties(db: Db, log: (msg: string) => void, preset?:
 }
 
 export async function seedNIParties(db: Db, log: (msg: string) => void) {
-  const { ukParties } = await import("@/lib/seeds/uk/ukParties");
+  const { ukParties } = await import("@/lib/countries/uk/data/ukParties");
   const { isPartyValidForPreset, prunePresetMismatchedDefaultParties } =
     await import("@/lib/seeds/ensureDefaultParties");
   // Respect the live preset gate — the DUP (founded 1971) must not be
@@ -356,15 +356,15 @@ export async function seedUKStateMetrics(
   }
   const is1991 = activePreset === "1991-default";
 
-  const { ukStateMetrics } = await import("@/lib/seeds/uk/ukStateMetrics");
-  const { applyEra1991Adjustments } = await import("@/lib/seeds/reference/stateMetrics1991");
+  const { ukStateMetrics } = await import("@/lib/countries/uk/data/ukStateMetrics");
+  const { applyEra1991Adjustments } = await import("@/lib/countries/us/data/usStateMetrics1991");
   // There was no 1953 branch here at all, only 1991 — so a 1953 UK seeded its
   // MODERN metrics (London at medianIncome 42,000, costOfLiving 145,
   // lifeExpectancy 81.5, broadbandAccess 97). seedUKBaselines already handled
   // all three eras, so the decay targets were 1953 while the metrics were 2021
   // and the country spent hundreds of turns gliding down; anything outside the
   // adjusted set stayed modern for the life of the world.
-  const { applyEra1953Adjustments } = await import("@/lib/seeds/reference/stateMetricsEra1953");
+  const { applyEra1953Adjustments } = await import("@/lib/countries/us/data/usStateMetricsEra1953");
   const is1953Metrics = activePreset === "1953-default";
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
@@ -416,13 +416,13 @@ export async function seedUKBaselines(
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1991BaselineAdjustments } = is1991
-    ? await import("@/lib/seeds/reference/stateBaselines1991")
+    ? await import("@/lib/countries/us/data/usStateBaselines1991")
     : { applyEra1991BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   for (const raw of ukStateBaselines) {
     const adjusted = is1991

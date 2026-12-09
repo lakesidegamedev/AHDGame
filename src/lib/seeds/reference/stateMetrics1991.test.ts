@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { applyEra1991Adjustments } from "./stateMetrics1991";
-import { applyEra1991BaselineAdjustments } from "./stateBaselines1991";
-import { deStateMetrics } from "@/lib/seeds/de/deStateMetrics";
-import { deStateBaselines } from "@/lib/seeds/de/deStateBaselines";
+import { applyEra1991Adjustments } from "../../countries/us/data/usStateMetrics1991";
+import { applyEra1991BaselineAdjustments } from "../../countries/us/data/usStateBaselines1991";
+import { deStateMetrics } from "@/lib/countries/de/data/deStateMetrics";
+import { deStateBaselines } from "@/lib/countries/de/data/deStateBaselines";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 
 describe("1991 era adjustment — per-region population anchors", () => {

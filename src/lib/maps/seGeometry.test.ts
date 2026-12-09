@@ -5,8 +5,8 @@ import {
   SE_REGION_CODES,
   isSwedenRegion,
 } from "@/lib/countries/se/data/seGeometry";
-import { seRegions } from "@/lib/seeds/se/seRegions";
-import { seRegions1953 } from "@/lib/seeds/se/seRegions1953";
+import { seRegions } from "@/lib/countries/se/data/seRegions";
+import { seRegions1953 } from "@/lib/countries/se/data/seRegions1953";
 
 describe("seGeometry", () => {
   it("codes exactly match the SE seed roster (both eras)", () => {

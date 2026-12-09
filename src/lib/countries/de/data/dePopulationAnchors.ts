@@ -1,4 +1,4 @@
-import { deStateMetrics } from "@/lib/seeds/de/deStateMetrics";
+import { deStateMetrics } from "@/lib/countries/de/data/deStateMetrics";
 import type { PopulationAnchor } from "@/lib/countries/ie/data/iePopulationAnchors";
 
 /**

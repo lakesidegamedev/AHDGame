@@ -100,7 +100,7 @@ const INHERENTLY_HEAVY = ["src/lib/seeds/regionCensusData.ts"];
  */
 const LEGACY_TRANSITIVE_COUNTRY_BOUNDARY = {
   count: 47,
-  sha256: "41550d878fdc67d7d25cc16d2d4766ff26ba12efe33a56d5c0e8582c4dea2ed1",
+  sha256: "2fe103213711133a47ba906f3d43fe4ff36cb3422f29f9cb808bd96d9eb68518",
 } as const;
 
 /** `import ... from` that is not `import type ... from`, and not a bare side-effect import. */

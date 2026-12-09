@@ -6,7 +6,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { seedWikiPages } from "@/lib/seeds/wiki";
+import { seedWikiPages } from "@/lib/seeds/wiki/seeder";
 
 const reseedSchema = z.object({
   force: z.boolean().optional(),

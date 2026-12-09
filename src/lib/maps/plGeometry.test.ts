@@ -5,8 +5,8 @@ import {
   PL_REGION_CODES,
   isPolandRegion,
 } from "@/lib/countries/pl/data/plGeometry";
-import { plRegions } from "@/lib/seeds/pl/plRegions";
-import { plRegions1953 } from "@/lib/seeds/pl/plRegions1953";
+import { plRegions } from "@/lib/countries/pl/data/plRegions";
+import { plRegions1953 } from "@/lib/countries/pl/data/plRegions1953";
 
 describe("plGeometry", () => {
   it("codes exactly match the PL seed roster (both eras)", () => {

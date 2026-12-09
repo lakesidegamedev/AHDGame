@@ -49,7 +49,7 @@ export async function seedTRRegions(
 }
 
 export async function seedTRParties(db: Db, log: (msg: string) => void, preset?: string) {
-  const { trParties } = await import("@/lib/seeds/tr/trParties");
+  const { trParties } = await import("@/lib/countries/tr/data/trParties");
   const { selectPartyRosterForPreset, prunePresetMismatchedDefaultParties } =
     await import("@/lib/seeds/ensureDefaultParties");
 
@@ -128,7 +128,7 @@ export async function seedTRStateMetrics(
   if (reset) {
     await macroMetricsCollection<Document>(db).deleteMany({ _id: { $in: TR_REGION_IDS } as never });
   }
-  const { trStateMetrics } = await import("@/lib/seeds/tr/trStateMetrics");
+  const { trStateMetrics } = await import("@/lib/countries/tr/data/trStateMetrics");
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
   const { apply1991IncomeVintage } = await import("@/lib/seeds/reference/income1991");
@@ -171,10 +171,10 @@ export async function seedTRBaselines(
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   const { apply1991IncomeVintageBaseline } = await import("@/lib/seeds/reference/income1991");
   for (const raw of trStateBaselines) {

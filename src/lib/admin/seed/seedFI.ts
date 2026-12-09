@@ -40,7 +40,7 @@ export async function seedFIRegions(
 }
 
 export async function seedFIParties(db: Db, log: (msg: string) => void, preset?: string) {
-  const { fiParties } = await import("@/lib/seeds/fi/fiParties");
+  const { fiParties } = await import("@/lib/countries/fi/data/fiParties");
   const { selectPartyRosterForPreset, prunePresetMismatchedDefaultParties } =
     await import("@/lib/seeds/ensureDefaultParties");
 
@@ -119,7 +119,7 @@ export async function seedFIStateMetrics(
   if (reset) {
     await macroMetricsCollection<Document>(db).deleteMany({ _id: { $in: FI_REGION_IDS } as never });
   }
-  const { fiStateMetrics } = await import("@/lib/seeds/fi/fiStateMetrics");
+  const { fiStateMetrics } = await import("@/lib/countries/fi/data/fiStateMetrics");
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
   // 1991 has no income overlay, so the ~1979 base income is replaced
@@ -162,10 +162,10 @@ export async function seedFIBaselines(
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   const vintage1991Baseline =
     preset === "1991-default"

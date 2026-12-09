@@ -5,8 +5,8 @@ import {
   AT_REGION_CODES,
   isAustriaRegion,
 } from "@/lib/countries/at/data/atGeometry";
-import { atRegions } from "@/lib/seeds/at/atRegions";
-import { atRegions1953 } from "@/lib/seeds/at/atRegions1953";
+import { atRegions } from "@/lib/countries/at/data/atRegions";
+import { atRegions1953 } from "@/lib/countries/at/data/atRegions1953";
 
 describe("atGeometry", () => {
   it("codes exactly match the AT seed roster (both eras)", () => {

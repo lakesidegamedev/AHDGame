@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { states2027 } from "./states2027";
+import { states2027 } from "../../countries/us/data/usStates2027";
 import { US_CONGRESS_PROJECTION_2027 } from "@/lib/countries/us/data/usCongressProjection2027";
 import { US_HOUSE_2027 } from "@/lib/countries/us/data/usHouse2027";
 

@@ -12,7 +12,7 @@ import { loadSeededStateMetrics } from "@/lib/states/conditions/seedMetricsLoade
 import { deriveCountryBoard } from "@/lib/politicalMetrics/derive/deriveFamilies";
 import { countryLeanFromParties } from "@/lib/politicalMetrics/derive/countryLean";
 import { partySeedsForPreset } from "@/lib/seeds/partySeedRegistry";
-import { cnRegions2027 } from "@/lib/seeds/cn/cnRegions2027";
+import { cnRegions2027 } from "@/lib/countries/cn/data/cnRegions2027";
 import { huStateMetrics2027 } from "@/lib/countries/hu/data/huStateMetrics2027";
 import { loadModernTransitionMetricsBundle } from "@/lib/admin/seed/seedModernTransitionCountries";
 import {
