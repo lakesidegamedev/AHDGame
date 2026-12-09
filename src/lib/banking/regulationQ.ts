@@ -4,7 +4,9 @@ import type { CountryId } from "@/lib/constants/countries";
 import type { BankCharter } from "@/lib/db/types/bank";
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import type { BankingLawDoc, RateCorridor } from "@/lib/banking/separationLaw";
+import { getBankId } from "@/lib/centralBank/helpers";
 import { bankingLawsCollection } from "@/lib/db/repositories/bankingLaws";
+import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 
 /**
  * Provisional Regulation Q corridor defaults - flagged for user review.
@@ -50,10 +52,19 @@ function isHistoricalEra(eraUnitScale: number): boolean {
  * Per-country `bankingLaws.depositCorridor` override wins; else era default.
  */
 export async function getDepositRateCorridor(db: Db, countryId: CountryId): Promise<RateCorridor> {
-  const law = await bankingLawsCollection<BankingLawDoc>(db).findOne(
-    { _id: countryId },
-    { projection: { depositCorridor: 1 } }
-  );
+  const [cb, law] = await Promise.all([
+    centralBanksCollection(db).findOne(
+      { _id: getBankId(countryId) },
+      { projection: { regQDepositCorridor: 1 } }
+    ),
+    bankingLawsCollection<BankingLawDoc>(db).findOne(
+      { _id: countryId },
+      { projection: { depositCorridor: 1 } }
+    ),
+  ]);
+  if (cb?.regQDepositCorridor) {
+    return cb.regQDepositCorridor;
+  }
   if (law?.depositCorridor) {
     return law.depositCorridor;
   }
@@ -63,13 +74,22 @@ export async function getDepositRateCorridor(db: Db, countryId: CountryId): Prom
 
 /**
  * Lending-rate offset corridor for `countryId` (pp vs prime).
- * Per-country `bankingLaws.lendingCorridor` override wins; else era default.
+ * Chair central-bank override wins, then `bankingLaws.lendingCorridor`, then era default.
  */
 export async function getLendingRateCorridor(db: Db, countryId: CountryId): Promise<RateCorridor> {
-  const law = await bankingLawsCollection<BankingLawDoc>(db).findOne(
-    { _id: countryId },
-    { projection: { lendingCorridor: 1 } }
-  );
+  const [cb, law] = await Promise.all([
+    centralBanksCollection(db).findOne(
+      { _id: getBankId(countryId) },
+      { projection: { regQLendingCorridor: 1 } }
+    ),
+    bankingLawsCollection<BankingLawDoc>(db).findOne(
+      { _id: countryId },
+      { projection: { lendingCorridor: 1 } }
+    ),
+  ]);
+  if (cb?.regQLendingCorridor) {
+    return cb.regQLendingCorridor;
+  }
   if (law?.lendingCorridor) {
     return law.lendingCorridor;
   }
@@ -79,22 +99,31 @@ export async function getLendingRateCorridor(db: Db, countryId: CountryId): Prom
 
 /** Both corridors for a country (one era-scale read when both fall back). */
 export async function getRateCorridors(db: Db, countryId: CountryId): Promise<RateCorridors> {
-  const law = await bankingLawsCollection<BankingLawDoc>(db).findOne(
-    { _id: countryId },
-    { projection: { depositCorridor: 1, lendingCorridor: 1 } }
-  );
+  const [cb, law] = await Promise.all([
+    centralBanksCollection(db).findOne(
+      { _id: getBankId(countryId) },
+      { projection: { regQDepositCorridor: 1, regQLendingCorridor: 1 } }
+    ),
+    bankingLawsCollection<BankingLawDoc>(db).findOne(
+      { _id: countryId },
+      { projection: { depositCorridor: 1, lendingCorridor: 1 } }
+    ),
+  ]);
 
-  if (law?.depositCorridor && law?.lendingCorridor) {
-    return { deposit: law.depositCorridor, lending: law.lendingCorridor };
+  const depositOverride = cb?.regQDepositCorridor ?? law?.depositCorridor;
+  const lendingOverride = cb?.regQLendingCorridor ?? law?.lendingCorridor;
+
+  if (depositOverride && lendingOverride) {
+    return { deposit: depositOverride, lending: lendingOverride };
   }
 
   const eraUnitScale = await loadWorldEraUnitScale(db);
   const historical = isHistoricalEra(eraUnitScale);
   return {
     deposit:
-      law?.depositCorridor ?? (historical ? HISTORICAL_DEPOSIT_CORRIDOR : MODERN_DEPOSIT_CORRIDOR),
+      depositOverride ?? (historical ? HISTORICAL_DEPOSIT_CORRIDOR : MODERN_DEPOSIT_CORRIDOR),
     lending:
-      law?.lendingCorridor ?? (historical ? HISTORICAL_LENDING_CORRIDOR : MODERN_LENDING_CORRIDOR),
+      lendingOverride ?? (historical ? HISTORICAL_LENDING_CORRIDOR : MODERN_LENDING_CORRIDOR),
   };
 }
 

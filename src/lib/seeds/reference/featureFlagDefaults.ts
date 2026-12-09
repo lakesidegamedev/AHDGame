@@ -71,6 +71,8 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   nppFragileMarketSupplyEnabled: true,
   lineOfCreditEnabled: true,
   moneySupplyEnabled: true,
+  // Opt-in Inflation & Hyperinflation V2 regime: starts off (Legacy V1) until explicitly toggled by an admin.
+  inflationRegimeV2Enabled: false,
   indexFundBondLiquidityEnabled: true,
   equityLiquidityFacilityEnabled: true,
   marketSystemMode: "plants",

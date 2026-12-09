@@ -703,6 +703,7 @@ describe("GET /api/country/[code]/fomc and POST /vote", () => {
     expect(sortedKeys(ballot)).toEqual(["action", "allowed", "deadlineTurn", "nextDeadline"]);
     expect(sortedKeys(body.governance.nextDeadline)).toEqual(["kind", "turn"]);
     expect(sortedKeys(body.meeting)).toEqual([
+      "abstain",
       "agree",
       "disagree",
       "motion",

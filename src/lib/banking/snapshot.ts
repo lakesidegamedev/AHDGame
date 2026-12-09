@@ -67,6 +67,7 @@ export function charterSnapshotFrom(
     requireApproval: charter.requireApproval,
     lendingProfile: charter.lendingProfile,
     charterSwitchCooldownUntilTurn: charter.charterSwitchCooldownUntilTurn,
+    supervisoryOrder: charter.supervisoryOrder ?? null,
   };
 }
 
@@ -87,7 +88,10 @@ export async function loadBankingSnapshot(
   const [policy, reserveRatio, centralBank, turn, capacityCeiling] = await Promise.all([
     loadBankingPolicy(db),
     getReserveRequirement(db, currency),
-    centralBanksCollection(db).findOne({ _id: centralBankId }, { projection: { primeRate: 1 } }),
+    centralBanksCollection(db).findOne(
+      { _id: centralBankId },
+      { projection: { primeRate: 1, discountWindowSpreadPp: 1 } }
+    ),
     options.turn !== undefined ? Promise.resolve(options.turn) : getCurrentTurn(db),
     options.withCapacityCeiling && charter
       ? getBankDepositCeiling(db, corporation)
@@ -111,6 +115,10 @@ export async function loadBankingSnapshot(
       reserveRatio,
       playerDepositsAreLiabilities: savingsReadsAuthoritative(policy, currency),
       primeRate,
+      ...(typeof centralBank?.discountWindowSpreadPp === "number" &&
+      Number.isFinite(centralBank.discountWindowSpreadPp)
+        ? { discountWindowSpreadPp: centralBank.discountWindowSpreadPp }
+        : {}),
       centralBankId,
       ...(capacityCeiling !== undefined ? { capacityCeiling } : {}),
     },

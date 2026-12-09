@@ -353,6 +353,7 @@ describe("banking turn sub-step telemetry", () => {
       "loanBookOnly",
       "deadBankLoans",
       "interbank",
+      "iorb",
       "bankTreasury",
       "unfinishedCount",
     ]);

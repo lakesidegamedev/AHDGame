@@ -140,9 +140,13 @@ export async function GET(_request: Request, context: RouteContext) {
 
     const meeting = bank.activeFomcMeeting ?? null;
     const seatedGovernorCount = seatedCount(board);
+    const chair = board.find((s) => s.isChair) ?? board[0];
+    const seatedChairId = chair && chair.occupantType !== "vacant" ? chair.seatId : null;
     const liveBallots = meeting ? seatedBallots(meeting.ballots, board) : [];
     const votedSeatIds = new Set(liveBallots.map((b) => b.seatId));
-    const tally = meeting ? tallyMeeting(liveBallots, meeting.motion, seatedGovernorCount) : null;
+    const tally = meeting
+      ? tallyMeeting(liveBallots, meeting.motion, seatedGovernorCount, seatedChairId)
+      : null;
 
     // Scheduling + budget context so players can see when sessions happen and
     // where their per-term rate-change budget went (ticket #1184).
@@ -242,7 +246,7 @@ export async function GET(_request: Request, context: RouteContext) {
     };
 
     const history = (bank.fomcMeetingHistory ?? []).slice(-MEETING_HISTORY_LIMIT).map((m) => {
-      const t = tallyMeeting(m.ballots, m.motion, seatedGovernorCount);
+      const t = tallyMeeting(m.ballots, m.motion, seatedGovernorCount, seatedChairId);
       return {
         motion: m.motion,
         proposedDelta: m.proposedDelta,
@@ -292,6 +296,7 @@ export async function GET(_request: Request, context: RouteContext) {
             resolvesOnTurn: meeting.resolvesOnTurn,
             agree: tally?.agree ?? 0,
             disagree: tally?.disagree ?? 0,
+            abstain: tally?.abstain ?? 0,
             needed: tally?.needed ?? 0,
             viewerHasVoted: viewerSeat ? votedSeatIds.has(viewerSeat.seatId) : false,
             viewerCanVote:
