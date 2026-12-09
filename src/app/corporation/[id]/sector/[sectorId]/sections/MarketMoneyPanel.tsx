@@ -748,7 +748,7 @@ export default function MarketMoneyPanel({
                 <p className="text-muted">{supplyText("ownSiteMemoNote")}</p>
               </InfoTooltip>
               <span
-                className="font-semibold tabular-nums text-sky-400"
+                className="font-semibold tabular-nums text-foreground"
                 data-testid="own-site-memo-value"
               >
                 + {periodMoney(bridge.ownSiteOutputMemo)}
