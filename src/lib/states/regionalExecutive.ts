@@ -31,7 +31,7 @@
  *
  * See the devolved-executives design for the design that
  * recycles the cross-country `governor` OfficeType for UK FMs / Mayor of
- * London and JP regional governors — same mechanical shape, different
+ * London and JP regional governors: same mechanical shape, different
  * display labels.
  */
 
@@ -46,6 +46,8 @@ import { AB_REGIONAL_EXECUTIVE } from "@/lib/countries/ab/regionalExecutive";
 import { RTX_REGIONAL_EXECUTIVE } from "@/lib/countries/rtx/regionalExecutive";
 import { NEN_REGIONAL_EXECUTIVE } from "@/lib/countries/nen/regionalExecutive";
 import { RCA_REGIONAL_EXECUTIVE } from "@/lib/countries/rca/regionalExecutive";
+import { ieRegionalExecutiveTitle } from "@/lib/countries/ie/regionalExecutiveTitles";
+import { ukRegionalExecutiveTitle } from "@/lib/countries/uk/regionalExecutiveTitles";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 
 /** Magnitude band of the regional-executive modifier (low / medium / high). */
@@ -56,7 +58,7 @@ export interface RegionalExecutive {
   partyId: string;
   /** Magnitude band derived from incumbent tenure (see regionalExecutiveConstants). */
   sign: RegionalExecutiveSign;
-  /** Display label for the chip — `"Governor"`, `"First Minister"`, etc. */
+  /** Display label for the chip, such as `"Governor"` or `"First Minister"`. */
   label: string;
 }
 
@@ -76,8 +78,10 @@ const UNIFORM_EXECUTIVE_OFFICES: Readonly<
   RCA: RCA_REGIONAL_EXECUTIVE,
 };
 
-/** UK regions whose devolved executive is a "First Minister". */
-const UK_FIRST_MINISTER_REGIONS = new Set(["SCO", "WAL", "NIR"]);
+const REGIONAL_GOVERNOR_TITLES: Partial<Record<CountryId, (stateId: string) => string | null>> = {
+  UK: ukRegionalExecutiveTitle,
+  IE: ieRegionalExecutiveTitle,
+};
 
 /**
  * Resolve the `(officeType, label)` pair for the regional-executive lookup
@@ -90,25 +94,8 @@ export function resolveExecutiveOffice(
 ): { officeType: string; label: string } | null {
   const uniform = UNIFORM_EXECUTIVE_OFFICES[countryId];
   if (uniform) return { officeType: uniform.officeType, label: uniform.label };
-  const upper = stateId.toUpperCase();
-  switch (countryId) {
-    case "UK":
-      if (upper === "LON") return { officeType: "governor", label: "Mayor of London" };
-      if (UK_FIRST_MINISTER_REGIONS.has(upper)) {
-        return { officeType: "governor", label: "First Minister" };
-      }
-      // English non-London regions: no devolved executive.
-      return null;
-    case "IE":
-      if (upper === "DUB") return { officeType: "governor", label: "Lord Mayor of Dublin" };
-      if (upper === "COR") return { officeType: "governor", label: "Lord Mayor of Cork" };
-      if (upper === "LIM") return { officeType: "governor", label: "Mayor of Limerick" };
-      if (upper === "GAL") return { officeType: "governor", label: "Mayor of Galway" };
-      // All other IE regions: Cathaoirleach.
-      return { officeType: "governor", label: "Cathaoirleach" };
-    default:
-      return null;
-  }
+  const label = REGIONAL_GOVERNOR_TITLES[countryId]?.(stateId.toUpperCase());
+  return label ? { officeType: "governor", label } : null;
 }
 
 /**

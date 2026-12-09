@@ -36,6 +36,7 @@ import {
   conventionTargetAllowlist,
   type ConventionElectionDelay as ValidElectionDelay,
 } from "./conventionRules";
+import { logger } from "@/lib/observability/logger";
 
 const ANNOUNCE_POPULAR_BUMP = 15;
 const ANNOUNCE_INTRA_COST = -10;
@@ -121,7 +122,11 @@ export async function announceConvention(
       phase: "announced",
       draftDeadlineTurn: currentTurn + DRAFT_PHASE_TURNS,
     },
-  }).catch((err) => console.error(`${countryId} convention announce history failed:`, err));
+  }).catch((err) =>
+    logger.error("constitutionalConvention", "Convention announce history failed", err, {
+      countryId,
+    })
+  );
 }
 
 export interface ConventionDraftInput {
@@ -197,7 +202,9 @@ export async function submitConventionDraft(
       legacyReservation: draft.legacyReservation,
       electionDelayTurns: draft.electionDelayTurns,
     },
-  }).catch((err) => console.error(`${countryId} convention draft history failed:`, err));
+  }).catch((err) =>
+    logger.error("constitutionalConvention", "Convention draft history failed", err, { countryId })
+  );
 }
 
 /**
@@ -236,7 +243,11 @@ export async function tickConventionPhase(
       eventType: "regime_escalation",
       title: `Constitutional Convention in ${countryId} dissolves without a draft`,
       details: { subtype: "convention", phase: "abandoned" },
-    }).catch((err) => console.error(`${countryId} convention abandon history failed:`, err));
+    }).catch((err) =>
+      logger.error("constitutionalConvention", "Convention abandon history failed", err, {
+        countryId,
+      })
+    );
     return;
   }
 
