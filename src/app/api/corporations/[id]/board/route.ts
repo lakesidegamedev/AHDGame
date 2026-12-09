@@ -712,22 +712,38 @@ export async function POST(request: Request, { params }: RouteParams) {
         (s) => String(s.directorCharacterId) === character._id.toString()
       );
       if (!isDirector) {
-        return errorResponse(403, "Only board directors may approve dividend changes");
+        return errorResponse(403, "Only board directors may propose dividend changes");
       }
+
+      // Dividend changes are no longer applied instantly by a single director.
+      // Instead they are recorded as a pending board agenda item so the whole
+      // board votes on them; the rate is applied when the item is approved at
+      // turn end. This keeps one director from setting the payout alone.
+      const agendaItem = {
+        id: new ObjectId().toString(),
+        type: "dividend_change" as const,
+        title: `Dividend rate change to ${body.rate}%`,
+        description: `Proposal to set the corporate dividend rate to ${body.rate}%.`,
+        rate: body.rate,
+        proposedBy: character._id.toString(),
+        proposedTurn: currentTurn,
+        status: "pending",
+        yesVotes: 0,
+        noVotes: 0,
+        abstentions: 0,
+      };
 
       await corporationsCollection(db).updateOne(
         { _id: corporation._id },
         {
-          $set: {
-            dividendRate: body.rate,
-            updatedAt: new Date(),
-          },
+          $push: { boardAgenda: agendaItem } as never,
+          $set: { updatedAt: new Date() },
         }
       );
 
       return NextResponse.json({
         ok: true,
-        message: `Dividend rate updated to ${body.rate}%.`,
+        message: `Dividend change to ${body.rate}% proposed for board vote.`,
       });
     }
 

@@ -54,7 +54,8 @@ type CorporationTurnOmittedField =
   | "mediaProductDevelopmentReceiptV1"
   | "mediaProductAdvertisingReceiptV1"
   | "mediaProductAdvertisingObligationsV1"
-  | "resolutions";
+  | "resolutions"
+  | "quarterlyReports";
 
 const CORPORATION_NON_FUNDED_PROJECTION = {
   bankPropBookRevision: 1,
