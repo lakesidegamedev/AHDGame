@@ -23,6 +23,7 @@ import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getInflationTarget } from "@/lib/budget/inflation";
+import { resolveEffectiveInflationTarget } from "@/lib/centralBank/rules/policyTarget";
 import {
   processNppChairAutoRate,
   processNppCurrencyDefence,
@@ -112,6 +113,7 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
         | "chairNppId"
         | "chairAlignment"
         | "monetaryAuthorityId"
+        | "targetInflationOverride"
       >
     >({
       _id: 1,
@@ -136,6 +138,7 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
       // The NPP chair's alignment is a scoring input for its resolve stance.
       chairAlignment: 1,
       monetaryAuthorityId: 1,
+      targetInflationOverride: 1,
     })
     .toArray();
   if (banks.length === 0) {
@@ -318,7 +321,11 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
     const area = union?.authorityId === bank._id ? commonIndicators : undefined;
     const sharedPolicyInputsMissing = union?.authorityId === bank._id && !commonIndicators;
     const delegated = union != null && euroPolicyBankId(countryId, union) !== bank._id;
-    const targetInflation = area?.targetInflation ?? getInflationTarget(countryId, currentYear);
+    const baseTargetInflation = area?.targetInflation ?? getInflationTarget(countryId, currentYear);
+    const targetInflation = resolveEffectiveInflationTarget(
+      baseTargetInflation,
+      bank.targetInflationOverride
+    );
     const inflationRate =
       area?.inflationRate ?? finiteOr(budget?.economicFactors?.inflationRate, targetInflation);
 

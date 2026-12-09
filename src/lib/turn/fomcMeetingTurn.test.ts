@@ -795,7 +795,7 @@ describe("castFomcBallot — live player votes", () => {
     const pendingMeeting = nppMajorityMeeting(108);
     pendingMeeting.ballots = pendingMeeting.ballots.map((ballot, index) => ({
       ...ballot,
-      vote: index < 3 ? "hike" : "cut",
+      vote: index < 2 ? "hike" : "cut",
     }));
     const db = makeDb({
       _id: "US",

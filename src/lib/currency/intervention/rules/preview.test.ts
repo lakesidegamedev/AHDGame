@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { previewDefence, stabilizationBand, type DefencePreviewContext } from "./preview";
+import {
+  fundamentalsDivergeFromSpot,
+  interventionBandPreset,
+  previewDefence,
+  stabilizationBand,
+  type DefencePreviewContext,
+} from "./preview";
 const context: DefencePreviewContext = {
   rawRate: 0.85,
   organicPressure: 0,
@@ -39,5 +45,22 @@ describe("conditional FX previews", () => {
     expect(p.floor).toBeLessThan(p.ceiling);
     expect(p.ceiling).toBe(1.5);
     expect(p.floor).toBeGreaterThanOrEqual(0.5);
+  });
+  it("provides distinct 4-decimal FX strategies and hides redundant fundamentals preset near spot", () => {
+    const nearSpot = { ...context, rawRate: 0.993, macroTarget: 0.9954 };
+    expect(fundamentalsDivergeFromSpot(nearSpot)).toBe(false);
+    expect(fundamentalsDivergeFromSpot(context)).toBe(true);
+
+    const defend = interventionBandPreset(nearSpot, "defend");
+    const steady = interventionBandPreset(nearSpot, "steady");
+    const weaken = interventionBandPreset(nearSpot, "weaken");
+
+    // Distinct directional corridors, cleanly rounded to 4 decimals
+    expect(defend.ceiling).toBeLessThan(steady.ceiling);
+    expect(defend.floor).toBeLessThan(steady.floor);
+    expect(weaken.floor).toBeGreaterThan(steady.floor);
+    expect(weaken.ceiling).toBeGreaterThan(steady.ceiling);
+    expect(String(defend.floor).split(".")[1]?.length ?? 0).toBeLessThanOrEqual(4);
+    expect(String(steady.ceiling).split(".")[1]?.length ?? 0).toBeLessThanOrEqual(4);
   });
 });

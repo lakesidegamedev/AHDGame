@@ -90,6 +90,7 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     forexRevenue: 1,
     spreadFeeReserveBalances: 1,
     netMoneyCreatedLifetime: 1,
+    overnightRepoBalance: 1,
   };
   let banks = await centralBanksCollection(db).find({}, { projection: bankProjection }).toArray();
   if (banks.some((bank) => bank.externalBroadMoney == null)) {
@@ -428,7 +429,8 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
   async function writeSnapshot(
     countryId: CountryId,
     bankId: string,
-    netMoneyCreatedLifetime: number
+    netMoneyCreatedLifetime: number,
+    overnightRepoBalance: number
   ): Promise<void> {
     const currencyCode = currencyFor(countryId);
     const aggregates = aggregatesForCurrency(byCurrency, currencyCode);
@@ -453,6 +455,7 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
       newHouseholdIncomeLifetime: newHouseholdIncome.get(currencyCode)?.lifetime ?? 0,
       householdSpendingPowerTurn: spendingPower.get(currencyCode)?.turn ?? 0,
       householdSpendingPowerLifetime: spendingPower.get(currencyCode)?.lifetime ?? 0,
+      overnightRepoBalance,
       createdAt: now,
     };
     await moneySupplySnapshotsCollection<MoneySupplySnapshot>(db).replaceOne(
@@ -464,14 +467,26 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
   }
 
   const writesByCurrency = new Map<CurrencyCode, Array<() => Promise<void>>>();
-  const queueSnapshot = (countryId: CountryId, bankId: string, netMoneyCreatedLifetime: number) => {
+  const queueSnapshot = (
+    countryId: CountryId,
+    bankId: string,
+    netMoneyCreatedLifetime: number,
+    overnightRepoBalance: number
+  ) => {
     const currencyCode = currencyFor(countryId);
     const queue = writesByCurrency.get(currencyCode) ?? [];
-    queue.push(() => writeSnapshot(countryId, bankId, netMoneyCreatedLifetime));
+    queue.push(() =>
+      writeSnapshot(countryId, bankId, netMoneyCreatedLifetime, overnightRepoBalance)
+    );
     writesByCurrency.set(currencyCode, queue);
   };
   for (const bank of banks)
-    queueSnapshot(bank.countryId, bank._id, bank.netMoneyCreatedLifetime ?? 0);
+    queueSnapshot(
+      bank.countryId,
+      bank._id,
+      bank.netMoneyCreatedLifetime ?? 0,
+      Math.max(0, bank.overnightRepoBalance ?? 0)
+    );
 
   // Countries with no central bank still accumulate real money-supply
   // components above, keyed by their own currency. The loop below writes a
@@ -488,7 +503,7 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     const currencyCode = currencyFor(countryId);
     if (writtenCurrencies.has(currencyCode)) continue;
     writtenCurrencies.add(currencyCode);
-    queueSnapshot(countryId, countryId, 0);
+    queueSnapshot(countryId, countryId, 0, 0);
   }
 
   await Promise.all(

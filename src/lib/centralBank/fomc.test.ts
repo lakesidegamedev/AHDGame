@@ -127,9 +127,9 @@ describe("boardCanCarryMotions — the carry-a-motion threshold", () => {
   });
 });
 
-describe("tallyMeeting — majority of seated governors", () => {
-  it("passes only with a seated-governor majority; abstentions count against", () => {
-    // 7 seated governors, motion hike. 4 agree ⇒ pass.
+describe("tallyMeeting — majority of cast ballots with chair tie-break", () => {
+  it("passes immediately once seated majority agrees", () => {
+    // 7 seated governors, motion hike. 4 agree -> mathematically irreversible pass.
     const ballots = [
       ballot("1", "hike"),
       ballot("2", "hike"),
@@ -143,19 +143,56 @@ describe("tallyMeeting — majority of seated governors", () => {
     expect(t.decided).toBe(true);
   });
 
-  it("fails when abstentions deny a majority even with no explicit opposition", () => {
-    // Only 3 of 7 seated governors voted hike; 4 no-shows abstain.
+  it("passes when governors abstain without opposing, while waiting for pending ballots", () => {
+    // 3 of 7 seated governors voted hike; 4 no-shows abstain (0 opposed).
     const ballots = [ballot("1", "hike"), ballot("2", "hike"), ballot("3", "hike")];
     const t = tallyMeeting(ballots, "hike", 7);
     expect(t.agree).toBe(3);
+    expect(t.disagree).toBe(0);
     expect(t.abstain).toBe(4);
+    // Passes if resolved at deadline, but remains undecided while 4 votes could still oppose.
+    expect(t.passed).toBe(true);
+    expect(t.decided).toBe(false);
+  });
+
+  it("lets a sole voting chair carry the motion when the rest of the committee abstains", () => {
+    const ballots = [ballot("seat-1", "hike", false)];
+    const t = tallyMeeting(ballots, "hike", 7, "seat-1");
+    expect(t.agree).toBe(1);
+    expect(t.disagree).toBe(0);
+    expect(t.abstain).toBe(6);
+    expect(t.passed).toBe(true);
+    expect(t.decided).toBe(false);
+  });
+
+  it("breaks an even tie in favor of the motion only when the chair voted for it", () => {
+    const withChair = tallyMeeting(
+      [ballot("seat-1", "hike", false), ballot("seat-2", "cut", false)],
+      "hike",
+      7,
+      "seat-1"
+    );
+    expect(withChair.passed).toBe(true);
+    expect(withChair.decided).toBe(false);
+
+    const withoutChair = tallyMeeting(
+      [ballot("seat-2", "hike", false), ballot("seat-3", "cut", false)],
+      "hike",
+      7,
+      "seat-1"
+    );
+    expect(withoutChair.passed).toBe(false);
+    expect(withoutChair.decided).toBe(false);
+  });
+
+  it("fails when zero ballots are cast (entire board abstains)", () => {
+    const t = tallyMeeting([], "hike", 7, "seat-1");
     expect(t.passed).toBe(false);
-    // 3 agree + 4 possible = 7 ≥ 4, so not yet decided against.
     expect(t.decided).toBe(false);
   });
 
   it("decides early once a majority is mathematically impossible", () => {
-    // 7 seated governors, motion hike. 4 voted cut ⇒ at most 3 can agree.
+    // 7 seated governors, motion hike. 4 voted cut -> even if all 3 remaining agree, 3 < 4.
     const ballots = [
       ballot("1", "cut"),
       ballot("2", "cut"),
