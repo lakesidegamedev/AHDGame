@@ -5,6 +5,7 @@
 import type { Db } from "mongodb";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { commodityPriceHistoryCollection } from "@/lib/db/repositories/commodityPriceHistory";
+import { loadReachableBooks } from "@/lib/trade/queries/loadReachableBooks";
 import {
   buildCommodityPressureSnapshots,
   COMMODITY_INFLATION_LOOKBACK_TURNS,
@@ -17,7 +18,9 @@ export {
   commodityPressureForCountry,
   commodityShortagePressureForCountry,
   weightedMedian,
+  type CommodityCountryTradeBook,
   type CommodityPressureSnapshot,
+  type ReachableBooksLike,
 } from "./rules/commodityInflationPressure";
 
 /**
@@ -32,7 +35,7 @@ export async function loadCommodityPressureSnapshots(
 ): Promise<CommodityPressureSnapshot[]> {
   const longLookbackTurn = priceTurn - COMMODITY_INFLATION_LOOKBACK_TURNS;
   const shortLookbackTurn = priceTurn - COMMODITY_INFLATION_SHORT_LOOKBACK_TURNS;
-  const [commodityPriceDocs, history] = await Promise.all([
+  const [commodityPriceDocs, history, reachableBooks] = await Promise.all([
     commodityPricesCollection(db)
       .find(
         {},
@@ -58,6 +61,7 @@ export async function loadCommodityPressureSnapshots(
         { projection: { turn: 1, commodity: 1, nationalPrices: 1 } }
       )
       .toArray(),
+    loadReachableBooks(db, priceTurn),
   ]);
   const historyAt = (turn: number) => history.filter((row) => row.turn === turn);
   const commodityPriceHistoryDocs = historyAt(priceTurn);
@@ -70,7 +74,8 @@ export async function loadCommodityPressureSnapshots(
       priorYearDocs,
       COMMODITY_INFLATION_LOOKBACK_TURNS,
       priorQuarterDocs,
-      COMMODITY_INFLATION_SHORT_LOOKBACK_TURNS
+      COMMODITY_INFLATION_SHORT_LOOKBACK_TURNS,
+      reachableBooks
     );
   }
   const usableLookback =
@@ -81,6 +86,9 @@ export async function loadCommodityPressureSnapshots(
     commodityPriceDocs,
     commodityPriceHistoryDocs,
     usableLookback.docs,
-    usableLookback.turns
+    usableLookback.turns,
+    undefined,
+    undefined,
+    reachableBooks
   );
 }

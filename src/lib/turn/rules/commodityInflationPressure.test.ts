@@ -3,6 +3,7 @@ import { COMMODITY_TYPES } from "@/lib/constants/commodities";
 import {
   buildCommodityPressureSnapshots,
   commodityPressureForCountry,
+  commodityShortagePressureForCountry,
   type CommodityPressureSnapshot,
 } from "./commodityInflationPressure";
 
@@ -205,5 +206,196 @@ describe("commodityInflationPressure rules", () => {
     }));
 
     expect(commodityPressureForCountry(snapshots, "US")).toBeCloseTo(-0.1, 4);
+  });
+
+  describe("commodityShortagePressureForCountry (import-aware V2 shortages)", () => {
+    it("reports zero shortage for open importers during a global tradable surplus", () => {
+      // Mirrors live production: US produces most tradables; UK imports vehicles,
+      // electronics, pharmaceuticals, and food from a surplus global market.
+      const snapshots: CommodityPressureSnapshot[] = [
+        {
+          commodity: "vehicles",
+          globalSupply: 344_562,
+          globalDemand: 210_849,
+          nationalSupply: { US: 337_531, UK: 14.08 },
+          nationalDemand: { US: 120_581, UK: 1_870.34 },
+          lookbackTurns: 24,
+        },
+        {
+          commodity: "electronics",
+          globalSupply: 18_426_241,
+          globalDemand: 10_392_177,
+          nationalSupply: { US: 17_000_000, UK: 1_148 },
+          nationalDemand: { US: 5_780_000, UK: 93_036 },
+          lookbackTurns: 24,
+        },
+        {
+          commodity: "pharmaceuticals",
+          globalSupply: 2_698_008,
+          globalDemand: 1_686_724,
+          nationalSupply: { US: 2_500_000, UK: 62.46 },
+          nationalDemand: { US: 700_000, UK: 18_713 },
+          lookbackTurns: 24,
+        },
+        {
+          commodity: "food",
+          globalSupply: 7_856_041,
+          globalDemand: 8_044_416,
+          nationalSupply: { US: 7_350_000, UK: 20_690 },
+          nationalDemand: { US: 2_550_000, UK: 132_619 },
+          lookbackTurns: 24,
+        },
+        {
+          commodity: "coal",
+          globalSupply: 5_867_863,
+          globalDemand: 3_569_175,
+          nationalSupply: { US: 1_000_000, UK: 500_000 },
+          nationalDemand: { US: 1_820_000, UK: 60_000 },
+          lookbackTurns: 24,
+        },
+      ];
+
+      expect(commodityShortagePressureForCountry(snapshots, "UK")).toBe(0);
+      expect(commodityShortagePressureForCountry(snapshots, "US")).toBe(0);
+    });
+
+    it("keeps non-tradable domestic service shortages country-scoped and guards domestic surpluses from global latent caps", () => {
+      const snapshots: CommodityPressureSnapshot[] = [
+        {
+          commodity: "healthcare_services",
+          globalSupply: 715_044,
+          globalDemand: 993_322,
+          latentShortageMultiple: 2.264,
+          nationalSupply: { US: 640_885, UK: 3_558 },
+          nationalDemand: { US: 188_820, UK: 7_733 },
+          lookbackTurns: 24,
+        },
+        {
+          commodity: "real_estate_services",
+          globalSupply: 586_343,
+          globalDemand: 952_256,
+          nationalSupply: { US: 500_000, UK: 1_000 },
+          nationalDemand: { US: 495_000, UK: 3_840 },
+          lookbackTurns: 24,
+        },
+        {
+          commodity: "construction_services",
+          globalSupply: 516_104,
+          globalDemand: 915_947,
+          nationalSupply: { US: 468_549, UK: 789 },
+          nationalDemand: { US: 233_048, UK: 2_175 },
+          lookbackTurns: 24,
+        },
+        {
+          commodity: "freight",
+          globalSupply: 856_809,
+          globalDemand: 829_275,
+          nationalSupply: { US: 700_000, UK: 1_000 },
+          nationalDemand: { US: 616_000, UK: 1_730 },
+          lookbackTurns: 24,
+        },
+      ];
+
+      // US has domestic surplus in all 4 local services and must not inherit global healthcare latentMultiple.
+      expect(commodityShortagePressureForCountry(snapshots, "US")).toBe(0);
+      // UK has real domestic shortages in all 4 non-tradable local services.
+      expect(commodityShortagePressureForCountry(snapshots, "UK")).toBeGreaterThan(1.0);
+    });
+
+    it("registers embargo-induced tradable shortages without penalizing self-sufficient or symbolically embargoed countries", () => {
+      const priceDocs = [
+        {
+          commodity: "vehicles",
+          globalSupply: 344_562,
+          globalDemand: 210_849,
+          nationalSupply: { US: 337_531, RU: 101, UK: 14, JP: 5_000, BG: 100 },
+          nationalDemand: { US: 120_581, RU: 3_489, UK: 1_870, JP: 4_000, BG: 50 },
+          turn: 527,
+        },
+      ];
+      const reachableBooks = {
+        US: {
+          vehicles: {
+            supply: 337_531,
+            domesticDemand: 120_581,
+            imports: 0,
+            exports: 88_000,
+            blockedSupply: 0,
+          },
+        },
+        RU: {
+          // Cut off from US (98% of world supply) with zero imports and high domestic deficit.
+          vehicles: {
+            supply: 101,
+            domesticDemand: 3_489,
+            imports: 0,
+            exports: 0,
+            blockedSupply: 337_531,
+          },
+        },
+        JP: {
+          // Also embargoed by US, but domestically self-sufficient (5,000 >= 4,000).
+          vehicles: {
+            supply: 5_000,
+            domesticDemand: 4_000,
+            imports: 0,
+            exports: 0,
+            blockedSupply: 337_531,
+          },
+        },
+        UK: {
+          // Symbolically embargoed by tiny BG (0.03% of world supply), still open to US glut.
+          vehicles: {
+            supply: 14,
+            domesticDemand: 1_870,
+            imports: 1_856,
+            exports: 0,
+            blockedSupply: 100,
+          },
+        },
+      };
+
+      const snapshots = buildCommodityPressureSnapshots(
+        priceDocs,
+        [],
+        [],
+        24,
+        undefined,
+        undefined,
+        reachableBooks
+      );
+
+      expect(commodityShortagePressureForCountry(snapshots, "US")).toBe(0);
+      expect(commodityShortagePressureForCountry(snapshots, "UK")).toBe(0);
+      expect(commodityShortagePressureForCountry(snapshots, "JP")).toBe(0);
+      expect(commodityShortagePressureForCountry(snapshots, "RU")).toBeGreaterThan(1.5);
+    });
+
+    it("registers genuine global tradable shortages across open trading countries", () => {
+      const snapshots: CommodityPressureSnapshot[] = [
+        {
+          commodity: "oil",
+          globalSupply: 100_000,
+          globalDemand: 250_000,
+          nationalSupply: { US: 90_000, UK: 5_000 },
+          nationalDemand: { US: 80_000, UK: 40_000 },
+          lookbackTurns: 24,
+        },
+        {
+          commodity: "food",
+          globalSupply: 100_000,
+          globalDemand: 140_000,
+          latentShortageMultiple: 2.4,
+          nationalSupply: { US: 90_000, UK: 1_000 },
+          nationalDemand: { US: 60_000, UK: 10_000 },
+          lookbackTurns: 24,
+        },
+      ];
+
+      const us = commodityShortagePressureForCountry(snapshots, "US");
+      const uk = commodityShortagePressureForCountry(snapshots, "UK");
+      expect(us).toBeGreaterThan(1.0);
+      expect(uk).toBeCloseTo(us, 6);
+    });
   });
 });
