@@ -88,7 +88,10 @@ export async function POST(
         { $pull: { pendingJoinRequests: { characterId: requesterId } }, $set: { updatedAt: now } }
       );
 
-    const requester = await charactersCollection(db).findOne({ _id: requesterId });
+    const requester = await charactersCollection(db).findOne(
+      { _id: requesterId },
+      { projection: { _id: 1, userId: 1, name: 1, countryId: 1, party: 1, homeState: 1 } }
+    );
 
     if (action === "decline") {
       await removeRequest();
