@@ -1,5 +1,14 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { computeTier2Concurrency, resolveTypecheckEngine, shouldResetCache } from "./typecheck.mjs";
+import {
+  canRunTsgo,
+  computeTier2Concurrency,
+  resolveTypecheckEngine,
+  runPool,
+  shouldResetCache,
+} from "./typecheck.mjs";
 
 const GIB = 1024 ** 3;
 
@@ -12,6 +21,36 @@ describe("typecheck engine selection", () => {
     expect(resolveTypecheckEngine({ forceTscFlag: true, hasTsgo: true })).toBe("tsc");
     expect(resolveTypecheckEngine({ envEngine: "tsc", hasTsgo: true })).toBe("tsc");
     expect(resolveTypecheckEngine({ hasTsgo: false, envEngine: undefined })).toBe("tsc");
+  });
+
+  it("falls back when the launcher cannot run its native compiler", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ahd-typecheck-"));
+    try {
+      const launcher = join(dir, "tsgo.cjs");
+      writeFileSync(launcher, 'throw new Error("Native platform package is missing");');
+      expect(resolveTypecheckEngine({ hasTsgo: canRunTsgo(launcher) })).toBe("tsc");
+      writeFileSync(launcher, 'process.exit(process.argv.includes("--version") ? 0 : 1);');
+      expect(canRunTsgo(launcher)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("typecheck worker pool", () => {
+  it("stops starting partitions while reporting a failure", async () => {
+    const started: number[] = [];
+    const jobs = [0, 1, 2].map((id) => ({
+      id,
+      run: async () => {
+        started.push(id);
+        return { code: id === 1 ? 1 : 0 };
+      },
+    }));
+
+    await runPool(jobs, 2, async () => undefined);
+
+    expect(started).toEqual([0, 1]);
   });
 });
 

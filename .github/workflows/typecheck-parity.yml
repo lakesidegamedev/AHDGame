@@ -1,10 +1,7 @@
 name: Typecheck parity
 
-# CI typechecks with the native `tsgo` preview compiler, which is fast but is a
-# preview build. This job typechecks the same tree with the JS `tsc` the
-# repository pins, so a divergence between the two compilers shows up here
-# instead of as a type error that reached main or a pull request blocked by a
-# false positive. Not a required check: it gates nothing.
+# Exercise the pinned JS compiler independently of the native preview used
+# in required CI. This workflow reports compiler disagreements for investigation.
 on:
   schedule:
     - cron: "41 5 * * *"

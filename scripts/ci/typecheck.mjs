@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -24,17 +24,21 @@ const cacheDir = path.join(repoRoot, ".cache/typecheck");
 const fileHashesPath = path.join(cacheDir, "file-hashes.json");
 const stampsPath = path.join(cacheDir, "stamps.json");
 
-/**
- * Resolve compiler engine (`tsgo` native preview by default, with explicit `--tsc`
- * or `AHD_TYPECHECK_ENGINE=tsc` fallback to JS tsc).
- */
+export function canRunTsgo(binPath = tsgoBin) {
+  // The launcher can exist even when npm omitted its optional native package.
+  if (!fs.existsSync(binPath)) return false;
+  return (
+    spawnSync(process.execPath, [binPath, "--version"], {
+      stdio: "ignore",
+      timeout: 5000,
+      windowsHide: true,
+    }).status === 0
+  );
+}
+
 export function resolveTypecheckEngine(options = {}) {
-  const {
-    forceTscFlag = false,
-    envEngine = process.env.AHD_TYPECHECK_ENGINE,
-    hasTsgo = fs.existsSync(tsgoBin),
-  } = options;
-  if (forceTscFlag || envEngine === "tsc" || !hasTsgo) {
+  const { forceTscFlag = false, envEngine = process.env.AHD_TYPECHECK_ENGINE, hasTsgo } = options;
+  if (forceTscFlag || envEngine === "tsc" || !(hasTsgo ?? canRunTsgo())) {
     return "tsc";
   }
   return "tsgo";
@@ -203,22 +207,20 @@ export function computeTier2Concurrency(options = {}) {
   return Math.max(1, Math.min(4, cpuCap, memCap));
 }
 
-async function runPool(jobs, concurrency, onEachDone) {
+export async function runPool(jobs, concurrency, onEachDone) {
   let nextIdx = 0;
   let failed = false;
   const results = new Array(jobs.length);
 
   async function worker() {
-    // Stop handing out work once any partition has failed: on a 16 GiB runner a
-    // second concurrent tsgo partition is what pushes the job into swap.
     while (!failed && nextIdx < jobs.length) {
       const idx = nextIdx;
       nextIdx += 1;
       const job = jobs[idx];
       const result = await job.run();
+      if (result.code !== 0) failed = true;
       results[idx] = { job, result };
       await onEachDone(job, result);
-      if (result.code !== 0) failed = true;
     }
   }
 
