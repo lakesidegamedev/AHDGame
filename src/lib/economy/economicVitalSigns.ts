@@ -32,6 +32,7 @@ import {
 } from "./economicVitalSignsMetrics";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
+import { NUMERIC_BSON_TYPE } from "@/lib/db/queryHelpers";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -462,9 +463,9 @@ export async function snapshotEconomicVitalSigns(
       .find(
         {
           $or: [
-            { subsidiaryFormalizedAtTurn: { $ne: null } },
+            { subsidiaryFormalizedAtTurn: { $type: NUMERIC_BSON_TYPE } },
             { "bankCharter.status": "active" },
-            { shareEscrowBalance: { $type: "number" } },
+            { shareEscrowBalance: { $type: NUMERIC_BSON_TYPE } },
           ],
         },
         {

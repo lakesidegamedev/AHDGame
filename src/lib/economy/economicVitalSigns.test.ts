@@ -110,7 +110,7 @@ describe("snapshotEconomicVitalSigns", () => {
     expect(corpFind).toHaveBeenCalledWith(
       {
         $or: [
-          { subsidiaryFormalizedAtTurn: { $ne: null } },
+          { subsidiaryFormalizedAtTurn: { $type: "number" } },
           { "bankCharter.status": "active" },
           { shareEscrowBalance: { $type: "number" } },
         ],
