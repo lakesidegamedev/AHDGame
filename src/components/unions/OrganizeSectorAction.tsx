@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiErrorText } from "@/lib/errors/catalog";
-import { organizeSectorTreasuryCost } from "@/lib/unions/organizeSectorEconomy";
+import { buildOrganizePreview } from "@/lib/labour/rules/peoplePreview";
 
 interface MyUnion {
   id: string;
@@ -11,6 +11,8 @@ interface MyUnion {
   name: string;
   /** Action points a targeted sector drive costs, quoted by the union route. */
   organizeActionCost: number;
+  /** Union approval (0-100) driving gain scaling and head-to-head raid contests. */
+  approval: number;
 }
 
 interface OrganizeSectorActionProps {
@@ -24,22 +26,19 @@ interface OrganizeSectorActionProps {
   /** Union currently holding this sector's representation, or null if none. */
   representingUnionId?: string | null;
   representingUnionName?: string | null;
+  /** Incumbent union approval (0-100) for deterministic raid-outcome preview. */
+  representingUnionApproval?: number | null;
+  /** Renders as an inner deck when nested inside UnionBustingPanel. */
+  embedded?: boolean;
   /** Called after a successful organize/raid, so the caller can refetch the sector. */
   onOrganized?: () => void;
 }
 
 /**
- * Lets a union head organize (or raid) ONE sector directly from the sector's
- * own view, rather than needing to already hold every sector in an industry
- * before anything shows up on the union page. Invisible to everyone else: it
- * self-checks whether the viewing character heads a union matching this
- * sector's country and industry before rendering anything.
- *
- * Costs are quoted from `GET /api/unions/[id]`, which returns the targeted
- * drive's own action-point and treasury price rather than the cheaper
- * rank-and-file organize drive's. The treasury charge is stated up front and
- * called out as payable win or lose on a raid, because a failed raid still
- * bills the attacker and finding that out afterwards would feel like a bug.
+ * Self-gating Union Leader action deck for organizing, reinforcing, or raiding
+ * one sector directly from the sector People tab. Shows exact approval-scaled
+ * unionization gain, deterministic raid head-to-head comparison, and up-front
+ * AP + treasury cost before spending.
  */
 export function OrganizeSectorAction({
   countryId,
@@ -49,6 +48,8 @@ export function OrganizeSectorAction({
   unionization,
   representingUnionId,
   representingUnionName,
+  representingUnionApproval,
+  embedded = false,
   onOrganized,
 }: OrganizeSectorActionProps) {
   const [myUnion, setMyUnion] = useState<MyUnion | null>(null);
@@ -76,10 +77,14 @@ export function OrganizeSectorAction({
           name: unionData.union.name,
           organizeActionCost:
             unionData.union.organizeSectorActionCost ?? unionData.union.organizeActionCost ?? 0,
+          approval:
+            typeof unionData.union.approval === "number" &&
+            Number.isFinite(unionData.union.approval)
+              ? unionData.union.approval
+              : 50,
         });
       } catch {
-        // Silent: this is a self-gating affordance, not a data surface that
-        // owes anyone an error state when it can't determine eligibility.
+        // Silent: self-gating affordance stays hidden if eligibility cannot be determined.
       } finally {
         if (!cancelled) setChecked(true);
       }
@@ -94,13 +99,19 @@ export function OrganizeSectorAction({
   const eligible = myUnion && myUnion.countryId === countryId && myUnion.sectorType === sectorType;
   if (!eligible || !myUnion) return null;
 
-  const alreadyOurs = representingUnionId != null && representingUnionId === myUnion.id;
-  const isRaid = representingUnionId != null && !alreadyOurs;
-  const treasuryCost = organizeSectorTreasuryCost({
+  const currentU = unionization ?? 0;
+  const preview = buildOrganizePreview({
     workers,
-    unionization,
-    isOwnSector: alreadyOurs,
+    unionization: currentU,
+    representingUnionId,
+    representingUnionApproval,
+    myUnionId: myUnion.id,
+    myUnionApproval: myUnion.approval,
   });
+
+  const alreadyOurs = preview.mode === "reinforce";
+  const isRaid = preview.mode === "raid";
+  const treasuryFormatted = `$${preview.treasuryCost.toLocaleString("en-US")}`;
 
   async function handleOrganize() {
     if (!myUnion) return;
@@ -128,69 +139,162 @@ export function OrganizeSectorAction({
   }
 
   return (
-    <div className="rounded-xl border border-card-border bg-card p-4">
-      <h3 className="mb-1 text-body-lg font-bold text-foreground">Union organizing</h3>
-      <p className="mb-2 text-body-sm text-muted">
-        You lead <span className="font-medium text-foreground">{myUnion.name}</span>, which
-        organizes this industry in this country.
+    <div
+      className={
+        embedded
+          ? "space-y-3.5 rounded-lg border border-card-border bg-background/50 p-4"
+          : "space-y-3.5 rounded-xl border border-card-border bg-card p-5"
+      }
+      data-testid="organize-sector-deck"
+    >
+      {/* Deck header */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-body-lg font-bold text-foreground">Union organizing</h3>
+          <span className="rounded border border-primary/40 bg-primary/10 px-2 py-0.5 text-caption font-semibold text-primary">
+            {myUnion.name}
+          </span>
+        </div>
+        <span className="rounded border border-card-border bg-card px-2 py-0.5 text-caption font-semibold tabular-nums text-foreground">
+          Your union approval: {Math.round(myUnion.approval)}%
+        </span>
+      </div>
+
+      {/* Mode context line */}
+      <p className="text-body-sm text-muted">
+        {alreadyOurs ? (
+          "Your union already organizes this sector. Another drive raises unionization further."
+        ) : isRaid ? (
+          <>
+            Currently represented by{" "}
+            <span className="font-medium text-foreground">
+              {representingUnionName ?? "a rival union"}
+            </span>
+            . Organizing here is a raid: your union tries to take representation away from theirs. A
+            failed raid still costs the same.
+          </>
+        ) : (
+          "This sector is currently unrepresented."
+        )}
       </p>
 
-      {alreadyOurs ? (
-        <>
-          <p className="mb-2 text-body-sm text-muted">
-            Your union already organizes this sector. Another drive raises unionization further.
-          </p>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={handleOrganize}
-            className="rounded-lg bg-primary px-3 py-1.5 text-body-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
-          >
-            {pending ? "Working…" : "Organize this sector"}
-          </button>
-          <span className="ml-2 text-body-sm text-muted">
-            Costs {myUnion.organizeActionCost} action points and{" "}
-            {treasuryCost.toLocaleString("en-US")} from the treasury
-          </span>
-        </>
-      ) : (
-        <>
-          <p className="mb-2 text-body-sm text-muted">
-            {isRaid ? (
-              <>
-                Currently represented by{" "}
-                <span className="font-medium text-foreground">
-                  {representingUnionName ?? "a rival union"}
+      {/* Deterministic Head-to-Head Raid Approval Contest */}
+      {isRaid && representingUnionApproval != null && preview.approvalEdge != null && (
+        <div
+          className="space-y-2.5 rounded-lg border border-card-border bg-card p-3.5 text-caption"
+          data-testid="raid-contest-meter"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-foreground">
+              Raid contest (need +{preview.raidRequiredEdge}pp approval lead)
+            </span>
+            <span
+              className={`rounded border px-2 py-0.5 font-bold tabular-nums ${
+                preview.raidWillSucceed
+                  ? "border-success/40 bg-success/10 text-success"
+                  : "border-error/40 bg-error/10 text-error"
+              }`}
+            >
+              {preview.raidWillSucceed
+                ? `Projected win (+${preview.approvalEdge.toFixed(1)}pp lead)`
+                : `Will fail (${preview.approvalEdge >= 0 ? "+" : ""}${preview.approvalEdge.toFixed(1)}pp, need +${preview.raidRequiredEdge}pp)`}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 tabular-nums">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="truncate font-medium text-primary">{myUnion.name}</span>
+                <span className="font-bold text-foreground">{Math.round(myUnion.approval)}%</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-track">
+                <div
+                  className="h-full rounded-full bg-primary"
+                  style={{ width: `${Math.max(2, Math.min(100, myUnion.approval))}%` }}
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="truncate font-medium text-muted">
+                  {representingUnionName ?? "Incumbent union"}
                 </span>
-                . Organizing here is a raid: your union tries to take representation of this sector
-                away from theirs. A failed raid still costs the same.
-              </>
-            ) : (
-              "This sector is currently unrepresented."
-            )}
-          </p>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={handleOrganize}
-            className={`rounded-lg px-3 py-1.5 text-body-sm font-semibold text-white transition-colors disabled:opacity-50 ${
-              isRaid ? "bg-error hover:bg-error/90" : "bg-primary hover:bg-primary/90"
-            }`}
-          >
-            {pending ? "Working…" : isRaid ? "Raid this sector" : "Organize this sector"}
-          </button>
-          <span className="ml-2 text-body-sm text-muted">
-            Costs {myUnion.organizeActionCost} action points and{" "}
-            {treasuryCost.toLocaleString("en-US")} from the treasury
-            {isRaid ? ", win or lose" : ""}
-          </span>
-        </>
+                <span className="font-bold text-foreground">
+                  {Math.round(representingUnionApproval)}%
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-track">
+                <div
+                  className="h-full rounded-full bg-warning"
+                  style={{ width: `${Math.max(2, Math.min(100, representingUnionApproval))}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
       )}
+
+      {/* 3-tile Organizing Outcome & Cost Summary */}
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 text-caption">
+        <div className="space-y-0.5 rounded-lg border border-card-border bg-card p-3">
+          <span className="block text-muted">Projected unionization</span>
+          <p className="text-body-sm font-bold tabular-nums text-success">
+            {currentU.toFixed(1)}% → {preview.projectedUnionization.toFixed(1)}% (+
+            {preview.unionizationGain.toFixed(1)}pp)
+          </p>
+          <p className="text-muted">5.0pp × {Math.round(myUnion.approval)}% approval</p>
+        </div>
+
+        <div className="space-y-0.5 rounded-lg border border-card-border bg-card p-3">
+          <span className="block text-muted">Representation &amp; drift</span>
+          <p className="text-body-sm font-bold text-primary">
+            {alreadyOurs
+              ? "Reinforces held shop"
+              : isRaid
+                ? "Transfers representation on win"
+                : "Claims shop immediately"}
+          </p>
+          <p className="text-muted">Drift target tracks {Math.round(myUnion.approval)}% approval</p>
+        </div>
+
+        <div className="space-y-0.5 rounded-lg border border-card-border bg-card p-3">
+          <span className="block text-muted">Drive cost</span>
+          <p className="text-body-sm font-bold tabular-nums text-foreground">
+            {myUnion.organizeActionCost} AP · {treasuryFormatted}
+          </p>
+          <p className="text-muted">
+            Costs {myUnion.organizeActionCost} action points and{" "}
+            {preview.treasuryCost.toLocaleString("en-US")} from the treasury
+            {isRaid ? ", win or lose" : ""}
+          </p>
+        </div>
+      </div>
+
+      {/* Action footer */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-card-border pt-3">
+        <span className="text-caption text-muted">
+          {workers != null && workers > 0
+            ? `${workers.toLocaleString("en-US")} workers in this sector`
+            : "Targeted sector drive"}
+        </span>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={handleOrganize}
+          className={`rounded-lg px-4 py-2 text-body-sm font-semibold text-white transition-colors disabled:opacity-50 ${
+            isRaid
+              ? "bg-error hover:bg-error/90"
+              : "bg-primary text-primary-foreground hover:bg-primary/90"
+          }`}
+        >
+          {pending ? "Working..." : isRaid ? "Raid this sector" : "Organize this sector"}
+        </button>
+      </div>
 
       {result && (
         <p
           role={result.ok ? "status" : "alert"}
-          className={`mt-2 text-body-sm font-medium ${result.ok ? "text-success" : "text-error"}`}
+          className={`text-body-sm font-medium ${result.ok ? "text-success" : "text-error"}`}
         >
           {result.text}
         </p>

@@ -134,7 +134,7 @@ describe("sector action visibility", () => {
     }
   });
 
-  it("omits an automatic-pricing action when pricing is already automatic", () => {
+  it("shows Auto highlighted when pricing is automatic", () => {
     render(
       <PricingPanel
         corporationId="corp"
@@ -143,7 +143,9 @@ describe("sector action visibility", () => {
         pricing={{ ...pricing, posture: null }}
       />
     );
-    expect(screen.queryByRole("button", { name: "Auto" })).toBeNull();
+    const autoBtn = screen.getByRole("button", { name: "Auto" });
+    expect(autoBtn).toBeTruthy();
+    expect(autoBtn.getAttribute("aria-pressed")).toBe("true");
   });
 
   it.each([{ userLiquidCapital: 0 }, { userMarketingStrength: 0 }, { canAttack: false }])(

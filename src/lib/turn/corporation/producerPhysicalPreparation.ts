@@ -17,6 +17,7 @@ import { producerPlanningReceipt } from "./rules/producerPlanningReceipt";
 import { plantPressure, shortageGrowth } from "@/lib/market/producerMarket/shortageGrowthRules";
 import { jointRunShare, lineSlices } from "@/lib/market/producerMarket/jointRunRules";
 import { lossWithUnsoldOutput } from "@/lib/market/producerMarket/oversupplyCutRules";
+import { applyStockpileRunOverride } from "@/lib/market/producerMarket/rules/stockpileRunShare";
 import {
   inTransitionWindow,
   TRANSITION_WINDOW_TURNS,
@@ -1089,7 +1090,7 @@ export function prepareProducerPhysicalSector(input: {
   // the next run in turn. The settlement bills a store only for the share its
   // sales used, so a full plan costs nothing extra.
   const isStore = sector.sectorType === "retail" && plan.store != null;
-  const runShare = isStore
+  const baseRunShare = isStore
     ? 1
     : operatingType === "extraction" &&
         lookups.preset === "2027-default" &&
@@ -1102,6 +1103,11 @@ export function prepareProducerPhysicalSector(input: {
           allowPartialStock: !recipe.isTransitioning,
         })
       : normalRunShare;
+  const runShare = applyStockpileRunOverride({
+    normalRunShare: baseRunShare,
+    runFullToStockpile: sector.runFullToStockpile,
+    hasStorableOutput: plan.outputs.some((output) => output.storable),
+  });
   if ((env.demandPlanStage ?? 0) >= 1 || runPlan) plan.plannedRunShare = runShare;
   if (runPlan) plan.priorGlutTurns = glutTurnsThrough(lastReceipt);
   // Wages and site running costs follow the line the plant runs: idle lines

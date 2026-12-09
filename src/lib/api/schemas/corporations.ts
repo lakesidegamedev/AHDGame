@@ -244,10 +244,15 @@ export const setSectorPolicySchema = z.object({
   productionPolicy: z.number().min(-25).max(25),
 });
 
-// Sell-all vs build-inventory toggle (design-realization-legs §6).
-export const setSectorStockpileSchema = z.object({
-  stockpileUnsold: z.boolean(),
-});
+// Sell-all vs build-inventory and full-run stockpiling opt-in toggles.
+export const setSectorStockpileSchema = z
+  .object({
+    stockpileUnsold: z.boolean().optional(),
+    runFullToStockpile: z.boolean().optional(),
+  })
+  .refine((data) => data.stockpileUnsold !== undefined || data.runFullToStockpile !== undefined, {
+    message: "Provide stockpileUnsold or runFullToStockpile",
+  });
 
 // Posted-price market clearing (marketSystemMode >= "clearing"): posture is
 // the CEO's price relative to market, -20%..+20%; null reverts to auto.
