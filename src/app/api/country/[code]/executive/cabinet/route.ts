@@ -73,7 +73,10 @@ async function handleParliamentaryCabinet(countryId: CountryId) {
   const pmCharId = govFormation?.pmCharacterId ?? null;
 
   const myCharacter = authUser
-    ? await charactersCollection(db).findOne({ userId: new ObjectId(authUser.userId) })
+    ? await charactersCollection(db).findOne(
+        { userId: new ObjectId(authUser.userId) },
+        { projection: { _id: 1 } }
+      )
     : null;
   const isPrimeMinister = !!pmCharId && !!myCharacter && pmCharId.equals(myCharacter._id);
 

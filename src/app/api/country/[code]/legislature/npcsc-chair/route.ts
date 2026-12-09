@@ -73,9 +73,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
     let myParty: string | null = null;
     let isSittingDelegate = false;
     if (authUser) {
-      const char = await charactersCollection(db).findOne({
-        userId: new ObjectId(authUser.userId),
-      });
+      const char = await charactersCollection(db).findOne(
+        { userId: new ObjectId(authUser.userId) },
+        { projection: { _id: 1, party: 1 } }
+      );
       if (char) {
         myCharacterId = char._id.toString();
         myParty = char.party ?? null;

@@ -63,9 +63,10 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(404, "Vote not found");
     }
 
-    const voterCharacter = await charactersCollection(db).findOne({
-      userId: new ObjectId(auth.user.userId),
-    });
+    const voterCharacter = await charactersCollection(db).findOne(
+      { userId: new ObjectId(auth.user.userId) },
+      { projection: { _id: 1 } }
+    );
     if (!voterCharacter) {
       return errorResponse(404, "Character not found");
     }

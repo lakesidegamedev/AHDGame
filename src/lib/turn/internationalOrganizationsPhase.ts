@@ -30,7 +30,7 @@ import {
   loadOrganizationDefsById,
   recordOrgHistoryEvent,
 } from "@/lib/internationalOrganizations/service";
-import { votingMembers } from "@/lib/internationalOrganizations/orgMembership";
+import { playerVotingMembers, votingMembers } from "@/lib/internationalOrganizations/orgMembership";
 import { fillSilentBallots } from "@/lib/internationalOrganizations/closeTimeBallots";
 import {
   chargeOrganizationTribute,
@@ -302,13 +302,10 @@ export async function foundDueOrganizations(db: Db, currentTurn: number): Promis
   const countries = await countryGameStatesCollection<{ _id: CountryId }>(db)
     .find({ enabledForPlayers: true }, { projection: { _id: 1 } })
     .toArray();
-  const foundingHistory: AnyBulkWriteOperation<CountryHistoryEvent>[] = [];
-
-  for (const def of missing) {
-    const id = def.id;
-    await leadershipCol.insertOne({
+  await leadershipCol.insertMany(
+    missing.map((def) => ({
       _id: new ObjectId(),
-      organizationId: id,
+      organizationId: def.id,
       holderCharacterId: null,
       holderCharacterName: null,
       holderCountryId: null,
@@ -316,8 +313,12 @@ export async function foundDueOrganizations(db: Db, currentTurn: number): Promis
       electedOnTurn: null,
       termEndsOnTurn: null,
       updatedAt: new Date(),
-    });
+    }))
+  );
+  const foundingHistory: AnyBulkWriteOperation<CountryHistoryEvent>[] = [];
 
+  for (const def of missing) {
+    const id = def.id;
     for (const c of countries) {
       foundingHistory.push({
         insertOne: {
@@ -840,6 +841,7 @@ async function resolveExpiredMembershipProposals(db: Db, currentTurn: number): P
     .find({ status: "pending", closesOnTurn: { $lte: currentTurn } })
     .toArray();
 
+  let access: Awaited<ReturnType<typeof getAllCountryAccess>> | undefined;
   let resolved = 0;
   const now = new Date();
 
@@ -858,14 +860,8 @@ async function resolveExpiredMembershipProposals(db: Db, currentTurn: number): P
       }
 
       const members = await getMembers(db, proposal.organizationId);
-      // Only player-enabled members have a vote: a client state cannot withhold a
-      // unanimous "yes" it was never entitled to cast, which is what keeps
-      // unanimity workable once an alliance takes on clients. An NPP-governed
-      // member is silent for the same practical reason and is excluded on the same
-      // grounds - see `ballotVotingMembers`.
-      const voters = (
-        await ballotVotingMembers(db, proposal.organizationId, "membership_proposal")
-      ).filter((m: string) => m !== proposingCountryId);
+      access ??= await getAllCountryAccess(db);
+      const voters = playerVotingMembers(members, access).filter((id) => id !== proposingCountryId);
 
       // Close-time ballots (active mode): a silent autonomy-active voter is the
       // planner having never reached this item, not a deliberate nay. Cast its
@@ -1233,6 +1229,12 @@ async function resolveExpiredLeadershipElections(
   const now = new Date();
 
   const membersByOrganization = new Map<string, CountryId[]>();
+  const definitions = new Map<string, Awaited<ReturnType<typeof loadOrganizationDef>>>();
+  const definitionFor = async (id: string) => {
+    if (!definitions.has(id))
+      definitions.set(id, await loadOrganizationDef(db, id, foundingContext));
+    return definitions.get(id);
+  };
   for (const election of expired) {
     try {
       // Electing a chair is a vote like any other, so the roll is the voting one.
@@ -1273,7 +1275,7 @@ async function resolveExpiredLeadershipElections(
       const elected = ballotPasses("leadership_election", members.length, yes);
 
       if (elected) {
-        const orgDef = await loadOrganizationDef(db, election.organizationId, foundingContext);
+        const orgDef = await definitionFor(election.organizationId);
         const termTurns = orgDef?.leadership.termTurns ?? 96;
         await leadershipCol.updateOne(
           { organizationId: election.organizationId },
@@ -1318,7 +1320,7 @@ async function resolveExpiredLeadershipElections(
             },
           }
         );
-        const orgDef = await loadOrganizationDef(db, election.organizationId, foundingContext);
+        const orgDef = await definitionFor(election.organizationId);
         if (election.candidateCountryId in COUNTRY_CONFIGS) {
           await recordOrgHistoryEvent(
             db,

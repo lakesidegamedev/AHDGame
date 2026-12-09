@@ -38,14 +38,14 @@ describe("foundDueOrganizations", () => {
   it("does not enact Maastricht merely because a Community world reaches 1993", async () => {
     gameState({ currentYear: 1993, currentTurn: 700, preset: "1979-default" });
     expect(await foundDueOrganizations(db as unknown as Db, 700)).toBe(0);
-    expect(db.collectionMocks.organizationLeadership!.insertOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks.organizationLeadership!.insertMany).not.toHaveBeenCalled();
     expect(db.collectionMocks.countryHistory?.insertOne).toBeUndefined();
   });
 
   it("does nothing before the founding year", async () => {
     gameState({ currentYear: 1992, preset: "1979-default" });
     expect(await foundDueOrganizations(db as unknown as Db, 650)).toBe(0);
-    expect(db.collectionMocks.organizationLeadership!.insertOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks.organizationLeadership!.insertMany).not.toHaveBeenCalled();
   });
 
   it("is idempotent — an existing leadership row means already founded", async () => {
@@ -54,7 +54,7 @@ describe("foundDueOrganizations", () => {
       toArray: vi.fn().mockResolvedValue([{ organizationId: "EU" }]),
     });
     expect(await foundDueOrganizations(db as unknown as Db, 750)).toBe(0);
-    expect(db.collectionMocks.organizationLeadership!.insertOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks.organizationLeadership!.insertMany).not.toHaveBeenCalled();
   });
 
   it("never auto-founds a dissolved org (1991 game reaching 2000)", async () => {
@@ -62,8 +62,8 @@ describe("foundDueOrganizations", () => {
     // Neither the calendar nor an empty membership list ratifies Maastricht.
     const founded = await foundDueOrganizations(db as unknown as Db, 500);
     expect(founded).toBe(0);
-    const rows = db.collectionMocks.organizationLeadership!.insertOne.mock.calls.map(
-      (c) => c[0] as { organizationId: string }
+    const rows = db.collectionMocks.organizationLeadership!.insertMany.mock.calls.flatMap(
+      (c) => c[0] as { organizationId: string }[]
     );
     expect(rows.some((r) => r.organizationId === "WARSAW_PACT")).toBe(false);
     expect(rows.some((r) => r.organizationId === "COMMONWEALTH")).toBe(false); // seeded at reset
@@ -74,7 +74,7 @@ describe("foundDueOrganizations", () => {
     expect(await foundDueOrganizations(db as unknown as Db, 10)).toBe(0);
     gameState(null);
     expect(await foundDueOrganizations(db as unknown as Db, 10)).toBe(0);
-    expect(db.collectionMocks.organizationLeadership!.insertOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks.organizationLeadership!.insertMany).not.toHaveBeenCalled();
   });
 
   it("opens empty Community and Non-Aligned forums after their availability dates", async () => {
@@ -82,9 +82,8 @@ describe("foundDueOrganizations", () => {
     const founded = await foundDueOrganizations(db as unknown as Db, 400);
 
     expect(founded).toBe(2);
-    const leadershipInserts = db.collectionMocks.organizationLeadership!.insertOne.mock.calls.map(
-      (c) => c[0] as { organizationId: string; holderCharacterId: unknown }
-    );
+    const leadershipInserts =
+      db.collectionMocks.organizationLeadership!.insertMany.mock.calls[0]?.[0];
     expect(leadershipInserts).toEqual([
       expect.objectContaining({ organizationId: "EU", holderCharacterId: null }),
       expect.objectContaining({ organizationId: "NON_ALIGNED", holderCharacterId: null }),

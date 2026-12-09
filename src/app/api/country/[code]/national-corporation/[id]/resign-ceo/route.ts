@@ -47,7 +47,19 @@ export async function POST(_request: Request, { params }: RouteParams) {
     const db = await getDb();
     return await withAtomicEconomicCommand(db, async (db) => {
       const corps = corporationsCollection(db);
-      const target = await corps.findOne({ ...idQuery, countryOwnerId: countryId });
+      const target = await corps.findOne(
+        { ...idQuery, countryOwnerId: countryId },
+        {
+          projection: {
+            _id: 1,
+            countryOwnerId: 1,
+            ownershipState: 1,
+            ceoVacant: 1,
+            ceoId: 1,
+            userId: 1,
+          },
+        }
+      );
       if (!target || !isStateOwned(target)) {
         return errorResponse(404, "National Corporation not found for this country.");
       }
