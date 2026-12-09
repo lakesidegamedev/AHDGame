@@ -7,10 +7,10 @@ import {
   DE_LANDTAG_2020,
   getPresetSeats,
 } from "./historicalSeats";
-import { states } from "@/lib/seeds/reference/states";
-import { ukRegions } from "@/lib/seeds/uk/ukRegions";
+import { states } from "@/lib/countries/us/data/usStates";
+import { ukRegions } from "@/lib/countries/uk/data/ukRegions";
 import { jpRegions } from "@/lib/countries/jp/data/jpRegions";
-import { deRegions } from "@/lib/seeds/de/deRegions";
+import { deRegions } from "@/lib/countries/de/data/deRegions";
 
 describe("US_STATE_SENATE_1990", () => {
   // Build a lookup of configured chamber sizes from the canonical state seed,

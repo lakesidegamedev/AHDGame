@@ -5,8 +5,8 @@ import {
   FI_REGION_CODES,
   isFinlandRegion,
 } from "@/lib/countries/fi/data/fiGeometry";
-import { fiRegions } from "@/lib/seeds/fi/fiRegions";
-import { fiRegions1953 } from "@/lib/seeds/fi/fiRegions1953";
+import { fiRegions } from "@/lib/countries/fi/data/fiRegions";
+import { fiRegions1953 } from "@/lib/countries/fi/data/fiRegions1953";
 
 describe("fiGeometry", () => {
   it("codes exactly match the FI seed roster (both eras)", () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { cnRegionCensusData1991 } from "@/lib/countries/cn/data/cnRegionCensusData1991";
-import { cnRegions } from "./cnRegions";
+import { cnRegions } from "../../countries/cn/data/cnRegions";
 
 const REGIONS = ["DB", "HB", "HD", "HZ", "HN", "XN", "XB"];
 

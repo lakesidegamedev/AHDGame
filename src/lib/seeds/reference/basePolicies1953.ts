@@ -55,33 +55,33 @@
  */
 
 import type { CountryPolicyConfig } from "./basePolicies";
-import { states1953 } from "./states1953";
-import { ukRegions1953 } from "@/lib/seeds/uk/ukRegions1953";
-import { deRegions1953 } from "@/lib/seeds/de/deRegions1953";
+import { states1953 } from "../../countries/us/data/usStates1953";
+import { ukRegions1953 } from "@/lib/countries/uk/data/ukRegions1953";
+import { deRegions1953 } from "@/lib/countries/de/data/deRegions1953";
 import { jpRegions1953 } from "@/lib/countries/jp/data/jpRegions1953";
-import { cnRegions1953 } from "@/lib/seeds/cn/cnRegions1953";
-import { ieRegions1953 } from "@/lib/seeds/ie/ieRegions1953";
-import { frRegions1953 } from "@/lib/seeds/fr/frRegions1953";
-import { itRegions1953 } from "@/lib/seeds/it/itRegions1953";
-import { esRegions1953 } from "@/lib/seeds/es/esRegions1953";
-import { seRegions1953 } from "@/lib/seeds/se/seRegions1953";
-import { trRegions1953 } from "@/lib/seeds/tr/trRegions1953";
-import { grRegions1953 } from "@/lib/seeds/gr/grRegions1953";
-import { atRegions1953 } from "@/lib/seeds/at/atRegions1953";
-import { fiRegions1953 } from "@/lib/seeds/fi/fiRegions1953";
-import { ruRegions1953 } from "@/lib/seeds/ru/ruRegions1953";
-import { ddRegions1953 } from "@/lib/seeds/dd/ddRegions1953";
-import { brRegions1953 } from "@/lib/seeds/br/brRegions1953";
-import { ngRegions1953 } from "@/lib/seeds/ng/ngRegions1953";
+import { cnRegions1953 } from "@/lib/countries/cn/data/cnRegions1953";
+import { ieRegions1953 } from "@/lib/countries/ie/data/ieRegions1953";
+import { frRegions1953 } from "@/lib/countries/fr/data/frRegions1953";
+import { itRegions1953 } from "@/lib/countries/it/data/itRegions1953";
+import { esRegions1953 } from "@/lib/countries/es/data/esRegions1953";
+import { seRegions1953 } from "@/lib/countries/se/data/seRegions1953";
+import { trRegions1953 } from "@/lib/countries/tr/data/trRegions1953";
+import { grRegions1953 } from "@/lib/countries/gr/data/grRegions1953";
+import { atRegions1953 } from "@/lib/countries/at/data/atRegions1953";
+import { fiRegions1953 } from "@/lib/countries/fi/data/fiRegions1953";
+import { ruRegions1953 } from "@/lib/countries/ru/data/ruRegions1953";
+import { ddRegions1953 } from "@/lib/countries/dd/data/ddRegions1953";
+import { brRegions1953 } from "@/lib/countries/br/data/brRegions1953";
+import { ngRegions1953 } from "@/lib/countries/ng/data/ngRegions1953";
 import { uaRegions1953 } from "@/lib/countries/ukr/data/uaRegions1953";
 import { blrRegions1953 } from "@/lib/countries/blr/data/blrRegions1953";
 import { balRegions1953 } from "@/lib/countries/bal/data/balRegions1953";
-import { plRegions1953 } from "@/lib/seeds/pl/plRegions1953";
-import { huRegions1953 } from "@/lib/seeds/hu/huRegions1953";
-import { roRegions1953 } from "@/lib/seeds/ro/roRegions1953";
-import { bgRegions1953 } from "@/lib/seeds/bg/bgRegions1953";
-import { csRegions1953 } from "@/lib/seeds/cs/csRegions1953";
-import { yuRegions1953 } from "@/lib/seeds/yu/yuRegions1953";
+import { plRegions1953 } from "@/lib/countries/pl/data/plRegions1953";
+import { huRegions1953 } from "@/lib/countries/hu/data/huRegions1953";
+import { roRegions1953 } from "@/lib/countries/ro/data/roRegions1953";
+import { bgRegions1953 } from "@/lib/countries/bg/data/bgRegions1953";
+import { csRegions1953 } from "@/lib/countries/cs/data/csRegions1953";
+import { yuRegions1953 } from "@/lib/countries/yu/data/yuRegions1953";
 import {
   easternBlocPolicyConfig1953,
   easternBlocSpendingPolicyConfig1953,

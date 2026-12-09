@@ -21,13 +21,13 @@ import {
   stampSeededIncomeVintage,
   stampSeededIncomeVintages,
 } from "@/lib/admin/seed/incomeStartVintage";
-import { applyEra1991Adjustments } from "@/lib/seeds/reference/stateMetrics1991";
+import { applyEra1991Adjustments } from "@/lib/countries/us/data/usStateMetrics1991";
 import { ngRegions1991 } from "@/lib/countries/ng/data/ngRegions1991";
 import { cnRegions1991 } from "@/lib/countries/cn/data/cnRegions1991";
 import { trRegions1991 } from "@/lib/countries/tr/data/trRegions1991";
-import { ngStateMetrics } from "@/lib/seeds/ng/ngStateMetrics";
-import { cnStateMetrics } from "@/lib/seeds/cn/cnStateMetrics";
-import { trStateMetrics } from "@/lib/seeds/tr/trStateMetrics";
+import { ngStateMetrics } from "@/lib/countries/ng/data/ngStateMetrics";
+import { cnStateMetrics } from "@/lib/countries/cn/data/cnStateMetrics";
+import { trStateMetrics } from "@/lib/countries/tr/data/trStateMetrics";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { nationalHouseholdMedian1991, seededIncomeVintageId, type Income1991CountryId } from ".";
 

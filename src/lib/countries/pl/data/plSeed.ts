@@ -1,6 +1,6 @@
 import type { EasternBlocSeedConfig } from "@/lib/admin/seed/seedEasternBloc";
-import { plRegions } from "@/lib/seeds/pl/plRegions";
-import { plRegions1953 } from "@/lib/seeds/pl/plRegions1953";
+import { plRegions } from "@/lib/countries/pl/data/plRegions";
+import { plRegions1953 } from "@/lib/countries/pl/data/plRegions1953";
 import { plParties } from "@/lib/countries/pl/data/plParties";
 import {
   makeEasternBlocStateMetrics,

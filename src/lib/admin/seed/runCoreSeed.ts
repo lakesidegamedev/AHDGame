@@ -10,7 +10,7 @@ import { gameConfig } from "@/lib/seeds/reference/gameConfig";
 import { STALE_PER_WORLD_GAME_CONFIG_UNSET, coreGameConfigUpdate } from "./coreGameConfigUpdate";
 import { politicalParties } from "@/lib/seeds/reference/politicalParties";
 import { resolveSeedPartyTier } from "@/lib/seeds/defaultPartyTiers";
-import { generateStatePartyOrg } from "@/lib/seeds/reference/statePartyOrg";
+import { generateStatePartyOrg } from "@/lib/countries/us/data/usStatePartyOrg";
 import { stateBaselines } from "@/lib/countries/us/data/usStateBaselines";
 import { legislationTypes } from "@/lib/seeds/reference/legislationTypes";
 import { adminLegislationTypes } from "@/lib/seeds/reference/legislationTypes.admin";
@@ -503,13 +503,13 @@ export async function runSeed(
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1991BaselineAdjustments } = is1991
-    ? await import("@/lib/seeds/reference/stateBaselines1991")
+    ? await import("@/lib/countries/us/data/usStateBaselines1991")
     : { applyEra1991BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");

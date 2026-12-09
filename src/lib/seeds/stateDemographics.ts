@@ -8,7 +8,7 @@ import {
 } from "./demographicCategories";
 import type { EraId } from "./presetSelector";
 import { roundedDemographicShares } from "./rules/demographicShares";
-import { stateCensusData as importedCensusData } from "./stateCensusData";
+import { stateCensusData as importedCensusData } from "../countries/us/data/usStateCensusData";
 
 import type { Layer1Config, Layer1SeedOverride } from "./stateDemographicsPure";
 import {
@@ -155,7 +155,7 @@ export const stateCensusDataByEra: Record<EraId, Record<string, Layer1Config>> =
 };
 
 // Re-export the 2019 source data for backward compatibility
-export { stateCensusData } from "./stateCensusData";
+export { stateCensusData } from "../countries/us/data/usStateCensusData";
 
 /** Entries for one demographic dimension, for display in the poll UI */
 export interface DemographicTurnoutEntry {

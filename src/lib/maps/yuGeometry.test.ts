@@ -5,8 +5,8 @@ import {
   YU_REGION_CODES,
   isYugoslaviaRegion,
 } from "@/lib/countries/yu/data/yuGeometry";
-import { yuRegions } from "@/lib/seeds/yu/yuRegions";
-import { yuRegions1953 } from "@/lib/seeds/yu/yuRegions1953";
+import { yuRegions } from "@/lib/countries/yu/data/yuRegions";
+import { yuRegions1953 } from "@/lib/countries/yu/data/yuRegions1953";
 
 describe("yuGeometry", () => {
   it("codes exactly match the YU seed roster (both eras)", () => {

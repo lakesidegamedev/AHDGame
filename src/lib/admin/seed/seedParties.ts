@@ -6,7 +6,7 @@ import type { PoliticalParty } from "@/lib/db/types/party";
 import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { politicalParties } from "@/lib/seeds/reference/politicalParties";
-import { generateStatePartyOrg } from "@/lib/seeds/reference/statePartyOrg";
+import { generateStatePartyOrg } from "@/lib/countries/us/data/usStatePartyOrg";
 import { fillAbsentSeedFields } from "./fillAbsentSeedFields";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";

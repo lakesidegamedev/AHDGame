@@ -1,12 +1,12 @@
 import { expect, it } from "vitest";
 import { presetMismatchedPartyNames, selectPartyRosterForPreset } from "./ensureDefaultParties";
-import { frParties } from "./fr/frParties";
-import { itParties } from "./it/itParties";
-import { esParties } from "./es/esParties";
-import { seParties } from "./se/seParties";
-import { trParties } from "./tr/trParties";
+import { frParties } from "../countries/fr/data/frParties";
+import { itParties } from "../countries/it/data/itParties";
+import { esParties } from "../countries/es/data/esParties";
+import { seParties } from "../countries/se/data/seParties";
+import { trParties } from "../countries/tr/data/trParties";
 import { csParties } from "@/lib/countries/cs/data/csParties";
-import { ukParties } from "./uk/ukParties";
+import { ukParties } from "../countries/uk/data/ukParties";
 
 it("preserves each selected 2019 fallback while deleting stale and absent rosters", () => {
   const countries = new Set(["FR", "IT", "ES", "SE", "TR", "UK"]);

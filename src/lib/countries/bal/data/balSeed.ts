@@ -1,5 +1,5 @@
 import type { EasternBlocSeedConfig } from "@/lib/seeds/shared/easternBlocSeedTypes";
-import { balRegions } from "@/lib/seeds/bal/balRegions";
+import { balRegions } from "@/lib/countries/bal/data/balRegions";
 import { balRegions1953 } from "@/lib/countries/bal/data/balRegions1953";
 import { balParties } from "@/lib/countries/bal/data/balParties";
 import {

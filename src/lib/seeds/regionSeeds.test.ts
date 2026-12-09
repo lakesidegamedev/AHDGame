@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { deRegions } from "@/lib/seeds/de/deRegions";
-import { cnRegions } from "@/lib/seeds/cn/cnRegions";
+import { deRegions } from "@/lib/countries/de/data/deRegions";
+import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
 import { jpRegions } from "@/lib/countries/jp/data/jpRegions";
-import { ieRegions } from "@/lib/seeds/ie/ieRegions";
-import { brRegions } from "@/lib/seeds/br/brRegions";
-import { ukRegions } from "@/lib/seeds/uk/ukRegions";
+import { ieRegions } from "@/lib/countries/ie/data/ieRegions";
+import { brRegions } from "@/lib/countries/br/data/brRegions";
+import { ukRegions } from "@/lib/countries/uk/data/ukRegions";
 
 describe("region seed state-id uniqueness across countries", () => {
   it("no two countries share a state _id (HB-style collision guard)", () => {

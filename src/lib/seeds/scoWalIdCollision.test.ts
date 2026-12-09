@@ -1,24 +1,24 @@
 import { describe, it, expect } from "vitest";
 import type { State } from "@/lib/db/types/state";
-import { scoRegions } from "@/lib/seeds/sco/scoRegions";
-import { walRegions } from "@/lib/seeds/wal/walRegions";
+import { scoRegions } from "@/lib/countries/sco/data/scoRegions";
+import { walRegions } from "@/lib/countries/wal/data/walRegions";
 
 // Every existing seeded state/region array across all countries + game-start eras.
 // SCO/WAL sub-region ids must not collide with any of these (§3.3 of the SP1 spec).
-import { states } from "@/lib/seeds/reference/states";
-import { states1991 } from "@/lib/seeds/reference/states1991";
-import { ukRegions } from "@/lib/seeds/uk/ukRegions";
-import { ukRegions1991 } from "@/lib/seeds/uk/ukRegions1991";
-import { ieRegions } from "@/lib/seeds/ie/ieRegions";
-import { ieRegions1991 } from "@/lib/seeds/ie/ieRegions1991";
-import { deRegions } from "@/lib/seeds/de/deRegions";
-import { deRegions1991 } from "@/lib/seeds/de/deRegions1991";
+import { states } from "@/lib/countries/us/data/usStates";
+import { states1991 } from "@/lib/countries/us/data/usStates1991";
+import { ukRegions } from "@/lib/countries/uk/data/ukRegions";
+import { ukRegions1991 } from "@/lib/countries/uk/data/ukRegions1991";
+import { ieRegions } from "@/lib/countries/ie/data/ieRegions";
+import { ieRegions1991 } from "@/lib/countries/ie/data/ieRegions1991";
+import { deRegions } from "@/lib/countries/de/data/deRegions";
+import { deRegions1991 } from "@/lib/countries/de/data/deRegions1991";
 import { jpRegions } from "@/lib/countries/jp/data/jpRegions";
 import { jpRegions1991 } from "@/lib/countries/jp/data/jpRegions1991";
-import { cnRegions } from "@/lib/seeds/cn/cnRegions";
-import { cnRegions1991 } from "@/lib/seeds/cn/cnRegions1991";
-import { brRegions } from "@/lib/seeds/br/brRegions";
-import { brRegions1991 } from "@/lib/seeds/br/brRegions1991";
+import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
+import { cnRegions1991 } from "@/lib/countries/cn/data/cnRegions1991";
+import { brRegions } from "@/lib/countries/br/data/brRegions";
+import { brRegions1991 } from "@/lib/countries/br/data/brRegions1991";
 
 const EXISTING: State[][] = [
   states,

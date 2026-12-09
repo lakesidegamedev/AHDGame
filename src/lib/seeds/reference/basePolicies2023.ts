@@ -15,7 +15,7 @@
  */
 
 import type { CountryPolicyConfig } from "./basePolicies";
-import { states2023 } from "./states2023";
+import { states2023 } from "../../countries/us/data/usStates2023";
 
 export const COUNTRY_POLICY_CONFIGS_2023: Record<string, CountryPolicyConfig> = {
   // ═══════════════════════════════════════════════════════════════════════════

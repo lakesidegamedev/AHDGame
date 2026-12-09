@@ -14,7 +14,7 @@ import {
   getHistoricalSeats,
 } from "@/lib/constants/historicalSeats";
 import { getCountryConfig } from "@/lib/constants/countries";
-import { cnRegions1953 } from "@/lib/seeds/cn/cnRegions1953";
+import { cnRegions1953 } from "@/lib/countries/cn/data/cnRegions1953";
 import { INDEPENDENT_SLUGS, SLUG_TO_NAME } from "@/lib/npp/seedHistorical";
 
 describe("CN Historical Seats", () => {

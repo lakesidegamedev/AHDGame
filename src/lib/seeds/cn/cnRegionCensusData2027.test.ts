@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { cnRegionCensusData2027 } from "@/lib/countries/cn/data/cnRegionCensusData2027";
 import { cnRegionCensusData2023 } from "@/lib/countries/cn/data/cnRegionCensusData2023";
-import { cnRegions2027 } from "./cnRegions2027";
+import { cnRegions2027 } from "../../countries/cn/data/cnRegions2027";
 
 const DIMS = {
   ethnicity: ["han", "zhuang", "hui", "uyghur", "tibetan", "other_minority"],

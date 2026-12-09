@@ -31,7 +31,7 @@ import {
 } from "./granularElectorate";
 import { deriveGranularCellsGeneric, type GenericGranularDimInput } from "./granularCells";
 import { SOUTHERN_REALIGNMENT_CHECKPOINT } from "./eraCheckpoints";
-import { stateCensusData1953 } from "@/lib/seeds/stateCensusData1953";
+import { stateCensusData1953 } from "@/lib/countries/us/data/usStateCensusData1953";
 import { getConditionedOffsetsForYear } from "@/lib/seeds/eraPositionsForYear";
 import { conditionedOffsetsAtAnchor } from "@/lib/seeds/demographicCategories";
 

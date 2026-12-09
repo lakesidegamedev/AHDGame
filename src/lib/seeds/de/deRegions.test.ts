@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { deRegions, DE_WAHLKREISE_PER_LAND } from "./deRegions";
+import { deRegions, DE_WAHLKREISE_PER_LAND } from "../../countries/de/data/deRegions";
 import {
   DE_WAHLKREIS_SEATS,
   DE_LANDTAG_SEATS,

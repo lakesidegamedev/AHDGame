@@ -1,4 +1,4 @@
-import { ieStateMetrics } from "@/lib/seeds/ie/ieStateMetrics";
+import { ieStateMetrics } from "@/lib/countries/ie/data/ieStateMetrics";
 
 /**
  * Per-region population pyramid drivers (medianAge + birthRate) for Ireland, by reset
