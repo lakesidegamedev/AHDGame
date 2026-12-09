@@ -364,6 +364,38 @@ export interface CentralBank {
    * Regulation Q corridors. Absent => era default (see banking/reserves.ts).
    */
   bankReserveRequirement?: number;
+  /** Overnight Reverse Repo (ON RRP) offering rate (% annualized). Null/absent = facility inactive. */
+  overnightRepoRate?: number | null;
+  /** Optional explicit ON RRP M2 sterilization target set by the chair (native currency). */
+  overnightRepoTargetDrain?: number;
+  /** Current liquidity sterilized inside the ON RRP facility (removed from externalBroadMoney / M2). */
+  overnightRepoBalance?: number;
+  /** Lifetime interest paid to ON RRP counterparties. */
+  overnightRepoInterestPaidLifetime?: number;
+  /** Turn idempotency stamp for ON RRP settlement. */
+  lastOvernightRepoTurn?: number;
+  /** Turn idempotency stamp for macro reserve-requirement broad-money pass. */
+  lastReserveMacroTurn?: number;
+  /** Interest on Reserve Balances (% annualized) paid to commercial banks on vault cash reserves. */
+  iorbRate?: number | null;
+  /** Lifetime IORB interest paid into commercial bank reserve vaults. */
+  iorbInterestPaidLifetime?: number;
+  /** Chair-tunable discount window penalty spread over prime (pp). Absent => default 3 pp. */
+  discountWindowSpreadPp?: number | null;
+  /** Chair-tunable Regulation Q deposit offset corridor override (pp vs prime). */
+  regQDepositCorridor?: { minOffset: number; maxOffset: number } | null;
+  /** Chair-tunable Regulation Q lending offset corridor override (pp vs prime). */
+  regQLendingCorridor?: { minOffset: number; maxOffset: number } | null;
+  /** Chair-set inflation target override (%). Absent => era baseline target. */
+  targetInflationOverride?: number | null;
+  /** Turn the inflation target was last revised (enforces cooldown). */
+  lastTargetChangeTurn?: number;
+  /** Formal committee/chair forward guidance stance affecting inflation expectations. */
+  forwardGuidance?: "hawkish" | "neutral" | "dovish";
+  /** Short guidance statement published alongside forwardGuidance. */
+  forwardGuidanceNote?: string;
+  /** Turn forward guidance was last published. */
+  forwardGuidanceTurn?: number;
   /** Turn number of the chair's most recent rate change. Used to enforce a cooldown between adjustments. */
   lastRateChangeTurn?: number;
   /**

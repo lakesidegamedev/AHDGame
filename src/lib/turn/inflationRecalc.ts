@@ -48,6 +48,7 @@ import {
 import { calculateFxInflationPressure } from "@/lib/turn/rules/fxInflationPressure";
 import {
   commodityPressureForCountry,
+  commodityShortagePressureForCountry,
   loadCommodityPressureSnapshots,
 } from "@/lib/turn/commodityInflationPressure";
 import {
@@ -526,6 +527,12 @@ async function prepareInflationRecalc(
             PEGGED_MONEY_GROWTH_COEFF
           );
 
+          const shortagePressure = commodityShortagePressureForCountry(
+            commodityPressureSnapshots,
+            countryId
+          );
+          const extraArgs: [] | [number] | [number | undefined, number] =
+            shortagePressure > 0 ? [stepFraction, shortagePressure] : stepArgs;
           const stepped = await settle(budget, (start) =>
             calculateCountryInflation(
               db,
@@ -540,7 +547,7 @@ async function prepareInflationRecalc(
               measuredTariffInflationRate(
                 countryTurnTariffInflationExposure(tariffExposureSnapshot, countryId)
               ),
-              ...stepArgs
+              ...extraArgs
             )
           );
           if (!stepped) return;

@@ -113,6 +113,7 @@ type AccountSelection = { kind: "deposit" | "loan"; characterId: string };
 
 interface Props {
   countryId: CountryId;
+  onChanged?: () => void;
 }
 
 function formatSavingsLedgerType(t: string): string {
@@ -139,7 +140,7 @@ function formatLocLedgerType(t: string): string {
 
 const LOC_PAYMENT_TYPES = new Set(["repay", "auto_payment", "garnishment", "distress_drain"]);
 
-export function CentralBankAdminTab({ countryId }: Props) {
+export function CentralBankAdminTab({ countryId, onChanged }: Props) {
   const { formatAmount } = useCurrency();
   const [pendingRate, setPendingRate] = useState<number | null>(null);
   const [primeRate, setPrimeRate] = useState<number | null>(null);
@@ -150,6 +151,10 @@ export function CentralBankAdminTab({ countryId }: Props) {
   const [chairLocked, setChairLocked] = useState(false);
   const [lockBusy, setLockBusy] = useState(false);
   const [lockError, setLockError] = useState<string | null>(null);
+
+  const [inflationV2Enabled, setInflationV2Enabled] = useState<boolean | null>(null);
+  const [inflationV2Busy, setInflationV2Busy] = useState(false);
+  const [inflationV2Error, setInflationV2Error] = useState<string | null>(null);
 
   const [tracker, setTracker] = useState<TrackerResponse | null>(null);
   const [trackerLoading, setTrackerLoading] = useState(true);
@@ -173,10 +178,33 @@ export function CentralBankAdminTab({ countryId }: Props) {
       setPrimeRate(j.primeRate as number);
       setPendingRate(null);
       setChairLocked(j.chairControlsLocked === true);
+      setInflationV2Enabled(j.inflationRegimeV2Enabled === true);
     } catch {
       setPrimeRate(null);
     }
   }, [countryId]);
+
+  const toggleInflationV2 = async () => {
+    if (inflationV2Enabled === null) return;
+    setInflationV2Busy(true);
+    setInflationV2Error(null);
+    try {
+      const next = !inflationV2Enabled;
+      const res = await fetch("/api/admin/config/inflation-regime", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: next }),
+      });
+      const j = (await res.json().catch(() => ({}))) as { error?: string; enabled?: boolean };
+      if (!res.ok) throw new Error(apiErrorText(j, "Failed to update inflation regime"));
+      setInflationV2Enabled(j.enabled === true);
+      onChanged?.();
+    } catch (e) {
+      setInflationV2Error(e instanceof Error ? e.message : "Failed to update inflation regime");
+    } finally {
+      setInflationV2Busy(false);
+    }
+  };
 
   const loadTracker = useCallback(async () => {
     setTrackerLoading(true);
@@ -281,6 +309,7 @@ export function CentralBankAdminTab({ countryId }: Props) {
       setReason("");
       await loadTracker();
       await loadSavingsTracker();
+      onChanged?.();
     } catch (err) {
       setRateError(err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -304,6 +333,7 @@ export function CentralBankAdminTab({ countryId }: Props) {
       if (!res.ok) throw new Error(apiErrorText(j, "Failed to update lock"));
       setChairLocked(j.chairControlsLocked === true);
       await loadCbMeta();
+      onChanged?.();
     } catch (e) {
       setLockError(e instanceof Error ? e.message : "Failed");
     } finally {
@@ -356,14 +386,56 @@ export function CentralBankAdminTab({ countryId }: Props) {
   };
 
   return (
-    <div className="space-y-12 pb-16">
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-xl border border-card-border bg-card p-5">
-          <h2 className="mb-1 text-body-lg font-semibold text-foreground">Prime rate (admin)</h2>
-          <p className="mb-4 text-body-sm text-muted">
-            Same effect as the chair control, and logged on the central bank history. You do not
-            need to hold the chair seat.
-          </p>
+    <div className="space-y-10 pb-16">
+      {/* Feature switch: Inflation & Hyperinflation V2 */}
+      <CentralBankSection
+        title="Inflation & hyperinflation V2 regime"
+        meta="Global world switch. Enables physical shortage pressure, unanchoring expectations spirals, and convex monetary/FX pass-through. Turn off at any time to revert immediately to legacy V1 inflation."
+        action={
+          <div className="flex items-center gap-3">
+            <span
+              className={`rounded-md border px-2 py-0.5 font-mono text-body-sm font-semibold ${
+                inflationV2Enabled
+                  ? "border-warning/40 bg-warning/10 text-warning"
+                  : "border-card-border bg-card-elevated text-muted"
+              }`}
+            >
+              {inflationV2Enabled === null
+                ? "Loading..."
+                : inflationV2Enabled
+                  ? "V2 ACTIVE"
+                  : "LEGACY V1"}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant={inflationV2Enabled ? "secondary" : "primary"}
+              disabled={inflationV2Busy || inflationV2Enabled === null}
+              onClick={() => void toggleInflationV2()}
+            >
+              {inflationV2Busy
+                ? "Switching..."
+                : inflationV2Enabled
+                  ? "Revert to Legacy V1"
+                  : "Enable Inflation V2"}
+            </Button>
+          </div>
+        }
+      >
+        <p className="max-w-3xl text-body-sm text-muted">
+          When active, severe commodity shortages push CPI even when market prices hit ceilings,
+          persistent real-rate neglect unanchors inflation expectations, and extreme M2 or FX
+          debasement can trigger hyperinflation unless the central bank responds with policy hikes,
+          QT, or ON RRP sterilization.
+        </p>
+        <InlineError error={inflationV2Error} className="mt-2 text-body-sm text-error" />
+      </CentralBankSection>
+
+      <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2">
+        <CentralBankSection
+          title="Prime rate (admin)"
+          meta="Same effect as the chair control, logged on central bank history. You do not need to hold the chair seat."
+        >
           {primeRate === null ? (
             <Skeleton className="h-32 w-full rounded-xl" />
           ) : (
@@ -371,7 +443,7 @@ export function CentralBankAdminTab({ countryId }: Props) {
               <p className="text-heading font-semibold tabular-nums text-foreground">
                 {primeRate.toFixed(2)}%
               </p>
-              <div className="mt-4 space-y-3 border-t border-card-border pt-4">
+              <div className="mt-4 space-y-3 border-t border-card-border/60 pt-4">
                 <label className="text-body-sm text-muted">Set rate</label>
                 <div className="flex items-center gap-2">
                   <button
@@ -387,7 +459,7 @@ export function CentralBankAdminTab({ countryId }: Props) {
                     className="flex h-9 w-9 items-center justify-center rounded-lg border border-card-border bg-card-elevated text-foreground hover:bg-primary/10 hover:border-primary/30 transition-colors"
                     disabled={submitting}
                   >
-                    −
+                    -
                   </button>
                   <span className="min-w-[4rem] text-center text-heading font-semibold text-foreground tabular-nums">
                     {currentRate.toFixed(2)}%
@@ -428,14 +500,12 @@ export function CentralBankAdminTab({ countryId }: Props) {
               </div>
             </>
           )}
-        </div>
+        </CentralBankSection>
 
-        <div className="rounded-xl border border-card-border bg-card p-5">
-          <h2 className="mb-1 text-body-lg font-semibold text-foreground">Chair controls</h2>
-          <p className="mb-4 text-body-sm text-muted">
-            When locked, the seated chair cannot change the prime rate from the Overview tab (you
-            can still adjust it here).
-          </p>
+        <CentralBankSection
+          title="Chair controls"
+          meta="When locked, the seated chair cannot change policy tools or prime rate from the central bank page."
+        >
           <div className="flex flex-wrap items-center gap-3">
             <span
               className={`text-body font-medium ${chairLocked ? "text-warning" : "text-foreground"}`}
@@ -456,7 +526,7 @@ export function CentralBankAdminTab({ countryId }: Props) {
             </Button>
           </div>
           <InlineError error={lockError} className="mt-2 text-body-sm text-error" />
-        </div>
+        </CentralBankSection>
       </div>
 
       {/* Deposit accounts */}

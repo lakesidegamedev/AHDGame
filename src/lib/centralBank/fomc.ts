@@ -1,17 +1,16 @@
 // src/lib/centralBank/fomc.ts
 /**
- * Pure FOMC committee logic. No DB, no clock — deterministic and unit-testable.
+ * Pure FOMC committee logic. No DB, no clock - deterministic and unit-testable.
  *
- * Each governor seat has a hawk/dove alignment. A seat's *preferred* move is the
+ * Each governor seat has a hawk/dove alignment. A seat's preferred move is the
  * sign of the Taylor-rule step it would take on its own (the same rule the
  * autonomous single chair uses in `nppChairAutoRate.ts`, tilted by alignment).
  * The chair proposes a motion; every seat's ballot is a direction (hike/cut/hold)
  * and it "agrees" with the motion when the directions match.
  *
- * A motion passes on a strict majority of the seated governors. Vacant seats do
- * not count; a seated governor without a ballot abstains. NPP seats auto-vote
- * their preference the moment a meeting opens; player seats vote live or fall
- * back to abstain at resolution.
+ * A motion passes on a majority of votes cast, with the chair breaking ties in
+ * favor of a motion they support. Vacant seats and abstaining governors do not
+ * count against the motion; if no ballots are cast at all, the motion fails.
  */
 
 import {
@@ -128,36 +127,60 @@ export function seatedBallots<B extends { seatId: string }>(
 export interface FomcTally {
   agree: number;
   disagree: number;
-  /** Seated governors without a ballot (no-shows). */
+  /** Seated governors without a ballot (no-shows / abstentions). */
   abstain: number;
-  /** Votes needed to pass (majority of seated governors). */
+  /** Votes needed to clinch early (strict majority of seated governors). */
   needed: number;
-  /** True once the outcome can no longer change: passed, or can't reach a majority. */
+  /** True once remaining uncast ballots cannot change the outcome. */
   decided: boolean;
+  /** Whether the motion passes given the ballots currently cast. */
   passed: boolean;
 }
 
 /**
- * Tally a motion against the ballots cast by seated governors. Seated members
- * without a ballot abstain; vacant seats are excluded. `decided` reports early
- * resolution: the motion has passed, or enough abstentions/disagreements make a
- * majority impossible even if all remaining seated members agreed. A decided
- * meeting can resolve despite pending player ballots, but consumers must
- * preserve the opening turn before resolving it (see `resolveMeetingInto`).
+ * Tally a motion against the ballots cast by seated governors.
+ *
+ * Abstentions do not count as opposition: at resolution a motion passes if
+ * `agree > disagree`, or on a tie (`agree === disagree > 0`) when the seated
+ * chair's ballot agrees with the motion. If no governor casts a ballot, the
+ * motion fails. `decided` is true only once remaining uncast ballots cannot
+ * flip the outcome, preserving the full voting window when absent governors
+ * could still outvote or uphold the motion.
  */
 export function tallyMeeting(
   ballots: FomcBallot[],
   motion: FomcVote,
-  seatedGovernorCount: number
+  seatedGovernorCount: number,
+  chairSeatId?: string | null
 ): FomcTally {
   const cast = ballots.length;
   let agree = 0;
-  for (const b of ballots) if (ballotAgrees(b.vote, motion)) agree++;
+  let chairHasVoted = false;
+  let chairAgrees = false;
+  for (const b of ballots) {
+    const agrees = ballotAgrees(b.vote, motion);
+    if (agrees) agree++;
+    if (chairSeatId && b.seatId === chairSeatId) {
+      chairHasVoted = true;
+      if (agrees) chairAgrees = true;
+    }
+  }
   const disagree = cast - agree;
   const abstain = Math.max(0, seatedGovernorCount - cast);
   const needed = majorityThreshold(seatedGovernorCount);
-  const passed = agree >= needed;
-  const maxPossibleAgree = agree + abstain; // if every remaining seat agreed
-  const decided = passed || maxPossibleAgree < needed;
+  const passed = cast > 0 && (agree > disagree || (agree === disagree && chairAgrees));
+
+  const chairCouldAgree = chairAgrees || (Boolean(chairSeatId) && !chairHasVoted && abstain > 0);
+  const bestAgree = agree + abstain;
+  const canStillPass =
+    bestAgree > 0 && (bestAgree > disagree || (bestAgree === disagree && chairCouldAgree));
+
+  const worstDisagree = disagree + abstain;
+  const canStillFail =
+    (agree === 0 && worstDisagree === 0) ||
+    agree < worstDisagree ||
+    (agree === worstDisagree && !chairAgrees);
+
+  const decided = !canStillPass || !canStillFail;
   return { agree, disagree, abstain, needed, decided, passed };
 }

@@ -57,8 +57,8 @@
     },
     "monetaryAuthority": "Monetary policy is set by {name}. The national governor manages national reserves and financial accounts.",
     "rateCorridor": {
-      "credibilityNote": "Credibility uses the neutral rate ({neutral}%) with inflation and GDP gaps; the prime–inflation spread above is descriptive.",
-      "sharedCredibilityNote": "Credibility uses the shared currency area's neutral rate with inflation and GDP gaps; the prime–inflation spread above is descriptive."
+      "credibilityNote": "Credibility uses the neutral rate ({neutral}%) with inflation and GDP gaps; the prime-to-inflation spread above is descriptive.",
+      "sharedCredibilityNote": "Credibility uses the shared currency area's neutral rate with inflation and GDP gaps; the prime-to-inflation spread above is descriptive."
     },
     "savings": {
       "apy": "APY",

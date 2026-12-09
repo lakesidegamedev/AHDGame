@@ -29,6 +29,11 @@ const MIN_HOUSEHOLD_STAPLE_ROWS = 3;
 export interface CommodityPriceLike {
   commodity: string;
   nationalPrices?: Record<string, number>;
+  nationalSupply?: Record<string, number>;
+  nationalDemand?: Record<string, number>;
+  globalSupply?: number;
+  globalDemand?: number;
+  latentShortageMultiple?: number;
   turn?: number;
   updatedAt?: Date;
 }
@@ -41,6 +46,11 @@ export interface CommodityPriceHistoryLike {
 export interface CommodityPressureSnapshot {
   commodity: string;
   nationalPrices?: Record<string, number>;
+  nationalSupply?: Record<string, number>;
+  nationalDemand?: Record<string, number>;
+  globalSupply?: number;
+  globalDemand?: number;
+  latentShortageMultiple?: number;
   /** The same commodity's national prices one primary lookback window ago. */
   priorNationalPrices?: Record<string, number>;
   /** Turns between the current and primary prior snapshots, for annualizing the change. */
@@ -94,6 +104,11 @@ export function buildCommodityPressureSnapshots(
   return [...currentByCommodity.values()].map((doc) => ({
     commodity: doc.commodity,
     nationalPrices: historyByCommodity.get(doc.commodity)?.nationalPrices ?? doc.nationalPrices,
+    nationalSupply: doc.nationalSupply,
+    nationalDemand: doc.nationalDemand,
+    globalSupply: doc.globalSupply,
+    globalDemand: doc.globalDemand,
+    latentShortageMultiple: doc.latentShortageMultiple,
     priorNationalPrices: priorByCommodity.get(doc.commodity)?.nationalPrices,
     lookbackTurns,
     ...(shortPriorByCommodity && shortLookbackTurns
@@ -221,4 +236,97 @@ export function commodityPressureForCountry(
   }));
   if (primary != null && short != null) return 0.5 * short + 0.5 * primary;
   return primary ?? short ?? 0.0;
+}
+
+/** Threshold demand/supply ratio above which physical shortage begins contributing to CPI. */
+const SHORTAGE_DEADBAND_RATIO = 1.15;
+/** Cap per-commodity excess shortage ratio so one micro-good cannot dominate the entire economy. */
+const SHORTAGE_PER_ITEM_CAP = 2.0;
+
+/**
+ * Physical shortage pressure index for one country (used by Inflation Regime V2).
+ * Uses a capped basket mean (50% all-commodity, 50% household-weighted) and honors
+ * `latentShortageMultiple` when demand is capped, so real multi-sector shortages register
+ * smoothly even below 50% breadth without binary median cliffs:
+ * - Balanced economy (D/S <= 1.15 across basket): 0.0
+ * - Localized / moderate shortages (e.g., 35-45% of goods at 1.3-2.3x): ~0.25 - 0.55
+ * - Broad chronic shortages (>60% of goods at 1.8-3.0x): ~0.9 - 1.5
+ * - Economy-wide supply collapse (D/S > 3x across most staples): ~2.0+
+ */
+export function commodityShortagePressureForCountry(
+  snapshots: CommodityPressureSnapshot[],
+  countryId: string
+): number {
+  const excesses: { commodity: string; value: number }[] = [];
+  let inShortageCount = 0;
+
+  for (const doc of snapshots) {
+    const natSupply = doc.nationalSupply?.[countryId];
+    const natDemand = doc.nationalDemand?.[countryId];
+    let ratio: number | null = null;
+
+    if (
+      typeof natSupply === "number" &&
+      Number.isFinite(natSupply) &&
+      natSupply > 0 &&
+      typeof natDemand === "number" &&
+      Number.isFinite(natDemand) &&
+      natDemand >= 0
+    ) {
+      ratio = natDemand / natSupply;
+    } else if (
+      typeof doc.globalSupply === "number" &&
+      Number.isFinite(doc.globalSupply) &&
+      doc.globalSupply > 0 &&
+      typeof doc.globalDemand === "number" &&
+      Number.isFinite(doc.globalDemand) &&
+      doc.globalDemand >= 0
+    ) {
+      ratio = doc.globalDemand / doc.globalSupply;
+    }
+
+    // When demand is capped on a scarce staple, latentShortageMultiple captures the true
+    // uncapped shortage ratio so capped goods are not masked as balanced.
+    if (
+      typeof doc.latentShortageMultiple === "number" &&
+      Number.isFinite(doc.latentShortageMultiple) &&
+      doc.latentShortageMultiple > (ratio ?? 0)
+    ) {
+      ratio = doc.latentShortageMultiple;
+    }
+
+    if (ratio === null || !Number.isFinite(ratio)) continue;
+    const excess = Math.max(0, Math.min(SHORTAGE_PER_ITEM_CAP, ratio - SHORTAGE_DEADBAND_RATIO));
+    if (excess > 0) inShortageCount += 1;
+    excesses.push({ commodity: doc.commodity, value: excess });
+  }
+
+  if (excesses.length === 0 || inShortageCount === 0) return 0;
+
+  const allMean = excesses.reduce((sum, row) => sum + row.value, 0) / excesses.length;
+  let householdWeightedSum = 0;
+  let totalHouseholdWeight = 0;
+  let maxHouseholdWeight = 0;
+  let householdRows = 0;
+  for (const row of excesses) {
+    const weight = HOUSEHOLD_CONSUMER_BASKET[row.commodity as CommodityType];
+    if (typeof weight === "number" && Number.isFinite(weight) && weight > 0) {
+      householdWeightedSum += row.value * weight;
+      totalHouseholdWeight += weight;
+      householdRows += 1;
+      if (weight > maxHouseholdWeight) maxHouseholdWeight = weight;
+    }
+  }
+
+  const basketExcess =
+    householdRows >= MIN_HOUSEHOLD_STAPLE_ROWS &&
+    totalHouseholdWeight > 0 &&
+    maxHouseholdWeight < totalHouseholdWeight * 0.5
+      ? 0.5 * allMean + 0.5 * (householdWeightedSum / totalHouseholdWeight)
+      : allMean;
+
+  // Mild breadth amplifier when shortages span more than half the economy simultaneously.
+  const shortageShare = inShortageCount / excesses.length;
+  const breadthBoost = shortageShare > 0.5 ? (shortageShare - 0.5) * 0.5 : 0;
+  return Math.round((basketExcess + breadthBoost) * 1000) / 1000;
 }

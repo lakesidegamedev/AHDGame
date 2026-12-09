@@ -44,16 +44,24 @@ export interface DiscountWindowQuote {
   ratePercent: number;
 }
 
-/** Rate charged on window borrowing: prime plus the penalty. */
-export function discountWindowRatePercent(primeRate: number): number {
+/** Rate charged on window borrowing: prime plus the penalty spread. */
+export function discountWindowRatePercent(
+  primeRate: number,
+  spreadOverridePp?: number | null
+): number {
   const prime = Number.isFinite(primeRate) ? primeRate : 0;
-  return Math.max(0, prime + DISCOUNT_WINDOW_SPREAD_PP);
+  const spread =
+    typeof spreadOverridePp === "number" && Number.isFinite(spreadOverridePp)
+      ? Math.max(0.5, Math.min(8, spreadOverridePp))
+      : DISCOUNT_WINDOW_SPREAD_PP;
+  return Math.max(0, prime + spread);
 }
 
 export function quoteDiscountWindow(
   charter: Pick<BankCharter, "npcDeposits" | "playerDeposits" | "discountWindowDebt">,
   primeRate: number,
-  options: BalanceSheetOptions = {}
+  options: BalanceSheetOptions = {},
+  spreadOverridePp?: number | null
 ): DiscountWindowQuote {
   const deposits = cashBackedDeposits(charter, options);
   const outstanding = Math.max(0, charter.discountWindowDebt ?? 0);
@@ -61,7 +69,7 @@ export function quoteDiscountWindow(
   return {
     capAnchor,
     headroomAnchor: Math.max(0, capAnchor - outstanding),
-    ratePercent: discountWindowRatePercent(primeRate),
+    ratePercent: discountWindowRatePercent(primeRate, spreadOverridePp),
   };
 }
 
@@ -79,7 +87,8 @@ export function canDraw(
   >,
   amount: number,
   primeRate: number,
-  options: BalanceSheetOptions = {}
+  options: BalanceSheetOptions = {},
+  spreadOverridePp?: number | null
 ): { ok: true; quote: DiscountWindowQuote } | { ok: false; reason: DiscountWindowDenial } {
   if (charter.status !== "active") return { ok: false, reason: "charter_inactive" };
   if (!charterTypeMay(charter.type, "discountWindow")) {
@@ -87,7 +96,7 @@ export function canDraw(
   }
   if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: "invalid_amount" };
 
-  const quote = quoteDiscountWindow(charter, primeRate, options);
+  const quote = quoteDiscountWindow(charter, primeRate, options, spreadOverridePp);
   if (quote.capAnchor <= 0) return { ok: false, reason: "no_deposits" };
   if (amount > quote.headroomAnchor) return { ok: false, reason: "cap_exhausted" };
   return { ok: true, quote };

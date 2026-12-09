@@ -58,7 +58,7 @@ export async function serviceInterbankAndCbMargin(
   turn: number,
   summary: BankingTurnSummary,
   propTrading: boolean,
-  centralBanks: ReadonlyMap<string, { primeRate?: number }>
+  centralBanks: ReadonlyMap<string, { primeRate?: number; discountWindowSpreadPp?: number | null }>
 ): Promise<void> {
   if (propTrading) {
     // A loan may already carry this turn's stamp while its journal still owns
@@ -203,7 +203,9 @@ export async function serviceInterbankAndCbMargin(
           facility,
           debt,
           ratePercent:
-            facility === "cbMargin" ? cbMarginRatePercent(prime) : discountWindowRatePercent(prime),
+            facility === "cbMargin"
+              ? cbMarginRatePercent(prime)
+              : discountWindowRatePercent(prime, centralBanks.get(cbDocId)?.discountWindowSpreadPp),
           availableCash,
         });
   };

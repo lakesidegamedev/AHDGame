@@ -12,6 +12,7 @@ import type { Character } from "@/lib/db/types";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { getEraMonetaryBaseline } from "@/lib/constants/monetaryEra";
 import { getInflationTarget } from "@/lib/budget/inflation";
+import { resolveEffectiveInflationTarget } from "@/lib/centralBank/rules/policyTarget";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { isBankGovernmentControlledLive } from "@/lib/centralBank/governance";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
@@ -43,11 +44,14 @@ function finiteOr(value: unknown, fallback: number): number {
 /** Load the macro inputs every seat reasons over for one meeting. Mirrors nppChairAutoRate. */
 async function loadMacroContext(
   db: Db,
-  bank: Pick<CentralBank, "primeRate">,
+  bank: Pick<CentralBank, "primeRate" | "targetInflationOverride">,
   countryId: CountryId,
   currentYear: number | null | undefined
 ): Promise<FomcMacroContext> {
-  const targetInflation = getInflationTarget(countryId, currentYear);
+  const targetInflation = resolveEffectiveInflationTarget(
+    getInflationTarget(countryId, currentYear),
+    bank.targetInflationOverride
+  );
 
   const budget = await (
     await getFederalBudgetCollection(db)

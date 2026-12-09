@@ -15,6 +15,7 @@ import {
 export {
   buildCommodityPressureSnapshots,
   commodityPressureForCountry,
+  commodityShortagePressureForCountry,
   weightedMedian,
   type CommodityPressureSnapshot,
 } from "./rules/commodityInflationPressure";
@@ -35,7 +36,20 @@ export async function loadCommodityPressureSnapshots(
     commodityPricesCollection(db)
       .find(
         {},
-        { projection: { commodity: 1, basePrice: 1, nationalPrices: 1, turn: 1, updatedAt: 1 } }
+        {
+          projection: {
+            commodity: 1,
+            basePrice: 1,
+            nationalPrices: 1,
+            nationalSupply: 1,
+            nationalDemand: 1,
+            globalSupply: 1,
+            globalDemand: 1,
+            latentShortageMultiple: 1,
+            turn: 1,
+            updatedAt: 1,
+          },
+        }
       )
       .toArray(),
     commodityPriceHistoryCollection(db)

@@ -46,6 +46,7 @@ export type BankingStage =
   | "householdBook"
   | "deadBankLoans"
   | "interbank"
+  | "iorb"
   | "bankTreasury"
   | "solvency"
   | "resolution"

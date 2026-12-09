@@ -203,6 +203,12 @@ export interface BankCharter {
   lastBankingInterbankInterestReceived?: number;
   /** CB margin + discount-window interest due this pass (expense). */
   lastBankingFacilityInterest?: number;
+  /** Interest on Reserve Balances (IORB) earned from the central bank this pass (income). */
+  lastBankingIorbIncome?: number;
+  /** Turn idempotency stamp for IORB payout. */
+  lastIorbTurn?: number;
+  /** Active Prompt Corrective Action restrictions imposed by the central bank supervisor. */
+  supervisoryOrder?: import("@/lib/banking/rules/supervision").SupervisoryOrder | null;
   /** Deposit-insurance premium paid this pass (expense). */
   lastBankingInsurancePremium?: number;
   /** Loan principal written off as defaults this pass (charge). */

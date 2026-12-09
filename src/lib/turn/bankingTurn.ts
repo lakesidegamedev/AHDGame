@@ -99,6 +99,7 @@ import { type MoneyTarget } from "@/lib/banking/moneyMove";
 import { getCreditBand } from "@/lib/banking/creditBands";
 import { ZERO_BANKING_TURN_SUMMARY, type BankingTurnSummary } from "@/lib/turn/bankingTurnSummary";
 import { serviceInterbankAndCbMargin } from "./bankingInterbankTurn";
+import { processIorbPayouts } from "@/lib/banking/iorbTurn";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
@@ -209,6 +210,8 @@ async function runBankingTurn(
     | "externalBroadMoney"
     | "chairInfamy"
     | "bankReserveRequirement"
+    | "iorbRate"
+    | "discountWindowSpreadPp"
   >;
   // EVERY active charter, not only the deposit takers. The old query filtered
   // on retail/universal, so an investment bank's named loans were originated
@@ -232,6 +235,8 @@ async function runBankingTurn(
         externalBroadMoney: 1,
         chairInfamy: 1,
         bankReserveRequirement: 1,
+        iorbRate: 1,
+        discountWindowSpreadPp: 1,
       })
       .toArray() as Promise<CbLite[]>,
   ]);
@@ -685,6 +690,9 @@ async function runBankingTurn(
       serviceInterbankAndCbMargin(db, turn, summary, policy.propTrading, cbById)
     );
     steps.mark("interbank");
+
+    await timedBankingStage(db, turn, "iorb", () => processIorbPayouts(db, turn, corps, cbById));
+    steps.mark("iorb");
 
     if (policy.bankTreasury) {
       await timedBankingStage(db, turn, "bankTreasury", async () => {
