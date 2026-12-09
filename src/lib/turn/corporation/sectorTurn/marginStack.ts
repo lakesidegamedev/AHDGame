@@ -50,7 +50,7 @@ import { dominanceCostPct, monopolyChargePct } from "@/lib/corporations/rules/do
 import { groupRestructuringMarginPenalty } from "@/lib/corporations/subsidiaries/rules/restructuring";
 import { resolveSectorMandate } from "@/lib/nationalization/soeMandates";
 import { corpAlignmentModifier } from "@/lib/economicModels/effects";
-import type { getSectorTechEffects } from "@/lib/constants/techTree";
+import type { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CorporateSector, Corporation } from "@/lib/db/types";
 import type { PoliticalMetricId } from "@/lib/politicalMetrics/types";

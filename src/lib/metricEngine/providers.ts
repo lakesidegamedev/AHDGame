@@ -16,7 +16,7 @@ import {
 } from "@/lib/currency/corporationCapital";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { sovereignBondOutstanding } from "@/lib/bonds/sovereignPrincipal";
-import { resolveRatioGdp } from "@/lib/budget/gdpDenominator";
+import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 import { loadActiveFtaPairs } from "@/lib/tariffs/ftaOverrides";
 import type { OrganizationMembership } from "@/lib/db/types/internationalOrganization";
 import type { ExchangeRate } from "@/lib/db/types/exchangeRate";

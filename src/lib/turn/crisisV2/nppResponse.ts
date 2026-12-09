@@ -1,6 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import { resolveRatioGdp } from "@/lib/budget/gdpDenominator";
+import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 import { campaignLocalRate, loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
 import { getEraContext } from "@/lib/era/context";
 import { commitLeverUse } from "@/lib/crises/levers/leverCommand";

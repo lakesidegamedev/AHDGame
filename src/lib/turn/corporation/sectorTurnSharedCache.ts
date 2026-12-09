@@ -16,7 +16,7 @@ import { corpAlignmentModifier } from "@/lib/economicModels/effects";
 import { getSubsidyMarginModifier } from "@/lib/subsidies/subsidyEffects";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CommodityType } from "@/lib/constants/commodities";
-import type { AggregatedTechEffects } from "@/lib/constants/techTree";
+import type { AggregatedTechEffects } from "@/lib/constants/techTree/effects";
 import type { getSectorTurnCache } from "./sectorTurn/turnCache";
 import type { ObjectId } from "mongodb";
 import type { Corporation, CorporateSector } from "@/lib/db/types";

@@ -30,7 +30,7 @@ import {
 } from "@/lib/discordWebhooks";
 import { ELECTION_TYPE_SHORT_LABEL } from "@/lib/utils/electionLabels";
 import { electionToLarpYear } from "@/lib/utils/formatters";
-import { getSeatIdFromElection } from "@/lib/seats";
+import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import type { GameTimeContext } from "@/lib/time/gameTime";
 import { hasElectionStarted, isElectionEnded } from "@/lib/elections/phases";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";

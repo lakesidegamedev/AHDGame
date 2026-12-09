@@ -91,7 +91,7 @@ export interface BankCharter {
    * originate into from now on; it never re-prices or re-rates a loan already
    * on the book. See `banking/creditBands.ts`.
    */
-  lendingProfile?: import("@/lib/banking/creditBands").LendingProfileId;
+  lendingProfile?: import("@/lib/banking/rules/creditBands").LendingProfileId;
   /** Turn the charter type was last switched. Absent = never switched. */
   charterSwitchTurn?: number;
   /** Charter type is locked until this turn. See `CHARTER_SWITCH_COOLDOWN_TURNS`. */
@@ -276,7 +276,7 @@ export interface BankCharter {
 
   // ── B7 supervision ──────────────────────────────────────────────────
   /** Capital standing at the last supervisory pass. Absent = never assessed. */
-  capitalStanding?: import("@/lib/banking/capitalAdequacy").CapitalStanding;
+  capitalStanding?: import("@/lib/banking/rules/capitalAdequacy").CapitalStanding;
   /** Capital / risk assets at the last pass, rounded to 4dp for display. */
   capitalRatio?: number;
   /** The same ratio after the published supervisory shock. */
@@ -376,7 +376,7 @@ export interface BankLoan {
    * books originated before the split, which are reported under
    * `creditBands.LEGACY_BAND`.
    */
-  creditBand?: import("@/lib/banking/creditBands").CreditBandId;
+  creditBand?: import("@/lib/banking/rules/creditBands").CreditBandId;
   principal: number;
   /** Quoted fee withheld from named-loan proceeds. Absent legacy requests pay no fee. */
   originationFee?: number;

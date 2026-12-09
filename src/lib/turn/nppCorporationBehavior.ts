@@ -69,7 +69,7 @@ export {
   STRATEGY_SHIFT_PROFIT_SEEK_ADVANTAGE,
   strategyPriceScore,
 } from "@/lib/turn/npp/strategyRetooling";
-import { ceoArchetypeModifiers } from "@/lib/turn/ceoArchetype";
+import { ceoArchetypeModifiers } from "@/lib/npp/ceoArchetype";
 import {
   buildNppCorporationDecisionIndexes,
   nppDecisionCohortIds,

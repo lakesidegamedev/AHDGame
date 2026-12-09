@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { seedFromSeats } from "@/lib/npp/seedHistorical";
-import type { HistoricalSeat } from "@/lib/constants/historicalSeats";
+import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
 import type { Db } from "mongodb";
 
 vi.mock("@/lib/db/sequentialId", async (importOriginal) => {

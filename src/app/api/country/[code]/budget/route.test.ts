@@ -36,7 +36,7 @@ vi.mock("@/lib/db/collections/cabinetMembers", () => ({
 vi.mock("@/lib/db/collections/governmentFormation", () => ({
   getGovernmentFormationsCollection: vi.fn(() => ({ findOne: governmentFindOneMock })),
 }));
-vi.mock("@/lib/db/collections/ukBudgets", () => ({
+vi.mock("@/lib/countries/uk/db/budgets", () => ({
   getBudgetForFiscalYear: vi.fn(),
   upsertBudgetDraft: upsertBudgetDraftMock,
   compileAndTableBudget: compileAndTableBudgetMock,

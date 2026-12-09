@@ -11,7 +11,7 @@ import {
   allocateElectoralVotes,
   determinePresidentialWinner,
 } from "@/lib/turn/electionCalculations";
-import type { ContingentElectionResult } from "@/lib/elections/resolution/contingentElection";
+import type { ContingentElectionResult } from "@/lib/elections/contingentElection";
 import {
   announceActingPresidency,
   needsActingPresidency,

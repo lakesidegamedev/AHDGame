@@ -6,10 +6,9 @@ import {
   aggregateInfra,
   getInfraArchetype,
   buildFundingDef,
-  INFRA_EFFECT,
-  INFRA_UPKEEP_UNIT,
   resolveInfraPosition,
-} from "@/lib/constants/cabinetInfra";
+} from "@/lib/cabinet/rules/infra";
+import { INFRA_EFFECT, INFRA_UPKEEP_UNIT } from "@/lib/constants/cabinetInfraTables";
 import { getInfraProjectsCollection } from "@/lib/db/collections/infraProjects";
 import { getCabinetMechanics } from "@/lib/constants/cabinetMechanics";
 import { resolveMetricPath } from "@/lib/cabinet/resolveMetricPath";

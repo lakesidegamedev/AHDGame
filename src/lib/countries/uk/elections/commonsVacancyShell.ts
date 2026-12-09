@@ -13,7 +13,7 @@ import type { Db } from "@/lib/mongodb";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { CountryId } from "@/lib/constants/countries";
 import { commonsChamberForOffice } from "@/lib/elections/rules/commonsByElectionChambers";
-import { getUkCommonsVacanciesCollection } from "@/lib/db/collections/ukByElection";
+import { getUkCommonsVacanciesCollection } from "@/lib/countries/uk/db/ukByElection";
 import type {
   CommonsVacancyReason,
   CommonsVacancyStatus,

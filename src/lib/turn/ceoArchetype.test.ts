@@ -4,7 +4,7 @@ import {
   ceoArchetypeModifiers,
   CEO_ARCHETYPE_MODIFIERS,
   type CeoArchetype,
-} from "./ceoArchetype";
+} from "../npp/ceoArchetype";
 import type { NPPPersonality } from "@/lib/db/types/npp";
 
 function p(ambition: number, stubbornness: number, loyalty = 50): NPPPersonality {

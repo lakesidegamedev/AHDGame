@@ -30,10 +30,8 @@ import type { CampaignProjectionContext } from "@/lib/campaignTargeting/audience
 import type { StateDemographics } from "@/lib/db/types/demographics";
 import type { PrimaryStateAction } from "@/lib/db/types/primaryStateAction";
 import type { State } from "@/lib/db/types/state";
-import {
-  distributeVotesByGroupLevelAllocation,
-  type EnrichedCandidate,
-} from "@/lib/elections/engine";
+import { distributeVotesByGroupLevelAllocation } from "@/lib/elections/engine/voteDistribution";
+import type { EnrichedCandidate } from "@/lib/elections/engine/types";
 import {
   PRIMARY_CAMPAIGN_STAGGER_TICK_RATE,
   homeStateSurgeMultiplier,

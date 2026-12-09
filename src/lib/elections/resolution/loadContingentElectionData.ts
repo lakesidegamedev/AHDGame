@@ -16,7 +16,7 @@ import {
   type ContingentHouseDelegation,
   type ContingentVoterProfile,
   type ResolveContingentElectionInput,
-} from "@/lib/elections/resolution/contingentElection";
+} from "@/lib/elections/contingentElection";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

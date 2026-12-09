@@ -18,7 +18,7 @@ import { ZOD_ACTIVE_CURRENCY_ENUM } from "@/lib/constants/currencies";
 import {
   nonConvertibleCurrencyMessage,
   nonConvertibleTradeCurrency,
-} from "@/lib/constants/commandEconomy";
+} from "@/lib/economy/rules/commandEconomy";
 import { runWithDbSession } from "@/lib/db/sessionDb";
 import { newCharacterTransferBarrierResponse } from "@/lib/api/newCharacterTransferBarrier";
 import type { CurrencyOrder, CurrencyOrderStatus } from "@/lib/db/types/currencyOrder";

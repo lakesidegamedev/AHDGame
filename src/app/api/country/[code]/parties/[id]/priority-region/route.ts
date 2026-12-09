@@ -18,7 +18,7 @@ import {
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { State } from "@/lib/db/types/state";
-import { PRIORITY_REGION_LOCKOUT_TURNS } from "@/lib/turn/politicalStrength/strengthConstants";
+import { PRIORITY_REGION_LOCKOUT_TURNS } from "@/lib/politicalStrength/strengthConstants";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

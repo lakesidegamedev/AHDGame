@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ProjectView } from "../../useCabinetOffice";
-import { BUILD_FUNDING } from "@/lib/constants/cabinetInfra";
+import { BUILD_FUNDING } from "@/lib/constants/cabinetInfraTables";
 import { Stat, InfraIcon, ConfirmDialog, fmtMoneyM } from "./infraUi";
 import { ProgressBar } from "./ProgressBar";
 // The tab above these cards carries the explanation; a note on every card would

@@ -3,7 +3,7 @@ import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { resolveSeatName } from "@/lib/cabinet/rosterEra";
 import { LEADERSHIP_ROLE_LABEL } from "@/lib/congress/leadership/electionRoleMap";
 import type { LeadershipRole } from "@/lib/db/types/leadership";
-import { CONGRESS_LEADER_NI_BONUS } from "@/lib/actions/positionNiBonus";
+import { CONGRESS_LEADER_NI_BONUS } from "@/lib/actions/positionNiBonus/rules";
 
 interface ProfileCabinetPosition {
   countryId: CountryId;

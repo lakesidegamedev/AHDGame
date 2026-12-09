@@ -6,7 +6,8 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { logWireEvent, wireHeadlineCorpCreditRating } from "@/lib/wireEvent";
 import { createNotifications } from "@/lib/notifications";
 import type { CorpSnapshot } from "./types";
-import { ALL_EXCHANGES, getExchangeApiKey } from "@/lib/constants/exchangeRegistry";
+import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistryTables";
+import { getExchangeApiKey } from "@/lib/stockExchange/rules/exchangeRegistry";
 import {
   resolveCorpLiquidCurrencyCode,
   type CorpCapitalCurrencyInfo,

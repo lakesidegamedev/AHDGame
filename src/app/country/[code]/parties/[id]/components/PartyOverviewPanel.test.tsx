@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { CommitteeData, PartyData } from "./types";
+import type { CommitteeData, PartyData } from "../../../../../../lib/parties/dto/partyView";
 import { PartyOverviewPanel } from "./PartyOverviewPanel";
 
 describe("PartyOverviewPanel leadership labels", () => {

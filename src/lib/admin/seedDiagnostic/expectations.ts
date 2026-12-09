@@ -14,9 +14,9 @@ import { expectedRegionCount } from "./regionBundles";
 export { expectedRegionCount };
 import { COUNTRY_READINESS_EXPECTATIONS } from "@/lib/constants/countryReadinessExpectations";
 import { getBranches } from "@/lib/constants/military";
-import { ESTATE_PORTFOLIO_BY_COUNTRY } from "@/lib/constants/cabinetEstates";
+import { ESTATE_PORTFOLIO_BY_COUNTRY } from "@/lib/constants/cabinetEstatesTables";
 import { ENERGY_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetEnergy";
-import { INFRA_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetInfra";
+import { INFRA_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetInfraTables";
 import {
   eraForPreset,
   isKnownPreset,

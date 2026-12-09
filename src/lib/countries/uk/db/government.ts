@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { UKGovernment } from "@/lib/db/types/ukGovernment";
+import type { UKGovernment } from "@/lib/countries/uk/db/governmentTypes";
 
 import type { UKCabinetCooldown } from "@/lib/countries/uk/db/cabinetCooldownTypes";
 import { ukCabinetCooldownsCollection } from "@/lib/db/repositories/ukCabinetCooldowns";

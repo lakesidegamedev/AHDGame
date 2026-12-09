@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createFakeLeadershipDb } from "@/lib/countries/uk/leadership/leadershipTestDb";
-import { getUKPartyConferencesCollection } from "@/lib/db/collections/ukPartyConferences";
+import { getUKPartyConferencesCollection } from "@/lib/countries/uk/db/ukPartyConferences";
 import { conferenceDocId } from "@/lib/countries/uk/conference/conferenceStore";
 import { pledgeCatalogFor } from "@/lib/countries/uk/manifesto/pledgeCatalog";
 import type { PoliticalParty } from "@/lib/db/types/party";

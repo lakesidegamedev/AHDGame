@@ -15,11 +15,9 @@ import { processPartyActionGeneration } from "@/lib/turn/partyActionGeneration";
 import { processPartyTierTurn } from "@/lib/turn/partyTierTurn";
 
 import { applyDecayToAllStates, processPartyGOTV } from "@/lib/turn/demographicTurnoutTurn";
-import {
-  processPartyOrgTurn,
-  cleanupEmptyParties,
-  processCaucusRelationshipMaintenance,
-} from "@/lib/turn/partyOrg";
+import { processPartyOrgTurn } from "@/lib/turn/partyOrg/turnProcessing";
+import { cleanupEmptyParties } from "@/lib/turn/partyOrg/emptyPartyCleanup";
+import { processCaucusRelationshipMaintenance } from "@/lib/turn/partyOrg/caucusRelationshipMaintenance";
 import { expireCharters } from "@/lib/turn/charters/expireCharters";
 import { processRegDriftDecay } from "@/lib/turn/partyOrg/regDriftDecay";
 import { processPressureDecay } from "@/lib/turn/politicalStrength/pressureDecay";

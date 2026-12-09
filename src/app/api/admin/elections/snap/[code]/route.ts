@@ -15,7 +15,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError, badRequest } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import { triggerSnapElection, SnapElectionError } from "@/lib/turn/snapElection";
+import { triggerSnapElection, SnapElectionError } from "@/lib/elections/resolution/snapElection";
 import { getGameTime } from "@/lib/time/gameTime";
 
 // POST /api/admin/elections/snap/[code] — Admin-forced snap election (UK, JP, DE).

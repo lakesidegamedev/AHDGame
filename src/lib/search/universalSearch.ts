@@ -530,8 +530,8 @@ export async function runUniversalSearch({
   // Search currencies — no CURRENCY_CONFIGS export exists; build from active list.
   const { FOREX_ACTIVE_CURRENCIES, CURRENCY_ANCHOR_COUNTRY } =
     await import("@/lib/constants/currencies");
-  const { UK_REGIONS } = await import("@/lib/constants/uk");
-  const { JP_REGIONS } = await import("@/lib/constants/japan");
+  const { UK_REGIONS } = await import("@/lib/countries/uk/data/ukRegionDirectory");
+  const { JP_REGIONS } = await import("@/lib/countries/jp/data/jpRegionDirectory");
   const CURRENCY_NAMES: Record<string, string> = {
     USD: "US Dollar",
     GBP: "British Pound",

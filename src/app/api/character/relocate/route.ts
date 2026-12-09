@@ -46,7 +46,7 @@ import { isUsResidentPoliticalRegion } from "@/lib/elections/statehoodAdmission"
 import {
   loadUsPoliticalStateIds,
   unplayableTerritoryHomeError,
-} from "@/lib/elections/usPoliticalHome";
+} from "@/lib/countries/us/politicalHome";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { statesCollection } from "@/lib/db/repositories/states";
 

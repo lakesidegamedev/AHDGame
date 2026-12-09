@@ -2,11 +2,11 @@ import { useCallback, type Dispatch, type SetStateAction } from "react";
 import { partyApiUrl } from "@/lib/urls";
 import type { PartyAnalyticsPayload } from "@/lib/partyAnalytics/types";
 import type {
-  UserData as NationalUserData,
+  PartyViewerData as NationalUserData,
   PartyData,
   NationalElectionsState,
   CommitteeData,
-} from "./components/types";
+} from "../../../../../lib/parties/dto/partyView";
 
 interface Args {
   id: string;

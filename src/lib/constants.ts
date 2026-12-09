@@ -373,8 +373,8 @@ export {
   getElectoralVoteUnits,
 } from "./constants/states";
 
-export { CABINET_POSITIONS, getCabinetPositionById } from "./constants/cabinet";
-export type { CabinetPositionId } from "./constants/cabinet";
+export { CABINET_POSITIONS, getCabinetPositionById } from "./countries/us/cabinet/positions";
+export type { CabinetPositionId } from "./countries/us/cabinet/positions";
 
 export {
   MS_PER_TURN,

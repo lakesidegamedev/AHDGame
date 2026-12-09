@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CN_CABINET_POSITIONS } from "./cnCabinet";
+import { CN_CABINET_POSITIONS } from "../countries/cn/cabinet/cnCabinet";
 import {
   getAllCabinetMechanics,
   getCabinetPositions,

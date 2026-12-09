@@ -24,9 +24,9 @@ import {
   runBillLifecycleForJP,
 } from "@/lib/turn/billLifecycle/dispatch";
 import type { BillLifecycleRuntimeContext } from "@/lib/turn/billLifecycle/types";
-import { UK_NATIONAL_CONFIG } from "@/lib/turn/billLifecycle/configs/uk";
-import { IE_NATIONAL_CONFIG } from "@/lib/turn/billLifecycle/configs/ie";
-import { DE_NATIONAL_CONFIG } from "@/lib/turn/billLifecycle/configs/de";
+import { UK_NATIONAL_CONFIG } from "@/lib/countries/uk/elections/billLifecycle";
+import { IE_NATIONAL_CONFIG } from "@/lib/countries/ie/elections/billLifecycle";
+import { DE_NATIONAL_CONFIG } from "@/lib/countries/de/elections/billLifecycle";
 import {
   processCNBillLifecycle,
   processRUBillLifecycle,
@@ -119,7 +119,7 @@ import { appointNppPrimeMinister } from "@/lib/nppAutonomy/appointNppPrimeMinist
 import { syncCoalitionRefusals } from "@/lib/government/coalitionRefusalState";
 
 // Per-country seat update overrides (UK has a legacy seed fallback on first run)
-import { updateGovernmentSeats as updateUKGovernmentSeats } from "@/lib/turn/ukGovernmentFormation";
+import { updateGovernmentSeats as updateUKGovernmentSeats } from "@/lib/countries/uk/governmentFormation";
 import { getDb } from "@/lib/mongodb";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { JP_ELECTIONS } from "@/lib/countries/jp/elections";

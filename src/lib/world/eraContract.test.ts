@@ -6,7 +6,8 @@ import {
   isPresidentialGovernmentType,
   type CountryId,
 } from "@/lib/constants/countries";
-import { getPresetSeats, RESET_PRESETS, seatGroupsFor } from "@/lib/constants/historicalSeats";
+import { getPresetSeats, seatGroupsFor } from "@/lib/seats/rules/historicalSeats";
+import { RESET_PRESETS } from "@/lib/constants/historicalSeatsTables";
 import { seatCountFor, seatsForCountry } from "@/lib/constants/presetSeatGroups";
 import { getNationalBudgetSeedConfigsForPreset } from "@/lib/seeds/reference/budgets";
 import { regionBundleFor } from "@/lib/admin/seedDiagnostic/regionBundles";

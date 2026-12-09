@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { renderWithElectionsMessages } from "@/lib/test-utils/renderWithElectionsMessages";
-import { buildRaceIndex, type CmRace, type SeatCycle } from "@/lib/campaignManager/rules";
+import { buildRaceIndex, type CmRace } from "@/lib/campaignManager/rules/raceIndex";
+import type { SeatCycle } from "@/lib/campaignManager/rules/seatHistory";
 import { election } from "@/lib/campaignManager/rules/__fixtures__/election";
 import CampaignManagerClient, { type CampaignManagerClientProps } from "./CampaignManagerClient";
 

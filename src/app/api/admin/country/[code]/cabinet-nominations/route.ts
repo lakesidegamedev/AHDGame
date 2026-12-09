@@ -14,7 +14,7 @@ import type { CabinetNomination, CabinetMember } from "@/lib/db/types/cabinet";
 import type { Character, CareerEvent } from "@/lib/db/types/character";
 import type { OfficeType } from "@/lib/db/types/character";
 import { CABINET_POSITIONS, getCabinetPositionById } from "@/lib/constants";
-import { UK_CABINET_POSITIONS } from "@/lib/constants/ukCabinet";
+import { UK_CABINET_POSITIONS } from "@/lib/countries/uk/cabinet/positions";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { resetCabinetSettingCooldowns } from "@/lib/db/collections/cabinetSettings";

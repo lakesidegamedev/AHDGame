@@ -11,7 +11,7 @@ import {
   applyBudgetOutcome,
   createBudgetBill,
   tableBudgetWithBill,
-} from "./ukBudgets";
+} from "../../countries/uk/db/budgets";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import type { UKBudget } from "@/lib/countries/uk/db/budgetTypes";

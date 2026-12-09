@@ -33,11 +33,11 @@ import {
 import type { PartyAnalyticsPayload } from "@/lib/partyAnalytics/types";
 
 import type {
-  UserData as NationalUserData,
+  PartyViewerData as NationalUserData,
   PartyData,
   NationalElectionsState,
   CommitteeData,
-} from "./components/types";
+} from "../../../../../lib/parties/dto/partyView";
 import { POSITIONS, fmt as nationalFmt } from "./components/helpers";
 import { PartyPageSkeleton } from "./PartyPageSkeleton";
 import { usePartyHubLoaders } from "./usePartyHubLoaders";

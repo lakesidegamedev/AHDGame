@@ -17,7 +17,7 @@ import {
 import { useRouter } from "next/navigation";
 
 import { partiesApiUrl } from "@/lib/urls";
-import { JP_REGIONS } from "@/lib/constants/japan";
+import { JP_REGIONS } from "@/lib/countries/jp/data/jpRegionDirectory";
 
 import { formatLocalAmountFull } from "@/lib/utils/formatters";
 import {

@@ -3,7 +3,7 @@ import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreements";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
-import { isCommandEconomy, isSoeSpared } from "@/lib/constants/commandEconomy";
+import { isCommandEconomy, isSoeSpared } from "@/lib/economy/rules/commandEconomy";
 import {
   corpLiquidCapitalToAnchor,
   fxRateForCorpFromMap,

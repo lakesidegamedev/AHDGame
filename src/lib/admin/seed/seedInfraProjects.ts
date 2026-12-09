@@ -2,11 +2,8 @@ import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
-import {
-  INFRA_POSITION_BY_COUNTRY,
-  INFRA_ARCHETYPES,
-  availableInfraArchetypes,
-} from "@/lib/constants/cabinetInfra";
+import { INFRA_POSITION_BY_COUNTRY, INFRA_ARCHETYPES } from "@/lib/constants/cabinetInfraTables";
+import { availableInfraArchetypes } from "@/lib/cabinet/rules/infra";
 import { getInfraProjectsCollection } from "@/lib/db/collections/infraProjects";
 import type { InfraProject } from "@/lib/db/types/infraProject";
 import { strictEraForPreset } from "@/lib/seeds/presetSelector";
