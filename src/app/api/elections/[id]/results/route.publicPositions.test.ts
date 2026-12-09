@@ -20,7 +20,7 @@ it("returns only explicitly public successful statements for the selected race",
     }),
   });
   vi.mocked(getDb).mockResolvedValue({ collection: () => ({ find }) } as never);
-  const response = await GET(new Request("http://localhost"), {
+  const response = await GET(new Request("http://localhost?view=public-positions"), {
     params: Promise.resolve({ id: electionId.toString() }),
   });
   const data = await response.json();

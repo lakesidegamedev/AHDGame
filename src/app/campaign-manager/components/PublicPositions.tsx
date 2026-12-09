@@ -16,7 +16,9 @@ export function PublicPositions({ electionId }: { electionId: string }) {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`/api/elections/${electionId}/public-positions`, { signal: controller.signal })
+    fetch(`/api/elections/${electionId}/results?view=public-positions`, {
+      signal: controller.signal,
+    })
       .then((response) => {
         if (!response.ok) throw new Error("Positions unavailable");
         return response.json();
