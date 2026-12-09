@@ -58,7 +58,7 @@ export function CentralBankFigure({
 }) {
   return (
     <div className="min-w-0">
-      <div className="text-body-sm text-muted">{label}</div>
+      <div className="min-h-6 text-body-sm text-muted">{label}</div>
       <div
         className={`mt-0.5 break-words font-mono font-semibold tabular-nums ${
           size === "lg" ? "text-body-lg" : "text-body"
