@@ -92,6 +92,7 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   boardObservers: 1,
   boardOfDirectors: 1,
   boardRecallVotes: 1,
+  boardNppVoteStats: 1,
   boardReputation: 1,
   boardScandals: 1,
   boardSeatCount: 1,

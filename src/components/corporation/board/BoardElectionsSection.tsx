@@ -12,7 +12,8 @@ export interface BoardElectionSeat {
 
 export interface BoardBallot {
   seat: number;
-  candidates: Array<{ characterId: string; name: string; shares: number }>;
+  totalVotes?: number;
+  candidates: Array<{ characterId: string; name: string; shares: number; votes?: number }>;
 }
 
 export interface BoardElectionHolder {
@@ -34,6 +35,8 @@ interface BoardElectionsSectionProps {
   ballots: BoardBallot[];
   holders: BoardElectionHolder[];
   canVote: boolean;
+  myCharacterId?: string | null;
+  nppVoteStats?: Record<string, number>;
   runningFor: number | null;
   votingFor: string | null;
   onRun: (seat: number) => void;
@@ -57,6 +60,8 @@ export default function BoardElectionsSection({
   ballots,
   holders,
   canVote,
+  myCharacterId,
+  nppVoteStats,
   runningFor,
   votingFor,
   onRun,
@@ -69,6 +74,12 @@ export default function BoardElectionsSection({
       : seats.filter((seat) => seat.directorName && seat.termEndTurn === nextElectionTurn);
   const turnsUntilExpiry = nextElectionTurn === null ? null : nextElectionTurn - currentTurn;
   const declaredCount = ballots.reduce((total, ballot) => total + ballot.candidates.length, 0);
+  const myRunningSeat =
+    myCharacterId == null
+      ? null
+      : (ballots.find((ballot) =>
+          ballot.candidates.some((candidate) => candidate.characterId === myCharacterId)
+        )?.seat ?? null);
 
   return (
     <DenseSection
@@ -117,6 +128,12 @@ export default function BoardElectionsSection({
             <h4 className="text-body-sm font-semibold text-muted uppercase tracking-wide">
               Run for a seat
             </h4>
+            {myRunningSeat !== null && (
+              <p className="text-body-sm text-muted">
+                You are already running for Seat {myRunningSeat + 1}. Running for another seat
+                replaces it.
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               {upForElection.map((seatIdx) => (
                 <button
@@ -138,6 +155,7 @@ export default function BoardElectionsSection({
             <div key={ballot.seat} className="space-y-1">
               <h4 className="text-body-sm font-semibold text-muted uppercase tracking-wide">
                 Seat {ballot.seat + 1} ballot
+                {ballot.totalVotes ? ` · ${formatCount(ballot.totalVotes)} votes cast` : ""}
               </h4>
               {ballot.candidates.length === 0 ? (
                 <p className="text-body-sm text-muted italic">
@@ -152,7 +170,8 @@ export default function BoardElectionsSection({
                         <div className="min-w-0">
                           <div className="text-body font-medium truncate">{candidate.name}</div>
                           <div className="text-body-sm text-muted">
-                            {formatCount(candidate.shares)} shares
+                            {formatCount(candidate.shares)} shares ·{" "}
+                            {formatCount(candidate.votes ?? 0)} votes
                           </div>
                         </div>
                         <button
@@ -170,6 +189,30 @@ export default function BoardElectionsSection({
               )}
             </div>
           ))}
+
+        {nppVoteStats && Object.keys(nppVoteStats).length > 0 && (
+          <div className="space-y-1">
+            <h4 className="text-body-sm font-semibold text-muted uppercase tracking-wide">
+              NPP voting (last election)
+            </h4>
+            <div className="divide-y divide-card-border/60">
+              {Object.entries(nppVoteStats).map(([candidateId, power]) => {
+                const name =
+                  ballots.flatMap((b) => b.candidates).find((c) => c.characterId === candidateId)
+                    ?.name ?? candidateId.slice(-6);
+                return (
+                  <div
+                    key={candidateId}
+                    className="flex items-center justify-between py-1 text-body-sm"
+                  >
+                    <span className="text-muted">{name}</span>
+                    <span className="text-muted">{formatCount(power)} NPP votes</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {holders.length > 0 && (
           <div className="space-y-1">
