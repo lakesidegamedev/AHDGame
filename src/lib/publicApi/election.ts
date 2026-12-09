@@ -6,7 +6,6 @@ import type { Character } from "@/lib/db/types/character";
 import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import type { NPP } from "@/lib/db/types/npp";
 import type { PoliticalParty } from "@/lib/db/types/party";
-import type { PrimarySnapshot } from "@/lib/db/types/primarySnapshot";
 import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { computeElectionPhase } from "@/lib/elections/phases";
 import { getGameTime, type GameTimeContext } from "@/lib/time/gameTime";
@@ -445,7 +444,7 @@ export async function queryElectionDetail(db: Db, electionId: string) {
       ? await politicalPartiesCollection(db)
           .find({
             sequentialId: { $in: partySeqIds },
-            countryId: (election as unknown as Record<string, unknown>).countryId ?? "US",
+            countryId: election.countryId ?? "US",
           } as Filter<PoliticalParty>)
           .toArray()
       : [];
@@ -520,8 +519,10 @@ export async function queryElectionDetail(db: Db, electionId: string) {
       electionType: election.electionType,
       state: election.state,
       stateName:
-        ((election as unknown as Record<string, unknown>).stateName as string) ?? election.state,
-      countryId: ((election as unknown as Record<string, unknown>).countryId as string) ?? null,
+        "stateName" in election && typeof election.stateName === "string"
+          ? election.stateName
+          : election.state,
+      countryId: election.countryId ?? null,
       cycle: election.cycle,
       status: election.status,
       phase,

@@ -3,7 +3,6 @@ import { NextResponse } from "next/server";
 import { unstable_cache } from "next/cache";
 import { handleRouteError } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
-import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { LegislationType } from "@/lib/db/types/legislation";
 import {
   annotateMinimumWageLawOptions,
@@ -20,6 +19,37 @@ import { isMediaOwnershipBillAvailable } from "@/lib/mediaRegulation/rules";
 import { loadUSMediaOutletDelivery } from "@/lib/mediaRegulation/turnData";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+
+// The full catalog is serialized for the law editor and proposal forms.
+const fullProjection = {
+  _id: 1,
+  name: 1,
+  description: 1,
+  explanation: 1,
+  policyDomain: 1,
+  subCategory: 1,
+  effectTarget: 1,
+  positions: 1,
+  policyOptions: 1,
+  nationalOnly: 1,
+  allowedScope: 1,
+  administration: 1,
+  effectTargets: 1,
+  effectTargetsWeighted: 1,
+  demographicEffects: 1,
+  demographicTargeting: 1,
+  budgetCost: 1,
+  budgetCategory: 1,
+  isGrant: 1,
+  taxRateChange: 1,
+  countryScope: 1,
+  politicalMetricTargets: 1,
+  taxSlider: 1,
+  source: 1,
+  isPermanent: 1,
+  createdAt: 1,
+  updatedAt: 1,
+} satisfies Record<keyof LegislationType, 1>;
 
 // Legislation types are near-static — written only by admin seed / law-type
 // edit routes, never by gameplay or turn processing. We cache the read with a
@@ -81,19 +111,21 @@ async function fetchLegislationTypes(
     }
   }
 
-  const cursor = legislationTypesCollection(db)
-    .find(query)
-    .sort({ policyDomain: 1, subCategory: 1 });
-  if (minimal)
-    cursor.project({
-      _id: 1,
-      name: 1,
-      policyDomain: 1,
-      positions: 1,
-      taxRateChange: 1,
-      taxSlider: 1,
-    });
-  const types = (await cursor.toArray()).filter((type) => !isLegacyIncomeTax(type));
+  const projection = minimal
+    ? {
+        _id: 1,
+        name: 1,
+        policyDomain: 1,
+        positions: 1,
+        "taxRateChange.taxType": 1,
+        "taxSlider.taxType": 1,
+      }
+    : fullProjection;
+  const rows = await legislationTypesCollection(db)
+    .find(query, { projection })
+    .sort({ policyDomain: 1, subCategory: 1 })
+    .toArray();
+  const types = rows.filter((type) => !isLegacyIncomeTax(type));
   return minimal
     ? types.map(({ _id, name, policyDomain, positions }) => ({
         _id,

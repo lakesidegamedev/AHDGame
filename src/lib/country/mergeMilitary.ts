@@ -27,10 +27,9 @@
  *
  * IDEMPOTENT: a re-run finds nothing keyed to the absorbed country.
  */
-import type { Collection, Db, Document, UpdateFilter } from "mongodb";
+import type { Collection, Db, Document, MatchKeysAndValues, UpdateFilter } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { NationalArsenal } from "@/lib/db/types/nationalArsenal";
-import type { NationalManpower } from "@/lib/db/types/nationalManpower";
 import { EMPTY_ARSENAL_STOCK } from "@/lib/db/types/nationalArsenal";
 import { blendGrade } from "@/lib/military/arsenal";
 import { getMilitaryCommandsCollection } from "@/lib/db/collections/militaryCommands";
@@ -70,7 +69,7 @@ export interface MergeMilitaryResult {
  * scaffold is what keeps the one-doc contract and the `updatedAt` stamp from
  * drifting between five hand-rolled copies.
  */
-async function mergeOneDocPerCountry<T extends Document>(
+async function mergeOneDocPerCountry<T extends { countryId: CountryId }>(
   coll: Collection<T>,
   fromCountryId: CountryId,
   toCountryId: CountryId,
@@ -84,10 +83,11 @@ async function mergeOneDocPerCountry<T extends Document>(
   if (toDoc) {
     const update = combine(fromDoc as T, toDoc as T);
     if (update) {
-      const withStamp = {
+      const set: Record<string, unknown> = { ...update.$set, updatedAt: now };
+      const withStamp: UpdateFilter<T> = {
         ...update,
-        $set: { ...(update.$set ?? {}), updatedAt: now },
-      } as unknown as UpdateFilter<T>;
+        $set: set as MatchKeysAndValues<T>,
+      };
       await coll.updateOne({ countryId: toCountryId } as never, withStamp);
       await coll.deleteOne({ countryId: fromCountryId } as never);
       return fromDoc as T;
@@ -97,10 +97,10 @@ async function mergeOneDocPerCountry<T extends Document>(
     await coll.deleteOne({ countryId: toCountryId } as never);
   }
 
-  await coll.updateOne(
-    { countryId: fromCountryId } as never,
-    { $set: { countryId: toCountryId, updatedAt: now } } as unknown as UpdateFilter<T>
-  );
+  const set: Record<string, unknown> = { countryId: toCountryId, updatedAt: now };
+  await coll.updateOne({ countryId: fromCountryId } as never, {
+    $set: set as MatchKeysAndValues<T>,
+  });
   return fromDoc as T;
 }
 
@@ -194,7 +194,7 @@ export async function mergeMilitary(db: Db, args: MergeMilitaryArgs): Promise<Me
   //    A survivor with no doctrine doc at all still falls through to rescoping
   //    the absorbed one, which is right: the loser's doctrine beats none. ─────
   await mergeOneDocPerCountry(
-    nationalDoctrineCollection<Document>(db),
+    nationalDoctrineCollection(db),
     fromCountryId,
     toCountryId,
     now,

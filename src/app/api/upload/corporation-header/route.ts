@@ -80,7 +80,32 @@ export async function POST(request: Request) {
     }
 
     const db = await getDb();
-    const corporation = await corporationsCollection(db).findOne({ _id: corpObjectId });
+    const corporation = await corporationsCollection(db).findOne(
+      { _id: corpObjectId },
+      {
+        projection: {
+          _id: 1,
+          userId: 1,
+          ceoId: 1,
+          ceoType: 1,
+          ceoVacant: 1,
+          caretakerCeo: 1,
+          countryOwnerId: 1,
+          subsidiaryFormalizedAtTurn: 1,
+          "shareholders.corporationId": 1,
+          "shareholders.shares": 1,
+          "shareholders.superShares": 1,
+          superShareMultiplier: 1,
+          totalShares: 1,
+          publicFloat: 1,
+          pendingIpoShares: 1,
+          "pendingShareIssuance.issuedUpfront": 1,
+          "pendingShareIssuance.source": 1,
+          "pendingShareIssuance.remainingShares": 1,
+          headerImageUrl: 1,
+        },
+      }
+    );
     if (!corporation) return errorResponse(403, "You are not the CEO of this corporation");
     const authorization = await requireCeoOrDirectingParent(db, corporation, auth.user);
     if (!authorization.ok) return authorization.response;

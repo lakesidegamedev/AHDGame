@@ -5,6 +5,11 @@ import { RegionLink } from "@/components/mapRegionLink";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 
 interface D3GeoProjection {
+  (point: [number, number]): [number, number] | null;
+  fitExtent(
+    extent: [[number, number], [number, number]],
+    object: FeatureCollection<Geometry>
+  ): D3GeoProjection;
   center(center: [number, number]): D3GeoProjection;
   scale(scale: number): D3GeoProjection;
   translate(translate: [number, number]): D3GeoProjection;
@@ -158,7 +163,7 @@ function labelCenter(feature: Feature, proj: D3GeoProjection): [number, number] 
     if (y > maxY) maxY = y;
   }
   const lonLat: [number, number] = [(minX + maxX) / 2, (minY + maxY) / 2];
-  const projected = (proj as unknown as (p: [number, number]) => [number, number] | null)(lonLat);
+  const projected = proj(lonLat);
   if (!projected || !Number.isFinite(projected[0]) || !Number.isFinite(projected[1])) {
     return fallback;
   }
@@ -215,14 +220,7 @@ export function GermanyMapPaths({
         features: feats.map((f) => f.feature),
       };
       const PAD = 12;
-      proj = (
-        d3Geo.geoMercator() as unknown as {
-          fitExtent: (
-            extent: [[number, number], [number, number]],
-            object: unknown
-          ) => D3GeoProjection;
-        }
-      ).fitExtent(
+      proj = d3Geo.geoMercator().fitExtent(
         [
           [PAD, PAD],
           [WIDTH - PAD, HEIGHT - PAD],

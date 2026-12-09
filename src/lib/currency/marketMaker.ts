@@ -490,7 +490,7 @@ async function executeMarketMakerTradeInner(
   if (params.commandId) {
     if (collection !== "characters")
       throw new Error("Residual FX receipts require a regular character");
-    return (await settleMarketMakerReceipt(
+    return settleMarketMakerReceipt(
       db,
       { ...params, commandId: params.commandId },
       {
@@ -502,7 +502,7 @@ async function executeMarketMakerTradeInner(
         fee: spreadFee,
         trade,
       }
-    )) as unknown as MarketMakerTradeResult;
+    );
   }
 
   // Both wallet increments must survive storage at the current balances.
@@ -580,11 +580,8 @@ export async function executeMarketMakerTrade(
   if (!params.commandId) return executeMarketMakerTradeInner(db, params);
   const request = { ...params, commandId: params.commandId };
   const prior = await replayMarketMakerReceipt(db, request);
-  if (prior) return prior as unknown as MarketMakerTradeResult;
+  if (prior) return prior;
   const result = await executeMarketMakerTradeInner(db, params);
-  if (!result.success)
-    return (await recordMarketMakerRefusal(db, request, {
-      ...result,
-    })) as unknown as MarketMakerTradeResult;
+  if (!result.success) return recordMarketMakerRefusal(db, request, result);
   return result;
 }

@@ -268,8 +268,8 @@ export async function onBillEnacted(
         bill,
         getNationalBudgetId(budgetCountryId)
       );
-      await billsCollection<Document>(db).updateOne(
-        { _id: bill._id as unknown as ObjectId },
+      await billsCollection(db).updateOne(
+        { _id: bill._id },
         {
           $set: {
             budgetValidation: {
@@ -306,7 +306,7 @@ export async function onBillEnacted(
         turn: currentTurn,
         eventType: "bill_enacted",
         title: `Enacted: ${bill.title}`,
-        billId: bill._id as unknown as ObjectId,
+        billId: bill._id,
         billScope: "national",
         details: {
           sponsorId: bill.sponsorId?.toString(),

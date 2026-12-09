@@ -42,8 +42,49 @@ describe("GET /api/game/legislation-types media ownership availability", () => {
   it("normalizes Wales to its persisted wls legislation scope", async () => {
     await GET(new Request("http://localhost/api/game/legislation-types?country=wal&nocache=1"));
     expect(db.collectionMocks.legislationTypes.find).toHaveBeenCalledWith(
-      expect.objectContaining({ countryScope: "wls" })
+      expect.objectContaining({ countryScope: "wls" }),
+      expect.objectContaining({
+        projection: expect.objectContaining({ countryScope: 1, policyOptions: 1 }),
+      })
     );
+  });
+
+  it("keeps the tax metadata needed to filter legacy laws in the minimal catalog", async () => {
+    db.collectionMocks.legislationTypes.find.mockReturnValueOnce({
+      sort: () => ({
+        toArray: async () => [
+          {
+            _id: "us_media_communications",
+            name: "Media and Communications Regulation Act",
+            countryScope: "us",
+          },
+          {
+            _id: "us_income_tax",
+            name: "Income Tax Act",
+            countryScope: "us",
+            taxRateChange: { scope: "federal", taxType: "incomeTax" },
+          },
+        ],
+      }),
+    } as never);
+
+    const response = await GET(
+      new Request("http://localhost/api/game/legislation-types?country=us&minimal=1&nocache=1")
+    );
+
+    expect(db.collectionMocks.legislationTypes.find).toHaveBeenCalledWith(expect.anything(), {
+      projection: {
+        _id: 1,
+        name: 1,
+        policyDomain: 1,
+        positions: 1,
+        "taxRateChange.taxType": 1,
+        "taxSlider.taxType": 1,
+      },
+    });
+    expect(await response.json()).toEqual([
+      { _id: "us_media_communications", name: "Media and Communications Regulation Act" },
+    ]);
   });
 
   it("keeps existing law choices and avoids market reads when disabled", async () => {
