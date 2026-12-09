@@ -229,12 +229,24 @@ describe("bulkSetSectorOperations", () => {
     expect(set).not.toHaveProperty("targetGrowthRate");
   });
 
-  it("sets pricingPosture null for Auto", async () => {
+  it("sets pricingPosture null for Auto and resets pricingMode to market", async () => {
     await wire([energySector("CA")]);
     await bulkSetSectorOperations(req({ countryId: "US", pricingPosture: null }), { params });
     const set =
       db.collectionMocks.corporateSectors.bulkWrite.mock.calls[0][0][0].updateOne.update.$set;
     expect(set.pricingPosture).toBeNull();
+    expect(set.pricingMode).toBe("market");
+  });
+
+  it("resets pricingMode to market when applying a bulk market price posture", async () => {
+    await wire([
+      { ...energySector("CA"), pricingMode: "costPlus", pricingPosture: 0.1 } as never,
+    ]);
+    await bulkSetSectorOperations(req({ countryId: "US", pricingPosture: -0.05 }), { params });
+    const set =
+      db.collectionMocks.corporateSectors.bulkWrite.mock.calls[0][0][0].updateOne.update.$set;
+    expect(set.pricingPosture).toBe(-0.05);
+    expect(set.pricingMode).toBe("market");
   });
 
   it("returns 400 when pricing is requested but clearing is off", async () => {
