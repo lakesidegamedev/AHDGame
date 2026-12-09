@@ -81,6 +81,7 @@ describe("POST /api/country/[code]/parties/[id]/campaigners", () => {
 
     // Default: characters lookup returns matching members
     db.collectionMocks["characters"]!.find.mockReturnValue({
+      project: vi.fn().mockReturnThis(),
       toArray: async () => [
         { _id: memberA, name: "Alice", party: "1", countryId: "US" },
         { _id: memberB, name: "Bob", party: "1", countryId: "US" },
@@ -92,6 +93,7 @@ describe("POST /api/country/[code]/parties/[id]/campaigners", () => {
   // state-leadership relocation gate (#949) is meant to withhold.
   it("rejects a campaigner who relocated within the residency window", async () => {
     db.collectionMocks["characters"]!.find.mockReturnValue({
+      project: vi.fn().mockReturnThis(),
       toArray: async () => [
         { _id: memberA, name: "Alice", party: "1", countryId: "US" },
         {
@@ -191,6 +193,7 @@ describe("POST /api/country/[code]/parties/[id]/campaigners", () => {
 
   it("rejects when a candidate isn't a current party member", async () => {
     db.collectionMocks["characters"]!.find.mockReturnValue({
+      project: vi.fn().mockReturnThis(),
       toArray: async () => [
         { _id: memberA, name: "Alice", party: "1", countryId: "US" },
         { _id: outsiderId, name: "Outsider", party: "2", countryId: "US" },
@@ -208,6 +211,7 @@ describe("POST /api/country/[code]/parties/[id]/campaigners", () => {
 
   it("rejects when an id doesn't resolve to a character", async () => {
     db.collectionMocks["characters"]!.find.mockReturnValue({
+      project: vi.fn().mockReturnThis(),
       toArray: async () => [{ _id: memberA, name: "Alice", party: "1", countryId: "US" }],
     } as never);
     const { POST } = await import("./route");
@@ -224,6 +228,7 @@ describe("POST /api/country/[code]/parties/[id]/campaigners", () => {
   // seat on the chair's say-so.
   it("chair adding 2 names opens 2 nominations and seats nobody", async () => {
     db.collectionMocks["characters"]!.find.mockReturnValue({
+      project: vi.fn().mockReturnThis(),
       toArray: async () => [
         { _id: memberA, name: "Alice", party: "1", countryId: "US" },
         { _id: memberB, name: "Bob", party: "1", countryId: "US" },
@@ -269,6 +274,7 @@ describe("POST /api/country/[code]/parties/[id]/campaigners", () => {
 
   it("rejects a second nomination for someone already before the committee", async () => {
     db.collectionMocks["characters"]!.find.mockReturnValue({
+      project: vi.fn().mockReturnThis(),
       toArray: async () => [{ _id: memberA, name: "Alice", party: "1", countryId: "US" }],
     } as never);
     db.collectionMocks["committeeProposals"]!.find.mockReturnValue({
@@ -311,6 +317,7 @@ describe("POST /api/country/[code]/parties/[id]/campaigners", () => {
       ],
     } as never);
     db.collectionMocks["characters"]!.find.mockReturnValue({
+      project: vi.fn().mockReturnThis(),
       toArray: async () => [{ _id: memberA, name: "Alice", party: "1", countryId: "US" }],
     } as never);
     const { POST } = await import("./route");
@@ -356,6 +363,7 @@ describe("POST /api/country/[code]/parties/[id]/campaigners", () => {
       },
     } as never);
     db.collectionMocks["characters"]!.find.mockReturnValue({
+      project: vi.fn().mockReturnThis(),
       toArray: async () => [{ _id: memberA, name: "Alice", party: "1", countryId: "US" }],
     } as never);
     const { POST } = await import("./route");

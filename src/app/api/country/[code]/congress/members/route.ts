@@ -52,7 +52,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
         .find(officialFilter)
         .sort({ state: 1, senateClass: 1, district: 1 })
         .toArray(),
-      politicalPartiesCollection(db).find({ countryId: requestedCountry }).toArray(),
+      politicalPartiesCollection(db)
+        .find({ countryId: requestedCountry })
+        .project<Pick<PoliticalParty, "sequentialId" | "name" | "color" | "economicPosition">>({
+          sequentialId: 1,
+          name: 1,
+          color: 1,
+          economicPosition: 1,
+        })
+        .toArray(),
     ]);
 
     // Only real (filled) seats — vacant DB rows are discarded here.

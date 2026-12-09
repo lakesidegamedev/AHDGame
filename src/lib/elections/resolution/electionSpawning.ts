@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { withCampaignRules } from "@/lib/campaignTargeting/rules";
 import type { Election } from "@/lib/db/types/election";
 import type { GameState } from "@/lib/db/types/gameState";
@@ -84,9 +85,10 @@ export async function spawnHouseElection(db: Db, fromElection: Election, now: Da
     ctx,
   });
   if (!spawn) {
-    console.warn(
-      `[spawnHouseElection] no canonical cycle within gate for ${fromElection.state} after cycle ${fromElection.cycle}`
-    );
+    logger.warn("spawnHouseElection", "No canonical cycle within gate", {
+      state: fromElection.state,
+      previousCycle: fromElection.cycle,
+    });
     return;
   }
 
@@ -131,9 +133,12 @@ export async function spawnHouseElection(db: Db, fromElection: Election, now: Da
   const inserted = await electionsCollection(db).insertOne(
     withCampaignRules(newElection) as Election
   );
-  console.log(
-    `[Turn] House election spawned for ${fromElection.state} cycle ${spawn.cycle} status=${status} — id ${inserted.insertedId}`
-  );
+  logger.info("Turn", "House election spawned", {
+    state: fromElection.state,
+    cycle: spawn.cycle,
+    status,
+    electionId: inserted.insertedId.toString(),
+  });
 }
 
 /**
@@ -173,9 +178,10 @@ export async function spawnCommonsElection(
     endTimeToTurn: (endTime) => endTimeToLarpTurn(endTime, now, currentTurn),
   });
   if (!plan) {
-    console.warn(
-      `[spawnCommonsElection] no canonical cycle within gate for ${fromElection.state} after cycle ${fromElection.cycle}`
-    );
+    logger.warn("spawnCommonsElection", "No canonical cycle within gate", {
+      state: fromElection.state,
+      previousCycle: fromElection.cycle,
+    });
     return;
   }
   const { spawn } = plan;
@@ -223,7 +229,10 @@ export async function spawnCommonsElection(
   const inserted = await electionsCollection(db).insertOne(
     withCampaignRules(newElection) as Election
   );
-  console.log(
-    `[Turn] Commons election spawned for ${fromElection.state} cycle ${spawn.cycle} status=${status} — id ${inserted.insertedId}`
-  );
+  logger.info("Turn", "Commons election spawned", {
+    state: fromElection.state,
+    cycle: spawn.cycle,
+    status,
+    electionId: inserted.insertedId.toString(),
+  });
 }

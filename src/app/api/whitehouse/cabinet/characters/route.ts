@@ -6,8 +6,6 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type { NPP } from "@/lib/db/types/npp";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { resolvePresidentialCountry } from "@/lib/executive/presidentialCountry";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -38,9 +36,10 @@ export async function GET(request: Request) {
       return errorResponse(400, "No President in office");
     }
 
-    const myCharacter = await charactersCollection(db).findOne({
-      userId: new ObjectId(authUser.userId),
-    });
+    const myCharacter = await charactersCollection(db).findOne(
+      { userId: new ObjectId(authUser.userId) },
+      { projection: { _id: 1 } }
+    );
     if (!myCharacter || !presidentOfficial.characterId.equals(myCharacter._id)) {
       return errorResponse(403, "Only the President can nominate cabinet members");
     }

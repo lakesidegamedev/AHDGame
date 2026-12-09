@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { useClickOutside } from "@/hooks/useClickOutside";
 import { fetchJson } from "@/lib/observability/fetchJson";
-import { useNavbarState } from "./navbar/useNavbarState";
+import { useNavbarState, type NotificationPreview } from "./navbar/useNavbarState";
 import {
   type AdminCharacter,
   type ImperialCharacterNav,
@@ -241,8 +241,9 @@ export const Navbar = React.memo(function Navbar({
   // Fetch recent notifications when dropdown opens
   useEffect(() => {
     if (!notifOpen) return;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    fetchJson<any>("/api/notifications?limit=5&offset=0", { feature: "navbar-notifications" })
+    fetchJson<{ notifications?: NotificationPreview[] }>("/api/notifications?limit=5&offset=0", {
+      feature: "navbar-notifications",
+    })
       .then((data) => {
         if (data?.notifications)
           dispatch({ type: "SET_NOTIF_PREVIEWS", items: data.notifications.slice(0, 5) });

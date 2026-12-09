@@ -126,7 +126,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
         .limit(1)
         .toArray(),
       gameStateCollection(db).findOne({ _id: "current" }),
-      characterId ? charactersCollection(db).findOne({ _id: characterId }) : Promise.resolve(null),
+      characterId
+        ? charactersCollection(db).findOne(
+            { _id: characterId },
+            { projection: { nationalInfluence: 1 } }
+          )
+        : Promise.resolve(null),
     ]);
 
     const currentTurn = gameStateDoc?.currentTurn ?? 0;

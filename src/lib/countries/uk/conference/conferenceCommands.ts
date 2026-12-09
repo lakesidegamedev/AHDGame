@@ -22,6 +22,7 @@ import {
 import {
   CONFERENCE_MOTION_QUORUM_FLOOR,
   CONFERENCE_PLATFORM_QUORUM_FLOOR,
+  CONFERENCE_HISTORY_CAP,
   conferenceOpensAtTurn,
   conferenceVotingClosesTurn,
   conferenceYearForTurn,
@@ -606,25 +607,24 @@ export async function voteOnMotion(
  * selector the election manifesto path uses. No conference motion business
  * for NPPs; their rulesets stay at seed.
  */
-export async function ensureNppPlatformProposal(
-  db: Db,
+export function nppPlatformProposalOperation(
   countryId: CountryId,
   party: PoliticalParty,
   doc: UKPartyConference,
   currentTurn: number,
   now: Date
-): Promise<boolean> {
-  if (doc.proposal) return false;
+) {
+  if (doc.proposal) return null;
   const catalog = pledgeCatalogFor(countryId);
   const pledgeIds = selectNppPledges(
     catalog,
     party.economicPosition ?? 0,
     party.socialPosition ?? 0
   );
-  if (pledgeIds.length !== MANIFESTO_PLEDGE_COUNT) return false;
-  const updated = await getUKPartyConferencesCollection(db).findOneAndUpdate(
-    { _id: doc._id, status: "open", proposal: null },
-    {
+  if (pledgeIds.length !== MANIFESTO_PLEDGE_COUNT) return null;
+  return {
+    filter: { _id: doc._id, status: "open" as const, proposal: null },
+    update: {
       $set: {
         proposal: {
           pledgeIds,
@@ -634,22 +634,40 @@ export async function ensureNppPlatformProposal(
           votesFor: 0,
           votesAgainst: 0,
           votes: {},
-          status: "voting",
+          status: "voting" as const,
           resolvedAtTurn: null,
         },
-        history: pushConferenceHistory(
-          doc.history,
-          conferenceHistoryEntry(
-            currentTurn,
-            "platformProposed",
-            "Conference committee tabled the standing platform (AI-run party)"
-          )
-        ),
         updatedAt: now,
       },
+      $push: {
+        history: {
+          $each: [
+            conferenceHistoryEntry(
+              currentTurn,
+              "platformProposed",
+              "Conference committee tabled the standing platform (AI-run party)"
+            ),
+          ],
+          $slice: -CONFERENCE_HISTORY_CAP,
+        },
+      },
     },
-    { returnDocument: "after" }
-  );
+  };
+}
+
+export async function ensureNppPlatformProposal(
+  db: Db,
+  countryId: CountryId,
+  party: PoliticalParty,
+  doc: UKPartyConference,
+  currentTurn: number,
+  now: Date
+): Promise<boolean> {
+  const op = nppPlatformProposalOperation(countryId, party, doc, currentTurn, now);
+  if (!op) return false;
+  const updated = await getUKPartyConferencesCollection(db).findOneAndUpdate(op.filter, op.update, {
+    returnDocument: "after",
+  });
   return updated != null;
 }
 

@@ -83,7 +83,10 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     }
 
     // Target must exist
-    const targetCharacter = await charactersCollection(db).findOne({ _id: targetCharacterId });
+    const targetCharacter = await charactersCollection(db).findOne(
+      { _id: targetCharacterId },
+      { projection: { _id: 1 } }
+    );
 
     if (!targetCharacter) {
       return errorResponse(404, "Character not found");

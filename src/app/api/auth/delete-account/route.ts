@@ -84,7 +84,10 @@ export const DELETE = withNoStore(async () => {
     }
 
     // Find the user's character
-    const character = await charactersHandle.findOne({ userId: objectId });
+    const character = await charactersHandle.findOne(
+      { userId: objectId },
+      { projection: { _id: 1, name: 1, countryId: 1, sequentialId: 1, party: 1, highestOffice: 1 } }
+    );
 
     // Log account self-deletion with tracking data (before actually deleting)
     // WHY: Self-deleted alt accounts lose all IP/fingerprint data — this preserves an audit trail for fraud investigation

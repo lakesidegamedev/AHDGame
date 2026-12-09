@@ -229,7 +229,6 @@ export async function GET(_request: Request, { params }: RouteParams) {
     // Names are resolved here: the stored candidate row can be old or partial.
     const holderNames = new Map(holders.map((holder) => [holder.id, holder.name]));
     const declaredCandidates = corporation.boardElectionCandidates ?? [];
-
     // Voter -> voting power (super shares count extra) for live vote tallies.
     const voterPower = new Map<string, number>();
     for (const sh of corporation.shareholders ?? []) {
@@ -239,6 +238,14 @@ export async function GET(_request: Request, { params }: RouteParams) {
       else if (sh.nppId) key = `npp:${sh.nppId.toString()}`;
       if (key) voterPower.set(key, shareholderVotingPower(corporation, sh));
     }
+
+    // Collapse historical duplicate candidacies: a character runs for one seat.
+    const seenCandidateIds = new Set<string>();
+    const dedupedCandidates = declaredCandidates.filter((candidate) => {
+      if (seenCandidateIds.has(candidate.characterId)) return false;
+      seenCandidateIds.add(candidate.characterId);
+      return true;
+    });
 
     const ballots = upForElection.map((seat) => {
       // Tally votes cast so far for this seat.
@@ -255,7 +262,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
       return {
         seat,
         totalVotes: seatTotal,
-        candidates: declaredCandidates
+        candidates: dedupedCandidates
           .filter((candidate) => candidate.seat === seat)
           .map((candidate) => ({
             characterId: candidate.characterId,

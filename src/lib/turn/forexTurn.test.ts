@@ -461,6 +461,10 @@ describe("processForexTurn", () => {
     });
 
     db.collectionMocks.currencyOrders.findOne.mockResolvedValue(order);
+    db.collectionMocks.characters.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: order.characterId }]),
+      project: vi.fn().mockReturnThis(),
+    });
     db.collectionMocks.characters.findOne.mockResolvedValue({ _id: order.characterId });
     const result = await processForexTurn(db as unknown as Db, 50);
 
@@ -468,21 +472,42 @@ describe("processForexTurn", () => {
     // Cross-currency routing: the USD reserve slice (outflow currency) now
     // accrues to the *destination* (GBP→UK) central bank as a foreign reserve,
     // while forexRevenue stays with the source (US) bank.
-    const reserveCall = db.collectionMocks.centralBanks.updateOne.mock.calls.find(
-      (call: Array<Record<string, unknown>>) => {
-        const inc = call[1].$inc as Record<string, number> | undefined;
-        return call[0]._id === "UK" && (inc?.["spreadFeeReserveBalances.USD"] ?? 0) > 0;
-      }
-    );
+    const bankIncOps: Array<[Record<string, unknown>, Record<string, unknown>]> = [
+      ...db.collectionMocks.centralBanks.updateOne.mock.calls.map(
+        (
+          call: Array<Record<string, unknown>>
+        ): [Record<string, unknown>, Record<string, unknown>] => [call[0], call[1]]
+      ),
+      ...db.collectionMocks.centralBanks.bulkWrite.mock.calls.flatMap(
+        (
+          call: Array<
+            Array<{
+              updateOne?: { filter: Record<string, unknown>; update: Record<string, unknown> };
+            }>
+          >
+        ) =>
+          call[0]
+            .filter((op) => op.updateOne)
+            .map(
+              (op) =>
+                [op.updateOne!.filter, op.updateOne!.update] as [
+                  Record<string, unknown>,
+                  Record<string, unknown>,
+                ]
+            )
+      ),
+    ];
+    const reserveCall = bankIncOps.find((call) => {
+      const inc = call[1].$inc as Record<string, number> | undefined;
+      return call[0]._id === "UK" && (inc?.["spreadFeeReserveBalances.USD"] ?? 0) > 0;
+    });
     expect(reserveCall).toBeDefined();
     expect((reserveCall![1].$inc as Record<string, number>).reserveBalance).toBeUndefined();
     // forexRevenue routes to the source (US) bank, with no reserve slice attached.
-    const forexRevenueCall = db.collectionMocks.centralBanks.updateOne.mock.calls.find(
-      (call: Array<Record<string, unknown>>) => {
-        const inc = call[1].$inc as Record<string, number> | undefined;
-        return call[0]._id === "US" && inc?.forexRevenue !== undefined;
-      }
-    );
+    const forexRevenueCall = bankIncOps.find((call) => {
+      const inc = call[1].$inc as Record<string, number> | undefined;
+      return call[0]._id === "US" && inc?.forexRevenue !== undefined;
+    });
     expect(forexRevenueCall).toBeDefined();
     expect(
       (forexRevenueCall![1].$inc as Record<string, number>)["spreadFeeReserveBalances.USD"]
@@ -1401,6 +1426,10 @@ describe("euro legacy ledger links", () => {
       limit: vi.fn().mockReturnThis(),
     }));
     db.collectionMocks.currencyOrders.findOne.mockResolvedValue(order);
+    db.collectionMocks.characters.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: order.characterId }]),
+      project: vi.fn().mockReturnThis(),
+    });
     db.collectionMocks.characters.findOne.mockResolvedValue({ _id: order.characterId });
     const result = await processForexTurn(db as unknown as Db, 386, "1991-default", 1999);
     expect(result.limitOrdersFilled).toBe(1);

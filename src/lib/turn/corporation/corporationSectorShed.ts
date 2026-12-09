@@ -1,14 +1,12 @@
 import { withTurnValueSettlement } from "../withTurnValueSettlement";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import type { Db } from "mongodb";
+import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { applyPlantChange } from "@/lib/corporations/wholePlants/rules";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
-import { ObjectId } from "mongodb";
 import type { CorporateSector, Corporation } from "@/lib/db/types";
 import type { CorporationLookups } from "./types";
 import { seedPlantLedger } from "@/lib/corporations/plantLedger";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
-import type { Document } from "mongodb";
 
 // PLANTS-GATED: under plants the shed removes `capitalStock` units; the revenue
 // writes below run only below the plants tier. Shed capacity simply ceases, it
@@ -134,15 +132,7 @@ async function applySectorShed(
 
   const sheddingIds = new Set(sheddingCorps.map((c) => c._id.toString()));
 
-  const sectorOps: {
-    updateOne: {
-      filter: { _id: ObjectId };
-      update: {
-        $inc: { revenue?: number; workers: number; capitalStock?: number };
-        $set: { updatedAt: Date; capacityBookAnchor?: number };
-      };
-    };
-  }[] = [];
+  const sectorOps: AnyBulkWriteOperation<CorporateSector>[] = [];
 
   let totalRevenueShed = 0;
   let totalCapacityUnitsShed = 0;
@@ -279,8 +269,7 @@ async function applySectorShed(
     };
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  await corporateSectorsCollection<Document>(db).bulkWrite(sectorOps as any[]);
+  await corporateSectorsCollection(db).bulkWrite(sectorOps);
 
   return {
     corporateSectorsUpdated: sectorOps.length,

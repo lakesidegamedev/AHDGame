@@ -331,12 +331,7 @@ export async function runSeed(
             ? { _id: { $in: usStateIds } }
             : {};
       try {
-        const res = await db
-          .collection(entry.name)
-          // Untyped handles across a heterogeneous list; each filter is validated
-          // by the scope contract test rather than by the collection's generic.
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          .deleteMany(filter as any);
+        const res = await db.collection<{ _id: string | ObjectId }>(entry.name).deleteMany(filter);
         deleted += res.deletedCount ?? 0;
       } catch (error) {
         throw new Error(`RESET cleanup failed while clearing ${entry.name}`, {

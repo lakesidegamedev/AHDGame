@@ -123,10 +123,10 @@ export async function creditEquityPoolsBatch(
     }));
   if (ops.length === 0) return;
 
-  await equityMarketPoolsCollection<EquityMarketPool>(db)
-    // bulkWrite op array type doesn't satisfy AnyBulkWriteOperation narrowing; runtime shape is valid
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .bulkWrite(ops as any[], options?.session ? { session: options.session } : undefined);
+  await equityMarketPoolsCollection<EquityMarketPool>(db).bulkWrite(
+    ops,
+    options?.session ? { session: options.session } : undefined
+  );
 }
 
 export async function debitEquityPoolGated(

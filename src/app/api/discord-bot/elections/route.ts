@@ -84,6 +84,13 @@ export async function GET(request: Request) {
     const electionCountryIds = [...new Set(elections.map((e) => e.countryId ?? "US"))];
     const parties = await politicalPartiesCollection(db)
       .find({ sequentialId: { $in: partySeqIds }, countryId: { $in: electionCountryIds } })
+      .project<Pick<PoliticalParty, "_id" | "countryId" | "sequentialId" | "name" | "color">>({
+        _id: 1,
+        countryId: 1,
+        sequentialId: 1,
+        name: 1,
+        color: 1,
+      })
       .toArray();
     const partyMap = new Map(parties.map((p) => [`${p.countryId ?? "US"}:${p.sequentialId}`, p]));
 

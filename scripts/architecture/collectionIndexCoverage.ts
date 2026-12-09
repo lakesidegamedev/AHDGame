@@ -1,7 +1,24 @@
 /** New world collections need a bootstrap index plan or a reviewed primary-key policy. */
 export const PRIMARY_KEY_INDEX_POLICIES: Readonly<Record<string, string>> = {
-  analyticsRecords:
-    "Analytics markers, activation claims and wealth high-water marks are read and upserted by exact _id; no secondary lookup or retention query.",
+  bankCharterHistory:
+    "Charter snapshots are append-only by ObjectId; dead-bank loan recovery and charter-epoch migration must read every archived charter. No filtered secondary query exists.",
+  bankingLaws:
+    "One banking law document per country, read and upserted by country _id; batch separation checks use a bounded $in of country ids.",
+  bg1991ConstitutionalInitiatives:
+    "Initiative signatures are read and upserted by revision/disposition _id; the two draft variants are loaded by a bounded $in of those ids.",
+  bg1991ConstitutionalProposals:
+    "Constitutional drafts are read and updated by fixed proposal _ids, with status/revision guards; the bill lifecycle reads a bounded $in of draft ids.",
+  bgAssemblyOfficeArchives:
+    "Departing ordinary-assembly officials are archived with receipt/official _ids inside the seating transaction; no application reads or secondary scans.",
+  bgFoundingAssemblyOfficeArchives:
+    "Departing founding-assembly officials are archived with receipt/official _ids inside seating and replacement transactions; no application reads or secondary scans.",
+  bgOrdinaryElectionPlans:
+    "One allocation receipt per ordinary election cycle, read and updated by the BG:ordinary:cycle _id.",
+  bundestagspraesidentElections:
+    "One current Bundestag president election, read and upserted by the current _id; status and vote predicates guard that singleton.",
+  climateFeedbackState: "One world climate pressure singleton, read and upserted by the world _id.",
+  coldWarTension:
+    "One shared tension singleton, read and upserted by its fixed _id; event and value predicates guard concurrent writes to that document.",
   fundFloatSettlements:
     "Archived settlement proofs are upserted by settlement _id and recovered by that _id with a fundId ownership guard; no secondary scans.",
   bondMarketPools:

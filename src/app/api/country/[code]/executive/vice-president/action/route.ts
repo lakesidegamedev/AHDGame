@@ -104,7 +104,10 @@ export async function POST(request: Request, { params }: RouteParams) {
           targetCharId = presidentOfficial.characterId;
         }
 
-        const targetChar = await charactersCol.findOne({ _id: targetCharId });
+        const targetChar = await charactersCol.findOne(
+          { _id: targetCharId },
+          { projection: { _id: 1, favorability: 1, politicalInfluence: 1 } }
+        );
         if (!targetChar) {
           return errorResponse(404, "Target office holder not found");
         }

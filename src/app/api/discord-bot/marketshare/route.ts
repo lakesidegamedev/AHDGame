@@ -131,6 +131,28 @@ export async function GET(request: Request) {
           ...laneFilter,
           stateId: { $in: [...scopedStateIds] },
         })
+        .project<
+          Pick<
+            CorporateSector,
+            | "_id"
+            | "corporationId"
+            | "stateId"
+            | "countryId"
+            | "revenue"
+            | "realizedRevenue"
+            | "capitalStock"
+            | "plantCount"
+          >
+        >({
+          _id: 1,
+          corporationId: 1,
+          stateId: 1,
+          countryId: 1,
+          revenue: 1,
+          realizedRevenue: 1,
+          capitalStock: 1,
+          plantCount: 1,
+        })
         .toArray(),
       loadValuationFxRates(db),
     ]);

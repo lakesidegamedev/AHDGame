@@ -103,31 +103,20 @@ export async function processCaucusTax(
     await memberLocks.run(memberKeysByCaucus.get(String(candidate._id)) ?? [], async () => {
       try {
         const result = await withSessionDb(db, async (db) => {
-          const caucus = await caucusesCollection(db).findOne(
-            { _id: candidate._id },
+          const caucus = await caucusesCollection(db).findOneAndUpdate(
             {
-              projection: {
-                taxRate: 1,
-                lastTaxTurn: 1,
-                name: 1,
-                countryId: 1,
-                partyId: 1,
-                disbandedAt: 1,
-              },
+              _id: candidate._id,
+              disbandedAt: null,
+              taxRate: { $gt: 0 },
+              lastTaxTurn: { $not: { $gte: turnNumber } },
+            },
+            { $set: { lastTaxTurn: turnNumber, updatedAt: now } },
+            {
+              returnDocument: "after",
+              projection: { taxRate: 1, name: 1, countryId: 1, partyId: 1 },
             }
           );
-          if (
-            !caucus ||
-            caucus.disbandedAt ||
-            !(caucus.taxRate > 0) ||
-            (caucus.lastTaxTurn ?? -1) >= turnNumber
-          )
-            return { membersTaxed: 0, totalTaxed: 0 };
-          const claim = await caucusesCollection(db).updateOne(
-            { _id: caucus._id, lastTaxTurn: { $not: { $gte: turnNumber } } },
-            { $set: { lastTaxTurn: turnNumber, updatedAt: now } }
-          );
-          if (claim.matchedCount !== 1) return { membersTaxed: 0, totalTaxed: 0 };
+          if (!caucus) return { membersTaxed: 0, totalTaxed: 0 };
           let membersTaxed = 0,
             totalTaxed = 0;
           const debitTxEntries: Omit<FinancialTxLogEntry, "_id" | "expiresAt" | "flagged">[] = [];
@@ -213,12 +202,6 @@ export async function processCaucusTax(
               if (income <= 0) continue;
               const tax = Math.floor((income * caucus.taxRate) / 100);
               if (tax <= 0) continue;
-              // Skip members who can't afford the tax. The previous unguarded
-              // deduction could push a broke caucus member into negative campaign
-              // funds. We deliberately don't credit the caucus treasury for skipped
-              // members, so accounting stays consistent. The pre-check must read the
-              // SAME field the debit targets (forex-gated), otherwise a stale mirror
-              // can pass the check while the guarded debit no-ops.
               const campaignFundsField = forexEnabled ? "currencyBalances.campaign" : "funds";
               const campaignFundsLocal = forexEnabled
                 ? (c.currencyBalances?.campaign ?? 0)
@@ -226,25 +209,21 @@ export async function processCaucusTax(
               if (campaignFundsLocal < tax) continue;
               pendingDebits.push({ character: c, tax, field: campaignFundsField });
             }
-            // Apply debits individually (not bulkWrite) so each guarded $gte debit
-            // reports whether it landed. The caucus treasury is credited ONLY for
-            // debits that actually modified the payer; a raced or failed debit must
-            // not mint money into the caucus.
             if (pendingDebits.length > 0) {
-              const results = await Promise.all(
-                pendingDebits.map((d) =>
-                  charactersCollection(db).updateOne(
-                    { _id: d.character._id, [d.field]: { $gte: d.tax } },
-                    {
-                      $inc: { [d.field]: -d.tax },
-                      $set: { updatedAt: now },
-                    }
-                  )
-                )
+              const debits = await charactersCollection(db).bulkWrite(
+                pendingDebits.map((d) => ({
+                  updateOne: {
+                    filter: { _id: d.character._id, [d.field]: { $gte: d.tax } },
+                    update: { $inc: { [d.field]: -d.tax }, $set: { updatedAt: now } },
+                  },
+                })),
+                { ordered: false }
               );
-              for (let i = 0; i < pendingDebits.length; i++) {
-                if ((results[i]?.modifiedCount ?? 0) !== 1) continue;
-                const d = pendingDebits[i];
+              // A mismatch must abort the transaction before crediting the treasury.
+              if (debits.modifiedCount !== pendingDebits.length) {
+                throw new Error("Caucus character debit changed during settlement");
+              }
+              for (const d of pendingDebits) {
                 const c = d.character;
                 debitTxEntries.push({
                   type: "caucus_tax_debit",
@@ -289,26 +268,24 @@ export async function processCaucusTax(
                 preset
               );
               const tax = Math.floor((incomeLocal * caucus.taxRate) / 100);
-              if (tax <= 0) continue;
+              if (tax <= 0 || funds < tax) continue;
               nppDebits.push({ npp: n, tax });
             }
             if (nppDebits.length > 0) {
-              const results = await Promise.all(
-                nppDebits.map((d) =>
-                  nppsCollection(db).updateOne(
-                    { _id: d.npp._id, funds: { $gte: d.tax } },
-                    {
-                      $inc: { funds: -d.tax },
-                      $set: { updatedAt: now },
-                    }
-                  )
-                )
+              const debits = await nppsCollection(db).bulkWrite(
+                nppDebits.map((d) => ({
+                  updateOne: {
+                    filter: { _id: d.npp._id, funds: { $gte: d.tax } },
+                    update: { $inc: { funds: -d.tax }, $set: { updatedAt: now } },
+                  },
+                })),
+                { ordered: false }
               );
-              for (let i = 0; i < nppDebits.length; i++) {
-                if ((results[i]?.modifiedCount ?? 0) !== 1) continue;
-                caucusInflow += nppDebits[i].tax;
-                membersTaxed++;
+              if (debits.modifiedCount !== nppDebits.length) {
+                throw new Error("Caucus NPP debit changed during settlement");
               }
+              for (const { tax } of nppDebits) caucusInflow += tax;
+              membersTaxed += nppDebits.length;
             }
           }
 

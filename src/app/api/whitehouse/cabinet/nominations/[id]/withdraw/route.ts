@@ -10,8 +10,6 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { createNotification } from "@/lib/notifications";
 import { getCabinetPositionById } from "@/lib/constants";
-import type { CabinetNomination } from "@/lib/db/types/cabinet";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { cabinetNominationsCollection } from "@/lib/db/repositories/cabinetNominations";
@@ -58,9 +56,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return errorResponse(400, "No President in office");
     }
 
-    const myCharacter = await charactersCollection(db).findOne({
-      userId: new ObjectId(authUser.userId),
-    });
+    const myCharacter = await charactersCollection(db).findOne(
+      { userId: new ObjectId(authUser.userId) },
+      { projection: { _id: 1 } }
+    );
     if (!myCharacter || !presidentOfficial.characterId.equals(myCharacter._id)) {
       return errorResponse(403, "Only the President can withdraw nominations");
     }

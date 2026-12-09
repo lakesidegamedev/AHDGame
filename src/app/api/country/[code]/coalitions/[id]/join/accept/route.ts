@@ -65,10 +65,22 @@ export async function POST(
     }
 
     // Find the requesting party
-    const requestingParty = await politicalPartiesCollection(db).findOne({
-      sequentialId: parsed.data.partySequentialId,
-      countryId,
-    });
+    const requestingParty = await politicalPartiesCollection(db).findOne(
+      {
+        sequentialId: parsed.data.partySequentialId,
+        countryId,
+      },
+      {
+        projection: {
+          _id: 1,
+          sequentialId: 1,
+          regimeStatus: 1,
+          coalitionId: 1,
+          chairId: 1,
+          name: 1,
+        },
+      }
+    );
     if (!requestingParty) {
       throw notFound("Requesting party not found.");
     }

@@ -2,7 +2,14 @@ import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import type { Db, AnyBulkWriteOperation } from "mongodb";
 import type { State } from "@/lib/db/types/state";
 import type { GameState } from "@/lib/db/types/gameState";
-import type { ElectedOfficial, PoliticalParty, SenateClass } from "@/lib/db/types";
+import type {
+  ElectedOfficial,
+  PoliticalParty,
+  Seat,
+  SenateClass,
+  StatePartyOrg,
+  StateRegistrationPool,
+} from "@/lib/db/types";
 import { SENATE_CLASSES } from "@/lib/constants";
 import { getHouseSeats } from "@/lib/constants/states";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
@@ -108,51 +115,48 @@ export async function seedAdmittedStatePolitics(
   now: Date,
   preset?: string
 ): Promise<void> {
-  for (const decision of admitted) {
-    const stateId = decision.stateId;
-
-    const seats = buildUsStateSeats(stateId, INITIAL_HOUSE_SEATS_ON_ADMISSION, now);
-    await seatsCollection(db).bulkWrite(
-      seats.map((seat) => {
-        const { _id, ...body } = seat;
-        return {
-          updateOne: {
-            filter: { _id },
-            update: { $set: body },
-            upsert: true,
-          },
-        };
-      }),
-      { ordered: false }
+  if (admitted.length === 0) return;
+  const stateIds = [...new Set(admitted.map((decision) => decision.stateId))];
+  const parties = await politicalPartiesCollection(db)
+    .find(
+      { countryId: "US" },
+      { projection: { countryId: 1, abbreviation: 1, name: 1, sequentialId: 1 } }
+    )
+    .toArray();
+  const partyByAbbr = new Map(parties.map((party) => [party.abbreviation?.toUpperCase(), party]));
+  const partyByName = new Map(parties.map((party) => [party.name?.trim().toLowerCase(), party]));
+  const resolveSeedParty = (abbr: string): PoliticalParty | undefined => {
+    const canonicalName = US_SEED_PARTY_NAME_BY_ABBR.get(abbr.toUpperCase());
+    return (
+      partyByAbbr.get(abbr.toUpperCase()) ??
+      (canonicalName ? partyByName.get(canonicalName) : undefined)
     );
+  };
+  const existingOfficials = await electedOfficialsCollection(db)
+    .find(
+      { state: { $in: stateIds }, officeType: { $in: ["senate", "house"] } },
+      { projection: { _id: 0, state: 1 } }
+    )
+    .toArray();
+  const statesWithOfficials = new Set(existingOfficials.map((row) => row.state));
+  const seatOps: AnyBulkWriteOperation<Seat>[] = [];
+  const orgOps: AnyBulkWriteOperation<StatePartyOrg>[] = [];
+  const registrationOps: AnyBulkWriteOperation<StatePartyOrg>[] = [];
+  const poolOps: AnyBulkWriteOperation<StateRegistrationPool>[] = [];
+  const officials: Omit<ElectedOfficial, "_id">[] = [];
 
+  for (const stateId of stateIds) {
+    for (const { _id, ...body } of buildUsStateSeats(
+      stateId,
+      INITIAL_HOUSE_SEATS_ON_ADMISSION,
+      now
+    )) {
+      seatOps.push({ updateOne: { filter: { _id }, update: { $set: body }, upsert: true } });
+    }
     const registrationSeed = get1953USRegistrationSeed(stateId);
     if (!registrationSeed) {
       throw new Error(`Statehood seed is missing 1953 registration data for ${stateId}`);
     }
-    // Fetch the whole US roster rather than filtering on the seed's
-    // abbreviations: a live world can rename a party, and the renamed row must
-    // still be reachable by the name fallback below.
-    const parties = await politicalPartiesCollection(db).find({ countryId: "US" }).toArray();
-    const partyByAbbr = new Map(
-      parties.map((party) => [party.abbreviation?.toUpperCase(), party] as const)
-    );
-    const partyByName = new Map(
-      parties.map((party) => [party.name?.trim().toLowerCase(), party] as const)
-    );
-
-    /**
-     * Resolve a seed abbreviation against THIS world's roster: abbreviation
-     * first, then the canonical seed name for it. Parties are player-mutable
-     * while seeds are static.
-     */
-    const resolveSeedParty = (abbr: string): PoliticalParty | undefined => {
-      const canonicalName = US_SEED_PARTY_NAME_BY_ABBR.get(abbr.toUpperCase());
-      return (
-        partyByAbbr.get(abbr.toUpperCase()) ??
-        (canonicalName ? partyByName.get(canonicalName) : undefined)
-      );
-    };
 
     // Create the canonical major-party chapters skipped while this was a
     // territory. The 1953 registration overlay below then applies the more
@@ -181,82 +185,57 @@ export async function seedAdmittedStatePolitics(
           : [{ ...org, _id: getStatePartyOrgDocumentId(stateId, resolved), partyId: seq }];
       }
     );
-    if (orgRows.length > 0) {
-      await statePartyOrgCollection(db).bulkWrite(
-        orgRows.map((org) => {
-          const { _id, ...body } = org;
-          return {
-            updateOne: {
-              filter: { _id },
-              update: {
-                $set: { ...body, updatedAt: now },
-                $setOnInsert: { createdAt: now },
-              },
-              upsert: true,
-            },
-          };
-        }),
-        { ordered: false }
-      );
+    for (const { _id, ...body } of orgRows) {
+      orgOps.push({
+        updateOne: {
+          filter: { _id },
+          update: { $set: { ...body, updatedAt: now }, $setOnInsert: { createdAt: now } },
+          upsert: true,
+        },
+      });
     }
     for (const share of registrationSeed.parties) {
-      // Abbreviation first, then the canonical seed's NAME for that
-      // abbreviation. Parties are player-mutable while seeds are static, so an
-      // abbreviation alone is too brittle a key — the live world renamed the
-      // seeded "REP" to "GOP", which used to abort the whole admission.
       const party = resolveSeedParty(share.abbr);
       if (!party) {
-        // Warn and continue: throwing here leaves the state permanently
-        // outside drift/decay, since it was admitted without a pool row.
         logger.warn(
           "Statehood",
-          `No US party matches seed abbreviation "${share.abbr}" for ${stateId} — skipping its registration shares`
+          `No US party matches seed abbreviation "${share.abbr}" for ${stateId}, skipping its registration shares`
         );
         continue;
       }
-      // Orgs were upserted above via buildMajorPartyOrgsForState. Do not call
-      // ensureStatePartyOrgRow here — its political gate re-reads admittedYear
-      // and can race the bulkWrite that just stamped it (and mock DBs never
-      // surface that write). Update the row we already created.
-      const orgId = getStatePartyOrgDocumentId(stateId, party);
-      // statePartyOrg is keyed by a composite STRING id, not an ObjectId.
-      await statePartyOrgCollection<{ _id: string }>(db).updateOne(
-        { _id: orgId },
-        {
+      registrationOps.push({
+        updateOne: {
+          filter: { _id: getStatePartyOrgDocumentId(stateId, party) },
+          update: {
+            $set: {
+              organization: share.org,
+              registration: share.reg,
+              hasPresence: true,
+              updatedAt: now,
+            },
+          },
+        },
+      });
+    }
+    poolOps.push({
+      updateOne: {
+        filter: { _id: `US_${stateId}` },
+        update: {
           $set: {
-            organization: share.org,
-            registration: share.reg,
-            hasPresence: true,
+            countryId: "US",
+            stateId,
+            independent: registrationSeed.independent,
+            unregistered: registrationSeed.unregistered,
+            lastUpdatedTurn: 0,
             updatedAt: now,
           },
-        }
-      );
-    }
-    await stateRegistrationPoolCollection(db).updateOne(
-      { _id: `US_${stateId}` },
-      {
-        $set: {
-          countryId: "US",
-          stateId,
-          independent: registrationSeed.independent,
-          unregistered: registrationSeed.unregistered,
-          lastUpdatedTurn: 0,
-          updatedAt: now,
+          $setOnInsert: { createdAt: now },
         },
-        $setOnInsert: { createdAt: now },
+        upsert: true,
       },
-      { upsert: true }
-    );
-
-    // A territory has no officials. Skip if any exist so a re-run (or an
-    // admin-seeded delegation) is never duplicated.
-    const existingOfficials = await electedOfficialsCollection(db).countDocuments({
-      state: stateId,
-      officeType: { $in: ["senate", "house"] },
     });
-    if (existingOfficials > 0) continue;
 
-    const officials: Omit<ElectedOfficial, "_id">[] = [];
+    if (statesWithOfficials.has(stateId)) continue;
     for (const cls of (SENATE_CLASSES[stateId] ?? [1, 2]) as SenateClass[]) {
       officials.push({
         officeType: "senate",
@@ -279,6 +258,15 @@ export async function seedAdmittedStatePolitics(
         updatedAt: now,
       });
     }
+  }
+  await seatsCollection(db).bulkWrite(seatOps, { ordered: false });
+  if (orgOps.length) await statePartyOrgCollection(db).bulkWrite(orgOps, { ordered: false });
+  if (registrationOps.length) {
+    // Two seed abbreviations can resolve to the same live party.
+    await statePartyOrgCollection(db).bulkWrite(registrationOps);
+  }
+  await stateRegistrationPoolCollection(db).bulkWrite(poolOps, { ordered: false });
+  if (officials.length) {
     await electedOfficialsCollection(db).insertMany(officials as ElectedOfficial[]);
   }
 }

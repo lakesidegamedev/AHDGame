@@ -58,7 +58,7 @@ export async function processBoardTurn(
     if (seatCount === 0) continue;
 
     const currentTurn = turn;
-    const candidates =
+    const rawCandidates =
       (
         corp as {
           boardElectionCandidates?: Array<{
@@ -69,6 +69,26 @@ export async function processBoardTurn(
           }>;
         }
       ).boardElectionCandidates ?? [];
+
+    // A candidate may only run for one seat. Historical duplicates (from the
+    // old run-for-every-seat bug) collapse to the lowest seat number; the rest
+    // are dropped so one person cannot win two seats.
+    const seenCandidates = new Set<string>();
+    const candidates = [...rawCandidates]
+      .sort((a, b) => a.seat - b.seat)
+      .filter((c) => {
+        if (seenCandidates.has(c.characterId)) return false;
+        seenCandidates.add(c.characterId);
+        return true;
+      });
+    if (candidates.length !== rawCandidates.length) {
+      ops.push({
+        updateOne: {
+          filter: { _id: corp._id },
+          update: { $set: { boardElectionCandidates: candidates, updatedAt: new Date() } },
+        },
+      });
+    }
     const votes =
       (corp as { boardElectionVotes?: Record<string, Record<string, string>> })
         .boardElectionVotes ?? {};
