@@ -4,11 +4,11 @@ import { easternBlocEraKey, makeEasternBlocModel } from "@/lib/seeds/shared/east
 import { csRegionCensusData } from "@/lib/seeds/cs/csRegionCensusData";
 import { csRegionCensusData1953 } from "@/lib/seeds/cs/csRegionCensusData1953";
 
-type Census = Record<string, Record<string, Record<string, number>>>;
+import { censusRecords } from "./convertLayer1Census";
 
-const ERA_CENSUS: Record<"1953" | "1979", Census> = {
-  "1953": csRegionCensusData1953 as unknown as Census,
-  "1979": csRegionCensusData as unknown as Census,
+const ERA_CENSUS: Record<"1953" | "1979", CountryLayer1Model["census"]> = {
+  "1953": censusRecords(csRegionCensusData1953),
+  "1979": censusRecords(csRegionCensusData),
 };
 
 /**

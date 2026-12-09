@@ -3,6 +3,7 @@
 // Auth: head of government OR the foreign seat holder — either one, no precedence.
 // Errors: 400, 401, 403, 404, 409.
 import { NextResponse } from "next/server";
+import type { OptionalId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { requirePeaceNegotiator } from "@/lib/api/requirePeaceNegotiator";
@@ -373,7 +374,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
       );
     }
 
-    const doc = {
+    const doc: Omit<PeaceOfferDoc, "_id"> = {
       conflictId: conflict._id,
       fromCountry: countryId,
       toCountry,
@@ -385,7 +386,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
       expiresTurn: currentTurn + PEACE_OFFER_DURATION_TURNS,
       offeredBy: character._id.toString(),
     };
-    const result = await getPeaceOffersCollection(db).insertOne(doc as unknown as PeaceOfferDoc);
+    const result = await getPeaceOffersCollection<OptionalId<PeaceOfferDoc>>(db).insertOne(doc);
 
     return NextResponse.json({
       success: true,

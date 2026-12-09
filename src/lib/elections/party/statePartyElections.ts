@@ -69,16 +69,15 @@ async function ensureResidentTerritorialPartyOrgs(
   );
   if (territoryIds.length === 0) return statePartyOrgs;
 
-  const residents = await charactersCollection(db)
+  const residents = await charactersCollection<
+    Pick<Character, "_id" | "countryId" | "homeState"> & { party?: string | null }
+  >(db)
     .find({
       countryId: "US",
       homeState: { $in: territoryIds },
       // `Character.party` is typed as a string, but characters written before
-      // the field was made non-optional persist it as null, so the runtime
-      // filter has to exclude both null and "". The cast keeps that behaviour
-      // while satisfying `$nin`'s element type; dropping null from the array
-      // would silently count party-less legacy residents as party members.
-      party: { $exists: true, $nin: [null, ""] as unknown as string[] },
+      // the field was made non-optional persist it as null.
+      party: { $exists: true, $nin: [null, ""] },
     })
     .project<Pick<Character, "homeState">>({ homeState: 1 })
     .toArray();

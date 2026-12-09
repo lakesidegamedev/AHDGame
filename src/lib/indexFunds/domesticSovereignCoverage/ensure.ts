@@ -101,7 +101,7 @@ async function ensureDomesticSovereignBondFundsWork(db: Db): Promise<EnsureDomes
     budgetedCountryIds,
     liveSovereignIssuerCountryIds: liveIssuerCountryIds,
     coveredHomeCountryIds,
-    anchorCurrencyByCountryId: COUNTRY_CURRENCY_MAP as unknown as Record<string, string>,
+    anchorCurrencyByCountryId: { ...COUNTRY_CURRENCY_MAP },
   });
   if (planned.length === 0) return { ensured: [] };
 
