@@ -9,6 +9,7 @@
  */
 
 import { ObjectId, type Db } from "mongodb";
+import type { AcquisitionOffer } from "@/lib/db/types/acquisitionOffer";
 import type { MergerReview, PendingDivestiture } from "@/lib/db/types/mergerReview";
 import type { CountryId } from "@/lib/constants/countries";
 import { createNotification } from "@/lib/notifications";
@@ -31,11 +32,13 @@ import { loadIndustryBasis } from "../corpMarketShare";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
 import {
   autoResolveDecision,
+  canDecideMergerReview,
   MERGER_REMEDY_OVERDUE_FINE_RATE,
   MERGER_REMEDY_TURNS,
   type MergerReviewDecision,
 } from "./constants";
 import { SETTLEMENT_HISTORY_EXCLUDED } from "@/lib/banking/settlementHistory";
+import { acquisitionOffersCollection } from "@/lib/db/repositories/acquisitionOffers";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { mergerReviewsCollection } from "@/lib/db/repositories/mergerReviews";
 
@@ -83,14 +86,21 @@ export async function decideMergerReview(
   }
 ): Promise<LifecycleResult<{ review: MergerReview }>> {
   const { review, decision, currentTurn, decidedByCharacterId, decisionNote } = input;
-  if (review.status !== "pending")
-    return { ok: false, error: "This review has already been decided", status: 409 };
+  const byAuthority = Boolean(decidedByCharacterId);
+  if (!canDecideMergerReview(review.status, decision, byAuthority)) {
+    const error =
+      review.status === "blocked" && decision === "blocked"
+        ? "This review is already blocked"
+        : "This review has already been decided";
+    return { ok: false, error, status: 409 };
+  }
 
+  const overturnedFromBlocked = review.status === "blocked";
   const now = new Date();
   const set: Partial<MergerReview> = {
     status: decision,
     resolvedAtTurn: currentTurn,
-    resolvedBy: decidedByCharacterId ? "authority" : "deadline",
+    resolvedBy: byAuthority ? "authority" : "deadline",
     updatedAt: now,
   };
   if (decidedByCharacterId) set.decidedByCharacterId = decidedByCharacterId;
@@ -100,33 +110,56 @@ export async function decideMergerReview(
   // divestiture of something harmless and call the problem solved.
   if (decision === "clearedWithRemedy") set.remedySectorType = review.leadSectorType;
 
-  // Atomic claim on the pending→decided transition, so two officeholders (or a
-  // decision racing the deadline sweep) cannot both resolve it.
+  const unset: Partial<Record<keyof MergerReview, "">> = {};
+  if (decision !== "clearedWithRemedy" && review.remedySectorType) unset.remedySectorType = "";
+  if (overturnedFromBlocked && !decisionNote && review.decisionNote) unset.decisionNote = "";
+
+  // Atomic claim on the current status transition so concurrent decisions or
+  // the deadline sweep cannot race and both resolve the same review.
   const claim = await mergerReviewsCollection<MergerReview>(db).updateOne(
-    { _id: review._id, status: "pending" },
-    { $set: set }
+    { _id: review._id, status: review.status },
+    Object.keys(unset).length > 0 ? { $set: set, $unset: unset } : { $set: set }
   );
   if (claim.matchedCount === 0)
     return { ok: false, error: "This review has already been decided", status: 409 };
 
+  if (decision === "blocked") {
+    // Close any open acquisition offer waiting on this referral so the acquirer
+    // is not stuck behind a stale pending conflict.
+    await acquisitionOffersCollection<AcquisitionOffer>(db).updateMany(
+      {
+        acquirerCorporationId: review.acquirerCorporationId,
+        targetCorporationId: review.targetCorporationId,
+        status: "pending",
+      },
+      { $set: { status: "rejected", resolvedAtTurn: currentTurn, updatedAt: now } }
+    );
+  }
+
   const decided = { ...review, ...set } as MergerReview;
+  if (unset.remedySectorType === "") delete decided.remedySectorType;
+  if (unset.decisionNote === "") delete decided.decisionNote;
 
   const headline =
     decision === "blocked"
-      ? "Merger blocked"
+      ? byAuthority
+        ? "Merger blocked"
+        : "Merger blocked at deadline"
       : decision === "clearedWithRemedy"
         ? "Merger cleared with conditions"
         : "Merger cleared";
   const body =
     decision === "blocked"
-      ? `${review.acquirerName}'s acquisition of ${review.targetName} was blocked on competition grounds.`
+      ? byAuthority
+        ? `${review.acquirerName}'s acquisition of ${review.targetName} was blocked on competition grounds.`
+        : `${review.acquirerName}'s acquisition of ${review.targetName} was blocked automatically at the review deadline. The reviewing authority can still clear it, or you can resubmit for a new review.`
       : decision === "clearedWithRemedy"
         ? `${review.acquirerName}'s acquisition of ${review.targetName} may proceed, on condition that the combined firm divests its ${review.leadSectorType} business within ${MERGER_REMEDY_TURNS} turns of completion.`
         : `${review.acquirerName}'s acquisition of ${review.targetName} was cleared.`;
   await notifyParties(db, decided, headline, body);
 
   recordAudit({
-    source: decidedByCharacterId ? "api" : "turn",
+    source: byAuthority ? "api" : "turn",
     action: "merger.review.decide",
     category: "corp",
     turn: currentTurn,
@@ -138,6 +171,7 @@ export async function decideMergerReview(
       mergerReviewId: review._id,
       decision,
       resolvedBy: set.resolvedBy,
+      ...(overturnedFromBlocked ? { overturnedFrom: "blocked" } : {}),
       combinedSharePercent: review.combinedSharePercent,
       thresholdPercent: review.thresholdPercent,
       countryId: review.countryId,

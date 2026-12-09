@@ -13,6 +13,7 @@ import type {
   AcquisitionOfferStatus,
   AcquisitionOutcome,
 } from "@/lib/db/types/acquisitionOffer";
+import type { MergerReview } from "@/lib/db/types/mergerReview";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import { createNotification } from "@/lib/notifications";
 import { executeAgreedAcquisition } from "./executeAgreedAcquisition";
@@ -32,6 +33,7 @@ import {
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { acquisitionOffersCollection } from "@/lib/db/repositories/acquisitionOffers";
+import { mergerReviewsCollection } from "@/lib/db/repositories/mergerReviews";
 import { logger } from "@/lib/observability/logger";
 import { acquisitionSettlementsCollection } from "@/lib/db/repositories/acquisitionSettlements";
 
@@ -114,12 +116,31 @@ export async function proposeAcquisitionOffer(
     targetCorporationId: target._id,
     status: "pending",
   });
-  if (existing)
-    return {
-      ok: false,
-      error: "You already have a pending acquisition offer for this corporation.",
-      status: 409,
-    };
+  if (existing) {
+    if (typeof existing.expiresAtTurn === "number" && currentTurn > existing.expiresAtTurn) {
+      await resolveAcquisitionOfferStatus(db, existing, "expired", currentTurn);
+    } else {
+      // Close any pending offer stranded behind a blocked merger review so
+      // refiling is not wedged on a duplicate conflict.
+      const blockedReview = await mergerReviewsCollection<MergerReview>(db).findOne(
+        {
+          acquirerCorporationId: acquirer._id,
+          targetCorporationId: target._id,
+          status: "blocked",
+        },
+        { projection: { _id: 1 } }
+      );
+      if (blockedReview) {
+        await resolveAcquisitionOfferStatus(db, existing, "rejected", currentTurn);
+      } else {
+        return {
+          ok: false,
+          error: "You already have a pending acquisition offer for this corporation.",
+          status: 409,
+        };
+      }
+    }
+  }
 
   // Re-read the target: the caller's snapshot may predate a control change
   // (player caretaker appointed, CEO flipped, nationalization, deletion).
@@ -370,9 +391,17 @@ export async function acceptAcquisitionOffer(
     return { ok: false, error: result.error, status: result.status };
   }
   if (!result.ok) {
+    const reopenSet: Record<string, unknown> = { status: "pending", updatedAt: new Date() };
+    if (result.referredDecideByTurn != null) {
+      // Extend the offer past the review window so it cannot expire while awaiting clearance.
+      reopenSet.expiresAtTurn = Math.max(
+        offer.expiresAtTurn,
+        result.referredDecideByTurn + ACQUISITION_OFFER_DURATION_TURNS
+      );
+    }
     await offers.updateOne(
       { _id: offer._id, status: "accepted" },
-      { $set: { status: "pending", updatedAt: new Date() }, $unset: { resolvedAtTurn: "" } }
+      { $set: reopenSet, $unset: { resolvedAtTurn: "" } }
     );
     return result;
   }
@@ -463,9 +492,16 @@ export async function resumeStrandedAcceptedOffers(
         failed += 1;
       } else {
         // Refused before any money moved: reopen it for the accepting side.
+        const reopenSet: Record<string, unknown> = { status: "pending", updatedAt: new Date() };
+        if (result.referredDecideByTurn != null) {
+          reopenSet.expiresAtTurn = Math.max(
+            offer.expiresAtTurn,
+            result.referredDecideByTurn + ACQUISITION_OFFER_DURATION_TURNS
+          );
+        }
         await offers.updateOne(
           { _id: offer._id, status: "accepted" },
-          { $set: { status: "pending", updatedAt: new Date() }, $unset: { resolvedAtTurn: "" } }
+          { $set: reopenSet, $unset: { resolvedAtTurn: "" } }
         );
       }
     } catch (err) {

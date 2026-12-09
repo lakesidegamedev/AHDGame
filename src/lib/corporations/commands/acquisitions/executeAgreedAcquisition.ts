@@ -91,7 +91,13 @@ export interface ExecuteAgreedAcquisitionParams {
 }
 
 export type ExecuteAgreedAcquisitionResult =
-  | { ok: false; error: string; status: number; terminal?: boolean }
+  | {
+      ok: false;
+      error: string;
+      status: number;
+      terminal?: boolean;
+      referredDecideByTurn?: number;
+    }
   | {
       ok: true;
       sectorsMoved: number;
@@ -324,7 +330,16 @@ async function runAgreedAcquisition(
     "agreedAcquisition",
     currentTurn
   );
-  if (!clearance.ok) return { ok: false, error: clearance.error, status: clearance.status };
+  if (!clearance.ok) {
+    return {
+      ok: false,
+      error: clearance.error,
+      status: clearance.status,
+      ...(clearance.review.status === "pending"
+        ? { referredDecideByTurn: clearance.review.decideByTurn }
+        : {}),
+    };
+  }
 
   // Subsidiary Limits and Foreign Investment Acts of the target's country.
   const lawRejection =
