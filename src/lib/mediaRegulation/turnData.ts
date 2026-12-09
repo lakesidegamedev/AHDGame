@@ -11,7 +11,7 @@ import {
   plannedEconomyMediaSupplyFactor,
 } from "@/lib/constants/sectorStrategies";
 import { US_STATE_IDS } from "@/lib/countries/us/data/usStateBaselines";
-import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import { currentTurnDeliveredAdvertisingUnits, type MediaOutletDelivery } from "./rules";
 import { loadPoliticalMediaOrdersForClearing } from "@/lib/politicalMedia/journal";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";

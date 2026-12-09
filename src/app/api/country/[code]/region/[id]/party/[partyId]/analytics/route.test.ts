@@ -14,11 +14,9 @@ vi.mock("@/lib/db/partyLookup", () => ({
   findPartyBySequentialId: vi.fn(),
 }));
 
-vi.mock("@/lib/partyAnalytics", () => ({
-  buildStatePartyOrgAnalytics: vi.fn(),
-  buildPartyDisciplineAnalytics: vi.fn(),
-  buildPartySlateAnalytics: vi.fn(),
-}));
+vi.mock("@/lib/partyAnalytics/org", () => ({ buildStatePartyOrgAnalytics: vi.fn() }));
+vi.mock("@/lib/partyAnalytics/discipline", () => ({ buildPartyDisciplineAnalytics: vi.fn() }));
+vi.mock("@/lib/partyAnalytics/slate", () => ({ buildPartySlateAnalytics: vi.fn() }));
 
 describe("GET /api/country/[code]/region/[id]/party/[partyId]/analytics", () => {
   let db: MockDb;
@@ -65,8 +63,9 @@ describe("GET /api/country/[code]/region/[id]/party/[partyId]/analytics", () => 
       name: "Arizona",
     });
 
-    const { buildStatePartyOrgAnalytics, buildPartyDisciplineAnalytics, buildPartySlateAnalytics } =
-      await import("@/lib/partyAnalytics");
+    const { buildStatePartyOrgAnalytics } = await import("@/lib/partyAnalytics/org");
+    const { buildPartyDisciplineAnalytics } = await import("@/lib/partyAnalytics/discipline");
+    const { buildPartySlateAnalytics } = await import("@/lib/partyAnalytics/slate");
 
     vi.mocked(buildStatePartyOrgAnalytics).mockResolvedValue({
       stateId: "AZ",

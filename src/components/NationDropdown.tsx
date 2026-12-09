@@ -26,6 +26,7 @@ interface NationDropdownProps {
   isUKContext?: boolean;
   countryId: CountryId;
   userCountry: CountryId;
+  homeState?: { id: string; countryId: string } | null;
   /** Adds the (country-scoped) Unions link to the Economy nav group. */
   unionsEnabled?: boolean;
 }

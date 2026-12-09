@@ -12,25 +12,6 @@ import { useEffect, useId, useRef, useState } from "react";
 const SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
-interface TurnstileRenderOptions {
-  sitekey: string;
-  callback: (token: string) => void;
-  "expired-callback"?: () => void;
-  "error-callback"?: (code?: string) => void;
-  theme?: "light" | "dark" | "auto";
-}
-
-interface TurnstileGlobal {
-  render: (container: HTMLElement, options: TurnstileRenderOptions) => string;
-  remove: (widgetId: string) => void;
-}
-
-declare global {
-  interface Window {
-    turnstile?: TurnstileGlobal;
-  }
-}
-
 let scriptLoadPromise: Promise<void> | null = null;
 function loadTurnstileScript(): Promise<void> {
   if (window.turnstile?.render) return Promise.resolve();

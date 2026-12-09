@@ -7,7 +7,7 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { findCaucusBySlug, listCaucusMemberships } from "@/lib/db/caucusLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { BillWhip } from "@/lib/db/types";
+import type { BillWhip } from "@/lib/db/types/billWhip";
 import { resolveWhipIssuerRole } from "@/lib/partyWhips/issuerRole";
 import {
   summarizePlayerWhips,

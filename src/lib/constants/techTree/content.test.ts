@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import { CORPORATION_TYPES } from "../corporations";
 import { getSectorStrategies } from "../sectorStrategies";
 import { TECH_DECADES } from "./decades";
-import { DECADE_COST, TECH_TREE } from "./nodes";
+import { DECADE_COST, MAX_CAPSTONE_RD_COST, MAX_SPEC_RD_COST, TECH_TREE } from "./nodes";
+import { RD_DIMINISHING_THRESHOLD } from "../corporationsTables";
 
 describe("tech tree content (v2)", () => {
   it("every sector has 9 corporate + 9 sector nodes per decade for all eras", () => {
@@ -143,7 +144,7 @@ describe("tech tree content (v3 specializations)", () => {
     }
   });
 
-  it("costs scale by tier: entries 2x, capstones 3x the decade cost", () => {
+  it("costs scale by tier (entries 2x capped at MAX_SPEC_RD_COST, capstones 3x capped at MAX_CAPSTONE_RD_COST) and stay reachable below the diminishing threshold", () => {
     for (const type of CORPORATION_TYPES) {
       for (const decade of TECH_DECADES) {
         const base = TECH_TREE[type].find(
@@ -151,9 +152,15 @@ describe("tech tree content (v3 specializations)", () => {
         )!.cost;
         for (const node of TECH_TREE[type].filter((n) => n.decadeId === decade.id)) {
           if (node.slot >= 10 && node.slot <= 12) {
-            expect(node.cost, `${type}:${node.id}`).toBe(base * 2);
+            expect(node.cost, `${type}:${node.id}`).toBe(Math.min(base * 2, MAX_SPEC_RD_COST));
+            expect(node.cost, `${type}:${node.id}`).toBeGreaterThan(base);
+            expect(node.cost, `${type}:${node.id}`).toBeLessThan(RD_DIMINISHING_THRESHOLD);
           } else if (node.slot >= 13) {
-            expect(node.cost, `${type}:${node.id}`).toBe(base * 3);
+            expect(node.cost, `${type}:${node.id}`).toBe(Math.min(base * 3, MAX_CAPSTONE_RD_COST));
+            expect(node.cost, `${type}:${node.id}`).toBeGreaterThan(
+              Math.min(base * 2, MAX_SPEC_RD_COST)
+            );
+            expect(node.cost, `${type}:${node.id}`).toBeLessThan(RD_DIMINISHING_THRESHOLD);
           }
         }
       }

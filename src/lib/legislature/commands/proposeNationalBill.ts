@@ -1,3 +1,4 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { afterCommit } from "@/lib/db/sessionDb";
 import { withAtomicStatusResult } from "@/lib/api/withAtomicStatusResult";
 /**
@@ -26,7 +27,7 @@ import {
   type BillProposalOriginChamber,
 } from "@/lib/legislature/billAutoFailWarning";
 import { buildActiveNationalBillFilter } from "@/lib/legislature/nationalBillScope";
-import type { Bill, BillChamber, BillStatus } from "@/lib/db/types";
+import type { Bill, BillChamber, BillStatus } from "@/lib/db/types/legislation";
 import { isBannedParty } from "@/lib/turn/onePartyConstraints";
 import { getCountryState } from "@/lib/countryState";
 import {
@@ -219,6 +220,12 @@ async function proposeNationalBillInTransaction(
     : await electedOfficialsCollection(db).findOne(officialFilter);
   const usingAdminOverride = isAdmin && !official;
   const usingSovereignOverride = !input.proposeViaPartyNpp && mayRuleByDecree(character, countryId);
+  if (isUsCongress && chamber === "joint" && !usingSovereignOverride) {
+    return {
+      status: 400,
+      body: { error: "Ordinary bills must originate in the House or Senate." },
+    };
+  }
 
   // Chamber is stored as the *chamber key* (e.g. "npc"), which every read
   // path filters on. A seated official's `officeType` is not always the chamber
@@ -399,7 +406,8 @@ async function proposeNationalBillInTransaction(
       ...(partySponsor ? { nppSponsored: true, proposalPayerId: character._id } : {}),
       sponsorParty: character.party ?? undefined,
       ...(usingAdminOverride ? { adminProposed: true } : {}),
-      status: "active",
+      status: isUsCongress && !usingSovereignOverride ? "proposed" : "active",
+      ...(isUsCongress && !usingSovereignOverride ? { floorLeadershipGate: true } : {}),
       votesFor: 0,
       votesAgainst: 0,
       votesAbstain: 0,
@@ -409,14 +417,16 @@ async function proposeNationalBillInTransaction(
       ...(npiCost > 0 ? { proposalNpiCost: npiCost } : {}),
       ...(!isAdmin ? { proposalActionCost: actionCost } : {}),
       proposedAt: now,
-      votingStartedAt: now,
-      votingEndsAt,
-      votingEndsOnTurn,
+      ...(!(isUsCongress && !usingSovereignOverride)
+        ? { votingStartedAt: now, votingEndsAt, votingEndsOnTurn }
+        : {}),
       createdAt: now,
       updatedAt: now,
     };
     try {
-      const result = await billsCollection<Omit<Bill, "_id">>(db).insertOne(natBill);
+      const result = await insertOpenBill(db, natBill, {
+        immediatelyEnacted: usingSovereignOverride,
+      });
       if (!partySponsor && !usingAdminOverride)
         await afterCommit(db, () => awardBillSponsored(authUser.userId, character._id));
       if (usingSovereignOverride) {
@@ -427,6 +437,9 @@ async function proposeNationalBillInTransaction(
         body: {
           success: true,
           billId: result.insertedId.toString(),
+          ...(isUsCongress && !usingSovereignOverride
+            ? { message: "Bill proposed; awaiting a floor vote." }
+            : {}),
           ...(usingSovereignOverride
             ? { enacted: true, message: "Law enacted by head-of-state authority." }
             : {}),
@@ -720,7 +733,8 @@ async function proposeNationalBillInTransaction(
     ...(partySponsor ? { nppSponsored: true, proposalPayerId: character._id } : {}),
     sponsorParty: character.party ?? undefined,
     ...(usingAdminOverride ? { adminProposed: true } : {}),
-    status: "active",
+    status: isUsCongress && !usingSovereignOverride ? "proposed" : "active",
+    ...(isUsCongress && !usingSovereignOverride ? { floorLeadershipGate: true } : {}),
     votesFor: 0,
     votesAgainst: 0,
     votesAbstain: 0,
@@ -734,15 +748,15 @@ async function proposeNationalBillInTransaction(
     ...(npiCost > 0 ? { proposalNpiCost: npiCost } : {}),
     ...(!isAdmin ? { proposalActionCost: actionCost } : {}),
     proposedAt: now,
-    votingStartedAt: now,
-    votingEndsAt,
-    votingEndsOnTurn,
+    ...(!(isUsCongress && !usingSovereignOverride)
+      ? { votingStartedAt: now, votingEndsAt, votingEndsOnTurn }
+      : {}),
     createdAt: now,
     updatedAt: now,
   };
 
   try {
-    const result = await billsCollection<Omit<Bill, "_id">>(db).insertOne(bill);
+    const result = await insertOpenBill(db, bill, { immediatelyEnacted: usingSovereignOverride });
     if (!partySponsor && !usingAdminOverride)
       await afterCommit(db, () => awardBillSponsored(authUser.userId, character._id));
     if (usingSovereignOverride) {
@@ -753,6 +767,9 @@ async function proposeNationalBillInTransaction(
       body: {
         success: true,
         billId: result.insertedId.toString(),
+        ...(isUsCongress && !usingSovereignOverride
+          ? { message: "Bill proposed; awaiting a floor vote." }
+          : {}),
         ...(usingSovereignOverride
           ? { enacted: true, message: "Law enacted by head-of-state authority." }
           : {}),

@@ -4,6 +4,7 @@ import { formatPercent } from "@/lib/ui/numbers";
 import type { BuildDemandRow } from "@/lib/corporations/rules/fundedBuildDemand";
 import { buildMarketReadout } from "@/lib/corporations/rules/buildMarketReadout";
 import { COMMODITY_LABELS } from "@/lib/constants/commoditiesCore";
+import { facilityPlural } from "@/lib/constants/facilityVocabulary";
 import {
   CAPACITY_UNIT_LABEL,
   roomInPlantsLabel,
@@ -38,36 +39,25 @@ interface MarketPositionPanelProps {
   financials: Financials | null;
   /** Supply rows with last turn's settled sales, to say why paid orders stayed unfilled. */
   supplies?: readonly Pick<CommodityFlow, "commodity" | "settledSales" | "unsold">[];
-  /** compact=true for sidebar use: larger chart, no bottom stats grid, 2-row footer */
+  /** compact=true for sidebar use: larger chart, concise footer metrics */
   compact?: boolean;
-  /** Clearing market mode is on — realized revenue depends on how much actually sold. */
+  /** Clearing market mode is on (retained for caller compatibility). */
   clearingEnabled?: boolean;
-  /** Capital market mode is on — output (and revenue) is gated by owned capacity. */
+  /** Capital market mode is on (retained for caller compatibility). */
   capitalEnabled?: boolean;
   /**
    * Estimated build room, in construction-capacity units: the measured unmet
-   * demand after reserving existing unused capacity and queued builds. It is
-   * advisory, not a guarantee of sales.
+   * demand after reserving existing unused capacity and queued builds.
    */
   room?: {
     demandGapUnits?: number;
     measuredDemandGapUnits?: number | null;
-    /** This sector's own demand throttle bound last turn; its idle capacity fills buyers first. */
     roomHeldByOwnIdle?: boolean;
-    /** Per-product funded orders; when present the room reads per product. */
     buildDemand?: BuildDemandRow[];
     unitsPerFacility?: number;
   } | null;
 }
 
-/**
- * Percentages arrive already rounded per corp, so a group total is summed from
- * rounded parts and can land on 94.30000000000001. Round the sum once for
- * display rather than letting the float reach the screen.
- */
-
-/** One rival's row. Same shape whether it is a player or an NPP, so the two
- *  groups stay visually comparable and only the colour and weight differ. */
 function CompetitorRow({
   comp,
   color,
@@ -75,7 +65,6 @@ function CompetitorRow({
 }: {
   comp: Competitor;
   color: string;
-  /** NPP rows sit inside an opened group and stay recessive. */
   dim?: boolean;
 }) {
   const linkable = comp.corporationSequentialId != null || comp.corporationId;
@@ -113,48 +102,34 @@ export default function MarketPositionPanel({
   financials,
   supplies = [],
   compact = false,
-  clearingEnabled,
-  capitalEnabled,
   room = null,
 }: MarketPositionPanelProps) {
   const t = useTranslations("corporations.sectorInvestment");
   const { formatAmount, formatAmountChip, toInternalFrom } = useCurrency();
-  const pieSize = compact ? 160 : 120;
+  const pieSize = compact ? 152 : 128;
+  const sites = facilityPlural(sector.sectorType);
 
-  // The NPP field is collapsed by default. In a sector where the autonomous
-  // corps hold most of the market, showing them expanded is what buried the
-  // player-owned rivals in the first place.
   const [nppOpen, setNppOpen] = useState(false);
 
-  // `isNpp` is absent on payloads served before this shipped, which reads as
-  // player-owned and renders the list exactly the way it did before.
   const playerRivals = market.competitors.filter((c) => !c.isNpp);
   const nppRivals = market.competitors.filter((c) => c.isNpp);
   const nppShare = nppRivals.reduce((sum, c) => sum + c.marketShare, 0);
 
-  // Market totals anchor on the sector's country economy, not the viewer's
-  // wallet — otherwise a forex shift on the viewer's preferred currency makes
-  // the underlying market size appear to drift each turn even when the state
-  // economy is stable. Fall back to USD when countryId is missing on legacy
-  // sector docs (older than the field's introduction).
   const sectorCurrency = COUNTRY_CURRENCY_MAP[(sector.countryId ?? "US") as CountryId] ?? "USD";
   const corpCurrency = (corporation.liquidCurrencyCode ?? sectorCurrency) as CurrencyCode;
-  const marketCurrencyNote = `Total market is the combined capacity revenue of every producer in this state and industry, per turn: what their plants earn when everything they make sells at its asking price. It is not what was earned last turn. Shares are each producer's capacity revenue divided by that total, so they add up to 100% and never exceed it. Market values are normalized for forex. Local mode shows ${sectorCurrency}, this sector's home currency; other display modes convert from the same underlying value.`;
-  const yourShareNote =
-    "Your capacity revenue in this state and industry divided by the total market, both on the same capacity basis. It is capped at 100%. What you earned last turn is shown separately below and can be above or below capacity revenue.";
+  const marketCurrencyNote = `Total market combines every producer's sector revenue in this state and industry, per turn. Shares divide each producer's revenue by that total so they add up to 100%. Local mode shows ${sectorCurrency}; other display modes convert from the same value.`;
   const fmtMarketChip = (v: number) => formatAmountChip(v, sectorCurrency);
   const fmtCorpSectorMoney = (v: number) =>
     formatAmount(toInternalFrom(v, corpCurrency), corpCurrency);
-  // Market figures are stored per financial day; show them per turn (÷24).
   const perTurn = (v: number) => Math.round(v / 24);
 
-  // Buyers' room: what a build may actually add, the same expression
-  // BuildCapacityDialog gates on. Kept in one place so the two cannot drift.
+  // Use realized revenue when available so displayed revenue reconciles with market share.
+  const displayedSectorRevenueDaily =
+    financials != null ? (financials.realizedRevenue ?? financials.revenue) : null;
+
   const buyersRoomUnits =
     room?.measuredDemandGapUnits != null ? Math.max(0, room.measuredDemandGapUnits) : null;
-  const fmtUnits = (v: number) => Math.round(v).toLocaleString();
-  // A mixed-output site whose products split reads "0 plants" on the
-  // full-mix count; name the products with waiting buyers instead.
+  const fmtUnits = (v: number) => Math.round(v).toLocaleString("en-US");
   const readoutText = useTranslations("corporations.sectorInvestment.marketReadout");
   const readout =
     room?.buildDemand?.length && room.unitsPerFacility
@@ -169,12 +144,33 @@ export default function MarketPositionPanel({
             .join(", "),
         })
       : readout?.summary === "none-waiting"
-        ? readout.products.some((p) => p.capHiddenUnmet != null)
-          ? readoutText("sidebarCapped")
-          : readoutText("sidebarNone")
+        ? readout.hasUnfilledOrders
+          ? readoutText("sidebarUnfilled")
+          : readout.products.some((p) => p.capHiddenUnmet != null)
+            ? readoutText("sidebarCapped")
+            : readoutText("sidebarNone")
         : null;
 
+  const resolvedRoomText = roomValue
+    ? roomValue
+    : buyersRoomUnits === 0 && readout?.hasUnfilledOrders
+      ? readoutText("sidebarUnfilled")
+      : buyersRoomUnits == null
+        ? t("estimateUnavailable")
+        : t("estimatedBuildPlants", {
+            plants: roomInPlantsLabel(buyersRoomUnits, sector),
+          });
+  const roomTitle =
+    buyersRoomUnits != null
+      ? t("buildRoomCapacity", {
+          units: fmtUnits(buyersRoomUnits),
+          unit: CAPACITY_UNIT_LABEL,
+        })
+      : undefined;
+
+  const seenUnserved = new Set<string>();
   const unservedLines = (room?.buildDemand ?? []).flatMap((row) => {
+    if (seenUnserved.has(row.commodity)) return [];
     const sale = supplies.find((x) => x.commodity === row.commodity);
     if (!sale?.settledSales) return [];
     const reason = unservedDemandReason({
@@ -185,20 +181,38 @@ export default function MarketPositionPanel({
       unsold: sale.unsold,
       unservedBy: sale.settledSales.unservedBy,
     });
-    return reason ? [{ commodity: row.commodity, text: UNSERVED_DEMAND_TEXT[reason] }] : [];
+    if (!reason) return [];
+    seenUnserved.add(row.commodity);
+    return [{ commodity: row.commodity, text: UNSERVED_DEMAND_TEXT[reason] }];
   });
 
-  return (
-    <div className="rounded-xl border border-card-border bg-card p-6">
-      <h2 className="mb-4 text-heading font-bold text-foreground">
-        {compact
-          ? "Market position"
-          : `Market Position: ${sector.sectorLabel} in ${sector.stateName}`}
-      </h2>
+  const exposure = market.attackExposure;
+  const exposurePct = exposure ? Math.round(exposure.successProbability * 100) : null;
+  const exposureTooltip = exposure
+    ? `${exposure.rivalName}, the strongest marketer in this market, could attempt to take ${exposure.plantsAtRisk} of your ${exposure.plantCount} ${sites} (${exposurePct}% odds). Higher marketing strength lowers both odds and exposure.`
+    : "";
 
-      <div
-        className={`mb-4 flex ${compact ? "flex-col" : "flex-col sm:flex-row"} items-center gap-4`}
-      >
+  return (
+    <div className="rounded-xl border border-card-border bg-card p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <h2 className={`${compact ? "text-body-lg" : "text-heading"} font-bold text-foreground`}>
+            {compact
+              ? "Market position"
+              : `Market position: ${sector.sectorLabel} in ${sector.stateName}`}
+          </h2>
+          <Tooltip content={marketCurrencyNote}>
+            <span className="cursor-help border-b border-dotted border-muted/50 text-body-sm text-muted">
+              ?
+            </span>
+          </Tooltip>
+        </div>
+        <span className="text-body-sm font-semibold tabular-nums text-foreground">
+          {fmtMarketChip(perTurn(market.totalMarket))}/turn
+        </span>
+      </div>
+
+      <div className={`flex ${compact ? "flex-col" : "flex-col sm:flex-row"} items-center gap-4`}>
         <div className="shrink-0">
           <MarketPie
             myShare={market.marketShare}
@@ -208,16 +222,6 @@ export default function MarketPositionPanel({
           />
         </div>
         <div className="w-full flex-1 space-y-1.5 text-body-sm">
-          <div className="flex justify-between text-muted">
-            <Tooltip content={marketCurrencyNote}>
-              <span className="cursor-help border-b border-dashed border-card-border/70">
-                Total market
-              </span>
-            </Tooltip>
-            <span className="font-medium text-foreground">
-              {fmtMarketChip(perTurn(market.totalMarket))}/turn
-            </span>
-          </div>
           {/* This corporation */}
           <div className="flex items-center gap-2">
             <span
@@ -229,8 +233,8 @@ export default function MarketPositionPanel({
               {formatPercent(Number(market.marketShare))}
             </span>
           </div>
-          {/* Other players first: these are the rivals a player can actually
-              negotiate, undercut or be attacked by. */}
+
+          {/* Player rivals */}
           {playerRivals.map((comp, i) => (
             <CompetitorRow
               key={comp.corporationId ?? comp.corporationName}
@@ -239,9 +243,7 @@ export default function MarketPositionPanel({
             />
           ))}
 
-          {/* The NPP field, folded. Seventeen near-equal rows of autonomous
-              corps buried the handful that matter; the group keeps the total
-              honest and on screen, and opens for anyone who wants the roster. */}
+          {/* Collapsed NPP field */}
           {nppRivals.length > 0 && (
             <div className="space-y-1.5">
               <button
@@ -287,76 +289,133 @@ export default function MarketPositionPanel({
               )}
             </div>
           )}
-          {/* Room to build: unmet buyer demand, not a share of the market. */}
-          {room != null && (
-            <>
-              <div className="flex items-center gap-2 border-t border-card-border/60 pt-1.5">
-                <Tooltip content={t("demandEstimate")}>
-                  <span className="cursor-help border-b border-dashed border-card-border/70 text-muted">
-                    {t("estimatedBuildRoom")}
-                  </span>
-                </Tooltip>
-                <span
-                  className={`ml-auto text-right tabular-nums font-medium ${(buyersRoomUnits ?? 0) > 0 || readout?.summary === "some-waiting" ? "text-foreground" : "text-muted"}`}
-                  title={
-                    buyersRoomUnits != null
-                      ? `${fmtUnits(buyersRoomUnits)} ${CAPACITY_UNIT_LABEL} of unmet demand`
-                      : undefined
-                  }
-                >
-                  {roomValue
-                    ? roomValue
-                    : buyersRoomUnits == null
-                      ? t("estimateUnavailable")
-                      : t("estimatedBuildPlants", {
-                          plants: roomInPlantsLabel(buyersRoomUnits, sector),
-                        })}
-                </span>
-              </div>
-            </>
-          )}
         </div>
       </div>
 
-      {/* Compact mode shows Total market once, above the legend. */}
-      {compact ? null : (
-        /* Full mode: stats grid */
-        <div className="grid grid-cols-3 gap-4">
-          <div>
-            <Tooltip content="Revenue your plants earn at full sales, per turn. This is the figure behind your share. It is not last turn's earnings.">
-              <span className="block cursor-help text-body-sm font-medium text-muted">
-                Your capacity revenue
-              </span>
-            </Tooltip>
-            <span className="text-body font-bold tabular-nums text-success">
-              {financials ? fmtCorpSectorMoney(perTurn(financials.revenue)) : "n/a"}
-              <span className="text-body-sm font-normal text-muted">/turn</span>
-            </span>
-          </div>
-          <div>
-            <Tooltip content={yourShareNote}>
-              <span className="block cursor-help text-body-sm font-medium text-muted">
-                Your share
-              </span>
-            </Tooltip>
-            <span className="text-body font-bold tabular-nums text-primary">
-              {formatPercent(Number(market.marketShare))}
-            </span>
-          </div>
-          <div>
-            <span className="block text-body-sm font-medium text-muted">Competitors</span>
-            <span className="text-body font-bold text-foreground">{market.competitors.length}</span>
-          </div>
-        </div>
-      )}
-      {!compact && financials?.realizedRevenue != null && (
-        <p className="mt-3 text-body-sm leading-snug text-muted">
-          Earned last turn: {fmtCorpSectorMoney(perTurn(financials.realizedRevenue))}/turn. Market
-          and share use capacity revenue, so earnings can be above or below the market total.
+      {market.totalMarket <= 0 && (
+        <p className="text-body-sm leading-snug text-muted" data-testid="market-zero-note">
+          Total market measures producer revenue and rounds small amounts to zero.
+          {room?.buildDemand?.some((row) => (row.unmet ?? 0) > 0) &&
+            " Paid orders went unfilled. Check Operations -> Pricing posture to see your asking price."}
         </p>
       )}
+
+      {/* Compact sidebar footer: Room to build + Takeover risk */}
+      {compact && (room != null || exposure != null) && (
+        <div className="space-y-2 border-t border-card-border pt-3 text-body-sm">
+          {room != null && (
+            <div className="flex items-center justify-between gap-2">
+              <Tooltip content={t("demandEstimate")}>
+                <span className="cursor-help border-b border-dashed border-card-border/70 text-muted">
+                  {t("estimatedBuildRoom")}
+                </span>
+              </Tooltip>
+              <span
+                className={`text-right font-medium tabular-nums ${
+                  (buyersRoomUnits ?? 0) > 0 || readout?.summary === "some-waiting"
+                    ? "text-foreground"
+                    : "text-muted"
+                }`}
+                title={roomTitle}
+              >
+                {resolvedRoomText}
+              </span>
+            </div>
+          )}
+          {exposure && exposurePct != null && (
+            <div className="flex items-center justify-between gap-2">
+              <Tooltip content={exposureTooltip}>
+                <span className="cursor-help border-b border-dashed border-card-border/70 text-muted">
+                  Takeover risk
+                </span>
+              </Tooltip>
+              <span className="font-semibold tabular-nums text-foreground">
+                {exposurePct}% · {fmtUnits(exposure.plantsAtRisk)} {sites}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Full mode (Market & supply tab): 3-tile summary strip */}
+      {!compact && (
+        <div className="grid grid-cols-1 gap-2.5 border-t border-card-border pt-4 sm:grid-cols-3">
+          <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 px-3.5 py-2.5">
+            <div className="flex items-center justify-between gap-2 text-body-sm">
+              <span className="text-muted">Your sector revenue</span>
+              <span className="font-semibold tabular-nums text-primary">
+                {formatPercent(Number(market.marketShare))} share
+              </span>
+            </div>
+            <p
+              className="text-body font-bold tabular-nums text-success"
+              data-testid="sector-market-revenue"
+            >
+              {displayedSectorRevenueDaily != null
+                ? `${fmtCorpSectorMoney(perTurn(displayedSectorRevenueDaily))}/turn`
+                : "n/a"}
+            </p>
+            <p className="text-body-sm text-muted">
+              {market.competitors.length} rivals ({playerRivals.length} players · {nppRivals.length}{" "}
+              NPPs)
+            </p>
+          </div>
+
+          <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 px-3.5 py-2.5">
+            <div className="flex items-center gap-1 text-body-sm">
+              <Tooltip content={t("demandEstimate")}>
+                <span className="cursor-help border-b border-dashed border-card-border/70 text-muted">
+                  {t("estimatedBuildRoom")}
+                </span>
+              </Tooltip>
+            </div>
+            <p
+              className={`text-body font-bold tabular-nums ${
+                (buyersRoomUnits ?? 0) > 0 || readout?.summary === "some-waiting"
+                  ? "text-foreground"
+                  : "text-muted"
+              }`}
+              title={roomTitle}
+            >
+              {room != null ? resolvedRoomText : "n/a"}
+            </p>
+            <p className="text-body-sm text-muted">
+              {(buyersRoomUnits ?? 0) > 0 || readout?.summary === "some-waiting"
+                ? "Unmet buyer demand available"
+                : "Current output covers paid orders"}
+            </p>
+          </div>
+
+          {exposure && exposurePct != null ? (
+            <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 px-3.5 py-2.5">
+              <div className="flex items-center gap-1 text-body-sm">
+                <Tooltip content={exposureTooltip}>
+                  <span className="cursor-help border-b border-dashed border-card-border/70 text-muted">
+                    Takeover risk
+                  </span>
+                </Tooltip>
+              </div>
+              <p className="text-body font-bold tabular-nums text-warning">
+                {exposurePct}% · {fmtUnits(exposure.plantsAtRisk)} {sites}
+              </p>
+              <p className="truncate text-body-sm text-muted">Top rival: {exposure.rivalName}</p>
+            </div>
+          ) : (
+            <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 px-3.5 py-2.5">
+              <span className="block text-body-sm text-muted">Competitors</span>
+              <p className="text-body font-bold tabular-nums text-foreground">
+                {market.competitors.length}
+              </p>
+              <p className="text-body-sm text-muted">
+                {playerRivals.length} players · {nppRivals.length} NPPs
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
       {unservedLines.length > 0 && (
-        <ul className="mt-3 space-y-1 border-t border-card-border/60 pt-2 text-body-sm leading-snug text-muted">
+        <ul className="space-y-1 border-t border-card-border/60 pt-2 text-body-sm leading-snug text-muted">
           {unservedLines.map((line) => (
             <li key={line.commodity}>
               <span className="font-medium text-foreground">
@@ -366,23 +425,6 @@ export default function MarketPositionPanel({
             </li>
           ))}
         </ul>
-      )}
-      {market.attackExposure && (
-        <p className="mt-3 border-t border-card-border/60 pt-2 text-body-sm leading-snug text-muted">
-          Exposure: {market.attackExposure.rivalName}, the strongest marketer already in this
-          market, could try to take {market.attackExposure.plantsAtRisk} of your{" "}
-          {market.attackExposure.plantCount} plants with a{" "}
-          {Math.round(market.attackExposure.successProbability * 100)}% chance. Any company can try;
-          your own marketing strength lowers both.
-        </p>
-      )}
-      {(clearingEnabled || capitalEnabled) && (
-        <p className="mt-3 border-t border-card-border/60 pt-2 text-body-sm leading-snug text-muted">
-          {capitalEnabled
-            ? "Revenue (and therefore this sector's valuation and share price) is limited by how much your capacity produces and how much of it actually sells. "
-            : "Revenue (and therefore this sector's valuation and share price) reflects how much of your output actually sold this turn, not just your list price. "}
-          See the {capitalEnabled ? "Capital and pricing" : "Pricing"} panels for the drivers.
-        </p>
       )}
     </div>
   );

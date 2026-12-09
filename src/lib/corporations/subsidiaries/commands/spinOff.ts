@@ -1,10 +1,12 @@
+import { sectorTransferObligationRefusal } from "../sectorTransferObligations";
+import { selectTransferSectors } from "../sectorTransferSelection";
 import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import type { Db, ObjectId } from "mongodb";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
 import { assertSubsidiaryWithinCap } from "@/lib/mechanicalLaws/guards";
 import { isPrivateEnterpriseBlocked } from "@/lib/economy/queries/privateEnterpriseGate";
 import { ObjectId as Oid } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 import {
   CEO_INITIAL_SHARES,
@@ -15,7 +17,7 @@ import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currenc
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { getEraFounderShares } from "@/lib/constants/sectorSeedEra";
-import { autoGrantedNodeIds } from "@/lib/constants/techTree";
+import { autoGrantedNodeIds } from "@/lib/techTree/rules/selectors";
 import { STARTING_YEAR } from "@/lib/constants/turnTime";
 import { resolveGameYear } from "@/lib/era/era";
 import { getGameState } from "@/lib/gameState";
@@ -25,6 +27,7 @@ import {
 } from "@/lib/corporations/tickerSymbol";
 import { openCeoTenure } from "@/lib/corporations/ceoHistory";
 import { randomBrandColor } from "@/lib/corporations/brandColor";
+import { boardSeatCount, initialBoardSeats } from "@/lib/corporations/board/rules";
 import { getDefaultLegalStructureId } from "@/lib/corporations/legalStructure";
 import {
   anchorToCorpLiquidCapital,
@@ -66,6 +69,8 @@ export interface SpinOffInput {
   callerCharacterId?: string | null;
   /** Operating lane carved out (the vehicles lane moves only vehicle plants). */
   sectorType: OperatingSectorType;
+  /** Additional operating lanes to include with the primary type. */
+  sectorTypes?: OperatingSectorType[];
   sectorIds?: string[];
   name: string;
   tickerSymbol?: string;
@@ -141,30 +146,35 @@ async function spinOffInTransaction(
 
   if (!nameTrimmed) return fail("A corporation name is required.");
 
+  const requestedTicker = tickerSymbol?.trim().toUpperCase() || undefined;
+  if (requestedTicker) {
+    const existingTicker = await corporationsCollection(db).findOne(
+      { tickerSymbol: requestedTicker },
+      { projection: { _id: 1 } }
+    );
+    if (existingTicker) {
+      return fail(`Ticker symbol "${requestedTicker}" is already in use.`, 409);
+    }
+  }
+
   // The new company is headquartered in the parent's country.
   const capRejection = await assertSubsidiaryWithinCap(db, parent, parent.countryId);
   if (capRejection) return fail(capRejection.error, capRejection.status);
 
-  // Parent must have ≥1 sector of the requested type.
-  const availableSectors = await corporateSectorsCollection(db)
-    .find({ corporationId: parent._id, sectorType: sectorType })
-    .toArray();
-  if (availableSectors.length === 0) {
-    return fail("The parent does not operate any sector of that type.");
-  }
-  const requestedIds = input.sectorIds;
-  if (
-    requestedIds &&
-    (requestedIds.length === 0 || new Set(requestedIds).size !== requestedIds.length)
-  ) {
-    return fail("Choose at least one location without duplicates.");
-  }
-  const requestedIdSet = requestedIds && new Set(requestedIds);
-  const sectors = requestedIdSet
-    ? availableSectors.filter((sector) => requestedIdSet.has(sector._id.toString()))
-    : availableSectors;
-  if (requestedIds && sectors.length !== requestedIds.length) {
-    return fail("One or more selected locations are unavailable for this sector.");
+  const selected = await selectTransferSectors(db, {
+    parentId: parent._id,
+    sectorType,
+    sectorTypes: input.sectorTypes,
+    sectorIds: input.sectorIds,
+  });
+  if (!selected.ok) return selected;
+  const sectors = selected.sectors;
+  const movedTypes = [...new Set(sectors.map((sector) => sector.sectorType))];
+  if ((input.sectorTypes?.length ?? 0) > 1 && !movedTypes.includes(sectorType))
+    return fail("The selected sites must include the primary sector type.");
+  if (movedTypes.length > 1) {
+    const refusal = await sectorTransferObligationRefusal(db, parent._id, sectors);
+    if (refusal) return fail(refusal, 409);
   }
 
   // Resolve the CEO identity up front (before any writes).
@@ -262,15 +272,18 @@ async function spinOffInTransaction(
   );
   // Baseline tech for the passed decade, matching a newly founded corp. Without it moved sectors lose tech margin, build discount and bonuses on transfer.
   const gameState = await getGameState(db);
-  const baselineTechNodeIds = autoGrantedNodeIds(
-    sectorType,
-    resolveGameYear(gameState ?? {}) ?? STARTING_YEAR
-  );
+  const baselineTechNodeIds = [
+    ...new Set(
+      [...new Set([sectorType, ...movedTypes])].flatMap((type) =>
+        autoGrantedNodeIds(type, resolveGameYear(gameState ?? {}) ?? STARTING_YEAR)
+      )
+    ),
+  ];
   // Create the wholly parent-owned private corp. Parent holds 100% of shares.
   const corpDoc: Omit<Corporation, "_id"> & { _id: ObjectId } = {
     _id: newCorpId,
     name: nameTrimmed,
-    tickerSymbol: tickerSymbol?.trim() || (await generateTickerSymbol(db, nameTrimmed)),
+    tickerSymbol: requestedTicker ?? (await generateTickerSymbol(db, nameTrimmed)),
     type: sectorType,
     ceoId,
     ceoType: ceoTypeResolved,
@@ -292,6 +305,8 @@ async function spinOffInTransaction(
     // would open a 1953 subsidiary at a modern-sized market cap (~70x its
     // era). Deflating the base keeps the opening cap era-correct.
     totalShares: subsidiaryShares,
+    boardSeatCount: boardSeatCount(subsidiaryShares),
+    boardOfDirectors: initialBoardSeats(boardSeatCount(subsidiaryShares), turn),
     sharePrice: DEFAULT_SHARE_PRICE,
     shareholders: [{ corporationId: parent._id, shares: subsidiaryShares }],
     publicFloat: 0,
@@ -389,6 +404,7 @@ async function spinOffInTransaction(
         kind: "spin_off",
         side: "incorporation_fee",
         sectorType,
+        sectorTypes: movedTypes.join(","),
         newCorporationId: newCorpId.toString(),
         transferredSectors: transferredSectorIds.length,
       },

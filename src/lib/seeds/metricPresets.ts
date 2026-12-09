@@ -1,9 +1,9 @@
 import type { CountryId } from "@/lib/constants/countries";
-import type { StateMetrics } from "@/lib/db/types";
+import type { MetricCategoryId, StateMetrics, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import { selectPresetBundleOptional } from "@/lib/seeds/presetSelector";
 import type { ResetPresetId } from "@/lib/seeds/presetSelector";
-import { type MetricPresetBundle } from "@/lib/seeds/ie/ieMetricPresets";
+import { type MetricPresetBundle } from "@/lib/countries/ie/data/ieMetricPresets";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { JP_GEOGRAPHY } from "@/lib/countries/jp/geography";
 import { US_GEOGRAPHY } from "@/lib/countries/us/geography";
@@ -83,6 +83,23 @@ export function getRegionMetricPresets(
  * each value into its `{ value }` wrapper (preserving any existing `trend`). Returns a
  * clone; the original is untouched. No-op for 2019 (presets derive from the seed).
  */
+const METRIC_SECTIONS = {
+  economic: true,
+  education: true,
+  healthcare: true,
+  infrastructure: true,
+  publicSafety: true,
+  environment: true,
+  social: true,
+  governance: true,
+  population: true,
+  mediaInformation: true,
+} satisfies Record<MetricCategoryId, true>;
+
+function isMetricSection(key: string): key is MetricCategoryId {
+  return Object.hasOwn(METRIC_SECTIONS, key);
+}
+
 export function applyMetricPresetToMetrics(
   metrics: StateMetrics,
   overlay: Record<string, number>
@@ -90,7 +107,8 @@ export function applyMetricPresetToMetrics(
   const next = structuredClone(metrics);
   for (const [path, value] of Object.entries(overlay)) {
     const [cat, id] = path.split(".");
-    const category = (next as unknown as Record<string, Record<string, { value: number }>>)[cat];
+    if (!isMetricSection(cat)) continue;
+    const category: Record<string, StateMetricValue | undefined> = next[cat];
     if (category) category[id] = { ...(category[id] ?? {}), value };
   }
   return next;
@@ -106,7 +124,7 @@ export function applyMetricPresetToBaseline(
   overlay: Record<string, number>
 ): StateMetricBaseline {
   const next = structuredClone(baseline);
-  const b = next.baselines as unknown as Record<string, Record<string, number>>;
+  const b = next.baselines;
   for (const [path, value] of Object.entries(overlay)) {
     const [cat, id] = path.split(".");
     b[cat] = { ...(b[cat] ?? {}) };

@@ -6,7 +6,11 @@ import {
   TURN_LOCK_HEARTBEAT_MS,
   phaseTimeoutMs,
 } from "@/lib/turn/processingLock";
-import { createTurnPhaseRuntime } from "@/simulation/engine/turnPhaseRuntime";
+import {
+  createTurnPhaseRuntime,
+  runNonFinancialPhaseWave,
+} from "@/simulation/engine/turnPhaseRuntime";
+import { setTurnLockFence, TurnLockLostError } from "@/lib/turn/turnLockHolder";
 import { TurnMustStopError } from "@/lib/turn/turnMustStop";
 import { getAnomalyScanCadencePredicate } from "@/simulation/phases/anomalyScanCadence";
 import { getSingleplayerPhasePredicate } from "@/simulation/phases/singleplayerPhases";
@@ -826,5 +830,72 @@ describe("phase timeout drain (#3385)", () => {
     gate.resolve();
     await Promise.all([held, nested]);
     expect(writes).toEqual(["held", "later"]);
+  });
+});
+
+describe("fenced phase waves", () => {
+  afterEach(() => setTurnLockFence(null));
+
+  it("writes running and skipped starts before work and flushes completions together", async () => {
+    setTurnLockFence("test-holder", { currentTurn: 9, worldEpochId: "world" });
+    const { db, updateOne } = createMockDb();
+    updateOne.mockResolvedValue({ matchedCount: 1 });
+    const runtime = createTurnPhaseRuntime({
+      db,
+      phaseStatuses: {},
+      warnings: [],
+      currentPhaseRef: { current: null },
+      shouldRunPhase: (name) => name !== "skipped",
+    });
+    const task = vi.fn(async () => {
+      expect(updateOne).toHaveBeenCalledTimes(1);
+      return 1;
+    });
+    const skipped = vi.fn(async () => 0);
+
+    await expect(
+      runNonFinancialPhaseWave(runtime, ["first", task], ["skipped", skipped], ["second", task])
+    ).resolves.toEqual([1, null, 1]);
+    expect(skipped).not.toHaveBeenCalled();
+    expect(updateOne).toHaveBeenCalledTimes(2);
+    expect(updateOne.mock.calls[0]).toEqual([
+      expect.objectContaining({
+        processingHolderId: "test-holder",
+        worldEpochId: "world",
+        currentTurn: 9,
+      }),
+      {
+        $set: expect.objectContaining({
+          "processingPhaseStatuses.first": expect.objectContaining({ status: "running" }),
+          "processingPhaseStatuses.skipped": expect.objectContaining({ status: "skipped" }),
+          "processingPhaseStatuses.second": expect.objectContaining({ status: "running" }),
+        }),
+      },
+    ]);
+    expect(updateOne.mock.calls[1]?.[1]).toEqual({
+      $set: expect.objectContaining({
+        "processingPhaseStatuses.first": expect.objectContaining({ status: "completed" }),
+        "processingPhaseStatuses.second": expect.objectContaining({ status: "completed" }),
+      }),
+    });
+  });
+
+  it("keeps running evidence when the completion batch loses the fence", async () => {
+    setTurnLockFence("test-holder");
+    const { db, updateOne } = createMockDb();
+    updateOne.mockResolvedValueOnce({ matchedCount: 1 }).mockResolvedValueOnce({ matchedCount: 0 });
+    const phaseStatuses: TurnPhaseTelemetryMap = {};
+    const runtime = createTurnPhaseRuntime({
+      db,
+      phaseStatuses,
+      warnings: [],
+      currentPhaseRef: { current: null },
+    });
+
+    await expect(
+      runNonFinancialPhaseWave(runtime, ["first", async () => 1], ["second", async () => 2])
+    ).rejects.toBeInstanceOf(TurnLockLostError);
+    expect(phaseStatuses.first?.status).toBe("running");
+    expect(phaseStatuses.second?.status).toBe("running");
   });
 });

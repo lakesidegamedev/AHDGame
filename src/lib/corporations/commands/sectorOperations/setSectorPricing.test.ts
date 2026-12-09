@@ -70,10 +70,26 @@ describe("industrial pricing command", () => {
     expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
   });
 
-  it("refuses nonindustrial cost-plus", async () => {
+  it("allows cost-plus for logistics and other input-heavy sectors (Ticket 1952)", async () => {
+    for (const sectorType of ["logistics", "construction", "energy"]) {
+      db.collectionMocks.corporateSectors.findOne.mockResolvedValue({
+        ...sector,
+        sectorType,
+      });
+      const res = await setSectorPricing(
+        request({ pricingPosture: 0.1, pricingMode: "costPlus" }),
+        {
+          params,
+        }
+      );
+      expect(res.status).toBe(200);
+    }
+  });
+
+  it("refuses banking cost-plus", async () => {
     db.collectionMocks.corporateSectors.findOne.mockResolvedValue({
       ...sector,
-      sectorType: "financial",
+      sectorType: "banking",
     });
     expect(
       (
@@ -123,5 +139,65 @@ describe("industrial pricing command", () => {
     ).toBe(403);
     expect(db.collectionMocks.corporateSectors.findOne).not.toHaveBeenCalled();
     expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("refuses funded-world cost-plus on a non-storable sector with no receipt and no basis", async () => {
+    db.collectionMocks.gameConfig.findOne.mockResolvedValue({
+      explicitPlantCostsEnabled: false,
+      producerMarketLiveFromTurn: 10,
+    });
+    db.collectionMocks.corporateSectors.findOne.mockResolvedValue({
+      ...sector,
+      sectorType: "logistics",
+      costPlusCostBasis: undefined,
+      producerSettlement: undefined,
+    });
+    const response = await setSectorPricing(
+      request({ pricingPosture: 0.1, pricingMode: "costPlus" }),
+      { params }
+    );
+    expect(response.status).toBe(400);
+    expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("refuses funded-world cost-plus when the receipt recorded zero output", async () => {
+    db.collectionMocks.gameConfig.findOne.mockResolvedValue({
+      explicitPlantCostsEnabled: false,
+      producerMarketLiveFromTurn: 10,
+    });
+    db.collectionMocks.corporateSectors.findOne.mockResolvedValue({
+      ...sector,
+      sectorType: "logistics",
+      costPlusCostBasis: undefined,
+      producerSettlement: { producedUnits: 0, labourPaid: 1000, inputsConsumed: 500 },
+    });
+    const response = await setSectorPricing(
+      request({ pricingPosture: 0.1, pricingMode: "costPlus" }),
+      { params }
+    );
+    expect(response.status).toBe(400);
+    expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("accepts funded-world cost-plus when a settled receipt recorded output and operating costs", async () => {
+    db.collectionMocks.gameConfig.findOne.mockResolvedValue({
+      explicitPlantCostsEnabled: false,
+      producerMarketLiveFromTurn: 10,
+    });
+    db.collectionMocks.corporateSectors.findOne.mockResolvedValue({
+      ...sector,
+      sectorType: "logistics",
+      costPlusCostBasis: undefined,
+      producerSettlement: { producedUnits: 250, labourPaid: 1200, inputsConsumed: 800 },
+    });
+    const response = await setSectorPricing(
+      request({ pricingPosture: 0.15, pricingMode: "costPlus" }),
+      { params }
+    );
+    expect(response.status).toBe(200);
+    expect(db.collectionMocks.corporateSectors.updateOne).toHaveBeenCalledWith(
+      { _id: sectorId, corporationId: corpId },
+      { $set: { pricingMode: "costPlus", pricingPosture: 0.15, updatedAt: expect.any(Date) } }
+    );
   });
 });

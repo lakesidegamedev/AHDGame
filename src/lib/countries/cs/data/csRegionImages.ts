@@ -1,7 +1,7 @@
 /**
  * Representative hero images for Czechoslovakia's four regions (Wikimedia
  * Commons via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/cs/csRegions.ts` /
+ * (= `states._id`, matching `src/lib/countries/cs/data/csRegions.ts` /
  * `csRegions1953.ts`).
  */
 const CS_REGION_IMAGES: Record<string, string> = {

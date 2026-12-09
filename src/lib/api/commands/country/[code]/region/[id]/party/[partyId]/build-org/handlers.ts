@@ -9,7 +9,7 @@ import { crossCountryActionGuard } from "@/lib/api/crossCountryGuard";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { isNonPartyOrganizationUsRegion } from "@/lib/constants/states";
-import type { OrgRegLedger } from "@/lib/db/types";
+import type { OrgRegLedger } from "@/lib/db/types/orgRegLedger";
 import { findPartyBySequentialId, findStatePartyOrgRow } from "@/lib/db/partyLookup";
 import { checkPartyPresence } from "@/lib/turn/partyOrg/presence";
 import { ensureStatePartyOrgRow } from "@/lib/turn/partyOrg/ensureStatePartyOrgRow";
@@ -17,13 +17,12 @@ import { getGameState } from "@/lib/gameState";
 import { spendPoliticalStrength } from "@/lib/parties/commands/spendPoliticalStrength";
 import {
   canSpendOnStateParty,
-  resolveSpenderScope,
+  resolveBuildOrgScope,
+  resolveBuildOrgScopeEligibility,
+  canProxyVacantStateBuildOrg,
   resolveSpenderScopeEligibility,
 } from "@/lib/parties/access";
-import {
-  BUILD_ORG_BASE_PS_COST,
-  effectivePsCost,
-} from "@/lib/turn/politicalStrength/strengthConstants";
+import { BUILD_ORG_BASE_PS_COST, effectivePsCost } from "@/lib/politicalStrength/strengthConstants";
 import {
   clampFundedFraction,
   orgBuildCashPrice,
@@ -36,6 +35,8 @@ import { buildOrganizationBucket } from "@/lib/parties/commands/buildOrganizatio
 import { ORG_BUILD_UNITS_PER_CLICK } from "@/lib/constants/partyOrg";
 import { partyStrengthPressureCollection } from "@/lib/db/repositories/partyStrengthPressure";
 import { orgRegLedgerCollection } from "@/lib/db/repositories/orgRegLedger";
+import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import { charactersCollection } from "@/lib/db/repositories/characters";
 
 interface RouteParams {
   params: Promise<{ code: string; id: string; partyId: string }>;
@@ -162,7 +163,7 @@ async function buildOnce(
     // officer (national + state) may pick a pool via `psPool`. Honor an explicit
     // choice only when the spender is actually eligible for that tier; reject a
     // tampered / ineligible choice rather than silently charging the wrong pool.
-    const eligibility = resolveSpenderScopeEligibility(spenderParty, spenderRow, authUser);
+    const eligibility = resolveBuildOrgScopeEligibility(spenderParty, spenderRow, authUser);
     if (psPool === "national" && !eligibility.national) {
       return errorResponse(
         403,
@@ -177,7 +178,32 @@ async function buildOnce(
     }
     const preferred =
       psPool === "national" ? "national-targeted" : psPool === "state" ? "state" : undefined;
-    const scope = resolveSpenderScope(spenderParty, spenderRow, authUser, preferred);
+    const scope = resolveBuildOrgScope(spenderParty, spenderRow, authUser, preferred);
+    const proxySpend =
+      psPool === "state" &&
+      canProxyVacantStateBuildOrg(spenderParty, spenderRow, authUser) &&
+      !resolveSpenderScopeEligibility(spenderParty, spenderRow, authUser).state;
+    if (proxySpend) {
+      if (
+        spenderRow.countryId !== countryId ||
+        spenderRow.stateId !== upperRegionId ||
+        spenderRow.partyId !== ownId
+      )
+        return errorResponse(409, "The state party record does not match this region and party.");
+      if (!(await checkPartyPresence(db, upperRegionId, ownId, countryId)))
+        return errorResponse(400, "This party has no presence in this region.");
+      const actorId = authUser.character._id;
+      const partyFence = await politicalPartiesCollection(db).updateOne(
+        { _id: spenderParty._id, $or: [{ chairId: actorId }, { viceChairId: actorId }] },
+        { $inc: { stateProxyBuildRevision: 1 } }
+      );
+      const characterFence = await charactersCollection(db).updateOne(
+        { _id: actorId, party: ownId, countryId: authUser.character.countryId ?? null },
+        { $inc: { stateProxyBuildRevision: 1 } }
+      );
+      if (partyFence.matchedCount !== 1 || characterFence.matchedCount !== 1)
+        return errorResponse(409, "Party leadership or membership changed. Refresh and try again.");
+    }
 
     // Cash gate: price the build before spending PS so an unaffordable click is refused free, with no PS debit or pressure escalation. Read the pressure ladder here so the quote matches what spendPoliticalStrength will charge.
     const pressureRow = await partyStrengthPressureCollection(db).findOne({
@@ -207,6 +233,7 @@ async function buildOnce(
         countryId,
         partyId: String(spenderParty.sequentialId),
         scope,
+        requireVacantStateOffices: proxySpend,
         stateId: upperRegionId,
         baseCost: BUILD_ORG_BASE_PS_COST,
         action: "build-org",
@@ -216,6 +243,8 @@ async function buildOnce(
       db
     );
     if (!spendResult.ok) {
+      if (spendResult.reason === "vacancy-changed")
+        return errorResponse(409, "A state party officer has taken office. Refresh and try again.");
       if (spendResult.reason === "insufficient-ps") {
         return errorResponse(
           400,
@@ -312,13 +341,22 @@ async function buildOnce(
         loss: Math.abs(row.delta),
         newOrg: row.organization,
       }));
-    // Name each diluted party, so the panel never falls back to "Party #1".
-    const dilutions = await Promise.all(
-      dilutionRows.map(async (row) => {
-        const party = await findPartyBySequentialId(db, row.partyId, countryId).catch(() => null);
-        return party ? { ...row, partyName: party.name, abbreviation: party.abbreviation } : row;
-      })
-    );
+    const dilutedPartyIds = [
+      ...new Set(dilutionRows.map((row) => parseInt(row.partyId, 10)).filter(Number.isInteger)),
+    ];
+    const dilutedParties = dilutedPartyIds.length
+      ? await politicalPartiesCollection(db)
+          .find(
+            { countryId, sequentialId: { $in: dilutedPartyIds } },
+            { projection: { _id: 0, sequentialId: 1, name: 1, abbreviation: 1 } }
+          )
+          .toArray()
+      : [];
+    const dilutedPartyById = new Map(dilutedParties.map((party) => [party.sequentialId, party]));
+    const dilutions = dilutionRows.map((row) => {
+      const party = dilutedPartyById.get(parseInt(row.partyId, 10));
+      return party ? { ...row, partyName: party.name, abbreviation: party.abbreviation } : row;
+    });
 
     // Authoritative estimate for the NEXT click, computed from the just-committed
     // state via the same helper the preview GET uses. Returning it lets the client

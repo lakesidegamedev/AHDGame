@@ -83,4 +83,44 @@ describe("DELETE /api/country/[code]/parties/[id]/caucuses/[slug]", () => {
       { $set: { disbandedAt: expect.any(Date), updatedAt: expect.any(Date) } }
     );
   });
+  it("saves and clears a chair's declared ideology without changing rename", async () => {
+    const { PATCH } = await import("./route");
+    const params = Promise.resolve({ code: "us", id: "7", slug: "main-street" });
+    for (const ideology of [{ economic: -5, social: 3 }, null]) {
+      const response = await PATCH(
+        new Request("http://localhost", {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ideology }),
+        }),
+        { params }
+      );
+      expect(response.status).toBe(200);
+      expect(db.collectionMocks["caucuses"]!.updateOne).toHaveBeenLastCalledWith(
+        { _id: caucusId },
+        { $set: { ideology, updatedAt: expect.any(Date) } }
+      );
+    }
+  });
+
+  it("rejects out-of-range ideology and non-chair edits", async () => {
+    const { PATCH } = await import("./route");
+    const call = (ideology: unknown) =>
+      PATCH(
+        new Request("http://localhost", {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ideology }),
+        }),
+        { params: Promise.resolve({ code: "us", id: "7", slug: "main-street" }) }
+      );
+    expect((await call({ economic: 6, social: 0 })).status).toBe(400);
+    const { findCaucusBySlug } = await import("@/lib/db/caucusLookup");
+    vi.mocked(findCaucusBySlug).mockResolvedValue({
+      caucus: { _id: caucusId, chairId: new ObjectId() },
+      isRedirect: false,
+    } as never);
+    expect((await call({ economic: 0, social: 0 })).status).toBe(403);
+    expect(db.collectionMocks["caucuses"]!.updateOne).not.toHaveBeenCalled();
+  });
 });

@@ -172,7 +172,7 @@ function sourceProofDigest(proof: SourceOwnershipProof): string {
 export function centralAttestationDigest(
   attestation: Omit<CentralFenceAttestation, "attestationDigest">
 ): string {
-  return sha256(canonical(attestation as unknown as Record<string, unknown>));
+  return sha256(canonical({ ...attestation }));
 }
 
 function validateProof(
@@ -249,10 +249,9 @@ function validateAttestation(
   value: CentralFenceAttestation | null,
   proof: SourceOwnershipProof
 ): CentralFenceAttestation {
-  if (!exactKeys(value, ATTESTATION_KEYS)) throw new StaleFenceError();
-  const item = value as unknown as CentralFenceAttestation;
-  const unsigned = { ...item } as Record<string, unknown>;
-  delete unsigned["attestationDigest"];
+  if (!value || !exactKeys(value, ATTESTATION_KEYS)) throw new StaleFenceError();
+  const item = value;
+  const { attestationDigest, ...unsigned } = item;
   if (
     item.version !== 1 ||
     item.sourceIssuer !== proof.sourceIssuer ||
@@ -269,9 +268,7 @@ function validateAttestation(
     !safeText(item.targetIssuer, 512) ||
     !safeText(item.targetSubject, 512) ||
     !HEX64.test(item.attestationDigest) ||
-    centralAttestationDigest(
-      unsigned as unknown as Omit<CentralFenceAttestation, "attestationDigest">
-    ) !== item.attestationDigest
+    centralAttestationDigest(unsigned) !== attestationDigest
   ) {
     throw new StaleFenceError();
   }
@@ -339,7 +336,7 @@ export function createSourceFenceWriter(config: SourceFenceWriterConfig) {
     !config?.client ||
     typeof config.client.startSession !== "function" ||
     !config.db ||
-    (config.db as unknown as { client?: unknown }).client !== config.client ||
+    config.db.client !== config.client ||
     !safeText(config.sourceIssuer, 512) ||
     !Number.isSafeInteger(config.clockSkewBoundMs) ||
     config.clockSkewBoundMs <= 0 ||

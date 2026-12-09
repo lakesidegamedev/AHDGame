@@ -64,6 +64,7 @@ describe("GET /api/country/[code]/parties/[id]/recruitment/states", () => {
       { _id: "TX", name: "Texas" },
     ];
     db.collection("states").find.mockReturnValue({
+      project: vi.fn().mockReturnThis(),
       toArray: vi.fn().mockResolvedValue(states),
     } as never);
     db.collection("statePartyOrg").find.mockReturnValue({
@@ -104,6 +105,7 @@ describe("GET /api/country/[code]/parties/[id]/recruitment/states", () => {
 
   it("still respects the per-state slot cap", async () => {
     db.collection("states").find.mockReturnValue({
+      project: vi.fn().mockReturnThis(),
       toArray: vi.fn().mockResolvedValue([{ _id: "CA", name: "California" }]),
     } as never);
     db.collection("statePartyOrg").find.mockReturnValue({
@@ -139,6 +141,7 @@ describe("GET /api/country/[code]/parties/[id]/recruitment/states", () => {
   describe("growth frontier", () => {
     function seedRegions(presence: string[]) {
       db.collection("states").find.mockReturnValue({
+        project: vi.fn().mockReturnThis(),
         toArray: vi.fn().mockResolvedValue([
           { _id: "NY", name: "New York" },
           { _id: "PA", name: "Pennsylvania" },

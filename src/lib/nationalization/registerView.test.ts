@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import type { NationalizationLedgerEntry } from "@/lib/db/types";
+import type { NationalizationLedgerEntry } from "@/lib/db/types/nationalizationLedger";
 import { summarizeRegister, confidenceFeeds } from "./registerView";
 
 function entry(over: Partial<NationalizationLedgerEntry>): NationalizationLedgerEntry {

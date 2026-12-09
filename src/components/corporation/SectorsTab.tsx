@@ -580,6 +580,14 @@ export default function SectorsTab({
                   0
                 );
                 const totalSold = sortedSectors.reduce((sum, s) => sum + (s.soldUnits ?? 0), 0);
+                const totalOwnSiteUnits = sortedSectors.reduce(
+                  (sum, s) => sum + (s.producedUnits ?? 0) * (s.ownSiteShare ?? 0),
+                  0
+                );
+                const corpOwnSiteShare =
+                  totalProduced > 0 && totalOwnSiteUnits > 0
+                    ? Math.min(1, totalOwnSiteUnits / totalProduced)
+                    : null;
                 const corpFill = computeFillRate(totalProduced, totalSold);
                 // A viewer who holds no exact per-row fill cannot be handed an
                 // exact corp fill either: that would be the fogged rows
@@ -614,6 +622,7 @@ export default function SectorsTab({
                         capacity={totalCapacity}
                         fill={hasExactFill ? corpFill : null}
                         band={fillRateBand(corpFill)}
+                        ownSiteShare={hasExactFill ? corpOwnSiteShare : null}
                         plantCount={totalSites}
                         className="items-end"
                       />

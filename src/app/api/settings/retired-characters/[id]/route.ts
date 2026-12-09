@@ -8,7 +8,7 @@ import { handleRouteError } from "@/lib/api/errors";
 import { notFound } from "@/lib/api/errors";
 import { ObjectId } from "mongodb";
 import type { RetiredCharacter } from "@/lib/db/types/retiredCharacter";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { gameDateAnchorFromState } from "@/lib/utils/gameDate";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { retiredCharactersCollection } from "@/lib/db/repositories/retiredCharacters";

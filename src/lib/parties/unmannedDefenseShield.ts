@@ -13,7 +13,7 @@
  * party draws from the Unaffiliated pool.
  */
 import type { Db, ObjectId } from "mongodb";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import {
   DEFENSE_UNMANNED_CAPTURE_MULTIPLIER,
   isUnmannedDefault,

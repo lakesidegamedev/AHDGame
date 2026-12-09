@@ -31,6 +31,7 @@ import { SCOTUS_DIED_IN_OFFICE_SLUG } from "@/lib/scotus/achievementDefinitions"
 import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
 import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtSeats";
+import { logger } from "@/lib/observability/logger";
 
 export interface ScotusTenureTurnResult {
   seatsAdvanced: number;
@@ -158,10 +159,14 @@ async function notifySeatVacated(
       justiceName: seat.justiceName,
       cause,
     }).catch((err) =>
-      console.error(`[scotusTenureTurn] vacancy news failed for seat #${seat.seatNumber}:`, err)
+      logger.error("scotusTenureTurn", "Vacancy news failed", err, {
+        seatNumber: seat.seatNumber,
+      })
     );
   } catch (err) {
-    console.error(`[scotusTenureTurn] vacancy notify failed for seat #${seat.seatNumber}:`, err);
+    logger.error("scotusTenureTurn", "Vacancy notification failed", err, {
+      seatNumber: seat.seatNumber,
+    });
   }
 }
 

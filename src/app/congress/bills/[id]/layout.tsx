@@ -2,7 +2,7 @@ import { CDN_LOGO_URL } from "@/lib/images/staticCdnAssets";
 import type { Metadata } from "next";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import { billsCollection } from "@/lib/db/repositories/bills";
 
 interface LayoutProps {

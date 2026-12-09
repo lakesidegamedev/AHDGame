@@ -48,6 +48,7 @@ There are no confidence votes, no government formation and no snap elections. On
 
 - **Congress** is two chambers. The Senate (100 seats, six-year staggered terms) confirms federal judges, cabinet members and the Federal Reserve Chair. The House (435 seats, two-year terms, all contested each cycle) is the larger chamber, and bills can start in either one.
 - **Bills** need both chambers and then go to the President, who can sign or veto them. A veto opens a **24-hour** override vote, and the bill is enacted only if two-thirds of **all filled seats** in **both** the House and the Senate vote to override. Abstaining or not voting does not lower the bar. See [Bills and Legislation](/wiki/bills-legislation).
+- **Presidential requests:** The President can ask Congress to introduce legislation from the White House overview. A Representative or Senator must sponsor and file a bill before voting begins. See [Bills and Legislation](/wiki/bills-legislation).
 - **The Cabinet** is the President's to fill; see the [Cabinet Guide](/wiki/cabinet-guide) for every post, its metrics and its actions.
 - **State Senators** vote on state-level legislation, and bills passed at the state level have regional policy effects.
 - **Founding a third party** means drafting a [Party Charter](/wiki/political-parties) co-signed by 3 human founders. Until all three sign, the party does not materialize. The charter system is the same in every country.

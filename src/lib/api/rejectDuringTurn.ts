@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { Db } from "mongodb";
-import type { GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
 import { isTurnProcessingNow } from "@/lib/turn/processingLock";
 import { errorResponse } from "@/lib/api/errors";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

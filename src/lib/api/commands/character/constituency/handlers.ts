@@ -6,11 +6,11 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { badRequest, handleRouteError, notFound } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import {
   findUkConstituency,
   getConstituenciesForUkRegion,
-} from "@/lib/constituencies/ukWestminster2024";
+} from "@/lib/countries/uk/data/ukWestminster2024";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";

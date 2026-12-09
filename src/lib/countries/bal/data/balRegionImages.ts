@@ -1,7 +1,7 @@
 /**
  * Representative hero images for the three Baltic republics (Wikimedia Commons
  * via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/bal/balRegions.ts` /
+ * (= `states._id`, matching `src/lib/countries/bal/data/balRegions.ts` /
  * `balRegions1953.ts`).
  *
  * One image per republic. The old single `BAL_BAL` key showed Tallinn for

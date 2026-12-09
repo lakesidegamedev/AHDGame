@@ -4,7 +4,8 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { z } from "zod";
-import type { State, StatePartyOrg } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { findPartyBySequentialId, getStatePartyOrgDocumentId } from "@/lib/db/partyLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -51,7 +52,10 @@ export async function POST(
     const authData = auth.user;
 
     const db = await getDb();
-    const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { _id: 1 } }
+    );
     if (!state) {
       return errorResponse(404, "State not found");
     }

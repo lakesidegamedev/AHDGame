@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export type NationalPartyElectionStatus = "voting" | "completed" | "cancelled";
 export type NationalPartyElectionPosition = "chair" | "viceChair" | "treasurer";
@@ -11,6 +11,8 @@ export interface NationalPartyElection {
   countryId: CountryId;
   position: NationalPartyElectionPosition;
   status: NationalPartyElectionStatus;
+  /** Serializes a committee appointment with this election closing. */
+  interimChairRevision?: number;
   startTime: Date;
   endTime: Date;
   startTurn: number;

@@ -1,9 +1,24 @@
+import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
+import { transmissionMultiplier } from "@/lib/centralBank/credibility";
+import {
+  computeToolkitPolicyPressurePp,
+  resolveEffectiveInflationTarget,
+} from "@/lib/centralBank/rules/policyTarget";
+import {
+  effectiveDiscountWindowRate,
+  resolveDiscountWindowSpreadPp,
+  resolveIorbRatePercent,
+} from "@/lib/banking/rules/standingFacilities";
+import { defaultReserveRequirement } from "@/lib/banking/rules/reserves";
+import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
+import { summarizeSovereignCurve } from "@/lib/moneySupply/rules/openMarketRouter";
 import { effectiveInterventionPolicy } from "@/lib/currency/intervention/rules";
 import { buildDefencePreviewContext } from "@/lib/currency/intervention/previewContext";
 import { currentMoneyGrowth } from "@/lib/moneySupply/rules/growthSignal";
 import { ObjectId, type Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import {
+  COUNTRY_CURRENCY_MAP,
   getSeedCurrencyCode,
   getCountryIdForCurrency,
   clampForexSpreadStrength,
@@ -18,20 +33,17 @@ import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getGameStateCore } from "@/lib/gameState";
 import { getDb } from "@/lib/mongodb";
-import type {
-  CentralBank,
-  Character,
-  CommodityPrice,
-  ExchangeRate,
-  GameConfig,
-  MoneySupplySnapshot,
-  NPP,
-} from "@/lib/db/types";
+import type { CentralBank } from "@/lib/db/types/centralBank";
+import type { Character } from "@/lib/db/types/character";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { MoneySupplySnapshot } from "@/lib/db/types/moneySupply";
+import type { NPP } from "@/lib/db/types/npp";
 import type { LocLedgerEntry } from "@/lib/db/types/locLedger";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { SavingsLedgerEntry } from "@/lib/db/types/savingsLedger";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
-import { getRateScale } from "@/lib/db/types";
+import { getRateScale } from "@/lib/db/types/centralBank";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import {
   getHomeCurrency,
@@ -40,11 +52,25 @@ import {
 } from "@/lib/currency/characterFunds";
 import {
   calculateInflationWithBreakdown,
+  classifyInflationRegime,
   computeEffectivePrimeRate,
+  computeHousingCostPressure,
+  getCostOfLivingNeutralIndex,
   getInflationTarget,
   getNeutralPrimeRate,
+  PEGGED_MONEY_GROWTH_COEFF,
 } from "@/lib/budget/inflation";
 import type { InflationBreakdown } from "@/lib/budget/inflation";
+import { reconstructExpectedInflationHistory } from "@/lib/budget/rules/inflationExpectations";
+import { simulateBaselineInflationOutlook } from "@/lib/budget/rules/inflationOutlook";
+import { moneyGrowthCoefficient, resolveMonetaryRegime } from "@/lib/monetary/brettonWoods";
+import { nationalOutputGap } from "@/lib/metricEngine/outputTrend";
+import { calculateFxInflationPressure } from "@/lib/turn/rules/fxInflationPressure";
+import {
+  commodityPressureForCountry,
+  commodityShortagePressureForCountry,
+  loadCommodityPressureSnapshots,
+} from "@/lib/turn/commodityInflationPressure";
 import { savingsFlowPressureRatio } from "@/lib/budget/savingsFlowPressure";
 import { LOC_DEPOSIT_FRACTION } from "@/lib/lineOfCredit/locMath";
 import {
@@ -81,7 +107,7 @@ import { savingsLedgerCollection } from "@/lib/db/repositories/savingsLedger";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
-import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
+import { statesCollection } from "@/lib/db/repositories/states";
 import { moneySupplySnapshotsCollection } from "@/lib/db/repositories/moneySupplySnapshots";
 import { locLedgerCollection } from "@/lib/db/repositories/locLedger";
 
@@ -224,6 +250,11 @@ export async function loadCountryCentralBankDetail(params: {
     return { ok: false as const, status: 500, error: "Failed to load central bank" };
   }
 
+  const visibleChairPending =
+    isFedChairCountry(bank.countryId) && !bank.chairSelectionPending?.fomcNominationId
+      ? null
+      : bank.chairSelectionPending;
+
   const financialBankId = getBankId(countryId);
   const financialBank =
     financialBankId === bankId
@@ -269,8 +300,8 @@ export async function loadCountryCentralBankDetail(params: {
   // can show it to them and to nobody else.
   const viewerIsChairNominee =
     viewer?.character != null &&
-    bank?.chairSelectionPending?.characterId != null &&
-    String(bank.chairSelectionPending.characterId) === String(viewer.character._id);
+    visibleChairPending?.characterId != null &&
+    String(visibleChairPending?.characterId) === String(viewer.character._id);
 
   const isAdmin = viewer?.isAdmin === true;
   let isChair = false;
@@ -345,29 +376,36 @@ export async function loadCountryCentralBankDetail(params: {
   const currentTurn = gameState?.currentTurn ?? 0;
 
   const nationalDocId = getNationalDocId(countryId);
+  const fxCurrencyCode = COUNTRY_CURRENCY_MAP[countryId];
+  const fxAnchorCountryId = fxCurrencyCode ? getCountryIdForCurrency(fxCurrencyCode) : countryId;
   const [
     gameConfig,
     nationalMetrics,
-    commodityPriceDocs,
+    commodityPressureSnapshots,
     savingsFlowAgg,
-    fxDocForBreakdown,
+    ownFxDocForBreakdown,
     tariffExposureSnapshot,
   ] = await Promise.all([
     gameConfigCollection(db).findOne(
       { _id: "default" },
-      { projection: { lineOfCreditEnabled: 1, moneySupplyEnabled: 1 } }
+      {
+        projection: {
+          lineOfCreditEnabled: 1,
+          moneySupplyEnabled: 1,
+          inflationRegimeV2Enabled: 1,
+          consumerInflationExpectationsEnabled: 1,
+        },
+      }
     ),
     nationalDocId
       ? macroMetricsCollection(db).findOne({ _id: nationalDocId })
       : Promise.resolve(null),
-    commodityPricesCollection(db)
-      .find({}, { projection: { commodity: 1, basePrice: 1, nationalPrices: 1 } })
-      .toArray(),
+    loadCommodityPressureSnapshots(db, currentTurn),
     savingsLedgerCollection(db)
       .aggregate<{ _id: { type: string }; total: number }>([
         {
           $match: {
-            countryId,
+            countryId: bankHomeCountryId,
             type: { $in: ["deposit", "withdraw"] },
             turn: { $gte: currentTurn - 12 },
           },
@@ -378,6 +416,11 @@ export async function loadCountryCentralBankDetail(params: {
     exchangeRatesCollection(db).findOne({ _id: countryId }),
     loadTurnTariffInflationExposure(db, currentTurn),
   ]);
+  const fxDocForBreakdown =
+    ownFxDocForBreakdown ??
+    (fxAnchorCountryId !== countryId
+      ? await exchangeRatesCollection(db).findOne({ _id: fxAnchorCountryId })
+      : null);
 
   const breakdownUnemployment = nationalMetrics?.economic?.unemploymentRate?.value ?? 5.0;
   const breakdownGdpGrowth =
@@ -386,17 +429,15 @@ export async function loadCountryCentralBankDetail(params: {
     2.5;
   const tariffExposure = countryTurnTariffInflationExposure(tariffExposureSnapshot, countryId);
   const breakdownTariffRate = tariffExposure.tariffRate;
-  const commodityPressures: number[] = [];
-  for (const doc of commodityPriceDocs) {
-    const nationalPrice = (doc.nationalPrices as Record<string, number> | undefined)?.[countryId];
-    if (nationalPrice != null && doc.basePrice > 0) {
-      commodityPressures.push(nationalPrice / doc.basePrice - 1.0);
-    }
-  }
-  const breakdownCommodityPressure =
-    commodityPressures.length > 0
-      ? commodityPressures.reduce((sum, value) => sum + value, 0) / commodityPressures.length
-      : 0.0;
+  // Same rate-of-change commodity signal the turn uses (never level vs seed basePrice).
+  const breakdownCommodityPressure = commodityPressureForCountry(
+    commodityPressureSnapshots,
+    countryId
+  );
+  const breakdownShortagePressure = commodityShortagePressureForCountry(
+    commodityPressureSnapshots,
+    countryId
+  );
   const savingsDeposits = savingsFlowAgg.find((row) => row._id.type === "deposit")?.total ?? 0;
   const savingsWithdrawals = savingsFlowAgg.find((row) => row._id.type === "withdraw")?.total ?? 0;
   const totalSavingsBalance = bank.nationalSavingsBalance ?? 0;
@@ -405,22 +446,94 @@ export async function loadCountryCentralBankDetail(params: {
     savingsDeposits + savingsWithdrawals,
     totalSavingsBalance
   );
-  const breakdownForexPressure =
-    fxDocForBreakdown != null && fxDocForBreakdown.baseRate > 0
-      ? fxDocForBreakdown.rate / fxDocForBreakdown.baseRate - 1.0
-      : 0.0;
+  // Same finite-window FX pass-through the turn uses (never level vs seed baseRate).
+  const breakdownForexPressure = calculateFxInflationPressure(
+    fxDocForBreakdown?.rateHistory ?? [],
+    currentTurn
+  );
 
   const primeRateHistory = policyBank.interestRateHistory?.map((snapshot) => snapshot.rate) ?? [];
   const effectiveRate = computeEffectivePrimeRate(policyBank.primeRate, primeRateHistory);
   const gdp = budgetDoc?.gdp || 27_000_000_000_000;
   const surplusToGdp = (budgetDoc?.surplus ?? 0) / gdp;
-  const moneyForBreakdown = await moneySupplySnapshotsCollection(db).findOne(
-    { currencyCode: nationalCurrency },
-    { sort: { turn: -1 } }
+  const breakdownMoneyCurrency = fxCurrencyCode ?? nationalCurrency;
+  // Turn inflation reads the last settled snapshot strictly before the turn
+  // (`turn < currentTurn`); the money-supply card itself shows the latest row.
+  const [latestMoneySupply, moneyForBreakdown, gapStates] = await Promise.all([
+    moneySupplySnapshotsCollection(db).findOne(
+      { currencyCode: nationalCurrency },
+      { sort: { turn: -1 } }
+    ),
+    moneySupplySnapshotsCollection(db).findOne(
+      { currencyCode: breakdownMoneyCurrency, turn: { $lt: currentTurn } },
+      { sort: { turn: -1 } }
+    ),
+    statesCollection(db)
+      .find(
+        { countryId },
+        { projection: { gdp: 1, outputGap: 1, outputTrendGrowth: 1, realOutputStartTurn: 1 } }
+      )
+      .toArray(),
+  ]);
+  const measuredGap = nationalOutputGap(gapStates ?? [], currentTurn);
+  const eraTargetInflation = getInflationTarget(countryId, gameState?.currentYear);
+  const breakdownTargetInflation = resolveEffectiveInflationTarget(
+    eraTargetInflation,
+    policyBank.targetInflationOverride
   );
+  const breakdownNeutralPrimeRate = getNeutralPrimeRate(countryId, gameState?.currentYear);
+  const breakdownMoneyGrowthCoeff = moneyGrowthCoefficient(
+    resolveMonetaryRegime(fxDocForBreakdown?.monetaryRegime),
+    PEGGED_MONEY_GROWTH_COEFF
+  );
+  const breakdownCentralBankScrutiny =
+    typeof policyBank.chairInfamy === "number" && Number.isFinite(policyBank.chairInfamy)
+      ? policyBank.chairInfamy
+      : 0;
+  const effectivePolicyStancePressure = computeToolkitPolicyPressurePp({
+    basePolicyStancePressure: bank.policyInflationPressure ?? 0,
+    bankReserveRequirement: policyBank.bankReserveRequirement,
+    baselineReserveRequirement: defaultReserveRequirement(getEraUnitScale(gameState?.preset)),
+    iorbRate: policyBank.iorbRate,
+    primeRate: policyBank.primeRate,
+    forwardGuidance: policyBank.forwardGuidance,
+    credibilityMultiplier: transmissionMultiplier(breakdownCentralBankScrutiny),
+  });
+  const nationalCostOfLiving = nationalMetrics?.economic?.costOfLiving?.value ?? 100;
+  const nationalCostOfLivingBaseline = getCostOfLivingNeutralIndex(gameState?.startingYear);
+  const breakdownHousingCostPressure = computeHousingCostPressure(
+    nationalCostOfLiving,
+    nationalCostOfLivingBaseline
+  );
+
+  const consumerExpectationsEnabled = gameConfig?.consumerInflationExpectationsEnabled === true;
+  const persistedInflation = budgetDoc?.economicFactors?.inflationRate ?? 2.5;
+  const reconstructedExpectedHistory = reconstructExpectedInflationHistory({
+    inflationHistory: bank.inflationHistory ?? [],
+    persistedExpectedHistory: bank.expectedInflationHistory ?? [],
+    targetInflation: breakdownTargetInflation,
+    chairInfamy: breakdownCentralBankScrutiny,
+    forwardGuidance: policyBank.forwardGuidance ?? "neutral",
+  });
+  const expectedInflationValue =
+    typeof budgetDoc?.economicFactors?.expectedInflation === "number" &&
+    Number.isFinite(budgetDoc.economicFactors.expectedInflation)
+      ? budgetDoc.economicFactors.expectedInflation
+      : (reconstructedExpectedHistory.at(-1)?.rate ?? persistedInflation);
+  const offTargetInflationStreakValue =
+    typeof budgetDoc?.economicFactors?.offTargetInflationStreak === "number" &&
+    Number.isFinite(budgetDoc.economicFactors.offTargetInflationStreak)
+      ? Math.trunc(budgetDoc.economicFactors.offTargetInflationStreak)
+      : 0;
+  const moneySupplyGrowthForBreakdown =
+    gameConfig?.moneySupplyEnabled === true
+      ? (currentMoneyGrowth(moneyForBreakdown) ?? breakdownGdpGrowth)
+      : breakdownGdpGrowth;
 
   const { rate: computedInflationRate, breakdown: computedInflationBreakdown } =
     calculateInflationWithBreakdown({
+      targetInflation: breakdownTargetInflation,
+      neutralPrimeRate: breakdownNeutralPrimeRate,
       unemployment: breakdownUnemployment,
       gdpGrowth: breakdownGdpGrowth,
       primeRate: policyBank.primeRate,
@@ -429,14 +542,20 @@ export async function loadCountryCentralBankDetail(params: {
       tariffRate: breakdownTariffRate,
       wageGrowth: budgetDoc?.economicFactors?.wageGrowth ?? 3.0,
       commodityPressure: breakdownCommodityPressure,
+      shortagePressure: breakdownShortagePressure,
+      regimeV2Enabled: gameConfig?.inflationRegimeV2Enabled === true,
+      consumerExpectationsEnabled,
+      expectedInflation: expectedInflationValue,
+      offTargetInflationStreak: offTargetInflationStreakValue,
       forexPressure: breakdownForexPressure,
       savingsPressure: breakdownSavingsPressure,
-      previousInflation: budgetDoc?.economicFactors?.inflationRate ?? 2.5,
-      policyStancePressure: bank.policyInflationPressure ?? 0,
-      moneySupplyGrowthPct:
-        gameConfig?.moneySupplyEnabled === true
-          ? (currentMoneyGrowth(moneyForBreakdown) ?? breakdownGdpGrowth)
-          : breakdownGdpGrowth,
+      housingCostPressure: breakdownHousingCostPressure,
+      previousInflation: persistedInflation,
+      policyStancePressure: effectivePolicyStancePressure,
+      moneySupplyGrowthPct: moneySupplyGrowthForBreakdown,
+      moneyGrowthCoeff: breakdownMoneyGrowthCoeff,
+      centralBankScrutiny: breakdownCentralBankScrutiny,
+      ...(measuredGap ? { outputGap: measuredGap.gap, outputGapWeight: measuredGap.weight } : {}),
     });
   const {
     currentInflation: displayInflation,
@@ -447,32 +566,58 @@ export async function loadCountryCentralBankDetail(params: {
     computedRate: computedInflationRate,
     breakdown: computedInflationBreakdown,
   });
+  const consumerExpectationsOutlook = simulateBaselineInflationOutlook({
+    v2Inputs: {
+      targetInflation: breakdownTargetInflation,
+      neutralPrimeRate: breakdownNeutralPrimeRate,
+      unemployment: breakdownUnemployment,
+      gdpGrowth: breakdownGdpGrowth,
+      primeRate: policyBank.primeRate,
+      effectivePrimeRate: effectiveRate,
+      surplusToGdp,
+      tariffRate: breakdownTariffRate,
+      wageGrowth: budgetDoc?.economicFactors?.wageGrowth ?? 3.0,
+      commodityPressure: breakdownCommodityPressure,
+      shortagePressure: breakdownShortagePressure,
+      forexPressure: breakdownForexPressure,
+      savingsPressure: breakdownSavingsPressure,
+      previousInflation: displayInflation,
+      policyStancePressure: effectivePolicyStancePressure,
+      moneySupplyGrowthPct: moneySupplyGrowthForBreakdown,
+      moneyGrowthCoeff: breakdownMoneyGrowthCoeff,
+      centralBankScrutiny: breakdownCentralBankScrutiny,
+      ...(measuredGap ? { outputGap: measuredGap.gap, outputGapWeight: measuredGap.weight } : {}),
+    },
+    expectedInflation: expectedInflationValue,
+    offTargetInflationStreak: offTargetInflationStreakValue,
+    forwardGuidance: policyBank.forwardGuidance ?? "neutral",
+    horizonTurns: 6,
+  });
 
   const nominationWindowOpen = isNominationWindowOpen(bank, currentTurn);
-  const chairSelectionPending = bank.chairSelectionPending
+  const chairSelectionPending = visibleChairPending
     ? {
-        characterId: bank.chairSelectionPending.characterId.toString(),
-        characterName: bank.chairSelectionPending.characterName,
-        pool: bank.chairSelectionPending.pool,
-        proposedAt: bank.chairSelectionPending.proposedAt.toISOString(),
-        proposedAtTurn: bank.chairSelectionPending.proposedAtTurn ?? null,
+        characterId: visibleChairPending.characterId.toString(),
+        characterName: visibleChairPending.characterName,
+        pool: visibleChairPending.pool,
+        proposedAt: visibleChairPending.proposedAt.toISOString(),
+        proposedAtTurn: visibleChairPending.proposedAtTurn ?? null,
         // Turns the nominee has left to accept before the pick auto-lapses and
         // re-selects. Null when proposedAtTurn is absent (legacy pending docs).
         acceptanceTurnsRemaining:
-          typeof bank.chairSelectionPending.proposedAtTurn === "number"
+          typeof visibleChairPending.proposedAtTurn === "number"
             ? Math.max(
                 0,
-                CHAIR_ACCEPTANCE_WINDOW_TURNS -
-                  (currentTurn - bank.chairSelectionPending.proposedAtTurn)
+                CHAIR_ACCEPTANCE_WINDOW_TURNS - (currentTurn - visibleChairPending.proposedAtTurn)
               )
             : null,
       }
     : null;
 
   const pendingChairRequiresMyResponse =
-    bank.chairSelectionPending != null &&
+    visibleChairPending != null &&
     viewer?.character != null &&
-    viewer.character._id.equals(bank.chairSelectionPending.characterId);
+    viewer.character._id.equals(visibleChairPending.characterId);
 
   const nominations = (bank.nominations ?? []).map((nomination) => ({
     characterId: nomination.characterId.toString(),
@@ -614,7 +759,7 @@ export async function loadCountryCentralBankDetail(params: {
   const locInterestAccruedLifetime = locInterestAccrualAgg[0]?.total ?? 0;
   const locInterestReceivedLifetime = locPaymentInterestAgg[0]?.total ?? 0;
   const [moneySupply, eligibleQeBonds] = await Promise.all([
-    Promise.resolve(moneyForBreakdown),
+    Promise.resolve(latestMoneySupply),
     bondsCollection(db)
       .find(
         {
@@ -632,6 +777,7 @@ export async function loadCountryCentralBankDetail(params: {
             marketPrice: 1,
             publicFloat: 1,
             centralBankHoldings: 1,
+            totalIssued: 1,
             qeSupportRatio: 1,
           },
         }
@@ -670,11 +816,43 @@ export async function loadCountryCentralBankDetail(params: {
       committeeDead: hasBoard && !boardCanCarryMotions(policyBank.fomcBoard ?? []),
       currentSavingsPressure: bank.currentSavingsPressure ?? 0,
       currentInflation: displayInflation,
-      targetInflation: getInflationTarget(countryId, gameState?.currentYear),
+      expectedInflation: expectedInflationValue,
+      offTargetInflationStreak: offTargetInflationStreakValue,
+      consumerExpectationsOutlook,
+      inflationRegimeV2Enabled: gameConfig?.inflationRegimeV2Enabled === true,
+      consumerInflationExpectationsEnabled: consumerExpectationsEnabled,
+      inflationRegime: classifyInflationRegime(displayInflation, breakdownTargetInflation),
+      targetInflation: breakdownTargetInflation,
+      eraTargetInflation,
       // The pair the rate API measures the widened hike cap against: stored
       // national inflation and the bank's home-country target.
       rateInflation: rateInflationValue,
-      rateTargetInflation: getInflationTarget(bankHomeCountryId, gameState?.currentYear),
+      rateTargetInflation: resolveEffectiveInflationTarget(
+        getInflationTarget(bankHomeCountryId, gameState?.currentYear),
+        policyBank.targetInflationOverride
+      ),
+      policyTools: {
+        overnightRepoRate: policyBank.overnightRepoRate ?? null,
+        overnightRepoTargetDrain: policyBank.overnightRepoTargetDrain ?? 0,
+        overnightRepoBalance: policyBank.overnightRepoBalance ?? 0,
+        overnightRepoInterestPaidLifetime: policyBank.overnightRepoInterestPaidLifetime ?? 0,
+        iorbRate: resolveIorbRatePercent(policyBank.iorbRate, policyBank.primeRate),
+        iorbRateRaw: policyBank.iorbRate ?? null,
+        iorbInterestPaidLifetime: policyBank.iorbInterestPaidLifetime ?? 0,
+        discountWindowSpreadPp: resolveDiscountWindowSpreadPp(policyBank.discountWindowSpreadPp),
+        discountWindowRate: effectiveDiscountWindowRate(
+          policyBank.primeRate,
+          policyBank.discountWindowSpreadPp
+        ),
+        regQDepositCorridor: policyBank.regQDepositCorridor ?? null,
+        regQLendingCorridor: policyBank.regQLendingCorridor ?? null,
+        bankReserveRequirement: policyBank.bankReserveRequirement ?? null,
+        targetInflationOverride: policyBank.targetInflationOverride ?? null,
+        lastTargetChangeTurn: policyBank.lastTargetChangeTurn ?? null,
+        forwardGuidance: policyBank.forwardGuidance ?? "neutral",
+        forwardGuidanceNote: policyBank.forwardGuidanceNote ?? null,
+        forwardGuidanceTurn: policyBank.forwardGuidanceTurn ?? null,
+      },
       neutralPrimeRate:
         policyCurrency === "EUR"
           ? undefined
@@ -717,6 +895,7 @@ export async function loadCountryCentralBankDetail(params: {
       rateHistory: recentHistory,
       interestRateHistory: policyBank.interestRateHistory ?? [],
       inflationHistory: bank.inflationHistory ?? [],
+      expectedInflationHistory: reconstructedExpectedHistory,
       gdpGrowthHistory: bank.gdpGrowthHistory ?? [],
       savingsFlowHistory: bank.savingsFlowHistory ?? [],
       isChair,
@@ -781,6 +960,19 @@ export async function loadCountryCentralBankDetail(params: {
                 ...bond,
                 _id: bond._id.toString(),
               })),
+              curveSummary: summarizeSovereignCurve(
+                eligibleQeBonds.map((bond) => ({
+                  _id: bond._id.toString(),
+                  couponRate: bond.couponRate,
+                  maturityTurn: bond.maturityTurn,
+                  marketPrice: bond.marketPrice,
+                  publicFloat: bond.publicFloat,
+                  centralBankHoldings: bond.centralBankHoldings ?? 0,
+                  totalIssued: bond.totalIssued ?? 0,
+                  qeSupportRatio: bond.qeSupportRatio ?? 0,
+                })),
+                currentTurn
+              ),
             }
           : null,
       intervention: {

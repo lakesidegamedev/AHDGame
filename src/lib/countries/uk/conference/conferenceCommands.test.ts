@@ -38,11 +38,11 @@ import {
 import {
   getUKPartyConferencesCollection,
   getUKPartyPlatformsCollection,
-} from "@/lib/db/collections/ukPartyConferences";
-import { getUKPartyLeadershipCollection } from "@/lib/db/collections/ukPartyLeadership";
+} from "@/lib/countries/uk/db/ukPartyConferences";
+import { getUKPartyLeadershipCollection } from "@/lib/countries/uk/db/ukPartyLeadership";
 import { pledgeCatalogFor } from "../manifesto/pledgeCatalog";
 import { ApiError } from "@/lib/api/errors";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 
 vi.mock("@/lib/notifications", () => ({ createNotification: vi.fn(async () => undefined) }));
 vi.mock("@/lib/news", () => ({ createSystemNewsPost: vi.fn(async () => undefined) }));

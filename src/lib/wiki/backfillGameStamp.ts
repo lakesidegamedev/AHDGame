@@ -4,7 +4,7 @@
  * "Reseed" note) and auto-generated pages are excluded.
  */
 import type { Db } from "mongodb";
-import type { WikiPage } from "@/lib/db/types";
+import type { WikiPage } from "@/lib/db/types/wikiPage";
 import { getGameStamp } from "@/lib/wiki/gameConfig";
 import { wikiPagesCollection } from "@/lib/db/repositories/wikiPages";
 

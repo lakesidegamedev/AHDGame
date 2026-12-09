@@ -9,14 +9,14 @@
  */
 import type { CountryId } from "./countries";
 import type { CabinetPositionMechanics } from "./cabinetMechanicsTypes";
-import { UK_CABINET_MECHANICS } from "./ukCabinetMechanics";
-import { US_CABINET_MECHANICS } from "./usCabinetMechanics";
-import { JP_CABINET_MECHANICS } from "./jpCabinetMechanics";
-import { IE_CABINET_MECHANICS } from "./ieCabinetMechanics";
-import { DE_CABINET_MECHANICS } from "./deCabinetMechanics";
-import { CN_CABINET_MECHANICS } from "./cnCabinetMechanics";
-import { NG_CABINET_MECHANICS } from "./ngCabinetMechanics";
-import { RU_CABINET_MECHANICS } from "./ruCabinetMechanics";
+import { UK_CABINET_MECHANICS } from "../countries/uk/cabinet/mechanics";
+import { US_CABINET_MECHANICS } from "../countries/us/cabinet/mechanics";
+import { JP_CABINET_MECHANICS } from "@/lib/countries/jp/cabinet/mechanics";
+import { IE_CABINET_MECHANICS } from "@/lib/countries/ie/cabinet/ieCabinetMechanics";
+import { DE_CABINET_MECHANICS } from "@/lib/countries/de/cabinet/deCabinetMechanics";
+import { CN_CABINET_MECHANICS } from "../countries/cn/cabinet/cnCabinetMechanics";
+import { NG_CABINET_MECHANICS } from "@/lib/countries/ng/cabinet/ngCabinetMechanics";
+import { RU_CABINET_MECHANICS } from "@/lib/countries/ru/cabinet/ruCabinetMechanics";
 import { DD_CABINET_MECHANICS } from "./ddCabinetMechanics";
 import {
   EASTERN_BLOC_GENERAL_SECRETARY_CABINET_MECHANICS,

@@ -5,7 +5,10 @@
  */
 import { createHash } from "node:crypto";
 import { ObjectId, type Db, type ClientSession } from "mongodb";
-import type { Character, ElectedOfficial, GameState, NPP } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
 import { type BgFoundingAssemblyRecord } from "./foundingCount1990";

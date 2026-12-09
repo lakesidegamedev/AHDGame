@@ -1,4 +1,4 @@
-import type { GameConfig } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { FRESH_WORLD_GAME_CONFIG_FLAGS } from "./featureFlagDefaults";
 
 export const gameConfig: GameConfig = {

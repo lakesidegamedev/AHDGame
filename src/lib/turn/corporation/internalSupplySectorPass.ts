@@ -10,6 +10,7 @@ import {
 import { settleConsumedInternalDiscounts } from "@/lib/market/internalSupply/rules";
 import { settleGroupDiscounts } from "@/lib/corporations/groups/rules/discounts";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
+import { sectorIdHex } from "./sectorTurnSharedCache";
 import type { CommodityType } from "@/lib/constants/commodities";
 
 /** Shared empty maps: most sectors consume no internal supply and no group output. */
@@ -19,32 +20,57 @@ const NO_OUTPUT_UNITS: ReadonlyMap<string, number> = new Map();
 export function prepareInternalSupplySectorResults(
   env: SectorTurnEnv
 ): Map<string, SectorTurnResult> | undefined {
+  const trades = env.market.internalSupplyTrades ?? [];
   const groupReceipts = env.market.groupSupplyReceipts ?? [];
-  if (!env.market.internalSupplyTrades?.length && !groupReceipts.some((r) => (r.discount ?? 0) > 0))
-    return undefined;
+  if (!trades.length && !groupReceipts.some((r) => (r.discount ?? 0) > 0)) return undefined;
   const results = new Map<string, SectorTurnResult>();
-  // The pre-pass is DB-free. Cache results, including their update collectors;
-  // the normal corporation loop consumes them instead of running sectors again.
+  const targets = new Map<string, Set<string>>();
+  const addTarget = (corpId: string, sectorId: string) => {
+    const ids = targets.get(corpId) ?? new Set<string>();
+    ids.add(sectorId);
+    targets.set(corpId, ids);
+  };
+  if (env.isFunded) {
+    for (const trade of trades) {
+      addTarget(trade.buyerCorpId, trade.buyerSectorId);
+      addTarget(trade.supplierCorpId, trade.supplierSectorId);
+    }
+    for (const receipt of groupReceipts) {
+      addTarget(receipt.buyerId, receipt.buyerSectorId);
+      addTarget(receipt.supplierId, receipt.supplierSectorId);
+    }
+  }
+
+  // The corporation loop reuses these results so labour and update collectors run once.
   env.market.internalSupplyDiscountCostBySectorId = undefined;
   for (const corp of env.lookups.corporations) {
-    const sectors = env.lookups.sectorsByCorp.get(corp._id.toString()) ?? [];
-    for (const sector of sectors)
+    const corpId = sectorIdHex(corp._id);
+    const ids = targets.get(corpId);
+    if (env.isFunded && !ids) continue;
+    const sectors = env.lookups.sectorsByCorp.get(corpId) ?? [];
+    let remaining = ids?.size;
+    for (const sector of sectors) {
+      const sectorId = sectorIdHex(sector._id);
+      if (ids && !ids.has(sectorId)) continue;
       results.set(
-        sector._id.toString(),
+        sectorId,
         processSector(
           env,
           corp,
           sector,
           sectors.length,
           resolveSectorHostCurrencyCode(sector, corp),
-          fxRateForSectorHostFromMap(sector, corp, env.lookups.exchangeRatesByCurrency)
+          fxRateForSectorHostFromMap(sector, corp, env.lookups.exchangeRatesByCurrency),
+          false,
+          false,
+          undefined,
+          sectorId,
+          corpId
         )
       );
+      if (remaining !== undefined && --remaining === 0) break;
+    }
   }
-  // Both settlement passes look sectors up by the ids their trades and receipts
-  // name, so only those ids need a row. Building the full map allocated one
-  // entry per sector in the world for a handful of consumers.
-  const trades = env.market.internalSupplyTrades ?? [];
   const consumption = new Map<string, ReadonlyMap<CommodityType, number>>();
   const groupOutputs = new Map<string, ReadonlyMap<string, number>>();
   const consumptionFor = (id: string) => {

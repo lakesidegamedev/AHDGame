@@ -5,7 +5,7 @@ vi.mock("@/lib/db/sessionDb", async (original) => ({
 }));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
-import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { bulkOps, createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/news", () => ({ createSystemNewsPost: vi.fn().mockResolvedValue(undefined) }));
 
@@ -232,10 +232,12 @@ describe("seedAdmittedStatePolitics", () => {
     expect(orgOps.map((op) => op.updateOne.filter._id).sort()).toEqual(["AK_1", "AK_2"]);
     expect(orgOps.every((op) => op.updateOne.upsert)).toBe(true);
 
-    const orgWrites = db.collectionMocks.statePartyOrg!.updateOne.mock.calls;
+    const orgWrites = bulkOps(db.collectionMocks.statePartyOrg!.bulkWrite).filter(
+      ([, update]) => !update.$setOnInsert
+    );
     expect(orgWrites.some((call) => (call[0] as { _id: string })._id === "AK_1")).toBe(true);
     expect(orgWrites.some((call) => (call[0] as { _id: string })._id === "AK_2")).toBe(true);
-    expect(db.collectionMocks.stateRegistrationPool!.updateOne).toHaveBeenCalledWith(
+    expect(bulkOps(db.collectionMocks.stateRegistrationPool!.bulkWrite)).toContainEqual([
       { _id: "US_AK" },
       expect.objectContaining({
         $set: expect.objectContaining({
@@ -245,13 +247,14 @@ describe("seedAdmittedStatePolitics", () => {
           unregistered: 14,
         }),
       }),
-      { upsert: true }
-    );
+    ]);
   });
 
   it("does not duplicate officials when the state already has some", async () => {
     db.collection("electedOfficials");
-    db.collectionMocks.electedOfficials!.countDocuments.mockResolvedValue(2);
+    db.collectionMocks.electedOfficials!.find.mockReturnValue({
+      toArray: async () => [{ state: "AK" }],
+    });
 
     await seedAdmittedStatePolitics(db as unknown as Db, [decision], new Date("2026-01-01"));
 
@@ -260,6 +263,24 @@ describe("seedAdmittedStatePolitics", () => {
     expect(db.collectionMocks.seats!.bulkWrite).toHaveBeenCalled();
     // Orgs still upsert even when officials already exist.
     expect(db.collectionMocks.statePartyOrg!.bulkWrite).toHaveBeenCalled();
+  });
+
+  it("batches two states and seeds officials only for the state without a delegation", async () => {
+    const officials = db.collection("electedOfficials");
+    officials.find.mockReturnValue({ toArray: async () => [{ state: "AK" }] });
+    await seedAdmittedStatePolitics(
+      db as unknown as Db,
+      [decision, { ...decision, stateId: "HI", name: "Hawaii" }],
+      new Date("2026-01-01"),
+      "1953-default"
+    );
+    expect(officials.find).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks.seats!.bulkWrite).toHaveBeenCalledTimes(1);
+    expect(bulkOps(db.collectionMocks.seats!.bulkWrite)).toHaveLength(10);
+    expect(officials.insertMany).toHaveBeenCalledTimes(1);
+    expect(officials.insertMany.mock.calls[0]?.[0]).toEqual(
+      Array.from({ length: 3 }, () => expect.objectContaining({ state: "HI" }))
+    );
   });
 
   it("creates no elections — the perpetual spawner owns that schedule", async () => {
@@ -322,13 +343,12 @@ describe("seedAdmittedStatePolitics — party roster drifted from the seed", () 
       "1953-default"
     );
 
-    expect(db.collectionMocks.stateRegistrationPool!.updateOne).toHaveBeenCalledWith(
+    expect(bulkOps(db.collectionMocks.stateRegistrationPool!.bulkWrite)).toContainEqual([
       { _id: "US_AK" },
       expect.objectContaining({
         $set: expect.objectContaining({ independent: 24, unregistered: 14 }),
       }),
-      { upsert: true }
-    );
+    ]);
   });
 
   it("falls back to the canonical seed name so the renamed party still gets its shares", async () => {
@@ -341,7 +361,9 @@ describe("seedAdmittedStatePolitics — party roster drifted from the seed", () 
 
     // AK's 1953 override gives REP org 22 / reg 30 — those must land on the
     // renamed GOP row (sequentialId 6), not be silently dropped.
-    const orgWrites = db.collectionMocks.statePartyOrg!.updateOne.mock.calls;
+    const orgWrites = bulkOps(db.collectionMocks.statePartyOrg!.bulkWrite).filter(
+      ([, update]) => !update.$setOnInsert
+    );
     const gopWrite = orgWrites.find((call) => (call[0] as { _id: string })._id === "AK_6");
     expect(gopWrite).toBeDefined();
     expect(gopWrite![1]).toEqual(

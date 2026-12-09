@@ -27,7 +27,7 @@ import {
   type GovernmentType,
 } from "@/lib/constants/countries";
 import type { CountryGameState, GameState } from "@/lib/db/types/gameState";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { UnifiedCabinetMember } from "@/lib/db/types/unifiedCabinetMember";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";

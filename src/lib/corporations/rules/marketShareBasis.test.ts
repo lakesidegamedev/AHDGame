@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import type { CorporateSector, State } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
+import type { State } from "@/lib/db/types/state";
 import {
   buildMarketShareBySectorId,
   buildNationalDominanceShareBySectorId,

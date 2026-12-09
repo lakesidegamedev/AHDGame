@@ -7,6 +7,7 @@ import { ruRegions1953 } from "./data/ruRegions1953";
 import { sovietUnionRegions1991 } from "./data/sovietUnionRegions1991";
 import { ruRegions2027 } from "./data/ruRegions2027";
 import { ruStateMetrics } from "./data/ruStateMetrics";
+import { buildColdWarRepublicCensus } from "./data/coldWarRepublicCensus";
 import {
   RU_ADJACENCY_MAP,
   RU_INCOME_ANCHORS,
@@ -36,8 +37,8 @@ const regionNames: Record<string, string> = Object.fromEntries(
 );
 
 const censusBundles = {
-  "1953-default": ruRegionCensusData1953,
-  "1979-default": ruRegionCensusData,
+  "1953-default": { ...ruRegionCensusData1953, ...buildColdWarRepublicCensus("1953-default") },
+  "1979-default": { ...ruRegionCensusData, ...buildColdWarRepublicCensus("1979-default") },
 };
 
 const metricPresetBundles = {

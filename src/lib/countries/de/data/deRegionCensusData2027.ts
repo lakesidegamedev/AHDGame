@@ -16,7 +16,7 @@
  * - Urbanization: structural and held constant from 2023.
  */
 
-import type { DERegionLayer1 } from "@/lib/seeds/de/deRegionCensusData";
+import type { DERegionLayer1 } from "@/lib/countries/de/data/deRegionCensusData";
 
 export const deRegionCensusData2027: Record<string, DERegionLayer1> = {
   // ── Süden ──────────────────────────────────────────────────────────────────

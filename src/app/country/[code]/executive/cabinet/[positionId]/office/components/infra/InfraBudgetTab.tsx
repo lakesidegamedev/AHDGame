@@ -2,8 +2,9 @@
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import type { InfraSummaryView } from "../../useCabinetOffice";
-import { INFRA_UPKEEP_UNIT } from "@/lib/constants/cabinetInfra";
-import { SectionCard, Meter } from "../dossier";
+import { INFRA_UPKEEP_UNIT } from "@/lib/constants/cabinetInfraTables";
+import { SectionCard } from "../dossier/SectionCard";
+import { Meter } from "../dossier/Meter";
 import { fmtMoneyM, fmtMoneyAbs } from "./infraUi";
 
 export function InfraBudgetTab({

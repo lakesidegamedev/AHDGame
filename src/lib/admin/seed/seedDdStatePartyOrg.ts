@@ -1,7 +1,10 @@
 import type { Db } from "mongodb";
 import { missingPresetEntry } from "@/lib/seeds/contract/seedContractError";
-import type { StatePartyOrg } from "@/lib/db/types";
-import { getDdRegionOrg, getDdPartyTreasury } from "@/lib/seeds/dd/ddStatePartyOrgCalculations";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import {
+  getDdRegionOrg,
+  getDdPartyTreasury,
+} from "@/lib/countries/dd/data/ddStatePartyOrgCalculations";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import type { Document } from "mongodb";

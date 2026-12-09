@@ -1,7 +1,7 @@
 import {
   NPP_DEFAULT_BUDGET_SOFTNESS,
   NPP_DEFAULT_CREDIT_AGGRESSIVENESS,
-} from "@/lib/constants/commandEconomy";
+} from "@/lib/constants/commandEconomyTables";
 
 function firstFinite(values: Array<number | undefined | null>, lo: number, hi: number): number {
   for (const value of values) {

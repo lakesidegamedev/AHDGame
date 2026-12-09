@@ -4,7 +4,7 @@
  * complete family and leaves partial or failed certifications for a later retry.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { logger } from "@/lib/observability/logger";
 import { certifyRussianCouncilElection } from "./councilElectionResult";
 import { certifyRussianCouncilRepeat } from "./councilRepeatResult";

@@ -11,7 +11,7 @@ import { DEFAULT_LEGACY_COUNTRY_ID } from "@/lib/constants/countries";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import type { ResetPresetId } from "@/lib/seeds/presetSelector";
 import { selectStatesBundleForPreset } from "@/lib/admin/seed/seedStates";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { JP_GEOGRAPHY } from "@/lib/countries/jp/geography";
 import { UK_GEOGRAPHY } from "@/lib/countries/uk/geography";
 import { DE_GEOGRAPHY } from "@/lib/countries/de/geography";
@@ -26,6 +26,7 @@ import { HU_GEOGRAPHY } from "@/lib/countries/hu/geography";
 import { CS_GEOGRAPHY } from "@/lib/countries/cs/geography";
 import { PL_GEOGRAPHY } from "@/lib/countries/pl/geography";
 import { RU_GEOGRAPHY } from "@/lib/countries/ru/geography";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import {
   MODERN_2019_NATIONALS,
   modernRegions2019,
@@ -72,7 +73,19 @@ export function regionBundleFor(countryId: CountryId, preset: string): State[] |
   return maps[resolvedPreset as ResetPresetId] ?? maps["2019-default"] ?? null;
 }
 
-export function expectedRegionCount(countryId: CountryId, preset: string): number | null {
+export function expectedRegionCount(
+  countryId: CountryId,
+  preset: string,
+  ruColdWarRepublicRegions = false
+): number | null {
+  if (
+    ruColdWarRepublicRegions &&
+    countryHasFeature("ruAdmin", countryId) &&
+    (preset === "1953-default" || preset === "1979-default")
+  ) {
+    const rows = RU_GEOGRAPHY.regionBundles[preset];
+    return rows ? rows.filter((row) => !NATIONAL_SCOPE_IDS.has(String(row._id))).length + 5 : null;
+  }
   if (preset === "2019-default" && countryId in MODERN_2019_NATIONALS)
     return modernRegions2019(countryId as Modern2019CountryId).length;
   if (countryId === DEFAULT_LEGACY_COUNTRY_ID) {

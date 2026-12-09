@@ -1,7 +1,7 @@
 import type { ObjectId } from "mongodb";
 import type { AlignmentPoleId } from "@/lib/constants/alignmentEras";
 import type { AlignmentCountryKey } from "@/lib/constants/alignmentRoster";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { InternationalOrganizationId } from "@/lib/constants/internationalOrganizations";
 
 /**

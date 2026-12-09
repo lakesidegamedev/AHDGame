@@ -2,7 +2,9 @@
  * Vacant seats are excluded; multi-seat delegations retain their seat count.
  */
 import type { Db } from "mongodb";
-import type { ElectedOfficial, NPP, PoliticalParty } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getPartyHex } from "@/lib/utils/politics";
 import { charactersCollection } from "@/lib/db/repositories/characters";

@@ -1,14 +1,15 @@
+import { accountPairMayTrade } from "@/lib/market/producerMarket/accountPairRules";
 import type { Db } from "mongodb";
 import type { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api/errors";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import { isCurtained } from "@/lib/constants/commandEconomy";
+import { isCurtained } from "@/lib/economy/rules/commandEconomy";
 import { COUNTRY_ORDER } from "@/lib/constants/countries";
 import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commodities";
 import type { CountryId } from "@/lib/constants/countries";
 import type { Corporation } from "@/lib/db/types/corporation";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { GameState } from "@/lib/db/types/gameState";
 import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
@@ -23,6 +24,7 @@ import {
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { consumerEconomyShare } from "@/lib/market/producerMarket/consumerEconomyRules";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
 
 /**
@@ -127,6 +129,13 @@ export async function checkSupplyContractParties(
   args: { supplier: GuardedCorp; buyer: GuardedCorp; commodity: CommodityType }
 ): Promise<string | null> {
   const { supplier, buyer, commodity } = args;
+  const blocked = new Map([
+    [supplier._id.toHexString(), new Set(supplier.blockedTradeCorporationIds ?? [])],
+    [buyer._id.toHexString(), new Set(buyer.blockedTradeCorporationIds ?? [])],
+  ]);
+  if (!accountPairMayTrade(blocked, buyer._id.toHexString(), supplier._id.toHexString())) {
+    return "One of these companies has blocked trade with the other.";
+  }
   if (resolveRelatedParty(supplier, buyer) && !shareFormalizedGroup(supplier, buyer)) {
     return RELATED_PARTY_MESSAGE;
   }
@@ -166,16 +175,26 @@ export async function checkSupplyAgreementReach(
     readerIsBuyer: boolean;
   }
 ): Promise<string | null> {
-  const [sectors, world] = await Promise.all([
+  const [sectors, world, config] = await Promise.all([
     corporateSectorsCollection(db)
       .find({ corporationId: args.buyer._id }, { projection: REACH_SECTOR_PROJECTION })
       .toArray(),
     gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }),
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { producerConsumerEconomyStage: 1, producerConsumerEconomyStartTurn: 1 } }
+    ),
   ]);
+  const currentTurn = world?.currentTurn ?? 0;
+  const consumerShare = consumerEconomyShare(
+    config?.producerConsumerEconomyStage,
+    config?.producerConsumerEconomyStartTurn,
+    currentTurn
+  );
   const problem = supplyAgreementReachProblem({
     commodity: args.commodity,
     stateId: args.stateId,
-    buyerUse: buyerCommodityUse(sectors, args.commodity, world?.currentTurn ?? 0),
+    buyerUse: buyerCommodityUse(sectors, args.commodity, currentTurn, consumerShare),
   });
   if (!problem) return null;
   return supplyReachMessage(problem, {

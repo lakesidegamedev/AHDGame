@@ -109,7 +109,7 @@ describe("nominal GDP in the metric engine", () => {
     const b = setOf(priced.states, "s_us");
     expect(b.capitalStock).toBeCloseTo(a.capitalStock!, 6);
     expect(b.gdp).toBeCloseTo(a.gdp! * 2, 4);
-    expect(setOf(priced.budgets, "federal").priceIndex).toBeCloseTo(2, 12);
+    expect(setOf(priced.budgets, "federal")).not.toHaveProperty("priceIndex");
   });
 
   it("adds a turn of inflation to the nominal level and advances the index", async () => {

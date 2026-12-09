@@ -1,4 +1,4 @@
-import type { MetricPresetBundle } from "@/lib/seeds/uk/ukMetricPresets";
+import type { MetricPresetBundle } from "@/lib/countries/uk/data/ukMetricPresets";
 
 /**
  * 1953 USSR overlay. The base ruStateMetrics bundle carries ~1979 values;

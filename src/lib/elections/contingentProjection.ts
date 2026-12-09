@@ -21,14 +21,11 @@
  * resolution or `allocateSeats`, and legacy seat floor.
  */
 import { ObjectId, type Db } from "mongodb";
-import type {
-  Election,
-  ElectionCandidate,
-  ElectionVoteTally,
-  ElectedOfficial,
-  GameState,
-  NPP,
-} from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   assessContingentEvRisk,

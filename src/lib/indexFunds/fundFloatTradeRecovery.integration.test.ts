@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MongoClient, ObjectId, type Db } from "mongodb";
-import type { IndexFund } from "@/lib/db/types";
+import type { IndexFund } from "@/lib/db/types/indexFund";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { getDb } from "@/lib/mongodb";
 import { executeFundShareBuy, type FundShareBuyBatch } from "./fundCron";
@@ -291,12 +291,12 @@ describe("fund float sale policies", () => {
       }>("equityMarketPools")
       .insertOne({
         _id: "USD",
-        cashLocal: 495,
-        targetCashLocal: 495,
+        cashLocal: 497.5,
+        targetCashLocal: 497.5,
         lifetime: { salesOut: 0 },
       });
     const result = await sellFundHoldingShares(f.db, f.fund, f.corpId, 10, { turn: 7 });
-    expect(result).toMatchObject({ sharesSold: 5, cashRaisedAnchor: 495 });
+    expect(result).toMatchObject({ sharesSold: 5, cashRaisedAnchor: 497.5 });
     expect(
       await f.db
         .collection<{
@@ -306,13 +306,13 @@ describe("fund float sale policies", () => {
           lifetime?: { salesOut: number };
         }>("equityMarketPools")
         .findOne({ _id: "USD" })
-    ).toMatchObject({ cashLocal: 0, lifetime: { salesOut: 495 } });
+    ).toMatchObject({ cashLocal: 0, lifetime: { salesOut: 497.5 } });
     expect(await f.db.collection("corporations").findOne({ _id: f.corpId })).toMatchObject({
       liquidCapital: 1000,
     });
     expect(
       await f.db.collection("financialTxLog").find({ subjectType: "fund" }).toArray()
-    ).toMatchObject([{ amount: 495, anchorAmount: 495 }]);
+    ).toMatchObject([{ amount: 497.5, anchorAmount: 497.5 }]);
   });
   it("keeps an explicit issuer buyout at mid with a depleted pool", async () => {
     const f = fixture("sell");

@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
-import type { ElectionVoteTally } from "@/lib/db/types";
+import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { incumbentShareFromFinalizedTally } from "./incumbentSeatShare";
 
 describe("incumbency after ranked transfers", () => {

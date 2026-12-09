@@ -30,6 +30,7 @@ import { StateLeanPanel } from "./StateLeanPanel";
 import { MapFallback } from "./MapFallback";
 import { useResourceMapData } from "./useResourceMapData";
 import { useFreightDemandData } from "./useFreightDemandData";
+import { registrationCell, useVoterRegistrationData } from "./useVoterRegistrationData";
 import {
   formatFreightTeu,
   freightHaulExceedsCapacity,
@@ -63,6 +64,7 @@ type USMapMode =
   | "population"
   | "representation"
   | "partyOrg"
+  | "voterRegistration"
   | "senate"
   | "house"
   | "governor"
@@ -217,6 +219,7 @@ export function USMapWithModes({
 
   const resourceData = useResourceMapData(mode, config.id, resourceType);
   const freightData = useFreightDemandData(mode, config.id);
+  const registration = useVoterRegistrationData(mode, config.id);
   const freightOverCapacity = Object.entries(freightData.states)
     .filter(([, entry]) => freightHaulExceedsCapacity(entry))
     .sort(([, a], [, b]) => b.total - (b.capacity ?? 0) - (a.total - (a.capacity ?? 0)));
@@ -326,7 +329,9 @@ export function USMapWithModes({
       ...Object.keys(presidential),
     ]);
 
-    if (mode === "sectorBonuses") {
+    if (mode === "voterRegistration") {
+      for (const stateId of rosterIds) stateData[stateId] = registrationCell(stateId, registration);
+    } else if (mode === "sectorBonuses") {
       for (const stateId of allStateIds) {
         stateData[stateId] = sectorSpecializationMapEntry(stateId, stateId, mapData);
       }
@@ -461,7 +466,7 @@ export function USMapWithModes({
     }
 
     return { stateData, senateSplitData, senateSplitMode };
-  }, [mapData, mode, leanAxis, resourceData, resourceToggle, freightData, t]);
+  }, [mapData, mode, leanAxis, resourceData, resourceToggle, freightData, registration, t]);
 
   // Live political roster — earlier eras with fewer states (48 under 1953)
   // render correctly. Falls back to the modern 50 while the overview loads.
@@ -571,6 +576,7 @@ export function USMapWithModes({
                           "electoralAllocation",
                           "presidential",
                           "partyOrg",
+                          "voterRegistration",
                         ],
                       },
                       {
@@ -967,34 +973,42 @@ export function USMapWithModes({
                       mode={mode}
                       cells={stateData}
                       values={
-                        mode === "electoralAllocation"
-                          ? mapData.electoralVotesByState
-                          : mode === "resources"
-                            ? Object.fromEntries(
-                                Object.entries(resourceData).map(([id, entry]) => [
-                                  id,
-                                  resourceToggle === "capacity"
-                                    ? entry.capacity
-                                    : entry[resourceToggle] * 100,
-                                ])
+                        mode === "voterRegistration"
+                          ? Object.fromEntries(
+                              Object.entries(registration.states).flatMap(([id, row]) =>
+                                row.share === null ? [] : [[id, row.share]]
                               )
-                            : mode === "logistics"
+                            )
+                          : mode === "electoralAllocation"
+                            ? mapData.electoralVotesByState
+                            : mode === "resources"
                               ? Object.fromEntries(
-                                  Object.entries(freightData.states).map(([id, entry]) => [
+                                  Object.entries(resourceData).map(([id, entry]) => [
                                     id,
-                                    entry.capacity ?? entry.total,
+                                    resourceToggle === "capacity"
+                                      ? entry.capacity
+                                      : entry[resourceToggle] * 100,
                                   ])
                                 )
-                              : undefined
+                              : mode === "logistics"
+                                ? Object.fromEntries(
+                                    Object.entries(freightData.states).map(([id, entry]) => [
+                                      id,
+                                      entry.capacity ?? entry.total,
+                                    ])
+                                  )
+                                : undefined
                       }
                       valueUnit={
-                        mode === "electoralAllocation"
-                          ? t("electoralVotes")
-                          : mode === "resources"
-                            ? resourceToggle === "capacity"
-                              ? t("unitsPerTurn")
-                              : "%"
-                            : t("freightUnits")
+                        mode === "voterRegistration"
+                          ? "%"
+                          : mode === "electoralAllocation"
+                            ? t("electoralVotes")
+                            : mode === "resources"
+                              ? resourceToggle === "capacity"
+                                ? t("unitsPerTurn")
+                                : "%"
+                              : t("freightUnits")
                       }
                     />
                   )}

@@ -1,4 +1,4 @@
-import type { LegislationType } from "@/lib/db/types";
+import type { LegislationType } from "@/lib/db/types/legislation";
 
 const LEGACY_TO_CANONICAL: Record<string, string> = {
   us_federal_corporate_tax_rate: "us_federal_domestic_corporate_tax_rate",

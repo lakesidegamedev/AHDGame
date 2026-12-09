@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { AltLink } from "../types";
+import type { AltLink } from "@/lib/db/types/altDetection";
 import type { CollectionSource } from "./source";
 
 /**

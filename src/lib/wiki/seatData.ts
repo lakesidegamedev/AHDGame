@@ -5,7 +5,10 @@
  * - house: state's House delegation (lumped)
  */
 import { getDb } from "@/lib/mongodb";
-import type { State, ElectedOfficial, NPP, PoliticalParty } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
 import { SENATE_CLASSES } from "@/lib/constants";
 import { buildCharacterHref, buildNppHref } from "@/lib/utils/profileUrls";
 import { charactersCollection } from "@/lib/db/repositories/characters";

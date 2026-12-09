@@ -1,6 +1,7 @@
 import type { Db, ObjectId } from "mongodb";
 import { ObjectId as ObjectIdCtor } from "mongodb";
-import type { PoliticalParty, WikiPage } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { WikiPage } from "@/lib/db/types/wikiPage";
 import { corporationWikiSlug, partyWikiSlug, playerWikiSlug } from "./playerPages";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";

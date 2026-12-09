@@ -16,7 +16,8 @@
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { ElectedOfficial, State } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { State } from "@/lib/db/types/state";
 import type { EnactedLaw, StateBudget } from "@/lib/db/types/budget";
 import {
   canonicalizeLegislationTypeId,

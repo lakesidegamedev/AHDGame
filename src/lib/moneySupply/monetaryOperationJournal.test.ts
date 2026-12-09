@@ -67,6 +67,31 @@ function state(memory: ReturnType<typeof world>) {
   };
 }
 describe("journaled monetary commands", () => {
+  it("rejects a QE quote the pool cannot represent before exchanging bonds", async () => {
+    const memory = world(true);
+    const db = memory as unknown as Db;
+    const poolCash = 85_651_904_935_729.5;
+    await memory
+      .collection("bondMarketPools")
+      .updateOne({ _id: "USD" }, { $set: { cashLocal: poolCash } });
+    await memory
+      .collection("bonds")
+      .updateOne(
+        { _id: bondId },
+        { $set: { publicFloat: 30_000, totalIssued: 30_010_000, marketPrice: 1.5946 } }
+      );
+
+    await expect(executeMonetaryOperation(db, { ...command(), units: 23_731 })).rejects.toThrow(
+      /cannot represent the purchase price/
+    );
+    const { bank, bond, pool } = state(memory);
+    expect(bond).toMatchObject({ publicFloat: 30_000, centralBankHoldings: 10 });
+    expect(pool.cashLocal).toBe(poolCash);
+    expect(bank.pendingLiquidityOperationId).toBeUndefined();
+    expect(memory.collection("bankMoneyMoves").docs).toHaveLength(0);
+    expect(memory.collection("ledgerEntries").docs).toHaveLength(0);
+  });
+
   it.each(["qe", "qt", "treasury_advance"] as const)(
     "keeps the original %s result across concurrent and later retries",
     async (type) => {

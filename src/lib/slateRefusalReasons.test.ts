@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SlateRefusalReason } from "@/lib/db/types";
+import type { SlateRefusalReason } from "@/lib/db/types/recruitmentSlate";
 import {
   SLATE_FILING_FAILURE_REASONS,
   SLATE_REFUSAL_LABEL,

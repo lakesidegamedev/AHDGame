@@ -35,11 +35,11 @@ import {
   DISSOLUTION_SECTOR_SALVAGE_FRACTION,
   RESTRUCTURE_SECTOR_SALVAGE_FRACTION,
 } from "@/lib/constants/corporations";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { buildMarketContext } from "@/lib/market/marketContext";
 import { processSector, type SectorTurnEnv } from "@/lib/turn/corporation/sectorTurn";
 import type { CorporationLookups } from "@/lib/turn/corporation/types";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 const YEAR = 1953;
 const UNITS = 10_000;

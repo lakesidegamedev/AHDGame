@@ -9,7 +9,7 @@
  * into subsidiaries does not keep it under the threshold.
  */
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import {
   fetchMarketSharePercentForSectors,
   fetchSectorMarketSharePercent,

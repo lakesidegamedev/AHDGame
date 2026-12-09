@@ -55,10 +55,10 @@ export async function PATCH(request: Request, { params }: RouteParams) {
       return errorResponse(400, "That is already your ticker symbol");
     }
 
-    const conflict = await corporationsCollection(db).findOne({
-      tickerSymbol: newTicker,
-      _id: { $ne: corporation._id },
-    });
+    const conflict = await corporationsCollection(db).findOne(
+      { tickerSymbol: newTicker, _id: { $ne: corporation._id } },
+      { projection: { _id: 1 } }
+    );
     if (conflict) {
       return errorResponse(409, "That ticker is already in use by another corporation");
     }

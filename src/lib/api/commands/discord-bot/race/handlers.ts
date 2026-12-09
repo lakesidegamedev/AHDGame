@@ -17,7 +17,7 @@ import { computeElectoralVotes } from "@/lib/elections/electoralVoteService";
 import { buildCharacterHref, buildNppHref } from "@/lib/utils/profileUrls";
 import { toAbsoluteUploadUrl } from "@/lib/discord";
 import { buildActiveVisibleNppEndorsementFilter } from "@/lib/nppEndorsements";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -30,8 +30,9 @@ import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { playerEndorsementsCollection } from "@/lib/db/repositories/playerEndorsements";
 import { nppEndorsementsCollection } from "@/lib/db/repositories/nppEndorsements";
 import { primarySnapshotsCollection } from "@/lib/db/repositories/primarySnapshots";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 // GET /api/discord-bot/race — Returns detailed election race data including candidates, vote tallies, and phase information.
 // Auth: requireAdminOrApiKey
@@ -113,8 +114,10 @@ export async function GET(request: Request) {
     }
 
     if (!election) {
-      // eslint-disable-next-line local/no-uncoded-error-response -- diagnostic payload answered with 200, not an error response
-      return NextResponse.json({ found: false, error: "No matching election found" });
+      return NextResponse.json(
+        { found: false, error: "No matching election found" },
+        { status: 200 }
+      );
     }
 
     // Fetch everything we need for the detail view

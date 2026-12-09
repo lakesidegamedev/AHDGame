@@ -1,10 +1,8 @@
 import { describe, it, expect } from "vitest";
-import type {
-  State,
-  CensusGroupView,
-  StateDemographicTurnout,
-  StatePartyOrg,
-} from "@/lib/db/types";
+import type { CensusGroupView } from "@/lib/db/types/demographics";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { buildNationwideElectoratePreload } from "./nationwideElectorate";
 
 function makeState(id: string, population: number, overrides: Partial<State> = {}): State {

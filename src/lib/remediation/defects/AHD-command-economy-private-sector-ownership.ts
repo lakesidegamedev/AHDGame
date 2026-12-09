@@ -1,5 +1,6 @@
 import { ObjectId, type Db, type UpdateFilter } from "mongodb";
-import type { Corporation, CorporateSector, NationalizationAuction } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { NationalizationAuction } from "@/lib/db/types/nationalizationAuction";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import {

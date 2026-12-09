@@ -6,7 +6,8 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { getDb } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { PoliticalParty, StatePartyOrg } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { getReferendumCollection } from "@/lib/db/collections/referendum";
 import { canDeclarePartyPosition } from "@/lib/parties/access";
 import { declarePartyPosition, withdrawPartyPosition } from "@/lib/referendum/partyPositions";
@@ -59,7 +60,10 @@ export async function POST(
       return errorResponse(400, "You are not in a party.");
     }
     const [partyDoc, stateParty] = await Promise.all([
-      politicalPartiesCollection(db).findOne({ countryId, sequentialId: Number(partyId) }),
+      politicalPartiesCollection(db).findOne(
+        { countryId, sequentialId: Number(partyId) },
+        { projection: { abbreviation: 1, chairId: 1, viceChairId: 1, treasurerId: 1 } }
+      ),
       statePartyOrgCollection(db).findOne({
         countryId,
         stateId: ref.regionId,

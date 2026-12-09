@@ -3,9 +3,9 @@
  * It preserves live campaigns and waits for national certification before
  * starting another cohort. Other presets retain their existing scheduler.
  */
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { buildCanonicalSpawn, justResolvedInSameTurn } from "@/lib/elections/scheduling/engine";
-import { getSeatIdFromElection } from "@/lib/seats";
+import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import { turnToWallClock } from "@/lib/elections/canonicalCycle";
 import { turnToGameMonth, calendarTurn } from "@/lib/utils/gameDate";
 import { isBgOrdinaryCapacity } from "./rules/assemblyTransition";

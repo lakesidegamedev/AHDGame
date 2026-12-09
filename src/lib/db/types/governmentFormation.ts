@@ -1,5 +1,5 @@
 import { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { ReshuffleRecord } from "@/lib/countries/uk/cabinet/reshuffleLimit";
 import type { WhippedFromVoteMap } from "./legislation";
 import type { GoverningAgenda } from "@/lib/nppAutonomy/governingAgenda";
@@ -27,6 +27,8 @@ export interface PersistedElectoralMandate {
 }
 
 export interface GovernmentFormation {
+  directiveRevision?: number;
+  billConfidenceRevision?: number;
   /** Serializes native Hungarian mandate changes with a new chamber handover. */
   hu1991MandateGeneration?: number;
   _id: string; // "UK"
@@ -75,6 +77,8 @@ export interface GovernmentFormation {
   activeVoteId: ObjectId | null;
   /** Short-lived route lock so duplicate PM nominations cannot race into parallel active votes. */
   pmAppointmentNominationLockId?: ObjectId | null;
+  /** Transaction fence for member-filed PM nominations. */
+  pmAppointmentNominationRevision?: number;
   /** Expiry for the PM nomination route lock; stale locks are recovered automatically. */
   pmAppointmentNominationLockExpiresAt?: Date | null;
 
@@ -226,6 +230,7 @@ export interface PMAppointmentVote {
   nomineeName: string;
   nomineePartyId: string; // party sequentialId
   nominatedByCharacterId: ObjectId | null; // null for a system-filed NPP confidence motion
+  nominationMode?: "member";
   formationType: GovernmentFormationType;
 
   // Coalition context — null for majority/minority
@@ -263,6 +268,8 @@ export interface PMAppointmentVote {
 export type NoConfidenceVoteStatus = "active" | "passed" | "failed" | "cancelled";
 
 export interface NoConfidenceVote {
+  /** Serializes alternative PM filings with resolution of this vote. */
+  pmAppointmentNominationRevision?: number;
   _id: ObjectId;
   countryId: CountryId;
 

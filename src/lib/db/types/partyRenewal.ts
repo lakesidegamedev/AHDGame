@@ -1,4 +1,4 @@
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { HeldRegions, RenewalCycleSnapshot } from "@/lib/parties/rules/partyRenewal";
 
 /** One renewal event, kept for history and forensics. */

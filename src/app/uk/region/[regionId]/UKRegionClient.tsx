@@ -9,7 +9,7 @@ import {
   getUKRegionImage,
   type UKRegion,
   type UKNation,
-} from "@/lib/constants/uk";
+} from "@/lib/countries/uk/data/ukRegionDirectory";
 import { formatPopulation, formatGDP } from "@/lib/utils/formatters";
 import BackButton from "@/components/BackButton";
 import { HeroImage } from "@/components/HeroImage";
@@ -18,7 +18,8 @@ import { RelocateButton } from "@/components/RelocateButton";
 import { UKRegionPageTabs } from "@/components/uk/UKRegionPageTabs";
 import { ApprovalTooltip } from "@/components/ApprovalTooltip";
 import { regionUrl, regionApprovalUrl } from "@/lib/urls";
-import type { State, StateDemographics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { State } from "@/lib/db/types/state";
 import type {
   PartyOrgDisplay,
   SerializedPlayer,

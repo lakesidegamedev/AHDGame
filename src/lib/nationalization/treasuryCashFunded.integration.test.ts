@@ -1,5 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import { describe, expect, it } from "vitest";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import {
   remitToTreasury,
@@ -12,7 +13,8 @@ import { loadTreasuryCashContext } from "./treasuryLedger";
 import { withInjectedCrash, InjectedCrash } from "@/lib/test-utils/faultyDb";
 import { settleFundedWholeCorpShareholderPool } from "./ownershipTransition";
 import { completeCompensationRecovery } from "./clawbackCompensation";
-import type { Character, Corporation } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
 
 function world() {
   const db = createInMemoryDb();
@@ -465,6 +467,45 @@ describe("funded Treasury corporation transfers", () => {
       treasuryBalance: 50,
     });
     expect(db.collection("bankMoneyMoves").docs).toHaveLength(1);
+  });
+
+  it("conserves anchor value when a fine crosses currencies", async () => {
+    const { db, memory } = createTransactionalMemoryDb();
+    const corpId = new ObjectId();
+    const corporationRate = 7.13;
+    const treasuryRate = 1.01;
+    memory.seed("gameConfig", [{ _id: "default", treasuryCashLedgerEnabled: true }]);
+    memory.seed("gameState", [{ _id: "current", currentTurn: 12, preset: "2019-default" }]);
+    memory.seed("exchangeRates", [
+      { currencyCode: "CNY", rate: corporationRate },
+      { currencyCode: "USD", rate: treasuryRate },
+    ]);
+    memory.seed("federalBudget", [
+      { _id: "US", countryId: "US", currencyCode: "USD", treasuryCashLocal: 0, treasuryBalance: 0 },
+    ]);
+    memory.seed("corporations", [{ _id: corpId, liquidCurrencyCode: "CNY", liquidCapital: 100 }]);
+    const input = {
+      countryId: "US" as const,
+      corpId,
+      corpCurrency: "CNY" as const,
+      amountLocal: 41,
+      key: "cross-currency-fine",
+      now: new Date(0),
+      flow: "regulatory_fine" as const,
+      site: "test",
+    };
+
+    const converted = (input.amountLocal / corporationRate) * treasuryRate;
+    expect(await collectFundedCorporationPayment(db, input)).toBe(converted);
+    expect(await collectFundedCorporationPayment(db, input)).toBe(converted);
+    const corp = memory.collection("corporations").docs[0];
+    const treasury = memory.collection("federalBudget").docs[0];
+    expect(corp?.liquidCapital).toBe(59);
+    expect(treasury).toMatchObject({ treasuryCashLocal: converted, treasuryBalance: converted });
+    expect(
+      Number(treasury?.treasuryCashLocal) / treasuryRate -
+        (100 - Number(corp?.liquidCapital)) / corporationRate
+    ).toBeCloseTo(0, 12);
   });
 
   it("moves nothing when the corporation cannot cover the fine", async () => {

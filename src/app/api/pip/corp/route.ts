@@ -9,12 +9,8 @@ import { getEnabledCountryIds } from "@/lib/countryAccess";
 import { handleRouteError } from "@/lib/api/errors";
 import { getGameState } from "@/lib/gameState";
 import { COMMODITY_TYPES } from "@/lib/constants/commodities";
-import type {
-  Character,
-  CommodityPrice,
-  CommodityPriceHistory,
-  CorporateSector,
-} from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { CommodityType } from "@/lib/constants/commodities";
 import {
   fxRateForCorpFromMap,
@@ -49,7 +45,10 @@ export async function GET() {
 
     let character: Character | null = null;
     if (authUser) {
-      character = await charactersCollection(db).findOne({ userId: new ObjectId(authUser.userId) });
+      character = await charactersCollection(db).findOne(
+        { userId: new ObjectId(authUser.userId) },
+        { projection: { _id: 1 } }
+      );
     }
 
     const isAdmin = authUser?.isAdmin === true;
@@ -68,10 +67,13 @@ export async function GET() {
         .project({ commodity: 1, globalPrice: 1 })
         .toArray() as Promise<{ commodity: CommodityType; globalPrice: number }[]>,
       corporationsCollection(db)
-        .find({
-          ceoVacant: { $ne: true },
-          ...(enabledCountries !== undefined && { countryId: { $in: enabledCountries } }),
-        })
+        .find(
+          {
+            ceoVacant: { $ne: true },
+            ...(enabledCountries !== undefined && { countryId: { $in: enabledCountries } }),
+          },
+          { projection: { _id: 1, name: 1, countryId: 1, liquidCurrencyCode: 1 } }
+        )
         .toArray(),
     ]);
 
@@ -134,11 +136,14 @@ export async function GET() {
     // Player corp (auth only)
     let playerCorp = null;
     if (character) {
-      const corp = await corporationsCollection(db).findOne({
-        ceoId: character._id,
-        ceoVacant: { $ne: true },
-        imfInstitution: { $ne: true },
-      });
+      const corp = await corporationsCollection(db).findOne(
+        {
+          ceoId: character._id,
+          ceoVacant: { $ne: true },
+          imfInstitution: { $ne: true },
+        },
+        { projection: { _id: 1, name: 1, type: 1, liquidCurrencyCode: 1 } }
+      );
 
       if (corp) {
         const sectors = await corporateSectorsCollection(db)

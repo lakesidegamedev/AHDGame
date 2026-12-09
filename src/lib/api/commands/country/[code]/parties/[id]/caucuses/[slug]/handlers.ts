@@ -14,8 +14,8 @@ import {
 } from "@/lib/db/caucusLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { buildPartyCaucusHealthSnapshot } from "@/lib/caucus/caucusHealth";
-import type { Caucus } from "@/lib/db/types";
-import type { Character } from "@/lib/db/types";
+import type { Caucus } from "@/lib/db/types/caucus";
+import type { Character } from "@/lib/db/types/character";
 import { normalizeDiscordInviteUrl } from "@/lib/discord/invite";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
@@ -93,6 +93,8 @@ export async function GET(
         name: caucus.name,
         description: caucus.description,
         color: caucus.color,
+        logoUrl: caucus.logoUrl ?? null,
+        ideology: caucus.ideology ?? null,
         discordInviteUrl: caucus.discordInviteUrl ?? null,
         chairId: caucus.chairId?.toString() ?? null,
         chairName: caucus.chairId
@@ -139,6 +141,10 @@ const editSchema = z.object({
   motto: z.string().trim().max(120).optional(),
   whipMode: z.enum(["free", "soft", "hard"]).optional(),
   taxRate: z.number().min(0).max(5).optional(),
+  ideology: z
+    .object({ economic: z.number().int().min(-5).max(5), social: z.number().int().min(-5).max(5) })
+    .nullable()
+    .optional(),
 });
 
 // PATCH /api/country/[code]/parties/[id]/caucuses/[slug] — Chair-only edit of caucus settings
@@ -196,6 +202,7 @@ export async function PATCH(
     if (parsed.data.motto !== undefined) updates.motto = parsed.data.motto.trim() || undefined;
     if (parsed.data.whipMode !== undefined) updates.whipMode = parsed.data.whipMode;
     if (parsed.data.taxRate !== undefined) updates.taxRate = parsed.data.taxRate;
+    if (parsed.data.ideology !== undefined) updates.ideology = parsed.data.ideology;
 
     // Rename ⇒ slug change (with previousSlugs append + reclaim sweep) when the
     // chair edits the name. Slug stays put if the chair only updated other fields.

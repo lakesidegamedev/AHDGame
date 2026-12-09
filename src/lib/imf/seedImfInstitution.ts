@@ -1,11 +1,12 @@
 import { withSessionDb } from "@/lib/db/sessionDb";
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation, Shareholder } from "@/lib/db/types";
+import type { Corporation, Shareholder } from "@/lib/db/types/corporation";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { CEO_INITIAL_SHARES, DEFAULT_SHARE_PRICE } from "@/lib/constants/corporations";
 import { getEraFounderShares } from "@/lib/constants/sectorSeedEra";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { boardSeatCount, initialBoardSeats } from "@/lib/corporations/board/rules";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 
 export class SeedImfInstitutionError extends Error {
@@ -103,6 +104,8 @@ async function seedInTransaction(
     userId: ceo.userId,
     totalShares: halfShares * 2,
     shareholders,
+    boardSeatCount: boardSeatCount(halfShares * 2),
+    boardOfDirectors: initialBoardSeats(boardSeatCount(halfShares * 2), 0),
     updatedAt: now,
   };
 
@@ -180,6 +183,8 @@ async function seedInTransaction(
         ...(existingShares > 0
           ? { totalShares: existing.totalShares, shareholders: existing.shareholders }
           : {}),
+        boardSeatCount: boardSeatCount(halfShares * 2),
+        boardOfDirectors: initialBoardSeats(boardSeatCount(halfShares * 2), 0),
         publicFloat: existing.publicFloat ?? 0,
       },
     }

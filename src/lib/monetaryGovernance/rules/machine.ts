@@ -1,3 +1,4 @@
+import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
 /**
  * Pure monetary governance state machine.
  *
@@ -41,7 +42,6 @@ import {
   tallyMeeting,
   seatedBallots,
 } from "@/lib/centralBank/fomc";
-import type { FomcBallot, FomcSeat } from "@/lib/db/types/centralBank";
 import type {
   BallotState,
   DeadlineEvent,
@@ -68,7 +68,7 @@ export function majorityNeeded(board: readonly SeatState[]): number {
 
 /** Whether the seated (non-vacant) members can still carry a motion. */
 export function boardCanCarry(board: SeatState[]): boolean {
-  return boardCanCarryMotionsLib(board as unknown as FomcSeat[]);
+  return boardCanCarryMotionsLib(board);
 }
 
 function chairSeat(board: SeatState[]): SeatState | undefined {
@@ -161,10 +161,13 @@ function resolveMeetingInto(
   if (meeting.status !== "voting") return noChange;
   if (meeting.openedAtTurn >= clock.turn) return noChange;
 
+  const chair = chairSeat(next.board);
+  const seatedChairId = chair && chair.occupantType !== "vacant" ? chair.seatId : null;
   const tally = tallyMeeting(
-    seatedBallots(meeting.ballots, next.board) as unknown as FomcBallot[],
+    seatedBallots(meeting.ballots, next.board),
     meeting.motion,
-    seatedCount(next.board)
+    seatedCount(next.board),
+    seatedChairId
   );
   if (!tally.decided && !forceDeadline) return noChange;
 
@@ -443,7 +446,11 @@ function mirrorChair(
     transition.set.chairCharacterId = null;
     transition.set.chairNppId = null;
     transition.set.chairCharacterName = null;
-    if (chairRefreshed && !next.chairSelectionPending) {
+    if (isFedChairCountry(next.anchorCountryId)) {
+      transition.set.chairMode = "character";
+      transition.set.vacancyAwaitingAutomaticSelection = false;
+    }
+    if (chairRefreshed && !next.chairSelectionPending && !isFedChairCountry(next.anchorCountryId)) {
       transition.set.vacancyAwaitingAutomaticSelection = true;
       transition.set.chairTermExpiresAtTurn = null;
     }
@@ -728,7 +735,7 @@ function handleSetMotion(
   ) {
     return refuse("not-chair", "Only a player chair can table the motion.");
   }
-  if (meeting.ballots.some((b) => !b.auto)) {
+  if (meeting.ballots.some((b) => !b.auto && b.seatId !== chair.seatId)) {
     return refuse("ballots-cast", "Governors have already voted on this motion.");
   }
   let delta = 0;
@@ -765,7 +772,16 @@ function handleSetMotion(
   }
   const next = cloneState(state);
   const transition = blankTransition();
-  const updated: MeetingState = { ...meeting, motion: command.motion, proposedDelta: delta };
+  const otherBallots = meeting.ballots.filter((b) => b.seatId !== chair.seatId);
+  const updated: MeetingState = {
+    ...meeting,
+    motion: command.motion,
+    proposedDelta: delta,
+    ballots: [
+      ...otherBallots,
+      { seatId: chair.seatId, vote: command.motion, auto: false, castAtMs: clock.now },
+    ],
+  };
   next.activeMeeting = updated;
   transition.set.activeFomcMeeting = updated;
   transition.events.push({

@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
 import type { OperatingSectorType } from "../../constants/corporations";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { BillVoteSnapshot } from "./voteSnapshot";
 import type { PolicyShiftLedgerEntry, ResetLawProvision } from "./legislation";
 
@@ -147,6 +147,17 @@ export interface StateBill {
   proposalNpiCost?: number;
   /** Action points spent to propose — refunded if bill passes */
   proposalActionCost?: number;
+  proposalPartyStrength?: {
+    statePartyOrgId: string;
+    countryId: CountryId;
+    stateId: string;
+    partyId: string;
+    amount: number;
+    refunded?: boolean;
+    refundDisposition?: "credited" | "pool_missing";
+    refundCredited?: number;
+    refundSettledAt?: Date;
+  };
   /** Requesting chair pays for an NPP-sponsored bill; absent on legacy bills. */
   proposalPayerId?: ObjectId;
 

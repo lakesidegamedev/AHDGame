@@ -60,7 +60,10 @@ import { generateUniqueNPPName } from "./nameGenerator";
 import { selectPoliticianImage, weightedRandomEthnicity } from "./generator";
 import { NPP_ECONOMY_DEFAULTS } from "./economyDefaults";
 import { generateDefaultPersonality } from "./seedHistorical";
-import type { Counter, Election, NPP, PoliticalParty } from "@/lib/db/types";
+import type { Counter } from "@/lib/db/types/counter";
+import type { Election } from "@/lib/db/types/election";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import {
   computeZeroStateRegionWeights,

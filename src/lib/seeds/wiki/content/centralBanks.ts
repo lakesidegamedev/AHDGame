@@ -4,7 +4,7 @@ One player in each country decides what money costs. The **Central Bank Chair** 
 
 Fully command economies run a passive monobank instead and the automatic rate setter does not fire. See [Planned / Command Economies](/wiki/planned-economies). The US Federal Reserve is run by a committee, covered on [FOMC / Rate-Setting Board](/wiki/fomc).
 
-## Getting the chair
+## Getting the chair outside the US
 
 **Nominations.** The holder of the country's executive office (President, Prime Minister or equivalent) nominates, at 1 action each, up to 3 player characters who live in a country the bank covers. Nominations open in the final 48 turns of a chair's term, whenever the seat is vacant, and at any time while an autonomous caretaker holds it. The head of government cannot be nominated, and neither can a cabinet member: leave the cabinet first. On a bank shared by several countries, the executive of any member country can nominate a player character from any member country into the one pool.
 
@@ -12,11 +12,13 @@ Fully command economies run a passive monobank instead and the automatic rate se
 
 **Accepting.** The chosen player has **24 turns to accept**, and cannot accept while holding an executive office or a cabinet seat. If you decline, or let the clock run out, the draw repeats without you for that cycle. The 192-turn term starts when you accept.
 
-**No nominee.** If no one is eligible, the seat is left vacant or, when NPP autonomy is on, an autonomous caretaker is seated for a 192-turn term. The caretaker serves that whole term: nominations stay open, but the draw that can replace it runs when the term ends, or earlier if the seat is flagged for automatic fill. The caretaker sets the rate by rule, weighing measured slack (the output gap and unemployment), until a player takes over. The US Fed chair never gets a caretaker; it stays vacant until a nomination succeeds.
+**No nominee.** If no one is eligible, the seat is left vacant or, when NPP autonomy is on, an autonomous caretaker is seated for a 192-turn term. The caretaker serves that whole term: nominations stay open, but the draw that can replace it runs when the term ends, or earlier if the seat is flagged for automatic fill. The caretaker sets the rate by rule, weighing measured slack (the output gap and unemployment), until a player takes over.
 
 **Leaving.** A chair can resign, and the head of government can dismiss a player chair (see below). A chair who takes executive office (head of government, deputy or ceremonial head of state) is removed on the next turn. A chair who moves country resigns the post (see [Relocation](/wiki/relocation)). Each of these opens the draw.
 
-In the US the chair is seat 1 of the FOMC board. The President fills it by nominating to that seat for a Senate vote (see [FOMC / Rate-Setting Board](/wiki/fomc) and [Confirmation Process](/wiki/confirmation-process)), and the draw above never seats it.
+## Getting the US Fed chair
+
+The sitting US President can nominate a player or an eligible non-player politician for the vacant chair seat. The nominee must be outside the committee. The Senate votes on the nomination. After confirmation, a player has 24 turns to accept the appointment. An eligible NPP takes office at confirmation. If the player declines or lets the offer expire, the seat stays vacant for another nomination. See [FOMC / Rate-Setting Board](/wiki/fomc) and [Confirmation Process](/wiki/confirmation-process).
 
 Is it worth it? You gain +3 actions and the influence, and you risk losing 1.5 actions per turn once scrutiny passes 25, so the net is +1.5. Position bonuses stack: the +3 actions add to any other office, though your national influence is the highest tier you hold.
 
@@ -37,7 +39,7 @@ Each turn the game scores the chair, and each time the chair acts the game check
 | Scrutiny gain | Inflation and growth part capped at 8 per turn. Decays 5% per turn |
 | Relief for holding a correct stance | 6 scrutiny after 3 turns in a row |
 | Price of government interference | 12 for a rate override, 18 for dismissal, 22 for a statute |
-| Scrutiny kept through a handover | x0.75 when a pick is proposed and x0.75 again when it is accepted (about 56%). x0.75 if the seat is left vacant |
+| Scrutiny kept through a non-US draw | x0.75 when a pick is proposed and x0.75 again when it is accepted (about 56%). x0.75 if the seat is left vacant |
 | Currency regime change | Once per 48 turns |
 | FX band: narrowing or cancelling | 6-turn cooldown. Failed defence adds 15 scrutiny |
 | Reserve requirement | 5% to 95%. Default 10% (modern worlds) or 20% (historical) |
@@ -70,12 +72,14 @@ Rules of thumb that hold up:
 Scrutiny (0 to 100) is the chair's public record. Each turn:
 
 \`\`\`
-scrutinyDelta = (inflation - targetInflation) x 0.5 + (2.0 - gdpGrowth) x 0.5
+inflationGapBeyondBand = abs(inflation - targetInflation) - 0.5
+inflationDelta = inflationGapBeyondBand x (1 outside the band, 0.5 inside)
+growthDelta = (2.0 - gdpGrowth) x 0.5
 \`\`\`
 
-The growth target is 2.0%. Inflation targets are set per country (most developed markets use 2.0%). A miss pushes scrutiny up, good numbers push it down, and 5% of the existing score fades each turn. When the delta is a relief, it is dampened as scrutiny rises: it is multiplied by max(0.1, 1 - scrutiny / 150), so at 75 scrutiny, good news counts half.
+The growth target is 2.0%. The inflation target depends on the bank and era. Inflation more than half a point on either side of target raises scrutiny. Inflation within the band supplies relief. Growth below 2.0% adds scrutiny, while stronger growth lowers it. The game adds the inflation and growth contributions. If their sum is relief, it applies the multiplier max(0.1, 1 - scrutiny / 150). Independently, 5% of the existing score fades each turn.
 
-Take a chair with 20 scrutiny facing 4% inflation (target 2%) and 1% growth. The delta is (4 - 2) x 0.5 + (2 - 1) x 0.5 = +1.5. Next turn: 20 x 0.95 + 1.5 = 20.5. A bad month adds up, but the inflation and growth part of a single turn can never add more than 8. One-off penalties such as a rate override or an oversized cut come on top.
+At 20 scrutiny, 4% inflation against a 2% target adds 1.5, and 1% growth adds 0.5. After decay, scrutiny becomes 20 x 0.95 + 2 = 21. A single turn's inflation and growth can add at most 8. One-off penalties such as a rate override or an oversized cut come on top.
 
 Scrutiny is not only a score. A discredited bank is believed less, which costs the country:
 
@@ -94,13 +98,13 @@ Policy still works at any scrutiny. A discredited bank can still cause a recessi
 
 Results are slow, nerve is not. If your prime rate sits within half a point of the bank's policy target (set from the neutral rate, inflation, and growth) for **3 turns in a row**, scrutiny falls by 6, whatever inflation does. The streak then restarts. Break it and it resets to zero. The chair panel shows your streak.
 
-At 40 scrutiny with inflation on target and growth at 2%, three correct turns go 40, 38.0, 36.1, then 34.3 - 6 = 28.3.
+At 40 scrutiny with inflation on target and growth at 2%, decay and the dampened inflation relief bring scrutiny to about 33.8 after three turns. Completing the resolve streak takes off another 6, leaving about 27.8.
 
 ### When the government takes the wheel
 
 A government can take control of its bank. The price is paid in scrutiny by the **institution**, not the person: 12 to set the rate directly (only while the bank is government-controlled), 18 to dismiss the sitting chair, 22 to revoke independence by statute. Granting independence refunds nothing, so repeated grants and revocations cannot launder the score.
 
-Changing the person does not reset the score. In a handover through the draw, scrutiny is multiplied by 0.75 when a pick is proposed and again when the pick accepts, so about 56% survives; a seat left vacant for lack of nominees also takes x0.75. Resigning leaves 75% of the score, the same as an expired term. A dismissal adds 18 before the replacement draw starts, so firing a chair always costs more than waiting the term out. Only a player chair can be dismissed.
+Changing the person does not reset the score. In a non-US handover through the draw, scrutiny is multiplied by 0.75 when a pick is proposed and again when the pick accepts, so about 56% survives; a seat left vacant for lack of nominees also takes x0.75. Resigning leaves 75% of the score, the same as an expired term. A dismissal adds 18 before the replacement draw starts, so firing a chair always costs more than waiting the term out. Only a player chair can be dismissed.
 
 While a bank is government-controlled the chair is still chosen the usual way, but only the head of government or the finance minister can move the rate. The Bank of England had no operational independence until 1997, so a British world that starts earlier opens with the Treasury setting Bank Rate, and Parliament must legislate the change. Time passing does not do it. Granting independence gives the Bank of England back to its single governor; only the US bank gets a rate committee. A bank shared across countries, like the European Central Bank, cannot have its independence legislated by one member, and a euro member's own independence law leaves rate-setting with the euro authority.
 
@@ -118,7 +122,9 @@ The offline long-run budget projections (the published 2027 to 2050 tables) use 
 
 **Reserve requirement (Reserves tab).** Where [Private Banking](/wiki/private-banking) is open, the chair sets what share of deposits banks must hold back, from 5% to 95%. A bank's lendable room is deposits x (1 - requirement) minus loans. Raise it and banks at the old limit are frozen out of new lending. Lower it and room opens at once.
 
-**Deposit insurance fund (Insurance tab).** The fund is paid for by banks, not by the state, and bank premiums into it come through Private Banking. Each bank starts at 0.4% a year on insured deposits (once the fund has paid out claims, that base moves toward the losses it has actually seen, up to 2%), split across the turns, scaled by 0.5x to 3x depending on how thin its reserves are against the requirement. Deposits are insured up to a cap anchored at 5,000,000 in modern reference terms and scaled per currency and era. When a bank fails, insured balances are kept whole from the recovery pool, then the fund, then treasury cash, and any shortfall is funded by bonds. The expense shows in the federal budget, see [National Budget](/wiki/national-budget).
+**Deposit insurance fund (Insurance tab).** Banks pay premiums into the fund. The base premium starts at 0.4% per game year and can rise to 2% as measured claims and recoveries accumulate. A reserve-based multiplier adjusts each bank's premium. The displayed **Insured cap** limits how much of each player's balance enters that premium calculation. The game scales it by era and currency from a modern reference of 5,000,000.
+
+When a bank fails, secured central bank claims take priority. The estate applies remaining cash to cash-backed deposits, the insurance fund covers the shortfall, and the Treasury covers the rest. The Treasury can issue backstop bonds if it needs cash. The settlement returns a cash-backed player's full savings balance to the central bank once the transfer completes, including balances above the cap displayed in the Insurance tab. See [Private Banking](/wiki/private-banking) and [National Budget](/wiki/national-budget).
 
 ## The currency regime and defending it
 
@@ -133,7 +139,7 @@ The offline long-run budget projections (the published 2027 to 2050 tables) use 
 The prime rate feeds several systems at once:
 
 - **Bonds.** New corporate bonds pay prime plus a credit spread. Sovereign bonds pay prime plus a term premium plus any credibility spread from scrutiny, so the prime rate sets the coupon on each new issue in the [National Budget](/wiki/national-budget). See [Corporate Bonds](/wiki/corporate-bonds) and [Sovereign Bonds](/wiki/sovereign-bonds). Policy rates also move the price of the sovereign bonds held in an [Index Fund](/wiki/index-funds) reserve. Inflation and currency falls reduce bond demand and can block the Monetize path above 8% inflation, see [Sovereign Default](/wiki/sovereign-default).
-- **Savings and credit.** Savings pay half the real rate and lines of credit are priced off prime. Central bank savings interest creates new money, line draws create money and repayments retire it, and interest feeds bank reserves. See [Savings & Interest](/wiki/savings-interest) and [Line of Credit](/wiki/line-of-credit). The margin line banks use for trading books costs prime plus 1.5 points, with draws creating money and repayments retiring it. See [Interbank Lending](/wiki/interbank-lending).
+- **Savings and credit.** The base yield on central-bank savings is half the real rate and lines of credit are priced off prime. Central bank savings interest creates new money, line draws create money and repayments retire it, and interest feeds bank reserves. See [Savings & Interest](/wiki/savings-interest) and [Line of Credit](/wiki/line-of-credit). The margin line banks use for trading books costs prime plus 1.5 points, with draws creating money and repayments retiring it. See [Interbank Lending](/wiki/interbank-lending).
 - **Exchange rate.** Higher rates strengthen the currency, inflation weakens it, growth strengthens it. A rate shock closes about 5% of the gap per turn, roughly 91% after 48 turns, on top of noise and trade pressure, with a final clamp of 50% below to 50% above the base rate (80% either way once a Bretton Woods world has floated).
 - **Inflation and margins.** High rates cool borrowing and spending. Inflation changes every sector's profit margin, so inflation and the prime rate move margins and growth costs across [Corporations](/wiki/corporations):
 
@@ -169,7 +175,7 @@ The chair does not control fiscal policy, which needs legislation. But the two i
 | Command economies | The plan | No automatic rate setter. |
 | Other national banks | The seated Chair, or the government where the bank is not independent | Same move limits and scrutiny. |
 
-Live in every world that has an active central bank. The euro area shares one bank in worlds that have the euro (from 1999). Savings, lines of credit, FX intervention and money operations need the country's currency to be one of the tradable currencies, which covers the 18 main ones. The reserve requirement and insurance fund apply in worlds where private banking is open.
+Live in every world that has an active central bank. The euro area shares one bank in worlds that have the euro (from 1999). The Central Bank page shows Savings for supported tradable currencies. Check for the Line of credit tab to see if borrowing is enabled and the FX intervention tab to see if intervention is available for that currency. The reserve requirement and insurance fund apply in worlds where private banking is open.
 
 Last checked 2026-11-10, version 1.20.0. Exact rules: [Monetary system (design)](https://docs.lakesidegames.net/design/monetary-system-as-shipped.html)
 `;

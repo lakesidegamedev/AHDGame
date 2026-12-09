@@ -9,14 +9,11 @@ import { getDb } from "@/lib/mongodb";
 import type { getAuthUser } from "@/lib/auth";
 import { errorResponse } from "@/lib/api/errors";
 import type { CountryId } from "@/lib/constants/countries";
-import type {
-  State,
-  Corporation,
-  CorporateSector,
-  StateMetrics,
-  ImperialCharacter,
-  User,
-} from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
+import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
+import type { State } from "@/lib/db/types/state";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+import type { User } from "@/lib/db/types/user";
 import {
   corpLiquidCapitalToAnchor,
   fxRateForSectorHostFromMap,

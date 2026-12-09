@@ -10,7 +10,7 @@ import {
   suggestedDefenceMaximumPricePerLot,
 } from "@/lib/governmentContracts/defenceLiveFloor";
 import { militaryPriceAnchor } from "@/lib/military/procurement";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 import { contractContext, contractRouteError, privateJson } from "@/lib/governmentContracts/api";
 import { managementAuthority } from "@/lib/governmentContracts/authority";
 import { getResourceContractAuthority } from "@/lib/extraction/contractAuthority";

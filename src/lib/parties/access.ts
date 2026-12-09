@@ -1,6 +1,7 @@
 import type { AuthUser, AuthUserWithCharacter } from "@/lib/auth";
 import type { CountryId } from "@/lib/constants/countries";
-import type { PoliticalParty, StatePartyOrg } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { ObjectId } from "mongodb";
 import { isSameCountry } from "@/lib/api/sameCountry";
 
@@ -193,6 +194,47 @@ export function resolveSpenderScope(
   if (eligibility.state) return "state";
   if (eligibility.national) return "national-targeted";
   return "state";
+}
+
+/** A national chair or vice chair may explicitly use a vacant state pool. */
+export function canProxyVacantStateBuildOrg(
+  party: PoliticalParty,
+  stateParty: Pick<StatePartyOrg, "chairId" | "viceChairId" | "treasurerId"> | null | undefined,
+  user: AuthUserWithCharacter
+): boolean {
+  if (!stateParty || stateParty.chairId || stateParty.viceChairId || stateParty.treasurerId)
+    return false;
+  if (!isNationalPartyMember(party, user.character)) return false;
+  const role = getNationalPartyLeadershipRole(party, user.character?._id);
+  return role === "chair" || role === "viceChair";
+}
+
+export function resolveBuildOrgScopeEligibility(
+  party: PoliticalParty,
+  stateParty:
+    | Pick<StatePartyOrg, "chairId" | "viceChairId" | "treasurerId" | "campaignerId">
+    | null
+    | undefined,
+  user: AuthUserWithCharacter
+): SpenderScopeEligibility {
+  const eligibility = resolveSpenderScopeEligibility(party, stateParty, user);
+  return {
+    ...eligibility,
+    state: eligibility.state || canProxyVacantStateBuildOrg(party, stateParty, user),
+  };
+}
+
+export function resolveBuildOrgScope(
+  party: PoliticalParty,
+  stateParty:
+    | Pick<StatePartyOrg, "chairId" | "viceChairId" | "treasurerId" | "campaignerId">
+    | null
+    | undefined,
+  user: AuthUserWithCharacter,
+  preferred?: "state" | "national-targeted"
+): "state" | "national-targeted" {
+  if (preferred === "state" && canProxyVacantStateBuildOrg(party, stateParty, user)) return "state";
+  return resolveSpenderScope(party, stateParty, user, preferred);
 }
 
 /**

@@ -5,7 +5,7 @@ import {
   fxRateForSectorHostFromMap,
 } from "@/lib/currency/corporationCapital";
 import { ObjectId } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CorporationLookups } from "@/lib/turn/corporation/types";
 import { processSector, type SectorTurnEnv } from "@/lib/turn/corporation/sectorTurn";
 import { runClearingPrePass } from "@/lib/turn/corporation/clearingPrePass";

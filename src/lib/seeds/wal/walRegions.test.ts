@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { walRegions } from "./walRegions";
-import { ukRegions } from "@/lib/seeds/uk/ukRegions";
+import { walRegions } from "../../countries/wal/data/walRegions";
+import { ukRegions } from "@/lib/countries/uk/data/ukRegions";
 
 const ukWal = ukRegions.find((r) => r._id === "WAL")!;
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);

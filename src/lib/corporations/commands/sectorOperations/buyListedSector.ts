@@ -1,3 +1,4 @@
+import { sectorSalePriceRefusal } from "@/lib/corporations/sectorSaleRelatedParty";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { afterCommit } from "@/lib/db/sessionDb";
 import { controllerTransferBarrierError } from "../acquisitions/controllerTransferBarrier";
@@ -23,6 +24,7 @@ import { getDb } from "@/lib/mongodb";
 import { applyBrandFacilityLoss } from "@/lib/corporations/brandFacilityLoss";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
+import { isCeoActor } from "@/lib/corporations/ceoActor";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -62,6 +64,7 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 
 const buySectorSchema = z.object({
   buyerCorporationId: schemas.objectId,
+  expectedPriceAnchor: z.number().finite().positive().optional(),
 });
 
 interface RouteParams {
@@ -83,7 +86,7 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
     if (!parsed.success) {
       return errorResponse(parsed.status, parsed.error);
     }
-    const { buyerCorporationId } = parsed.data;
+    const { buyerCorporationId, expectedPriceAnchor } = parsed.data;
 
     if (!ObjectId.isValid(sectorId)) {
       return errorResponse(400, "Invalid sector ID");
@@ -108,11 +111,7 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
         return errorResponse(400, "A corporation cannot buy its own sector");
       }
 
-      if (
-        buyer.ceoVacant === true ||
-        !buyer.userId ||
-        buyer.userId.toString() !== auth.user.userId
-      ) {
+      if (!isCeoActor(buyer, auth.user)) {
         return errorResponse(403, "You must be the CEO of the buying corporation");
       }
 
@@ -123,6 +122,20 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
         securedClaim.sale?.buyerId === String(buyer._id);
       if (!sector || (!sector.corporationId.equals(seller._id) && !saleRetry)) {
         return errorResponse(404, "Sector not found");
+      }
+
+      if (!saleRetry && sector.forSale) {
+        if (!Number.isFinite(sector.forSale.priceAnchor) || sector.forSale.priceAnchor <= 0)
+          return errorResponse(400, "Listing price is invalid; ask the seller to relist.");
+        const requiresPriceConfirmation = sector.forSale.suggestedPriceAnchor !== undefined;
+        if (
+          (requiresPriceConfirmation || expectedPriceAnchor !== undefined) &&
+          expectedPriceAnchor !== sector.forSale.priceAnchor
+        ) {
+          return errorResponse(409, "Confirm the current listing price before buying this sector.");
+        }
+        const relatedPriceError = await sectorSalePriceRefusal(db, seller, buyer, sector.forSale);
+        if (relatedPriceError) return errorResponse(403, relatedPriceError);
       }
 
       if (!saleRetry) {
@@ -214,9 +227,6 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
       if (strategyRefusal) return errorResponse(409, strategyRefusal);
 
       const priceAnchor = sector.forSale.priceAnchor;
-      if (!Number.isFinite(priceAnchor) || priceAnchor <= 0) {
-        return errorResponse(400, "Listing price is invalid; ask the seller to relist.");
-      }
 
       // Pull live FX rates for both sides — the seller and buyer can be on
       // different home currencies (forex aware). Each conversion goes through ₳.
@@ -241,6 +251,17 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
       const priceInSellerCapital = Math.round(
         anchorToCorpLiquidCapital(priceAnchor, seller, sellerFxRate)
       );
+
+      if (
+        !Number.isSafeInteger(priceInBuyerCapital) ||
+        priceInBuyerCapital <= 0 ||
+        !Number.isSafeInteger(priceInSellerCapital) ||
+        priceInSellerCapital <= 0
+      )
+        return errorResponse(
+          400,
+          "Listing price cannot be settled in these currencies; ask the seller to relist."
+        );
 
       // Atomic balance-gated debit on the buyer's corp. Race-safe: a concurrent
       // bond purchase or share buy from the same corp cannot drain liquidCapital

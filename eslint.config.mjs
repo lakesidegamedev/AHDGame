@@ -28,6 +28,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Generated, minified landing islands (see scripts/landing/build-landing-islands.mjs)
     "public/landing/js/**",
+    // Generated wasm-pack bindings
+    "rust/producer-market-wasm/pkg/**",
     // Stale git worktrees — not part of the project build
     ".worktrees/**",
     "worktrees/**",
@@ -59,6 +61,8 @@ const eslintConfig = defineConfig([
     // Card, etc.) rather than importing — no value in linting them.
     "docs/design-handoffs/**",
     ".design-bundle/**",
+    // Typecheck declaration cache and local lint/prettier caches
+    ".cache/**",
   ]),
   // Project-level rule overrides
   {

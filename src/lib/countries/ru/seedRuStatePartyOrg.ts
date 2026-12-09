@@ -1,7 +1,10 @@
 import type { Db } from "mongodb";
 import { missingPresetEntry } from "@/lib/seeds/contract/seedContractError";
-import type { StatePartyOrg } from "@/lib/db/types";
-import { getRuRegionOrg, getRuPartyTreasury } from "@/lib/seeds/ru/ruStatePartyOrgCalculations";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
+import {
+  getRuRegionOrg,
+  getRuPartyTreasury,
+} from "@/lib/countries/ru/data/ruStatePartyOrgCalculations";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import type { Document } from "mongodb";
@@ -39,7 +42,8 @@ export async function seedRuStatePartyOrg(
   db: Db,
   reset: boolean,
   log: (msg: string) => void,
-  preset?: string
+  preset?: string,
+  includeRepublics = false
 ): Promise<void> {
   const activePreset = preset ?? (await getGameStatePreset(db));
   if (activePreset == null) throw missingPresetEntry("(none)", "ru-state-party-org");
@@ -60,12 +64,41 @@ export async function seedRuStatePartyOrg(
     await statePartyOrgCollection<Document>(db).deleteMany({ countryId: "RU" });
   }
 
-  const regionOrg = getRuRegionOrg(activePreset);
+  const regionOrg = { ...getRuRegionOrg(activePreset) };
+  const regionIds = [...RU_REGION_IDS];
+  if (includeRepublics && (activePreset === "1953-default" || activePreset === "1979-default")) {
+    const { buildColdWarRepublicPreset } = await import("./data/coldWarRepublicPresets");
+    const { EASTERN_BLOC_STATE_PARTY_ORG, easternBlocOrgEra } =
+      await import("@/lib/seeds/shared/easternBlocStatePartyOrg");
+    const { getUaSeedConfig } = await import("@/lib/countries/ukr/data/uaSeed");
+    const { getBlrSeedConfig } = await import("@/lib/countries/blr/data/blrSeed");
+    const { getBalSeedConfig } = await import("@/lib/countries/bal/data/balSeed");
+    const configs = {
+      UKR: getUaSeedConfig(activePreset),
+      BLR: getBlrSeedConfig(activePreset),
+      BAL: getBalSeedConfig(activePreset),
+    };
+    for (const republic of buildColdWarRepublicPreset(activePreset)) {
+      const source = configs[republic.sourceCountryId];
+      const profile =
+        EASTERN_BLOC_STATE_PARTY_ORG[republic.sourceCountryId].org[easternBlocOrgEra(activePreset)];
+      const organization =
+        republic.sourceRegionIds.reduce((sum, id) => {
+          const state = source.regions.find((row) => row._id === id);
+          const value = profile[id];
+          if (!state || value == null)
+            throw new Error(`Missing republic party organization: ${id}`);
+          return sum + state.population * value;
+        }, 0) / republic.population;
+      regionOrg[republic.id] = { cpsu: organization };
+      regionIds.push(republic.id);
+    }
+  }
   const treasury = getRuPartyTreasury(activePreset);
   const now = new Date();
   const orgs: Omit<StatePartyOrg, "createdAt" | "updatedAt">[] = [];
 
-  for (const regionId of RU_REGION_IDS) {
+  for (const regionId of regionIds) {
     const orgRow = regionOrg[regionId];
     if (!orgRow) {
       throw new Error(`RU seed: missing regionOrg entry for region ${regionId}`);

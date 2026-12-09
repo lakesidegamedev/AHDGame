@@ -3,7 +3,7 @@ import { referendumKindLabel } from "@/lib/referendum/sideLabels";
 import { notFound } from "next/navigation";
 import { getDb } from "@/lib/mongodb";
 import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { getCurrentTurn } from "@/lib/currentTurn";
 import { listCountryReferendums } from "@/lib/referendum/referendumCycles";
 import { referendumDetailUrl } from "@/lib/urls";

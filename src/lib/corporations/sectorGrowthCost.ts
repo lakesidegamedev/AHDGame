@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { CentralBank } from "@/lib/db/types";
+import type { CentralBank } from "@/lib/db/types/centralBank";
 import { calculateDailyGrowthCost, GROWTH_RATE_TURNS_PER_YEAR } from "@/lib/constants/corporations";
 import { getCountryConfig } from "@/lib/constants/countries";
 import { getBankId } from "@/lib/centralBank/helpers";

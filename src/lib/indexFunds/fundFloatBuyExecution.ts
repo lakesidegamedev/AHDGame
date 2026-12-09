@@ -1,3 +1,5 @@
+import { publishFreshFinanceWave } from "@/lib/banking/freshFinanceWave";
+import { equityPoolCurrency } from "@/lib/equities/marketPool";
 import { pickedStockPurchaseShares } from "./rules/mandate";
 /**
  * Public float purchases for index funds: one trade at a time, or a whole
@@ -9,11 +11,14 @@ import { pickedStockPurchaseShares } from "./rules/mandate";
  */
 import type { Db, ObjectId } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type { EquityMarketPool, IndexFundHolding } from "@/lib/db/types";
+import type { EquityMarketPool } from "@/lib/db/types/equityMarketPool";
+import type { IndexFundHolding } from "@/lib/db/types/indexFund";
 import type { IndexFundCandidate } from "@/lib/indexFunds/constituents";
 import { loadEquityPoolsByCurrency, loadEquityQuote } from "@/lib/equities/marketPool";
 import {
   claimFundFloatPlan,
+  claimFundFloatPlans,
+  type FundFloatPlan,
   settleFundFloatPlan,
   type SettlementFund,
 } from "./fundFloatSettlement";
@@ -21,6 +26,7 @@ import {
   loadFloatAuditContext,
   openFundFloatBatch,
   prepareFundFloatTrade,
+  applyFundFloatPoolCash,
   type FloatAuditContext,
 } from "./fundFloatTradePlan";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
@@ -112,10 +118,9 @@ export async function executeFundShareBuy(
   if (!prepared || !(await claimFundFloatPlan(db, prepared.fund, prepared.plan)))
     return { ok: false, sharesBought: 0, anchorSpent: 0 };
   if (batch) batch.expectedGeneration = (prepared.fund.floatSettlementGeneration ?? 0) + 1;
-  if (!(await settleFundFloatPlan(db, fund._id, prepared.plan)))
+  if (!(await settleFundFloatPlan(db, fund._id, prepared.plan, { freshlyClaimed: true })))
     return { ok: false, sharesBought: 0, anchorSpent: 0 };
-  const pool = pools.get(prepared.currency);
-  if (pool) pool.cashLocal += prepared.poolDelta;
+  applyFundFloatPoolCash(pools, prepared.plan);
   return { ok: true, sharesBought: shares, anchorSpent: actualCost };
 }
 
@@ -246,25 +251,101 @@ export async function executeFundShareBuys(
     const sealed = open.seal();
     index += consumed;
     if (!sealed) continue;
-    const restorePools = () => {
-      for (const [code, cash] of poolCashBefore) {
-        const pool = pools.get(code);
-        if (pool) pool.cashLocal = cash;
-      }
-    };
+    for (const [code, cash] of poolCashBefore) {
+      const pool = pools.get(code);
+      if (pool) pool.cashLocal = cash;
+    }
     const claimed = await claimFundFloatPlan(db, sealed.fund, sealed.plan);
     if (!claimed) {
-      restorePools();
       await sequential(handled);
       continue;
     }
     batch.expectedGeneration = (sealed.fund.floatSettlementGeneration ?? 0) + 1;
-    if (!(await settleFundFloatPlan(db, fund._id, sealed.plan))) {
-      restorePools();
+    if (!(await settleFundFloatPlan(db, fund._id, sealed.plan, { freshlyClaimed: true }))) {
       await sequential(handled);
       continue;
     }
+    applyFundFloatPoolCash(pools, sealed.plan);
     buys += open.count();
   }
   return { buys };
+}
+
+type FundFloatBuyRequest = { fund: SettlementFund; legs: FundShareBuyLeg[] };
+
+export async function executeFundFloatBuyWave(
+  db: Db,
+  requests: readonly FundFloatBuyRequest[],
+  turn: number,
+  pools: Map<CurrencyCode, EquityMarketPool>,
+  audit: FloatAuditContext
+) {
+  if (requests.length < 2 || typeof db.client?.startSession !== "function") return;
+  const legs = requests.flatMap((request) => request.legs);
+  if (new Set(legs.map(({ corp }) => String(corp._id))).size !== legs.length) return;
+  if (new Set(legs.map(({ corp }) => equityPoolCurrency(corp))).size !== 1) return;
+  const runningPools = new Map([...pools].map(([key, pool]) => [key, { ...pool }]));
+  const rows: { fund: SettlementFund; plan: FundFloatPlan; buys: number }[] = [];
+  const planBuys = async ({ fund, legs }: FundFloatBuyRequest) => {
+    if (!legs.length || fund.mandate?.mode === "picked_stocks") return;
+    if (legs.length === 1) {
+      const [{ corp, shares, referencePriceAnchor }] = legs;
+      const quote = await quoteFundShareBuy(db, corp, shares, referencePriceAnchor, runningPools);
+      const prepared = await prepareFundFloatTrade(db, {
+        fund,
+        corp,
+        direction: "buy",
+        shares,
+        priceLocal: quote.executionPrice,
+        priceAnchor: quote.executionPriceAnchor,
+        amountAnchor: quote.actualCost,
+        turn,
+        pools: runningPools,
+        audit,
+        holdingsAfter: (holdings) =>
+          updateHoldingAfterPurchase(holdings, corp._id, shares, quote.executionPriceAnchor),
+      });
+      return prepared && { ...prepared, buys: 1 };
+    }
+    const pricingPools = new Map([...runningPools].map(([key, pool]) => [key, { ...pool }]));
+    const open = await openFundFloatBatch(db, {
+      fund,
+      corps: legs.map(({ corp }) => corp),
+      turn,
+      pools: pricingPools,
+      audit,
+    });
+    if (!open) return;
+    for (const { corp, shares, referencePriceAnchor } of legs) {
+      const quote = await quoteFundShareBuy(db, corp, shares, referencePriceAnchor, pricingPools);
+      const added = open.add({
+        corp,
+        shares,
+        priceLocal: quote.executionPrice,
+        priceAnchor: quote.executionPriceAnchor,
+        amountAnchor: quote.actualCost,
+        holdingsAfter: (holdings) =>
+          updateHoldingAfterPurchase(holdings, corp._id, shares, quote.executionPriceAnchor),
+      });
+      if (added.status !== "accepted") return;
+      const pool = pricingPools.get(added.currency);
+      if (pool) pool.cashLocal += added.poolDelta;
+    }
+    const sealed = open.seal();
+    return sealed && { ...sealed, buys: open.count() };
+  };
+  for (const request of requests) {
+    const row = await planBuys(request);
+    if (!row) return;
+    rows.push(row);
+    applyFundFloatPoolCash(runningPools, row.plan);
+  }
+  const succeeded = await publishFreshFinanceWave(
+    db,
+    rows.map(({ plan }) => plan.transition),
+    (tx) => claimFundFloatPlans(tx, rows)
+  );
+  if (!succeeded) return;
+  for (const { plan } of rows) applyFundFloatPoolCash(pools, plan);
+  return rows.map(({ buys }) => buys);
 }

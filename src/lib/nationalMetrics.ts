@@ -1,11 +1,12 @@
 import type { Db } from "mongodb";
-import type { StateMetrics, MetricCategoryId, GameState } from "@/lib/db/types";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { StateMetrics, MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import type { State } from "@/lib/db/types/state";
 import { NATIONAL_SCOPE, NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { isMacroMetricPath } from "@/lib/macroMetrics/paths";
 import { aggregateNationalGdp } from "@/lib/utils/nationalGdp";
-import { flowToRatioGdp, resolveRatioGdp } from "@/lib/budget/gdpDenominator";
+import { flowToRatioGdp, resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 import { getIncomeStartVintage, getStartingIncomeAnchor } from "@/lib/era/metricCatalog";
 import {
   aggregateNationalLabourDemand,

@@ -66,7 +66,7 @@ export interface CommoditySourcingDoc {
 
 export interface SourcingNetworkDoc {
   turn: number;
-  ownRouteDelivered?: import("./ownRoutes").SourcingOwnRoute[];
+  ownRouteDelivered?: import("./rules/ownRoutes").SourcingOwnRoute[];
   /**
    * Own-shipments-first rule: TEU of each route owner's own freight capacity
    * used this turn, per origin state then route identity (company id or

@@ -13,7 +13,7 @@ import {
   groupDirectionLevers,
 } from "@/lib/corporations/groups/rules/direction";
 import type { CorporationType } from "@/lib/constants/corporations";
-import { getLogisticsSupportedSectorCount } from "@/lib/constants/corporations";
+import { getLogisticsSupportedSectorCount, TURNS_PER_DAY } from "@/lib/constants/corporations";
 import type { CapacityDecisionObservation } from "@/lib/corporations/capacityDecisionTelemetry/rules";
 import {
   buildNppOperatorObservation,
@@ -299,23 +299,6 @@ export function makeNppCorpDecision(
   );
 
   const primaryIndustryOnly = groupDirection?.primaryIndustryOnly === true;
-  const placementLimited = operator.sectorTypes !== null || operator.countryIds !== null;
-  const entryPools =
-    groupDirection?.regions.length || primaryIndustryOnly || placementLimited
-      ? new Map(
-          [...candidatesByCountry].map(([country, rows]) => [
-            country,
-            rows.filter((row) => {
-              const rowType = row.sectorType;
-              return (
-                (!groupDirection?.regions.length || groupDirection.regions.includes(row.stateId)) &&
-                allowsNppIndustryInvestment(operatingCorpType, rowType, primaryIndustryOnly) &&
-                operatorAllowsPlacement(operator, rowType, country)
-              );
-            }),
-          ])
-        )
-      : candidatesByCountry;
 
   // ── 1. Divest losing sectors ──────────────────────────────────────────────
   // Divest a losing sector once its margin falls to/below the archetype's
@@ -439,6 +422,15 @@ export function makeNppCorpDecision(
   // Base budget shares by margin band, then scaled by archetype (marketing/R&D).
   // Logistics is an operational lever, not a personality one, so it's unscaled.
   const isCashCrisis = liquidCapital <= effectiveCashFloor;
+  // The funded accounts are already computed here, while the sector
+  // documents still hold the previous turn's values.
+  const settled = ctx.settledBudgetBasis;
+  const budgetRevenue = settled ? toCorpLocal(settled.revenue * TURNS_PER_DAY) : totalRevenue;
+  const budgetIncome = settled
+    ? toCorpLocal((settled.incomePreDividends - (ctx.debtServiceAnchor ?? 0)) * TURNS_PER_DAY)
+    : totalIncome;
+  const budgetProfitable = settled ? budgetIncome > 0 : isProfitable;
+  const budgetMargin = budgetRevenue > 0 ? (budgetIncome / budgetRevenue) * 100 : 0;
   // Cash distress overrides accounting profit for discretionary budgets.
   const {
     marketing: marketingPct,
@@ -446,29 +438,29 @@ export function makeNppCorpDecision(
     rd: rdPct,
   } = AUTOPILOT_BUDGET_SHARES[
     autopilotBudgetBand({
-      distressed: !isProfitable || totalRevenue === 0 || isCashCrisis,
-      marginPct: corpMargin,
+      distressed: !budgetProfitable || budgetRevenue <= 0 || isCashCrisis,
+      marginPct: budgetMargin,
     })
   ];
 
   // Budget-leg flag (section 3), in the code's own branch order.
   if (isCashCrisis) constraintFlags.budget_cash_crisis = true;
-  else if (!isProfitable || totalRevenue === 0) constraintFlags.budget_unprofitable = true;
-  else if (corpMargin < 10) constraintFlags.budget_thin_margin = true;
+  else if (!budgetProfitable || budgetRevenue <= 0) constraintFlags.budget_unprofitable = true;
+  else if (budgetMargin < 10) constraintFlags.budget_thin_margin = true;
 
   let autopilotBudgetChanges: AutopilotBudgetChanges = {};
   const marketingBudget = Math.round(
-    totalRevenue * marketingPct * modifiers.marketingMult * levers.marketingMult
+    budgetRevenue * marketingPct * modifiers.marketingMult * levers.marketingMult
   );
-  const logisticsBudget = Math.round(totalRevenue * logisticsPct);
-  let rdBudget = Math.round(totalRevenue * rdPct * modifiers.rdMult * levers.rdMult);
+  const logisticsBudget = Math.round(budgetRevenue * logisticsPct);
+  let rdBudget = Math.round(budgetRevenue * rdPct * modifiers.rdMult * levers.rdMult);
   // Engine 6: R&D never drops to zero. Any R&D budget earns the flat per-turn
   // base gain, which holds rdScore (the quality tech pillar) near par for a
   // token cost; a zero budget lets it decay 3% a turn and quality with it.
   if (ctx.engineSix && rdBudget < NPP_RD_MAINTENANCE_BUDGET_MIN) {
     rdBudget = Math.max(
       NPP_RD_MAINTENANCE_BUDGET_MIN,
-      Math.round(totalRevenue * NPP_RD_MAINTENANCE_SHARE)
+      Math.round(budgetRevenue * NPP_RD_MAINTENANCE_SHARE)
     );
   }
   if (budgetsAllowed) {
@@ -478,7 +470,7 @@ export function makeNppCorpDecision(
     if (isAutopilotRun(corp)) {
       autopilotBudgetChanges = buildAutopilotBudgetChanges({
         turn: ctx.turn,
-        revenue: totalRevenue,
+        revenue: budgetRevenue,
         current: {
           marketing: corp.marketingBudget ?? 0,
           logistics: corp.logisticsBudget ?? 0,
@@ -560,6 +552,22 @@ export function makeNppCorpDecision(
   const cashRunCut = corpHeldByCashCut(sectors, ctx.fundedWorldEpoch, ctx.turn);
   const floorHold = plants?.holdExpansionAtCashFloor === true && !(surplusCash > 0);
   const cashCutHold = cashRunCut || floorHold;
+  const homeCountry = corp.countryId;
+  const placementLimited = operator.sectorTypes !== null || operator.countryIds !== null;
+  const allowedRegionSet = groupDirection?.regions.length ? new Set(groupDirection.regions) : null;
+  let entryPools = candidatesByCountry;
+  if (allowedRegionSet || primaryIndustryOnly || placementLimited) {
+    const homeCandidates =
+      operator.countryIds && !operator.countryIds.has(homeCountry)
+        ? []
+        : (candidatesByCountry.get(homeCountry) ?? []).filter(
+            ({ stateId, sectorType }) =>
+              (!allowedRegionSet || allowedRegionSet.has(stateId)) &&
+              allowsNppIndustryInvestment(operatingCorpType, sectorType, primaryIndustryOnly) &&
+              operatorAllowsPlacement(operator, sectorType, homeCountry)
+          );
+    entryPools = new Map([[homeCountry, homeCandidates]]);
+  }
   const entry = evaluateNppEntry({
     corp,
     sectors: sectorsAfterConversion(sectors, conversionApplied),

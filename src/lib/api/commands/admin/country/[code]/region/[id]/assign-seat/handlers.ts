@@ -18,7 +18,8 @@ import {
 } from "@/lib/constants/countries";
 import { subNationalChamberSeats } from "@/lib/constants/states";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
-import type { ElectedOfficial, State } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { State } from "@/lib/db/types/state";
 import { errorResponse } from "@/lib/api/errors";
 import type { Db } from "mongodb";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -26,6 +27,7 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import type { Document } from "mongodb";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 /** Seat total for a multi-seat group, read from the resolved State field. */
 function totalForSpec(
@@ -250,7 +252,14 @@ export const POST = withAdminRoute(
     }
 
     // ── Multi-seat chamber (federal lower or sub-national legislature) ───────
-    const totalSeats = totalForSpec(spec, state, countryId, await getGameStatePreset(db));
+    const preset = await getGameStatePreset(db);
+    const republicTotal =
+      countryHasFeature("ruAdmin", countryId) && spec.officeType === "nationalitiesDeputy"
+        ? await (
+            await import("@/lib/countries/ru/resolveNationalitiesSeatTotal")
+          ).resolveNationalitiesSeatTotal(db, state._id, preset)
+        : null;
+    const totalSeats = republicTotal ?? totalForSpec(spec, state, countryId, preset);
     if (totalSeats === 0) {
       return errorResponse(400, `${state.name} has no ${spec.label} seats`);
     }

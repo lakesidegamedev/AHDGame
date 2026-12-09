@@ -1,8 +1,10 @@
 /**
  * POST /api/corporations/[id]/sectors/[sectorId]/list
- * List a sector on the secondary market at SECTOR_FOR_SALE_PRICE_FRACTION × NPV.
- * CEO only. Loss-making sectors (no positive base profit) cannot be listed.
+ * List a sector on the secondary market at a CEO-selected price.
+ * Eligibility and the suggested valuation follow the existing earnings and plant-book rules.
  */
+import { z } from "zod";
+import { parseJsonBody } from "@/lib/api/validate";
 import { NextResponse } from "next/server";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { ObjectId, type Db } from "mongodb";
@@ -12,7 +14,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import type { CorporateSector, Corporation } from "@/lib/db/types";
+import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import { getSectorHostFxRate } from "@/lib/currency/corporationCapital";
 import { computeSectorListingValuation } from "@/lib/corporations/sectorValuation";
 import { SECTOR_FOR_SALE_PRICE_FRACTION } from "@/lib/constants/corporations";
@@ -51,7 +53,7 @@ async function loadListingQuote(db: Db, sector: CorporateSector, corporation: Co
   return { valuation, plantsEnabled, listingTurn };
 }
 
-export async function listSectorForSale(_request: Request, { params }: RouteParams) {
+export async function listSectorForSale(request: Request, { params }: RouteParams) {
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
@@ -63,6 +65,12 @@ export async function listSectorForSale(_request: Request, { params }: RoutePara
     );
     if (!rateLimit.ok) return rateLimitResponse(rateLimit.retryAfter);
 
+    const parsed = await parseJsonBody(
+      request,
+      z.object({ priceAnchor: z.number().int().safe().positive().optional() }),
+      { allowEmpty: true }
+    );
+    if (!parsed.success) return errorResponse(parsed.status, parsed.error);
     const { id, sectorId } = await params;
     const db = await getDb();
     const corpGuard = await requireCorporationActionsEnabled(db);
@@ -127,7 +135,7 @@ export async function listSectorForSale(_request: Request, { params }: RoutePara
     )
       return errorResponse(409, "Retry a refused secured sale after the next turn.");
 
-    if (valuation.priceAnchor <= 0) {
+    if (!Number.isSafeInteger(valuation.priceAnchor) || valuation.priceAnchor <= 0) {
       return errorResponse(
         400,
         plantsEnabled
@@ -136,11 +144,13 @@ export async function listSectorForSale(_request: Request, { params }: RoutePara
       );
     }
 
+    const askingPrice = parsed.data.priceAnchor ?? valuation.priceAnchor;
     const now = new Date();
     const listed = await corporateSectorsCollection(db).updateOne(
       {
         _id: sector._id,
         corporationId: corporation._id,
+        forSale: null,
         constructionPropertyTransition: { $exists: false },
         "constructionFinancing.foreclosure": { $exists: false },
         ...(abortedSale
@@ -152,7 +162,8 @@ export async function listSectorForSale(_request: Request, { params }: RoutePara
           forSale: {
             pledged: sector.constructionFinancing?.loanFunded === true,
             listedAt: now,
-            priceAnchor: valuation.priceAnchor,
+            priceAnchor: askingPrice,
+            suggestedPriceAnchor: valuation.priceAnchor,
             npvAnchor: valuation.npvAnchor,
           },
           updatedAt: now,
@@ -165,7 +176,8 @@ export async function listSectorForSale(_request: Request, { params }: RoutePara
 
     return NextResponse.json({
       success: true,
-      priceAnchor: valuation.priceAnchor,
+      priceAnchor: askingPrice,
+      suggestedPriceAnchor: valuation.priceAnchor,
       npvAnchor: valuation.npvAnchor,
     });
   } catch (error) {

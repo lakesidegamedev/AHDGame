@@ -35,7 +35,7 @@ import type {
   NgChamberLeadershipElection,
   NgChamberLeadershipNomination,
   NgChamberLeadershipRole,
-} from "@/lib/db/types";
+} from "@/lib/db/types/leadership";
 import { NG_ROLES, NG_ROLE_CONFIG } from "@/lib/congress/ngChamberLeadership/config";
 import { getNgChamberComposition } from "@/lib/congress/ngChamberLeadership/composition";
 import { resolveNgChamberLeadershipElection } from "@/lib/congress/ngChamberLeadership/resolveElection";
@@ -72,9 +72,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
     let myParty: string | null = null;
     let myCharObjId: ObjectId | null = null;
     if (authUser) {
-      const char = await charactersCollection(db).findOne({
-        userId: new ObjectId(authUser.userId),
-      });
+      const char = await charactersCollection(db).findOne(
+        { userId: new ObjectId(authUser.userId) },
+        { projection: { _id: 1, party: 1 } }
+      );
       if (char) {
         myCharacterId = char._id.toString();
         myParty = char.party ?? null;

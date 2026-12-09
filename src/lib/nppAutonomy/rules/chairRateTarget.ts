@@ -34,14 +34,37 @@ export function computeNppChairRateTarget(params: {
   targetInflation: number;
   gdpGrowth: number;
   alignment?: ChairAlignment | null;
+  /** Optional consumer expected annual CPI (%) when expectations mode is active. */
+  expectedInflation?: number;
+  /** Optional real-activity inputs (replaces noisy raw GDP growth when supplied). */
+  activity?: ChairActivityInputs;
 }): number {
   const policy = chairAlignmentPolicy(params.alignment);
   const effectiveTargetInflation = params.targetInflation + policy.targetInflationDelta;
+  const effectiveInflation =
+    typeof params.expectedInflation === "number" && Number.isFinite(params.expectedInflation)
+      ? params.inflationRate < effectiveTargetInflation &&
+        params.expectedInflation < effectiveTargetInflation
+        ? Math.min(params.inflationRate, params.expectedInflation)
+        : params.inflationRate > effectiveTargetInflation &&
+            params.expectedInflation > effectiveTargetInflation
+          ? Math.max(params.inflationRate, params.expectedInflation)
+          : 0.5 * (params.inflationRate + params.expectedInflation)
+      : params.inflationRate;
+  if (params.activity) {
+    return computeNppChairActivityTarget({
+      neutralRate: params.neutralRate,
+      inflationRate: effectiveInflation,
+      targetInflation: params.targetInflation,
+      activity: params.activity,
+      alignment: params.alignment,
+    });
+  }
   return (
     params.neutralRate +
     NPP_CHAIR_INFLATION_COEF *
       policy.inflationCoefMult *
-      (params.inflationRate - effectiveTargetInflation) +
+      (effectiveInflation - effectiveTargetInflation) +
     NPP_CHAIR_GROWTH_COEF * policy.growthCoefMult * (params.gdpGrowth - NPP_CHAIR_TARGET_GROWTH)
   );
 }

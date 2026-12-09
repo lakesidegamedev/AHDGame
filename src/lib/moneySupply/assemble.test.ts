@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateMoneyAggregates, annualizedMoneyGrowthPct } from "./calculate";
+import { calculateMoneyAggregates, annualizedMoneyGrowthPct } from "./rules/calculate";
 import {
   addCentralBankMoney,
   addComponent,
@@ -7,7 +7,7 @@ import {
   effectiveExternalBroadMoney,
   emptyComponents,
   governmentLiquidFromTreasury,
-} from "./assemble";
+} from "@/lib/moneySupply/rules/assemble";
 
 describe("governmentLiquidFromTreasury", () => {
   it("counts only positive surplus cash — never mirrors debt principal", () => {

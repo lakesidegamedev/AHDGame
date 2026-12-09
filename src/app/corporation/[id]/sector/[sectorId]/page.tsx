@@ -11,11 +11,16 @@ import Link from "next/link";
 import { PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS } from "@/lib/constants/sectorStrategyTypes";
 import { Button, Skeleton } from "@/components/ui";
 import BackButton from "@/components/BackButton";
-import { getExchangeForCountry } from "@/lib/constants/exchangeRegistry";
+import { getExchangeForCountry } from "@/lib/stockExchange/rules/exchangeRegistry";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { regionApiSubUrl, regionUrl } from "@/lib/urls";
-import type { StateResources, ExtractionCapacityRow, ResourceOpportunity } from "./types";
+import type {
+  StateResources,
+  ExtractionCapacityRow,
+  ExtractionProspectingContext,
+  ResourceOpportunity,
+} from "./types";
 import { MAX_GROWTH_RATE, MIN_GROWTH_RATE } from "@/lib/constants/corporationsClient";
 import { useToast } from "@/contexts/ToastContext";
 import { useCurrency } from "@/contexts/CurrencyContext";
@@ -31,6 +36,7 @@ import { EditorialStancePanel } from "@/components/corporation/EditorialStancePa
 import PlantPanel from "./sections/PlantPanel";
 import MarketMoneyPanel from "./sections/MarketMoneyPanel";
 import StoreLedgerPanel from "./sections/StoreLedgerPanel";
+import StateFreightCard from "./components/StateFreightCard";
 import { useGameTurnStatus } from "@/hooks/useGameEvents";
 import { ArrowLeft, Hammer } from "lucide-react";
 import {
@@ -177,6 +183,7 @@ export default function SectorDetailPage() {
     nameSaving,
     nameMessage,
     stateResources,
+    extractionProspectingContext,
     extractionCapacity,
     extractionOpportunities,
     forexEnabled,
@@ -222,6 +229,10 @@ export default function SectorDetailPage() {
         dispatch({
           type: "SET_STATE_RESOURCES",
           value: (data.stateResources as StateResources) ?? null,
+        });
+        dispatch({
+          type: "SET_EXTRACTION_PROSPECTING_CONTEXT",
+          value: (data.extractionProspectingContext as ExtractionProspectingContext) ?? null,
         });
         dispatch({
           type: "SET_EXTRACTION_CAPACITY",
@@ -394,6 +405,18 @@ export default function SectorDetailPage() {
       ? plants.pnl.labourAnchor / TURNS_PER_DAY
       : financials?.laborCost != null
         ? financials.laborCost / TURNS_PER_DAY
+        : null;
+  const peopleProfitPerTurn =
+    plants?.pnl?.profitAnchor != null
+      ? plants.pnl.profitAnchor / TURNS_PER_DAY
+      : financials?.profit != null
+        ? financials.profit / TURNS_PER_DAY
+        : null;
+  const peopleRevenuePerTurn =
+    plants?.pnl?.revenueAnchor != null
+      ? plants.pnl.revenueAnchor / TURNS_PER_DAY
+      : financials != null
+        ? (financials.realizedRevenue ?? financials.revenue) / TURNS_PER_DAY
         : null;
   const formatWageBill = (perTurn: number) =>
     plants?.pnl?.labourAnchor != null
@@ -621,12 +644,14 @@ export default function SectorDetailPage() {
     }
   };
 
-  const handleListForSale = async () => {
+  const handleListForSale = async (priceAnchor?: number) => {
     dispatch({ type: "SET_LISTING_FOR_SALE", value: true });
     dispatch({ type: "SET_FOR_SALE_MESSAGE", value: null });
     try {
       const res = await fetch(`/api/corporations/${corpId}/sectors/${sectorId}/list`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ priceAnchor }),
       });
       const result = await res.json();
       if (res.ok) {
@@ -675,7 +700,7 @@ export default function SectorDetailPage() {
     }
   };
 
-  const handleBuySector = async () => {
+  const handleBuySector = async (expectedPriceAnchor: number) => {
     if (!forSaleInfo) return;
     dispatch({ type: "SET_BUYING_SECTOR", value: true });
     dispatch({ type: "SET_FOR_SALE_MESSAGE", value: null });
@@ -684,7 +709,10 @@ export default function SectorDetailPage() {
       const res = await fetch(`/api/corporations/${corpId}/sectors/${sectorId}/buy`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ buyerCorporationId: forSaleInfo.viewerCorporationId }),
+        body: JSON.stringify({
+          buyerCorporationId: forSaleInfo.viewerCorporationId,
+          expectedPriceAnchor,
+        }),
       });
       const result = await res.json();
       if (res.ok) {
@@ -740,6 +768,18 @@ export default function SectorDetailPage() {
   const exchange = exchangeName ? sector.countryId! : "global";
   const exchangeLabel = exchangeName ?? "Global";
   const corpHref = `/corporation/${corporation.sequentialId ?? corporation._id}`;
+  const marketBuildRoom = plants
+    ? {
+        demandGapUnits: plants.demandGapUnits,
+        measuredDemandGapUnits: plants.measuredDemandGapUnits,
+        roomHeldByOwnIdle: plants.roomHeldByOwnIdle,
+        buildDemand: sector.sectorType === "logistics" ? undefined : plants.buildDemand,
+        unitsPerFacility: plantSizeForSector({
+          sectorType: sector.sectorType,
+          strategyId: plants.strategyId,
+        }),
+      }
+    : null;
 
   return (
     <div className="min-h-screen bg-background pb-16">
@@ -844,7 +884,6 @@ export default function SectorDetailPage() {
                   <PlantPanel
                     plants={plants}
                     marketSupplies={commodities?.supplies ?? []}
-                    freightState={commodities?.freightState}
                     productionPolicyLevel={sector.productionPolicyLevel ?? 0}
                     sectorType={sector.sectorType}
                     mediaAdvertisingCampaignFactor={sector.mediaAdvertisingCampaignFactor}
@@ -880,6 +919,8 @@ export default function SectorDetailPage() {
                     sectorType={sector.sectorType}
                     financials={financials}
                     corporation={corporation}
+                    margins={margins}
+                    stateName={sector.stateName}
                     outputCount={commodities?.supplies.length}
                     outputs={commodities?.supplies}
                   />
@@ -909,23 +950,17 @@ export default function SectorDetailPage() {
                 supplies={commodities?.supplies ?? []}
                 capitalEnabled={!!capital}
                 clearingEnabled={!!pricing}
-                room={
-                  plants
-                    ? {
-                        demandGapUnits: plants.demandGapUnits,
-                        measuredDemandGapUnits: plants.measuredDemandGapUnits,
-                        roomHeldByOwnIdle: plants.roomHeldByOwnIdle,
-                        buildDemand:
-                          sector.sectorType === "logistics" ? undefined : plants.buildDemand,
-                        unitsPerFacility: plantSizeForSector({
-                          sectorType: sector.sectorType,
-                          strategyId: plants.strategyId,
-                        }),
-                      }
-                    : null
-                }
+                room={marketBuildRoom}
                 compact
               />
+              {plantsEnabled && plants && (
+                <StateFreightCard
+                  freightState={commodities?.freightState}
+                  stateName={sector.stateName}
+                  plants={plants}
+                  marketSupplies={commodities?.supplies ?? []}
+                />
+              )}
               {!isCeo && sector.forSale && forSaleInfo && (
                 <ForSalePanel
                   sector={sector}
@@ -1007,6 +1042,7 @@ export default function SectorDetailPage() {
                 stateResources={stateResources}
                 capacityRows={extractionCapacity}
                 opportunities={extractionOpportunities}
+                prospectingContext={extractionProspectingContext}
                 stateId={sector.stateId}
                 countryId={sectorCountryId}
                 isCeo={isCeo}
@@ -1043,7 +1079,7 @@ export default function SectorDetailPage() {
               />
             )}
 
-            {plants?.truth?.inventory && (
+            {!pricing && plants?.truth?.inventory && (
               <InventoryPanel
                 corporationId={corpId}
                 sectorId={sectorId}
@@ -1052,7 +1088,7 @@ export default function SectorDetailPage() {
               />
             )}
 
-            {isCeo && plants?.truth && (
+            {!pricing && isCeo && plants?.truth && (
               <SupplyPriorityPanel
                 corporationId={corpId}
                 sectorId={sectorId}
@@ -1066,6 +1102,13 @@ export default function SectorDetailPage() {
                 sectorId={sectorId}
                 isCeo={isCeo}
                 pricing={pricing}
+                operatingProfit={financials?.profit ?? null}
+                isMothballed={plants?.mothballed === true}
+                sellOutsideFirst={
+                  plants?.truth ? plants.truth.sellOutsideFirst === true : undefined
+                }
+                inventory={plants?.truth?.inventory}
+                sectorLabel={sector.displayName || sector.sectorLabel}
               />
             )}
 
@@ -1091,17 +1134,9 @@ export default function SectorDetailPage() {
               financials={financials}
               capitalEnabled={!!capital}
               clearingEnabled={!!pricing}
-              room={
-                plants
-                  ? {
-                      demandGapUnits: plants.demandGapUnits,
-                      measuredDemandGapUnits: plants.measuredDemandGapUnits,
-                      roomHeldByOwnIdle: plants.roomHeldByOwnIdle,
-                    }
-                  : null
-              }
+              room={marketBuildRoom}
             />
-            {margins && (
+            {!plantsEnabled && margins && (
               <MarginsPanel
                 pnl={plants?.pnl ?? null}
                 margins={margins}
@@ -1156,6 +1191,10 @@ export default function SectorDetailPage() {
                 onSave={handleSaveWage}
                 labourCostPerTurn={wageBillPerTurn}
                 formatCost={formatWageBill}
+                financials={financials}
+                margins={margins}
+                sectorProfitPerTurn={peopleProfitPerTurn}
+                sectorRevenuePerTurn={peopleRevenuePerTurn}
               />
             )}
             {labourFullEnabled && sector.undergroundUnrest && (
@@ -1173,19 +1212,24 @@ export default function SectorDetailPage() {
                 corpId={corpId}
                 sectorId={sectorId}
                 onBusted={fetchData}
-              />
-            )}
-            {labourFullEnabled && (
-              <OrganizeSectorAction
-                countryId={sectorCountryId}
-                sectorType={sector.sectorType}
-                sectorId={sectorId}
-                workers={sector.workers}
-                unionization={sector.unionization}
-                representingUnionId={sector.representingUnionId}
-                representingUnionName={sector.representingUnionName}
-                onOrganized={fetchData}
-              />
+                labourCostPerTurn={wageBillPerTurn}
+                formatCost={formatWageBill}
+                liquidCurrencyCode={corporation.liquidCurrencyCode}
+                margins={margins}
+              >
+                <OrganizeSectorAction
+                  embedded
+                  countryId={sectorCountryId}
+                  sectorType={sector.sectorType}
+                  sectorId={sectorId}
+                  workers={sector.workers}
+                  unionization={sector.unionization}
+                  representingUnionId={sector.representingUnionId}
+                  representingUnionName={sector.representingUnionName}
+                  representingUnionApproval={sector.representingUnionApproval}
+                  onOrganized={fetchData}
+                />
+              </UnionBustingPanel>
             )}
           </div>
         )}

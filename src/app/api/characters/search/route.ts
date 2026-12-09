@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError } from "@/lib/api/errors";
-import type { Character, User } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { User } from "@/lib/db/types/user";
 import { ObjectId } from "mongodb";
 import { escapeRegex } from "@/lib/utils/escapeRegex";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
@@ -50,7 +51,21 @@ export async function GET(request: Request) {
 
     // Search characters by name AND look up users by username / discordUsername
     const [characters, userMatches] = await Promise.all([
-      charactersCollection(db).find(mongoQuery).limit(limit).sort({ name: 1 }).toArray(),
+      charactersCollection(db)
+        .find(mongoQuery, {
+          projection: {
+            _id: 1,
+            userId: 1,
+            name: 1,
+            party: 1,
+            homeState: 1,
+            avatarUrl: 1,
+            currentOffice: 1,
+          },
+        })
+        .limit(limit)
+        .sort({ name: 1 })
+        .toArray(),
       usersCollection(db)
         .find({
           $or: [
@@ -67,7 +82,20 @@ export async function GET(request: Request) {
     let userLinkedCharacters: Character[] = [];
     if (matchedUserIds.length > 0) {
       userLinkedCharacters = await charactersCollection(db)
-        .find({ userId: { $in: matchedUserIds } })
+        .find(
+          { userId: { $in: matchedUserIds } },
+          {
+            projection: {
+              _id: 1,
+              userId: 1,
+              name: 1,
+              party: 1,
+              homeState: 1,
+              avatarUrl: 1,
+              currentOffice: 1,
+            },
+          }
+        )
         .limit(limit)
         .toArray();
     }

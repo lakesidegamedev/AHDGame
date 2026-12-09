@@ -9,6 +9,7 @@ import {
 import { withCampaignRules } from "@/lib/campaignTargeting/rules";
 import type { Db } from "mongodb";
 import type { ResetRunRecord } from "@/lib/admin/resetRunRecord";
+import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 
 import { reconcileCommandEconomySoes } from "@/lib/admin/seed/reconcileCommandEconomySoes";
 
@@ -57,10 +58,10 @@ import { MS_PER_TURN, getStartingYearForPreset } from "@/lib/constants/turnTime"
 import { getCycleAnchors } from "@/lib/elections/cycleAnchorContext";
 import { electionToLarpYear } from "@/lib/utils/formatters";
 import { getSeatIdFromElection } from "@/lib/seats/seatId";
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import { seedColdWarFoundations } from "@/lib/admin/seed/seedColdWarFoundations";
 import { seedHistoricalOfficials, seedFromSeats } from "@/lib/npp/seedHistorical";
-import { getPresetSeats } from "@/lib/constants/historicalSeats";
+import { getPresetSeats } from "@/lib/seats/rules/historicalSeats";
 import { initializeOfficials } from "@/lib/admin/bootstrap/initializeOfficials";
 import { shouldSeedHistoricalOfficials } from "@/lib/admin/seed/historicalSeedGate";
 import {
@@ -105,7 +106,7 @@ import { saveFiscalYearSnapshot } from "@/lib/budget/fiscalYear";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { reconcileSignedTariffBills } from "@/lib/tariffs/reconcileTariffs";
 import { seedOfficeStates } from "@/lib/governorOffice/seedOfficeStates";
-import { seedEasternBlocBudget } from "@/lib/admin/seed/seedEasternBloc";
+import { easternBlocCountryIds, seedEasternBlocBudget } from "@/lib/admin/seed/seedEasternBloc";
 
 import { seedCountryGameStates } from "@/lib/admin/seed/seedCountryGameStates";
 import { seedMacroCountries } from "@/lib/world/macro";
@@ -168,6 +169,8 @@ export interface BootstrapOptions {
   preset?: string;
   skipRegionalCouncil?: boolean;
   resetReference?: boolean;
+  /** The caller has torn down the previous world, even if reference data survives. */
+  freshWorld?: boolean;
   /** If true, only run seeders — skip election spawning, official seeding, and game state init */
   seedOnly?: boolean;
   /**
@@ -219,7 +222,27 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     nppsCollection<Document>(db).countDocuments({ retiredAt: null }),
   ]);
 
-  await seedAllCountryData(db, resetReference, log, preset, options.run);
+  const coldWarPreset = preset === "1953-default" || preset === "1979-default";
+  const [existingRu, existingRegion] = coldWarPreset
+    ? await Promise.all([
+        countryGameStatesCollection<{ _id: string; ruColdWarRepublicRegions?: boolean }>(
+          db
+        ).findOne({ _id: "RU" }, { projection: { ruColdWarRepublicRegions: 1 } }),
+        statesCollection(db).findOne({}, { projection: { _id: 1 } }),
+      ])
+    : [null, null];
+  const includeColdWarRepublics =
+    coldWarPreset &&
+    (options.freshWorld === true ||
+      existingRu?.ruColdWarRepublicRegions === true ||
+      !existingRegion);
+
+  if (options.freshWorld && includeColdWarRepublics) {
+    const { purgeColdWarRepublicCountries } = await import("./seed/purgeColdWarRepublicCountries");
+    await purgeColdWarRepublicCountries(db);
+  }
+
+  await seedAllCountryData(db, resetReference, log, preset, options.run, includeColdWarRepublics);
 
   // All state/cohort population seeds are complete. A reference-only refresh
   // preserves live county stocks; new worlds and explicit reference resets rebuild them.
@@ -255,7 +278,8 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   await seedCnBudgets(db, resetReference, log, preset);
   // The legacy RU seeder constructs Soviet SOEs. The 2019 democratic fiscal
   // pack below owns the modern RU budget and sovereign issuer instead.
-  if (preset !== "2019-default") await seedRuBudgets(db, resetReference, log, preset);
+  if (preset !== "2019-default")
+    await seedRuBudgets(db, resetReference, log, preset, includeColdWarRepublics);
   await seedFrBudgets(db, resetReference, log, preset);
   await seedItBudgets(db, resetReference, log, preset);
   await seedEsBudgets(db, resetReference, log, preset);
@@ -274,7 +298,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   // Baltics are full countries with their own `states` rows, so they need the
   // same federalBudget + enactedLaws treatment as the satellites.
   if (isEasternBlocEra(preset)) {
-    for (const cid of ["HU", "PL", "RO", "YU", "BG", "CS", "UKR", "BLR", "BAL"] as const) {
+    for (const cid of easternBlocCountryIds(includeColdWarRepublics)) {
       await guarded(`seedEasternBlocBudget:${cid}`, () =>
         seedEasternBlocBudget(db, resetReference, log, preset, cid)
       );
@@ -338,11 +362,27 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     await (await import("./seed/seedUS2027Grants")).seedUS2027Grants(db);
   await guarded("seedSovereignBondInstruments", () => seedSovereignBondInstruments(db, log, 0));
   await (await import("./seed/seedCaOpeningFinance")).seedCaOpeningFinance(db, preset);
-  await seedCountryGameStates(db, preset, getStartingYearForPreset(preset), log);
+  await seedCountryGameStates(
+    db,
+    preset,
+    getStartingYearForPreset(preset),
+    log,
+    options.freshWorld || !existingRegion
+      ? { resetColdWarRepublicRegions: includeColdWarRepublics }
+      : undefined
+  );
   await worldEntityStatesCollection<Document>(db).deleteMany({});
   await federationSettlementApplicationsCollection<Document>(db).deleteMany({});
   await seedMacroCountries(db, preset, log);
   await reconcileSignedTariffBills(db);
+
+  const { seedColdWarOpeningFiscalSnapshot } =
+    await import("@/lib/countries/ru/seedColdWarOpeningFiscalSnapshot");
+  await seedColdWarOpeningFiscalSnapshot(
+    db,
+    preset,
+    includeColdWarRepublics && !seedOnly && (options.freshWorld === true || !existingRegion)
+  );
 
   // Capture FY2020 baseline snapshot so the budget history dropdown has an initial entry
   await guarded("seedInitialBudgetSnapshots", () => seedInitialBudgetSnapshots(db, log));

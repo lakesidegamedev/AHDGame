@@ -9,6 +9,7 @@ import {
   shouldRedactCorporationForViewer,
 } from "@/lib/corporations/reservedCorporateHoldings";
 import { computeCorpCommodityFlows } from "@/lib/corporations/corpCommodityFlows";
+import { consumerEconomyShare } from "@/lib/market/producerMarket/consumerEconomyRules";
 import {
   inputDemandRealPhaseProgress,
   inputDemandRealPhaseStartTurnFrom,
@@ -26,7 +27,7 @@ import {
 } from "@/lib/currency/corporationCapital";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 
 import type { CommodityFlow } from "@/lib/db/types/commodityFlow";
 import type { CommodityType } from "@/lib/constants/commodities";
@@ -201,6 +202,8 @@ export async function GET(request: Request, { params }: RouteParams) {
             marketSystemMode: 1,
             commandEconomyEnabled: 1,
             inputDemandRealPhaseStartTurn: 1,
+            producerConsumerEconomyStage: 1,
+            producerConsumerEconomyStartTurn: 1,
           },
         }
       ),
@@ -402,6 +405,11 @@ export async function GET(request: Request, { params }: RouteParams) {
         stateResourcesByState,
         currentYear: gameState?.currentYear,
         commandEconomyEnabled: gameConfig?.commandEconomyEnabled === true,
+        consumerShare: consumerEconomyShare(
+          gameConfig?.producerConsumerEconomyStage,
+          gameConfig?.producerConsumerEconomyStartTurn,
+          currentTurn
+        ),
         globalPriceOf: (commodity) => globalPriceByCommodity.get(commodity),
       }
     );

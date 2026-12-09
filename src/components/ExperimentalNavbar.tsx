@@ -79,7 +79,6 @@ import {
   buildDesktopMenus,
   stateLegislatureLabelFor,
   type DesktopMenuKey,
-  type NavTranslator,
 } from "@/components/navbar/dockMenus";
 import { SidebarWidget } from "@/components/sidebarWidgets/SidebarWidget";
 import { useSidebarWidgetData } from "@/components/sidebarWidgets/useSidebarWidgetData";
@@ -416,7 +415,7 @@ function useExperimentalNavbarContext({
   const crisisActionCount = useOptionalAuthMe()?.navData?.crisisActionCount ?? 0;
   const switchableCountries = useEnabledCountries();
 
-  const stateLegislatureLabel = stateLegislatureLabelFor(t as unknown as NavTranslator, homeState);
+  const stateLegislatureLabel = stateLegislatureLabelFor(t, homeState);
 
   const canAccessSandbox =
     !user?.singleplayer &&
@@ -478,6 +477,7 @@ function useExperimentalNavbarContext({
       : null;
 
   const nationalDetailSections = buildNationalDetailsSections(pageCountry as CountryId, {
+    homeState,
     activePresidentElection,
     charters: charterEntry,
     hasActiveReferendumCampaign,
@@ -887,7 +887,7 @@ function useExperimentalNavbarContext({
   const buildMenu = (key: DesktopMenuKey) =>
     mobileDock || (useDesktopMegaMenu && (open === key || customizableNav));
   const desktopMenus = buildDesktopMenus({
-    t: t as unknown as NavTranslator,
+    t: t,
     build: buildMenu,
     showProfile,
     pageCountry: pageCountry as CountryId,
@@ -1051,6 +1051,7 @@ function useExperimentalNavbarContext({
       imperialCharacter,
       isImperialMode,
       justiceOffice,
+      desktopMenus,
       megaPanel,
       mobileDock,
       mobileMenuOpen,

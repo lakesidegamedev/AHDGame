@@ -10,7 +10,7 @@ import {
   TRANSITION_WINDOW_TURNS,
 } from "@/lib/market/producerMarket/transitionRules";
 import type { Db } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { TurnReferenceData } from "@/lib/corporations/turnReferenceData";
 import type { FtaCoverage } from "@/lib/tariffs/ftaOverrides";
 import type { StateViewContext } from "./stateViewContext";
@@ -84,7 +84,7 @@ import {
   type FlowSector,
 } from "@/lib/corporations/corpCommodityFlows";
 import { plannedEconomyMediaSupplyFactor } from "@/lib/constants/sectorStrategies";
-import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -951,7 +951,12 @@ export function buildSectorDetails(ctx: SectorRowContext) {
           ? Math.round(sectorRealizedRevenueLocal + storeGoodsCost)
           : null,
       profitMargin: sector.profitMargin,
-      effectiveProfitMargin,
+      effectiveProfitMargin:
+        plantsMode &&
+        shownRevenue > 0 &&
+        ((profit > 0 && effectiveProfitMargin < 0) || (profit < 0 && effectiveProfitMargin > 0))
+          ? Math.round((profit / shownRevenue) * 1000) / 10
+          : effectiveProfitMargin,
       effectiveMarginModelled: sector.effectiveMarginModelled === true,
       // "physical": effectiveProfitMargin is the engine's derived margin and
       // `physicalCosts` explains it; "additive": legacy stack recompute.

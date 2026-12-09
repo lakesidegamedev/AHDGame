@@ -1,5 +1,5 @@
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import { applyEnactedBillEffects } from "@/lib/legislature/commands/applyEnactedBillEffects";
 import { getGameState } from "@/lib/gameState";
 import type { Db } from "mongodb";

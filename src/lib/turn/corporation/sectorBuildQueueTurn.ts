@@ -69,6 +69,35 @@ export interface BuildQueueTurn {
   capacityUnitPriceAnchor: number;
 }
 
+/** Funded settlement owns queue cash and writes; the sector pass needs landed capacity for its nameplate. */
+export function resolveFundedBuildQueueUnits(args: BuildQueueTurnArgs) {
+  const queue = Array.isArray(args.sector.buildQueue) ? args.sector.buildQueue : [];
+  const settledTurn = resolveBuildSettledTurn(
+    args.currentTurn,
+    args.sector.buildDeliverySettledTurn,
+    args.worldBuildsSettledTurn
+  );
+  let landedBuildUnits = 0;
+  for (const order of queue) {
+    if (
+      order != null &&
+      Number.isFinite(order.unitsOrdered) &&
+      order.unitsOrdered > 0 &&
+      order.onlineTurn != null
+    )
+      landedBuildUnits += unitsDeliveredSince(order, settledTurn, args.currentTurn);
+  }
+  return {
+    isFlipTurn: args.plantsEnabled && args.sector.plantsStartTurn == null,
+    existingQueue: [] as SectorBuildOrder[],
+    landedBuildUnits,
+    landedBuildCostAnchor: 0,
+    flipGrowthCreditOrder: null,
+    constructionInProgressAnchor: args.sector.constructionInProgressAnchor ?? 0,
+    capacityUnitPriceAnchor: 0,
+  };
+}
+
 export function resolveBuildQueueTurn(args: BuildQueueTurnArgs): BuildQueueTurn {
   const {
     sector,

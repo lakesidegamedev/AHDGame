@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { NewsPost } from "@/lib/db/types";
+import type { NewsPost } from "@/lib/db/types/newsPost";
 import { withPublicNewsVisibility } from "@/lib/news/publicModeration";
 import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 

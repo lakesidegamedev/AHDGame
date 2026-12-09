@@ -1,5 +1,5 @@
 import type { Db } from "@/lib/mongodb";
-import type { SpeakerElection, SpeakerNomination } from "@/lib/db/types";
+import type { SpeakerElection, SpeakerNomination } from "@/lib/db/types/leadership";
 import { getGameTime } from "@/lib/time/gameTime";
 import { isLeadershipElectionClosed } from "@/lib/congress/leadershipElections";
 import { speakerElectionsCollection } from "@/lib/db/repositories/speakerElections";

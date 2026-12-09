@@ -33,7 +33,9 @@ import {
 } from "@/lib/actions";
 import { rollDebatePrep } from "@/lib/stats/debatePrep";
 import { USE_GROWTH_INCREMENT } from "@/lib/stats/statsConstants";
-import type { ActionType, Character, State, ActionLog } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { ActionType, ActionLog } from "@/lib/db/types/gameState";
+import type { State } from "@/lib/db/types/state";
 import { getGameState } from "@/lib/gameState";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getPersonalBalance, getHomeCurrency } from "@/lib/currency/characterFunds";
@@ -49,6 +51,7 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
 import type { Document } from "mongodb";
+import { logger } from "@/lib/observability/logger";
 
 function clampAddExpression(fieldPath: string, delta: number, min: number, max: number) {
   return {
@@ -116,7 +119,7 @@ export async function executeCharacterAction(
     result = await executeCharacterActionImpl(db, params, timing);
     return result;
   } finally {
-    console.info("[action-core-timing]", {
+    logger.info("action-core-timing", "Character action timing", {
       actionType: params.actionType,
       requestedCount: params.count ?? 1,
       completedCount: timing.completedCount,
@@ -641,9 +644,9 @@ async function executeCharacterActionImpl(
         updatedCharacter._id,
         actionType,
         gameState?.currentTurn
-      ).catch((e) => console.error("Achievement check failed:", e)),
+      ).catch((e) => logger.error("executeAction", "Action achievement check failed", e)),
       checkFundsAchievements(actor.userId, updatedCharacter._id, finalBalanceAnchor).catch((e) =>
-        console.error("Achievement check failed:", e)
+        logger.error("executeAction", "Funds achievement check failed", e)
       ),
     ]);
     timing.actionLogMs += Date.now() - dbStartedAt;

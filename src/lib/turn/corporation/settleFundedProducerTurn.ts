@@ -1,8 +1,9 @@
+import { setImmediate } from "node:timers/promises";
 import { regionalGovernmentPurchases } from "@/lib/market/producerMarket/regionalGovernmentPurchases";
 import { logger } from "@/lib/observability/logger";
 import {
-  householdSpendingPowerMinted,
-  newHouseholdIncomeMinted,
+  householdSpendingPowerMintedForTurn,
+  newHouseholdIncomeMintedForTurn,
 } from "@/lib/moneySupply/newHouseholdIncomeMinted";
 import {
   newHouseholdIncomeAuditWarning,
@@ -10,6 +11,8 @@ import {
   type NewHouseholdIncomeRow,
 } from "@/lib/market/producerMarket/newHouseholdIncomeRules";
 import {
+  backgroundSpendForReceipt,
+  summarizeBinaryReceiptFills,
   wideEconomyLaneShortage,
   wideEconomyLaneSurplus,
 } from "@/lib/market/producerMarket/wideEconomyRules";
@@ -42,7 +45,7 @@ import { nextPostureAnchors } from "@/lib/market/producerMarket/postureAnchorRul
 import { HOUSEHOLD_SAVINGS_DRAW_SHARE } from "@/lib/market/producerMarket/householdSpendRules";
 import { markStrugglingTransitionSectors } from "@/lib/turn/corporation/transitionStruggling";
 
-import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Collection, type Document } from "mongodb";
 
 import type { CorporateSector } from "@/lib/db/types/corporation";
 
@@ -52,9 +55,12 @@ import {
   backgroundReturnMoves,
   investmentReturnMoves,
   batchProducerMoves,
+  statePublicReturnMoves,
   treasuryPublicReturnMoves,
   publicReturnMoves,
+  type StateBudgetCashSource,
 } from "@/lib/market/producerMarket/liveFundingRules";
+import { stateBudgetKey } from "@/lib/turn/corporation/publicTransitDemand";
 
 import type { FundedReceipt } from "@/lib/market/producerMarket/fundedSectorRules";
 import {
@@ -69,7 +75,11 @@ import {
 
 import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
 
-import type { SettlementClose } from "@/lib/market/producerMarket/settlement";
+import {
+  fundedBuildOps,
+  publishIdleProducerSectors,
+  type SettlementClose,
+} from "@/lib/market/producerMarket/settlement";
 import {
   recordLevyReceipts,
   sweepBatches,
@@ -84,7 +94,6 @@ import {
   type CaptiveProduct,
 } from "@/lib/market/producerMarket/captiveDeliveryRules";
 import { bookPressure, plantPressure } from "@/lib/market/producerMarket/shortageGrowthRules";
-import { fundedShortageBuildOps } from "@/lib/turn/corporation/sectorTurn/shortageBuildSpeedup";
 import { fundedRecipePressure } from "@/lib/market/producerMarket/fundedRestartRules";
 
 import { laneKeyOf } from "@/lib/market/producerMarket/laneKey";
@@ -92,7 +101,6 @@ import { fundedLowSaleStreakStep, fundedTakenShare } from "@/lib/turn/npp/rules/
 
 import { returnStateRunAdvances } from "@/lib/turn/corporation/stateRunAdvance";
 import { backgroundTradeOutcomes } from "@/lib/market/producerMarket/backgroundTradeRules";
-import { producerFillSpend } from "@/lib/market/producerMarket/rules";
 import { recordBackgroundTrade } from "@/lib/turn/corporation/backgroundTraders";
 import { runCorporationProducerMarket } from "@/lib/turn/corporation/producerMarketPhase";
 
@@ -100,20 +108,60 @@ import {
   DEMAND_CURVE_PRICE_SENSITIVITY,
   sellerPreferenceFactor,
 } from "@/lib/market/producerMarket/demandCurveRules";
-import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
-import type { Document } from "mongodb";
+import { partitionBulkOpsById } from "@/lib/turn/corporation/partitionedBulkWrite";
+import { runInLanes } from "@/lib/turn/settlementLanes";
 
 import { producerHouseholdSourceCollection } from "@/lib/db/repositories/producerHouseholdSource";
 import { producerPublicCarryCollection } from "@/lib/db/repositories/producerPublicCarry";
 import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
 import { producerMarketOutcomesCollection } from "@/lib/db/repositories/producerMarketOutcomes";
 import { fundedBuyerDemandRows } from "@/lib/market/producerMarket/fundedBuyerDemandRules";
+import { recordPhaseSubstep } from "@/lib/observability/phaseSubsteps";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import type { RunFundedProducerTurnStageContext } from "@/lib/turn/corporation/fundedProducerTurn";
+import type { FundedDeliveryAgreement } from "./rules/contractFundedDeliveries";
+
+const contractPairsByLookups = new WeakMap<object, readonly FundedDeliveryAgreement[]>();
+
+export function registerFundedContractPairs(
+  lookups: object,
+  agreements: readonly FundedDeliveryAgreement[]
+): void {
+  contractPairsByLookups.set(lookups, agreements);
+}
+import type { DemandScaleRampCountryState } from "@/lib/market/producerMarket/rules/demandScaleRamp";
+import {
+  confirmedSpendingPowerTransfersAnchor,
+  type DemandScaleRampCountryTelemetryRecord,
+} from "@/lib/turn/corporation/demandScaleRampTurn";
+
+export async function writeFundedTurnBatches<T extends Document>(
+  collection: Collection<T>,
+  ops: AnyBulkWriteOperation<T>[]
+): Promise<void> {
+  const batchCount = Math.ceil(ops.length / 500);
+  if (batchCount === 0) return;
+  const batches = batchCount > 1 ? partitionBulkOpsById(ops, batchCount) : null;
+  if (!batches) {
+    await collection.bulkWrite(ops, { ordered: false });
+    return;
+  }
+  await runInLanes(batches, 8, async (batch) => {
+    await collection.bulkWrite(batch, { ordered: false });
+  });
+}
+
+export { backgroundSpendForReceipt };
 
 export async function settleFundedProducerTurn(
   context: RunFundedProducerTurnStageContext
 ): Promise<FundedProducerTurnResult> {
+  // The funded host already created these wallets. Let the market reject any missing rate.
+  const walletsWithoutRates = context.walletScopes.filter(({ currency }) => {
+    const rate = context.rates.get(currency);
+    return rate == null || !Number.isFinite(rate) || rate <= 0;
+  });
   const settled = await runCorporationProducerMarket(context.db, {
     recoveryChecked: true,
     worldEpoch: context.worldEpoch,
@@ -127,9 +175,10 @@ export async function settleFundedProducerTurn(
         : []
     ),
     prepare: () => context.demand.preparedSectors,
-    walletScopes: context.walletScopes,
+    walletScopes: walletsWithoutRates,
     rates: context.rates,
     demand: {
+      contractPairs: contractPairsByLookups.get(context.lookups),
       ...(context.demand.electricityNetwork
         ? { electricityNetwork: context.demand.electricityNetwork }
         : {}),
@@ -138,6 +187,7 @@ export async function settleFundedProducerTurn(
       // turn; buying them here as well would spend each budget twice.
       externalOrders: [
         ...context.demand.publicBuyerOrders,
+        ...(context.demand.statePublicBuyerOrders ?? []),
         ...context.demand.investmentBuyerOrders,
         ...context.demand.backgroundOrders,
       ],
@@ -253,9 +303,73 @@ export async function settleFundedProducerTurn(
         : {}),
     },
     close: context.closeAtSettlement,
+    sectorTailFields: (result, openingSectors, targets) => {
+      const byProducer = new Map(result.producers.map((producer) => [producer.id, producer]));
+      const retired =
+        (result.close?.meta?.retiredBookBySector as Record<string, number> | undefined) ?? {};
+      const grants =
+        (result.close?.meta?.grantBySector as Record<string, number> | undefined) ?? {};
+      const captive = (context.input.env.captiveDeliveryStage ?? 0) >= 1;
+      const fields = Object.fromEntries(
+        targets.map((target) => {
+          const id = target.sectorId;
+          const producer = byProducer.get(target.producerId)!;
+          const opening = openingSectors.get(id)!;
+          const zeroStep = settledZeroSalesStep(producer, captive);
+          const taken = fundedTakenShare(
+            {
+              producerSettlement: {
+                ...producer,
+                worldEpoch: context.worldEpoch,
+                turn: context.turn,
+              },
+            },
+            context.worldEpoch
+          );
+          const lowStep = fundedLowSaleStreakStep(taken);
+          const absolute = (value: number | undefined, step: "reset" | "increment" | "hold") => {
+            const openingValue = value ?? 0;
+            if (!Number.isSafeInteger(openingValue)) throw new Error("Invalid sector sale streak");
+            return step === "reset" ? 0 : step === "increment" ? openingValue + 1 : openingValue;
+          };
+          return [
+            id,
+            {
+              "producerSettlement.zeroSalesCounted": true,
+              demandThrottleFactor: fundedDemandThrottle(producer.soldUnits, producer.offeredUnits),
+              ...fundedInputThroughput(producer),
+              producerZeroSalesTurns: absolute(opening.producerZeroSalesTurns, zeroStep),
+              fundedLowSaleTurns: absolute(opening.fundedLowSaleTurns, lowStep),
+              ...(retired[id] !== undefined
+                ? {
+                    lastDecommission: {
+                      turn: context.turn,
+                      retiredBookAnchor: retired[id],
+                      grantAnchor: grants[id] ?? 0,
+                    },
+                  }
+                : {}),
+            },
+          ];
+        })
+      );
+      return {
+        ...fields,
+        idleSectorPublication: {
+          sectorIds: context.idleSectorIds.join(","),
+          openingTurn: context.openingTurn,
+          buildFactor: context.input.env.shortageBuildFactor,
+        },
+      };
+    },
   });
 
-  return publishFundedProducerTurn(context, settled);
+  const publishedAt = performance.now();
+  try {
+    return await publishFundedProducerTurn(context, settled);
+  } finally {
+    recordPhaseSubstep("fundedProducer.postMarket", performance.now() - publishedAt);
+  }
 }
 
 export type PublishedProducerMarket = Awaited<ReturnType<typeof runCorporationProducerMarket>>;
@@ -288,10 +402,15 @@ export type FundedPublicationContext = Pick<
   | "input"
   | "fundedReceiptOf"
 > & {
+  /** Per-state public transport buyer wallet (absent on older recovery snapshots). */
+  statePublicWallet?: (countryId: string, stateId: string) => string;
+  /** Canonical state/regional cash source per `${countryId}:${stateId}` funded this turn. */
+  statePublicFunded?: ReadonlyMap<string, StateBudgetCashSource> | null;
   /** Last turn's posture anchors; null or absent seeds the next ones from this turn's clearing. */
   priorPostureAnchors?: Readonly<Record<string, number>> | null;
   hasBaselineMacroIncome?: boolean;
   zeroSalesPreviouslyPublished?: boolean;
+  deferAfterTurn?: typeof deferAfterTurn;
   demand: Pick<
     RunFundedProducerTurnStageContext["demand"],
     | "headcountBySectorId"
@@ -302,128 +421,225 @@ export type FundedPublicationContext = Pick<
     | "householdSource"
   > & {
     funding: { countryId: string }[];
+    stateTransportFunding?: { countryId: string; stateId: string }[];
     investmentFunding: { countryId: string }[];
     consumerMacroIncomeByState?: ReadonlyMap<string, number>;
     publicShareByCountry?: Record<string, { share: number }>;
     nextEquityDividendsInByCurrency?: Readonly<Record<string, number>>;
     nextBondCouponsInByCurrency?: Readonly<Record<string, number>>;
     nextHouseholdBankDepositByState?: Readonly<Record<string, number>>;
+    nextDemandScaleRampByCountry?: Readonly<Record<string, DemandScaleRampCountryState>>;
+    nextDemandScaleRampShadowByCountry?: Readonly<Record<string, DemandScaleRampCountryState>>;
+    demandScaleRampTelemetry?: Readonly<Record<string, DemandScaleRampCountryTelemetryRecord>>;
     /** New household income paid this turn (absent on older recovery snapshots). */
     newHouseholdIncome?: readonly NewHouseholdIncomeRow[];
   };
 };
 
+async function timedTail<T>(name: string, run: () => Promise<T>): Promise<T> {
+  const started = performance.now();
+  try {
+    return await run();
+  } finally {
+    recordPhaseSubstep(`fundedProducer.tail.${name}`, performance.now() - started);
+  }
+}
+
+function startFundedPublication(context: FundedPublicationContext) {
+  const plannedNewIncome = context.demand.newHouseholdIncome;
+  const wideEconomyWallets = [...context.scopeById].filter(([, s]) => s.kind === "wideEconomy");
+  // Return the observed cash so the debit guard sees the same balance as the plan.
+  const publicReturnWallets = context.demand.funding.map((f) => ({
+    countryId: f.countryId,
+    id: (0, context.publicWallet)(f.countryId),
+  }));
+  const investmentReturnWallets = context.demand.investmentFunding.map((f) => ({
+    countryId: f.countryId,
+    id: (0, context.investmentWallet)(f.countryId),
+  }));
+  const statePublicReturnWallets =
+    context.statePublicWallet && (context.demand.stateTransportFunding?.length ?? 0) > 0
+      ? context.demand.stateTransportFunding!.map((s) => ({
+          countryId: s.countryId,
+          stateId: s.stateId,
+          id: context.statePublicWallet!(s.countryId, s.stateId),
+        }))
+      : [];
+  const returnWalletIds = [
+    ...new Set([
+      ...publicReturnWallets.map((w) => w.id),
+      ...investmentReturnWallets.map((w) => w.id),
+      ...statePublicReturnWallets.map((w) => w.id),
+      ...context.traders.map((t) => t.accountId),
+      ...wideEconomyWallets.map(([id]) => id),
+      ...context.tariffCollector.values(),
+    ]),
+  ];
+  // Corporation returns, sector writes and wallet reads touch separate documents.
+  const returned = Promise.allSettled([
+    timedTail("returnStateRunAdvances", async () => {
+      const closingCash = new Map<string, number>();
+      const advances = await returnStateRunAdvances(
+        context.db,
+        context.advanceCtx,
+        context.stateAdvances,
+        closingCash
+      );
+      if (advances.size === 0) return;
+      for (const [id, cash] of closingCash) {
+        if (!advances.has(id)) continue;
+        const corp = context.corpById.get(id);
+        if (corp) corp.liquidCapital = cash;
+      }
+    }),
+  ]);
+  const walletRead =
+    returnWalletIds.length > 0
+      ? producerEconomyAccountsCollection<{ _id: string; cash: number }>(context.db)
+          .find({ _id: { $in: returnWalletIds } }, { projection: { cash: 1 } })
+          .toArray()
+      : Promise.resolve([] as { _id: string; cash: number }[]);
+  const householdAudit = Promise.allSettled([
+    Promise.all([
+      context.demand.nextDemandScaleRampByCountry
+        ? confirmedSpendingPowerTransfersAnchor(context.db, context.worldEpoch, context.turn)
+        : 0,
+      plannedNewIncome ? newHouseholdIncomeMintedForTurn(context.db, context.turn) : undefined,
+      plannedNewIncome ? householdSpendingPowerMintedForTurn(context.db, context.turn) : undefined,
+    ] as const),
+  ]);
+  return {
+    plannedNewIncome,
+    wideEconomyWallets,
+    publicReturnWallets,
+    investmentReturnWallets,
+    statePublicReturnWallets,
+    returned,
+    walletRead,
+    householdAudit,
+    drained: Promise.allSettled([returned, walletRead, householdAudit]),
+  };
+}
+
 export async function publishFundedProducerTurn(
   context: FundedPublicationContext,
   settled: PublishedProducerMarket
 ): Promise<FundedProducerTurnResult> {
-  const treasuryFunded = context.treasuryFunded;
-  // Unspent advance returns now, before the remittance sweep later in the turn
-  // reads this cash as profit. Keep the in-memory cash the legacy pass reads in step.
-  const returned = await returnStateRunAdvances(
-    context.db,
-    context.advanceCtx,
-    context.stateAdvances
-  );
-  if (returned.size > 0) {
-    const rows = await corporationsCollection(context.db)
-      .find(
-        { _id: { $in: [...returned.keys()].map((id) => new ObjectId(id)) } },
-        { projection: { liquidCapital: 1, pendingOperatingCash: 1 } }
-      )
-      .toArray();
-    for (const row of rows) {
-      const corp = context.corpById.get(String(row._id));
-      if (corp) corp.liquidCapital = row.liquidCapital + (row.pendingOperatingCash ?? 0);
-    }
+  const early = startFundedPublication(context);
+  const pending: Promise<unknown>[] = [early.drained];
+  try {
+    // Let the driver dispatch the reads before entering the synchronous tail.
+    await setImmediate();
+    return await completeFundedPublication(context, settled, early, pending);
+  } finally {
+    await Promise.allSettled(pending);
   }
+}
 
+async function completeFundedPublication(
+  context: FundedPublicationContext,
+  settled: PublishedProducerMarket,
+  early: ReturnType<typeof startFundedPublication>,
+  pending: Promise<unknown>[]
+): Promise<FundedProducerTurnResult> {
+  const {
+    plannedNewIncome,
+    wideEconomyWallets,
+    publicReturnWallets,
+    investmentReturnWallets,
+    statePublicReturnWallets,
+    returned,
+    walletRead,
+    householdAudit,
+  } = early;
+  let tailAt = performance.now();
+  const markTail = (name: string) => {
+    const now = performance.now();
+    recordPhaseSubstep(`fundedProducer.tail.${name}`, now - tailAt);
+    tailAt = now;
+  };
+  const requireFulfilled = async (pending: Promise<PromiseSettledResult<unknown>[]>) => {
+    for (const result of await pending) if (result.status === "rejected") throw result.reason;
+  };
+  const treasuryFunded = context.treasuryFunded;
   const supportBySector =
     (settled.result.close?.meta?.supportBySector as Record<string, number> | undefined) ?? {};
   const retiredBookBySector =
     (settled.result.close?.meta?.retiredBookBySector as Record<string, number> | undefined) ?? {};
   const grantBySector =
     (settled.result.close?.meta?.grantBySector as Record<string, number> | undefined) ?? {};
-  const retiredIds = Object.keys(retiredBookBySector);
-  if (retiredIds.length > 0)
-    await corporateSectorsCollection(context.db).bulkWrite(
-      retiredIds.map((id) => ({
+  const sectorUpdates: AnyBulkWriteOperation<CorporateSector>[] = settled.result.sectorTailCoalesced
+    ? []
+    : Object.entries(retiredBookBySector).map(([id, retiredBookAnchor]) => ({
         updateOne: {
           filter: { _id: new ObjectId(id) },
           update: {
             $set: {
               lastDecommission: {
                 turn: context.turn,
-                retiredBookAnchor: retiredBookBySector[id],
+                retiredBookAnchor,
                 grantAnchor: grantBySector[id] ?? 0,
               },
             },
           },
         },
-      })),
-      { ordered: false }
-    );
+      }));
   const receiptsBySectorId = new Map<string, FundedReceipt>();
-  // AI saturation reads `demandThrottleFactor`; funded turns write it here.
-  const throttleBySectorId = new Map<string, number>();
-  // The input gauge the sector page, trace tools and NPP supply deals read.
-  const throughputBySectorId = new Map<string, ReturnType<typeof fundedInputThroughput>>();
-  // Sectors whose plant delivered to its own company's sites (captiveDeliveryStage).
+  const advertisingProducts = new Map<
+    string,
+    import("@/lib/politicalMedia/market").FundedAdvertisingProduct
+  >();
+  const legacyTail = !settled.result.sectorTailCoalesced;
+  const throttleBySectorId = legacyTail ? new Map<string, number>() : undefined;
+  const throughputBySectorId = legacyTail
+    ? new Map<string, ReturnType<typeof fundedInputThroughput>>()
+    : undefined;
   const captiveOn = (context.input.env.captiveDeliveryStage ?? 0) >= 1;
   const offtakeBySectorId = new Map<string, number>();
-  // A plant whose run short inputs cut was billed wages on the share it made;
-  // its reported crew is that share of the planned crew.
+  // Report the crew share billed after input shortages.
   const headcountBySectorId = new Map(context.demand.headcountBySectorId);
-  // This turn's taken share (sold plus own-site) per settled sector, for the low-sale streak.
-  const sellThroughBySectorId = new Map<string, number | null>();
+  const sellThroughBySectorId = legacyTail ? new Map<string, number | null>() : undefined;
   for (const sector of settled.closingSectors) {
+    const id = sector._id.toHexString();
     const r = sector.producerSettlement;
     const billed =
       r && r.worldEpoch === context.worldEpoch && r.turn === context.turn
         ? r.billedRunShare
         : undefined;
-    const planned = headcountBySectorId.get(sector._id.toHexString());
+    const planned = headcountBySectorId.get(id);
     if (billed != null && planned)
-      headcountBySectorId.set(sector._id.toHexString(), {
+      headcountBySectorId.set(id, {
         desiredWorkers: Math.round(planned.desiredWorkers * billed),
         workers: Math.round(planned.workers * billed),
       });
     if (captiveOn && r && r.worldEpoch === context.worldEpoch && r.turn === context.turn)
       offtakeBySectorId.set(
-        sector._id.toHexString(),
+        id,
         offtakeUnits(r as { soldUnits?: number; products?: CaptiveProduct[] })
       );
     if (r && r.worldEpoch === context.worldEpoch && r.turn === context.turn) {
-      receiptsBySectorId.set(
-        sector._id.toHexString(),
-        (0, context.fundedReceiptOf)(r, supportBySector[sector._id.toHexString()] ?? 0)
-      );
-      throttleBySectorId.set(
-        sector._id.toHexString(),
-        fundedDemandThrottle(r.soldUnits, r.offeredUnits)
-      );
-      throughputBySectorId.set(sector._id.toHexString(), fundedInputThroughput(r));
-      sellThroughBySectorId.set(
-        sector._id.toHexString(),
+      if (sector.sectorType === "media") {
+        const ad = r.products?.find((p) => p.commodity === "advertising");
+        if (ad) advertisingProducts.set(id, ad);
+      }
+      receiptsBySectorId.set(id, (0, context.fundedReceiptOf)(r, supportBySector[id] ?? 0));
+      throttleBySectorId?.set(id, fundedDemandThrottle(r.soldUnits, r.offeredUnits));
+      throughputBySectorId?.set(id, fundedInputThroughput(r));
+      sellThroughBySectorId?.set(
+        id,
         fundedTakenShare({ producerSettlement: r }, context.worldEpoch)
       );
     }
   }
-  // Consecutive zero-sales turns per settled sector (AI mothballing reads it),
-  // and the funded demand throttle (AI saturation reads it, and the legacy pass
-  // would otherwise leave it stale), in one write per sector rather than a
-  // second round trip.
+  // Stamp the funded counters together so legacy telemetry cannot overwrite them.
   const sectorDocs = corporateSectorsCollection(context.db);
-  const sectorUpdates: AnyBulkWriteOperation<CorporateSector>[] = [];
-  for (const [id, receipt] of receiptsBySectorId) {
+  for (const [id, receipt] of legacyTail ? receiptsBySectorId : []) {
     const soldUnits = captiveOn
       ? (offtakeBySectorId.get(id) ?? receipt.soldUnits)
       : receipt.soldUnits;
-    const throttle = throttleBySectorId.get(id) ?? 1;
-    const throughput = throughputBySectorId.get(id) ?? fundedInputThroughput(null);
-    // Only output that found no buyer is a demand signal. A plant that made
-    // nothing (no cash, no inputs, capacity not landed yet) holds its streak,
-    // so AI mothballing does not park plants that were never able to sell.
+    const throttle = throttleBySectorId?.get(id) ?? 1;
+    const throughput = throughputBySectorId?.get(id) ?? fundedInputThroughput(null);
+    // Hold the streak on a zero-output turn so AI mothballing measures sales demand.
     sectorUpdates.push({
       updateOne: {
         filter: {
@@ -432,8 +648,6 @@ export async function publishFundedProducerTurn(
           "producerSettlement.turn": context.turn,
           "producerSettlement.zeroSalesCounted": { $ne: true },
         },
-        // A resumed turn whose outcomes were already published may have counted
-        // its streaks: it can still reset them, never extend them again.
         update: settledSectorCounterUpdate(
           {
             "producerSettlement.zeroSalesCounted": true,
@@ -446,87 +660,173 @@ export async function publishFundedProducerTurn(
               ? "increment"
               : "hold",
           noRepeatIncrement(
-            fundedLowSaleStreakStep(sellThroughBySectorId.get(id) ?? null),
+            fundedLowSaleStreakStep(sellThroughBySectorId?.get(id) ?? null),
             context.zeroSalesPreviouslyPublished === true
           )
         ),
       },
     });
   }
-  if (sectorUpdates.length > 0) await sectorDocs.bulkWrite(sectorUpdates, { ordered: false });
+  const buildFactor = context.input.env.shortageBuildFactor;
+  const buildSpeedupOn = typeof buildFactor === "number" && buildFactor > 0 && buildFactor < 1;
+  const restartOn = (context.input.env.fundedRestartStage ?? 0) >= 1;
+  const pressureNow =
+    context.shortageOn || restartOn || buildSpeedupOn
+      ? bookPressure(settled.result.orderOutcomes ?? [])
+      : undefined;
+  const pressureByBookNow = pressureNow ? new Map(Object.entries(pressureNow)) : undefined;
+  const sectorsWritten = Promise.allSettled(
+    settled.result.sectorWritesCoalesced
+      ? []
+      : [
+          timedTail("corporateSectorsWrites", async () => {
+            if (buildSpeedupOn)
+              sectorUpdates.push(
+                ...(fundedBuildOps(
+                  settled.closingSectors,
+                  pressureByBookNow,
+                  context.turn,
+                  buildFactor
+                ) as AnyBulkWriteOperation<CorporateSector>[])
+              );
+            const writes = await Promise.allSettled([
+              writeFundedTurnBatches(sectorDocs, sectorUpdates),
+              publishIdleProducerSectors(context.db, context.worldEpoch, context.turn, {
+                ids: context.idleSectorIds,
+                openingTurn: context.openingTurn,
+              }),
+            ]);
+            for (const write of writes) if (write.status === "rejected") throw write.reason;
+          }),
+        ]
+  );
+  pending.push(sectorsWritten);
+  const receipt = settled.result.tradeReceipt;
+  const backgroundAccounts = new Set(context.traders.map((trader) => trader.accountId));
+  const binaryFills = summarizeBinaryReceiptFills(
+    receipt,
+    backgroundAccounts,
+    wideEconomyWallets.length > 0
+  );
+  const tariffMeta = settled.result.close?.meta?.importTariffs as
+    (TariffClose["meta"] & { paidByAccount: Record<string, number> }) | undefined;
+  const tariffPaidBy = tariffMeta?.paidByAccount ?? {};
+  const backgroundTrade =
+    context.traders.length > 0
+      ? backgroundTradeOutcomes({
+          economies: context.traders,
+          offers: context.demand.backgroundOffers,
+          orders: context.demand.backgroundOrders,
+          openingCash: new Map(settled.openingAccounts.map((a) => [a.id, a.cash])),
+          closingCash: new Map(
+            settled.result.accounts.map((a) => [a.id, a.cash + (tariffPaidBy[a.id] ?? 0)])
+          ),
+          spentByAccount:
+            binaryFills?.spent ?? backgroundSpendForReceipt(receipt, backgroundAccounts),
+        })
+      : null;
+  const {
+    consumerMacroIncomeByState,
+    householdSource,
+    nextEquityDividendsInByCurrency,
+    nextBondCouponsInByCurrency,
+    nextHouseholdBankDepositByState,
+    nextDemandScaleRampByCountry,
+    nextDemandScaleRampShadowByCountry,
+    publicShareByCountry,
+  } = context.demand;
+  const householdSourceSet: Record<string, unknown> = {};
+  const householdSourceOnInsert: Record<string, unknown> = {};
+  if (householdSource && context.openingShareByCountry?.size === 0) {
+    householdSourceOnInsert.shareByCountry = householdSource.currentShares;
+    if (consumerMacroIncomeByState?.size)
+      householdSourceOnInsert.baselineMacroIncomeByState = Object.fromEntries(
+        consumerMacroIncomeByState
+      );
+  } else if (context.hasBaselineMacroIncome === false && consumerMacroIncomeByState?.size) {
+    householdSourceSet.baselineMacroIncomeByState = Object.fromEntries(consumerMacroIncomeByState);
+    if (publicShareByCountry)
+      householdSourceOnInsert.shareByCountry = Object.fromEntries(
+        Object.entries(publicShareByCountry).map(([country, row]) => [country, row.share])
+      );
+  }
+  for (const [field, values] of Object.entries({
+    floatDividendsBaselineByCurrency: nextEquityDividendsInByCurrency,
+    floatCouponsBaselineByCurrency: nextBondCouponsInByCurrency,
+    householdBankDepositByState: nextHouseholdBankDepositByState,
+    demandScaleRampByCountry: nextDemandScaleRampByCountry,
+    demandScaleRampShadowByCountry: nextDemandScaleRampShadowByCountry,
+  })) {
+    if (values && Object.keys(values).length > 0) householdSourceSet[field] = values;
+  }
+  const sourceWrites = Promise.allSettled([
+    backgroundTrade
+      ? timedTail("recordBackgroundTrade", () =>
+          recordBackgroundTrade(context.db, context.turn, context.traders, backgroundTrade)
+        )
+      : undefined,
+    Object.keys(householdSourceOnInsert).length > 0 || Object.keys(householdSourceSet).length > 0
+      ? timedTail("producerHouseholdSource", () =>
+          producerHouseholdSourceCollection<{ _id: string }>(context.db).updateOne(
+            { _id: context.worldEpoch },
+            {
+              $setOnInsert: {
+                ...householdSourceOnInsert,
+                worldEpoch: context.worldEpoch,
+                turn: context.turn,
+                at: new Date(),
+              },
+              $set: householdSourceSet,
+            },
+            { upsert: true }
+          )
+        )
+      : undefined,
+  ]);
+  pending.push(sourceWrites);
   for (const sectorId of context.idleSectorIds)
     if (!receiptsBySectorId.has(sectorId))
       receiptsBySectorId.set(sectorId, { revenue: 0, profit: 0, producedUnits: 0, soldUnits: 0 });
-  // An idle sector settled this turn at zero: advance its generation with the
-  // rest, or the next turn would reject it as unreconciled once it can produce.
-  if (context.idleSectorIds.length > 0)
-    await corporateSectorsCollection(context.db).bulkWrite(
-      context.idleSectorIds.map((id) => ({
-        updateOne: {
-          filter: {
-            _id: new ObjectId(id),
-            "producerCapacity.worldEpoch": context.worldEpoch,
-            "producerCapacity.turn": { $gte: context.openingTurn, $lt: context.turn },
-          },
-          update: {
-            $set: {
-              producerCapacity: { worldEpoch: context.worldEpoch, turn: context.turn },
-              "producerInventory.worldEpoch": context.worldEpoch,
-              "producerInventory.turn": context.turn,
-              // Nothing ran, so no input bound; the legacy gauge no longer writes it.
-              ...fundedInputThroughput(null),
-            },
-          },
-        },
-      })),
-      { ordered: false }
-    );
   const settledProfitByCorp = new Map(
     [...settled.operatingByCorporation].map(([id, o]) => [id, o.profit])
   );
 
-  // Funded supply and demand for the price phase (slice S7).
   const sectorState = new Map<string, string>();
   for (const corp of context.lookups.corporations)
     for (const sector of context.lookups.sectorsByCorp.get(corp._id.toString()) ?? [])
       sectorState.set(sector._id.toString(), sector.stateId);
   const stateOfWallet = (id: string) => context.scopeById.get(id)?.stateId ?? null;
-  // Stage on: a stateless national wallet (public, military, investment)
-  // counts in its country's national book, not the world total only.
   const nationalPublicDemandOn = (context.input.env.nationalPublicDemandStage ?? 0) >= 1;
-  // A background country has no state: its orders and offers count in its
-  // own national book whatever the stage.
   const backgroundCountryOf = new Map(context.traders.map((t) => [t.accountId, t.countryId]));
+  const products: Parameters<typeof fundedLedgerRows>[0]["products"][number][] = [];
+  for (const p of settled.result.producers)
+    for (const x of p.products)
+      products.push({
+        producerId: p.id,
+        commodity: x.commodity,
+        book: x.book,
+        offeredUnits: x.offeredUnits,
+      });
+  for (const o of context.demand.backgroundOffers)
+    products.push({
+      producerId: o.accountId,
+      commodity: o.commodity,
+      book: o.book,
+      offeredUnits: o.units,
+      ...(o.countryId ? { countryId: o.countryId } : {}),
+    });
+  if (wideEconomyPricingOn(context.input.env))
+    for (const s of settled.result.wideEconomySales ?? [])
+      products.push({
+        producerId: s.accountId,
+        commodity: s.commodity,
+        book: s.book,
+        offeredUnits: s.units,
+        countryId: s.countryId,
+      });
   const rows = fundedLedgerRows({
     outcomes: settled.result.orderOutcomes,
-    products: [
-      ...settled.result.producers.flatMap((p) =>
-        p.products.map((x) => ({
-          producerId: p.id,
-          commodity: x.commodity,
-          book: x.book,
-          offeredUnits: x.offeredUnits,
-        }))
-      ),
-      ...context.demand.backgroundOffers.map((o) => ({
-        producerId: o.accountId,
-        commodity: o.commodity,
-        book: o.book,
-        offeredUnits: o.units,
-        ...(o.countryId ? { countryId: o.countryId } : {}),
-      })),
-      // What the wider economy sold is supply the price sees, as the country
-      // books and the market screens count it (wideEconomyPricingStage).
-      ...(wideEconomyPricingOn(context.input.env)
-        ? (settled.result.wideEconomySales ?? []).map((s) => ({
-            producerId: s.accountId,
-            commodity: s.commodity,
-            book: s.book,
-            offeredUnits: s.units,
-            countryId: s.countryId,
-          }))
-        : []),
-    ],
+    products,
     stateOfAccount: (id) => {
       const wallet = stateOfWallet(id);
       if (wallet) return wallet;
@@ -549,17 +849,7 @@ export async function publishFundedProducerTurn(
     stateOfProducer: (id) => sectorState.get(context.demand.planSector.get(id) ?? "") ?? null,
     unitScale: TURNS_PER_DAY,
   });
-  // Measured shortage per book (shortage growth) and per recipe (AI restarts).
-  const restartOn = (context.input.env.fundedRestartStage ?? 0) >= 1;
-  const buildFactor = context.input.env.shortageBuildFactor;
-  const buildSpeedupOn = typeof buildFactor === "number" && buildFactor > 0 && buildFactor < 1;
-  const pressureNow =
-    context.shortageOn || restartOn || buildSpeedupOn
-      ? bookPressure(settled.result.orderOutcomes ?? [])
-      : undefined;
-  const pressureByBookNow = pressureNow ? new Map(Object.entries(pressureNow)) : undefined;
-  // World-book clearing price per commodity, for next turn's buyer references, and
-  // per lane in every book, for next turn's automatic asks.
+  // Next turn's buyers read world prices and automatic asks read lane prices.
   const clearingPrices: Record<string, number> = {};
   const laneClearingPrices: Record<string, number> = {};
   for (const row of settled.result.prices) {
@@ -567,34 +857,15 @@ export async function publishFundedProducerTurn(
     laneClearingPrices[laneKeyOf(row.commodity, row.book)] = row.value / row.units;
     if (row.book === "world") clearingPrices[row.commodity] = row.value / row.units;
   }
-  // Money-created audit: what this turn paid as new household income against
-  // what the ledger minted for it. Read back from the ledger, so a lost or
-  // doubled move shows. Recovery snapshots without the plan skip it.
-  const plannedNewIncome = context.demand.newHouseholdIncome;
   const newIncomeRecords = {
     growth: newHouseholdIncomeRecord(plannedNewIncome ?? [], "growth"),
     spendingPower: newHouseholdIncomeRecord(plannedNewIncome ?? [], "spendingPower"),
   };
   const newIncomeRecord = (source: "growth" | "spendingPower") =>
     newIncomeRecords[source].totalAnchor > 0 ? newIncomeRecords[source] : null;
-  let newIncomeAudit: string | null = null;
-  if (plannedNewIncome) {
-    const minted = await newHouseholdIncomeMinted(context.db, context.turn);
-    const mintedPower = await householdSpendingPowerMinted(context.db, context.turn);
-    newIncomeAudit = newHouseholdIncomeAuditWarning(
-      plannedNewIncome.reduce((sum, r) => sum + r.amount, 0),
-      [...minted.values(), ...mintedPower.values()].reduce((sum, m) => sum + m.turnAnchor, 0)
-    );
-    if (newIncomeAudit) logger.error("corporationTurn", newIncomeAudit);
-  }
-  // Every unit of the country books must have a named source and destination,
-  // so screens can show rows that add up to their totals. A gap means some
-  // volume was counted without an attributed account: say so loudly.
+  // Country book totals must have an attributed source and destination.
   const attributionByRow = new Map(
-    (settled.result.countryBookAttribution ?? []).map((a) => [
-      JSON.stringify([a.countryId, a.commodity]),
-      a,
-    ])
+    (settled.result.countryBookAttribution ?? []).map((a) => [`${a.countryId}\0${a.commodity}`, a])
   );
   const attributionGaps = settled.result.countryBooks
     ? marketAttributionGaps(
@@ -629,205 +900,331 @@ export async function publishFundedProducerTurn(
           ...(row.spilloverRequested != null
             ? { spilloverRequested: row.spilloverRequested * TURNS_PER_DAY }
             : {}),
-          ...attributedBook(attributionByRow.get(JSON.stringify([row.countryId, row.commodity]))),
+          ...attributedBook(attributionByRow.get(`${row.countryId}\0${row.commodity}`)),
         }))
       : undefined;
-  const tariffMeta = settled.result.close?.meta?.importTariffs as
-    (TariffClose["meta"] & { paidByAccount: Record<string, number> }) | undefined;
-  const tariffPaidBy = tariffMeta?.paidByAccount ?? {};
-  // What each background country sold and bought, read back by its macro
-  // kernel so its capacity follows the trade it really did.
-  const backgroundTrade =
-    context.traders.length > 0
-      ? backgroundTradeOutcomes({
-          economies: context.traders,
-          offers: context.demand.backgroundOffers,
-          orders: context.demand.backgroundOrders,
-          openingCash: new Map(settled.openingAccounts.map((a) => [a.id, a.cash])),
-          // Tariff a background country paid on imports is not a smaller export.
-          closingCash: new Map(
-            settled.result.accounts.map((a) => [a.id, a.cash + (tariffPaidBy[a.id] ?? 0)])
-          ),
-          fills: producerFillSpend(settled.result.tradeReceipt),
-        })
-      : null;
-  if (backgroundTrade)
-    await recordBackgroundTrade(context.db, context.turn, context.traders, backgroundTrade);
-  if (
-    context.demand.householdSource &&
-    context.openingShareByCountry &&
-    context.openingShareByCountry.size === 0
-  )
-    await producerHouseholdSourceCollection<{ _id: string }>(context.db).updateOne(
-      { _id: context.worldEpoch },
-      {
-        $setOnInsert: {
-          worldEpoch: context.worldEpoch,
-          turn: context.turn,
-          shareByCountry: context.demand.householdSource.currentShares,
-          ...(context.demand.consumerMacroIncomeByState &&
-          context.demand.consumerMacroIncomeByState.size > 0
-            ? {
-                baselineMacroIncomeByState: Object.fromEntries(
-                  context.demand.consumerMacroIncomeByState
-                ),
-              }
-            : {}),
-          at: new Date(),
-        },
-      } as never,
-      { upsert: true }
-    );
-  else if (
-    context.hasBaselineMacroIncome === false &&
-    context.demand.consumerMacroIncomeByState &&
-    context.demand.consumerMacroIncomeByState.size > 0
-  )
-    await producerHouseholdSourceCollection<{ _id: string }>(context.db).updateOne(
-      { _id: context.worldEpoch },
-      {
-        $set: {
-          baselineMacroIncomeByState: Object.fromEntries(context.demand.consumerMacroIncomeByState),
-        },
-        $setOnInsert: {
-          worldEpoch: context.worldEpoch,
-          turn: context.turn,
-          ...(context.demand.publicShareByCountry
-            ? {
-                shareByCountry: Object.fromEntries(
-                  Object.entries(context.demand.publicShareByCountry).map(([k, v]) => [k, v.share])
-                ),
-              }
-            : {}),
-          at: new Date(),
-        },
-      } as never,
-      { upsert: true }
-    );
-  const hasFloatPoolBaselines =
-    Object.keys(context.demand.nextEquityDividendsInByCurrency ?? {}).length > 0 ||
-    Object.keys(context.demand.nextBondCouponsInByCurrency ?? {}).length > 0 ||
-    Object.keys(context.demand.nextHouseholdBankDepositByState ?? {}).length > 0;
-  if (hasFloatPoolBaselines)
-    await producerHouseholdSourceCollection<{ _id: string }>(context.db).updateOne(
-      { _id: context.worldEpoch },
-      {
-        $set: {
-          ...(Object.keys(context.demand.nextEquityDividendsInByCurrency ?? {}).length > 0
-            ? { floatDividendsBaselineByCurrency: context.demand.nextEquityDividendsInByCurrency }
-            : {}),
-          ...(Object.keys(context.demand.nextBondCouponsInByCurrency ?? {}).length > 0
-            ? { floatCouponsBaselineByCurrency: context.demand.nextBondCouponsInByCurrency }
-            : {}),
-          ...(Object.keys(context.demand.nextHouseholdBankDepositByState ?? {}).length > 0
-            ? { householdBankDepositByState: context.demand.nextHouseholdBankDepositByState }
-            : {}),
-        },
-        $setOnInsert: {
-          worldEpoch: context.worldEpoch,
-          turn: context.turn,
-          at: new Date(),
-        },
-      } as never,
-      { upsert: true }
-    );
   // Any wider-economy wallet means it ran this turn (also on a resumed turn).
-  const wideRan = [...context.scopeById.values()].some((s) => s.kind === "wideEconomy");
-  const isWideAccount = (id: string) => context.scopeById.get(id)?.kind === "wideEconomy";
+  const wideRan = wideEconomyWallets.length > 0;
+  const wideAccountIds = new Set(wideEconomyWallets.map(([id]) => id));
+  const isWideAccount = (id: string) => wideAccountIds.has(id);
   const wideShortage = wideRan
-    ? wideEconomyLaneShortage({
-        outcomes: settled.result.orderOutcomes ?? [],
-        orders: settled.result.tradeReceipt.orders,
-        fills: settled.result.tradeReceipt.fills,
-        isWideAccount,
-        laneKey: laneKeyOf,
-      })
+    ? wideEconomyLaneShortage(
+        {
+          outcomes: settled.result.orderOutcomes ?? [],
+          orders: receipt.orders,
+          fills: receipt.fills,
+          isWideAccount,
+          laneKey: laneKeyOf,
+        },
+        binaryFills?.seeded
+      )
     : null;
   const wideSurplus = wideRan
     ? wideEconomyLaneSurplus({
-        products: settled.result.producers.flatMap((p) => p.products),
+        products: (function* () {
+          for (const producer of settled.result.producers) yield* producer.products;
+        })(),
         outcomes: settled.result.orderOutcomes ?? [],
         isWideAccount,
         laneKey: laneKeyOf,
       })
     : null;
-  await producerMarketOutcomesCollection<{ _id: string }>(context.db).replaceOne(
-    { _id: `${context.worldEpoch}:${context.turn}` },
-    {
-      _id: `${context.worldEpoch}:${context.turn}`,
+  // Close and transition support settled with the market (see closeAtSettlement).
+  const close = settled.result.close;
+  const paidByCountry = new Map(
+    Object.entries((close?.meta?.paidByCountry as Record<string, number> | undefined) ?? {})
+  );
+  markTail("backgroundTradeHouseholdSourceAndSummaries");
+  const recipePressure =
+    restartOn && pressureNow
+      ? fundedRecipePressure({
+          // Running plants publish the shortage each reads on its main line.
+          running: settled.closingSectors.flatMap((s) => {
+            const r = s.producerSettlement;
+            if (s.mothballed === true || !r || r.turn !== context.turn) return [];
+            const products = (r as { products?: Parameters<typeof plantPressure>[0] }).products;
+            return [
+              {
+                sectorType: s.sectorType,
+                strategyId: s.strategyId,
+                pressure: plantPressure(products, pressureByBookNow),
+                deliveredUnits:
+                  (r as { deliveredUnits?: number }).deliveredUnits ?? r.soldUnits ?? 0,
+              },
+            ];
+          }),
+          // A recipe with no running plant publishes nothing, so a fully
+          // mothballed one reads its own output lanes instead.
+          mothballed: settled.closingSectors.flatMap((s) => {
+            const r = s.producerSettlement;
+            if (s.mothballed !== true || !r || r.turn !== context.turn) return [];
+            return [
+              {
+                sectorType: s.sectorType,
+                strategyId: s.strategyId,
+                products: (r as { products?: Parameters<typeof plantPressure>[0] }).products,
+              },
+            ];
+          }),
+          pressureByBook: pressureByBookNow,
+        })
+      : undefined;
+  const walletWrites = async () => {
+    const walletRows = await walletRead;
+    markTail("walletRead");
+    const heldLocal = new Map(walletRows.map((w) => [w._id, w.cash]));
+    const carryTarget =
+      (settled.result.close?.meta?.publicCarryTarget as Record<string, LineCarry> | undefined) ??
+      {};
+    const keptCarry: Record<string, LineCarry> = {};
+    // Cap carry at cash left after transition support and grants.
+    const keptLocal = new Map<string, number>();
+    for (const { countryId, id } of publicReturnWallets) {
+      const target = carryTarget[countryId];
+      if (!target) continue;
+      const rate = (0, context.rateOf)(context.countryCurrency.get(countryId));
+      const held = heldLocal.get(id) ?? 0;
+      const kept = capCarry(target, Number.isFinite(held) ? held / rate : 0);
+      const keptTotal = carryTotal(kept);
+      if (!(keptTotal > 0)) continue;
+      keptCarry[countryId] = kept;
+      keptLocal.set(id, Math.min(held, keptTotal * rate));
+    }
+    const carryWrite =
+      context.carryShare > 0
+        ? timedTail("producerPublicCarry", () =>
+            producerPublicCarryCollection<{ _id: string }>(context.db).replaceOne(
+              { _id: `${context.worldEpoch}:${context.turn}` },
+              {
+                _id: `${context.worldEpoch}:${context.turn}`,
+                worldEpoch: context.worldEpoch,
+                turn: context.turn,
+                byCountry: keptCarry,
+                at: new Date(),
+              } as never,
+              { upsert: true }
+            )
+          )
+        : Promise.resolve();
+    markTail("producerPublicCarry");
+    const returnRow = (countryId: string, id: string) => {
+      const left = (heldLocal.get(id) ?? 0) - (keptLocal.get(id) ?? 0);
+      if (!(Number.isFinite(left) && left > 0)) return [];
+      const currency = context.countryCurrency.get(countryId)!;
+      return [
+        {
+          countryId,
+          walletId: id,
+          amountLocal: left,
+          currencyCode: currency,
+          localPerAnchor: (0, context.rateOf)(currency),
+        },
+      ];
+    };
+    const publicReturnRows = publicReturnWallets.flatMap((w) => returnRow(w.countryId, w.id));
+    const treasuryReturnRows = [];
+    const unfundedReturnRows = [];
+    for (const row of publicReturnRows) {
+      const budget = treasuryFunded?.get(row.countryId);
+      if (budget) treasuryReturnRows.push({ ...row, budgetId: budget.budgetId });
+      else unfundedReturnRows.push(row);
+    }
+    const investmentReturns = investmentReturnMoves(
+      context.worldEpoch,
+      context.turn,
+      investmentReturnWallets.flatMap((w) => returnRow(w.countryId, w.id))
+    );
+    // Return both unspent funding and sale receipts from external wallets.
+    const backgroundReturns = backgroundReturnMoves(
+      context.worldEpoch,
+      context.turn,
+      [
+        ...context.traders.map((t) => ({
+          countryId: t.countryId,
+          accountId: t.accountId,
+          currency: t.currency,
+        })),
+        ...wideEconomyWallets.map(([accountId, scope]) => ({
+          countryId: scope.countryId,
+          accountId,
+          currency: scope.currency,
+        })),
+      ].flatMap((t) => {
+        const held = heldLocal.get(t.accountId) ?? 0;
+        if (!(Number.isFinite(held) && held > 0)) return [];
+        return [
+          {
+            countryId: t.countryId,
+            walletId: t.accountId,
+            amountLocal: held,
+            currencyCode: t.currency,
+            localPerAnchor: (0, context.rateOf)(t.currency),
+          },
+        ];
+      })
+    );
+    const walletReturns = [
+      treasuryPublicReturnMoves(context.worldEpoch, context.turn, treasuryReturnRows),
+      batchProducerMoves(
+        context.worldEpoch,
+        context.turn,
+        publicReturnMoves(context.worldEpoch, context.turn, unfundedReturnRows)
+      ),
+      batchProducerMoves(context.worldEpoch, context.turn, investmentReturns),
+      batchProducerMoves(context.worldEpoch, context.turn, backgroundReturns),
+    ];
+    // Return unspent state/regional transport cash directly to the originating
+    // state/regional budget, never burned and never credited to federal cash.
+    const returnStatePublicWallets = async () => {
+      if (!context.statePublicFunded) return;
+      const statePublicReturnRows = statePublicReturnWallets.flatMap((w) => {
+        const left = heldLocal.get(w.id) ?? 0;
+        if (!(Number.isFinite(left) && left > 0)) return [];
+        const budget = context.statePublicFunded!.get(stateBudgetKey(w.countryId, w.stateId));
+        const currency = context.countryCurrency.get(w.countryId);
+        if (!budget || !currency) return [];
+        return [
+          {
+            countryId: w.countryId,
+            stateId: w.stateId,
+            walletId: w.id,
+            collection: budget.collection,
+            budgetId: budget.budgetId,
+            path: budget.path,
+            amountLocal: left,
+            currencyCode: currency,
+            localPerAnchor: (0, context.rateOf)(currency),
+          },
+        ];
+      });
+      if (statePublicReturnRows.length > 0)
+        await (0, context.apply)(
+          statePublicReturnMoves(context.worldEpoch, context.turn, statePublicReturnRows),
+          { statePublicBatchWorldEpoch: context.worldEpoch }
+        );
+    };
+    const returns = Promise.allSettled([
+      ...walletReturns.map(async (moves) => (0, context.apply)(moves)),
+      returnStatePublicWallets(),
+    ]);
+    markTail("walletReturns");
+    // Collected import tariffs go to each importer's Treasury cash.
+    const tariffSweep = tariffSweepMoves({
       worldEpoch: context.worldEpoch,
       turn: context.turn,
-      rows,
-      regionalGovernmentPurchases: regionalGovernmentPurchases(settled.result.tradeReceipt),
-      buyerDemand: fundedBuyerDemandRows(settled.result.orderOutcomes ?? [], TURNS_PER_DAY),
-      ...((context.input.env.clearingReferenceStage ?? 0) >= 1 ? { clearingPrices } : {}),
-      laneClearingPrices,
-      lanePostureAnchors: nextPostureAnchors(
-        context.priorPostureAnchors ?? undefined,
-        laneClearingPrices
+      collectors: context.tariffScopes.map((s) => ({
+        countryId: s.countryId,
+        walletId: context.tariffCollector.get(s.countryId)!,
+        currency: s.currency,
+      })),
+      heldLocal,
+      budgetIdOf: (c) => context.budgetIdByCountry.get(c) ?? null,
+      rateOf: context.rateOf,
+      levyAnchorByCountry: tariffMeta?.automationLevy?.collectedByCountry,
+    });
+    const sweepWrites = Promise.allSettled([
+      ...sweepBatches(context.worldEpoch, context.turn, tariffSweep).map((batch) =>
+        (0, context.apply)(batch)
       ),
-      ...(countryBooks && countryBooks.length > 0 ? { books: countryBooks } : {}),
-      ...(attributionGaps.length > 0 ? { attributionGaps } : {}),
-      ...(settled.result.regionalBooks ? { regionalBuildBooks: settled.result.regionalBooks } : {}),
-      ...(pressureNow ? { bookPressure: pressureNow } : {}),
-      // Real shortage per lane, read by the next turns to size the wider
-      // economy's seller on persistently short lanes (wideEconomyShortageBoost).
-      ...(wideShortage ? { wideShortage } : {}),
-      // New money paid to households this turn, by country (newHouseholdIncomeRules).
-      ...(newIncomeRecord("growth") ? { newHouseholdIncome: newIncomeRecord("growth") } : {}),
-      // The population-times-wage top-up, recorded as its own source.
-      ...(newIncomeRecord("spendingPower")
-        ? { householdSpendingPower: newIncomeRecord("spendingPower") }
-        : {}),
-      // Unsold share of new plant output per lane, read by the next turns to
-      // size the wider economy's buyer on oversupplied lanes (wideEconomySurplusBoost).
-      ...(wideSurplus ? { wideSurplus } : {}),
-      ...(restartOn && pressureNow
-        ? {
-            recipePressure: fundedRecipePressure({
-              // Running plants publish the shortage each reads on its main line.
-              running: settled.closingSectors.flatMap((s) => {
-                const r = s.producerSettlement;
-                if (s.mothballed === true || !r || r.turn !== context.turn) return [];
-                const products = (r as { products?: Parameters<typeof plantPressure>[0] }).products;
-                return [
-                  {
-                    sectorType: s.sectorType,
-                    strategyId: s.strategyId,
-                    pressure: plantPressure(products, pressureByBookNow),
-                    deliveredUnits:
-                      (r as { deliveredUnits?: number }).deliveredUnits ?? r.soldUnits ?? 0,
-                  },
-                ];
-              }),
-              // A recipe with no running plant publishes nothing, so a fully
-              // mothballed one reads its own output lanes instead.
-              mothballed: settled.closingSectors.flatMap((s) => {
-                const r = s.producerSettlement;
-                if (s.mothballed !== true || !r || r.turn !== context.turn) return [];
-                return [
-                  {
-                    sectorType: s.sectorType,
-                    strategyId: s.strategyId,
-                    products: (r as { products?: Parameters<typeof plantPressure>[0] }).products,
-                  },
-                ];
-              }),
-              pressureByBook: pressureByBookNow,
-            }),
-          }
-        : {}),
-      ...(context.demand.householdSource
-        ? { householdSource: context.demand.householdSource }
-        : {}),
-      ...(settled.result.storeSales ? { storeSales: settled.result.storeSales } : {}),
-      ...(backgroundTrade ? { backgroundTrade: Object.fromEntries(backgroundTrade) } : {}),
-      at: new Date(),
-    } as never,
-    { upsert: true }
-  );
-  // Each company's part of the books, per turn, one document per good, so a
-  // commodity page lists exactly the companies its totals are made of.
+      recordLevyReceipts(context.db, tariffSweep),
+    ]);
+    markTail("sweepBatchesAndLevyReceipts");
+    const writes = await Promise.allSettled([
+      carryWrite,
+      requireFulfilled(returns),
+      requireFulfilled(sweepWrites),
+    ]);
+    for (const write of writes) if (write.status === "rejected") throw write.reason;
+  };
+  const returningWallets = walletWrites();
+  pending.push(returningWallets.catch(() => undefined));
+  const readHouseholdAudit = async () => {
+    const [householdAuditResult] = await householdAudit;
+    if (householdAuditResult.status === "rejected") throw householdAuditResult.reason;
+    const [conservedSpendingPower, minted, mintedPower] = householdAuditResult.value;
+    const newIncomeAudit = plannedNewIncome
+      ? newHouseholdIncomeAuditWarning(
+          plannedNewIncome.reduce((sum, r) => sum + r.amount, 0),
+          [...(minted?.values() ?? []), ...(mintedPower?.values() ?? [])].reduce(
+            (sum, m) => sum + m.turnAnchor,
+            0
+          )
+        )
+      : null;
+    if (newIncomeAudit) logger.error("corporationTurn", newIncomeAudit);
+    return { conservedSpendingPower, newIncomeAudit };
+  };
+  const householdOutcome = readHouseholdAudit();
+  void householdOutcome.catch(() => undefined);
+  async function publishMarketOutcome() {
+    const { conservedSpendingPower } = await householdOutcome;
+    return producerMarketOutcomesCollection<{ _id: string }>(context.db).replaceOne(
+      { _id: `${context.worldEpoch}:${context.turn}` },
+      {
+        _id: `${context.worldEpoch}:${context.turn}`,
+        worldEpoch: context.worldEpoch,
+        turn: context.turn,
+        rows,
+        regionalGovernmentPurchases: binaryFills
+          ? binaryFills.government
+          : regionalGovernmentPurchases(receipt),
+        buyerDemand: fundedBuyerDemandRows(settled.result.orderOutcomes ?? [], TURNS_PER_DAY),
+        ...((context.input.env.clearingReferenceStage ?? 0) >= 1 ? { clearingPrices } : {}),
+        laneClearingPrices,
+        lanePostureAnchors: nextPostureAnchors(
+          context.priorPostureAnchors ?? undefined,
+          laneClearingPrices
+        ),
+        ...(countryBooks && countryBooks.length > 0 ? { books: countryBooks } : {}),
+        ...(attributionGaps.length > 0 ? { attributionGaps } : {}),
+        ...(settled.result.regionalBooks
+          ? { regionalBuildBooks: settled.result.regionalBooks }
+          : {}),
+        ...(pressureNow ? { bookPressure: pressureNow } : {}),
+        ...(wideShortage ? { wideShortage } : {}),
+        // New money paid to households this turn, by country (newHouseholdIncomeRules).
+        ...(newIncomeRecord("growth") ? { newHouseholdIncome: newIncomeRecord("growth") } : {}),
+        // The population-times-wage top-up, recorded as its own source.
+        ...(newIncomeRecord("spendingPower")
+          ? { householdSpendingPower: newIncomeRecord("spendingPower") }
+          : {}),
+        ...(conservedSpendingPower > 0
+          ? { householdSpendingPowerTransfers: { totalAnchor: conservedSpendingPower } }
+          : {}),
+        // M4 demand-scale ramp telemetry (recorded in both MEASURE stage 1 and ACTIVE stage 2).
+        ...(Object.keys(context.demand.demandScaleRampTelemetry ?? {}).length > 0
+          ? { demandScaleRamp: context.demand.demandScaleRampTelemetry }
+          : {}),
+        ...(wideSurplus ? { wideSurplus } : {}),
+        ...(recipePressure ? { recipePressure } : {}),
+        ...(context.demand.householdSource
+          ? { householdSource: context.demand.householdSource }
+          : {}),
+        ...(settled.result.storeSales ? { storeSales: settled.result.storeSales } : {}),
+        ...(backgroundTrade ? { backgroundTrade: Object.fromEntries(backgroundTrade) } : {}),
+        transitionSupport: {
+          paid: Object.fromEntries(paidByCountry),
+          coverage: (close?.meta?.coverageByCountry as Record<string, number> | undefined) ?? {},
+        },
+        closeTransfers: close?.transfers.length ?? 0,
+        ...(tariffMeta
+          ? {
+              importTariffs: {
+                collectedByImporter: tariffMeta.collectedByImporter,
+                paid: tariffMeta.paid,
+                shortfall: tariffMeta.shortfall,
+              },
+            }
+          : {}),
+        ...(settled.result.spillover ? { spillover: settled.result.spillover } : {}),
+        at: new Date(),
+      } as never,
+      { upsert: true }
+    );
+  }
+  const outcomeWrites: (() => Promise<unknown>)[] = [
+    () => timedTail("publishMarketOutcome", publishMarketOutcome),
+  ];
   if (countryBooks && settled.result.companyBooks) {
     const byCommodity = new Map<string, ProducerMarketCompanyBookRow[]>();
     for (const c of settled.result.companyBooks) {
@@ -846,274 +1243,53 @@ export async function publishFundedProducerTurn(
       context.db
     );
     if (byCommodity.size > 0)
-      await companyBooks.bulkWrite(
-        [...byCommodity].map(([commodity, rows]) => {
-          const _id = companyBooksId(context.worldEpoch, context.turn, commodity);
-          return {
-            replaceOne: {
-              filter: { _id },
-              replacement: {
-                _id,
-                worldEpoch: context.worldEpoch,
-                turn: context.turn,
-                commodity,
-                rows,
-              },
-              upsert: true,
-            },
-          };
-        })
+      outcomeWrites.push(() =>
+        timedTail("producerMarketCompanyBooks", () =>
+          writeFundedTurnBatches(
+            companyBooks,
+            [...byCommodity].map(([commodity, rows]) => {
+              const _id = companyBooksId(context.worldEpoch, context.turn, commodity);
+              return {
+                replaceOne: {
+                  filter: { _id },
+                  replacement: {
+                    _id,
+                    worldEpoch: context.worldEpoch,
+                    turn: context.turn,
+                    commodity,
+                    rows,
+                  },
+                  upsert: true,
+                },
+              };
+            })
+          )
+        )
       );
-    await companyBooks.deleteMany({
-      worldEpoch: context.worldEpoch,
-      turn: { $lte: context.turn - COMPANY_BOOKS_KEPT_TURNS },
+    const oldestKeptTurn = context.turn - COMPANY_BOOKS_KEPT_TURNS;
+    const { worldEpoch } = context;
+    (context.deferAfterTurn ?? deferAfterTurn)("producerMarketCompanyBooksRetention", async () => {
+      await companyBooks.deleteMany({ worldEpoch, turn: { $lte: oldestKeptTurn } });
     });
   }
 
-  // Close and transition support settled with the market (see closeAtSettlement).
-  const close = settled.result.close;
-  const paidByCountry = new Map(
-    Object.entries((close?.meta?.paidByCountry as Record<string, number> | undefined) ?? {})
-  );
-  await producerMarketOutcomesCollection<{ _id: string }>(context.db).updateOne(
-    { _id: `${context.worldEpoch}:${context.turn}` },
-    {
-      $set: {
-        transitionSupport: {
-          paid: Object.fromEntries(paidByCountry),
-          coverage: (close?.meta?.coverageByCountry as Record<string, number> | undefined) ?? {},
-        },
-        closeTransfers: close?.transfers.length ?? 0,
-        ...(tariffMeta
-          ? {
-              importTariffs: {
-                collectedByImporter: tariffMeta.collectedByImporter,
-                paid: tariffMeta.paid,
-                shortfall: tariffMeta.shortfall,
-              },
-            }
-          : {}),
-        ...(settled.result.spillover ? { spillover: settled.result.spillover } : {}),
-      },
-    }
-  );
+  const outcomes = Promise.allSettled(outcomeWrites.map(async (write) => write()));
+  pending.push(outcomes);
+  markTail("publishMarketOutcomeAndCompanyBooks");
 
-  // Return what each public and construction buyer actually holds. Deriving
-  // it from settled anchor cash times the rate drifted by float error past
-  // the real balance, and the debit's guard refused the whole move.
-  const returnWallets = [
-    ...context.demand.funding.map((f) => ({
-      countryId: f.countryId,
-      id: (0, context.publicWallet)(f.countryId),
-    })),
-    ...context.demand.investmentFunding.map((f) => ({
-      countryId: f.countryId,
-      id: (0, context.investmentWallet)(f.countryId),
-    })),
-  ];
-  const wideEconomyWallets = [...context.scopeById].filter(([, s]) => s.kind === "wideEconomy");
-  const heldLocal = new Map(
-    (
-      await producerEconomyAccountsCollection<{ _id: string; cash: number }>(context.db)
-        .find(
-          {
-            _id: {
-              $in: [
-                ...returnWallets.map((w) => w.id),
-                ...context.traders.map((t) => t.accountId),
-                ...wideEconomyWallets.map(([id]) => id),
-                ...context.tariffCollector.values(),
-              ],
-            },
-          },
-          { projection: { cash: 1 } }
-        )
-        .toArray()
-    ).map((w) => [w._id, w.cash])
-  );
-  const carryTarget =
-    (settled.result.close?.meta?.publicCarryTarget as Record<string, LineCarry> | undefined) ?? {};
-  const keptCarry: Record<string, LineCarry> = {};
-  // What a public wallet keeps for next turn instead of burning: the carry
-  // target, capped at what it really holds (transition support and grants were
-  // paid from the rest).
-  const keptLocal = new Map<string, number>();
-  for (const f of context.demand.funding) {
-    const target = carryTarget[f.countryId];
-    if (!target) continue;
-    const id = (0, context.publicWallet)(f.countryId);
-    const rate = (0, context.rateOf)(context.countryCurrency.get(f.countryId));
-    const held = heldLocal.get(id) ?? 0;
-    const kept = capCarry(target, Number.isFinite(held) ? held / rate : 0);
-    const keptTotal = carryTotal(kept);
-    if (!(keptTotal > 0)) continue;
-    keptCarry[f.countryId] = kept;
-    keptLocal.set(id, Math.min(held, keptTotal * rate));
-  }
-  if (context.carryShare > 0)
-    await producerPublicCarryCollection<{ _id: string }>(context.db).replaceOne(
-      { _id: `${context.worldEpoch}:${context.turn}` },
-      {
-        _id: `${context.worldEpoch}:${context.turn}`,
-        worldEpoch: context.worldEpoch,
-        turn: context.turn,
-        byCountry: keptCarry,
-        at: new Date(),
-      } as never,
-      { upsert: true }
-    );
-  const returnRow = (countryId: string, id: string) => {
-    const left = (heldLocal.get(id) ?? 0) - (keptLocal.get(id) ?? 0);
-    if (!(Number.isFinite(left) && left > 0)) return [];
-    const currency = context.countryCurrency.get(countryId)!;
-    return [
-      {
-        countryId,
-        walletId: id,
-        amountLocal: left,
-        currencyCode: currency,
-        localPerAnchor: (0, context.rateOf)(currency),
-      },
-    ];
-  };
-  const publicReturnRows = context.demand.funding.flatMap((f) =>
-    returnRow(f.countryId, (0, context.publicWallet)(f.countryId))
-  );
-  if (treasuryFunded)
-    await (0, context.apply)(
-      treasuryPublicReturnMoves(
-        context.worldEpoch,
-        context.turn,
-        publicReturnRows.flatMap((row) => {
-          const budget = treasuryFunded.get(row.countryId);
-          return budget ? [{ ...row, budgetId: budget.budgetId }] : [];
-        })
-      )
-    );
-  if (!treasuryFunded || publicReturnRows.some((row) => !treasuryFunded.has(row.countryId)))
-    await (0, context.apply)(
-      batchProducerMoves(
-        context.worldEpoch,
-        context.turn,
-        publicReturnMoves(
-          context.worldEpoch,
-          context.turn,
-          treasuryFunded
-            ? publicReturnRows.filter((row) => !treasuryFunded.has(row.countryId))
-            : publicReturnRows
-        )
-      )
-    );
-  // Faster construction where the funded book is short (fresh worlds start far
-  // short of real demand; gameConfig.producerShortageBuildFactor).
-  if (buildSpeedupOn && pressureNow) {
-    const pressureByBook = pressureByBookNow!;
-    const ops = fundedShortageBuildOps({
-      sectors: settled.closingSectors.map((s) => {
-        const r = s.producerSettlement;
-        return {
-          _id: s._id,
-          buildQueue: s.buildQueue,
-          mothballed: s.mothballed,
-          pressure:
-            r && r.turn === context.turn
-              ? plantPressure(
-                  (r as { products?: Parameters<typeof plantPressure>[0] }).products,
-                  pressureByBook
-                )
-              : undefined,
-        };
-      }),
-      currentTurn: context.turn,
-      factor: buildFactor,
-      now: new Date(),
-    });
-    if (ops.length > 0)
-      await corporateSectorsCollection<Document>(context.db).bulkWrite(ops as never, {
-        ordered: false,
-      });
-  }
-  await (0, context.apply)(
-    batchProducerMoves(
-      context.worldEpoch,
+  const strugglingWrite = timedTail("markStrugglingSectors", () =>
+    markStrugglingTransitionSectors(
+      context.db,
+      context.lookups,
+      receiptsBySectorId,
       context.turn,
-      investmentReturnMoves(
-        context.worldEpoch,
-        context.turn,
-        context.demand.investmentFunding.flatMap((f) =>
-          returnRow(f.countryId, (0, context.investmentWallet)(f.countryId))
-        )
-      )
+      context.input.firstFundedTurn,
+      (context.input.env.captiveDeliveryStage ?? 0) >= 3,
+      { defer: context.deferAfterTurn ?? deferAfterTurn }
     )
   );
-
-  // Collected import tariffs go to each importer's Treasury cash.
-  const tariffSweep = tariffSweepMoves({
-    worldEpoch: context.worldEpoch,
-    turn: context.turn,
-    collectors: context.tariffScopes.map((s) => ({
-      countryId: s.countryId,
-      walletId: context.tariffCollector.get(s.countryId)!,
-      currency: s.currency,
-    })),
-    heldLocal,
-    budgetIdOf: (c) => context.budgetIdByCountry.get(c) ?? null,
-    rateOf: context.rateOf,
-    levyAnchorByCountry: tariffMeta?.automationLevy?.collectedByCountry,
-  });
-  for (const batch of sweepBatches(context.worldEpoch, context.turn, tariffSweep))
-    await (0, context.apply)(batch);
-  await recordLevyReceipts(context.db, tariffSweep);
-
-  // A background wallet ends the turn empty: its unspent budget and its export
-  // receipts leave the world economy, as its budget came in. The wider
-  // economy's wallet closes the same way: its unspent budget plus what its
-  // seller was paid leave through this declared return, never kept or minted.
-  await (0, context.apply)(
-    batchProducerMoves(
-      context.worldEpoch,
-      context.turn,
-      backgroundReturnMoves(
-        context.worldEpoch,
-        context.turn,
-        [
-          ...context.traders.map((t) => ({
-            countryId: t.countryId,
-            accountId: t.accountId,
-            currency: t.currency,
-          })),
-          ...wideEconomyWallets.map(([accountId, scope]) => ({
-            countryId: scope.countryId,
-            accountId,
-            currency: scope.currency,
-          })),
-        ].flatMap((t) => {
-          const held = heldLocal.get(t.accountId) ?? 0;
-          if (!(Number.isFinite(held) && held > 0)) return [];
-          return [
-            {
-              countryId: t.countryId,
-              walletId: t.accountId,
-              amountLocal: held,
-              currencyCode: t.currency,
-              localPerAnchor: (0, context.rateOf)(t.currency),
-            },
-          ];
-        })
-      )
-    )
-  );
-
-  // Transition relief for sectors that struggle after the switch (owner
-  // decision 2026-10-21): mark them and tell their owners once.
-  await markStrugglingTransitionSectors(
-    context.db,
-    context.lookups,
-    receiptsBySectorId,
-    context.turn,
-    context.input.firstFundedTurn,
-    (context.input.env.captiveDeliveryStage ?? 0) >= 3
-  );
+  pending.push(strugglingWrite.catch(() => undefined));
+  markTail("markStrugglingSectors");
 
   const deferredDistributions = new Map<
     string,
@@ -1123,18 +1299,29 @@ export async function publishFundedProducerTurn(
     []) as SettlementClose["transfers"]) {
     const scope = context.scopeById.get(transfer.toAccountId);
     if (!scope) throw new Error("Deferred corporate distribution wallet unavailable");
-    deferredDistributions.set(transfer.fromAccountId, [
-      ...(deferredDistributions.get(transfer.fromAccountId) ?? []),
-      {
-        walletId: transfer.toAccountId,
-        worldEpoch: context.worldEpoch,
-        amountAnchor: transfer.amountAnchor,
-        currency: scope.currency,
-        localPerAnchor: (0, context.rateOf)(scope.currency),
-      },
-    ]);
+    const distributions = deferredDistributions.get(transfer.fromAccountId) ?? [];
+    distributions.push({
+      walletId: transfer.toAccountId,
+      worldEpoch: context.worldEpoch,
+      amountAnchor: transfer.amountAnchor,
+      currency: scope.currency,
+      localPerAnchor: (0, context.rateOf)(scope.currency),
+    });
+    deferredDistributions.set(transfer.fromAccountId, distributions);
   }
+  const writes = await Promise.allSettled([
+    requireFulfilled(sourceWrites),
+    requireFulfilled(outcomes),
+    returningWallets,
+    strugglingWrite,
+    requireFulfilled(sectorsWritten),
+    requireFulfilled(returned),
+  ]);
+  for (const write of writes) if (write.status === "rejected") throw write.reason;
+  const { newIncomeAudit } = await householdOutcome;
+  markTail("sectorAndCorporationWrites");
   return {
+    advertisingProducts,
     receiptsBySectorId,
     settledProfitByCorp,
     headcountBySectorId,
@@ -1155,11 +1342,6 @@ export async function publishFundedProducerTurn(
 
 type StreakStep = "increment" | "reset" | "hold";
 
-/**
- * One settled sector's write: the given fields plus the zero-sales and
- * low-sale streaks. A reset sets the counter to 0, an increment adds one, a
- * hold leaves the stored value untouched.
- */
 export function settledSectorCounterUpdate(
   set: Partial<CorporateSector> & { "producerSettlement.zeroSalesCounted"?: true },
   zeroSales: StreakStep,
@@ -1172,6 +1354,19 @@ export function settledSectorCounterUpdate(
   if (lowSale === "reset") $set.fundedLowSaleTurns = 0;
   else if (lowSale === "increment") $inc.fundedLowSaleTurns = 1;
   return Object.keys($inc).length > 0 ? { $set, $inc } : { $set };
+}
+
+/** Whether a settled producer result resets, extends, or holds the zero-sales streak. */
+export function settledZeroSalesStep(
+  producer: {
+    soldUnits: number;
+    producedUnits: number;
+    products?: readonly CaptiveProduct[];
+  },
+  captive: boolean
+): StreakStep {
+  const sold = captive ? offtakeUnits(producer) : producer.soldUnits;
+  return sold > 0 ? "reset" : producer.producedUnits > 0 ? "increment" : "hold";
 }
 
 /** A replayed settlement may reset a streak but never extends it twice. */

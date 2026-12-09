@@ -7,7 +7,7 @@ import { fundraisingAdsContent } from "../content/fundraisingAds";
 import { canvassingContent } from "../content/canvassing";
 import { demographicsTargetingContent } from "../content/demographicsTargeting";
 import { demographicsContent } from "../content/demographics";
-import { usHouseRedistrictingContent } from "../content/usHouseRedistricting";
+import { usHouseRedistrictingContent } from "@/lib/countries/us/wiki/houseRedistricting";
 import { campaignStrategyContent } from "../content/campaignStrategy";
 import { campaignManagerContent } from "../content/campaignManager";
 import { primaryGeneralTacticsContent } from "../content/primaryGeneralTactics";

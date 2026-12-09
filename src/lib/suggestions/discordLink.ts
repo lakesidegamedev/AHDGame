@@ -42,6 +42,21 @@ export async function suggestionDiscordMessageUrl(
   return `https://discord.com/channels/${channel.guildId}/${channel.channelId}/${messageId}`;
 }
 
+/** Batch-resolve Discord links with at most one webhook lookup for the whole page. */
+export async function suggestionDiscordMessageUrls(
+  messageIds: readonly (string | undefined)[]
+): Promise<(string | null)[]> {
+  const valid = messageIds.some((id) => !!id && /^\d+$/.test(id));
+  if (!valid) return messageIds.map(() => null);
+  const channel = await suggestionsWebhookChannel();
+  if (!channel) return messageIds.map(() => null);
+  return messageIds.map((id) =>
+    id && /^\d+$/.test(id)
+      ? `https://discord.com/channels/${channel.guildId}/${channel.channelId}/${id}`
+      : null
+  );
+}
+
 /** Test seam: forget the cached webhook channel. */
 export function resetSuggestionDiscordLinkCache() {
   cached = null;

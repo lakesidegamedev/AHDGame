@@ -8,7 +8,7 @@
  */
 
 import { CATEGORY_LABELS, getMetricDefinition } from "@/lib/constants/metricDefinitions";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import type { MetricFilter } from "./metricFilter";
 
 export const DEFAULT_COMPARE_CATEGORY: MetricCategoryId = "economic";

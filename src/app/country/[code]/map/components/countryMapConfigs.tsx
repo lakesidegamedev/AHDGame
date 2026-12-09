@@ -3,23 +3,27 @@
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import type { MapOverviewResponse } from "@/lib/map/overviewTypes";
-import type { State } from "@/lib/db/types";
-import { UK_REGIONS, UK_NATIONS } from "@/lib/constants/uk";
+import type { State } from "@/lib/db/types/state";
+import { UK_REGIONS, UK_NATIONS } from "@/lib/countries/uk/data/ukRegionDirectory";
 import { BRITISH_ISLES_GEO_URL, UK_REGION_CODES } from "@/lib/maps/britishIslesGeometry";
-import { GERMANY_GEO_URL, GERMANY_REGION_CODES } from "@/lib/maps/germanyGeometry";
-import { BRAZIL_GEO_URL, BR_REGION_CODES, BR_LABEL_OVERRIDES } from "@/lib/maps/brazilGeometry";
+import { GERMANY_GEO_URL, GERMANY_REGION_CODES } from "@/lib/countries/de/data/germanyGeometry";
+import {
+  BRAZIL_GEO_URL,
+  BR_REGION_CODES,
+  BR_LABEL_OVERRIDES,
+} from "@/lib/countries/br/data/brazilGeometry";
 import {
   CHINA_GEO_URL,
   CHINA_GEO_URL_PRE_HANDOVER,
   CN_REGION_CODES,
-} from "@/lib/maps/chinaGeometry";
+} from "@/lib/countries/cn/data/chinaGeometry";
 import { JAPAN_GEO_URL, JP_REGION_CODES } from "@/lib/maps/japanGeometry";
-import { JP_REGIONS } from "@/lib/constants/japan";
-import { deRegions } from "@/lib/seeds/de/deRegions";
-import { cnRegions } from "@/lib/seeds/cn/cnRegions";
-import { brRegions } from "@/lib/seeds/br/brRegions";
-import { ngRegions } from "@/lib/seeds/ng/ngRegions";
-import { NIGERIA_GEO_URL, NG_REGION_CODES } from "@/lib/maps/nigeriaGeometry";
+import { JP_REGIONS } from "@/lib/countries/jp/data/jpRegionDirectory";
+import { deRegions } from "@/lib/countries/de/data/deRegions";
+import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
+import { brRegions } from "@/lib/countries/br/data/brRegions";
+import { ngRegions } from "@/lib/countries/ng/data/ngRegions";
+import { NIGERIA_GEO_URL, NG_REGION_CODES } from "@/lib/countries/ng/data/nigeriaGeometry";
 import { caRegions2027 } from "@/lib/countries/ca/data/caRegions2027";
 import { CANADA_GEO_URL, CA_REGION_CODES } from "@/lib/countries/ca/data/canadaGeometry";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -233,6 +237,11 @@ function resourceRegionData<R extends { id?: string; _id?: string; name: string 
 
 const UK_MODES: MapModeConfig[] = [
   { id: "partyOrg", label: "Party org", description: "Leading party organization per region" },
+  {
+    id: "voterRegistration",
+    label: "Voter registration",
+    description: "Leading recorded party registration by region",
+  },
   { id: "commons", label: "Commons", description: "MPs by party per region" },
   { id: "approval", label: "Approval", description: "Government approval heatmap" },
   {
@@ -308,6 +317,11 @@ function buildUKRegionData(args: BuildRegionDataArgs): Record<string, MapRegionC
 
 const DE_MODES: MapModeConfig[] = [
   { id: "partyOrg", label: "Party org", description: "Leading party organization per Land" },
+  {
+    id: "voterRegistration",
+    label: "Voter registration",
+    description: "Leading recorded party registration by region",
+  },
   { id: "bundestag", label: "Bundestag", description: "Bundestag seats by party per Land" },
   { id: "approval", label: "Approval", description: "Government approval heatmap" },
   { id: "lean", label: "Lean", description: "Combined, economic, or social lean per Land" },
@@ -385,6 +399,11 @@ function buildDERegionData(
 
 const JP_MODES: MapModeConfig[] = [
   { id: "partyOrg", label: "Party org", description: "Leading party organization per region" },
+  {
+    id: "voterRegistration",
+    label: "Voter registration",
+    description: "Leading recorded party registration by region",
+  },
   { id: "shugiin", label: "Shugiin", description: "House of Representatives seats by party" },
   { id: "sangiin", label: "Sangiin", description: "House of Councillors seats by party" },
   { id: "governor", label: "Governor", description: "Regional governor by party" },
@@ -496,6 +515,11 @@ export function isPreHKHandover(gameTime: MapGameTime | undefined): boolean {
 
 const CN_MODES: MapModeConfig[] = [
   { id: "partyOrg", label: "Party org", description: "Leading party organization per region" },
+  {
+    id: "voterRegistration",
+    label: "Voter registration",
+    description: "Leading recorded party registration by region",
+  },
   { id: "npc", label: "NPC", description: "National People's Congress seats by party per region" },
   { id: "approval", label: "Approval", description: "Government approval heatmap" },
   { id: "lean", label: "Lean", description: "Combined, economic, or social lean per region" },
@@ -559,6 +583,11 @@ function buildCNRegionData(args: BuildRegionDataArgs): Record<string, MapRegionC
 
 const BR_MODES: MapModeConfig[] = [
   { id: "partyOrg", label: "Party org", description: "Leading party organization per region" },
+  {
+    id: "voterRegistration",
+    label: "Voter registration",
+    description: "Leading recorded party registration by region",
+  },
   { id: "chamber", label: "Chamber", description: "Câmara dos Deputados seats by party" },
   { id: "approval", label: "Approval", description: "Government approval heatmap" },
   { id: "lean", label: "Lean", description: "Combined, economic, or social lean per region" },
@@ -638,6 +667,11 @@ const totalDeMandates = deRegions.reduce((s, r) => s + r.houseDistricts, 0);
 // ---------------------------------------------------------------------------
 const NG_MODES: MapModeConfig[] = [
   { id: "partyOrg", label: "Party org", description: "Leading party organization per zone" },
+  {
+    id: "voterRegistration",
+    label: "Voter registration",
+    description: "Leading recorded party registration by region",
+  },
   { id: "house", label: "House of reps", description: "House of Representatives seats by party" },
   { id: "senate", label: "Senate", description: "Senate seats by party" },
   { id: "governor", label: "Governor", description: "Zone governor by party" },
@@ -726,6 +760,11 @@ function buildZoneRegionData(
 // ---------------------------------------------------------------------------
 const CA_MODES: MapModeConfig[] = [
   { id: "partyOrg", label: "Party org", description: "Leading party organization per province" },
+  {
+    id: "voterRegistration",
+    label: "Voter registration",
+    description: "Leading recorded party registration by region",
+  },
   { id: "house", label: "Commons", description: "House of Commons seats by party" },
   { id: "governor", label: "Premier", description: "Premier by party" },
   { id: "approval", label: "Approval", description: "Government approval heatmap" },

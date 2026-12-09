@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
-import type { Achievement, Character } from "@/lib/db/types";
+import type { Achievement } from "@/lib/db/types/achievement";
+import type { Character } from "@/lib/db/types/character";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import type { Document } from "mongodb";
 import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";

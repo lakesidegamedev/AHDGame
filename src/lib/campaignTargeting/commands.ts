@@ -1,3 +1,4 @@
+import { currentAdPayerActions } from "./adPayer";
 import { withSessionDb } from "@/lib/db/sessionDb";
 /**
  * Campaign managers buy standing ads for a player or campaign-bound ads for an
@@ -9,7 +10,7 @@ import { ObjectId, type Db, type ClientSession } from "mongodb";
 import { randomUUID } from "node:crypto";
 import { COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS } from "@/lib/constants/countries";
 import type { AuthUserWithCharacter } from "@/lib/auth";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/api/errors";
 import { isCampaignManagerUser, isCampaignNomineeUser } from "@/lib/campaigns/access";
 import { runWithDbSession } from "@/lib/db/sessionDb";
@@ -169,6 +170,13 @@ async function purchaseTargetedAdsInTransaction(
     { projection: { politicalMediaMarketEnabled: 1 } }
   );
   if (config?.politicalMediaMarketEnabled === true) {
+    const currentActions = await currentAdPayerActions(
+      db,
+      user.character._id,
+      actions,
+      funds,
+      quote.forex
+    );
     const orderId = randomUUID();
     const funding = await fundPoliticalMediaOrder(db, {
       orderId,
@@ -185,7 +193,7 @@ async function purchaseTargetedAdsInTransaction(
           : "AHD",
         localPerAnchor: quote.rate,
         amountLocal: funds,
-        currentActions: user.character.actions ?? 0,
+        currentActions,
         actionCost: actions,
       },
       details: {

@@ -8,7 +8,8 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { findCaucusBySlug } from "@/lib/db/caucusLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { CaucusPolicyPosition, Character } from "@/lib/db/types";
+import type { CaucusPolicyPosition } from "@/lib/db/types/caucus";
+import type { Character } from "@/lib/db/types/character";
 import { isSameCountry } from "@/lib/api/sameCountry";
 import { caucusPolicyPositionsCollection } from "@/lib/db/repositories/caucusPolicyPositions";
 

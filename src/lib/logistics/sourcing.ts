@@ -60,7 +60,7 @@ export type {
  */
 
 import type { CommodityType } from "@/lib/constants/commodities";
-import type { SourcingOwnRoute } from "./ownRoutes";
+import type { SourcingOwnRoute } from "./rules/ownRoutes";
 import { ownRouteBudgets } from "./rules/ownPriority";
 import type { CountryId } from "@/lib/constants/countries";
 import {
@@ -130,6 +130,12 @@ function prepareRunSourcingPass(inputs: SourcingInputs) {
   const ownRouteDelivered: SourcingOwnRoute[] = [];
   const ownFreight = createOwnFreightLedger(ownFreightCapacityByState);
   const ownBudgets = ownRouteBudgets(ownRoutes ?? []);
+  const ownRoutesByCommodity = new Map<CommodityType, SourcingOwnRoute[]>();
+  for (const route of ownRoutes ?? []) {
+    const list = ownRoutesByCommodity.get(route.commodity) ?? [];
+    list.push(route);
+    ownRoutesByCommodity.set(route.commodity, list);
+  }
   const stateById = new Map(sortedStates.map((state) => [state.stateId, state] as const));
   // Exporting states per country, so a foreign dispatch can be drawn from the
   // states whose spare backs the national pool (see drawExportFromStates).
@@ -233,6 +239,10 @@ function prepareRunSourcingPass(inputs: SourcingInputs) {
   const outKey = (commodity: CommodityType, stateId: string, routeId: string) =>
     `${commodity}\u0000${stateId}\u0000${routeId}`;
   const marketStage = ownFreight.enabled && ownFreightMarketSupply != null;
+  const marketOwnersByCommodity = new Map<
+    CommodityType,
+    Map<string, { routeId: string; share: number; units: number }[]>
+  >();
   const meanHopsCache = new Map<string, number>();
   const meanHopsFrom = (stateId: string) => {
     let mean = meanHopsCache.get(stateId);
@@ -240,9 +250,10 @@ function prepareRunSourcingPass(inputs: SourcingInputs) {
     const from = stateById.get(stateId);
     let sum = 0;
     let n = 0;
-    for (const to of sortedStates) {
-      if (!from || to.stateId === stateId || to.countryId !== from.countryId) continue;
-      const h = hops(from.countryId, stateId, to.stateId);
+    if (!from) return 1;
+    for (const to of statesByCountry.get(from.countryId) ?? []) {
+      if (to === stateId) continue;
+      const h = hops(from.countryId, stateId, to);
       if (h != null && h > 0) {
         sum += h;
         n += 1;
@@ -256,20 +267,26 @@ function prepareRunSourcingPass(inputs: SourcingInputs) {
   const marketOwnersFor = (commodity: CommodityType, stateId: string) => {
     const owners = marketStage ? ownFreightMarketSupply!.get(commodity)?.get(stateId) : undefined;
     if (!owners) return [];
+    let byStateId = marketOwnersByCommodity.get(commodity);
+    if (!byStateId) marketOwnersByCommodity.set(commodity, (byStateId = new Map()));
+    const cached = byStateId.get(stateId);
+    if (cached) return cached;
     const supply = byState.get(stateId)?.get(commodity)?.supply ?? 0;
     let taken = 0;
     for (const [routeId] of owners)
       taken += ownRouteOutUnits.get(outKey(commodity, stateId, routeId)) ?? 0;
     const total = supply - taken;
-    if (!(total > 0)) return [];
     const shares: Array<{ routeId: string; share: number; units: number }> = [];
-    for (const [routeId, units] of owners) {
-      const left = Math.max(
-        0,
-        units - (ownRouteOutUnits.get(outKey(commodity, stateId, routeId)) ?? 0)
-      );
-      if (left > 0) shares.push({ routeId, share: Math.min(1, left / total), units: left });
+    if (total > 0) {
+      for (const [routeId, units] of owners) {
+        const left = Math.max(
+          0,
+          units - (ownRouteOutUnits.get(outKey(commodity, stateId, routeId)) ?? 0)
+        );
+        if (left > 0) shares.push({ routeId, share: Math.min(1, left / total), units: left });
+      }
     }
+    byStateId.set(stateId, shares);
     return shares;
   };
   if (marketStage) {
@@ -338,7 +355,7 @@ function prepareRunSourcingPass(inputs: SourcingInputs) {
       ownFreight,
       ownFreightMarketSupply,
       ownRouteDelivered,
-      ownRoutes,
+      ownRoutesByCommodity,
       pairAggregates,
       purchaseExposureByDestState,
       round2,

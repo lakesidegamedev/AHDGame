@@ -1,3 +1,5 @@
+import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
+import { defaultReserveRequirement } from "./rules/reserves";
 /** Types and small helpers shared by bank treasury trading and its receipt state machine. */
 import type { Corporation } from "@/lib/db/types/corporation";
 import { type CurrencyCode, getCountryIdForCurrency } from "@/lib/constants/currencies";
@@ -145,32 +147,109 @@ export function poolSnapshot(pool: BondPoolQuoteSnapshot | undefined): BondPoolQ
   return pool ?? { cashLocal: 0, targetCashLocal: 0 };
 }
 
-export async function bankCashFloor(
+type CashFloorBank = Pick<
+  import("@/lib/db/types").CentralBank,
+  "_id" | "primeRate" | "inflationHistory" | "bankReserveRequirement"
+>;
+type CashFloorLoan = Pick<InterbankLoan, "outstanding" | "ratePercent">;
+const cashFloorLoanKey = (bankId: ObjectId, currency: CurrencyCode) => `${bankId}:${currency}`;
+
+export interface CashFloorContext {
+  centralBanks: ReadonlyMap<string, CashFloorBank>;
+  reserveRequirements: ReadonlyMap<string, number>;
+  defaultReserveRatio: number;
+  interbankLoans: ReadonlyMap<string, CashFloorLoan[]>;
+}
+
+export async function loadCashFloorContext(
   db: Db,
-  charter: BankCharter,
-  playerDepositsAreLiabilities: boolean,
-  bankId: ObjectId
-): Promise<ReturnType<typeof computeBankTreasuryCashFloor> & { fundingRatePercent: number }> {
-  const countryId = getCountryIdForCurrency(charter.currency);
-  const centralBankId = getBankId(countryId);
-  const [reserveRatio, centralBank, interbankLoans] = await Promise.all([
-    getReserveRequirement(db, charter.currency),
-    centralBanksCollection(db).findOne(
-      { _id: centralBankId },
-      { projection: { primeRate: 1, inflationHistory: 1 } }
+  banks: ReadonlyArray<Pick<BankState, "_id" | "bankCharter">>
+): Promise<CashFloorContext> {
+  const centralBankIds = [
+    ...new Set(
+      banks.flatMap(({ bankCharter }) =>
+        bankCharter ? [getBankId(getCountryIdForCurrency(bankCharter.currency))] : []
+      )
     ),
+  ];
+  const [centralBanks, loans] = await Promise.all([
+    centralBanksCollection(db)
+      .find(
+        { _id: { $in: centralBankIds } },
+        {
+          projection: { primeRate: 1, inflationHistory: 1, bankReserveRequirement: 1 },
+        }
+      )
+      .toArray(),
     interbankLoansCollection(db)
-      .find({
-        borrowerCorporationId: bankId,
-        currency: charter.currency,
-        status: "current",
-      })
-      .project<Pick<InterbankLoan, "outstanding" | "ratePercent">>({
+      .find({ borrowerCorporationId: { $in: banks.map(({ _id }) => _id) }, status: "current" })
+      .project<
+        Pick<InterbankLoan, "borrowerCorporationId" | "currency" | "outstanding" | "ratePercent">
+      >({
+        borrowerCorporationId: 1,
+        currency: 1,
         outstanding: 1,
         ratePercent: 1,
       })
       .toArray(),
   ]);
+  const reserveRequirements = new Map<string, number>();
+  for (const bank of centralBanks) {
+    const ratio = bank.bankReserveRequirement;
+    if (typeof ratio === "number" && Number.isFinite(ratio))
+      reserveRequirements.set(String(bank._id), ratio);
+  }
+  const interbankLoans = new Map<string, CashFloorLoan[]>();
+  for (const loan of loans) {
+    const key = cashFloorLoanKey(loan.borrowerCorporationId, loan.currency);
+    const group = interbankLoans.get(key) ?? [];
+    group.push(loan);
+    interbankLoans.set(key, group);
+  }
+  return {
+    centralBanks: new Map(centralBanks.map((bank) => [String(bank._id), bank])),
+    reserveRequirements,
+    defaultReserveRatio:
+      reserveRequirements.size < centralBankIds.length
+        ? defaultReserveRequirement(await loadWorldEraUnitScale(db))
+        : 0,
+    interbankLoans,
+  };
+}
+
+export async function bankCashFloor(
+  db: Db,
+  charter: BankCharter,
+  playerDepositsAreLiabilities: boolean,
+  bankId: ObjectId,
+  context?: CashFloorContext
+): Promise<ReturnType<typeof computeBankTreasuryCashFloor> & { fundingRatePercent: number }> {
+  const countryId = getCountryIdForCurrency(charter.currency);
+  const centralBankId = getBankId(countryId);
+  const [reserveRatio, centralBank, interbankLoans] = context
+    ? ([
+        context.reserveRequirements.get(centralBankId) ?? context.defaultReserveRatio,
+        context.centralBanks.get(centralBankId),
+        context.interbankLoans.get(cashFloorLoanKey(bankId, charter.currency)) ?? [],
+      ] as const)
+    : await Promise.all([
+        getReserveRequirement(db, charter.currency),
+        centralBanksCollection(db).findOne(
+          { _id: centralBankId },
+          { projection: { primeRate: 1, inflationHistory: 1 } }
+        ),
+        interbankLoansCollection(db)
+          .find({
+            borrowerCorporationId: bankId,
+            currency: charter.currency,
+            status: "current",
+          })
+          .project<Pick<InterbankLoan, "outstanding" | "ratePercent">>({
+            outstanding: 1,
+            ratePercent: 1,
+          })
+          .toArray(),
+      ]);
   const prime =
     typeof centralBank?.primeRate === "number" && Number.isFinite(centralBank.primeRate)
       ? centralBank.primeRate

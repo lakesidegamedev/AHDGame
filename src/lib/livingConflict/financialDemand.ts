@@ -1,6 +1,7 @@
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import type { Db, AnyBulkWriteOperation } from "mongodb";
-import type { Corporation, FederalBudget } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { GLOBAL_FINANCIAL_CRISIS_KEY } from "./financialCrisisKey";
 import {
   FINANCIAL_DEMAND_WINDOW,

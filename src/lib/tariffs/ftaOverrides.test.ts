@@ -5,7 +5,7 @@ import { loadActiveFtaPairs } from "./ftaOverrides";
 import { ObjectId } from "mongodb";
 import { buildFtaCoverageLookup, ftaPairKey, isFtaActive, type FtaPairSet } from "./ftaOverrides";
 import { getEffectiveTariffRate, getForeignTariffMarginModifier } from "./tariffEffects";
-import type { Tariff } from "@/lib/db/types";
+import type { Tariff } from "@/lib/db/types/tariff";
 
 function tariff(rate: number, overrides: Partial<Tariff> = {}): Tariff {
   return {
@@ -247,4 +247,17 @@ it("keeps common-market trade during treaty rejection and removes it on membersh
       after
     )
   ).toBe(40);
+});
+
+it("uses prefetched memberships without another membership read", async () => {
+  const db = createMockDb();
+  db.collection("organizationLegislation").find.mockReturnValue({ toArray: async () => [] });
+  const pairs = await loadActiveFtaPairs(db as unknown as Db, [
+    { countryId: "DE", organizationId: "EU" },
+    { countryId: "UK", organizationId: "EU" },
+    { countryId: "US", organizationId: "OTHER" },
+  ]);
+  expect(isFtaActive(pairs, "DE", "UK")).toBe(true);
+  expect(isFtaActive(pairs, "DE", "US")).toBe(false);
+  expect(db.collectionMocks.organizationMemberships).toBeUndefined();
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MANDATE_MAP, getMandateContributions, resolveSectorMandate } from "./soeMandates";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 
 const sector = (over: Partial<CorporateSector> = {}): CorporateSector =>
   ({ sectorType: "healthcare", soeMandate: undefined, ...over }) as CorporateSector;

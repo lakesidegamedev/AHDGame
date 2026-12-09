@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { committeeBallotClause, leadershipEligibilityFilters } from "./leadershipVoterFilter";
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import { ObjectId, type Db } from "mongodb";
@@ -8,8 +9,8 @@ import type {
   NationalPartyElection,
   NationalPartyElectionPosition,
   NationalPartyCandidate,
-  PoliticalParty,
-} from "@/lib/db/types";
+} from "@/lib/db/types/nationalPartyElection";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { type CountryId } from "@/lib/constants/countries";
 import { createTurnBackedWindow } from "@/lib/time/turnBackedWindow";
 import {
@@ -287,7 +288,7 @@ export async function createMissingNationalElections(
   );
 
   if (toCreate.length > 0) {
-    console.log(`[NationalPartyElections] Created ${toCreate.length} missing elections`);
+    logger.info("NationalPartyElections", `Created ${toCreate.length} missing elections`);
   }
 
   return toCreate.length;
@@ -396,8 +397,9 @@ async function createMissingFoundingLeadershipElections(
     )
   );
 
-  console.log(
-    `[NationalPartyElections] Created ${toCreate.length} founding leadership election(s)`
+  logger.info(
+    "NationalPartyElections",
+    `Created ${toCreate.length} founding leadership election(s)`
   );
   return toCreate.length;
 }
@@ -656,12 +658,14 @@ async function processCompletedNationalElectionsInTransaction(
 
       if (party && holderId && !incumbentStood) {
         unopposedVacancies.push({ party, position, holderId, partyId });
-        console.log(
-          `[NationalPartyElections] ${partyId} ${position}: no winner and the incumbent did not stand, seat vacated`
+        logger.info(
+          "NationalPartyElections",
+          `${partyId} ${position}: no winner and the incumbent did not stand, seat vacated`
         );
       } else {
-        console.log(
-          `[NationalPartyElections] ${partyId} ${position}: no winner, position unchanged`
+        logger.info(
+          "NationalPartyElections",
+          `${partyId} ${position}: no winner, position unchanged`
         );
       }
     }
@@ -683,8 +687,9 @@ async function processCompletedNationalElectionsInTransaction(
     if (!party) {
       // Without a matching party doc we can't write updates; log and move on.
       for (const r of results) {
-        console.log(
-          `[NationalPartyElections] ${r.election.partyId} ${r.election.position}: party not found, skipping update`
+        logger.info(
+          "NationalPartyElections",
+          `${r.election.partyId} ${r.election.position}: party not found, skipping update`
         );
       }
       continue;
@@ -759,7 +764,7 @@ async function processCompletedNationalElectionsInTransaction(
               const winnerUserId = await resolveUserIdFromCharacter(winnerId);
               if (winnerUserId) await awardAchievement(winnerUserId, "party_leader", winnerId);
             })
-            .catch((e) => console.error("Achievement check failed:", e))
+            .catch((e) => logger.error("NationalPartyElections", "Achievement check failed:", e))
         )
       );
       if (previousHolderId && !(previousHolderId as ObjectId).equals(winnerId)) {
@@ -790,8 +795,9 @@ async function processCompletedNationalElectionsInTransaction(
           );
         }
       }
-      console.log(
-        `[NationalPartyElections] ${partyId} ${position}: ${winnerName} elected (${topVoteCount} votes)`
+      logger.info(
+        "NationalPartyElections",
+        `${partyId} ${position}: ${winnerName} elected (${topVoteCount} votes)`
       );
     }
   }
@@ -833,6 +839,48 @@ async function processCompletedNationalElectionsInTransaction(
 
   await nationalPartyElectionsCollection(db).bulkWrite(electionOps);
 
+  // Clear only vacancies that existed before this chair election ended. This
+  // runs in the same transaction as the election result and ordinary seat write.
+  const endedChairs = endedElections.filter((e) => {
+    if (e.position !== "chair") return false;
+    const party = partyMap.get(`${e.countryId ?? "US"}:${e.partyId}`);
+    return !!party?.interimChairVacancy && party.interimChairVacancy.openedAtTurn < e.endTurn;
+  });
+  if (endedChairs.length) {
+    await politicalPartiesCollection<Document>(db).bulkWrite(
+      endedChairs.map((election) => ({
+        updateOne: {
+          filter: {
+            countryId: election.countryId,
+            sequentialId: Number(election.partyId),
+            "interimChairVacancy.openedAtTurn": { $lt: election.endTurn },
+          },
+          update: [
+            {
+              $set: {
+                chairId: {
+                  $cond: [
+                    {
+                      $and: [
+                        { $ne: ["$interimChair", null] },
+                        { $eq: ["$chairId", "$interimChair.characterId"] },
+                      ],
+                    },
+                    null,
+                    "$chairId",
+                  ],
+                },
+                interimChair: null,
+                interimChairVacancy: null,
+                updatedAt: now,
+              },
+            },
+          ],
+        },
+      }))
+    );
+  }
+
   // Terminalize the resolved elections' candidacies. The candidate docs are
   // read for the tally above (status:"active"), so this must run afterward.
   // Without it they linger as "active" and trip the per-party unique index,
@@ -845,6 +893,15 @@ async function processCompletedNationalElectionsInTransaction(
 
   if (partyOps.length > 0) {
     await politicalPartiesCollection(db).bulkWrite(partyOps);
+  }
+
+  // A candidate who stood in a no-winner election normally keeps their seat.
+  // An interim term still ends, so synchronize the coalition even in that case.
+  for (const election of endedChairs) {
+    const party = partyMap.get(`${election.countryId ?? "US"}:${election.partyId}`);
+    if (party?.chairId && party.interimChair?.characterId.equals(party.chairId)) {
+      chairChanges.push({ partyOid: party._id, newChairId: null });
+    }
   }
 
   // Sync coalition chairCharacterId when the leading party's chair changes.
@@ -871,7 +928,7 @@ async function processCompletedNationalElectionsInTransaction(
   await Promise.all(notifications);
 
   if (endedElections.length > 0) {
-    console.log(`[NationalPartyElections] Resolved ${endedElections.length} elections`);
+    logger.info("NationalPartyElections", `Resolved ${endedElections.length} elections`);
   }
 
   return endedElections.length;
@@ -983,8 +1040,9 @@ async function vacateInactiveNationalLeadershipInTransaction(
           )
         )
       );
-      console.log(
-        `[NationalPartyElections] Vacated inactive ${position} for party ${party.sequentialId} ` +
+      logger.info(
+        "NationalPartyElections",
+        `Vacated inactive ${position} for party ${party.sequentialId} ` +
           `(${party.countryId}, holder ${holder.toString()}, turn ${currentTurn})`
       );
     }
@@ -1020,7 +1078,10 @@ async function vacateInactiveNationalLeadershipInTransaction(
       );
     }
     await Promise.all(notifications);
-    console.log(`[NationalPartyElections] Vacated ${vacated} inactive national leadership seat(s)`);
+    logger.info(
+      "NationalPartyElections",
+      `Vacated ${vacated} inactive national leadership seat(s)`
+    );
   }
 
   return vacated;
@@ -1047,7 +1108,7 @@ export async function processNationalPartyElections(
     await applyQuorumAcceleration(currentTurn);
     return { electionsCreated, electionsCompleted };
   } catch (error) {
-    console.error("[NationalPartyElections] Error:", error);
+    logger.error("NationalPartyElections", "Error:", error);
     return { electionsCreated: 0, electionsCompleted: 0 };
   }
 }

@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 /** Axes a position shift can be proposed on. Both are read by the engines. */
 export type PositionShiftAxis = "economic" | "social";
@@ -30,7 +30,8 @@ export interface CommitteeProposal {
     | "transactionApprovalMode"
     | "fundsApprovalPolicy"
     | "fundsTransactionVote"
-    | "campaignerAppointment";
+    | "campaignerAppointment"
+    | "interimChairAppointment";
   status: "open" | "passed" | "rejected" | "expired";
   /** Always the proposing party's ObjectId */
   partyId: ObjectId;
@@ -109,6 +110,11 @@ export interface CommitteeProposal {
    * has to be able to fill vacated slots immediately.
    */
   campaignerAppointment?: { targetCharacterId: ObjectId };
+  interimChairAppointment?: {
+    targetCharacterId: ObjectId;
+    vacancyId: ObjectId;
+    electionId: ObjectId;
+  };
   /**
    * Populated for type === "transactionApprovalMode".
    *

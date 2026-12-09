@@ -54,6 +54,12 @@ export const createProposalSchema = z.discriminatedUnion("type", [
     durationTurns: z.number().int().min(168).max(420),
   }),
   z.object({
+    type: z.literal("interimChairAppointment"),
+    targetCharacterId: schemas.objectId,
+    vacancyId: schemas.objectId,
+    electionId: schemas.objectId,
+  }),
+  z.object({
     type: z.literal("removeOfficeHolder"),
     // Chair, vice-chair, treasurer, committee members, and confirmed
     // campaigners are subject to committee removal; treasurer removal

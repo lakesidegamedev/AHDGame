@@ -1,7 +1,7 @@
 import { historySettlementUnavailable } from "@/lib/corporations/rules/historyFinancials";
 import { realizedNetIncomePerTurn } from "@/lib/corporations/rules/historyFinancials";
 import type { Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
 

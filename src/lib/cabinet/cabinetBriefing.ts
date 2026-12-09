@@ -56,17 +56,36 @@ import { resolveDefenseLineFrom } from "@/lib/turn/defenseEnvelope";
 import { getDefenseAppropriation } from "@/lib/db/collections/defenseAppropriation";
 import { getNationalArsenal } from "@/lib/db/collections/nationalArsenal";
 import { listOpenContracts } from "@/lib/db/collections/defenceContracts";
+import { defenceContractsCollection } from "@/lib/db/repositories/defenceContracts";
+import { loadCountryRequirements } from "@/lib/governmentContracts/requirements";
 import {
   listDefenceSuppliers,
   type DefenceSupplierView,
 } from "@/lib/corporations/queries/defenceSuppliers";
 import { lotPrice } from "@/lib/military/arsenal";
+import {
+  arsenalReadiness,
+  arsenalTargetLots,
+  boardBasePrice,
+  perDomainTarget,
+} from "@/lib/military/procurementBoard/rules";
+import { loadBoardLiquidity } from "@/lib/military/procurementBoard/liquidity";
+import { maxTechTierForPreset } from "@/lib/admin/seed/seedMilitaryUnits";
 import { DEFENCE_CARRY_REASON_TEXT } from "@/lib/db/types/defenceContract";
 import { terminationBasis, terminationFee } from "@/lib/military/defenceTermination";
 import { DEFENCE_FACTORY_SLOTS_PER_PLANT } from "@/lib/military/defenceLotEconomics";
 import { militaryPriceAnchor } from "@/lib/military/procurement";
 import type { NationalArsenal } from "@/lib/db/types/nationalArsenal";
 import type { DefenceContractView } from "@/lib/cabinet/defenceContractView";
+import {
+  topDefenceContractors,
+  type DefenceContractorView,
+} from "@/lib/cabinet/defenceContractors";
+import type { DefenceBoardPostingView } from "@/lib/cabinet/defenceBoardView";
+import {
+  loadRecentBoardActivity,
+  type DefenceBoardActivityView,
+} from "@/lib/cabinet/defenceBoardActivity";
 import { accrualPerTurn, upkeepPerTurn } from "@/lib/military/appropriation";
 import { resolveSeedRosterUpkeep } from "@/lib/military/seedRosterUpkeepPin";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
@@ -79,7 +98,7 @@ import {
   aggregateEstates,
   computeEffectiveOutput as computeEstateOutput,
   computeEffectiveUpkeep as computeEstateUpkeep,
-} from "@/lib/constants/cabinetEstates";
+} from "@/lib/cabinet/rules/estates";
 import { getCabinetEstatesCollection } from "@/lib/db/collections/cabinetEstates";
 import { resolvePortfolioEnvelope } from "@/lib/turn/portfolioEnvelope";
 import {
@@ -97,7 +116,7 @@ import {
   turnsRemaining,
   progressPct,
   buildFundingDef,
-} from "@/lib/constants/cabinetInfra";
+} from "@/lib/cabinet/rules/infra";
 import { getInfraProjectsCollection } from "@/lib/db/collections/infraProjects";
 import { resolveInfraEnvelope } from "@/lib/turn/infraEnvelope";
 import { resolveFinancePosition } from "@/lib/constants/cabinetMonetary";
@@ -105,7 +124,7 @@ import { getSovereignConfidencePremium } from "@/lib/budget/debt";
 import { INVESTOR_CONFIDENCE_BASELINE } from "@/lib/nationalization/constants";
 import { getTreasuryOperationsCollection } from "@/lib/db/collections/treasuryOperations";
 
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getBankId } from "@/lib/centralBank/helpers";
@@ -427,8 +446,24 @@ export async function buildCabinetBriefing(
   let commissionCandidates: { characterId: string; name: string }[] | undefined;
   let regionThreats: Record<string, ThreatLevel> | undefined;
   /** Defense seat only: the national materiel store and the contracts filling it. */
-  let arsenal: NationalArsenal | undefined;
+  let arsenal:
+    | (NationalArsenal & {
+        readiness?: { suppression: number; missingLots: number; targetLots: number };
+      })
+    | undefined;
   let contracts: DefenceContractView[] | undefined;
+  /**
+   * What the board is posting for this country right now, most urgent first.
+   *
+   * Read from the offers collection rather than derived from the arsenal, so a posting the
+   * turn has withheld (quota spent, feature off) is absent here too instead of being
+   * reconstructed by a second opinion.
+   */
+  let board: DefenceBoardPostingView[] | undefined;
+  /** What happened to the postings that recently left the board, newest first. */
+  let boardActivity: DefenceBoardActivityView[] | undefined;
+  /** The corporations the ministry's money actually goes to, largest first. */
+  let contractors: DefenceContractorView[] | undefined;
   /** Plants the minister may award to, and what a lot from them costs. */
   let suppliers: DefenceSupplierView[] | undefined;
   let lotPricePerLot: number | null | undefined;
@@ -482,7 +517,20 @@ export async function buildCabinetBriefing(
     // Open, not just active: an offer the supplier has not answered is exactly what the
     // minister needs to see — otherwise an awarded contract vanishes until it is accepted.
     const activeContracts = await listOpenContracts(db, countryId);
-    const supplierIds = [...new Set(activeContracts.map((c) => c.corporationId.toString()))];
+    // Every order this country has awarded, not just the open ones: a contractor's size is
+    // its cumulative work, and a delivered order still counts toward it.
+    const awardedContracts = await defenceContractsCollection(db)
+      .find(
+        { countryId },
+        { projection: { corporationId: 1, lotsOrdered: 1, pricePerLot: 1, status: 1 } }
+      )
+      .toArray();
+    const supplierIds = [
+      ...new Set([
+        ...activeContracts.map((c) => c.corporationId.toString()),
+        ...awardedContracts.map((c) => c.corporationId.toString()),
+      ]),
+    ];
     const supplierNames = new Map<string, string>();
     if (supplierIds.length > 0) {
       const corps = await corporationsCollection<{ _id: ObjectId; name?: string }>(db)
@@ -526,6 +574,19 @@ export async function buildCabinetBriefing(
       terminationFee: terminationFee({ ...c, basis: terminationBasis(c) }),
     }));
 
+    board = await loadCountryRequirements(db, countryId, currentTurn);
+    boardActivity = await loadRecentBoardActivity(db, countryId, currentTurn);
+    contractors = topDefenceContractors({
+      contracts: awardedContracts.map((c) => ({
+        corporationId: c.corporationId.toString(),
+        supplierName: supplierNames.get(c.corporationId.toString()) ?? "Unknown supplier",
+        lotsOrdered: c.lotsOrdered,
+        pricePerLot: c.pricePerLot,
+        status: c.status,
+      })),
+      defenceLine: resolveDefenseLineFrom(budget ?? null),
+    });
+
     // The award form needs both halves: who can build, and what a lot costs. The price is
     // computed the same way the award route computes it, off the same anchored GDP, so the
     // quote the minister approves is the price they are actually billed.
@@ -535,6 +596,40 @@ export async function buildCabinetBriefing(
       countryId,
       militaryPriceAnchor(budget?.gdp, budget?.militaryPriceBaselineGdp)
     );
+    // What the unmet reserve target costs the army. Same target and same inputs as the
+    // board's own postings, so the figure the minister reads is the figure that debuffs
+    // readiness this turn, not a second opinion about it.
+    if (arsenal) {
+      // The same money the turn prices against, so the panel quotes the target the board
+      // is actually buying toward rather than one computed off a different price.
+      const liquidity =
+        (
+          await loadBoardLiquidity(db, {
+            countryIds: [countryId],
+            preset: gameState?.preset ?? DEFAULT_SEED_PRESET,
+          })
+        ).get(countryId) ?? null;
+      const readiness = arsenalReadiness({
+        arsenal,
+        // At what a posting pays, not the tender anchor: the reserve target the panel shows
+        // has to be the one the board is buying toward or the two disagree about the army.
+        targetPerDomain: perDomainTarget(
+          arsenalTargetLots(
+            resolveDefenseLineFrom(budget ?? null),
+            boardBasePrice(lotPricePerLot ?? 0, liquidity)
+          )
+        ),
+        eraMaxGrade: maxTechTierForPreset(gameState?.preset ?? DEFAULT_SEED_PRESET),
+      });
+      arsenal = {
+        ...arsenal,
+        readiness: {
+          suppression: readiness.suppression,
+          missingLots: readiness.missingLots,
+          targetLots: readiness.targetLots,
+        },
+      };
+    }
     suppliers = await listDefenceSuppliers(db, countryId, liveYear ?? 0, lotPricePerLot ?? null);
     if (lotPricePerLot != null && lotPricePerLot > 0) {
       const defenseLine = resolveDefenseLineFrom(budget ?? null);
@@ -1000,6 +1095,9 @@ export async function buildCabinetBriefing(
     manpower,
     arsenal,
     contracts,
+    board,
+    boardActivity,
+    contractors,
     suppliers,
     lotPricePerLot,
     estates,

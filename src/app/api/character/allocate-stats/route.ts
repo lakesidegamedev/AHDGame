@@ -7,7 +7,7 @@ import { requireHumanSession } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import type { Character, User } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { validateStatAllocation } from "@/lib/stats/validateStatAllocation";
 import { suggestStatBuild, type SuggestBuildInput } from "@/lib/stats/suggestedBuild";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -28,7 +28,19 @@ async function loadActiveCharacter(userId: string) {
   const query = userDoc?.activeCharacterId
     ? { _id: userDoc.activeCharacterId, userId: new ObjectId(userId) }
     : { userId: new ObjectId(userId) };
-  const character = await charactersCollection(db).findOne(query);
+  const character = await charactersCollection(db).findOne(query, {
+    projection: {
+      _id: 1,
+      donorBaseLevel: 1,
+      "currencyBalances.campaign": 1,
+      funds: 1,
+      favorability: 1,
+      politicalInfluence: 1,
+      currentOffice: 1,
+      careerHistory: 1,
+      statsAllocated: 1,
+    },
+  });
   return { db, character };
 }
 

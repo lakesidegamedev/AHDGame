@@ -11,21 +11,18 @@ import {
   getRegionalBillAssentTitleForState,
   type CountryId,
 } from "@/lib/constants/countries";
-import type {
-  State,
-  StateBill,
-  GovernorExecutiveOrder,
-  GovernorAddress,
-  GovernorEndorsement,
-  GovernorQueuedBill,
-  NPP,
-  ElectedOfficial,
-  GameState,
-  LegislationType,
-  Election,
-  ElectionCandidate,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { GovernorAddress } from "@/lib/db/types/governorAddress";
+import type { GovernorEndorsement } from "@/lib/db/types/governorEndorsement";
+import type { GovernorExecutiveOrder } from "@/lib/db/types/governorExecutiveOrder";
+import type { GovernorQueuedBill } from "@/lib/db/types/governorQueuedBill";
+import type { LegislationType } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StateBill } from "@/lib/db/types/stateBill";
 import type { DevolutionPolicy } from "@/lib/db/types/governorOfficeState";
 import { highDesireElectionBonus } from "@/lib/constants/devolution";
 import {

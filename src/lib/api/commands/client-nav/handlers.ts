@@ -37,9 +37,11 @@ import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import type { CountryId } from "@/lib/constants/countries";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getGameStateCollection } from "@/lib/db/collections";
-import { isPatreonActive, isPlusOrBetter } from "@/lib/db/types";
+import { isPatreonActive, isPlusOrBetter } from "@/lib/db/types/patreon";
 
-import type { Campaign, Character, PoliticalParty } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { Character } from "@/lib/db/types/character";
+import type { PoliticalParty } from "@/lib/db/types/party";
 
 import { applyExperimentalUiCookie } from "@/lib/api/experimentalUiCookie";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -374,7 +376,10 @@ export async function GET() {
         myCorporation,
       ] = await Promise.all([
         character.homeState
-          ? statesCollection(db).findOne({ _id: character.homeState }, { projection: { name: 1 } })
+          ? statesCollection(db).findOne(
+              { _id: character.homeState, countryId: character.countryId },
+              { projection: { name: 1 } }
+            )
           : null,
         character.party && Number.isFinite(Number(character.party))
           ? politicalPartiesCollection(db).findOne(
@@ -637,9 +642,10 @@ export async function GET() {
       }
 
       // Override homeState with imperial character's home state when in imperial mode
+      if (isImperialMode) homeState = null;
       if (isImperialMode && imperialChar?.homeState) {
         const imperialStateDoc = await statesCollection(db).findOne(
-          { _id: imperialChar.homeState },
+          { _id: imperialChar.homeState, countryId: imperialChar.countryId },
           { projection: { name: 1 } }
         );
         if (imperialStateDoc) {

@@ -5,7 +5,7 @@ import type { FederalBudget } from "@/lib/db/types/budget";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { NATIONAL_SCOPE, NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { compoundGdpLevel } from "@/lib/metricEngine/gdpLevel";
-import { perTurnPriceFactor } from "@/lib/metricEngine/priceLevel";
+import { perTurnPriceFactor } from "@/lib/metricEngine/rules/priceLevel";
 import { gdpWeightedGrowth, resolvePipelineGdpGrowth } from "@/lib/country/nationalGdpGrowth";
 import { getRegisteredCountryIdSet } from "@/lib/country/registeredCountries";
 import {

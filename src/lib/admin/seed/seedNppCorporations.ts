@@ -11,14 +11,15 @@ import type { Db } from "mongodb";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import { chooseSeedExtractionSite } from "@/lib/extraction/rules/seedPlacement";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporations";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import {
   getPresetEnablementCountries,
   getPresetEnablementTier,
 } from "@/lib/admin/seed/seedCountryGameStates";
-import { scheduledMarketizationLevel, DUAL_TRACK_CEILING } from "@/lib/constants/commandEconomy";
+import { scheduledMarketizationLevel } from "@/lib/economy/rules/commandEconomy";
+import { DUAL_TRACK_CEILING } from "@/lib/constants/commandEconomyTables";
 import { batchSpawnNppCorporations, NPP_CAPITAL_STATES } from "@/lib/admin/spawnNppCorporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";

@@ -262,8 +262,8 @@ describe("fillPendingShareOrders", () => {
       { _id: "USD" },
       expect.objectContaining({
         $inc: expect.objectContaining({
-          cashLocal: 1_010,
-          "lifetime.purchasesIn": 1_010,
+          cashLocal: 1_005,
+          "lifetime.purchasesIn": 1_005,
         }),
       })
     );
@@ -291,11 +291,11 @@ describe("fillPendingShareOrders", () => {
 
     await fillPendingShareOrders(db as unknown as Db, new Date(), 258);
 
-    // Bid is $99, so $245 of cash can absorb two whole shares.
+    // Bid is $99.50, so $245 of cash can absorb two whole shares.
     expect(pool.updateOne).toHaveBeenCalledWith(
-      { _id: "USD", cashLocal: { $gte: 198 } },
+      { _id: "USD", cashLocal: { $gte: 199 } },
       expect.objectContaining({
-        $inc: expect.objectContaining({ cashLocal: -198, "lifetime.salesOut": 198 }),
+        $inc: expect.objectContaining({ cashLocal: -199, "lifetime.salesOut": 199 }),
       })
     );
     const orderUpdate = db.collection("shareOrders").bulkWrite.mock.calls[0][0][0];
@@ -340,11 +340,11 @@ describe("fillPendingShareOrders", () => {
 
     await fillPendingShareOrders(db as unknown as Db, new Date(), 258);
 
-    // Bid is $99: floor($10M / $99) = 101,010 shares; the rest stays open.
+    // Bid is $99.50: floor($10M / $99.50) = 100,502 shares; the rest stays open.
     const orderUpdate = db.collection("shareOrders").bulkWrite.mock.calls[0][0][0];
     expect(orderUpdate.updateOne.update.$set).toMatchObject({
       status: "open",
-      sharesRemaining: 9_000_000 - 101_010,
+      sharesRemaining: 9_000_000 - 100_502,
     });
     const pacingWrite = db
       .collection("corporations")
@@ -434,9 +434,9 @@ describe("fillPendingShareOrders", () => {
     await fillPendingShareOrders(db as unknown as Db, new Date(), 258);
 
     expect(pool.updateOne).toHaveBeenCalledWith(
-      { _id: "USD", cashLocal: { $gte: 198 } },
+      { _id: "USD", cashLocal: { $gte: 199 } },
       expect.objectContaining({
-        $inc: expect.objectContaining({ cashLocal: -198, "lifetime.salesOut": 198 }),
+        $inc: expect.objectContaining({ cashLocal: -199, "lifetime.salesOut": 199 }),
       })
     );
     const orderOps = db.collection("shareOrders").bulkWrite.mock.calls[0][0];

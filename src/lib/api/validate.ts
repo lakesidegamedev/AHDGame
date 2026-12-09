@@ -1,4 +1,4 @@
-import { z, type ZodSchema } from "zod";
+import { z } from "zod";
 import { HEX_OBJECT_ID_REGEX } from "@/lib/utils/objectIdHex";
 
 /** Default request-body size cap (bytes) enforced by {@link parseJsonBody}. */
@@ -14,11 +14,13 @@ export const DEFAULT_MAX_BODY_BYTES = 256 * 1024;
  * chunked/undeclared bodies are checked against the cap after buffering the
  * text but before JSON.parse. Override per-call via `options.maxBytes`.
  */
-export async function parseJsonBody<T>(
+export async function parseJsonBody<S extends z.ZodType>(
   request: Request,
-  schema: ZodSchema<T>,
+  schema: S,
   options?: { maxBytes?: number; allowEmpty?: boolean }
-): Promise<{ success: true; data: T } | { success: false; error: string; status: number }> {
+): Promise<
+  { success: true; data: z.output<S> } | { success: false; error: string; status: number }
+> {
   const maxBytes = options?.maxBytes ?? DEFAULT_MAX_BODY_BYTES;
 
   // Fast path: reject on the declared Content-Length before buffering anything.

@@ -2,7 +2,7 @@ import { getCorporationsCollection } from "@/lib/db/collections/corporations";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { ObjectId, type Db } from "mongodb";
 import type { Crisis, CrisisEffect, CrisisInteraction } from "@/lib/db/types/crisis";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import {
   canCharacterInteract,
   decisionAnsweredByLever,

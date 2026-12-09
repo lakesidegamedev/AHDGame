@@ -1,3 +1,4 @@
+import { censusRecords } from "@/lib/seeds/international/convertLayer1Census";
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { easternBlocEraKey, makeEasternBlocModel } from "@/lib/seeds/shared/easternBlocModel";
@@ -7,8 +8,8 @@ import { bgRegionCensusData1953 } from "@/lib/seeds/bg/bgRegionCensusData1953";
 type Census = Record<string, Record<string, Record<string, number>>>;
 
 const ERA_CENSUS: Record<"1953" | "1979", Census> = {
-  "1953": bgRegionCensusData1953 as unknown as Census,
-  "1979": bgRegionCensusData as unknown as Census,
+  "1953": censusRecords(bgRegionCensusData1953),
+  "1979": censusRecords(bgRegionCensusData),
 };
 
 /**
@@ -155,7 +156,7 @@ function getBgModernModel(): CountryLayer1Model {
   const census: Census = Object.fromEntries(
     Object.entries(BG_2027_TEXTURE_SOURCE).map(([regionId, sourceId]) => [
       regionId,
-      structuredClone(bgRegionCensusData[sourceId]) as unknown as Census[string],
+      structuredClone(censusRecords(bgRegionCensusData)[sourceId]),
     ])
   );
   return {
@@ -165,8 +166,8 @@ function getBgModernModel(): CountryLayer1Model {
     dims: ["ethnicity", "age", "education", "income", "urbanization"],
     turnoutRates: MODERN_TURNOUT,
     positions: MODERN_POSITIONS,
-    composition: MODERN_COMPOSITION as unknown as CountryLayer1Model["composition"],
-    defaultLeans: MODERN_LEANS as unknown as CountryLayer1Model["defaultLeans"],
+    composition: MODERN_COMPOSITION,
+    defaultLeans: MODERN_LEANS,
     census,
   };
 }

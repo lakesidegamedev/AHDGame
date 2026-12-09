@@ -1,11 +1,32 @@
 import { describe, expect, it } from "vitest";
 import {
   feasibleProduction,
+  feasibleProductionSparse,
   productionRepairStats,
   reconcileProduction,
 } from "./productionFeasibilityRules";
 
 describe("joint physical production feasibility", () => {
+  it("matches dense feasibility after sparse column grouping", () => {
+    const activities = Array.from({ length: 60 }, (_, i) => ({
+      id: `site:${i}`,
+      value: i < 30 ? 4 : 2,
+    }));
+    const constraints = [
+      { available: 20, coefficients: activities.map((_, i) => (i < 30 ? 1 : 2)) },
+      { available: 15, coefficients: activities.map((_, i) => (i < 30 ? 2 : 1)) },
+    ];
+    const sparse = feasibleProductionSparse({
+      activities,
+      constraints: constraints.map((row) => ({
+        available: row.available,
+        entries: new Map(row.coefficients.map((value, index) => [index, value])),
+      })),
+    });
+    const dense = feasibleProduction({ activities, constraints });
+    sparse.forEach((value, index) => expect(value).toBeCloseTo(dense[index], 12));
+  });
+
   it("keeps upstream suppliers running while limiting a competing final producer", () => {
     const result = feasibleProduction({
       activities: [

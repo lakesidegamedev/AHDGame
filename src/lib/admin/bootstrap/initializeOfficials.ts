@@ -8,7 +8,10 @@
 import { withCampaignRules } from "@/lib/campaignTargeting/rules";
 
 import type { Db } from "mongodb";
-import type { State, ElectedOfficial, SenateClass, Election, GameState } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { ElectedOfficial, SenateClass } from "@/lib/db/types/officials";
+import type { State } from "@/lib/db/types/state";
 import { SENATE_CLASSES } from "@/lib/constants";
 import { getHouseSeats, isUsElectoralState } from "@/lib/constants/states";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";

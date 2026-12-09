@@ -30,7 +30,14 @@ import {
  *    to `failed`, never back to `pending`.
  */
 
-import { ObjectId, type Db, type Document, type Filter, type UpdateFilter } from "mongodb";
+import {
+  ObjectId,
+  type Collection,
+  type Db,
+  type Document,
+  type Filter,
+  type UpdateFilter,
+} from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { legStamp, SETTLED_KEYS_CAP, SETTLED_KEYS_FIELD } from "@/lib/banking/moneyMove";
 import { emitTx } from "@/lib/financialTxLog/emit";
@@ -42,6 +49,13 @@ import type {
 import type { AcquisitionOutcome } from "@/lib/db/types/acquisitionOffer";
 import type { PlannedLeg, PayoutPlan } from "./rules/acquisitionPayoutPlan";
 import { acquisitionSettlementsCollection } from "@/lib/db/repositories/acquisitionSettlements";
+import { charactersCollection } from "@/lib/db/repositories/characters";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { equityMarketPoolsCollection } from "@/lib/db/repositories/equityMarketPools";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
+import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
+import { nppsCollection } from "@/lib/db/repositories/npps";
 
 /** A retry recomputed a plan that disagrees with the claimed one. Never retry blind. */
 class AcquisitionSettlementConflictError extends Error {
@@ -250,6 +264,11 @@ export async function claimAcquisitionSettlement(
 
 export type LegApplyResult = "applied" | "replayed" | "guard_failed" | "unpayable";
 
+interface AcquisitionLegTarget {
+  [SETTLED_KEYS_FIELD]?: string[];
+  pendingStockTaxReceipts?: NonNullable<AcquisitionSettlement["legs"][number]["stockTaxReceipt"]>[];
+}
+
 /**
  * Apply one pinned leg: idempotent cleanup first (fund holding pull), then the
  * stamped credit. Returns `replayed` when the stamp shows the money already
@@ -267,15 +286,12 @@ export async function applyAcquisitionLeg(
   if (leg.applied) return "replayed";
 
   const stamp = legStamp(settlement.key, index);
-  const collection = db.collection(leg.collection);
+  const collection = db.collection<AcquisitionLegTarget>(leg.collection);
 
   if (leg.pull) {
-    const pulled = await collection.updateOne(
-      leg.filter as Filter<Document>,
-      {
-        $pull: { [leg.pull.path]: leg.pull.selector },
-      } as unknown as UpdateFilter<Document>
-    );
+    const pulled = await collection.updateOne(leg.filter as Filter<Document>, {
+      $pull: { [leg.pull.path]: leg.pull.selector },
+    });
     if (pulled.matchedCount !== 1) return "unpayable";
   }
 
@@ -300,7 +316,7 @@ export async function applyAcquisitionLeg(
       [SETTLED_KEYS_FIELD]: { $each: [stamp], $slice: -SETTLED_KEYS_CAP },
       ...(leg.stockTaxReceipt ? { pendingStockTaxReceipts: leg.stockTaxReceipt } : {}),
     },
-  } as unknown as UpdateFilter<Document>;
+  };
   const res = await collection.updateOne(filter, update);
   if (res.matchedCount === 1) {
     await markLegApplied(db, settlement._id, index);
@@ -377,28 +393,127 @@ function deliveredCostInAcquirerCapital(settlement: AcquisitionSettlement): numb
     .reduce((sum, leg) => sum + leg.costInAcquirerCapital, 0);
 }
 
+interface AcquisitionStampDoc {
+  _id: ObjectId | string;
+  countryId?: string;
+  [SETTLED_KEYS_FIELD]?: string[];
+}
+
+interface PendingLegEntry {
+  index: number;
+  leg: AcquisitionSettlementLeg;
+  stamp: string;
+}
+
+async function collectLandedStampsById(
+  collection: Collection<AcquisitionStampDoc>,
+  entries: PendingLegEntry[],
+  landed: Set<string>
+): Promise<void> {
+  if (entries.length === 0) return;
+  const ids = entries
+    .map((e) => e.leg.filter._id)
+    .filter((id): id is ObjectId | string => id instanceof ObjectId || typeof id === "string");
+  if (ids.length === 0) return;
+  const stamps = entries.map((e) => e.stamp);
+  const rows = await collection
+    .find(
+      { _id: { $in: ids }, [SETTLED_KEYS_FIELD]: { $in: stamps } },
+      { projection: { [SETTLED_KEYS_FIELD]: 1 } }
+    )
+    .toArray();
+  for (const row of rows) {
+    for (const key of row[SETTLED_KEYS_FIELD] ?? []) landed.add(key);
+  }
+}
+
+async function collectLandedStampsByCountry(
+  db: Db,
+  entries: PendingLegEntry[],
+  landed: Set<string>
+): Promise<void> {
+  if (entries.length === 0) return;
+  const countryIds = entries
+    .map((e) => e.leg.filter.countryId)
+    .filter((id): id is string => typeof id === "string");
+  if (countryIds.length === 0) return;
+  const stamps = entries.map((e) => e.stamp);
+  const rows = await federalBudgetCollection<AcquisitionStampDoc>(db)
+    .find(
+      { countryId: { $in: countryIds }, [SETTLED_KEYS_FIELD]: { $in: stamps } },
+      { projection: { [SETTLED_KEYS_FIELD]: 1 } }
+    )
+    .toArray();
+  for (const row of rows) {
+    for (const key of row[SETTLED_KEYS_FIELD] ?? []) landed.add(key);
+  }
+}
+
 /**
  * Mark legs whose money landed but whose applied flag did not (crash between
- * the stamped credit and its mark). Without this a compensation computed from
- * the flags alone would refund money that already reached a holder, or skip
- * taking back shell cash that already reached the acquirer. Reads the stamp
- * off each recipient document, the same check the replay path uses.
+ * the stamped credit and its mark). Batches stamp checks by collection so
+ * compensation reads each touched collection at most once.
  */
 async function reconcileLandedLegs(db: Db, settlement: AcquisitionSettlement): Promise<void> {
+  const pending: PendingLegEntry[] = [];
+  const byCollection = new Map<string, PendingLegEntry[]>();
   for (let index = 0; index < settlement.legs.length; index += 1) {
     const leg = settlement.legs[index];
     if (leg.applied) continue;
     if (leg.kind === "acquirer_refund" || leg.kind === "shell_cash_reversal") continue;
-    const stamp = legStamp(settlement.key, index);
-    const landed = await db
-      .collection(leg.collection)
-      .findOne({ ...leg.filter, [SETTLED_KEYS_FIELD]: stamp } as Filter<Document>, {
-        projection: { _id: 1 },
-      });
-    if (landed) {
-      await markLegApplied(db, settlement._id, index);
-      leg.applied = true;
-    }
+    const entry: PendingLegEntry = { index, leg, stamp: legStamp(settlement.key, index) };
+    pending.push(entry);
+    const bucket = byCollection.get(leg.collection);
+    if (bucket) bucket.push(entry);
+    else byCollection.set(leg.collection, [entry]);
+  }
+  if (pending.length === 0) return;
+
+  // Sequential per collection so this remains valid inside a Mongo transaction session.
+  const landed = new Set<string>();
+  await collectLandedStampsById(
+    charactersCollection<AcquisitionStampDoc>(db),
+    byCollection.get("characters") ?? [],
+    landed
+  );
+  await collectLandedStampsById(
+    imperialCharactersCollection<AcquisitionStampDoc>(db),
+    byCollection.get("imperialCharacters") ?? [],
+    landed
+  );
+  await collectLandedStampsById(
+    corporationsCollection<AcquisitionStampDoc>(db),
+    byCollection.get("corporations") ?? [],
+    landed
+  );
+  await collectLandedStampsById(
+    indexFundsCollection<AcquisitionStampDoc>(db),
+    byCollection.get("indexFunds") ?? [],
+    landed
+  );
+  await collectLandedStampsById(
+    nppsCollection<AcquisitionStampDoc>(db),
+    byCollection.get("npps") ?? [],
+    landed
+  );
+  await collectLandedStampsById(
+    equityMarketPoolsCollection<AcquisitionStampDoc>(db),
+    byCollection.get("equityMarketPools") ?? [],
+    landed
+  );
+  await collectLandedStampsByCountry(db, byCollection.get("federalBudget") ?? [], landed);
+
+  const appliedSet: Record<string, unknown> = {};
+  for (const entry of pending) {
+    if (!landed.has(entry.stamp)) continue;
+    appliedSet[`legs.${entry.index}.applied`] = true;
+    entry.leg.applied = true;
+  }
+  if (Object.keys(appliedSet).length > 0) {
+    await settlements(db).updateOne(
+      { _id: settlement._id },
+      { $set: { ...appliedSet, updatedAt: new Date() } }
+    );
   }
 }
 

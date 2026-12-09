@@ -1,12 +1,12 @@
 import type { ObjectId } from "mongodb";
 import type { MetricCategoryId } from "./stateMetrics";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { WarGoal } from "@/lib/military/warGoals";
-import type { OperatingSectorType } from "@/lib/constants/corporations";
+import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { NationalizationProvisionDetail } from "@/lib/nationalization/billTargetPreview";
 import type { BillVoteSnapshot } from "./voteSnapshot";
-import type { WarEntryPoliticalPressure, WarEntryStake } from "@/lib/military/warEntryPolicy";
+import type { WarEntryPoliticalPressure, WarEntryStake } from "@/lib/military/warEntryTypes";
 import type { ReviewedLawOption } from "@/lib/resetLegislation/rules/reviewedOption";
 import type { LawChoice } from "@/lib/resetLegislation/rules/eligibility";
 
@@ -42,6 +42,7 @@ export type BillStatus =
   | "proposed"
   | "active"
   | "passed_origin"
+  | "floor_denied"
   | "active_other"
   /**
    * Both chambers voting AT ONCE, each into its own tally; passes only if every chamber
@@ -476,6 +477,12 @@ export interface BillLifecycleReceipt {
 }
 
 export interface Bill {
+  confidenceDesignation?: {
+    pmCharacterId: ObjectId;
+    formedAt: Date;
+    formedTurn: number | null;
+    designatedAt: Date;
+  };
   lifecycleReceipts?: BillLifecycleReceipt[];
   _id: ObjectId;
   title: string;
@@ -492,10 +499,18 @@ export interface Bill {
   nppSponsored?: boolean;
   coSponsors?: { characterId: ObjectId; characterName: string }[];
   status: BillStatus;
+  /** Ordinary US bill awaits its chamber majority leader before opening each vote. */
+  floorLeadershipGate?: boolean;
+  floorDenial?: { chamber: "house" | "senate"; leaderId: ObjectId; decidedAt: Date };
   votesFor: number;
   votesAgainst: number;
   votesAbstain: number;
   votes: Record<string, "for" | "against" | "abstain">;
+  /**
+   * Public stance pledges keyed by character id. Advisory only: a pledge never
+   * writes or binds the vote, it just records what the member said they would do.
+   */
+  pledges?: Record<string, { stance: "for" | "against" | "undecided"; at: Date }>;
   whippedFromVote?: WhippedFromVoteMap;
   /**
    * Per-voter ideology movement this bill has caused, keyed by character id.

@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { Bill, BillProvision } from "@/lib/db/types";
+import type { Bill, BillProvision } from "@/lib/db/types/legislation";
 import { isPolicyProvision } from "@/lib/db/types/legislation";
 import { billsCollection } from "@/lib/db/repositories/bills";
 
@@ -30,7 +30,7 @@ function mapProvisionToEffect(provision: BillProvision): { metric: string; direc
   if (provision.type === "subsidy") return { metric: "subsidy", direction: "increase" };
   if (provision.type === "end_subsidy") return { metric: "subsidy", direction: "decrease" };
   return {
-    metric: (provision as unknown as { type?: string }).type ?? "unknown",
+    metric: "type" in provision ? (provision.type ?? "unknown") : "unknown",
     direction: "change",
   };
 }

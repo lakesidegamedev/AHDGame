@@ -11,7 +11,7 @@ import { checkStateTrifecta } from "@/lib/redistricting/trifecta";
 import { computeRedistrictCaps } from "@/lib/redistricting/caps";
 import { effectiveRedistrictCaps } from "@/lib/redistricting/autoMap";
 import { validateRedistrictMap } from "@/lib/redistricting/legality";
-import type { CongressionalDistrict, DistrictSquares, RedistrictLedgerEntry } from "@/lib/db/types";
+import type { CongressionalDistrict, DistrictSquares } from "@/lib/db/types/congressionalDistrict";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { congressionalDistrictsCollection } from "@/lib/db/repositories/congressionalDistricts";
@@ -80,7 +80,9 @@ export async function POST(
 
     // Load the live map.
     const docs = (await congressionalDistrictsCollection(db)
-      .find({ countryId, stateId } as Partial<CongressionalDistrict>)
+      .find({ countryId, stateId } as Partial<CongressionalDistrict>, {
+        projection: { _id: 1, squares: 1, lastRedrawnCensus: 1 },
+      })
       .sort({ index: 1 })
       .toArray()) as CongressionalDistrict[];
     if (docs.length === 0) {
@@ -119,22 +121,27 @@ export async function POST(
     // Persist the redraw + ledger.
     const now = new Date();
     const before = docs.map((d) => d.squares);
-    for (let i = 0; i < docs.length; i++) {
-      const sq = proposed[i];
-      await congressionalDistrictsCollection(db).updateOne(
-        { _id: docs[i]._id },
-        {
-          $set: {
-            squares: sq,
-            netLean: sq.right - sq.left,
-            greyShare: sq.grey / 16,
-            source: "redraw",
-            lastRedrawnCensus: currentYear,
-            updatedAt: now,
+    await congressionalDistrictsCollection(db).bulkWrite(
+      docs.map((district, index) => {
+        const sq = proposed[index];
+        return {
+          updateOne: {
+            filter: { _id: district._id },
+            update: {
+              $set: {
+                squares: sq,
+                netLean: sq.right - sq.left,
+                greyShare: sq.grey / 16,
+                source: "redraw",
+                lastRedrawnCensus: currentYear,
+                updatedAt: now,
+              },
+            },
           },
-        }
-      );
-    }
+        };
+      }),
+      { ordered: true }
+    );
     await redistrictLedgerCollection(db).insertOne({
       _id: new ObjectId(),
       countryId: countryId as CountryId,
@@ -181,7 +188,9 @@ export async function GET(
     const gs = await getGameState();
 
     const docs = (await congressionalDistrictsCollection(db)
-      .find({ countryId, stateId } as Partial<CongressionalDistrict>)
+      .find({ countryId, stateId } as Partial<CongressionalDistrict>, {
+        projection: { _id: 1, index: 1, squares: 1, lastRedrawnCensus: 1 },
+      })
       .sort({ index: 1 })
       .toArray()) as CongressionalDistrict[];
 

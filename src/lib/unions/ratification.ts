@@ -3,7 +3,7 @@ import type {
   BargainingCampaign,
   BargainingRatification,
   BargainingRatificationBallot,
-} from "@/lib/db/types";
+} from "@/lib/db/types/union";
 import type { UnionVoteWeights } from "@/lib/unions/unionLeadershipVote";
 
 /**

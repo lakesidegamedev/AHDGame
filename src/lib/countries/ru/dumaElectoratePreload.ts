@@ -3,7 +3,7 @@
  * bindRussianDumaElectorate scales each district or national list separately and
  * avoids applying voter registration twice, without changing other races' inputs.
  */
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import type { AccumulateVoteTurnPreload } from "@/lib/elections/engine/types";
 import { isRussianDumaNationalList } from "./rules/assemblyScope";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ForceSummaryView } from "../useCabinetOffice";
-import { Tile } from "./dossier";
+import { Tile } from "./dossier/Tile";
 import { fmtMoneyAbs, fmtMoneySigned } from "./military/militaryUi";
 
 const TIER_LABEL: Record<string, string> = {

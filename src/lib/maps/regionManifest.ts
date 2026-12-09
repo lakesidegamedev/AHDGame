@@ -1,29 +1,35 @@
 import { BRITISH_ISLES_GEO_URL, BRITISH_ISLES_REGION_CODES } from "./britishIslesGeometry";
-import { GERMANY_GEO_URL, GERMANY_REGION_CODES } from "./germanyGeometry";
-import { BRAZIL_GEO_URL, BR_REGION_CODES } from "./brazilGeometry";
-import { CHINA_GEO_URL, CN_REGION_CODES } from "./chinaGeometry";
+import { GERMANY_GEO_URL, GERMANY_REGION_CODES } from "@/lib/countries/de/data/germanyGeometry";
+import { BRAZIL_GEO_URL, BR_REGION_CODES } from "@/lib/countries/br/data/brazilGeometry";
+import { CHINA_GEO_URL, CN_REGION_CODES } from "@/lib/countries/cn/data/chinaGeometry";
 import { JAPAN_GEO_URL, JP_REGION_CODES } from "./japanGeometry";
 import { USA_GEO_URL, US_REGION_CODES } from "./usaGeometry";
-import { RU_GEO_URL, RU_REGION_CODES } from "./ruGeometry";
-import { DD_GEO_URL, DD_SHARD_CODES } from "./ddGeometry";
-import { NIGERIA_GEO_URL, NG_REGION_CODES } from "./nigeriaGeometry";
-import { TR_GEO_URL, TR_REGION_CODES } from "./trGeometry";
-import { GR_GEO_URL, GR_REGION_CODES } from "./grGeometry";
-import { AT_GEO_URL, AT_REGION_CODES } from "./atGeometry";
-import { FI_GEO_URL, FI_REGION_CODES } from "./fiGeometry";
-import { IT_GEO_URL, IT_REGION_CODES } from "./itGeometry";
-import { FR_GEO_URL, FR_REGION_CODES } from "./frGeometry";
-import { ES_GEO_URL, ES_REGION_CODES } from "./esGeometry";
-import { SE_GEO_URL, SE_REGION_CODES } from "./seGeometry";
-import { YU_GEO_URL, YU_REGION_CODES } from "./yuGeometry";
-import { CS_GEO_URL, CS_REGION_CODES } from "./csGeometry";
-import { BG_GEO_URL, BG_GEO_URL_2027, BG_REGION_CODES, BG_REGION_CODES_2027 } from "./bgGeometry";
-import { HU_GEO_URL, HU_REGION_CODES } from "./huGeometry";
-import { PL_GEO_URL, PL_REGION_CODES } from "./plGeometry";
-import { RO_GEO_URL, RO_REGION_CODES } from "./roGeometry";
+import { RU_GEO_URL, RU_REGION_CODES } from "@/lib/countries/ru/data/ruGeometry";
+import { DD_GEO_URL, DD_SHARD_CODES } from "@/lib/countries/dd/data/ddGeometry";
+import { NIGERIA_GEO_URL, NG_REGION_CODES } from "@/lib/countries/ng/data/nigeriaGeometry";
+import { TR_GEO_URL, TR_REGION_CODES } from "@/lib/countries/tr/data/trGeometry";
+import { GR_GEO_URL, GR_REGION_CODES } from "@/lib/countries/gr/data/grGeometry";
+import { AT_GEO_URL, AT_REGION_CODES } from "@/lib/countries/at/data/atGeometry";
+import { FI_GEO_URL, FI_REGION_CODES } from "@/lib/countries/fi/data/fiGeometry";
+import { IT_GEO_URL, IT_REGION_CODES } from "@/lib/countries/it/data/itGeometry";
+import { FR_GEO_URL, FR_REGION_CODES } from "@/lib/countries/fr/data/frGeometry";
+import { ES_GEO_URL, ES_REGION_CODES } from "@/lib/countries/es/data/esGeometry";
+import { SE_GEO_URL, SE_REGION_CODES } from "@/lib/countries/se/data/seGeometry";
+import { YU_GEO_URL, YU_REGION_CODES } from "@/lib/countries/yu/data/yuGeometry";
+import { CS_GEO_URL, CS_REGION_CODES } from "@/lib/countries/cs/data/csGeometry";
+import {
+  BG_GEO_URL,
+  BG_GEO_URL_2027,
+  BG_REGION_CODES,
+  BG_REGION_CODES_2027,
+} from "@/lib/countries/bg/data/bgGeometry";
+import { HU_GEO_URL, HU_REGION_CODES } from "@/lib/countries/hu/data/huGeometry";
+import { PL_GEO_URL, PL_REGION_CODES } from "@/lib/countries/pl/data/plGeometry";
+import { RO_GEO_URL, RO_REGION_CODES } from "@/lib/countries/ro/data/roGeometry";
 import { UA_GEO_URL, UA_REGION_CODES } from "./uaGeometry";
-import { BLR_GEO_URL, BLR_REGION_CODES } from "./blrGeometry";
-import { BAL_GEO_URL, BAL_REGION_CODES } from "./balGeometry";
+import { BLR_GEO_URL, BLR_REGION_CODES } from "@/lib/countries/blr/data/blrGeometry";
+import { BAL_GEO_URL, BAL_REGION_CODES } from "@/lib/countries/bal/data/balGeometry";
+import { COLD_WAR_REPUBLIC_SOURCES } from "@/lib/countries/ru/data/coldWarRepublicAggregation";
 
 export interface RegionShard {
   /** Stable area identity/dedup key (e.g. "british-isles", "china"). */
@@ -268,10 +274,22 @@ export const REGION_SHARDS: readonly RegionShard[] = [
   },
 ];
 
+// Lookup-only until the region selection and world overlays switch together.
+export const SOVIET_REPUBLIC_LOOKUP_SHARD: RegionShard = {
+  area: "soviet-republics",
+  url: "/soviet-republic-regions.json",
+  codes: COLD_WAR_REPUBLIC_SOURCES.map((republic) => republic.id),
+  baseCountryIds: ["804", "112", "233", "428", "440"],
+};
+
 const CODE_TO_SHARD: Map<string, RegionShard> = (() => {
   const m = new Map<string, RegionShard>();
   for (const shard of REGION_SHARDS) {
     for (const code of shard.codes) m.set(code, shard);
+  }
+  for (const code of SOVIET_REPUBLIC_LOOKUP_SHARD.codes) {
+    if (m.has(code)) throw new Error(`Duplicate region code: ${code}`);
+    m.set(code, SOVIET_REPUBLIC_LOOKUP_SHARD);
   }
   return m;
 })();

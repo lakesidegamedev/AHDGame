@@ -1,4 +1,4 @@
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 
 /**
  * Party seed data type - excludes fields generated at insert time.

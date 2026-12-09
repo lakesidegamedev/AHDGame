@@ -2,7 +2,7 @@ import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { hasProducerDistress } from "./rules/fundedOwnership";
 import { PRODUCER_CREDIT_STUCK_TURNS } from "@/lib/market/producerMarket/producerCreditRules";
 import type { Db } from "mongodb";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { CountryId } from "@/lib/constants/countries";
 import { evaluateEligibility, type EligibilityResult } from "./eligibility";
 import { getDesignatedSectorTypes, corpHasStrategicSector } from "./strategicSectors";

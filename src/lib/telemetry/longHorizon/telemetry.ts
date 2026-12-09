@@ -415,7 +415,7 @@ export async function appendMacroTelemetry(
     }
   }
   if (ops.length > 0) {
-    await getMacroTelemetryCollection(db).bulkWrite(ops);
+    await getMacroTelemetryCollection(db).bulkWrite(ops, { ordered: false });
   }
   return { pointsWritten: ops.length, skipped };
 }

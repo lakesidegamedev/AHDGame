@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export type PartyLeadershipTitleKey = "chair" | "viceChair" | "treasurer";
 export type PartyLeadershipTitles = Partial<Record<PartyLeadershipTitleKey, string | null>>;
@@ -27,6 +27,7 @@ export interface ShadowCabinetAppointment {
 }
 
 export interface PoliticalParty {
+  stateProxyBuildRevision?: number;
   _id: ObjectId;
   /** Sequential ID for URLs - unique per country (e.g., /parties/1?country=us) */
   sequentialId: number;
@@ -41,6 +42,10 @@ export interface PoliticalParty {
   economicPosition: number;
   socialPosition: number;
   chairId: ObjectId | null;
+  /** Open only following a successful committee vote removing the chair. */
+  interimChairVacancy?: { removalId: ObjectId; openedAtTurn: number } | null;
+  /** Committee choice for the remainder of the current chair-election cycle. */
+  interimChair?: { characterId: ObjectId; vacancyId: ObjectId; electionId: ObjectId } | null;
   viceChairId: ObjectId | null;
   treasurerId: ObjectId | null;
   /** Optional display-only titles; absent or null values use the country default. */

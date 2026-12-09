@@ -12,7 +12,8 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { MongoClient, ObjectId, type Db, type Document } from "mongodb";
-import type { Corporation, FederalBudget } from "../../src/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types/budget";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type {
   CrisisDecisionNode,
   CrisisInteraction,

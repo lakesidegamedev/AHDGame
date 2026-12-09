@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import {
   OPERATING_SECTOR_TYPES,
   type OperatingSectorType,

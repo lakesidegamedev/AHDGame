@@ -3,7 +3,7 @@
  * mean over the Layer-1 cells), for displays that need a lean when no cached
  * one is stored.
  */
-import type { StateDemographics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
 import { electorateMeanLean, type ElectorateLean } from "./electorateLean";
 import { buildGranularElectorateSubstrate } from "./granularElectorate";
 

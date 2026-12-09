@@ -11,7 +11,10 @@ vi.mock("@/lib/mongodb", () => ({
   getDb: vi.fn(),
 }));
 
-import { ensureDELandtagElections, resolveDELandtagElection } from "./germanyLandtag";
+import {
+  ensureDELandtagElections,
+  resolveDELandtagElection,
+} from "../../countries/de/elections/germanyLandtag";
 import { getDb } from "@/lib/mongodb";
 
 interface MockState {

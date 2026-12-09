@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { isAbroadSited } from "@/lib/constants/cabinetEstates";
+import { isAbroadSited } from "@/lib/cabinet/rules/estates";
 import type { EstateView, EstateSummaryView } from "../../useCabinetOffice";
 import { EstatesRosterTab } from "./EstatesRosterTab";
 import { EstatesBudgetTab } from "./EstatesBudgetTab";

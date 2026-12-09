@@ -4,12 +4,12 @@ import { useState, useMemo } from "react";
 import dynamic from "next/dynamic";
 import type { ComponentType } from "react";
 import { STATE_IDS } from "@/lib/constants/states";
-import { ukRegions } from "@/lib/seeds/uk/ukRegions";
-import { deRegions } from "@/lib/seeds/de/deRegions";
+import { ukRegions } from "@/lib/countries/uk/data/ukRegions";
+import { deRegions } from "@/lib/countries/de/data/deRegions";
 import { jpRegions } from "@/lib/countries/jp/data/jpRegions";
-import { cnRegions } from "@/lib/seeds/cn/cnRegions";
-import { ieRegions } from "@/lib/seeds/ie/ieRegions";
-import { brRegions } from "@/lib/seeds/br/brRegions";
+import { cnRegions } from "@/lib/countries/cn/data/cnRegions";
+import { ieRegions } from "@/lib/countries/ie/data/ieRegions";
+import { brRegions } from "@/lib/countries/br/data/brRegions";
 import { CDN_GEO } from "@/lib/images/cdnUrls";
 import {
   OPERATING_SECTOR_TYPES,

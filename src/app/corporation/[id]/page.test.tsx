@@ -33,6 +33,7 @@ vi.mock("@/components/corporation/CorporationPageTabs", () => ({
   ChartsTab: () => null,
   SnapshotTab: () => null,
   CeoOfficeTab: () => null,
+  BoardTab: () => null,
   OverviewTab: () => null,
   TechTab: () => null,
   CommoditiesTab: () => null,

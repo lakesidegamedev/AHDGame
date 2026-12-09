@@ -1,25 +1,32 @@
 import type { SupplyAgreementSettlements } from "./settleSupplyAgreementsAllocation";
 import type { SupplyPlanPart } from "./supplyAgreementPlan";
-vi.mock("./supplyAgreementPlan", () => ({
-  prepareSupplyCashPlan: async (
-    db: Db,
-    turn: number,
-    _now: Date,
-    prepare: (db: Db) => Promise<SupplyAgreementSettlements>
-  ) => {
-    const plan = await prepare(db);
-    return { ...plan, turn, parts: [plan] };
-  },
-  pendingSupplyCashPlans: async () => [],
-  replaySupplyPlan: async (
-    db: Db,
-    manifest: { parts: SupplyPlanPart[] },
-    apply: (db: Db, part: SupplyPlanPart) => Promise<void>
-  ) => {
-    for (const part of manifest.parts) await apply(db, part);
-    return manifest.parts;
-  },
-}));
+vi.mock("./supplyAgreementPlan", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./supplyAgreementPlan")>();
+  return {
+    ...actual,
+    prepareSupplyCashPlan: async (
+      db: Db,
+      turn: number,
+      _now: Date,
+      prepare: (db: Db) => Promise<SupplyAgreementSettlements>,
+      receiveFreshParts?: (parts: SupplyPlanPart[]) => void
+    ) => {
+      const plan = await prepare(db);
+      receiveFreshParts?.([plan]);
+      return { ...plan, turn, parts: [plan] };
+    },
+    pendingSupplyCashPlans: async () => [],
+    loadSupplyPlanParts: async (_db: Db, manifest: { parts: SupplyPlanPart[] }) => manifest.parts,
+    replaySupplyPlan: async (
+      db: Db,
+      manifest: { parts: SupplyPlanPart[] },
+      apply: (db: Db, part: SupplyPlanPart) => Promise<void>
+    ) => {
+      for (const part of manifest.parts) await apply(db, part);
+      return manifest.parts;
+    },
+  };
+});
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
@@ -484,6 +491,77 @@ describe("computeSupplyAgreementSettlements", () => {
 });
 
 describe("settleSupplyAgreements delivery persistence", () => {
+  it("defers delivery projections while returning the frozen settlement", async () => {
+    const db = createMockDb();
+    db.collection("corporations");
+    db.collection("supplyAgreements");
+    const jobs: Array<() => Promise<void>> = [];
+    const result = await settleSupplyAgreements({
+      db: db as unknown as Db,
+      lookups: {
+        eraUnitScale: 1,
+        corpById: new Map(),
+        exchangeRatesByCurrency: new Map([["USD", 1]]),
+      } as unknown as CorporationLookups,
+      agreements: [
+        {
+          agreementId: new ObjectId().toString(),
+          supplierCorpId: S,
+          buyerCorpId: B,
+          commodity,
+          volumeCap: 100,
+          pricePremium: 0,
+        },
+      ],
+      contractSettlementByCorp: new Map([[S, new Map([[commodity, 100]])]]),
+      priceRatioByCommodity: ratio,
+      turn: 5,
+      now,
+      thresholds: {} as never,
+      defer: (_label, job) => jobs.push(job),
+    });
+    expect(result.deliveries).toHaveLength(1);
+    expect(jobs).toHaveLength(1);
+    expect(db.collectionMocks.supplyAgreements.bulkWrite).not.toHaveBeenCalled();
+    await jobs[0]!();
+    expect(db.collectionMocks.supplyAgreements.bulkWrite).toHaveBeenCalled();
+  });
+  it("skips an idle fixed agreement when its recorded prices still match", async () => {
+    const db = createMockDb();
+    db.collection("corporations");
+    db.collection("supplyAgreements");
+    await settleSupplyAgreements({
+      db: db as never,
+      lookups: {
+        eraUnitScale: 1,
+        corpById: new Map(),
+        exchangeRatesByCurrency: new Map([["USD", 1]]),
+      } as CorporationLookups,
+      agreements: [
+        {
+          agreementId: new ObjectId().toString(),
+          supplierCorpId: S,
+          buyerCorpId: B,
+          commodity,
+          volumeCap: 100,
+          pricePremium: 0,
+          priceMode: "fixed",
+          fixedUnitPrice: 100,
+          lastMarketUnitPrice: COMMODITY_BASE_PRICES[commodity] * (ratio.get(commodity) ?? 1),
+          lastContractUnitPrice: 100,
+          lastDeliveryTurn: 4,
+          lastDeliveredUnits: 0,
+        },
+      ],
+      contractSettlementByCorp: new Map(),
+      priceRatioByCommodity: ratio,
+      turn: 5,
+      now,
+      thresholds: {} as never,
+    });
+    expect(db.collectionMocks.supplyAgreements.bulkWrite).not.toHaveBeenCalled();
+  });
+
   it("records every agreement's delivered units even when its price is exactly at market", async () => {
     const db = createMockDb();
     db.collection("corporations");
@@ -521,40 +599,43 @@ describe("settleSupplyAgreements delivery persistence", () => {
       thresholds: {} as never,
     });
 
-    expect(db.collectionMocks.supplyAgreements.bulkWrite).toHaveBeenCalledWith([
-      {
-        updateOne: {
-          filter: {
-            _id: agreementId,
-            $or: [{ lastDeliveryTurn: { $exists: false } }, { lastDeliveryTurn: { $lte: 5 } }],
-          },
-          update: {
-            $set: {
-              lastDeliveryTurn: 5,
-              lastDeliveredUnits: 30,
-              lastBuyerConsumptionUnits: 30,
-              previousDeliveryTurn: 4,
-              previousDeliveredUnits: 0,
-              previousBuyerConsumptionUnits: 25,
-              // #1147: persisted so the contract row can explain its own
-              // charge. Zero here means no production sink, so nothing is owed.
-              lastShortfallUnits: 0,
-              lastShortfallPenaltyAnchor: 0,
-              lastSupplierCashDelta: 0,
-              lastBuyerCashDelta: 0,
-              lastUnpaidSettlementAnchor: 0,
-              updatedAt: now,
+    expect(db.collectionMocks.supplyAgreements.bulkWrite).toHaveBeenCalledWith(
+      [
+        {
+          updateOne: {
+            filter: {
+              _id: agreementId,
+              $or: [{ lastDeliveryTurn: { $exists: false } }, { lastDeliveryTurn: { $lte: 5 } }],
             },
-            $unset: {
-              lastAchievableUnits: "",
-              lastCreditedProductionUnits: "",
-              lastSupplierCashCurrency: "",
-              lastBuyerCashCurrency: "",
+            update: {
+              $set: {
+                lastDeliveryTurn: 5,
+                lastDeliveredUnits: 30,
+                lastBuyerConsumptionUnits: 30,
+                previousDeliveryTurn: 4,
+                previousDeliveredUnits: 0,
+                previousBuyerConsumptionUnits: 25,
+                // #1147: persisted so the contract row can explain its own
+                // charge. Zero here means no production sink, so nothing is owed.
+                lastShortfallUnits: 0,
+                lastShortfallPenaltyAnchor: 0,
+                lastSupplierCashDelta: 0,
+                lastBuyerCashDelta: 0,
+                lastUnpaidSettlementAnchor: 0,
+                updatedAt: now,
+              },
+              $unset: {
+                lastAchievableUnits: "",
+                lastCreditedProductionUnits: "",
+                lastSupplierCashCurrency: "",
+                lastBuyerCashCurrency: "",
+              },
             },
           },
         },
-      },
-    ]);
+      ],
+      { ordered: false }
+    );
   });
 
   it("uses the current database balance for the solvency floor", async () => {
@@ -621,12 +702,13 @@ describe("settleSupplyAgreements delivery persistence", () => {
             update: expect.objectContaining({ $inc: { liquidCapital: -500 } }),
           }),
         }),
-      ])
+      ]),
+      { ordered: false }
     );
   });
 });
 
-describe("computeSupplyAgreementSettlements — shortfall damages (P3b)", () => {
+describe("computeSupplyAgreementSettlements - shortfall damages (P3b)", () => {
   it("does not penalize a supplier for contracted volume the buyer does not consume", () => {
     const r = computeSupplyAgreementSettlements({
       agreements: [
@@ -681,7 +763,7 @@ describe("computeSupplyAgreementSettlements — shortfall damages (P3b)", () => 
       agreements: [
         { supplierCorpId: S, buyerCorpId: B, commodity, volumeCap: 100, pricePremium: 0 },
       ],
-      // Only 30 cleared, but the supplier MADE all 100 — not its breach.
+      // Only 30 cleared, but the supplier MADE all 100 - not its breach.
       contractSettlementByCorp: new Map([[S, new Map([[commodity, 30]])]]),
       producedByCorpCommodity: new Map([[S, new Map([[commodity, 100]])]]),
       plantsEnabled: true,
@@ -1006,7 +1088,7 @@ describe("computeSupplyAgreementSettlements — shortfall damages (P3b)", () => 
   });
 });
 
-describe("C6 — damages are bounded and solvency-floored", () => {
+describe("C6 - damages are bounded and solvency-floored", () => {
   const solventInfo = (
     supplierAnchor: number,
     buyerAnchor = 1e15
@@ -1033,8 +1115,8 @@ describe("C6 — damages are bounded and solvency-floored", () => {
 
   /**
    * THE COLLUSION SCENARIO. Two players sign one contract for an absurd volume
-   * — the pair that signs it also sets `volumeCap`, so nothing outside the deal
-   * bounds it — and the supplier simply never produces. Uncapped, the supplier
+   * - the pair that signs it also sets `volumeCap`, so nothing outside the deal
+   * bounds it - and the supplier simply never produces. Uncapped, the supplier
    * wires `shortfall x price x 0.5` to the buyer every turn, for ever, with no
    * counterparty and no ceiling: an unlimited cash pump between two accounts.
    */
@@ -1196,7 +1278,7 @@ describe("C6 — damages are bounded and solvency-floored", () => {
   });
 });
 
-describe("ticket #1147 — shortfall damage visibility", () => {
+describe("ticket #1147 - shortfall damage visibility", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     createNotifications.mockResolvedValue(undefined);
@@ -1298,7 +1380,7 @@ describe("ticket #1147 — shortfall damage visibility", () => {
     // daily, per agreement, forever.
     await settle(lookupsWith(new ObjectId().toString()), { turn: 8, lastDamagesNoticeTurn: 5 });
     expect(createNotifications).not.toHaveBeenCalled();
-    // Damages themselves are still reported to the caller — only the inbox
+    // Damages themselves are still reported to the caller - only the inbox
     // notice is on a cooldown.
     const r = await settle(lookupsWith(new ObjectId().toString()), {
       turn: 8,
@@ -1313,7 +1395,7 @@ describe("ticket #1147 — shortfall damage visibility", () => {
   });
 });
 
-describe("computeSupplyAgreementSettlements — state-scoped agreements", () => {
+describe("computeSupplyAgreementSettlements - state-scoped agreements", () => {
   const TX = "TX";
   const stateKey = "freight@TX";
 

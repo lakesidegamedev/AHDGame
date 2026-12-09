@@ -70,7 +70,9 @@ export function scaleLandedPremiums(
 ): ReadonlyMap<CommodityType, number> | undefined {
   if (!premiums || !Number.isFinite(multiplier) || multiplier >= 1) return premiums;
   const factor = Math.max(0, multiplier);
-  return new Map([...premiums].map(([commodity, premium]) => [commodity, premium * factor]));
+  const scaled = new Map<CommodityType, number>();
+  for (const [commodity, premium] of premiums) scaled.set(commodity, premium * factor);
+  return scaled;
 }
 
 export function computeGrowthAndRegulatory(input: GrowthRegulatoryInput): GrowthRegulatoryResult {
@@ -416,6 +418,8 @@ export function decomposePhysicalCosts(input: PhysicalCostsInput): PhysicalCosts
   const capitalBookAnchor = capitalEnabled
     ? advanceCapitalBookAnchor({ prevAnchor: prevCapitalBookAnchor, sectorNPV })
     : 0;
+  const inputUnitsByCommodity = new Map<CommodityType, number>();
+  for (const line of inputsCostResult.lines) inputUnitsByCommodity.set(line.commodity, line.units);
 
   return {
     plantsPhysicalEnabled,
@@ -424,9 +428,7 @@ export function decomposePhysicalCosts(input: PhysicalCostsInput): PhysicalCosts
     plantsPolicyNeutralBasis,
     plantsPolicyCredit,
     inputsCost,
-    inputUnitsByCommodity: new Map(
-      inputsCostResult.lines.map((line) => [line.commodity, line.units])
-    ),
+    inputUnitsByCommodity,
     financialLegs,
     otherOpexCalibrated,
     solvedOtherOpexPerUnit,

@@ -1,6 +1,6 @@
 import type { Db, ObjectId } from "mongodb";
 import { getGameTime } from "@/lib/time/gameTime";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import type { CountryId } from "@/lib/constants/countries";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { electionsCollection } from "@/lib/db/repositories/elections";
@@ -139,8 +139,7 @@ export async function loadFirstDays(
       id: e._id.toString(),
       label: formatElectionTypeLabel(e.electionType, character.countryId as CountryId),
       closesOnTurn: e.primaryEndTurn,
-      senateClass:
-        e.electionType === "senate" && character.countryId === "US" ? e.senateClass : undefined,
+      senateClass: e.electionType === "senate" ? e.senateClass : undefined,
       closesInHours:
         e.primaryEndTurn != null || Number.isNaN(end)
           ? null

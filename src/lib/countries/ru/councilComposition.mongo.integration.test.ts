@@ -11,7 +11,7 @@ import {
 import { materializeRussianRegionalAuthorities as settle } from "./regionalCouncilAuthorities";
 import { materializeRussianCouncilCompositionSeating as seat } from "./councilCompositionSeating";
 import { processRussianCouncilComposition as phase } from "./councilCompositionTurn";
-import type { CountryGameState } from "@/lib/db/types";
+import type { CountryGameState } from "@/lib/db/types/gameState";
 import type { RussianDumaResultRecord } from "./dumaElectionResult";
 import type { RussianCouncilResultRecord } from "./councilElectionResult";
 const uri = process.env.FEDERATION_TEST_MONGO_URI;

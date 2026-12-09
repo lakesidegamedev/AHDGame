@@ -1,6 +1,8 @@
 /** standingAdRegions keeps targeted ads at home unless the owner has a live presidential candidacy. */
 import type { Db } from "mongodb";
-import type { Character, Election, ElectionCandidate, State } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { State } from "@/lib/db/types/state";
 import { forbidden } from "@/lib/api/errors";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electionsCollection } from "@/lib/db/repositories/elections";

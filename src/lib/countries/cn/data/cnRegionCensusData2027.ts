@@ -17,7 +17,7 @@
  * - Ethnic composition and relative income tiers held at 2023 values
  *   (stable per NBS nationality groupings over short horizons).
  */
-import type { CNRegionLayer1 } from "@/lib/seeds/cn/cnRegionCensusData";
+import type { CNRegionLayer1 } from "@/lib/countries/cn/data/cnRegionCensusData";
 
 export const cnRegionCensusData2027: Record<string, CNRegionLayer1> = {
   // Dongbei - oldest age structure nationally; youth out-migration continues.

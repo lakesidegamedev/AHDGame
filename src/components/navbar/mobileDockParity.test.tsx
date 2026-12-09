@@ -87,6 +87,7 @@ function apiPayload() {
     unionsEnabled: true,
     settlementCrisisLive: true,
     nationalDetailSections: buildNationalDetailsSections("US", {
+      homeState,
       activePresidentElection: { id: "president", seatId: "US-president" },
       charters: { href: "/charters/charter", label: "Charter: New party" },
       hasActiveReferendumCampaign: true,

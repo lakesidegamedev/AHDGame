@@ -17,7 +17,7 @@
 import { MongoClient, type Filter } from "mongodb";
 import * as dotenv from "dotenv";
 import path from "path";
-import type { WikiPage } from "../../src/lib/db/types";
+import type { WikiPage } from "@/lib/db/types/wikiPage";
 import { PLAYER_SUBMITTABLE_CATEGORY_IDS } from "../../src/lib/wiki/categories";
 import { getGameStamp } from "../../src/lib/wiki/gameConfig";
 

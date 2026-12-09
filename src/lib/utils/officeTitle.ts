@@ -1,6 +1,6 @@
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { getCountryClientConfig, getOfficeTypeConfig } from "@/lib/constants/countryClientConfig";
-import { UK_REGIONS } from "@/lib/constants/uk";
+import { UK_REGIONS } from "@/lib/countries/uk/data/ukRegionDirectory";
 // Positions only: importing the mechanics barrel here pulled every country's
 // cabinet policy into any client bundle that needed a seat label.
 import { getCabinetPositions } from "@/lib/constants/cabinetPositions";

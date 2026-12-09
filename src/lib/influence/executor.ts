@@ -4,14 +4,14 @@ import { getDb } from "@/lib/mongodb";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { localCampaignBalance } from "@/lib/currency/campaignBalance";
 import { getHomeCurrency, loadCharacterFxRate } from "@/lib/currency/characterFunds";
+import type { Character } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
 import type {
-  Character,
-  NPP,
   NPPRelationship,
   NPPInfluenceAttempt,
   InfluenceType,
   InfluenceOutcome,
-} from "@/lib/db/types";
+} from "@/lib/db/types/nppInfluence";
 import {
   calculateInfluenceChance,
   rollInfluence,

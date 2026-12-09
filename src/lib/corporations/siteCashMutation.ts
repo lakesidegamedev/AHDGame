@@ -1,6 +1,7 @@
+import { hasUnresolvedAutopilotTurn } from "@/lib/corporations/autopilotTurnGuard";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import type { Db, Document } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -27,15 +28,30 @@ export async function commitSiteCashMutation(
     site: { insert: Document } | { filter: Document; update: Document };
     now: Date;
     record?: (transactionDb: Db) => Promise<void>;
+    autopilotFoundProposalId?: string;
   }
 ): Promise<boolean> {
   if (!Number.isFinite(input.chargeLocal)) throw new Error("Invalid site payment");
   try {
     return await withSessionDb(db, async (tx) => {
-      const state = await gameStateCollection<{ _id: string; updatedAt?: Date }>(tx).findOne(
+      const state = await gameStateCollection<{
+        _id: string;
+        updatedAt?: Date;
+        currentTurn?: number;
+        processingTargetTurn?: number | null;
+      }>(tx).findOne(
         { _id: "current" },
-        { projection: { updatedAt: 1 } }
+        {
+          projection: { updatedAt: 1, currentTurn: 1, processingTargetTurn: 1 },
+        }
       );
+      if (
+        input.autopilotFoundProposalId &&
+        (hasUnresolvedAutopilotTurn(state) ||
+          (input.corporation.autopilot?.proposals?.found?.issuedTurn ?? Number.POSITIVE_INFINITY) >
+            (state?.currentTurn ?? 0))
+      )
+        throw new SiteCashConflict();
       const idle = await gameStateCollection<{ _id: string }>(tx).updateOne(
         {
           _id: "current",
@@ -55,6 +71,19 @@ export async function commitSiteCashMutation(
         {
           _id: input.corporation._id,
           ...corporateCashSnapshotGuard(input.corporation),
+          ...(input.autopilotFoundProposalId
+            ? {
+                "autopilot.proposals.found.id": input.autopilotFoundProposalId,
+                "operatorPolicy.actions.found": "ask",
+                ceoVacant: { $ne: true },
+                suspended: { $ne: true },
+                countryOwnerId: null,
+                isNationalized: { $ne: true },
+                caretakerCeo: null,
+                "autopilot.enabledTurn": input.corporation.autopilot?.enabledTurn,
+                "autopilot.sessionId": input.corporation.autopilot?.sessionId ?? { $exists: false },
+              }
+            : {}),
           ...(input.chargeLocal > 0
             ? {
                 liquidCapital: { $gte: input.chargeLocal },
@@ -65,6 +94,9 @@ export async function commitSiteCashMutation(
         {
           $inc: { liquidCapital: -input.chargeLocal },
           $set: { updatedAt: input.now },
+          ...(input.autopilotFoundProposalId
+            ? { $unset: { "autopilot.proposals.found": "" } }
+            : {}),
         }
       );
       if (paid.matchedCount !== 1) throw new SiteCashConflict();

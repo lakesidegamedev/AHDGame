@@ -172,6 +172,10 @@ export const NOTIFICATION_TYPES = [
   "ask_refund",
   "ask_correction",
   "ask_watch",
+  "board_election_resolved",
+  "board_recall_resolved",
+  "board_agenda_resolved",
+  "shareholder_proposal_resolved",
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
@@ -199,6 +203,7 @@ export interface NotificationSnoozedEntry {
 export interface NotificationPreferences {
   /** Silence direct-message badges; delivery and inbox access stay available. Defaults to false. */
   muteMail?: boolean;
+  mutePageAlerts?: boolean;
   mutedTypes?: NotificationType[];
   snoozedTypes?: NotificationSnoozedEntry[];
 }

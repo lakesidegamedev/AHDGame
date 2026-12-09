@@ -3,7 +3,7 @@ import {
   brMetricPresets2019,
   brMetricPresets1991,
   BR_AUTHORED_METRIC_PATHS,
-} from "@/lib/seeds/br/brMetricPresets";
+} from "@/lib/countries/br/data/brMetricPresets";
 import { metricCategories } from "@/lib/constants/metricDefinitions";
 
 const BR_REGIONS = ["NORTE", "NORDESTE", "CENTRO_OESTE", "SUDESTE", "SUL"];

@@ -2,7 +2,7 @@
 
 import { EmptyState, Skeleton } from "@/components/ui";
 import { CoalitionCard } from "./CoalitionCard";
-import type { CoalitionListItem } from "../coalitionTypes";
+import type { CoalitionListItem } from "../../../../../lib/coalitions/types";
 import {
   PARTY_LABEL_CLASS,
   PARTY_SECTION_HEADING_CLASS,

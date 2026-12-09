@@ -7,7 +7,7 @@ import {
 } from "@/lib/corporations/sectorMetricMarginProfiles";
 import { POLITICAL_METRIC_FAMILIES } from "@/lib/politicalMetrics/families";
 import type { PoliticalMetricId } from "@/lib/politicalMetrics/types";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import {
   ADAPTER_TIER1,
   ADAPTER_TIER2_CATEGORY,

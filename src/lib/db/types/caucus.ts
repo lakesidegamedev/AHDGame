@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 /**
  * A caucus (a.k.a. faction) is an opt-in sub-grouping within a single national party.
@@ -33,6 +33,8 @@ export interface Caucus {
   description: string;
   /** Hex color (e.g. "#d04848") used for the caucus badge / charts. */
   color: string;
+  logoUrl?: string | null;
+  ideology?: { economic: number; social: number } | null;
 
   /** Caucus chair: a player Character's _id. Null while the seat is vacant. */
   chairId: ObjectId | null;

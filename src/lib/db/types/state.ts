@@ -1,4 +1,4 @@
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { CorporationType, OperatingSectorType } from "../../constants/corporations";
 import type { ConflictCapacityApplied } from "./conflictCapacity";
 import type { SubhourStepStamp } from "../../turn/subhour/stepFraction";
@@ -7,6 +7,7 @@ import type { SubhourGrowthStateBase } from "../../turn/subhour/stepBase";
 export type RegionType = "state" | "constituency" | "nation" | "province" | "region";
 
 export interface State {
+  cabinetFocusRevision?: number;
   _id: string;
   countryId: CountryId;
   regionType?: RegionType;

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId, type Db } from "mongodb";
 import { z } from "zod";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { badRequest, forbidden, notFound } from "@/lib/api/errors";
 import { findCaucusBySlug, listCaucusMemberships } from "@/lib/db/caucusLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
@@ -32,21 +32,16 @@ import { isLeadershipElectionClosed } from "@/lib/congress/leadershipElections";
 import { impeachmentStageChamberKey } from "@/lib/impeachment/impeachmentTally";
 import type { Impeachment } from "@/lib/db/types/impeachment";
 import { getBillWhipWindowStart } from "@/lib/congress/billWhipPhase";
-import type {
-  Bill,
-  BillWhip,
-  CabinetNomination,
-  Character,
-  ElectedOfficial,
-  GameState,
-  LegislationType,
-  NPP,
-  PlayerWhipMode,
-  SpeakerVacateMotion,
-  StateDemographics,
-  User,
-  WhipIssuerRole,
-} from "@/lib/db/types";
+import type { BillWhip, PlayerWhipMode, WhipIssuerRole } from "@/lib/db/types/billWhip";
+import type { CabinetNomination } from "@/lib/db/types/cabinet";
+import type { Character } from "@/lib/db/types/character";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { SpeakerVacateMotion } from "@/lib/db/types/leadership";
+import type { Bill, LegislationType } from "@/lib/db/types/legislation";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { User } from "@/lib/db/types/user";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -599,6 +594,7 @@ export async function issueCaucusWhip({
           title: notificationTitle,
           message: subject,
           metadata: {
+            recipientCharacterId: character._id.toString(),
             targetType,
             targetId:
               typeof storedTargetId === "string" ? storedTargetId : storedTargetId.toString(),

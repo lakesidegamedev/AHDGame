@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { MinisterialOrder } from "../types";
+import type { MinisterialOrder } from "@/lib/db/types/ministerialOrder";
 import type { CollectionSource } from "./source";
 
 /**

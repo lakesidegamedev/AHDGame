@@ -71,6 +71,10 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   nppFragileMarketSupplyEnabled: true,
   lineOfCreditEnabled: true,
   moneySupplyEnabled: true,
+  // Opt-in Inflation & Hyperinflation V2 regime: starts off (Legacy V1) until explicitly toggled by an admin.
+  inflationRegimeV2Enabled: false,
+  // Opt-in adaptive consumer expectations & stronger macro price-instability penalties.
+  consumerInflationExpectationsEnabled: false,
   indexFundBondLiquidityEnabled: true,
   equityLiquidityFacilityEnabled: true,
   marketSystemMode: "plants",
@@ -127,6 +131,10 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   crisisV2StagesEnabled: true,
   campaignLiveGdpBasisEnabled: true,
   cyberOperationsEnabled: true,
+  // The defence requirements board: the ministry posts production from arsenal shortfalls.
+  // Absent reads as on, so a world seeded before this key existed still gets a board; an
+  // operator silences it with an explicit 0.
+  defenceBoardStage: 1,
 } as const satisfies Partial<GameConfig>;
 
 export type FreshWorldGameConfigFlagKey = keyof typeof FRESH_WORLD_GAME_CONFIG_FLAGS;
@@ -186,6 +194,10 @@ export const NON_GAMEPLAY_GAME_CONFIG_FIELDS: Readonly<Record<string, string>> =
     "superseded alternative to householdConsumptionEnabled; enabling both double-counts consumer demand",
   marketGovernorGlideMode:
     "operator transition control for one world's launch-governor glide, set with its start turn; fresh worlds have no glide",
+  producerDemandScaleRampPaused:
+    "ops soft-freeze kill switch for the opt-in M4 demand-scale ramp; absent defaults unpaused while producerDemandScaleRampStage defaults off",
+  producerDemandScaleRampConserveM2:
+    "funding-mode guard for the opt-in M4 demand-scale ramp; absent defaults true (conserved externalBroadMoney transfers, delta M2 = 0) when the ramp is enabled",
 };
 
 /**

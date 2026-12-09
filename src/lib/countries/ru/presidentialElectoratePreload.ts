@@ -3,7 +3,7 @@
  * bindRussianPresidentialElectorate changes only this race's national preload;
  * live regional electorates and other elections keep their existing inputs.
  */
-import type { Election } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
 import type { AccumulateVoteTurnPreload } from "@/lib/elections/engine/types";
 export function bindRussianPresidentialElectorate(
   election: Election,

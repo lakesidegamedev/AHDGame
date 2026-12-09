@@ -1,7 +1,7 @@
 "use client";
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { getMessageStyle } from "@/lib/utils/formatters";
 import { getPartyTextColor } from "@/lib/utils/politics";
 import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencies";
@@ -61,44 +61,45 @@ export function ResourceGrantManager({ context = "admin" }: ResourceGrantManager
   const [grantPositionUpdateVoucher, setGrantPositionUpdateVoucher] = useState(false);
   const [reason, setReason] = useState("");
   const [fxRates, setFxRates] = useState<Partial<Record<CurrencyCode, number>>>({});
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const grantInFlightRef = useRef(false);
 
+  const fetchCharacters = useCallback(
+    () =>
+      fetch(`${apiBase}/resources/characters`)
+        .then(async (res) => {
+          if (!res.ok) return;
+          const data = await res.json();
+          setCharacters(data.characters || []);
+        })
+        .catch((error: unknown) => {
+          console.error("Failed to fetch characters:", error);
+          setMessage("Error: Failed to load characters");
+        })
+        .finally(() => setLoading(false)),
+    [apiBase]
+  );
+
   useEffect(() => {
-    fetchCharacters();
-    fetchRates();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void fetchCharacters();
+  }, [fetchCharacters]);
+
+  useEffect(() => {
+    async function fetchRates() {
+      try {
+        const res = await fetch("/api/forex/rates");
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.rates) setFxRates(data.rates);
+        }
+      } catch {
+        // The conversion preview is optional.
+      }
+    }
+    void fetchRates();
   }, []);
-
-  const fetchCharacters = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch(`${apiBase}/resources/characters`);
-      if (res.ok) {
-        const data = await res.json();
-        setCharacters(data.characters || []);
-      }
-    } catch (error) {
-      console.error("Failed to fetch characters:", error);
-      setMessage("Error: Failed to load characters");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchRates = async () => {
-    try {
-      const res = await fetch("/api/forex/rates");
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.rates) setFxRates(data.rates);
-      }
-    } catch {
-      // Non-fatal — preview just won't render
-    }
-  };
 
   const handleSelectAll = () => {
     if (selectedIds.size === filteredCharacters.length) {

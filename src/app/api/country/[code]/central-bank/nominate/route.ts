@@ -1,3 +1,4 @@
+import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
 import { getIncompatibleOfficeHolders } from "@/lib/cabinet/officeCompatibility";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
@@ -109,6 +110,12 @@ export async function POST(request: Request, context: RouteContext) {
     // (nomination landed, action spent, window advanced) must not fail its
     // own recovery.
     const recovering = previousReceipt?.status === "in_progress";
+    if (isFedChairCountry(countryId) && !recovering) {
+      return errorResponse(
+        400,
+        "Nominate the Federal Reserve chair through the committee confirmation process."
+      );
+    }
 
     // Check nomination window
     if (!recovering) {
@@ -129,7 +136,10 @@ export async function POST(request: Request, context: RouteContext) {
         status: 400,
       });
 
-    const target = await charactersCollection(db).findOne({ _id: targetId });
+    const target = await charactersCollection(db).findOne(
+      { _id: targetId },
+      { projection: { userId: 1, countryId: 1, "currentOffice.type": 1, name: 1, avatarUrl: 1 } }
+    );
     if (!target)
       return NextResponse.json(badRequest("Character not found").toJson(), { status: 400 });
 

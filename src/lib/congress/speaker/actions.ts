@@ -20,6 +20,7 @@ import {
 } from "@/lib/congress/leadershipVoteBallots";
 import { SPEAKER_REJECTION_ID } from "./ballotOptions";
 import { isLeadershipElectionClosed } from "@/lib/congress/leadershipElections";
+import type { Character } from "@/lib/db/types/character";
 import type {
   CongressLeader,
   SpeakerElection,
@@ -27,10 +28,9 @@ import type {
   SpeakerVacateMotion,
   HouseLeadershipNomination,
   SenateLeadershipNomination,
-  Character,
-  ElectedOfficial,
-  PoliticalParty,
-} from "@/lib/db/types";
+} from "@/lib/db/types/leadership";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import {
   buildChamberLeadershipContext,
   describeEligibility,

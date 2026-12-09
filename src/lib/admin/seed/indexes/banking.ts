@@ -6,6 +6,7 @@ import { ensureIndex } from "./helpers";
 import { MONEY_MOVE_COLLECTION } from "@/lib/banking/moneyMove";
 import { SOVEREIGN_COUPON_CLAIMS_COLLECTION } from "@/lib/banking/fundedSovereignCoupons";
 import { POLITICAL_MEDIA_ORDER_INDEXES } from "@/lib/politicalMedia/indexes";
+import { BANK_MONEY_MOVE_OPEN_INDEX } from "@/lib/banking/bankMoneyMoveIndexes";
 
 export const BANK_TREASURY_TRADES_INDEX = {
   collection: "bankTreasuryTrades",
@@ -70,6 +71,13 @@ export async function seedBankingIndexes(db: Db, log: (msg: string) => void) {
     { name: "bankMoneyMoves_status_kind_createdAt", background: true },
     log
   );
+  await ensureIndex(
+    db,
+    BANK_MONEY_MOVE_OPEN_INDEX.collection,
+    BANK_MONEY_MOVE_OPEN_INDEX.keys,
+    BANK_MONEY_MOVE_OPEN_INDEX.options,
+    log
+  );
 
   // Settlement recovery and the LOC/arrears/coupon turn paths ask for "the
   // unfinished moves under this key prefix". Leading with status bounds that
@@ -124,6 +132,14 @@ export async function seedBankingIndexes(db: Db, log: (msg: string) => void) {
     MONEY_MOVE_COLLECTION,
     { turn: -1 },
     { name: "bankMoneyMoves_turn_desc", background: true },
+    log
+  );
+
+  await ensureIndex(
+    db,
+    MONEY_MOVE_COLLECTION,
+    { turn: 1, kind: 1, status: 1 },
+    { name: "bankMoneyMoves_turn_kind_status", background: true },
     log
   );
 

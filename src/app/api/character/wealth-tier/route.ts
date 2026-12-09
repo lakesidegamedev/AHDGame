@@ -7,7 +7,7 @@ import { requireHumanSession } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
@@ -33,7 +33,15 @@ async function loadActiveCharacter(userId: string) {
   const query = userDoc?.activeCharacterId
     ? { _id: userDoc.activeCharacterId, userId: new ObjectId(userId) }
     : { userId: new ObjectId(userId) };
-  const character = await charactersCollection(db).findOne(query);
+  const character = await charactersCollection(db).findOne(query, {
+    projection: {
+      _id: 1,
+      countryId: 1,
+      wealthTierRepickPending: 1,
+      initialIncomeTier: 1,
+      "demographics.wealth": 1,
+    },
+  });
   return { db, character };
 }
 

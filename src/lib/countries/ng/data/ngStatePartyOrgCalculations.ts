@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
-import type { StatePartyOrg, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 
 /**
  * Calculate NG state party organization levels from estimated zonal vote shares.
@@ -37,12 +38,12 @@ export {
   NG_REGION_VOTE_SHARES_1953,
   NG_REGION_VOTE_SHARES_1991,
   NG_REGION_VOTE_SHARES_2019,
-} from "@/lib/seeds/ng/ngRegionVoteShares";
+} from "@/lib/countries/ng/data/ngRegionVoteShares";
 import {
   NG_REGION_VOTE_SHARES_1953,
   NG_REGION_VOTE_SHARES_1991,
   NG_REGION_VOTE_SHARES_2019,
-} from "@/lib/seeds/ng/ngRegionVoteShares";
+} from "@/lib/countries/ng/data/ngRegionVoteShares";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 
 function calculateNGPartyOrg(voteShare: number): number {

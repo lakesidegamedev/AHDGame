@@ -14,6 +14,7 @@ import {
   CREDIT_RATING_THRESHOLDS,
   CREDIT_RATING_WEIGHTS,
   calculateCreditScore,
+  deflationCreditSpreadPct,
   getBondCouponRate,
   MAX_BOND_ISSUANCE_FRACTION,
   MIN_BOND_ISSUANCE_PER_ISSUE,
@@ -258,18 +259,39 @@ function WhatIfDebtPanel({
     const newEquity = newLiquid + npv;
     const penalty = bondInfo.bondDefaultCreditPenalty?.active ?? false;
     const repaymentScale = totalDebt > 0 && d < 0 ? newDebt / totalDebt : 1;
+    if (
+      !Number.isSafeInteger(bondInfo.currentTurn) ||
+      !isFiniteNumber(newLiquid) ||
+      !isFiniteNumber(cd.annualIncome) ||
+      !isFiniteNumber(newAnnual)
+    ) {
+      return null;
+    }
+    const obligations = bondInfo.bonds.map((bond) => ({
+      principalAnchor:
+        (bond.totalIssuedAnchor ??
+          toInternalFrom(
+            bond.totalIssued,
+            bond.currencyCode as Parameters<typeof toInternalFrom>[1]
+          )) * repaymentScale,
+      maturityTurn: bond.maturityTurn,
+      matured: bond.matured,
+      defaulted: bond.defaulted,
+    }));
+    if (
+      obligations.some(
+        (o) =>
+          !o.matured &&
+          !o.defaulted &&
+          (!Number.isSafeInteger(o.maturityTurn) ||
+            !isFiniteNumber(o.principalAnchor) ||
+            o.principalAnchor < 0)
+      )
+    ) {
+      return null;
+    }
     const maturity = assessMaturityLiquidity({
-      obligations: bondInfo.bonds.map((bond) => ({
-        principalAnchor:
-          (bond.totalIssuedAnchor ??
-            toInternalFrom(
-              bond.totalIssued,
-              bond.currencyCode as Parameters<typeof toInternalFrom>[1]
-            )) * repaymentScale,
-        maturityTurn: bond.maturityTurn,
-        matured: bond.matured,
-        defaulted: bond.defaulted,
-      })),
+      obligations,
       liquidCapitalAnchor: newLiquid,
       incomePerTurn: cd.annualIncome / TURNS_PER_YEAR,
       annualCouponObligations: newAnnual,
@@ -351,7 +373,12 @@ function WhatIfDebtPanel({
             label="New-issue coupon (2 years)"
             value={
               isFiniteNumber(bondInfo.creditRating.primeRate)
-                ? `${getBondCouponRate(bondInfo.creditRating.primeRate, whatIf.rating, 96).toFixed(2)}%`
+                ? `${getBondCouponRate(
+                    bondInfo.creditRating.primeRate,
+                    whatIf.rating,
+                    96,
+                    bondInfo.creditRating.expectedInflation
+                  ).toFixed(2)}%`
                 : "n/a"
             }
           />
@@ -434,9 +461,15 @@ export default function CreditRatingTab({
   const cd = bondInfo.creditDiagnostics;
   const componentComposite = weightedComponentComposite(cr.components, CREDIT_RATING_WEIGHTS);
   const currentSpread = CREDIT_RATING_SPREADS[cr.rating as CreditRating];
+  const deflationSpread =
+    isFiniteNumber(cr.deflationCreditSpreadPct) && cr.deflationCreditSpreadPct > 0
+      ? cr.deflationCreditSpreadPct
+      : deflationCreditSpreadPct(cr.expectedInflation);
   const couponHint =
     isFiniteNumber(cr.primeRate) && isFiniteNumber(currentSpread)
-      ? `prime ${cr.primeRate.toFixed(2)} + ${currentSpread.toFixed(2)} + ${CORPORATE_BOND_SPREAD_PREMIUM.toFixed(2)}`
+      ? deflationSpread > 0
+        ? `prime ${cr.primeRate.toFixed(2)} + ${currentSpread.toFixed(2)} + ${CORPORATE_BOND_SPREAD_PREMIUM.toFixed(2)} + ${deflationSpread.toFixed(2)} deflation`
+        : `prime ${cr.primeRate.toFixed(2)} + ${currentSpread.toFixed(2)} + ${CORPORATE_BOND_SPREAD_PREMIUM.toFixed(2)}`
       : undefined;
   const hint =
     improvementHint(
@@ -510,7 +543,11 @@ export default function CreditRatingTab({
                     : "n/a"
                 }
                 hint={couponHint}
-                title="Prime, plus your tier's spread, plus the corporate premium."
+                title={
+                  deflationSpread > 0
+                    ? "Prime, plus your tier's spread, plus the corporate premium, plus the deflation credit spread."
+                    : "Prime, plus your tier's spread, plus the corporate premium."
+                }
               />
               {corporation.indexOwnershipPercent != null &&
                 corporation.indexOwnershipPercent > 0 && (

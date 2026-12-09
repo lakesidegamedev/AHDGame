@@ -21,6 +21,38 @@ export async function seedCoreIndexes(db: Db, log: (msg: string) => void) {
   log("Core indexes:");
   await ensureIndex(
     db,
+    "presidentialBillRequests",
+    { status: 1, _id: -1 },
+    { name: "presidentialBillRequests_status_id" },
+    log
+  );
+  await ensureIndex(
+    db,
+    "senateExpulsions",
+    { seatId: 1, electedAt: 1 },
+    {
+      name: "senateExpulsions_open_seat_term",
+      unique: true,
+      partialFilterExpression: { status: "voting" },
+    },
+    log
+  );
+  await ensureIndex(
+    db,
+    "senateExpulsions",
+    { status: 1, endsOnTurn: 1 },
+    { name: "senateExpulsions_due" },
+    log
+  );
+  await ensureIndex(
+    db,
+    "senateExpulsions",
+    { seatId: 1, status: 1 },
+    { name: "senateExpulsions_seat_status" },
+    log
+  );
+  await ensureIndex(
+    db,
     "counties",
     { countryId: 1, stateId: 1 },
     { name: "counties_country_state" },

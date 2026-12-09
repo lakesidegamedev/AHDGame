@@ -1,3 +1,15 @@
+import { FEDERAL_RESERVE_COUNTRY } from "@/lib/constants/federalReserve";
+import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
+import { eligibleFedChairNpps } from "@/lib/centralBank/fedChairNppEligibility";
+import { sameChairAppointment } from "@/lib/centralBank/rules/fedChair";
+import {
+  chairAppointmentIdentity,
+  sameObjectId,
+  nomineeSeatedOnBoard,
+} from "@/lib/centralBank/fedChairAdmission";
+import { getExecutiveCharacterIds } from "@/lib/elections/executiveOffice";
+import { usersCollection } from "@/lib/db/repositories/users";
+import { CHAIR_ACCEPTANCE_WINDOW_TURNS } from "@/lib/turn/centralBankChairSelection";
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 /**
  * FOMC Nomination Lifecycle
@@ -5,8 +17,8 @@ import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
  * Mirrors the cabinet nomination lifecycle (`cabinetNominationLifecycle.ts`),
  * scoped to central-bank committee seats. Called each turn:
  *   A. NPP senators cast party-line votes on active FOMC nominations.
- *   B. Expired nominations resolve: confirmed nominees are installed into the
- *      target seat on `centralBanks.fomcBoard`; rejected ones leave it untouched.
+ *   B. Expired nominations resolve: a confirmed player Fed chair must accept;
+ *      other confirmed nominees take the target seat. Rejections leave it untouched.
  *
  * Senate-only (no 25th-Amendment dual-chamber path). Reuses `nppCabinetVote`,
  * `computeCabinetNominationTally`, and `didPass` so confirmation behaves exactly
@@ -16,33 +28,21 @@ import { getIncompatibleOfficeHolders } from "@/lib/cabinet/officeCompatibility"
 
 import { requiresCabinetIndependence } from "@/lib/cabinet/rules/officeCompatibility";
 import { getDb } from "@/lib/mongodb";
-import { type AnyBulkWriteOperation, ObjectId } from "mongodb";
+import { type AnyBulkWriteOperation } from "mongodb";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import { didPass } from "@/lib/billLifecycleHelpers";
-import { computeCabinetNominationTally } from "@/lib/congress/governmentVoteBreakdown";
+import {
+  loadNominationTurnPreloads,
+  loadNominationTurnTallies,
+} from "@/lib/congress/nominationTurnPreload";
 import { getGameState } from "@/lib/gameState";
 import { nppCabinetVote } from "@/lib/cabinetNominationLifecycle";
-import type { CountryId } from "@/lib/constants/countries";
-import type { ElectedOfficial, NPP } from "@/lib/db/types";
-import { FOMC_TERM_TURNS, type FomcNomination } from "@/lib/db/types/centralBank";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import { FOMC_TERM_TURNS, type FomcNomination, type CentralBank } from "@/lib/db/types/centralBank";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { charactersCollection } from "@/lib/db/repositories/characters";
-import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
-import { nppsCollection } from "@/lib/db/repositories/npps";
 import { fomcNominationsCollection } from "@/lib/db/repositories/fomcNominations";
-
-/** Resolve a player character's owning userId for notifications. */
-async function nomineeUserId(
-  db: Awaited<ReturnType<typeof getDb>>,
-  characterId: ObjectId | null
-): Promise<ObjectId | null> {
-  if (!characterId) return null;
-  const char = await charactersCollection(db).findOne(
-    { _id: characterId },
-    { projection: { userId: 1 } }
-  );
-  return char?.userId ?? null;
-}
 
 export interface FomcNominationLifecycleResult {
   nominationsProcessed: number;
@@ -51,13 +51,12 @@ export interface FomcNominationLifecycleResult {
 }
 
 /** Cast catch-up NPP senator votes on one active nomination. */
-async function castNppFomcVotes(
-  db: Awaited<ReturnType<typeof getDb>>,
+function castNppFomcVotes(
   nom: FomcNomination,
   nppOfficials: ElectedOfficial[],
   nppMap: Map<string, NPP>,
   presidentParty: string | undefined
-): Promise<void> {
+): AnyBulkWriteOperation<FomcNomination>[] {
   const existingVotes = nom.votes ?? {};
   let incFor = 0;
   let incAgainst = 0;
@@ -82,29 +81,37 @@ async function castNppFomcVotes(
     else incAbstain += weight;
   }
 
-  if (Object.keys(voteUpdates).length === 0) return;
+  if (Object.keys(voteUpdates).length === 0) return [];
 
   const setFields: Record<string, unknown> = { updatedAt: new Date() };
   for (const [k, v] of Object.entries(voteUpdates)) setFields[`votes.${k}`] = v;
 
-  await fomcNominationsCollection(db).updateOne(
-    { _id: nom._id },
+  return [
     {
-      $set: setFields,
-      $inc: { votesFor: incFor, votesAgainst: incAgainst, votesAbstain: incAbstain },
-    }
-  );
+      updateOne: {
+        filter: { _id: nom._id },
+        update: {
+          $set: setFields,
+          $inc: { votesFor: incFor, votesAgainst: incAgainst, votesAbstain: incAbstain },
+        },
+      },
+    },
+  ];
 }
 
 /** Install a confirmed nominee into the target seat on the bank's board. */
-async function installConfirmedSeat(
+export async function installConfirmedSeat(
   db: Awaited<ReturnType<typeof getDb>>,
   nom: FomcNomination,
   now: Date,
   currentTurn: number,
-  cabinetHolders: ReadonlySet<string>
+  cabinetHolders: ReadonlySet<string>,
+  onBankUpdated?: (bank: CentralBank, set: Record<string, unknown>) => void,
+  batch?: { banks: Map<string, CentralBank>; writes: AnyBulkWriteOperation<CentralBank>[] }
 ): Promise<boolean> {
-  const bank = await centralBanksCollection(db).findOne({ _id: nom.bankId });
+  const bank = batch
+    ? batch.banks.get(nom.bankId)
+    : await centralBanksCollection(db).findOne({ _id: nom.bankId });
   const targetSeat = bank?.fomcBoard?.find((seat) => seat.seatId === nom.seatId);
   if (!bank?.fomcBoard || !targetSeat) return false;
   if (
@@ -145,6 +152,8 @@ async function installConfirmedSeat(
   // Keep the single-chair mirror fields coherent when the chair seat changes.
   if (nom.makeChair) {
     set.chairAlignment = nom.alignment;
+    set.chairAppointedAt = now;
+    set.chairAppointedBy = nom.proposedByPresidentId;
     set.chairTermExpiresAtTurn = termExpiresAtTurn;
     set.vacancyAwaitingAutomaticSelection = false;
     if (nom.occupantType === "player") {
@@ -154,11 +163,16 @@ async function installConfirmedSeat(
       set.chairNppId = null;
     } else {
       set.chairMode = "npp";
+      set.chairCharacterId = null;
+      set.chairCharacterName = null;
       set.chairNppId = nom.nomineeNppId;
     }
   }
 
-  await centralBanksCollection(db).updateOne({ _id: nom.bankId }, { $set: set });
+  if (batch)
+    batch.writes.push({ updateOne: { filter: { _id: nom.bankId }, update: { $set: set } } });
+  else await centralBanksCollection(db).updateOne({ _id: nom.bankId }, { $set: set });
+  onBankUpdated?.(bank, set);
   return true;
 }
 
@@ -181,50 +195,19 @@ async function processFomcNominationsInTransaction(
     rejected: 0,
   };
 
-  // Per-country NPP-senator/president scope, cached so multiple nominations for
-  // one country don't refetch the chamber within a single turn.
-  interface CountryScope {
-    officials: ElectedOfficial[];
-    nppMap: Map<string, NPP>;
-    presidentParty: string | undefined;
-  }
-  const scopeCache = new Map<CountryId, CountryScope>();
-  async function scopeFor(countryId: CountryId): Promise<CountryScope> {
-    const cached = scopeCache.get(countryId);
-    if (cached) return cached;
-    const officials = await electedOfficialsCollection(db)
-      .find({ countryId, officeType: "senate", isNPP: true, nppId: { $exists: true } })
-      .toArray();
-    const ids = officials
-      .map((o) => o.nppId)
-      .filter((id): id is ObjectId => id instanceof ObjectId);
-    const rows = ids.length
-      ? await nppsCollection(db)
-          .find({ _id: { $in: ids } })
-          .toArray()
-      : [];
-    const pres = await electedOfficialsCollection(db).findOne({
-      countryId,
-      officeType: "president",
-      characterId: { $ne: null },
-    });
-    const scope: CountryScope = {
-      officials,
-      nppMap: new Map(rows.map((n) => [n._id.toString(), n])),
-      presidentParty: pres?.party,
-    };
-    scopeCache.set(countryId, scope);
-    return scope;
-  }
-
   // ── A. Catch-up votes on active nominations ────────────────────────────────
   const active = await fomcNominationsCollection(db)
     .find({ status: "active", votingEndsOnTurn: { $gt: currentTurn } })
     .toArray();
-  for (const nom of active) {
-    const scope = await scopeFor(nom.countryId);
-    await castNppFomcVotes(db, nom, scope.officials, scope.nppMap, scope.presidentParty);
-  }
+  const preloads = await loadNominationTurnPreloads(
+    db,
+    active.map((nom) => nom.countryId)
+  );
+  const voteOps = active.flatMap((nom) => {
+    const scope = preloads.get(nom.countryId)!;
+    return castNppFomcVotes(nom, scope.nppOfficials, scope.nppMap, scope.presidentParty);
+  });
+  if (voteOps.length > 0) await fomcNominationsCollection(db).bulkWrite(voteOps);
 
   // ── B. Resolve expired nominations ─────────────────────────────────────────
   const expired = await fomcNominationsCollection(db)
@@ -236,32 +219,200 @@ async function processFomcNominationsInTransaction(
     "bank",
     expired.flatMap((n) => (n.nomineeCharacterId ? [n.nomineeCharacterId] : []))
   );
+  const fedRows = expired.filter((nom) => isFedChairCountry(nom.countryId));
+  const bankIds = [...new Set(expired.map((nom) => nom.bankId))];
+  const fedBanks = bankIds.length
+    ? await centralBanksCollection(db)
+        .find({ _id: { $in: bankIds } })
+        .toArray()
+    : [];
+  const bankById = new Map(fedBanks.map((bank) => [bank._id, bank]));
+  const fedChairRows = fedRows.filter((nom) => {
+    const bank = bankById.get(nom.bankId);
+    return (
+      nom.makeChair ||
+      nom.chairAppointment != null ||
+      bank?.fomcBoard?.some((seat) => seat.seatId === nom.seatId && seat.isChair)
+    );
+  });
+  const candidateIds = fedChairRows.flatMap((nom) =>
+    nom.nomineeCharacterId ? [nom.nomineeCharacterId] : []
+  );
+  const [fedCandidates, fedExecutives] = await Promise.all([
+    candidateIds.length
+      ? charactersCollection(db)
+          .find({ _id: { $in: candidateIds } }, { projection: { userId: 1, countryId: 1 } })
+          .toArray()
+      : [],
+    candidateIds.length
+      ? getExecutiveCharacterIds(db, [FEDERAL_RESERVE_COUNTRY])
+      : new Set<string>(),
+  ]);
+  const candidateById = new Map(
+    fedCandidates.map((candidate) => [candidate._id.toString(), candidate])
+  );
+  const candidateUserIds = fedCandidates.flatMap((candidate) =>
+    candidate.userId ? [candidate.userId] : []
+  );
+  const users = candidateUserIds.length
+    ? await usersCollection(db)
+        .find({ _id: { $in: candidateUserIds } }, { projection: { activeCharacterId: 1 } })
+        .toArray()
+    : [];
+  const activeCharacterByUser = new Map(
+    users.map((user) => [user._id.toString(), user.activeCharacterId])
+  );
+  const fallbackUserIds = candidateUserIds.filter(
+    (id) => !activeCharacterByUser.get(id.toString())
+  );
+  const fallbackCharacters = fallbackUserIds.length
+    ? await charactersCollection(db)
+        .find({ userId: { $in: fallbackUserIds } }, { projection: { userId: 1 } })
+        .toArray()
+    : [];
+  for (const character of fallbackCharacters) {
+    if (!activeCharacterByUser.get(character.userId.toString()))
+      activeCharacterByUser.set(character.userId.toString(), character._id);
+  }
+  const eligibleNpps = await eligibleFedChairNpps(
+    db,
+    fedChairRows.flatMap((nom) => (nom.nomineeNppId ? [nom.nomineeNppId] : []))
+  );
+  const bankWrites: AnyBulkWriteOperation<CentralBank>[] = [];
+  const rememberBank = (bank: CentralBank, set: Record<string, unknown>) => {
+    const cached = bankById.get(bank._id);
+    if (cached) Object.assign(cached, set);
+  };
+  const batch = { banks: bankById, writes: bankWrites };
+  const participantIds = expired.flatMap((nom) => [
+    ...(nom.nomineeCharacterId ? [nom.nomineeCharacterId] : []),
+    ...(nom.proposedByPresidentId ? [nom.proposedByPresidentId] : []),
+  ]);
+  const participants = participantIds.length
+    ? await charactersCollection(db)
+        .find({ _id: { $in: participantIds } }, { projection: { userId: 1 } })
+        .toArray()
+    : [];
+  const userByCharacter = new Map(
+    participants.map((character) => [character._id.toString(), character.userId])
+  );
+  const tallies = await loadNominationTurnTallies(db, expired);
   const statusWrites: AnyBulkWriteOperation<FomcNomination>[] = [];
   const notifications: NotificationInput[] = [];
 
   for (const nom of expired) {
     result.nominationsProcessed++;
-    const reTally = await computeCabinetNominationTally(db, nom.countryId, nom.votes);
+    const reTally = tallies.get(nom._id.toString())!;
     let passed = didPass(reTally.votesFor, reTally.votesAgainst);
-    if (passed) passed = await installConfirmedSeat(db, nom, now, currentTurn, cabinetHolders);
+    let awaitingChoice = false;
+    const targetBank = isFedChairCountry(nom.countryId) ? bankById.get(nom.bankId) : null;
+    const isFedChair =
+      isFedChairCountry(nom.countryId) &&
+      (nom.makeChair ||
+        nom.chairAppointment != null ||
+        targetBank?.fomcBoard?.some((seat) => seat.seatId === nom.seatId && seat.isChair));
+    if (isFedChair) {
+      const bank = targetBank;
+      const seat = bank?.fomcBoard?.find((row) => row.isChair);
+      passed = Boolean(
+        passed &&
+        bank &&
+        seat &&
+        nom.chairAppointment &&
+        sameObjectId(bank.chairNominationId, nom._id) &&
+        !nomineeSeatedOnBoard(bank.fomcBoard, nom.nomineeCharacterId, nom.nomineeNppId) &&
+        sameChairAppointment(nom.chairAppointment, chairAppointmentIdentity(seat))
+      );
+      if (passed && nom.nomineeCharacterId) {
+        const candidate = candidateById.get(nom.nomineeCharacterId.toString());
+        const activeId = candidate?.userId
+          ? activeCharacterByUser.get(candidate.userId.toString())
+          : null;
+        passed =
+          !!candidate?.userId &&
+          isFedChairCountry(candidate.countryId) &&
+          !!activeId?.equals(candidate._id) &&
+          !fedExecutives.has(candidate._id.toString()) &&
+          !cabinetHolders.has(candidate._id.toString());
+      } else if (passed && nom.nomineeNppId) {
+        passed = eligibleNpps.has(nom.nomineeNppId.toString());
+      } else if (passed) passed = false;
+      if (passed && nom.occupantType === "player" && nom.nomineeCharacterId) {
+        bankWrites.push({
+          updateOne: {
+            filter: { _id: nom.bankId, chairNominationId: nom._id },
+            update: {
+              $set: {
+                chairSelectionPending: {
+                  characterId: nom.nomineeCharacterId,
+                  characterName: nom.nomineeName,
+                  pool: "political",
+                  proposedAt: now,
+                  proposedAtTurn: currentTurn,
+                  appointedByExecutiveId: nom.proposedByPresidentId,
+                  declinedCharacterIds: [],
+                  fomcNominationId: nom._id,
+                },
+                updatedAt: now,
+              },
+            },
+          },
+        });
+        awaitingChoice = true;
+      } else if (passed) {
+        passed = await installConfirmedSeat(
+          db,
+          nom,
+          now,
+          currentTurn,
+          cabinetHolders,
+          rememberBank,
+          batch
+        );
+      }
+      if (!awaitingChoice && sameObjectId(bank?.chairNominationId, nom._id))
+        bankWrites.push({
+          updateOne: {
+            filter: { _id: nom.bankId, chairNominationId: nom._id },
+            update: { $set: { chairNominationId: null } },
+          },
+        });
+    } else if (passed)
+      passed = await installConfirmedSeat(
+        db,
+        nom,
+        now,
+        currentTurn,
+        cabinetHolders,
+        rememberBank,
+        batch
+      );
     const seatLabel = nom.makeChair ? "Fed Chair" : `FOMC seat ${nom.seatId}`;
 
     if (passed) {
       statusWrites.push({
         updateOne: {
           filter: { _id: nom._id, status: "active" },
-          update: { $set: { status: "confirmed", confirmedAt: now, updatedAt: now } },
+          update: {
+            $set: {
+              status: awaitingChoice ? "awaiting_choice" : "confirmed",
+              confirmedAt: now,
+              updatedAt: now,
+            },
+          },
         },
       });
       result.confirmed++;
       if (nom.occupantType === "player") {
-        const userId = await nomineeUserId(db, nom.nomineeCharacterId);
+        const userId = userByCharacter.get(nom.nomineeCharacterId?.toString() ?? "") ?? null;
         if (userId) {
           notifications.push({
             userId,
             type: "leadership_appointed",
             title: "Confirmed to the FOMC",
-            message: `You were confirmed as ${seatLabel}.`,
+            message: awaitingChoice
+              ? `The Senate confirmed you as ${seatLabel}. Visit the central bank to accept or decline within ${CHAIR_ACCEPTANCE_WINDOW_TURNS} turns.`
+              : `You were confirmed as ${seatLabel}.`,
           });
         }
       }
@@ -274,7 +425,9 @@ async function processFomcNominationsInTransaction(
       });
       result.rejected++;
       const rejectedNomineeUserId =
-        nom.occupantType === "player" ? await nomineeUserId(db, nom.nomineeCharacterId) : null;
+        nom.occupantType === "player"
+          ? (userByCharacter.get(nom.nomineeCharacterId?.toString() ?? "") ?? null)
+          : null;
       if (rejectedNomineeUserId) {
         notifications.push({
           userId: rejectedNomineeUserId,
@@ -286,7 +439,7 @@ async function processFomcNominationsInTransaction(
       // The seat stays vacant and only the proposer can refill it, so a silent
       // rejection deadlocks the board again: tell the president
       // their pick failed and that they may nominate again.
-      const proposerId = await nomineeUserId(db, nom.proposedByPresidentId);
+      const proposerId = userByCharacter.get(nom.proposedByPresidentId?.toString() ?? "") ?? null;
       if (
         proposerId &&
         (rejectedNomineeUserId === null || !proposerId.equals(rejectedNomineeUserId))
@@ -301,6 +454,11 @@ async function processFomcNominationsInTransaction(
     }
   }
 
+  if (bankWrites.length > 0) {
+    const updated = await centralBanksCollection(db).bulkWrite(bankWrites);
+    if (updated.matchedCount !== bankWrites.length)
+      throw new Error("Fed chair nomination changed during confirmation");
+  }
   if (statusWrites.length > 0) {
     const closed = await fomcNominationsCollection(db).bulkWrite(statusWrites);
     if (closed.matchedCount !== statusWrites.length)

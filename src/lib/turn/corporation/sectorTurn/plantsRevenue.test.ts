@@ -71,6 +71,23 @@ function input(over: Partial<PlantsRevenueInput> = {}): PlantsRevenueInput {
 }
 
 describe("resolvePlantsRevenue — governor bounds + P3b legs (#588)", () => {
+  it("keeps funded mine productivity, the extraction ceiling and binding events", () => {
+    const plant = input({
+      skipLegacyRevenue: true,
+      sector: { ...input().sector, sectorType: "extraction" },
+      strategySupply: { iron: 1 },
+      techEffects: { outputRateMult: { iron: 2 } },
+      capacityUtil: { utilization: 0.25, bindingResource: "iron" },
+    });
+    const computed = resolvePlantsRevenue(plant);
+    expect(computed.baselineHourlyRevenue).toBe(0);
+    expect(computed.plantsExtractionHardMin).toBe(0.25);
+    expect(computed.plantsTechOutputMultiplier).toBe(2);
+    expect(computed.producedUnits).toBeCloseTo(500);
+    expect(computed.capacityBindingEvent?.bindingResource).toBe("iron");
+    expect(resolvePlantsRevenue({ ...plant, plantsTechOutputMultiplier: 2 })).toEqual(computed);
+  });
+
   // D12: a mothballed sector earns exactly 0, even mid-ramp where the general
   // rule would blend it part-way toward its running baseline.
   it("earns exactly 0 when mothballed", () => {

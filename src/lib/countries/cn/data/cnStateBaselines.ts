@@ -1,6 +1,6 @@
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import { toStateMetricBaseline } from "@/lib/seeds/shared/stateMetricBaseline";
-import { cnStateMetrics } from "@/lib/seeds/cn/cnStateMetrics";
+import { cnStateMetrics } from "@/lib/countries/cn/data/cnStateMetrics";
 
 /**
  * China macro-region metric baselines — the "resting" value each metric

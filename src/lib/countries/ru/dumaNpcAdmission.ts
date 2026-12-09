@@ -4,7 +4,8 @@
  * against the frozen cohort and leaves existing player candidacies intact.
  */
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type { CountryGameState, Election, GameState } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { CountryGameState, GameState } from "@/lib/db/types/gameState";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { ensureBoundedNpcCandidateGuards } from "@/lib/admin/seed/indexes/boundedNpcCandidates";
 import { registerRussianDumaNpcSlates } from "./dumaNpcRegistration";

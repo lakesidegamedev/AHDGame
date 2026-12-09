@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import type { NgChamberLeadershipElection, NgChamberLeadershipResolution } from "@/lib/db/types";
+import type {
+  NgChamberLeadershipElection,
+  NgChamberLeadershipResolution,
+} from "@/lib/db/types/leadership";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/discordWebhooks", () => ({

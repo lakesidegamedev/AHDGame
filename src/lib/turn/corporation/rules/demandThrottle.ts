@@ -168,6 +168,9 @@ export const DEMAND_PROBE_MARGIN = 0.15;
  */
 export const DEMAND_THROTTLE_FLOOR = 0.1;
 
+/** Minimal probe floor once the loss brake cuts a bleeding plant below DEMAND_THROTTLE_FLOOR. */
+export const LOSS_RUN_PROBE_FLOOR = 0.01;
+
 /**
  * Multiplier to apply to a plant's production, in [DEMAND_THROTTLE_FLOOR, 1].
  *
@@ -197,6 +200,7 @@ export function demandThrottleFactor(
     typeof lossRunShare === "number" && Number.isFinite(lossRunShare)
       ? Math.max(0, Math.min(1, lossRunShare))
       : 1;
+  const floor = lossShare < DEMAND_THROTTLE_FLOOR ? LOSS_RUN_PROBE_FLOOR : DEMAND_THROTTLE_FLOOR;
   // No usable history: nothing to infer demand from, so do not throttle. This
   // is the newly-founded sector and the pre-clearing world.
   if (
@@ -204,10 +208,10 @@ export function demandThrottleFactor(
     !Number.isFinite(priorProducedUnits) ||
     priorProducedUnits <= 0
   ) {
-    return lossShare < 1 ? Math.max(DEMAND_THROTTLE_FLOOR, lossShare) : 1;
+    return lossShare < 1 ? Math.max(floor, lossShare) : 1;
   }
   if (typeof priorSoldUnits !== "number" || !Number.isFinite(priorSoldUnits)) {
-    return lossShare < 1 ? Math.max(DEMAND_THROTTLE_FLOOR, lossShare) : 1;
+    return lossShare < 1 ? Math.max(floor, lossShare) : 1;
   }
 
   // The target is ALWAYS last turn's sales plus the probe margin, including when
@@ -238,7 +242,7 @@ export function demandThrottleFactor(
   // after production has already been throttled and can never fill promptly.
   const target = Math.max(marketTarget, contractTarget);
   if (target >= plannedUnits) return 1;
-  return Math.max(DEMAND_THROTTLE_FLOOR, target / plannedUnits);
+  return Math.max(floor, target / plannedUnits);
 }
 
 /**

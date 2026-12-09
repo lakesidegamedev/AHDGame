@@ -7,7 +7,7 @@
  */
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { NPP } from "@/lib/db/types";
+import type { NPP } from "@/lib/db/types/npp";
 import type { CountryAlignment } from "@/lib/db/types/countryAlignment";
 import { blocOfAlignment } from "@/lib/coldwar/rules/blocTension";
 import { getColdWarTension } from "@/lib/coldwar/tension";

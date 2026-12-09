@@ -5,10 +5,9 @@
  * dashboards with the same regional calculations.
  */
 import type { Db } from "mongodb";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { resolveGameYear } from "@/lib/era/era";
 import type { DevolutionPolicy, GovernorOfficeState } from "@/lib/db/types/governorOfficeState";
-import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import {
   sovereigntyCountryIds,
@@ -26,10 +25,12 @@ import { loadPoliticalApprovalBases } from "@/lib/politicalLegislation/political
 import { mergeRegionMetrics } from "@/lib/macroMetrics/merge";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
-import type { IndependenceDesireDriftPerRegion } from "@/lib/governorOffice/devolution/independenceDesireDrift";
-import { computeIndependenceDesireDriftSnapshot } from "@/lib/governorOffice/devolution/independenceDesireDrift";
+import {
+  type IndependenceDesireDriftPerRegion,
+  computeIndependenceDesireDriftSnapshot,
+  resolveWestminsterPolicy,
+} from "@/lib/governorOffice/devolution/rules";
 import { getNationalStateId } from "@/lib/policy/nationalStateId";
-import { resolveWestminsterPolicy } from "@/lib/governorOffice/devolution/rules";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -40,7 +41,7 @@ import { governorOfficeStateCollection } from "@/lib/db/repositories/governorOff
 
 // Pure surface (driver types + snapshot compute) lives in the domain layer;
 // re-exported here so existing importers keep working.
-export * from "@/lib/governorOffice/devolution/independenceDesireDrift";
+export * from "@/lib/governorOffice/devolution/rules";
 
 const DEFAULT_POLICY: DevolutionPolicy = "pro";
 /** Fallback when the national approval snapshot doesn't exist yet (turn 1). */
@@ -104,12 +105,13 @@ export async function loadIndependenceDesireSnapshots(
   // Live year for era-aware scoring; null while the flag is off (legacy path).
   const year = gameStateDoc ? resolveGameYear(gameStateDoc) : null;
 
-  const perRegion: IndependenceDesireDriftPerRegion[] = [];
-  for (const countryId of seeded) {
-    const stateIds = stateRows.filter((row) => row.countryId === countryId).map((row) => row._id);
-    perRegion.push(...(await loadCountrySnapshots(db, countryId, stateIds, preset, year)));
-  }
-  return perRegion;
+  const perCountry = await Promise.all(
+    seeded.map((countryId) => {
+      const stateIds = stateRows.filter((row) => row.countryId === countryId).map((row) => row._id);
+      return loadCountrySnapshots(db, countryId, stateIds, preset, year);
+    })
+  );
+  return perCountry.flat();
 }
 
 async function loadCountrySnapshots(
@@ -122,7 +124,25 @@ async function loadCountrySnapshots(
   const regionIds = sovereigntyRegionIds(countryId);
   // SP5: regions live on macroMetrics; merge back to the legacy doc shape.
   const macroDocs = await macroMetricsCollection<MacroMetricsDoc>(db)
-    .find({ _id: { $in: stateIds } })
+    .find(
+      { _id: { $in: stateIds } },
+      {
+        projection: {
+          _id: 1,
+          countryId: 1,
+          economic: 1,
+          education: 1,
+          healthcare: 1,
+          infrastructure: 1,
+          publicSafety: 1,
+          environment: 1,
+          social: 1,
+          governance: 1,
+          population: 1,
+          mediaInformation: 1,
+        },
+      }
+    )
     .toArray();
   const metrics = macroDocs
     .map((doc) => mergeRegionMetrics(doc))
@@ -135,8 +155,14 @@ async function loadCountrySnapshots(
   // National approval from the last snapshot. One-turn lag is acceptable for a
   // slowly changing constitutional preference.
   const [approvalDoc, budget, officeStates, groupsByState, bases] = await Promise.all([
-    governmentApprovalsCollection(db).findOne({ _id: countryId }),
-    federalBudgetCollection(db).findOne({ _id: getNationalBudgetId(countryId) }),
+    governmentApprovalsCollection(db).findOne(
+      { _id: countryId },
+      { projection: { approvalRating: 1 } }
+    ),
+    federalBudgetCollection(db).findOne(
+      { _id: getNationalBudgetId(countryId) },
+      { projection: { "economicFactors.inflationRate": 1 } }
+    ),
     // Regional and national policies together, without another round trip.
     governorOfficeStateCollection(db)
       .find({ countryId, stateId: { $in: [...regionIds, nationalStateId] } })

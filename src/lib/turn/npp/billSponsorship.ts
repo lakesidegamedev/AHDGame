@@ -9,6 +9,7 @@
  * the largest opposition party runs a second, independently-throttled pass that
  * advances its own counter-agenda (V1.7 rival bills).
  */
+import { logger } from "@/lib/observability/logger";
 import { loadEuropeanTreatyContext } from "@/lib/internationalOrganizations/europeanIntegration/service";
 import { selectNationalEuropeanDecision } from "@/lib/internationalOrganizations/europeanIntegration/rules/nationalDecisions";
 import { euroConsentedCountries } from "@/lib/currency/euro/rules";
@@ -60,7 +61,8 @@ import { tallySeatsByParty } from "@/lib/turn/parliamentaryGovernment";
 import type { GoverningAgendaItem } from "@/lib/nppAutonomy/governingAgenda";
 import type { PersistedFiscalStance } from "@/lib/nppAutonomy/fiscalStance";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
-import { MARKETIZATION_SCHEDULE, isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { MARKETIZATION_SCHEDULE } from "@/lib/constants/marketizationSchedule";
+import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import { loadLiveMarketizationLevels } from "@/lib/economy/queries/privateEnterpriseGate";
 import { proposeNppPrivatizationBill } from "@/lib/nppAutonomy/proposeNppPrivatizationBill";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
@@ -93,7 +95,6 @@ import { billsCollection } from "@/lib/db/repositories/bills";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
-import type { Document } from "mongodb";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 
 /**
@@ -126,7 +127,13 @@ async function countActiveNppSponsoredBills(
   countryId: CountryId,
   sponsorParty?: string
 ): Promise<number> {
-  const TERMINAL_STATUSES: Bill["status"][] = ["failed", "withdrawn", "signed", "override_failed"];
+  const TERMINAL_STATUSES: Bill["status"][] = [
+    "failed",
+    "withdrawn",
+    "signed",
+    "override_failed",
+    "floor_denied",
+  ];
   const count = await billsCollection(db).countDocuments({
     countryId,
     nppSponsored: true,
@@ -328,12 +335,8 @@ export async function loadConditionsSignal(
         // process activates them) has only the economic half to scan. The
         // political half of this read is gone with the store it came from, so
         // their weak-domain signal is economic-only rather than partly stale.
-        (
-          macroMetricsCollection<Document>(db) as import("mongodb").Collection<
-            Record<string, unknown>
-          >
-        ).findOne(
-          { _id: nationalDocId } as unknown as import("mongodb").Filter<Record<string, unknown>>,
+        macroMetricsCollection<{ _id: string; economic?: Record<string, unknown> }>(db).findOne(
+          { _id: nationalDocId },
           { projection: { economic: 1 } }
         )
       : Promise.resolve(null),
@@ -588,8 +591,9 @@ async function attemptPartySponsorship(a: PartySponsorshipAttempt): Promise<numb
 
   const activeCount = await countActiveNppSponsoredBills(db, countryId, party);
   if (activeCount >= limits.activeCap) {
-    console.log(
-      `[nppBillSponsorship] ${countryId} (${tag}): throttled — ${activeCount} active >= cap ${limits.activeCap}`
+    logger.info(
+      "nppBillSponsorship",
+      `${countryId} (${tag}): throttled - ${activeCount} active >= cap ${limits.activeCap}`
     );
     return 0;
   }
@@ -606,7 +610,7 @@ async function attemptPartySponsorship(a: PartySponsorshipAttempt): Promise<numb
     party
   );
   if (!sponsorPair) {
-    console.log(`[nppBillSponsorship] ${countryId} (${tag}): no suitable sponsor found`);
+    logger.info("nppBillSponsorship", `${countryId} (${tag}): no suitable sponsor found`);
     return 0;
   }
   const { official: sponsorOfficial, npp } = sponsorPair;
@@ -619,8 +623,9 @@ async function attemptPartySponsorship(a: PartySponsorshipAttempt): Promise<numb
 
   const lastTurn = await lastNppSponsoredBillTurn(db, countryId, party);
   if (lastTurn !== null && currentTurn - lastTurn < effectiveCooldown) {
-    console.log(
-      `[nppBillSponsorship] ${countryId} (${tag}): throttled — cooldown not elapsed (${currentTurn - lastTurn} < ${effectiveCooldown})`
+    logger.info(
+      "nppBillSponsorship",
+      `${countryId} (${tag}): throttled - cooldown not elapsed (${currentTurn - lastTurn} < ${effectiveCooldown})`
     );
     return 0;
   }
@@ -676,8 +681,9 @@ async function attemptPartySponsorship(a: PartySponsorshipAttempt): Promise<numb
       now: a.now,
     });
     if (privatization.ok) {
-      console.log(
-        `[nppBillSponsorship] ${countryId} (${tag}): introduced privatization bill ${privatization.billId} (${privatization.sectors} sectors, NPP: ${npp.name})`
+      logger.info(
+        "nppBillSponsorship",
+        `${countryId} (${tag}): introduced privatization bill ${privatization.billId} (${privatization.sectors} sectors, NPP: ${npp.name})`
       );
       return 1;
     }
@@ -740,13 +746,14 @@ async function attemptPartySponsorship(a: PartySponsorshipAttempt): Promise<numb
       selection = candidate;
       break;
     }
-    console.log(
-      `[nppBillSponsorship] ${countryId} (${tag}): set aside "${candidate.legType.name}" (projected ${count.forSeats} for, ${count.againstSeats} against)`
+    logger.info(
+      "nppBillSponsorship",
+      `${countryId} (${tag}): set aside "${candidate.legType.name}" (projected ${count.forSeats} for, ${count.againstSeats} against)`
     );
     excludedTypeIds.add(candidate.legType._id);
   }
   if (!selection) {
-    console.log(`[nppBillSponsorship] ${countryId} (${tag}): no bill selected`);
+    logger.info("nppBillSponsorship", `${countryId} (${tag}): no bill selected`);
     return 0;
   }
 
@@ -760,12 +767,13 @@ async function attemptPartySponsorship(a: PartySponsorshipAttempt): Promise<numb
     a.now
   );
   if (result.ok) {
-    console.log(
-      `[nppBillSponsorship] ${countryId} (${tag}): introduced bill ${result.billId} — "${selection.legType.name}" / "${selection.option.name}" (NPP: ${npp.name})`
+    logger.info(
+      "nppBillSponsorship",
+      `${countryId} (${tag}): introduced bill ${result.billId} - "${selection.legType.name}" / "${selection.option.name}" (NPP: ${npp.name})`
     );
     return 1;
   }
-  console.log(`[nppBillSponsorship] ${countryId} (${tag}): proposal rejected — ${result.reason}`);
+  logger.info("nppBillSponsorship", `${countryId} (${tag}): proposal rejected - ${result.reason}`);
   return 0;
 }
 
@@ -844,7 +852,7 @@ export async function processNppBillSponsorship(ctx: NPPContext): Promise<number
   const liveMarketizationLevel = async (countryId: CountryId): Promise<number | undefined> => {
     if (!MARKETIZATION_SCHEDULE[countryId]) return undefined;
     marketizationLevelsPromise ??= loadLiveMarketizationLevels(db).catch((err) => {
-      console.error("[nppBillSponsorship] marketization level read failed:", err);
+      logger.error("nppBillSponsorship", "marketization level read failed:", err);
       return new Map<CountryId, number>();
     });
     return (await marketizationLevelsPromise).get(countryId);
@@ -903,8 +911,9 @@ export async function processNppBillSponsorship(ctx: NPPContext): Promise<number
       // toward the stricter side keeps NPPs from legislating in a window the
       // players they share a chamber with cannot.
       if (await isLegislationFrozen(db, countryId)) {
-        console.log(
-          `[nppBillSponsorship] ${countryId}: skipped — government in formation, legislation frozen`
+        logger.info(
+          "nppBillSponsorship",
+          `${countryId}: skipped - government in formation, legislation frozen`
         );
         return 0;
       }
@@ -917,13 +926,13 @@ export async function processNppBillSponsorship(ctx: NPPContext): Promise<number
         (o) => o.countryId === countryId && o.officeType === lowerChamberOfficeType
       );
       if (lowerOfficials.length === 0) {
-        console.log(`[nppBillSponsorship] ${countryId}: no lower-chamber NPP officials`);
+        logger.info("nppBillSponsorship", `${countryId}: no lower-chamber NPP officials`);
         return 0;
       }
 
       const majorityParty = resolveMajorityParty(lowerOfficials);
       if (!majorityParty) {
-        console.log(`[nppBillSponsorship] ${countryId}: could not determine majority party`);
+        logger.info("nppBillSponsorship", `${countryId}: could not determine majority party`);
         return 0;
       }
 

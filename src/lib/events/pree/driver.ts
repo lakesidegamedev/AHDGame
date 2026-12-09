@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
 import type { Character } from "@/lib/db/types/character";
 import "@/lib/events/pree/index";
-import type { EventDefinition } from "@/lib/db/types/events";
+import type { EventCooldownLedger, EventDefinition, EventInstance } from "@/lib/db/types/events";
 import { processLotteryAnnuities } from "./annuity";
 import { getEventCooldownLedgerCollection } from "@/lib/db/collections/eventCooldownLedger";
 import { getEventDefinitionsCollection } from "@/lib/db/collections/eventDefinitions";
@@ -250,7 +250,7 @@ export async function processPlayerRandomEventsTurn(
   // Walk every player character in chunks — a hard cap here would silently
   // exclude everyone past the cap from ever receiving events.
   const cursor = charactersCollection(db)
-    .find({ userId: { $exists: true } })
+    .find({ userId: { $exists: true } }, { projection: { _id: 1, userId: 1, countryId: 1 } })
     .batchSize(CHARACTER_CHUNK_SIZE);
 
   let chunk: Character[] = [];
@@ -258,9 +258,21 @@ export async function processPlayerRandomEventsTurn(
     if (chunk.length === 0) {
       return;
     }
-    const maps = await loadEligibilityMaps(
-      db,
-      chunk.map((c) => c._id)
+    const characterIds = chunk.map((character) => character._id);
+    const [maps, pendingInstances, cooldownLedgers] = await Promise.all([
+      loadEligibilityMaps(db, characterIds),
+      getEventInstancesCollection(db)
+        .find({ scope: "character", scopeId: { $in: characterIds }, status: "pending" })
+        .toArray(),
+      getEventCooldownLedgerCollection(db)
+        .find({ scope: "character", scopeId: { $in: characterIds } })
+        .toArray(),
+    ]);
+    const pendingByCharacter = new Map(
+      pendingInstances.map((instance) => [String(instance.scopeId), instance])
+    );
+    const cooldownByCharacter = new Map(
+      cooldownLedgers.map((ledger) => [String(ledger.scopeId), ledger])
     );
     for (const character of chunk) {
       // A character locked into an election debate this pass doesn't also get a
@@ -275,6 +287,8 @@ export async function processPlayerRandomEventsTurn(
         currentTurn,
         definitions,
         maps,
+        pendingByCharacter.get(String(character._id)),
+        cooldownByCharacter.get(String(character._id)) ?? null,
         preloaded?.currentYear,
         broadcastDef,
         broadcastPreset,
@@ -316,22 +330,13 @@ async function offerEventToCharacter(
   currentTurn: number,
   definitions: EventDefinition[],
   maps: CharacterEligibilityMaps,
+  pendingInstance: EventInstance | undefined,
+  ledger: EventCooldownLedger | null,
   currentYear?: number,
   broadcastDef?: EventDefinition | null,
   broadcastPreset?: string,
   treasuryCashLedgerEnabled = false
 ): Promise<"offered" | "skipped" | "exhausted"> {
-  const pendingInstance = await getEventInstancesCollection(db).findOne({
-    scope: "character",
-    scopeId: character._id,
-    status: "pending",
-  });
-
-  const ledger = await getEventCooldownLedgerCollection(db).findOne({
-    scope: "character",
-    scopeId: character._id,
-  });
-
   const characterCtx = buildCharacterContext(character, maps);
 
   // A firing broadcast supersedes the normal flow for every character it

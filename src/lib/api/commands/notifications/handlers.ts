@@ -12,7 +12,7 @@ import { parseObjectId } from "@/lib/utils/objectId";
 import { escapeRegex } from "@/lib/utils/escapeRegex";
 import { parseJsonBody } from "@/lib/api/validate";
 import { notificationsPatchSchema } from "@/lib/api/schemas/notifications";
-import type { Notification } from "@/lib/db/types";
+import type { Notification } from "@/lib/db/types/notifications";
 
 import {
   getNotificationBundleUserIds,

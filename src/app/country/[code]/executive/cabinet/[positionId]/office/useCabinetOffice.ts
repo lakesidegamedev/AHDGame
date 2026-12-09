@@ -171,6 +171,12 @@ export interface CabinetOfficeData {
   /** Defense seat only: the national materiel store and the contracts filling it. */
   arsenal?: ArsenalView;
   contracts?: DefenceContractView[];
+  /** Defense seat only: what the requirements board is posting for this country right now. */
+  board?: DefenceBoardPostingView[];
+  /** Defense seat only: what became of the postings that recently left the board. */
+  boardActivity?: DefenceBoardActivityView[];
+  /** Defense seat only: the corporations the ministry's money goes to, largest first. */
+  contractors?: DefenceContractorView[];
   /** Defense seat only: plants that could take a contract, and the going rate per lot. */
   suppliers?: DefenceSupplierView[];
   /** Null when the country has no usable GDP — the award form disables rather than
@@ -373,6 +379,8 @@ export interface ArsenalView {
   stock: Record<UnitDomain, number>;
   /** Volume-weighted mean grade (0..3) of what is in store — a new unit's techTier. */
   grade: Record<UnitDomain, number>;
+  /** What the unmet reserve target costs the army, when the requirements board runs. */
+  readiness?: { suppression: number; missingLots: number; targetLots: number };
 }
 
 /** An active procurement contract, as the defence seat sees it. */
@@ -399,6 +407,12 @@ export interface DefenceSupplierView {
 }
 import type { DefenceContractView } from "@/lib/cabinet/defenceContractView";
 export type { DefenceContractView } from "@/lib/cabinet/defenceContractView";
+import type { DefenceBoardPostingView } from "@/lib/cabinet/defenceBoardView";
+export type { DefenceBoardPostingView } from "@/lib/cabinet/defenceBoardView";
+import type { DefenceBoardActivityView } from "@/lib/cabinet/defenceBoardActivity";
+export type { DefenceBoardActivityView } from "@/lib/cabinet/defenceBoardActivity";
+import type { DefenceContractorView } from "@/lib/cabinet/defenceContractors";
+export type { DefenceContractorView } from "@/lib/cabinet/defenceContractors";
 
 export function useCabinetOffice(countryCode: string, positionId: string) {
   const key = `${countryCode}:${positionId}`;

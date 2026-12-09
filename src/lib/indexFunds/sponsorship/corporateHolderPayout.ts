@@ -3,7 +3,7 @@
  * Holder currencies are read together and payouts and witnesses are batched.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { IndexFund, IndexFundPosition, IndexFundTransaction } from "@/lib/db/types";
+import type { IndexFund, IndexFundPosition, IndexFundTransaction } from "@/lib/db/types/indexFund";
 import {
   anchorToCorpLiquidCapital,
   loadFxRatesRecord,

@@ -7,14 +7,14 @@ import { countriesByTier, isShippingPreset } from "@/lib/world/eraRoster";
 import { CDN_GEO } from "@/lib/images/cdnUrls";
 import { DEFAULT_GAME_STATE_FLAGS } from "@/lib/seeds/reference/featureFlagDefaults";
 import { invalidateMaintenanceCache } from "@/lib/maintenanceStatus";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type {
   GameState,
-  GameConfig,
   NppAutonomyLevel,
   SingleplayerConfig,
   SingleplayerDifficulty,
   SingleplayerMode,
-} from "@/lib/db/types";
+} from "@/lib/db/types/gameState";
 import { reconcileSingleplayerHeadOfState } from "@/lib/singleplayerHeadOfState";
 import { promoteSingleplayerOwnerIfNoAdmin } from "@/lib/singleplayerOwnerAdmin";
 import { runRequiredStartupMigrations } from "@/lib/migrations/startupMigrations";

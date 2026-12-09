@@ -6,7 +6,7 @@ import { captureOfficeTransition } from "@/lib/analytics/officeTransitionAnalyti
 import { closeCharacterSavings } from "@/lib/savings/closeCharacterSavings";
 import { ObjectId } from "mongodb";
 import type { Db, Document } from "mongodb";
-import type { ExchangeRate } from "@/lib/db/types";
+import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { Character } from "@/lib/db/types/character";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 
@@ -563,6 +563,32 @@ export async function retireCharacter(
   });
 
   const retiredCharacterResult = await charactersCollection(db).deleteOne({ _id: characterId });
+  if (retiredCharacterResult.deletedCount > 0 && character.party !== "independent") {
+    // An interim appointment may have committed after the earlier party
+    // snapshot. Recheck the holder after deleting the character; appointment
+    // writes the character row in its transaction and cannot race past deletion.
+    const removed = await politicalPartiesCollection(db).updateOne(
+      {
+        sequentialId: Number(character.party),
+        countryId: character.countryId,
+        chairId: characterId,
+      },
+      { $set: { chairId: null, interimChair: null, updatedAt: now } }
+    );
+    await politicalPartiesCollection(db).updateOne(
+      {
+        sequentialId: Number(character.party),
+        countryId: character.countryId,
+        viceChairId: characterId,
+      },
+      { $set: { viceChairId: null, updatedAt: now } }
+    );
+    if (removed.modifiedCount)
+      await coalitionsCollection<Document>(db).updateMany(
+        { chairCharacterId: characterId },
+        { $set: { chairCharacterId: null, updatedAt: now } }
+      );
+  }
 
   await usersCollection<Document>(db).updateOne(
     { _id: userId },

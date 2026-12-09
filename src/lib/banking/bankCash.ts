@@ -17,7 +17,7 @@
  */
 
 import { ObjectId, type Db } from "mongodb";
-import { loadBankingSnapshot } from "@/lib/banking/snapshot";
+import { loadBankingSnapshot, type LoadedBankingSnapshot } from "@/lib/banking/snapshot";
 import { decideBankCommand } from "@/lib/banking/rules/decide";
 import type { BankCommand } from "@/lib/banking/rules/boundary";
 import { settleTransition } from "@/lib/banking/settlementJournal";
@@ -29,6 +29,13 @@ import {
   type BalanceSheetCharter,
   type BalanceSheetOptions,
 } from "@/lib/banking/balanceSheet";
+import {
+  clampAutoUpstreamPercent,
+  computeAutoUpstreamAmount,
+} from "@/lib/banking/rules/namedOriginationFees";
+import { emitTx } from "@/lib/financialTxLog/emit";
+import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
+import type { CurrencyCode } from "@/lib/constants/currencies";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 export type BankCashResult =
@@ -91,9 +98,10 @@ async function runCapitalCommand(
   db: Db,
   corporationId: ObjectId,
   command: BankCommand,
-  commandId: string
+  commandId: string,
+  snapshot?: LoadedBankingSnapshot
 ): Promise<BankCashResult> {
-  const loaded = await loadBankingSnapshot(db, corporationId);
+  const loaded = snapshot ?? (await loadBankingSnapshot(db, corporationId));
   if (!loaded) return { ok: false, error: "This corporation has no active bank charter." };
   const decision = decideBankCommand(loaded.snapshot, command, { commandId });
   if (!decision.allowed) {
@@ -184,4 +192,83 @@ export async function upstreamBankCash(
     return { ok: false, error: "Amount must be a positive number." };
   }
   return runCapitalCommand(db, corporationId, { type: "upstream_cash", amount }, commandId);
+}
+
+/** Persist the CEO's auto-upstream profit sweep setting (0..100%). */
+export async function setAutoUpstreamPercent(
+  db: Db,
+  corporationId: ObjectId,
+  rawPercent: number
+): Promise<{ ok: true; autoUpstreamPercent: number } | { ok: false; error: string }> {
+  if (!Number.isFinite(rawPercent) || rawPercent < 0 || rawPercent > 100) {
+    return { ok: false, error: "Auto-upstream percent must be between 0 and 100." };
+  }
+  const autoUpstreamPercent = clampAutoUpstreamPercent(rawPercent);
+  const res = await corporationsCollection(db).updateOne(
+    { _id: corporationId, "bankCharter.status": "active" },
+    { $set: { "bankCharter.autoUpstreamPercent": autoUpstreamPercent, updatedAt: new Date() } }
+  );
+  if (res.matchedCount !== 1) {
+    return { ok: false, error: "This corporation has no active bank charter." };
+  }
+  return { ok: true, autoUpstreamPercent };
+}
+
+/**
+ * Optional end-of-banking-turn sweep of surplus banking profit to the holding
+ * company. Strictly bounded by `distributable` (surplus cash above required
+ * reserves AND book equity AND adequate capital standing) and idempotent per
+ * bank per turn via the settlement journal key `auto-upstream`.
+ */
+export async function maybeAutoUpstreamBankProfit(
+  db: Db,
+  corporationId: ObjectId,
+  turn: number,
+  bankingIncome: number,
+  autoUpstreamPercent: number | undefined
+): Promise<number> {
+  const pct = clampAutoUpstreamPercent(autoUpstreamPercent);
+  if (pct <= 0 || !(bankingIncome > 0)) return 0;
+  const loaded = await loadBankingSnapshot(db, corporationId);
+  if (!loaded || !loaded.snapshot.charter || loaded.snapshot.charter.status !== "active") return 0;
+  if (loaded.corporation.bankCharter?.lastAutoUpstreamTurn === turn) return 0;
+  const sheet = bankBalanceSheet({
+    charter: loaded.snapshot.charter,
+    reserveRatio: loaded.snapshot.reserveRatio,
+    playerDepositsAreLiabilities: loaded.snapshot.playerDepositsAreLiabilities,
+  });
+  const desired = computeAutoUpstreamAmount({
+    bankingIncome,
+    autoUpstreamPercent: pct,
+    distributable: sheet.distributable,
+  });
+  if (desired < 1) return 0;
+  const result = await runCapitalCommand(
+    db,
+    corporationId,
+    { type: "upstream_cash", amount: desired },
+    "auto-upstream",
+    loaded
+  );
+  if (!result.ok || !(result.amount > 0)) return 0;
+  await corporationsCollection(db).updateOne(
+    { _id: corporationId, "bankCharter.status": "active" },
+    { $set: { "bankCharter.lastAutoUpstreamTurn": turn } }
+  );
+  await emitTx(db, {
+    type: "corp_capital_injection",
+    turn,
+    createdAt: new Date(),
+    subjectType: "corporation",
+    subjectId: corporationId,
+    subjectName: loaded.corporation.name,
+    amount: result.amount,
+    currencyCode: (resolveCorpLiquidCurrencyCode(loaded.corporation) ??
+      loaded.snapshot.currency) as CurrencyCode,
+    counterpartyType: "corporation",
+    counterpartyId: corporationId,
+    counterpartyName: loaded.corporation.name,
+    meta: { kind: "bank_auto_upstream", autoUpstreamPercent: pct },
+  });
+  return result.amount;
 }

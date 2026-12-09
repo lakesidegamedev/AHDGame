@@ -48,7 +48,12 @@ const PERMISSION_LABEL: Record<CorpOperatorPermission, string> = {
 };
 
 /** Actions where "Tell me" reaches the owner as an advisory. */
-const ADVISABLE: ReadonlySet<CorpOperatorAction> = new Set(["divest", "research"]);
+const ADVISABLE: ReadonlySet<CorpOperatorAction> = new Set([
+  "divest",
+  "research",
+  "found",
+  "dividends",
+]);
 
 /**
  * What the NPP running this corporation may do. Pick an attitude for a one-click
@@ -169,10 +174,19 @@ export function OperatorPolicyCard({ corpId }: { corpId: string }) {
                     onChange={(e) => setAction(action, e.target.value as CorpOperatorPermission)}
                   >
                     {(["allow", "ask", "never"] as const)
-                      .filter((p) => p !== "ask" || ADVISABLE.has(action))
+                      .filter(
+                        (p) =>
+                          p !== "ask" ||
+                          (ADVISABLE.has(action) &&
+                            (action === "divest" ||
+                              action === "research" ||
+                              view.effective.role === "autopilot"))
+                      )
                       .map((p) => (
                         <option key={p} value={p}>
-                          {PERMISSION_LABEL[p]}
+                          {p === "ask" && (action === "found" || action === "dividends")
+                            ? "Ask first"
+                            : PERMISSION_LABEL[p]}
                         </option>
                       ))}
                   </select>

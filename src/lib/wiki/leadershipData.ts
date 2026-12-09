@@ -2,7 +2,9 @@
  * Leadership data for wiki leadership pages.
  */
 import { getDb } from "@/lib/mongodb";
-import type { CongressLeader, NPP, PoliticalParty } from "@/lib/db/types";
+import type { CongressLeader } from "@/lib/db/types/leadership";
+import type { NPP } from "@/lib/db/types/npp";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { LEADERSHIP_ROLES } from "@/lib/congress/leadershipRoles";
 import { buildCharacterHref, buildNppHref } from "@/lib/utils/profileUrls";
 import { charactersCollection } from "@/lib/db/repositories/characters";

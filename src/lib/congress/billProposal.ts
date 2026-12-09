@@ -22,7 +22,11 @@ import {
 } from "@/lib/economy/economicSystemReformRules";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { LegislationType, SubsidyProvision, EndSubsidyProvision } from "@/lib/db/types";
+import type {
+  LegislationType,
+  SubsidyProvision,
+  EndSubsidyProvision,
+} from "@/lib/db/types/legislation";
 import type { GameState } from "@/lib/db/types/gameState";
 import type {
   EmbargoProvision,
@@ -69,7 +73,7 @@ import { legislationTypesCollection } from "@/lib/db/repositories/legislationTyp
 
 // snapshotBillPolicyProvisions now lives in the shared provision-enrichment core
 // so the regional bill paths can call it too. Re-exported for existing importers.
-export { snapshotBillPolicyProvisions } from "@/lib/legislature/provisionEnrichment";
+export { snapshotBillPolicyProvisions } from "@/lib/legislature/provisionEnrichment/snapshot";
 
 export interface ValidatedPolicyProvision {
   legislationTypeId: string;
@@ -204,6 +208,7 @@ export async function validateBillProvisions(
       rawType !== "reset_law" &&
       rawType !== "subsidy" &&
       rawType !== "end_subsidy" &&
+      !(countryHasFeature("guidedTariffs", sourceCountry) && rawType === "tariff") &&
       rawType !== "embargo" &&
       rawType !== "end_embargo" &&
       !(countryHasFeature("guidedUnionLaw", sourceCountry) && rawType === "union_law")

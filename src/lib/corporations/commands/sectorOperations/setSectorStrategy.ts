@@ -45,7 +45,8 @@ import {
 } from "@/lib/corporations/shortageRetool";
 
 import type { CommodityType } from "@/lib/constants/commodities";
-import { getStrategyAvailability, sunsetRetoolCostMultiplier } from "@/lib/constants/techTree";
+import { getStrategyAvailability } from "@/lib/constants/techTree/strategyAvailability";
+import { sunsetRetoolCostMultiplier } from "@/lib/constants/techTree/sunset";
 import {
   loadPrerequisiteLaneResearch,
   loadSectorFrontierResearch,

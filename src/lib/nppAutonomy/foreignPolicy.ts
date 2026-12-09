@@ -3,7 +3,8 @@ import { ALIGNMENT_POLES, type AlignmentPoleId } from "@/lib/constants/alignment
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { type OrganizationCategory } from "@/lib/constants/orgCategory";
 import { NATIONAL_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
-import type { BillStatus, NppForeignPolicyStage } from "@/lib/db/types";
+import type { NppForeignPolicyStage } from "@/lib/db/types/gameState";
+import type { BillStatus } from "@/lib/db/types/legislation";
 import { loadOrganizationDefWithPowers } from "@/lib/internationalOrganizations/service";
 import { buildActiveNationalBillFilter } from "@/lib/legislature/nationalBillScope";
 import type { PersistedSphereMembership } from "@/lib/world/spheres/membershipStore";

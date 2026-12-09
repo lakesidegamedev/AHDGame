@@ -2,7 +2,7 @@ import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { getSubNationalLegislatureKey } from "@/lib/constants/countries";
 import { getCurrentOfficeHolder } from "@/lib/governorOffice/queries";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 
 /** Party (sequentialId string) holding > 50% of seats, or null. */

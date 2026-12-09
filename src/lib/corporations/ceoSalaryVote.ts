@@ -4,7 +4,7 @@
  * itself is in `rules/ceoSalaryVote.ts`.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CorporationVote } from "@/lib/db/types/corporationVote";
 import {
   anchorToCorpCapital,

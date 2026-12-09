@@ -1,4 +1,4 @@
-import type { CountryConfig } from "@/lib/constants/countryConfigTypes";
+import type { CountryConfig, EraCountryConfigOverride } from "@/lib/constants/countryConfigTypes";
 export type {
   ChamberConfig,
   LegislatureConfig,
@@ -6,6 +6,7 @@ export type {
   ElectionSystemConfig,
   CentralBankConfig,
   CountryConfig,
+  EraCountryConfigOverride,
 } from "@/lib/constants/countryConfigTypes";
 
 import { type CountryId } from "./countriesCore";
@@ -244,62 +245,13 @@ export const COUNTRY_CONFIGS: Record<CountryId, CountryConfig> = {
 export const ALL_COUNTRY_IDS: readonly CountryId[] = Object.keys(COUNTRY_CONFIGS) as CountryId[];
 
 /**
- * Tuple for Zod `z.enum()` validation — the full id universe (see ALL_COUNTRY_IDS).
+ * Full id universe for Zod `z.enum()` validation (see ALL_COUNTRY_IDS).
  * Iteration / display / gating use `getRegisteredCountryIds` + the access layer, not this.
  */
-export const ZOD_COUNTRY_ENUM = ALL_COUNTRY_IDS as unknown as [
-  CountryId,
-  CountryId,
-  ...CountryId[],
-];
+export const ZOD_COUNTRY_ENUM = ALL_COUNTRY_IDS;
 
 /** Default `countryId` when legacy documents omit it (historically US-only Congress). */
 export const DEFAULT_LEGACY_COUNTRY_ID = COUNTRY_CONFIGS.US.id;
-
-/**
- * Institutional fields that may diverge by historical era for the same
- * CountryId (e.g. France's Fourth → Fifth Republic, Turkey's unicameral
- * 1953 TBMM). Applied as a shallow merge over {@link COUNTRY_CONFIGS} by
- * {@link getCountryConfig} when a preset is supplied. Nested objects
- * (`legislature`, `officeTypes`, …) are replaced wholesale when present —
- * do not partial-patch nested trees here. Same shape as seedDE/seedIE
- * `eraOverride` objects.
- */
-export type EraCountryConfigOverride = Partial<
-  Pick<
-    CountryConfig,
-    | "name"
-    | "flagEmoji"
-    | "executiveTitle"
-    | "headOfStateTitle"
-    | "executiveRealmPhrase"
-    | "governmentType"
-    | "governmentTypeLabel"
-    | "coalitionThreshold"
-    | "legislature"
-    | "subNationalChamber"
-    | "lowerElectionSystem"
-    | "upperElectionSystem"
-    | "electionSystems"
-    | "officeTypes"
-    | "tagline"
-    | "descriptor"
-    | "executiveLabel"
-    | "regionLabel"
-    | "regionLabelPlural"
-    | "rulingPartyId"
-    | "headOfStateSelection"
-    | "majorPartyIds"
-    | "currencyCode"
-    | "usdExchangeRate"
-    | "centralGovernmentLabel"
-    | "exchangeName"
-    | "exchangeKind"
-    | "onePartyRegionalBudget"
-    | "federalEqualizationGrantPerCapita"
-    | "priorityProfile"
-  >
->;
 
 /**
  * Per-era institutional overlays. Mirrors {@link ERA_COUNTRY_NAMES}: the base

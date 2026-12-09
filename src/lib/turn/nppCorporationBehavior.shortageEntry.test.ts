@@ -9,7 +9,7 @@ import type { CommodityType } from "@/lib/constants/commodities";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { CAPACITY_ANCHOR_YEAR } from "@/lib/constants/capacityEconomy";
 import { sectorEntryFeeAnchor } from "@/lib/corporations/foundingPlant";
-import { ceoArchetypeModifiers } from "@/lib/turn/ceoArchetype";
+import { ceoArchetypeModifiers } from "@/lib/npp/ceoArchetype";
 import { issueRelocationBond } from "@/lib/corporations/issueRelocationBond";
 import {
   makeNppCorpDecision,

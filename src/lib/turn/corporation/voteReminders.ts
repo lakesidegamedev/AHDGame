@@ -16,6 +16,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporationVotesCollection } from "@/lib/db/repositories/corporationVotes";
 import { corporationPrivatizationVotesCollection } from "@/lib/db/repositories/corporationPrivatizationVotes";
+import { logger } from "@/lib/observability/logger";
 
 type ReminderVote = CorporationVote | CorporationPrivatizationVote;
 
@@ -177,7 +178,9 @@ export async function processVoteAutoResolve(
           outcome === "passed" ? "corp_vote_passed" : ("corp_vote_failed" as const);
         await notifyVoteEvent({ db, vote, corpName: corp.name, notificationType });
       } catch (error) {
-        console.error(`[voteAutoResolve] vote ${vote._id} resolution failed:`, error);
+        logger.error("voteAutoResolve", "Vote resolution failed", error, {
+          voteId: String(vote._id),
+        });
       }
     })
   );
@@ -195,7 +198,9 @@ export async function processVoteAutoResolve(
           fxByCurrency: stockFx,
         });
       } catch (error) {
-        console.error(`[voteAutoResolve] privatization vote ${vote._id} failed:`, error);
+        logger.error("voteAutoResolve", "Privatization vote failed", error, {
+          voteId: String(vote._id),
+        });
       }
     })
   );

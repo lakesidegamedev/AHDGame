@@ -76,6 +76,7 @@ export async function POST(
       provisions: z.array(stateBillProvisionSchema).max(MAX_PROVISIONS).optional(),
       adminOverride: z.boolean().optional(),
       proposeViaPartyNpp: z.boolean().optional(),
+      expectStatePartyStrength: z.boolean().optional(),
     });
 
     const parsed = await parseJsonBody(request, billSchema);

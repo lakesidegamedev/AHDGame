@@ -12,7 +12,7 @@ import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { isOnboardingDismissed } from "@/lib/onboarding/checklist";
 import { OnboardingStepTracker } from "@/components/onboarding/OnboardingStepTracker";
 import { withPublicNewsVisibility } from "@/lib/news/publicModeration";
-import type { NewsPost } from "@/lib/db/types";
+import type { NewsPost } from "@/lib/db/types/newsPost";
 import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 
 export async function generateMetadata(): Promise<Metadata> {

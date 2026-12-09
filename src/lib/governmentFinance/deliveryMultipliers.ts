@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { DepartmentAccount, EnactedLaw } from "@/lib/db/types/budget";
+import type { DepartmentAccount, EnactedLaw, FederalBudget } from "@/lib/db/types/budget";
 import type { StateBudget } from "@/lib/db/types/budget";
 import type { RegionalBudget } from "@/lib/db/types/regionalBudget";
 import type { LegislationType } from "@/lib/db/types/legislation";
@@ -88,7 +88,8 @@ export async function loadDepartmentDeliveryMultipliersByCountry(
   db: Db,
   currentTurn: number,
   enabled: boolean,
-  countryIds?: readonly string[]
+  countryIds?: readonly string[],
+  preloadedBudgets?: PromiseLike<readonly Pick<FederalBudget, "countryId" | "departmentAccounts">[]>
 ): Promise<Map<string, Map<string, number>>> {
   if (!enabled) return new Map();
   const countryFilter = countryIds?.length ? { countryId: { $in: [...countryIds] } } : {};
@@ -101,9 +102,10 @@ export async function loadDepartmentDeliveryMultipliersByCountry(
       }
     : {};
   const [budgets, activeLaws] = await Promise.all([
-    federalBudgetCollection(db)
-      .find(countryFilter, { projection: { countryId: 1, departmentAccounts: 1 } })
-      .toArray(),
+    preloadedBudgets ??
+      federalBudgetCollection(db)
+        .find(countryFilter, { projection: { countryId: 1, departmentAccounts: 1 } })
+        .toArray(),
     enactedLawsCollection(db)
       .find(
         { scope: "national", repealedAt: { $exists: false }, ...lawCountryFilter },
@@ -136,15 +138,17 @@ export async function loadDepartmentDeliveryMultipliersByCountry(
     withLawAdministration(types)
   );
   const byCountry = new Map(
-    budgets.map((budget) => [
-      budget.countryId,
-      resolveDepartmentDeliveryMultipliers({
-        currentTurn,
-        accounts: budget.departmentAccounts ?? {},
-        expectedLawIds: expectations.expectedByCountry.get(budget.countryId),
-        nationalDeliveryExcludedLawIds: expectations.excludedByCountry.get(budget.countryId),
-      }),
-    ])
+    budgets
+      .filter((budget) => !countryIds?.length || countryIds.includes(budget.countryId))
+      .map((budget) => [
+        budget.countryId,
+        resolveDepartmentDeliveryMultipliers({
+          currentTurn,
+          accounts: budget.departmentAccounts ?? {},
+          expectedLawIds: expectations.expectedByCountry.get(budget.countryId),
+          nationalDeliveryExcludedLawIds: expectations.excludedByCountry.get(budget.countryId),
+        }),
+      ])
   );
   for (const [countryId, expectedLawIds] of expectations.expectedByCountry) {
     if (byCountry.has(countryId)) continue;
@@ -187,7 +191,8 @@ export async function loadRegionalDeliveryMultipliersByRegion(
   db: Db,
   currentTurn: number,
   enabled: boolean,
-  regionIds?: readonly string[]
+  regionIds?: readonly string[],
+  preloadedBudgets?: PromiseLike<readonly Pick<StateBudget, "_id" | "regionalProgramSettlements">[]>
 ): Promise<Map<string, Map<string, number>>> {
   if (!enabled) return new Map();
   const filter = regionIds?.length ? { _id: { $in: [...regionIds] } } : {};
@@ -195,9 +200,10 @@ export async function loadRegionalDeliveryMultipliersByRegion(
     regionalBudgetsCollection(db)
       .find(filter, { projection: { programSettlements: 1 } })
       .toArray(),
-    stateBudgetsCollection(db)
-      .find(filter, { projection: { regionalProgramSettlements: 1 } })
-      .toArray(),
+    preloadedBudgets ??
+      stateBudgetsCollection(db)
+        .find(filter, { projection: { regionalProgramSettlements: 1 } })
+        .toArray(),
   ]);
   const byRegion = new Map<string, Map<string, number>>();
   for (const budget of regionalBudgets) {
@@ -207,6 +213,7 @@ export async function loadRegionalDeliveryMultipliersByRegion(
     );
   }
   for (const budget of stateBudgets) {
+    if (regionIds?.length && !regionIds.includes(String(budget._id))) continue;
     const existing = byRegion.get(String(budget._id)) ?? new Map<string, number>();
     for (const [lawId, factor] of resolveRegionalDeliveryMultipliers(
       budget.regionalProgramSettlements ?? {},

@@ -1,6 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import { applyMoneyMove } from "@/lib/banking/moneyMove";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
 import type {
   Defect,

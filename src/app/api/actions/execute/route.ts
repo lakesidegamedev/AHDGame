@@ -6,7 +6,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { executeActionSchema } from "@/lib/api/schemas/actions";
 import { ACTIONS, BATCHABLE_ACTION_TYPES } from "@/lib/actions";
 import { executeCharacterAction } from "@/lib/actions/commands/executeAction";
-import type { ActionType, User } from "@/lib/db/types";
+import type { ActionType } from "@/lib/db/types/gameState";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { recordApiRequestTimingSafely } from "@/lib/observability/requestTimings";
@@ -101,11 +101,31 @@ export async function POST(request: Request) {
 
     // Resolve active character (admin accounts may have multiple characters)
     stageStartedAt = Date.now();
-    const userDoc = await usersCollection(db).findOne({ _id: new ObjectId(user.userId) });
+    const userDoc = await usersCollection(db).findOne(
+      { _id: new ObjectId(user.userId) },
+      { projection: { activeCharacterId: 1, username: 1 } }
+    );
     const characterQuery = userDoc?.activeCharacterId
       ? { _id: userDoc.activeCharacterId, userId: new ObjectId(user.userId) }
       : { userId: new ObjectId(user.userId) };
-    const character = await charactersCollection(db).findOne(characterQuery);
+    const character = await charactersCollection(db).findOne(characterQuery, {
+      projection: {
+        _id: 1,
+        name: 1,
+        countryId: 1,
+        homeState: 1,
+        actions: 1,
+        politicalInfluence: 1,
+        favorability: 1,
+        funds: 1,
+        donorBaseLevel: 1,
+        infamy: 1,
+        cashOnHand: 1,
+        currencyBalances: 1,
+        stats: 1,
+        policies: 1,
+      },
+    });
     timings.characterReadMs += Date.now() - stageStartedAt;
 
     if (!character) {

@@ -3,7 +3,11 @@
  * then only depreciates here; build orders arrive in P3. Paid basis tracks
  * (book + landed cash) scaled by the same factor, so per-unit basis stays
  * flat. Pure: no reads or writes. */
-import { plantsRampShare, type GovernorGlide } from "@/lib/market/capital";
+import {
+  plantsRampShare,
+  CAPITAL_DEPRECIATION_PER_TURN,
+  type GovernorGlide,
+} from "@/lib/market/capital";
 import { activeCapacityFraction } from "@/lib/corporations/investment/rules";
 import { getStrategy } from "@/lib/constants/sectorStrategies";
 import { seedCapitalStock } from "@/lib/market/capital";
@@ -13,7 +17,11 @@ import { COMMODITY_BASE_PRICES, type CommodityType } from "@/lib/constants/commo
 import type { CorporateSector, Corporation } from "@/lib/db/types";
 import { advanceCapitalStock } from "@/lib/market/capital";
 import { seedPlantLedger } from "@/lib/corporations/plantLedger";
-import { applyPlantChange, productiveCapacityUnits } from "@/lib/corporations/wholePlants/rules";
+import {
+  applyPlantChange,
+  isWholePlantOrder,
+  productiveCapacityUnits,
+} from "@/lib/corporations/wholePlants/rules";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
 import { healRetoolStockBasis, type RetoolStockBasisHeal } from "@/lib/corporations/retoolRescale";
 import {
@@ -50,6 +58,7 @@ export interface PlantsCapacityInput {
    */
   activeCapacityPercent?: number | null;
   plantsEnabled: boolean;
+  plantsMixPriceYield?: number;
   isFlipTurn: boolean;
   preFlipNameplateRevenue: number;
   strategySupply: Partial<Record<CommodityType, number>> | undefined;
@@ -76,6 +85,7 @@ export interface PlantsCapacityInput {
    * and the stock stays a whole number of plants (corporations/wholePlants).
    */
   wholePlants?: boolean;
+  skipSettlementOwnedCapacity?: boolean;
 }
 
 export interface PlantsCapacityResult {
@@ -146,21 +156,24 @@ export function computePlantsCapacity(input: PlantsCapacityInput): PlantsCapacit
     Number.isFinite(sector.otherOpexPerUnitAnchor)
       ? sector.otherOpexPerUnitAnchor
       : null;
-  const healedOpex = healRetoolStockBasis({
-    plantsEnabled: plantsEnabled && !embargoLegacyMothball,
-    isAutoRetool: corp.ceoType === "npp" || sector.autoStrategyAdoptedAtTurn != null,
-    sectorType: sector.sectorType as CorporationType,
-    strategyId: sector.strategyId,
-    transitionFromStrategyId: sector.transitionFromStrategyId,
-    transitionStartTurn: sector.transitionStartTurn,
-    plantsStartTurn: sector.plantsStartTurn,
-    retoolRescaleApplied: sector.retoolRescaleApplied,
-    capitalStock:
-      typeof sector.capitalStock === "number" && Number.isFinite(sector.capitalStock)
-        ? sector.capitalStock
-        : undefined,
-    otherOpexPerUnitAnchor: storedOtherOpexAnchor ?? undefined,
-  });
+  const healedOpex =
+    input.skipSettlementOwnedCapacity && !sector.transitionFromStrategyId
+      ? null
+      : healRetoolStockBasis({
+          plantsEnabled: plantsEnabled && !embargoLegacyMothball,
+          isAutoRetool: corp.ceoType === "npp" || sector.autoStrategyAdoptedAtTurn != null,
+          sectorType: sector.sectorType as CorporationType,
+          strategyId: sector.strategyId,
+          transitionFromStrategyId: sector.transitionFromStrategyId,
+          transitionStartTurn: sector.transitionStartTurn,
+          plantsStartTurn: sector.plantsStartTurn,
+          retoolRescaleApplied: sector.retoolRescaleApplied,
+          capitalStock:
+            typeof sector.capitalStock === "number" && Number.isFinite(sector.capitalStock)
+              ? sector.capitalStock
+              : undefined,
+          otherOpexPerUnitAnchor: storedOtherOpexAnchor ?? undefined,
+        });
   // The capacity the advance starts from is on the destination basis: either
   // it was converted at the retool boundary, or the heal above converted it
   // just now. Running the advance off unconverted stock is what mints the
@@ -220,45 +233,57 @@ export function computePlantsCapacity(input: PlantsCapacityInput): PlantsCapacit
     : 0;
   const plantsPrevStock = plantsBaseStock + landedBuildUnits;
   const continuousOwnedCapacity = plantsEnabled
-    ? advanceCapitalStock({
-        // max() is a ONE-TIME migration keyed off the absent ramp anchor.
-        // Applying it every turn would re-lift capacity to current revenue implies,
-        // reintroducing compounding nameplate and cancelling depreciation.
-        //
-        // CAPITAL_SEED_HEADROOM on the nameplate arm only: capital seeding gives 1.1x
-        // slack, so the same factor here keeps post-flip sectors from starting pinned
-        // at 100% utilization. `storedCapacity` is not scaled, since stored capital
-        // already carries its own headroom history.
-        //
-        // Capacity from build orders landing this turn is added before the advance so
-        // the plant produces its landing turn.
-        prevStock: plantsPrevStock,
-        currentGrowthRate: 0,
-      }) * recessionFactorOf(input.recessionCapacityFactor)
+    ? (input.skipSettlementOwnedCapacity
+        ? Math.max(0, plantsPrevStock * (1 - CAPITAL_DEPRECIATION_PER_TURN))
+        : advanceCapitalStock({
+            // max() is a ONE-TIME migration keyed off the absent ramp anchor.
+            // Applying it every turn would re-lift capacity to current revenue implies,
+            // reintroducing compounding nameplate and cancelling depreciation.
+            //
+            // CAPITAL_SEED_HEADROOM on the nameplate arm only: capital seeding gives 1.1x
+            // slack, so the same factor here keeps post-flip sectors from starting pinned
+            // at 100% utilization. `storedCapacity` is not scaled, since stored capital
+            // already carries its own headroom history.
+            //
+            // Capacity from build orders landing this turn is added before the advance so
+            // the plant produces its landing turn.
+            prevStock: plantsPrevStock,
+            currentGrowthRate: 0,
+          })) * recessionFactorOf(input.recessionCapacityFactor)
     : 0;
+  const wholePlantSize = input.wholePlants ? plantSizeForSector(sector) : 0;
+  const skipWholePlantChange =
+    input.skipSettlementOwnedCapacity &&
+    input.wholePlants &&
+    isWholePlantOrder(plantsPrevStock, wholePlantSize) &&
+    (sector.plantUnitRemainder ?? 0) < wholePlantSize * (1 - 1e-9) &&
+    (sector.plantWearUnits ?? 0) + Math.max(0, plantsPrevStock - continuousOwnedCapacity) <
+      wholePlantSize * (1 - 1e-9);
   // Whole plants: the continuous decay above is wear, not lost stock. A plant
   // comes off when the wear reaches one plant; the last plant never wears out.
   const wholePlantChange =
-    plantsEnabled && input.wholePlants
+    plantsEnabled && input.wholePlants && !skipWholePlantChange
       ? applyPlantChange(
           {
             capitalStock: plantsPrevStock,
             plantUnitRemainder: sector.plantUnitRemainder,
             plantWearUnits: sector.plantWearUnits,
           },
-          plantSizeForSector(sector),
+          wholePlantSize,
           { lossUnits: Math.max(0, plantsPrevStock - continuousOwnedCapacity) }
         )
       : null;
   const plantsOwnedCapacity = wholePlantChange
     ? wholePlantChange.capitalStock
-    : continuousOwnedCapacity;
+    : skipWholePlantChange
+      ? plantsPrevStock
+      : continuousOwnedCapacity;
   const plantLedger = wholePlantChange
     ? {
         plantCount: wholePlantChange.plantCount,
         plantUnitRemainder: wholePlantChange.plantUnitRemainder,
       }
-    : plantsEnabled
+    : plantsEnabled && !input.skipSettlementOwnedCapacity
       ? seedPlantLedger(sector, plantsOwnedCapacity)
       : null;
   // ─── P5: the PAID BASIS of that capacity ──────────────────────────────────
@@ -285,18 +310,20 @@ export function computePlantsCapacity(input: PlantsCapacityInput): PlantsCapacit
     : plantsPrevStock > 0
       ? plantsOwnedCapacity / plantsPrevStock
       : 1;
-  const priorCapacityBookAnchor =
-    typeof sector.capacityBookAnchor === "number" &&
-    Number.isFinite(sector.capacityBookAnchor) &&
-    sector.capacityBookAnchor >= 0
+  const priorCapacityBookAnchor = input.skipSettlementOwnedCapacity
+    ? 0
+    : typeof sector.capacityBookAnchor === "number" &&
+        Number.isFinite(sector.capacityBookAnchor) &&
+        sector.capacityBookAnchor >= 0
       ? sector.capacityBookAnchor
       : plantsBaseStock * capacityUnitPriceAnchor;
-  const capacityBookAnchor = plantsEnabled
-    ? Math.max(
-        0,
-        (priorCapacityBookAnchor + landedBuildCostAnchor) * plantsCapacityDepreciationFactor
-      )
-    : 0;
+  const capacityBookAnchor =
+    plantsEnabled && !input.skipSettlementOwnedCapacity
+      ? Math.max(
+          0,
+          (priorCapacityBookAnchor + landedBuildCostAnchor) * plantsCapacityDepreciationFactor
+        )
+      : 0;
   // Price per output unit of the sector's mix — the inverse of the Σ rate/base
   // term impliedOutputUnits applies, so `units × mixPrice` recovers the revenue
   // those units imply. 0 only for a sector whose output mix genuinely prices to
@@ -307,12 +334,15 @@ export function computePlantsCapacity(input: PlantsCapacityInput): PlantsCapacit
   // 0 plus a starter build) is an absorbing zero. Yield is scale-free, so it
   // matches the positive-revenue case and keeps working at revenue 0.
   const plantsMixPriceYield = plantsEnabled
-    ? unitYieldForSupply(strategySupply ?? {}, eraUnitScale)
+    ? (input.plantsMixPriceYield ?? unitYieldForSupply(strategySupply ?? {}, eraUnitScale))
     : 0;
   const plantsMixPrice = plantsMixPriceYield > 0 ? 1 / plantsMixPriceYield : 0;
   const plantsCapacity =
-    productiveCapacityUnits(plantsOwnedCapacity, wholePlantChange?.plantUnitRemainder) *
-    retoolCapacityRatio;
+    productiveCapacityUnits(
+      plantsOwnedCapacity,
+      wholePlantChange?.plantUnitRemainder ??
+        (skipWholePlantChange ? sector.plantUnitRemainder : undefined)
+    ) * retoolCapacityRatio;
   const priorProductionUnitRatio = plantsEnabled ? retoolMeasurementRatio(retoolBasis) : 1;
   // Nameplate plants writes back to `sector.revenue`: owned capacity at mix
   // prices. It must NOT be the realized figure. `sector.revenue` is re-read as

@@ -18,6 +18,7 @@ type ProposalType =
   | "merge"
   | "electionMethod"
   | "electionDuration"
+  | "interimChairAppointment"
   | "removeOfficeHolder"
   | "transactionApprovalMode"
   | "fundsApprovalPolicy";
@@ -68,6 +69,7 @@ export function CreateProposalForm({
   currentTransactionApprovalMode,
   currencyCode,
   removalLocks = [],
+  interimChairOpportunity = null,
   onCreated,
 }: {
   country: string;
@@ -78,6 +80,11 @@ export function CreateProposalForm({
   currentTransactionApprovalMode: TransactionApprovalMode;
   currencyCode?: string;
   removalLocks?: RemovalLockView[];
+  interimChairOpportunity?: {
+    vacancyId: string;
+    electionId: string;
+    candidates: { id: string; name: string }[];
+  } | null;
   onCreated: () => void;
 }) {
   const lockFor = (o: OfficerOption) =>
@@ -138,12 +145,13 @@ export function CreateProposalForm({
       const res = await fetch(`${partyApiUrl(country, partyId)}`);
       if (res.ok) {
         type LeaderInfo = { id: string; name: string } | null;
-        type Member = { id: string; name: string; isCommitteeMember?: boolean };
+        type Member = { id: string; name: string };
         const data = (await res.json()) as {
           chair?: LeaderInfo;
           viceChair?: LeaderInfo;
           treasurer?: LeaderInfo;
           members?: Member[];
+          committeeIds?: string[];
           campaigners?: { id: string; name: string }[];
           leadershipTitles?: PartyLeadershipTitles;
         };
@@ -173,7 +181,7 @@ export function CreateProposalForm({
           });
         }
         for (const m of data.members ?? []) {
-          if (m.isCommitteeMember) {
+          if (data.committeeIds?.includes(m.id)) {
             opts.push({
               id: m.id,
               name: m.name,
@@ -240,6 +248,19 @@ export function CreateProposalForm({
           return;
         }
         body = { type, durationTurns: electionDurationTurns };
+      } else if (type === "interimChairAppointment") {
+        const candidate = interimChairOpportunity?.candidates.find((o) => o.id === removeOfficerId);
+        if (!candidate || !interimChairOpportunity) {
+          setMsg("Select an eligible committee member");
+          setSubmitting(false);
+          return;
+        }
+        body = {
+          type,
+          targetCharacterId: candidate.id,
+          vacancyId: interimChairOpportunity.vacancyId,
+          electionId: interimChairOpportunity.electionId,
+        };
       } else if (type === "removeOfficeHolder") {
         if (!removeOfficerId) {
           setMsg("Select an officer to remove");
@@ -330,6 +351,7 @@ export function CreateProposalForm({
             "electionMethod",
             "electionDuration",
             "removeOfficeHolder",
+            ...(interimChairOpportunity ? ["interimChairAppointment"] : []),
             "transactionApprovalMode",
             "fundsApprovalPolicy",
             ...(isChair ? ["merge"] : []),
@@ -352,13 +374,15 @@ export function CreateProposalForm({
                   ? "Election method"
                   : t === "electionDuration"
                     ? "Election duration"
-                    : t === "removeOfficeHolder"
-                      ? "Remove officer"
-                      : t === "transactionApprovalMode"
-                        ? "Approval mode"
-                        : t === "fundsApprovalPolicy"
-                          ? "Funds limits"
-                          : "Merge"}
+                    : t === "interimChairAppointment"
+                      ? "Interim chair"
+                      : t === "removeOfficeHolder"
+                        ? "Remove officer"
+                        : t === "transactionApprovalMode"
+                          ? "Approval mode"
+                          : t === "fundsApprovalPolicy"
+                            ? "Funds limits"
+                            : "Merge"}
           </button>
         ))}
       </div>
@@ -485,6 +509,31 @@ export function CreateProposalForm({
       )}
 
       {/* Remove Officer */}
+      {type === "interimChairAppointment" && (
+        <div>
+          <label htmlFor="interim-chair-candidate" className="block text-body-sm text-muted mb-1">
+            Committee member to appoint
+          </label>
+          <select
+            id="interim-chair-candidate"
+            className="w-full bg-background border border-card-border rounded px-3 py-1.5 text-body"
+            value={removeOfficerId}
+            onChange={(e) => setRemoveOfficerId(e.target.value)}
+          >
+            <option value="">Select committee member...</option>
+            {interimChairOpportunity?.candidates.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+          <p className="text-body-sm text-muted mt-1">
+            The committee choice serves until the scheduled chair election. A selected vice chair
+            keeps that office.
+          </p>
+        </div>
+      )}
+
       {type === "removeOfficeHolder" && (
         <div>
           <label className="block text-body-sm text-muted mb-1">Officer to remove</label>

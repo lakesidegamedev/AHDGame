@@ -10,7 +10,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { getCabinetEstatesCollection } from "@/lib/db/collections/cabinetEstates";
-import { resolveEstatePortfolio } from "@/lib/constants/cabinetEstates";
+import { resolveEstatePortfolio } from "@/lib/cabinet/rules/estates";
 
 const fundSchema = z.object({
   fundingLevel: z.enum(["reduced", "standard", "enhanced"]),

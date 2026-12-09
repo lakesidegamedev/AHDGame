@@ -8,7 +8,7 @@ import {
 import { censusStateLean } from "@/lib/demographics/censusLean";
 import { demographicCategories } from "@/lib/seeds/calibration/groupModelCategories";
 import { registerAndGenerate, stateCensusData } from "@/lib/seeds/stateDemographics";
-import { stateCensusData1953 } from "@/lib/seeds/stateCensusData1953";
+import { stateCensusData1953 } from "@/lib/countries/us/data/usStateCensusData1953";
 
 const VOTES_1952: Record<string, number> = {
   AL: 426120,

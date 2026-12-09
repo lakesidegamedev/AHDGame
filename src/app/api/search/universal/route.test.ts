@@ -146,6 +146,27 @@ describe("GET /api/search/universal proposable legislation", () => {
     return body.results.filter((r) => r.type === "bill");
   }
 
+  it("finds live federal bills and existing legislation without repeating the same bill", async () => {
+    await setEnabledCountries(["UK"]);
+    const live = { _id: "live", title: "Transit Act", status: "active", sponsorName: "Sponsor" };
+    const legacy = { ...live, _id: "legacy", title: "Transit Renewal Act" };
+    vi.mocked(db.collection("bills").find({}).toArray).mockResolvedValue([live]);
+    vi.mocked(db.collection("legislation").find({}).toArray).mockResolvedValue([
+      { ...live, title: "Transit bill (old title)" },
+      legacy,
+    ]);
+    const results = await billResults("Transit");
+    expect(results.map((bill) => [bill.title, bill.href])).toEqual([
+      ["Transit Act", "/congress/bills/live"],
+      ["Transit Renewal Act", "/congress/bills/legacy"],
+    ]);
+    for (const name of ["bills", "legislation"]) {
+      expect(db.collectionMocks[name]!.find.mock.calls.at(-1)?.[0]).toMatchObject({
+        countryId: { $in: ["UK"] },
+      });
+    }
+  });
+
   it("surfaces the Universal Banking Charter Act option by its own name (#1751)", async () => {
     const { bankingSeparationLegislationTypes } =
       await import("@/lib/seeds/shared/bankingSeparationLegislation");

@@ -1,5 +1,5 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { WhippedFromVoteMap } from "./legislation";
 import type { IterationStampFields } from "./gameState";
 
@@ -15,6 +15,7 @@ export type CabinetNominationRejectionReason = "senate_vote" | "incompatible_ban
 
 export interface CabinetMember extends IterationStampFields {
   _id: ObjectId;
+  impeachmentFilingRevision?: number;
   countryId: CountryId;
   positionId: string;
   /**

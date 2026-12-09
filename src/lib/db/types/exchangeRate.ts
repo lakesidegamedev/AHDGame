@@ -1,10 +1,9 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
-import type { CurrencyCode, CurrencyCyclePressureRegime } from "@/lib/constants/currencies";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { CurrencyCode, CurrencyCyclePressureRegime } from "@/lib/constants/currencyCodes";
 import type { MonetaryRegime } from "@/lib/monetary/brettonWoods";
 import type { TurnSnapshot } from "./centralBank";
-import type { SubhourStepStamp } from "@/lib/turn/subhour/stepFraction";
-import type { SubhourForexBase } from "@/lib/turn/subhour/stepBase";
+import type { SubhourForexBase, SubhourStepStamp } from "./turnShapeMirrors";
 
 /** One row in the recent-interventions audit log (ring buffer, last 24 turns). */
 export interface InterventionRecord {

@@ -151,6 +151,7 @@
           "crisis": "Crisis or world event",
           "grant": "Government payment",
           "reward": "Reward",
+          "wallet_stimulus": "Wallet stimulus",
           "casino": "Casino",
           "staff_adjustment": "Adjustment by staff",
           "other": "Other"

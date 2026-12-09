@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { StateMetrics } from "@/lib/db/types";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { metricCategories } from "@/lib/constants/metricDefinitions";
 import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
 import type { CorporationType } from "@/lib/constants/corporations";
 import {
   computeStateMetricMarginModifier,
+  computeStateMetricMarginTotals,
   getBlendedStrategyMetricMarginProfile,
   getMetricStrategyCoverage,
   getStrategyMetricMarginProfile,
@@ -67,6 +68,62 @@ function extremeMetrics(): StateMetrics {
 }
 
 describe("sector metric margin profiles", () => {
+  it("fills the legacy total without recomputing the cached cap", () => {
+    let strategyReads = 0;
+    const input = {
+      sectorType: "manufacturing" as const,
+      get strategyId() {
+        strategyReads++;
+        return "standard";
+      },
+      stateMetrics: balancedLegacyMetrics(),
+      countryId: "US",
+      year: 1991,
+    };
+    const capped = computeStateMetricMarginTotals(input, true);
+    expect(strategyReads).toBeGreaterThan(1);
+
+    strategyReads = 0;
+    const full = computeStateMetricMarginTotals(input);
+    expect(strategyReads).toBe(1);
+    const detailed = computeStateMetricMarginModifier({
+      ...input,
+      stateMetrics: balancedLegacyMetrics(),
+    });
+    expect(full).toEqual({ cappedTotal: detailed.cappedTotal, legacyTotal: detailed.legacyTotal });
+    expect(capped).toEqual({ cappedTotal: full.cappedTotal, legacyTotal: 0 });
+    expect(computeStateMetricMarginTotals(input, true)).toBe(capped);
+    expect(computeStateMetricMarginTotals({ ...input, stateMetrics: null }, true)).toEqual({
+      cappedTotal: 0,
+      legacyTotal: 0,
+    });
+  });
+  it("matches detailed numeric totals across metrics, sectors, strategies and transitions", () => {
+    for (const metrics of [null, balancedLegacyMetrics(), extremeMetrics()]) {
+      for (const [sectorType, strategies] of Object.entries(SECTOR_STRATEGIES) as Array<
+        [CorporationType, (typeof SECTOR_STRATEGIES)[CorporationType]]
+      >) {
+        for (const strategy of strategies) {
+          for (const year of [null, 1953, 2027]) {
+            const input = {
+              sectorType,
+              strategyId: strategy.id,
+              transitionFromStrategyId: "standard",
+              transitionProgress: 0.4,
+              stateMetrics: metrics,
+              countryId: "US",
+              year,
+            };
+            const detailed = computeStateMetricMarginModifier(input);
+            expect(computeStateMetricMarginTotals(input)).toEqual({
+              cappedTotal: detailed.cappedTotal,
+              legacyTotal: detailed.legacyTotal,
+            });
+          }
+        }
+      }
+    }
+  });
   it("gives every official metric an effect or explicit neutral rationale for every strategy", () => {
     for (const [sectorType, strategies] of Object.entries(SECTOR_STRATEGIES) as Array<
       [CorporationType, (typeof SECTOR_STRATEGIES)[CorporationType]]
@@ -144,7 +201,7 @@ describe("sector metric margin profiles", () => {
 
   it("era existence gate: pre-window metrics contribute no signal; flag-off is untouched", () => {
     // Broadband's legacy formula is penalty-only (0 at high values), so use a
-    // LOW value that produces a real penalty contribution on the legacy path —
+    // LOW value that produces a real penalty contribution on the legacy path :
     // exactly the anachronistic malus the gate must remove in a 1953 world.
     const lowBroadband = (): StateMetrics => {
       const m = extremeMetrics();

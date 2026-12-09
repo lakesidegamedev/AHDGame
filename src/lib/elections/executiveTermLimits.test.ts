@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CareerEvent } from "@/lib/db/types";
+import type { CareerEvent } from "@/lib/db/types/character";
 import {
   getExecutiveTermLimit,
   getExecutiveTermsServed,

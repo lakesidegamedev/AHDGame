@@ -13,7 +13,7 @@ import type {
   NationalCommitteeElection,
   NationalCommitteeCandidate,
   NationalCommitteeVote,
-} from "@/lib/db/types";
+} from "@/lib/db/types/nationalCommitteeElection";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getGameTime } from "@/lib/time/gameTime";

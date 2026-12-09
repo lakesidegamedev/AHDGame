@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { trackAction } from "@/lib/observability/actionBreadcrumb";
 import { captureProductEvent } from "@/lib/analytics/capture";
-import { useAuthMe } from "@/contexts/AuthDataContext";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useToast } from "@/contexts/ToastContext";
@@ -14,7 +13,7 @@ import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
 import { BillProvisionsSection } from "@/components/legislature/BillProvisionsSection";
-import type { BillDetail } from "./types";
+import type { BillDetail } from "../../../../lib/legislature/dto/billDetail";
 import { chamberLabel } from "./billHelpers";
 import { otherChamber } from "@/lib/billLifecycleHelpers";
 import { BillHero } from "./components/BillHero";
@@ -27,6 +26,7 @@ import { OverrideChamberBar } from "./components/OverrideChamberBar";
 import { DeadlineCountdown } from "./components/DeadlineCountdown";
 import { WhippedBadge } from "@/components/bills/WhippedBadge";
 import { BillWhipPanel } from "@/components/bills/BillWhipPanel";
+import { BillPledgePanel } from "@/components/bills/BillPledgePanel";
 import { BillDiscussionPanel } from "@/components/bills/BillDiscussionPanel";
 import { VoteSeatingChart } from "@/components/legislature/dispatch/VoteSeatingChart";
 import {
@@ -36,6 +36,7 @@ import {
 import { getLegislativeProcess } from "@/lib/legislature/process";
 import { VetoMessageModal } from "@/app/country/[code]/region/[id]/office/tabs/legislation/VetoMessageModal";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { ConfidenceBillControl } from "./components/ConfidenceBillControl";
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
@@ -43,7 +44,6 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
   const params = useParams<{ id: string }>();
   const id = typeof params?.id === "string" ? params.id : undefined;
   const { showToast } = useToast();
-  const { user } = useAuthMe();
   const preset = useActivePreset();
   const [bill, setBill] = useState<BillDetail | null>(initialBill);
   const [loading, setLoading] = useState(initialBill === null);
@@ -277,6 +277,13 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
             bill.currentChamber === bill.originChamber ? bill.myVote : bill.myOtherChamberVote
           }
           onAction={(a) => void handleAction(a)}
+        />
+
+        <ConfidenceBillControl
+          designated={bill.confidenceMatter}
+          active={bill.confidenceMatterActive}
+          canDesignate={bill.canDesignateConfidence}
+          onDesignate={() => void handleAction("designate_confidence")}
         />
 
         {/* Messages */}
@@ -810,6 +817,9 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
                 </div>
               </div>
             )}
+
+            {/* Public information only: a pledge never binds the vote. */}
+            <BillPledgePanel billId={bill.id} />
 
             {/* Issue party whip — party leadership only */}
             <BillWhipPanel

@@ -1,4 +1,14 @@
-import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeAll,
+  beforeEach,
+  afterEach,
+  type MockInstance,
+} from "vitest";
+import type { logger } from "@/lib/observability/logger";
 
 // Mock node-cron
 vi.mock("node-cron", () => ({
@@ -36,13 +46,18 @@ vi.mock("@/lib/patreon/reconcile", () => ({
   runPatreonReconcile: mockRunPatreonReconcile,
 }));
 
-const { mockRunMarketTick, mockRunHalfHourTick } = vi.hoisted(() => ({
-  mockRunMarketTick: vi.fn(),
-  mockRunHalfHourTick: vi.fn(),
-}));
+const { mockRunMarketTick, mockRunHalfHourTick, mockRunNppSubhourTick, mockTrackCheckpoint } =
+  vi.hoisted(() => ({
+    mockRunMarketTick: vi.fn(),
+    mockRunHalfHourTick: vi.fn(),
+    mockRunNppSubhourTick: vi.fn(),
+    mockTrackCheckpoint: vi.fn((_kind: string, run: () => unknown) => run()),
+  }));
 // Tick bodies (lock handling, pricing) are tested in their own modules.
 vi.mock("@/lib/turn/subhour/marketTick", () => ({ runMarketTick: mockRunMarketTick }));
 vi.mock("@/lib/turn/subhour/halfHourTick", () => ({ runHalfHourTick: mockRunHalfHourTick }));
+vi.mock("@/lib/turn/subhour/nppSubhourTick", () => ({ runNppSubhourTick: mockRunNppSubhourTick }));
+vi.mock("@/lib/turn/subhour/checkpointTelemetry", () => ({ trackCheckpoint: mockTrackCheckpoint }));
 
 // Mock mongodb: the recovery sweep calls getDb() when idle. Other callbacks
 // that reach the real getDb do so inside their own try/catch, so a stubbed
@@ -51,9 +66,14 @@ vi.mock("@/lib/mongodb", () => ({
   getDb: mockGetDb,
 }));
 
+const mockSetSentryTag = vi.hoisted(() => vi.fn());
+
 // Mock @sentry/nextjs — withMonitor must forward to the wrapped fn so cron logic still runs.
 vi.mock("@sentry/nextjs", () => ({
   withMonitor: vi.fn((_slug: string, fn: () => unknown | Promise<unknown>) => fn()),
+  withScope: vi.fn((fn: (scope: { setTag: typeof mockSetSentryTag }) => void) =>
+    fn({ setTag: mockSetSentryTag })
+  ),
   captureException: vi.fn(),
   captureMessage: vi.fn(),
 }));
@@ -69,18 +89,13 @@ describe("cron jobs", () => {
   let mockGetGameState: ReturnType<typeof vi.fn>;
   let mockInitializeGameState: ReturnType<typeof vi.fn>;
   let mockShouldFireBackupTurn: ReturnType<typeof vi.fn>;
-  let consoleLogSpy: ReturnType<typeof vi.spyOn>;
-  let consoleErrorSpy: ReturnType<typeof vi.fn>;
-
-  // Cold transforms belong to suite setup, outside the lifecycle assertion timeout.
-  beforeAll(async () => {
-    await import("./cron");
-  }, 30_000);
+  let infoSpy: MockInstance<typeof logger.info>;
+  let errorSpy: MockInstance<typeof logger.error>;
 
   // Module loading has its own setup budget; cron callback assertions keep their timeout.
   beforeAll(async () => {
     await import("./cron");
-  }, 30_000);
+  }, 120_000);
 
   beforeEach(async () => {
     const cron = await import("node-cron");
@@ -91,8 +106,9 @@ describe("cron jobs", () => {
     mockGetGameState = vi.mocked(turnSystem.getGameState);
     mockInitializeGameState = vi.mocked(turnSystem.initializeGameState);
     mockShouldFireBackupTurn = vi.mocked(backupFireGuard.shouldFireBackupTurn);
-    consoleLogSpy = vi.spyOn(console, "log").mockImplementation(() => {});
-    consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { logger } = await import("@/lib/observability/logger");
+    infoSpy = vi.spyOn(logger, "info").mockImplementation(() => {});
+    errorSpy = vi.spyOn(logger, "error");
     vi.clearAllMocks();
     mockRunShareFillRecoveryPass.mockResolvedValue({
       status: "completed",
@@ -136,8 +152,8 @@ describe("cron jobs", () => {
   }
 
   afterEach(() => {
-    consoleLogSpy.mockRestore();
-    consoleErrorSpy.mockRestore();
+    infoSpy.mockRestore();
+    errorSpy.mockRestore();
     vi.unstubAllEnvs();
     vi.resetModules();
   });
@@ -314,11 +330,7 @@ describe("cron jobs", () => {
       await initializeCronJobs();
       await initializeCronJobs(); // Call twice to test stop logic
 
-      // Eight cron jobs: turn processing, backup turn, stuck turn-lock recovery
-      // sweep, stock exchange refresh, fog of war, player random events sweep,
-      // the share-fill recovery sweep and the stale-lock watchdog. All share the
-      // same mocked handle, so stop() is called once per active job on re-init.
-      expect(mockCronJob.stop).toHaveBeenCalledTimes(8);
+      expect(mockCronJob.stop).toHaveBeenCalledTimes(12);
     });
 
     it("logs initialization message", async () => {
@@ -337,8 +349,10 @@ describe("cron jobs", () => {
       const { initializeCronJobs } = await import("./cron");
       await initializeCronJobs();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Cron jobs initialized")
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        expect.stringContaining("Cron jobs initialized"),
+        expect.objectContaining({ turnSchedule: expect.any(String) })
       );
     });
   });
@@ -361,9 +375,7 @@ describe("cron jobs", () => {
       const callback = mockSchedule.mock.calls[0][1];
       await callback();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Game state not found")
-      );
+      expect(infoSpy).toHaveBeenCalledWith("Cron", expect.stringContaining("Game state not found"));
       expect(mockProcessTurn).not.toHaveBeenCalled();
     });
 
@@ -387,8 +399,9 @@ describe("cron jobs", () => {
       const callback = mockSchedule.mock.calls[0][1];
       await callback();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Turn system is not active")
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        expect.stringContaining("Turn system is not active")
       );
       expect(mockProcessTurn).not.toHaveBeenCalled();
     });
@@ -415,8 +428,9 @@ describe("cron jobs", () => {
       const callback = mockSchedule.mock.calls[0][1];
       await callback();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Turn processing skipped — turn already in progress")
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        expect.stringContaining("Turn processing skipped; turn already in progress")
       );
       expect(mockProcessTurn).not.toHaveBeenCalled();
     });
@@ -506,11 +520,9 @@ describe("cron jobs", () => {
       const callback = mockSchedule.mock.calls[0][1] as () => Promise<void>;
       await callback();
 
-      const tickFiredLog = consoleLogSpy.mock.calls.findIndex((args: unknown[]) =>
-        args.some((a) => typeof a === "string" && a.includes("[Cron] tick fired"))
-      );
-      const turnCheckLog = consoleLogSpy.mock.calls.findIndex((args: unknown[]) =>
-        args.some((a) => typeof a === "string" && a.includes("Turn check triggered"))
+      const tickFiredLog = infoSpy.mock.calls.findIndex(([, message]) => message === "tick fired");
+      const turnCheckLog = infoSpy.mock.calls.findIndex(
+        ([, message]) => message === "Turn check triggered"
       );
       expect(tickFiredLog).toBeGreaterThanOrEqual(0);
       expect(turnCheckLog).toBeGreaterThanOrEqual(0);
@@ -533,10 +545,9 @@ describe("cron jobs", () => {
       const callback = mockSchedule.mock.calls[0][1] as () => Promise<void>;
       await callback();
 
-      const completedLog = consoleLogSpy.mock.calls.some((args: unknown[]) =>
-        args.some((a) => typeof a === "string" && /\[Cron\] tick completed in \d+ms/.test(a))
-      );
-      expect(completedLog).toBe(true);
+      expect(infoSpy).toHaveBeenCalledWith("Cron", "tick completed", {
+        durationMs: expect.any(Number),
+      });
     });
 
     it("logs tick-failed with elapsed timing and does NOT reject the cron callback when Sentry.withMonitor throws", async () => {
@@ -564,17 +575,20 @@ describe("cron jobs", () => {
       // Must NOT reject — that would crash the process via unhandledRejection.
       await expect(callback()).resolves.toBeUndefined();
 
-      const failedLog = consoleErrorSpy.mock.calls.some((args: unknown[]) =>
-        args.some((a) => typeof a === "string" && /\[Cron\] tick failed after \d+ms/.test(a))
+      expect(errorSpy).toHaveBeenCalledWith(
+        "turnCron",
+        "tick failed (withMonitor threw)",
+        expect.any(Error),
+        { durationMs: expect.any(Number) }
       );
-      expect(failedLog).toBe(true);
 
       // Also forwards to Sentry so the alerting path doesn't regress vs. the
       // previous unhandledRejection → crashCapture → exit behavior.
+      expect(mockSetSentryTag).toHaveBeenCalledWith("op", "withMonitor");
       expect(vi.mocked(Sentry.captureException)).toHaveBeenCalledWith(
         expect.any(Error),
         expect.objectContaining({
-          tags: expect.objectContaining({ component: "turnCron", op: "withMonitor" }),
+          tags: { component: "turnCron" },
         })
       );
     });
@@ -606,15 +620,9 @@ describe("cron jobs", () => {
       await callback();
 
       expect(mockProcessTurn).toHaveBeenCalled();
-      // Check that log was called with the result object (any call containing "Turn processing result")
-      const logCalls = consoleLogSpy.mock.calls;
-      const foundResultLog = logCalls.some((call: unknown[]) =>
-        call.some(
-          (arg: unknown) =>
-            typeof arg === "string" && arg.includes("[Cron] Turn processing result:")
-        )
-      );
-      expect(foundResultLog).toBe(true);
+      expect(infoSpy).toHaveBeenCalledWith("Cron", "Turn processing result", {
+        result: expect.objectContaining({ corporationsProcessed: 10, sectorsProcessed: 25 }),
+      });
     });
 
     it("logs error when turn processing fails", async () => {
@@ -638,14 +646,9 @@ describe("cron jobs", () => {
       const callback = mockSchedule.mock.calls[0][1] as unknown as () => Promise<void>;
       await callback();
 
-      // Check that error was logged with the message
-      const errorCalls = consoleErrorSpy.mock.calls;
-      const foundErrorLog = errorCalls.some((call) =>
-        call.some(
-          (arg) => typeof arg === "string" && arg.includes("[Cron] Error in turn processing:")
-        )
-      );
-      expect(foundErrorLog).toBe(true);
+      expect(errorSpy).toHaveBeenCalledWith("cron", "Error in turn processing", expect.any(Error), {
+        job: "turn",
+      });
     });
 
     it("logs cron trigger with timestamp", async () => {
@@ -669,14 +672,9 @@ describe("cron jobs", () => {
       const callback = mockSchedule.mock.calls[0][1] as unknown as () => Promise<void>;
       await callback();
 
-      // Check that log was called with timestamp
-      const logCalls = consoleLogSpy.mock.calls;
-      const foundTimestampLog = logCalls.some((call: unknown[]) =>
-        call.some(
-          (arg: unknown) => typeof arg === "string" && arg.includes("Turn check triggered at")
-        )
-      );
-      expect(foundTimestampLog).toBe(true);
+      expect(infoSpy).toHaveBeenCalledWith("Cron", "Turn check triggered", {
+        at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      });
     });
 
     it("reports a Sentry cron-monitor check-in on every callback fire", async () => {
@@ -817,8 +815,9 @@ describe("cron jobs", () => {
       const backupCallback = mockSchedule.mock.calls[1][1];
       await backupCallback();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Backup turn skipped — turn already in progress")
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        expect.stringContaining("Backup turn skipped; turn already in progress")
       );
       expect(mockProcessTurn).not.toHaveBeenCalled();
     });
@@ -878,8 +877,9 @@ describe("cron jobs", () => {
       await backupCallback();
 
       expect(mockShouldFireBackupTurn).toHaveBeenCalled();
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Backup turn skipped — primary already processed this hour")
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        expect.stringContaining("Backup turn skipped; primary already processed this hour")
       );
       expect(mockProcessTurn).not.toHaveBeenCalled();
     });
@@ -912,13 +912,9 @@ describe("cron jobs", () => {
 
       expect(mockShouldFireBackupTurn).toHaveBeenCalled();
       expect(mockProcessTurn).toHaveBeenCalled();
-      const logCalls = consoleLogSpy.mock.calls;
-      const foundBackupLog = logCalls.some((call: unknown[]) =>
-        call.some(
-          (arg: unknown) => typeof arg === "string" && arg.includes("[Cron] Backup turn processed:")
-        )
-      );
-      expect(foundBackupLog).toBe(true);
+      expect(infoSpy).toHaveBeenCalledWith("Cron", "Backup turn processed", {
+        result: expect.objectContaining({ corporationsProcessed: 10, sectorsProcessed: 25 }),
+      });
     });
   });
 
@@ -1118,8 +1114,9 @@ describe("cron jobs", () => {
       await initializeCronJobs();
       await findScheduledCallback(SHARE_FILL_RECOVERY_SCHEDULE)();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Share-fill recovery skipped - world inactive")
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        expect.stringContaining("Share-fill recovery skipped - world inactive")
       );
       expect(mockGetDb).not.toHaveBeenCalled();
       expect(mockRunShareFillRecoveryPass).not.toHaveBeenCalled();
@@ -1134,8 +1131,9 @@ describe("cron jobs", () => {
       await initializeCronJobs();
       await findScheduledCallback(SHARE_FILL_RECOVERY_SCHEDULE)();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Share-fill recovery skipped - world inactive")
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        expect.stringContaining("Share-fill recovery skipped - world inactive")
       );
       expect(mockGetDb).not.toHaveBeenCalled();
       expect(mockRunShareFillRecoveryPass).not.toHaveBeenCalled();
@@ -1155,8 +1153,9 @@ describe("cron jobs", () => {
       await initializeCronJobs();
       await findScheduledCallback(SHARE_FILL_RECOVERY_SCHEDULE)();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Share-fill recovery skipped — turn in progress")
+      expect(infoSpy).toHaveBeenCalledWith(
+        "Cron",
+        expect.stringContaining("Share-fill recovery skipped; turn in progress")
       );
       expect(mockGetDb).not.toHaveBeenCalled();
       expect(mockRunShareFillRecoveryPass).not.toHaveBeenCalled();
@@ -1258,10 +1257,42 @@ describe("cron jobs", () => {
       mockRunMarketTick.mockResolvedValueOnce(null);
       await init();
       await findScheduledCallback(STOCK_EXCHANGE_SCHEDULE)();
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Market tick skipped")
-      );
+      expect(infoSpy).toHaveBeenCalledWith("Cron", expect.stringContaining("Market tick skipped"));
     });
+  });
+
+  it("runs each NPP group in its own checkpoint and replaces and stops all schedules", async () => {
+    const handles = new Map<string, { stop: ReturnType<typeof vi.fn> }>();
+    mockSchedule.mockImplementation((expression: string) => {
+      const handle = { start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() };
+      handles.set(expression, handle);
+      return handle;
+    });
+    mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
+    const { initializeCronJobs, restartCronWithSchedule, stopCronJobs } = await import("./cron");
+    const schedules = ["12,16 * * * *", "19,26 * * * *", "39 * * * *", "48 * * * *"];
+
+    await initializeCronJobs();
+    for (const schedule of schedules) await findScheduledCallback(schedule)();
+    expect(mockRunNppSubhourTick.mock.calls).toEqual([
+      ["postTurn"],
+      ["groupA"],
+      ["groupB"],
+      ["preTurn"],
+    ]);
+    expect(mockTrackCheckpoint.mock.calls.map(([kind]) => kind)).toEqual([
+      "npp-post-turn",
+      "npp-group-a",
+      "npp-group-b",
+      "npp-pre-turn",
+    ]);
+
+    const initialHandles = schedules.map((schedule) => handles.get(schedule)!);
+    await restartCronWithSchedule();
+    for (const handle of initialHandles) expect(handle.stop).toHaveBeenCalledTimes(1);
+    const restartedHandles = schedules.map((schedule) => handles.get(schedule)!);
+    stopCronJobs();
+    for (const handle of restartedHandles) expect(handle.stop).toHaveBeenCalledTimes(1);
   });
 
   describe("stopCronJobs", () => {
@@ -1284,9 +1315,7 @@ describe("cron jobs", () => {
       stopCronJobs();
 
       expect(mockCronJob.stop).toHaveBeenCalled();
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Cron jobs stopped")
-      );
+      expect(infoSpy).toHaveBeenCalledWith("Cron", expect.stringContaining("Cron jobs stopped"));
     });
 
     it("logs stop message even when cron job is not initialized", async () => {
@@ -1295,9 +1324,7 @@ describe("cron jobs", () => {
       const { stopCronJobs } = await import("./cron");
       stopCronJobs();
 
-      expect(consoleLogSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Cron] Cron jobs stopped")
-      );
+      expect(infoSpy).toHaveBeenCalledWith("Cron", expect.stringContaining("Cron jobs stopped"));
     });
   });
 
@@ -1378,15 +1405,19 @@ describe("cron jobs with TURN_CRON_MINUTE=30", () => {
       isActive: true,
       fastMode: false,
     } as any);
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    const { logger } = await import("@/lib/observability/logger");
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
 
     const { initializeCronJobs, MARKET_TICK_SCHEDULE } = await import("./cron");
     await initializeCronJobs();
 
+    info.mockRestore();
     const expressions = schedule.mock.calls.map((call) => call[0]);
     expect(expressions.filter((e) => e === "30 * * * *")).toHaveLength(2); // turn + fog of war
     expect(expressions).toContain("0 * * * *"); // backup tick
     expect(expressions).toContain(MARKET_TICK_SCHEDULE);
+    expect(expressions).toContain("49,56 * * * *");
+    expect(expressions).toContain("9 * * * *");
     expect(MARKET_TICK_SCHEDULE).toBe("15,45 * * * *");
   }, 30_000);
 });

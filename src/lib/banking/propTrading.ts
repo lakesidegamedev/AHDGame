@@ -2,7 +2,7 @@ import { ObjectId, type Db } from "mongodb";
 import type { BankCharter, PropPosition } from "@/lib/db/types/bank";
 import type { Bond } from "@/lib/db/types/bond";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { IndexFund } from "@/lib/db/types/indexFund";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { ZOD_CURRENCY_ENUM } from "@/lib/constants/currencies";
@@ -13,7 +13,7 @@ import {
   resolveCorpLiquidCurrencyCode,
   shareTradeAnchorValue,
 } from "@/lib/currency/corporationCapital";
-import { mayDistribute } from "./capitalAdequacy";
+import { mayDistribute, type BalanceSheetOptions } from "./rules/balanceSheet";
 import { getCashReserves } from "./bankCash";
 import { charterMay } from "@/lib/banking/rules/capabilities";
 import { settlePropBookChange } from "./propSettlement";
@@ -28,7 +28,6 @@ import { addPropForexVolume } from "./rules/propForexFees";
 import { loadBankingPolicy } from "./policy";
 import { allowedPropOpeningAssets } from "./rules/propAssets";
 import { savingsReadsAuthoritative } from "./rules/policy";
-import type { BalanceSheetOptions } from "./rules/balanceSheet";
 
 /**
  * Leverage math lives in the rules zone (`rules/propLeverage.ts`) so

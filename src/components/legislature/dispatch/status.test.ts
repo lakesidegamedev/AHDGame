@@ -36,6 +36,7 @@ describe("dispatchStatusMeta", () => {
       withdrawn: { tone: "error", live: false },
       filibustered: { tone: "error", live: false },
       proposed: { tone: "muted", live: false },
+      floor_denied: { tone: "muted", live: false },
     };
 
     for (const [status, expected] of Object.entries(EXPECTED)) {

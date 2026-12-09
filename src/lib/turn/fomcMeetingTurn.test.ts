@@ -180,7 +180,7 @@ describe("processFomcMeetings — chair seat rollover", () => {
     await processFomcMeetings(db as unknown as Db, 219, 1956, new Date());
 
     const $set = setOf(db);
-    expect($set.vacancyAwaitingAutomaticSelection).toBeUndefined();
+    expect($set.vacancyAwaitingAutomaticSelection).toBe(false);
     expect($set.chairSelectionPending).toBeUndefined();
   });
 
@@ -795,7 +795,7 @@ describe("castFomcBallot — live player votes", () => {
     const pendingMeeting = nppMajorityMeeting(108);
     pendingMeeting.ballots = pendingMeeting.ballots.map((ballot, index) => ({
       ...ballot,
-      vote: index < 3 ? "hike" : "cut",
+      vote: index < 2 ? "hike" : "cut",
     }));
     const db = makeDb({
       _id: "US",

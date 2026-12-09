@@ -2,7 +2,7 @@ import { europeanCommonMarketPairs } from "@/lib/internationalOrganizations/euro
 import type { OrganizationMembership } from "@/lib/db/types/internationalOrganization";
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { getOrganizationLegislationCollection } from "@/lib/db/collections";
 import { organizationMembershipsCollection } from "@/lib/db/repositories/organizationMemberships";
 
@@ -26,15 +26,20 @@ export type FtaPairSet = ReadonlySet<string>;
  * Load active FTA pairs and the European Community common market.
  * Each multilateral FTA contributes every C(n,2) pair from its `parties`.
  */
-export async function loadActiveFtaPairs(db: Db): Promise<Set<string>> {
+export async function loadActiveFtaPairs(
+  db: Db,
+  membershipDocs?: readonly Pick<OrganizationMembership, "countryId" | "organizationId">[]
+): Promise<Set<string>> {
   const col = await getOrganizationLegislationCollection(db);
   const [active, communityMembers] = await Promise.all([
     col
       .find({ type: "free_trade_agreement", status: "active" }, { projection: { parties: 1 } })
       .toArray(),
-    organizationMembershipsCollection(db)
-      .find({ organizationId: "EU" }, { projection: { countryId: 1 } })
-      .toArray(),
+    membershipDocs
+      ? Promise.resolve(membershipDocs.filter((member) => member.organizationId === "EU"))
+      : organizationMembershipsCollection(db)
+          .find({ organizationId: "EU" }, { projection: { countryId: 1 } })
+          .toArray(),
   ]);
 
   // The Community's common market is a membership obligation, not a second

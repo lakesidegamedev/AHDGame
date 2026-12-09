@@ -13,7 +13,7 @@ import {
   listFundSnapshots,
   getPosition,
 } from "@/lib/indexFunds/fundQueries";
-import type { IndexFundTransaction } from "@/lib/db/types";
+import type { IndexFundTransaction } from "@/lib/db/types/indexFund";
 import { buildFundNavMetrics } from "@/lib/indexFunds/fundNavMetrics";
 
 import { getOpenOrdersEscrowAnchor } from "@/lib/indexFunds/fundValuation";

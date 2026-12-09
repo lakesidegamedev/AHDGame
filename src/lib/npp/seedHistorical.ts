@@ -11,8 +11,13 @@ import { getHistoricalRosterEntry, type HistoricalRosterEntry } from "./historic
 import { NPP_ECONOMY_DEFAULTS } from "./economyDefaults";
 import { reserveSequentialIds } from "@/lib/db/sequentialId";
 import { escapeRegex } from "@/lib/utils/escapeRegex";
-import type { NPP, ElectedOfficial, OfficeType, PoliticalParty, State } from "@/lib/db/types";
-import { getPresetSeats, type HistoricalSeat } from "@/lib/constants/historicalSeats";
+import type { OfficeType } from "@/lib/db/types/character";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import { getPresetSeats } from "@/lib/seats/rules/historicalSeats";
+import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -27,10 +32,10 @@ import { CA_PARTY_SLUG_TO_NAME } from "@/lib/countries/ca/data/caParties";
  * name, or is in {@link INDEPENDENT_SLUGS}.
  *
  * Names MUST match the names in the seed files
- * (`src/lib/seeds/reference/politicalParties.ts`, `src/lib/seeds/uk/ukParties.ts`,
- * `src/lib/countries/jp/data/jpParties.ts`, `src/lib/seeds/de/deParties.ts`,
- * `src/lib/seeds/br/brParties.ts`, `src/lib/seeds/ie/ieParties.ts`,
- * `src/lib/seeds/cn/cnParties.ts`).
+ * (`src/lib/seeds/reference/politicalParties.ts`, `src/lib/countries/uk/data/ukParties.ts`,
+ * `src/lib/countries/jp/data/jpParties.ts`, `src/lib/countries/de/data/deParties.ts`,
+ * `src/lib/countries/br/data/brParties.ts`, `src/lib/countries/ie/data/ieParties.ts`,
+ * `src/lib/countries/cn/data/cnParties.ts`).
  */
 export const SLUG_TO_NAME: Record<string, string> = {
   // US
@@ -850,6 +855,18 @@ export async function seedHistoricalOfficials(
   log: (message: string) => void = console.warn
 ): Promise<SeedResult> {
   const seats = getPresetSeats(presetId);
+  if (presetId === "1953-default" || presetId === "1979-default") {
+    const { countryGameStatesCollection } = await import("@/lib/db/repositories/countryGameStates");
+    const country = await countryGameStatesCollection<{
+      _id: string;
+      ruColdWarRepublicRegions?: boolean;
+    }>(db).findOne({ _id: "RU" }, { projection: { ruColdWarRepublicRegions: 1 } });
+    if (country?.ruColdWarRepublicRegions) {
+      const { buildColdWarRepublicHistoricalSeats } =
+        await import("@/lib/countries/ru/data/coldWarRepublicHistoricalSeats");
+      seats.push(...buildColdWarRepublicHistoricalSeats(presetId));
+    }
+  }
   // Same idempotency contract as the econ-tier rosters: this seeds a country's
   // authored FULL chamber, so a second pass must converge, not append. A full
   // `resetGameWorld` wipes electedOfficials before this runs, making the guard a

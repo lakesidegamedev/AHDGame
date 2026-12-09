@@ -1,7 +1,9 @@
 "use client";
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useGameEvents } from "@/hooks/useGameEvents";
+import { CAUCUS_NPP_RECRUIT_COOLDOWN_TURNS } from "@/lib/constants/partyOrg";
 import { Slider } from "@/components/ui";
 import { normalizeDiscordInviteUrl } from "@/lib/discord/invite";
 import type {
@@ -44,6 +46,15 @@ export function ChairSubtab({
   setMsg: (text: string | null) => void;
 }) {
   const { state, dispatch } = useChairSubtabState(caucus);
+  const [declared, setDeclared] = useState(!!caucus.ideology);
+  const [economic, setEconomic] = useState(caucus.ideology?.economic ?? 0);
+  const [social, setSocial] = useState(caucus.ideology?.social ?? 0);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  useEffect(() => {
+    setDeclared(!!caucus.ideology);
+    setEconomic(caucus.ideology?.economic ?? 0);
+    setSocial(caucus.ideology?.social ?? 0);
+  }, [caucus.id, caucus.ideology?.economic, caucus.ideology?.social]);
   const {
     taxRate,
     name,
@@ -64,6 +75,7 @@ export function ChairSubtab({
     loadingRecruitableNpps,
     selectedRecruitNppId,
     caucusRecruitCooldownUntil,
+    caucusRecruitTurnsRemaining,
     recruitingNpp,
     memberSendAmount,
     nationalTransferAmount,
@@ -110,6 +122,7 @@ export function ChairSubtab({
         type: "SET_RECRUITABLES",
         options: data.items,
         cooldownUntil: data.cooldownUntil,
+        cooldownTurnsRemaining: data.cooldownTurnsRemaining,
       });
     } finally {
       dispatch({ type: "SET_LOADING_RECRUITABLES", value: false });
@@ -132,13 +145,35 @@ export function ChairSubtab({
     if (!isChair) {
       dispatch({ type: "SET_LOADING_MEMBERS", value: false });
       dispatch({ type: "SET_LOADING_RECRUITABLES", value: false });
-      dispatch({ type: "SET_RECRUITABLES", options: [], cooldownUntil: null });
+      dispatch({
+        type: "SET_RECRUITABLES",
+        options: [],
+        cooldownUntil: null,
+        cooldownTurnsRemaining: 0,
+      });
       return;
     }
     void loadPlayerMembers();
     void loadRecruitableNpps();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isChair, loadPlayerMembers, loadRecruitableNpps]);
+
+  useGameEvents(
+    () => {
+      void loadRecruitableNpps();
+    },
+    ["turn_complete"],
+    isChair && caucusRecruitTurnsRemaining > 0
+  );
+
+  useEffect(() => {
+    if (!isChair || !caucusRecruitCooldownUntil) return;
+    const timeout = window.setTimeout(
+      () => void loadRecruitableNpps(),
+      Math.max(0, Date.parse(caucusRecruitCooldownUntil) - Date.now())
+    );
+    return () => window.clearTimeout(timeout);
+  }, [isChair, caucusRecruitCooldownUntil, loadRecruitableNpps]);
 
   if (!isChair) {
     return (
@@ -167,6 +202,7 @@ export function ChairSubtab({
           motto: motto || undefined,
           discordInviteUrl: normalizedDiscordInviteUrl,
           taxRate,
+          ideology: declared ? { economic, social } : null,
         }),
       });
       const data = (await res.json()) as { success?: boolean; error?: string };
@@ -178,6 +214,29 @@ export function ChairSubtab({
       }
     } finally {
       dispatch({ type: "SET_SAVING_META", value: false });
+    }
+  }
+
+  async function uploadLogo(file: File) {
+    setUploadingLogo(true);
+    setMsg(null);
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      const res = await fetch(`${apiBase(countryCode, partyId)}/${caucus.slug}/logo`, {
+        method: "POST",
+        body: form,
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) setMsg(`Error: ${apiErrorText(data, "Failed to upload logo.")}`);
+      else {
+        setMsg("Success: Caucus logo updated.");
+        await Promise.all([refreshDetail(), refreshList()]);
+      }
+    } catch {
+      setMsg("Error: Failed to upload logo.");
+    } finally {
+      setUploadingLogo(false);
     }
   }
 
@@ -302,21 +361,78 @@ export function ChairSubtab({
   const selectedRecruitNpp =
     recruitableNpps.find((option) => option.id === selectedRecruitNppId) ?? null;
   const selectedRelationshipBadge = relationshipBadge(selectedRecruitNpp?.relationshipScore ?? 0);
-  const recruitmentStatusChip = caucusRecruitCooldownUntil
-    ? {
-        label: `${formatHoursMinutes(caucusRecruitCooldownUntil) ?? "Cooldown"} cooldown`,
-        className: "border-error/40 bg-error/15 text-error",
-      }
-    : {
-        label: "Recruitment available",
-        className: "border-success/40 bg-success/15 text-success",
-      };
+  const cooldownRemaining =
+    caucusRecruitTurnsRemaining > 0
+      ? `${caucusRecruitTurnsRemaining} ${caucusRecruitTurnsRemaining === 1 ? "turn" : "turns"}`
+      : caucusRecruitCooldownUntil && formatHoursMinutes(caucusRecruitCooldownUntil);
+  const recruitmentStatusChip =
+    cooldownRemaining || caucusRecruitCooldownUntil
+      ? {
+          label: cooldownRemaining
+            ? `Cooldown: ${cooldownRemaining} remaining`
+            : "Recruitment cooldown",
+          className: "border-error/40 bg-error/15 text-error",
+        }
+      : {
+          label: "Recruitment available",
+          className: "border-success/40 bg-success/15 text-success",
+        };
 
   return (
     <div className="space-y-4">
       {/* Settings */}
       <div className="space-y-3 rounded-lg border border-card-border bg-card p-5">
         <h3 className="text-body-lg font-semibold text-muted">Caucus settings</h3>
+        <label className="block text-body-sm text-muted">
+          Caucus logo (JPEG, PNG, WebP or GIF; up to 2 MB)
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            disabled={uploadingLogo}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void uploadLogo(file);
+              e.target.value = "";
+            }}
+            className="block mt-1"
+          />
+        </label>
+        <label className="block text-body-sm text-muted">
+          <input
+            type="checkbox"
+            checked={declared}
+            onChange={(e) => setDeclared(e.target.checked)}
+          />{" "}
+          Declare caucus ideology
+        </label>
+        {declared && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label>
+              Economic (left −5 to right +5)
+              <input
+                type="number"
+                min={-5}
+                max={5}
+                step={1}
+                value={economic}
+                onChange={(e) => setEconomic(Number(e.target.value))}
+                className="block w-full rounded border bg-background p-2"
+              />
+            </label>
+            <label>
+              Social (liberal −5 to traditional +5)
+              <input
+                type="number"
+                min={-5}
+                max={5}
+                step={1}
+                value={social}
+                onChange={(e) => setSocial(Number(e.target.value))}
+                className="block w-full rounded border bg-background p-2"
+              />
+            </label>
+          </div>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-body-sm text-muted">
             Name
@@ -411,8 +527,8 @@ export function ChairSubtab({
             <h3 className="text-body-lg font-semibold text-muted">Recruit NPP to caucus</h3>
             <p className="mt-2 text-body text-muted">
               Caucus recruitment is gated by the Chair&apos;s relationship with that NPP.
-              Relationship must be at least 60, and the caucus goes on a 12-hour cooldown after a
-              successful NPP recruitment.
+              Relationship must be at least 60. The caucus must wait
+              {` ${CAUCUS_NPP_RECRUIT_COOLDOWN_TURNS} turns`} after recruiting an NPP.
             </p>
           </div>
           <span
@@ -471,11 +587,6 @@ export function ChairSubtab({
                 </span>
               </div>
             </div>
-            {selectedRecruitNpp.cooldownUntil && (
-              <p className="mt-3 text-body-sm text-muted">
-                Cooldown remaining: {formatHoursMinutes(selectedRecruitNpp.cooldownUntil)}
-              </p>
-            )}
           </div>
         )}
 
@@ -485,6 +596,7 @@ export function ChairSubtab({
             onClick={recruitNppToCaucus}
             disabled={
               recruitingNpp ||
+              loadingRecruitableNpps ||
               !selectedRecruitNpp ||
               !selectedRecruitNpp.eligible ||
               !selectedRecruitNppId

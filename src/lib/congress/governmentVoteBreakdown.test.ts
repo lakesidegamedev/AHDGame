@@ -130,6 +130,22 @@ describe("computeCabinetNominationTally", () => {
     expect(filter.officeType).toBe("senate");
   });
 
+  it("preserves the single-ballot result for a House-only vote map", async () => {
+    const nomination = {
+      _id: new ObjectId(),
+      votes: {},
+      houseVotes: { [senatorId.toString()]: "for" as const },
+    };
+    const single = await computeCabinetNominationTally(
+      db as unknown as Db,
+      "US",
+      nomination.votes,
+      nomination.houseVotes
+    );
+    const batch = await computeCabinetNominationTallies(db as unknown as Db, "US", [nomination]);
+    expect(batch.get(nomination._id.toString())).toEqual(single);
+  });
+
   it("loads voter seat maps once for multiple active nominations", async () => {
     stubFind(db.collection("characters") as unknown as MockCollection, [
       { _id: senatorId, party: "1" },

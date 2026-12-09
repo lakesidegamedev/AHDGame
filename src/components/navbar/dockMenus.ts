@@ -1,5 +1,5 @@
 import type { CountryId } from "@/lib/constants/countriesCore";
-import { UK_NATIONS, UK_REGIONS } from "@/lib/constants/uk";
+import { UK_NATIONS, UK_REGIONS } from "@/lib/countries/uk/data/ukRegionDirectory";
 import {
   cabinetOfficeUrl,
   countryUrl,

@@ -1,10 +1,15 @@
 import type { ObjectId } from "mongodb";
-import type { CountryId } from "../../constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCoreTables";
 
 export type SenateClass = 1 | 2 | 3;
 
 export interface ElectedOfficial {
+  directiveRevision?: number;
   _id: ObjectId;
+  impeachmentFilingRevision?: number;
+  billConfidenceRevision?: number;
+  /** Serializes member-filed PM nominations with seat changes. */
+  pmNominationFence?: number;
   countryId?: CountryId;
   officeType:
     | "senate"
@@ -21,6 +26,8 @@ export interface ElectedOfficial {
   senateClass?: SenateClass;
   /** Governor-row fence for concurrent Senate vacancy appointments. */
   senateAppointmentRevision?: number;
+  /** Transaction fence for concurrent Senate expulsion filings. */
+  senateExpulsionRevision?: number;
   /** President-row fence for acting appointments and changes of administration. */
   actingAppointmentRevision?: number;
   /** Staggered multi-seat chamber class (e.g. JP Sangiin 1/2). Distinct from senateClass,

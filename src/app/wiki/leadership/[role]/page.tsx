@@ -4,7 +4,7 @@ import { Avatar } from "@/components/Avatar";
 import { notFound } from "next/navigation";
 import { getLeadershipData } from "@/lib/wiki/leadershipData";
 import { LEADERSHIP_FLAVOR } from "@/lib/wiki/leadershipFlavor";
-import type { LeadershipRole } from "@/lib/db/types";
+import type { LeadershipRole } from "@/lib/db/types/leadership";
 
 interface PageProps {
   params: Promise<{ role: string }>;

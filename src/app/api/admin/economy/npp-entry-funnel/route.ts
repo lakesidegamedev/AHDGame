@@ -2,7 +2,7 @@ import { withAdminRoute } from "@/lib/api/withAdminAuth";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { errorResponse } from "@/lib/api/errors";
-import type { NppMarketEntryFunnel } from "@/lib/db/types";
+import type { NppMarketEntryFunnel } from "@/lib/db/types/marketFormation";
 import { getDb } from "@/lib/mongodb";
 import { normalizeNppMarketEntryFunnel } from "@/lib/turn/npp/entryFunnelSnapshot";
 import { nppMarketEntryFunnelsCollection } from "@/lib/db/repositories/nppMarketEntryFunnels";

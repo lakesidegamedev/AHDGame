@@ -20,7 +20,7 @@ import {
   getSubNationalLegislatureKey,
 } from "./countries";
 import { COUNTRY_CURRENCY_MAP, FOREX_ACTIVE_COUNTRIES } from "./currencies";
-import { RU_NATIONALITIES_SEATS } from "./ruSeats";
+import { RU_NATIONALITIES_SEATS } from "../countries/ru/data/ruSeats";
 import {
   getOfficeTypeForChamber,
   getUpperChamberOfficeType,
@@ -650,17 +650,17 @@ describe("region id compaction/canonicalization (prefixed-region countries)", ()
   it("round-trips every prefixed country's seed roster", async () => {
     const { compactRegionCode, canonicalRegionId } = await import("./countries");
     const rosters = await Promise.all([
-      import("@/lib/seeds/fr/frRegions"),
-      import("@/lib/seeds/it/itRegions"),
-      import("@/lib/seeds/es/esRegions"),
-      import("@/lib/seeds/se/seRegions"),
-      import("@/lib/seeds/tr/trRegions"),
-      import("@/lib/seeds/hu/huRegions"),
-      import("@/lib/seeds/pl/plRegions"),
-      import("@/lib/seeds/ro/roRegions"),
-      import("@/lib/seeds/yu/yuRegions"),
-      import("@/lib/seeds/bg/bgRegions"),
-      import("@/lib/seeds/cs/csRegions"),
+      import("@/lib/countries/fr/data/frRegions"),
+      import("@/lib/countries/it/data/itRegions"),
+      import("@/lib/countries/es/data/esRegions"),
+      import("@/lib/countries/se/data/seRegions"),
+      import("@/lib/countries/tr/data/trRegions"),
+      import("@/lib/countries/hu/data/huRegions"),
+      import("@/lib/countries/pl/data/plRegions"),
+      import("@/lib/countries/ro/data/roRegions"),
+      import("@/lib/countries/yu/data/yuRegions"),
+      import("@/lib/countries/bg/data/bgRegions"),
+      import("@/lib/countries/cs/data/csRegions"),
     ]);
     for (const mod of rosters) {
       for (const region of mod.default) {

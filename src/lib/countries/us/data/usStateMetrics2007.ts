@@ -13,7 +13,7 @@
  * and only era-scale for the "1991" prefix, so these era-true values will
  * MIS-SCORE until a 2007 era band is added (deferred scoring rebalance).
  */
-import type { StateMetrics, StateMetricValue } from "@/lib/db/types";
+import type { StateMetrics, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import { withUniformMetricSet } from "@/lib/seeds/shared/uniformStateMetrics";
 import { states2007 } from "./usStates2007";
 

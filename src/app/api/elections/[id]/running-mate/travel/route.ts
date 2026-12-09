@@ -22,7 +22,9 @@ import {
 import { isSameCountry } from "@/lib/api/sameCountry";
 import { isCampaignUpgradeGeneralPhase } from "@/lib/elections/phases";
 import { getGameTime } from "@/lib/time/gameTime";
-import type { Campaign, ElectionCandidate, GameState } from "@/lib/db/types";
+import type { Campaign } from "@/lib/db/types/campaign";
+import type { ElectionCandidate } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
 import { z } from "zod";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

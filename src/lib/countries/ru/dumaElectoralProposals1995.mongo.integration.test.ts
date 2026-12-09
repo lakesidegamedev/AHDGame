@@ -8,7 +8,7 @@ import { processRussianAssemblyCampaigns } from "./assemblyCampaigns";
 import { certifyRussianDumaRepeat } from "./dumaRepeatResult";
 import { processRuLegislatureTransition } from "./ruLegislatureTransition";
 import { certifyRussianDumaElection } from "./dumaElectionResult";
-import type { Election, ElectionCandidate } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import { processRussian1991Bills } from "./billLifecycle";
 import { materializeRussianDumaConvocationOpening } from "./dumaConvocationOpening";
 import {

@@ -1,6 +1,6 @@
 import type { EuroMonetaryUnion } from "@/lib/currency/euro/rules";
 import type { ObjectId } from "mongodb";
-import type { CountryId, CountryStatus } from "../../constants/countries";
+import type { CountryId, CountryStatus } from "@/lib/constants/countriesCoreTables";
 import type { TurnPhaseTelemetryMap } from "./turnPhaseTelemetry";
 import type { ResetSystem, ResetSystemSeedReceipt } from "../../resetVersions/rules";
 
@@ -380,6 +380,9 @@ export interface GameState {
   fastMode?: boolean;
   /** Concurrency guard - true while a turn is being processed */
   isProcessing?: boolean;
+  /** Serializes turn acquisition with a counterparty policy edit. */
+  tradePolicyFence?: number;
+  billConfidenceFence?: number;
   /** Which workflow currently owns the processing lock */
   processingKind?: "turn" | "forexMigration" | "stockTaxMigration" | "economyReset" | null;
   /** When the active turn lock was acquired; used to recover stale locks after crashed runs */
@@ -669,6 +672,8 @@ export interface CountryGameState {
   roParliament1992SinceTurn?: number;
   /** Bound bicameral enacted decision, separate from the completed chamber handover. */
   roElectoralLaw1992SinceTurn?: number;
+  /** This world seeded the five aggregate Cold War republic regions. */
+  ruColdWarRepublicRegions?: boolean;
   /** RU 1991: ratified succession changed the playable RU slot from USSR to Russia. */
   ruSovietSuccessionSinceTurn?: number;
   /** Retained district capacity of the negotiated provisional Russian Congress. */

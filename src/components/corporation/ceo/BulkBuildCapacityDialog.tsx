@@ -1,9 +1,9 @@
 "use client";
-import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Modal, Button } from "@/components/ui";
+import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 import {
   OPERATING_SECTOR_TYPE_LABELS,
   type OperatingSectorType,
@@ -14,8 +14,21 @@ import {
   selectBulkBuildSectors,
   type BulkBuildRule,
 } from "@/lib/corporations/rules/bulkBuildCapacity";
+import { buildRunningSoldView } from "@/lib/corporations/rules/runningSoldReading";
 import { runAfterBuildMessage } from "@/lib/corporations/rules/operatingReserve";
-import { CAPACITY_UNIT_LABEL, formatUnits } from "../plantsPresentation";
+import { plantSizeForSector, sectorPlantCount } from "@/lib/constants/facilityQuantum";
+import { facilityPlural, facilitySingular } from "@/lib/constants/facilityVocabulary";
+import type { BuildQueueSummary } from "@/lib/corporations/sectorBuildQueue";
+import type { FillRateBand } from "@/lib/corporations/financialFogOfWar";
+import { formatCount } from "@/lib/ui/numbers";
+import {
+  BuildQueueBadge,
+  CAPACITY_UNIT_LABEL,
+  PlantCount,
+  RunningSoldReading,
+  capacityUsedFraction,
+  formatUnits,
+} from "../plantsPresentation";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import type { PlantsData } from "@/app/corporation/[id]/sector/[sectorId]/types";
 import {
@@ -24,12 +37,10 @@ import {
   type BuildReturnSummary,
   type ForecastBlocker,
 } from "@/app/corporation/[id]/sector/[sectorId]/lib/investment";
-import { facilityPlural, facilitySingular } from "@/lib/constants/facilityVocabulary";
 
-/** "+3 plants" for a bulk order: orders are always whole plants. */
 function bulkRowPlantsLabel(units: number, plantUnits: number, sectorType: string): string {
   const plants = Math.max(1, Math.round(units / plantUnits));
-  return `${plants.toLocaleString("en-US")} ${plants === 1 ? facilitySingular(sectorType) : facilityPlural(sectorType)}`;
+  return `${formatCount(plants)} ${plants === 1 ? facilitySingular(sectorType) : facilityPlural(sectorType)}`;
 }
 
 /** The fields of a holding this dialog reads. */
@@ -40,6 +51,15 @@ export interface BulkBuildSectorOption {
   countryId?: string;
   sectorType: string;
   mothballed?: boolean;
+  strategyId?: string;
+  capacityUnits?: number | null;
+  plantCount?: number | null;
+  producedUnits?: number | null;
+  fillRate?: number | null;
+  fillRateBand?: FillRateBand | null;
+  ownSiteShare?: number | null;
+  profit?: number;
+  buildQueueSummary?: BuildQueueSummary | null;
 }
 
 /** One row of the bulk-build response, preview or result. */
@@ -50,9 +70,7 @@ export interface BulkBuildRow {
   sectorType: string;
   capacityUnits: number;
   units: number;
-  /** Capacity units in one plant. Absent from an older server: units are shown. */
   plantUnits?: number;
-  /** Plants owned now. Absent from an older server: units are shown. */
   plantCount?: number;
   costLocal: number;
   understaffed: boolean;
@@ -68,12 +86,9 @@ export interface BulkBuildResponse {
   cashAfterLocal?: number;
   builtCount?: number;
   spentLocal?: number;
-  /** Cash kept back for the plants' running costs (operating reserve), 0 when none. */
   operatingReserveLocal?: number;
   reserveTurns?: number;
-  /** Whole percent next turn's run would be cut after these builds; absent when unknown. */
   runCutPercent?: number;
-  /** The reserve, not the cash, held back at least one sector. */
   reserveHeldBack?: boolean;
   rows: BulkBuildRow[];
 }
@@ -81,13 +96,13 @@ export interface BulkBuildResponse {
 export type BulkBuildRequestFn = (body: {
   countryId: string | null;
   sectorType: string | null;
+  sectorIds?: string[];
   rule: BulkBuildRule;
   mode: "preview" | "apply";
   maxTotalLocal?: number;
   overrideOperatingReserve?: boolean;
 }) => Promise<{ ok: true; data: BulkBuildResponse } | { ok: false; error: string }>;
 
-/** Forecast for one row: the same projection as the single build dialog, or why there is none. */
 export type BulkRowForecast =
   | { kind: "loading" }
   | { kind: "ok"; summary: BuildReturnSummary }
@@ -106,7 +121,6 @@ const FORECAST_REASON: Record<ForecastBlocker | "unavailable", string> = {
 
 const FORECAST_CONCURRENCY = 4;
 
-/** Profit and payback for a build, or the named reason there is none. Pure. */
 export function rowForecast(plants: PlantsData | null | undefined, units: number): BulkRowForecast {
   if (!plants) return { kind: "none", reason: FORECAST_REASON.unavailable };
   const summary = buildReturnSummary(plants, units);
@@ -115,23 +129,23 @@ export function rowForecast(plants: PlantsData | null | undefined, units: number
 }
 
 interface BulkBuildCapacityDialogProps {
-  /** Corporation id; when given, each previewed sector gets a profit and payback forecast. */
   corpId?: string;
   open: boolean;
   onClose: () => void;
   sectors: BulkBuildSectorOption[];
+  /** Sector ids pre-checked from the Operations table. */
+  initialSelectedIds?: readonly string[];
   homeCountry: string;
   countryLabel: (countryId: string) => string;
-  /** Formats an amount in the corporation's own currency. */
   fmt: (local: number) => string;
-  /** Corporation cash in its own currency, shown before the first preview. */
   cashLocal: number;
   onRequest: BulkBuildRequestFn;
-  /** Called after an apply that built at least one sector. */
   onApplied: () => void;
 }
 
 const ALL = "*";
+const PLANT_PRESETS = [1, 5, 10, 25] as const;
+const PERCENT_PRESETS = [5, 10, 25, 50] as const;
 
 const STATUS_LABEL: Record<BulkBuildRow["status"], string> = {
   ready: "Will build",
@@ -149,20 +163,22 @@ const STATUS_TONE: Record<BulkBuildRow["status"], string> = {
   skipped: "text-warning",
 };
 
-const selectClass =
-  "h-9 rounded-lg border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none";
+const CHIP_BASE =
+  "inline-flex h-7 items-center rounded-[calc(var(--corp-rad,6px)-2px)] border px-2 text-body-sm transition-colors disabled:opacity-50";
+const CHIP_IDLE = "border-card-border bg-background text-muted hover:text-foreground";
+const CHIP_ACTIVE = "border-primary bg-primary/15 font-medium text-foreground";
 
 /**
- * Build capacity across many sectors at once. Pick a country and a sector
- * type, choose how much to build in each, see the price of every sector, then
- * confirm the exact total. Each sector is priced and built by the same
- * command as its own Build button.
+ * Multi-sector capacity builder. Lets the CEO pick exact sectors via checkboxes,
+ * country/type chips, state search, or presets, price the selected orders on
+ * demand, and build in one confirmed pass.
  */
 export default function BulkBuildCapacityDialog({
   corpId,
   open,
   onClose,
   sectors,
+  initialSelectedIds,
   homeCountry,
   countryLabel,
   fmt,
@@ -171,7 +187,10 @@ export default function BulkBuildCapacityDialog({
   onApplied,
 }: BulkBuildCapacityDialogProps) {
   const [country, setCountry] = useState(ALL);
-  const [sectorType, setSectorType] = useState(ALL);
+  const [search, setSearch] = useState("");
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
+    () => new Set(initialSelectedIds ?? [])
+  );
   const [ruleKind, setRuleKind] = useState<BulkBuildRule["kind"]>("facilities");
   const [facilities, setFacilities] = useState("1");
   const [percent, setPercent] = useState("10");
@@ -212,47 +231,72 @@ export default function BulkBuildCapacityDialog({
     };
   }, [corpId, preview]);
 
-  const stateNames = useMemo(() => new Map(sectors.map((s) => [s._id, s.stateName])), [sectors]);
   const countries = useMemo(() => {
     const ids = [...new Set(sectors.map((s) => s.countryId ?? homeCountry))];
     return ids.sort((a, b) =>
       a === homeCountry ? -1 : b === homeCountry ? 1 : a.localeCompare(b)
     );
   }, [sectors, homeCountry]);
-  const types = useMemo(
-    () =>
-      [...new Set(sectors.map((s) => s.sectorType))].sort((a, b) =>
-        typeLabel(a).localeCompare(typeLabel(b))
-      ),
-    [sectors]
-  );
-  const matched = useMemo(
-    () =>
-      selectBulkBuildSectors(
-        sectors.map((s) => ({
-          sectorId: s._id,
-          countryId: s.countryId ?? homeCountry,
-          sectorType: s.sectorType,
-          stateId: s.stateId,
-        })),
-        {
-          countryId: country === ALL ? null : country,
-          sectorType: sectorType === ALL ? null : sectorType,
-        }
-      ).length,
-    [sectors, homeCountry, country, sectorType]
+
+  const countrySectors = useMemo(
+    () => sectors.filter((s) => country === ALL || (s.countryId ?? homeCountry) === country),
+    [sectors, country, homeCountry]
   );
 
-  const rule: BulkBuildRule | null =
-    ruleKind === "facilities"
-      ? wholeIn(facilities, 1, BULK_BUILD_MAX_FACILITIES) != null
-        ? { kind: "facilities", count: wholeIn(facilities, 1, BULK_BUILD_MAX_FACILITIES)! }
-        : null
-      : wholeIn(percent, 1, 100) != null
-        ? { kind: "percent", percent: wholeIn(percent, 1, 100)! }
-        : null;
+  const types = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of countrySectors) {
+      counts.set(s.sectorType, (counts.get(s.sectorType) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort(
+      (a, b) => b[1] - a[1] || typeLabel(a[0]).localeCompare(typeLabel(b[0]))
+    );
+  }, [countrySectors]);
 
-  /** Any change to the selection invalidates the quote the CEO is looking at. */
+  const visibleSectors = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return countrySectors
+      .filter((s) => {
+        if (!q) return true;
+        return (
+          s.stateName.toLowerCase().includes(q) ||
+          s.stateId.toLowerCase().includes(q) ||
+          typeLabel(s.sectorType).toLowerCase().includes(q)
+        );
+      })
+      .sort(
+        (a, b) =>
+          (a.countryId ?? homeCountry).localeCompare(b.countryId ?? homeCountry) ||
+          typeLabel(a.sectorType).localeCompare(typeLabel(b.sectorType)) ||
+          a.stateName.localeCompare(b.stateName)
+      );
+  }, [countrySectors, search, homeCountry]);
+
+  const orderedSelected = useMemo(
+    () =>
+      selectedIds.size === 0
+        ? []
+        : selectBulkBuildSectors(
+            sectors.map((s) => ({
+              sectorId: s._id,
+              countryId: s.countryId ?? homeCountry,
+              sectorType: s.sectorType,
+              stateId: s.stateId,
+            })),
+            { sectorIds: [...selectedIds] }
+          ).map((s) => s.sectorId),
+    [sectors, selectedIds, homeCountry]
+  );
+
+  const rule = useMemo<BulkBuildRule | null>(() => {
+    if (ruleKind === "facilities") {
+      const n = wholeIn(facilities, 1, BULK_BUILD_MAX_FACILITIES);
+      return n != null ? { kind: "facilities", count: n } : null;
+    }
+    const p = wholeIn(percent, 1, 100);
+    return p != null ? { kind: "percent", percent: p } : null;
+  }, [ruleKind, facilities, percent]);
+
   function invalidate() {
     setPreview(null);
     setConfirming(false);
@@ -266,15 +310,65 @@ export default function BulkBuildCapacityDialog({
     onClose();
   }
 
-  async function runPreview() {
-    if (!rule) return;
+  function updateSelection(next: Set<string>) {
+    setSelectedIds(next);
+    invalidate();
+  }
+
+  function toggleSector(id: string) {
+    const next = new Set(selectedIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    updateSelection(next);
+  }
+
+  function toggleTypeGroup(sectorType: string) {
+    const group = countrySectors.filter((s) => s.sectorType === sectorType && !s.mothballed);
+    const allIn = group.length > 0 && group.every((s) => selectedIds.has(s._id));
+    const next = new Set(selectedIds);
+    for (const s of group) {
+      if (allIn) next.delete(s._id);
+      else next.add(s._id);
+    }
+    updateSelection(next);
+  }
+
+  function applyPreset(preset: "hot" | "profitable" | "all" | "clear") {
+    if (preset === "clear") {
+      updateSelection(new Set());
+      return;
+    }
+    const eligible = visibleSectors.filter((s) => !s.mothballed);
+    let picked: BulkBuildSectorOption[];
+    if (preset === "all") {
+      picked = eligible;
+    } else if (preset === "profitable") {
+      picked = eligible.filter((s) => (s.profit ?? 0) > 0);
+    } else {
+      picked = eligible.filter((s) => {
+        const run = capacityUsedFraction(s.producedUnits, s.capacityUnits);
+        const placement = buildRunningSoldView({
+          fill: s.fillRate,
+          band: s.fillRateBand,
+          ownSiteShare: s.ownSiteShare,
+        });
+        return (run ?? 0) >= 0.9 && (placement.placedPct ?? 0) >= 90;
+      });
+    }
+    updateSelection(new Set(picked.slice(0, BULK_BUILD_MAX_SECTORS).map((s) => s._id)));
+  }
+
+  async function runPreview(overrideIds?: string[]) {
+    const ids = overrideIds ?? orderedSelected;
+    if (!rule || ids.length === 0 || ids.length > BULK_BUILD_MAX_SECTORS) return;
     setBusy(true);
     setError("");
     setResult(null);
     setConfirming(false);
     const r = await onRequest({
-      countryId: country === ALL ? null : country,
-      sectorType: sectorType === ALL ? null : sectorType,
+      countryId: null,
+      sectorType: null,
+      sectorIds: ids,
       rule,
       mode: "preview",
       ...(overrideReserve ? { overrideOperatingReserve: true } : {}),
@@ -287,13 +381,52 @@ export default function BulkBuildCapacityDialog({
     }
   }
 
+  const autoQuotedRef = useRef(false);
+  useEffect(() => {
+    if (!open || autoQuotedRef.current) return;
+    if (
+      initialSelectedIds &&
+      initialSelectedIds.length > 0 &&
+      initialSelectedIds.length <= BULK_BUILD_MAX_SECTORS &&
+      rule
+    ) {
+      autoQuotedRef.current = true;
+      const ids = selectBulkBuildSectors(
+        sectors.map((s) => ({
+          sectorId: s._id,
+          countryId: s.countryId ?? homeCountry,
+          sectorType: s.sectorType,
+          stateId: s.stateId,
+        })),
+        { sectorIds: [...initialSelectedIds] }
+      ).map((s) => s.sectorId);
+      if (ids.length === 0) return;
+      let cancelled = false;
+      void onRequest({
+        countryId: null,
+        sectorType: null,
+        sectorIds: ids,
+        rule,
+        mode: "preview",
+      }).then((r) => {
+        if (cancelled) return;
+        if (r.ok) setPreview(r.data);
+        else setError(r.error);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [open, initialSelectedIds, sectors, homeCountry, rule, onRequest]);
+
   async function runApply() {
-    if (!rule || !preview) return;
+    if (!rule || !preview || orderedSelected.length === 0) return;
     setBusy(true);
     setError("");
     const r = await onRequest({
-      countryId: country === ALL ? null : country,
-      sectorType: sectorType === ALL ? null : sectorType,
+      countryId: null,
+      sectorType: null,
+      sectorIds: orderedSelected,
       rule,
       mode: "apply",
       maxTotalLocal: preview.readyCostLocal,
@@ -311,228 +444,434 @@ export default function BulkBuildCapacityDialog({
   }
 
   const shown = result ?? preview;
+  const quotedBySector = useMemo(
+    () => new Map((shown?.rows ?? []).map((r) => [r.sectorId, r])),
+    [shown]
+  );
+  const selectedCount = orderedSelected.length;
+  const tooMany = selectedCount > BULK_BUILD_MAX_SECTORS;
   const readyCount = preview?.readyCount ?? 0;
   const readyCost = preview?.readyCostLocal ?? 0;
   const cash = preview?.cashLocal ?? cashLocal;
-  const tooMany = matched > BULK_BUILD_MAX_SECTORS;
+  const allVisibleSelected =
+    visibleSectors.length > 0 && visibleSectors.every((s) => selectedIds.has(s._id));
+  const showForecastCol = Boolean(corpId && preview && !result);
+
+  function plannedAddLabel(sector: BulkBuildSectorOption, quoted?: BulkBuildRow): string {
+    if (quoted) {
+      return quoted.plantUnits != null && quoted.plantUnits > 0
+        ? `+${bulkRowPlantsLabel(quoted.units, quoted.plantUnits, quoted.sectorType)}`
+        : `+${formatUnits(quoted.units)}`;
+    }
+    if (!rule) return "n/a";
+    if (rule.kind === "facilities") {
+      return `+${formatCount(rule.count)} ${rule.count === 1 ? facilitySingular(sector.sectorType) : facilityPlural(sector.sectorType)}`;
+    }
+    const plantsNow = sectorPlantCount({
+      sectorType: sector.sectorType,
+      strategyId: sector.strategyId,
+      plantCount: sector.plantCount,
+      capacityUnits: sector.capacityUnits,
+    });
+    const est = Math.max(1, Math.ceil((plantsNow * rule.percent) / 100));
+    return `+${formatCount(est)} (${rule.percent}%)`;
+  }
 
   return (
     <Modal
       open={open}
       onClose={close}
       scrollable
-      maxWidthClass="max-w-3xl max-h-[calc(100dvh-4rem)] flex flex-col"
+      maxWidthClass="max-w-4xl max-h-[calc(100dvh-4rem)] flex flex-col"
       bodyClassName="flex min-h-0 flex-1 flex-col"
       title="Build capacity across sectors"
     >
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-5">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-body-sm font-medium text-muted">
-            Country
-            <select
-              aria-label="Country"
-              value={country}
-              disabled={busy}
-              onChange={(e) => {
-                setCountry(e.target.value);
-                invalidate();
-              }}
-              className={selectClass}
-            >
-              <option value={ALL}>All countries</option>
-              {countries.map((c) => (
-                <option key={c} value={c}>
-                  {countryLabel(c)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-body-sm font-medium text-muted">
-            Sector type
-            <select
-              aria-label="Sector type"
-              value={sectorType}
-              disabled={busy}
-              onChange={(e) => {
-                setSectorType(e.target.value);
-                invalidate();
-              }}
-              className={selectClass}
-            >
-              <option value={ALL}>All sector types</option>
-              {types.map((t) => (
-                <option key={t} value={t}>
-                  {typeLabel(t)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        {/* Quick selection filters: country, sector-type chips, state search, presets */}
+        <div className="space-y-2.5">
+          {countries.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-body-sm">
+              <span className="font-medium text-muted">Country</span>
+              <select
+                aria-label="Country"
+                value={country}
+                disabled={busy}
+                onChange={(e) => setCountry(e.target.value)}
+                className="h-7 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none"
+              >
+                <option value={ALL}>All countries ({sectors.length})</option>
+                {countries.map((c) => (
+                  <option key={c} value={c}>
+                    {countryLabel(c)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
-        <fieldset className="space-y-2">
-          <legend className="text-body-sm font-medium text-muted">How much in each sector</legend>
-          <label className="flex flex-wrap items-center gap-2 text-body-sm text-foreground">
-            <input
-              type="radio"
-              name="bulk-build-rule"
-              checked={ruleKind === "facilities"}
-              disabled={busy}
-              onChange={() => {
-                setRuleKind("facilities");
-                invalidate();
-              }}
-            />
+          {types.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-body-sm">
+              <span className="font-medium text-muted">Toggle type</span>
+              {types.map(([typeKey, count]) => {
+                const group = countrySectors.filter(
+                  (s) => s.sectorType === typeKey && !s.mothballed
+                );
+                const allIn = group.length > 0 && group.every((s) => selectedIds.has(s._id));
+                return (
+                  <button
+                    key={typeKey}
+                    type="button"
+                    disabled={busy || group.length === 0}
+                    onClick={() => toggleTypeGroup(typeKey)}
+                    className={`${CHIP_BASE} ${allIn ? CHIP_ACTIVE : CHIP_IDLE}`}
+                  >
+                    {typeLabel(typeKey)} ({count})
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 text-body-sm">
             <input
               type="text"
-              inputMode="numeric"
-              aria-label="Facilities per sector"
-              value={facilities}
+              aria-label="Filter sectors by state or type"
+              placeholder="Filter by state or sector..."
+              value={search}
               disabled={busy}
-              onFocus={() => setRuleKind("facilities")}
-              onChange={(e) => {
-                setFacilities(e.target.value);
-                setRuleKind("facilities");
-                invalidate();
-              }}
-              className="h-9 w-16 rounded-lg border border-card-border bg-background px-2 text-center tabular-nums"
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-7 w-48 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground placeholder:text-muted focus:border-foreground focus:outline-none"
             />
-            facilities per sector (1 is what each Build button starts at)
-          </label>
-          <label className="flex flex-wrap items-center gap-2 text-body-sm text-foreground">
-            <input
-              type="radio"
-              name="bulk-build-rule"
-              checked={ruleKind === "percent"}
+            <span className="text-muted">Presets</span>
+            <button
+              type="button"
               disabled={busy}
-              onChange={() => {
-                setRuleKind("percent");
-                invalidate();
-              }}
-            />
-            <input
-              type="text"
-              inputMode="numeric"
-              aria-label="Percent of current capacity"
-              value={percent}
+              onClick={() => applyPreset("hot")}
+              className={`${CHIP_BASE} ${CHIP_IDLE}`}
+            >
+              High run (&ge;90%)
+            </button>
+            <button
+              type="button"
               disabled={busy}
-              onFocus={() => setRuleKind("percent")}
-              onChange={(e) => {
-                setPercent(e.target.value);
-                setRuleKind("percent");
-                invalidate();
-              }}
-              className="h-9 w-16 rounded-lg border border-card-border bg-background px-2 text-center tabular-nums"
-            />
-            % of each sector&apos;s current capacity, rounded up to whole facilities
-          </label>
-        </fieldset>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            variant="secondary"
-            onClick={() => void runPreview()}
-            disabled={busy || !rule || matched === 0 || tooMany}
-            isLoading={busy && !confirming}
-          >
-            Preview {matched} sector{matched === 1 ? "" : "s"}
-          </Button>
-          {tooMany && (
-            <p className="text-body-sm text-warning">
-              {matched} sectors match. Narrow the selection to {BULK_BUILD_MAX_SECTORS} or fewer.
-            </p>
-          )}
-          {!rule && (
-            <p className="text-body-sm text-warning">
-              {ruleKind === "facilities"
-                ? `Enter 1 to ${BULK_BUILD_MAX_FACILITIES} facilities.`
-                : "Enter 1 to 100 percent."}
-            </p>
-          )}
+              onClick={() => applyPreset("profitable")}
+              className={`${CHIP_BASE} ${CHIP_IDLE}`}
+            >
+              Profitable
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => applyPreset("all")}
+              className={`${CHIP_BASE} ${CHIP_IDLE}`}
+            >
+              All visible ({visibleSectors.filter((s) => !s.mothballed).length})
+            </button>
+            {selectedCount > 0 && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => applyPreset("clear")}
+                className={`${CHIP_BASE} ${CHIP_IDLE}`}
+              >
+                Clear ({selectedCount})
+              </button>
+            )}
+          </div>
         </div>
 
-        {shown && shown.rows.length > 0 && (
-          <div className="overflow-x-auto rounded-lg border border-card-border">
-            <table className="w-full min-w-[560px] border-collapse text-body-sm">
-              <thead className="bg-card-muted/60 text-body-sm text-muted">
-                <tr>
-                  <th className="px-3 py-2 text-left font-medium">Sector</th>
-                  <th className="px-3 py-2 text-right font-medium">Plants now</th>
-                  <th className="px-3 py-2 text-right font-medium">Build</th>
-                  <th className="px-3 py-2 text-right font-medium">Cost</th>
-                  {corpId && preview && !result && (
-                    <th
-                      className="px-3 py-2 text-right font-medium"
-                      title="Estimate from last turn's results, the same as the build dialog on the sector page"
+        {/* Sizing controls: segmented + Plants / + % capacity with quick presets */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-card-border bg-card-muted/50 px-3.5 py-2.5 text-body-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-muted">Build per sector</span>
+            <div className="inline-flex rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border p-0.5">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setRuleKind("facilities");
+                  invalidate();
+                }}
+                className={`h-6 rounded-[calc(var(--corp-rad,6px)-3px)] px-2 text-body-sm ${
+                  ruleKind === "facilities"
+                    ? "bg-primary/15 font-medium text-foreground"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                + Plants
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setRuleKind("percent");
+                  invalidate();
+                }}
+                className={`h-6 rounded-[calc(var(--corp-rad,6px)-3px)] px-2 text-body-sm ${
+                  ruleKind === "percent"
+                    ? "bg-primary/15 font-medium text-foreground"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                + % capacity
+              </button>
+            </div>
+
+            {ruleKind === "facilities" ? (
+              <>
+                <div className="inline-flex items-center gap-1">
+                  {PLANT_PRESETS.map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setFacilities(String(n));
+                        invalidate();
+                      }}
+                      className={`${CHIP_BASE} font-mono ${
+                        facilities === String(n) ? CHIP_ACTIVE : CHIP_IDLE
+                      }`}
                     >
-                      Profit per turn, payback
-                    </th>
-                  )}
-                  <th className="px-3 py-2 text-left font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.rows.map((row) => (
-                  <tr key={row.sectorId} className="border-t border-card-border">
-                    <td className="px-3 py-2 text-foreground">
+                      +{n}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="Facilities per sector"
+                  value={facilities}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setFacilities(e.target.value);
+                    invalidate();
+                  }}
+                  className="h-7 w-16 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-center font-mono tabular-nums text-foreground"
+                />
+              </>
+            ) : (
+              <>
+                <div className="inline-flex items-center gap-1">
+                  {PERCENT_PRESETS.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setPercent(String(p));
+                        invalidate();
+                      }}
+                      className={`${CHIP_BASE} font-mono ${
+                        percent === String(p) ? CHIP_ACTIVE : CHIP_IDLE
+                      }`}
+                    >
+                      +{p}%
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="Percent of current capacity"
+                  value={percent}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setPercent(e.target.value);
+                    invalidate();
+                  }}
+                  className="h-7 w-16 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-center font-mono tabular-nums text-foreground"
+                />
+                <span className="text-muted">%</span>
+              </>
+            )}
+          </div>
+          <span className="text-muted">
+            Cash <strong className="font-mono tabular-nums text-foreground">{fmt(cash)}</strong>
+          </span>
+        </div>
+
+        {(tooMany || !rule) && (
+          <div className="space-y-1 text-body-sm text-warning">
+            {tooMany && (
+              <p>
+                {selectedCount} sectors selected. Narrow to {BULK_BUILD_MAX_SECTORS} or fewer.
+              </p>
+            )}
+            {!rule && (
+              <p>
+                {ruleKind === "facilities"
+                  ? `Enter 1 to ${BULK_BUILD_MAX_FACILITIES} facilities.`
+                  : "Enter 1 to 100 percent."}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Direct interactive checklist table */}
+        <div className="overflow-x-auto rounded-lg border border-card-border">
+          <table className="w-full border-collapse text-body-sm">
+            <thead className="bg-card-muted/60 text-body-sm text-muted">
+              <tr>
+                <th className="w-8 py-2 pl-3 pr-2 text-left">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all visible sectors"
+                    checked={allVisibleSelected}
+                    disabled={busy || visibleSectors.length === 0}
+                    onChange={(e) => {
+                      const next = new Set(selectedIds);
+                      for (const s of visibleSectors) {
+                        if (e.target.checked) next.add(s._id);
+                        else next.delete(s._id);
+                      }
+                      updateSelection(next);
+                    }}
+                    className="h-3.5 w-3.5 accent-primary"
+                  />
+                </th>
+                <th className="px-2 py-2 text-left font-medium">Sector</th>
+                <th className="px-2 py-2 text-right font-medium">Plants</th>
+                <th className="px-2 py-2 text-right font-medium">Run / placed</th>
+                <th className="px-2 py-2 text-right font-medium">Build</th>
+                <th className="px-2 py-2 text-right font-medium">Cost</th>
+                {showForecastCol && (
+                  <th
+                    className="px-2 py-2 text-right font-medium"
+                    title="Estimate from last turn's results, the same as the build dialog on the sector page"
+                  >
+                    Profit/turn, payback
+                  </th>
+                )}
+                <th className="py-2 pl-2 pr-3 text-left font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleSectors.map((sector) => {
+                const isSelected = selectedIds.has(sector._id);
+                const quoted = quotedBySector.get(sector._id);
+                const hasPlantMetrics = sector.capacityUnits != null || sector.plantCount != null;
+                return (
+                  <tr
+                    key={sector._id}
+                    className={`border-t border-card-border ${
+                      isSelected ? "bg-primary/5" : "hover:bg-card-elevated/40"
+                    } ${sector.mothballed ? "opacity-65" : ""}`}
+                  >
+                    <td className="py-1.5 pl-3 pr-2">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${sector.stateName} ${typeLabel(sector.sectorType)}`}
+                        checked={isSelected}
+                        disabled={busy}
+                        onChange={() => toggleSector(sector._id)}
+                        className="h-3.5 w-3.5 accent-primary"
+                      />
+                    </td>
+                    <td className="px-2 py-1.5 text-foreground">
                       <span className="font-medium">
-                        {displayCanadianRegionCode(stateNames.get(row.sectorId) ?? row.stateId)}
+                        {displayCanadianRegionCode(sector.stateName)}
                       </span>{" "}
-                      <span className="text-muted">{typeLabel(row.sectorType)}</span>
-                      {row.understaffed && (row.status === "ready" || row.status === "built") && (
-                        <span
-                          className="ml-1.5 inline-flex items-center gap-0.5 text-body-sm text-warning"
-                          title="This sector already cannot fill all its jobs. New jobs may stay vacant unless you raise pay or the local workforce grows."
-                        >
-                          <AlertTriangle className="h-3 w-3" aria-hidden />
-                          short of workers
-                        </span>
+                      <span className="text-muted">{typeLabel(sector.sectorType)}</span>
+                      {sector.mothballed && <span className="ml-1.5 text-muted">mothballed</span>}
+                      {quoted?.understaffed &&
+                        (quoted.status === "ready" || quoted.status === "built") && (
+                          <span
+                            className="ml-1.5 inline-flex items-center gap-0.5 text-warning"
+                            title="This sector already cannot fill all its jobs. New jobs may stay vacant unless you raise pay or the local workforce grows."
+                          >
+                            <AlertTriangle className="h-3 w-3" aria-hidden />
+                            short of workers
+                          </span>
+                        )}
+                    </td>
+                    <td
+                      className="px-2 py-1.5 text-right font-mono tabular-nums text-muted"
+                      title={
+                        quoted
+                          ? `${formatUnits(quoted.capacityUnits)} ${CAPACITY_UNIT_LABEL} at full run`
+                          : undefined
+                      }
+                    >
+                      {quoted?.plantCount != null ? (
+                        formatCount(quoted.plantCount)
+                      ) : hasPlantMetrics ? (
+                        <>
+                          <PlantCount sector={sector} compact className="block leading-tight" />
+                          <BuildQueueBadge
+                            queue={sector.buildQueueSummary}
+                            plantUnits={plantSizeForSector(sector)}
+                            plantSingular={facilitySingular(sector.sectorType)}
+                            plantPlural={facilityPlural(sector.sectorType)}
+                            compact
+                            className="leading-tight"
+                          />
+                        </>
+                      ) : quoted ? (
+                        formatUnits(quoted.capacityUnits)
+                      ) : (
+                        "n/a"
+                      )}
+                    </td>
+                    <td className="px-2 py-1.5 text-right">
+                      {hasPlantMetrics ? (
+                        <RunningSoldReading
+                          produced={sector.producedUnits}
+                          capacity={sector.capacityUnits}
+                          fill={sector.fillRate}
+                          band={sector.fillRateBand}
+                          ownSiteShare={sector.ownSiteShare}
+                          plantCount={sectorPlantCount(sector)}
+                          compact
+                        />
+                      ) : (
+                        <span className="text-muted">n/a</span>
                       )}
                     </td>
                     <td
-                      className="px-3 py-2 text-right tabular-nums text-muted"
-                      title={`${formatUnits(row.capacityUnits)} ${CAPACITY_UNIT_LABEL} at full run`}
+                      className={`px-2 py-1.5 text-right font-mono tabular-nums ${
+                        isSelected ? "font-medium text-foreground" : "text-muted"
+                      }`}
                     >
-                      {row.plantCount != null
-                        ? row.plantCount.toLocaleString("en-US")
-                        : formatUnits(row.capacityUnits)}
+                      {isSelected || quoted ? plannedAddLabel(sector, quoted) : "n/a"}
                     </td>
-                    <td
-                      className="px-3 py-2 text-right tabular-nums text-foreground"
-                      title={`${formatUnits(row.units)} ${CAPACITY_UNIT_LABEL} of new capacity`}
-                    >
-                      {row.plantUnits != null && row.plantUnits > 0
-                        ? `+${bulkRowPlantsLabel(row.units, row.plantUnits, row.sectorType)}`
-                        : `+${formatUnits(row.units)}`}
+                    <td className="px-2 py-1.5 text-right font-mono tabular-nums text-foreground">
+                      {quoted ? (quoted.costLocal > 0 ? fmt(quoted.costLocal) : "n/a") : "n/a"}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums text-foreground">
-                      {row.costLocal > 0 ? fmt(row.costLocal) : "n/a"}
-                    </td>
-                    {corpId && preview && !result && (
+                    {showForecastCol && (
                       <td
-                        className="px-3 py-2 text-right text-body-sm tabular-nums text-muted"
-                        data-testid={`bulk-forecast-${row.sectorId}`}
+                        className="px-2 py-1.5 text-right tabular-nums text-muted"
+                        data-testid={`bulk-forecast-${sector._id}`}
                       >
                         <ForecastCell
-                          forecast={forecasts[row.sectorId]}
-                          applicable={row.units > 0 && row.status !== "blocked"}
+                          forecast={forecasts[sector._id]}
+                          applicable={
+                            quoted != null && quoted.units > 0 && quoted.status !== "blocked"
+                          }
                           fmtAnchor={formatAmount}
                         />
                       </td>
                     )}
-                    <td className="px-3 py-2">
-                      <span className={`font-medium ${STATUS_TONE[row.status]}`}>
-                        {STATUS_LABEL[row.status]}
-                      </span>
-                      {row.reason && (
-                        <span className="block text-body-sm text-muted">{row.reason}</span>
-                      )}
+                    <td className="py-1.5 pl-2 pr-3">
+                      {quoted ? (
+                        <>
+                          <span className={`font-medium ${STATUS_TONE[quoted.status]}`}>
+                            {STATUS_LABEL[quoted.status]}
+                          </span>
+                          {quoted.reason && (
+                            <span className="block text-muted">{quoted.reason}</span>
+                          )}
+                        </>
+                      ) : isSelected ? (
+                        <span className="text-muted">Selected</span>
+                      ) : null}
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
 
         {preview && !result && (
           <div className="rounded-lg border border-card-border bg-card-muted/60 p-4 text-body-sm">
@@ -618,12 +957,21 @@ export default function BulkBuildCapacityDialog({
           </p>
         )}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-b-xl border-t border-card-border bg-card px-5 py-4">
-        <div>
-          <p className="text-body-sm text-muted">{result ? "Spent" : "Build total"}</p>
-          <p className="text-body font-bold tabular-nums text-foreground">
-            {fmt(result ? (result.spentLocal ?? 0) : readyCost)}
-          </p>
+
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-b-xl border-t border-card-border bg-card px-5 py-3.5">
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <div>
+            <p className="text-body-sm text-muted">Selected</p>
+            <p className="text-body font-bold tabular-nums text-foreground">
+              {selectedCount} sector{selectedCount === 1 ? "" : "s"}
+            </p>
+          </div>
+          <div>
+            <p className="text-body-sm text-muted">{result ? "Spent" : "Quoted total"}</p>
+            <p className="text-body font-bold tabular-nums text-foreground">
+              {fmt(result ? (result.spentLocal ?? 0) : readyCost)}
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -643,13 +991,22 @@ export default function BulkBuildCapacityDialog({
               >
                 Confirm {fmt(readyCost)}
               </Button>
-            ) : (
+            ) : preview ? (
               <Button
                 variant="primary"
                 onClick={() => setConfirming(true)}
-                disabled={busy || !preview || readyCount === 0}
+                disabled={busy || readyCount === 0}
               >
                 Build {readyCount} sector{readyCount === 1 ? "" : "s"}
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                onClick={() => void runPreview()}
+                disabled={busy || !rule || selectedCount === 0 || tooMany}
+                isLoading={busy}
+              >
+                Quote {selectedCount} sector{selectedCount === 1 ? "" : "s"}
               </Button>
             ))}
         </div>
@@ -687,7 +1044,6 @@ function typeLabel(type: string): string {
   return OPERATING_SECTOR_TYPE_LABELS[type as OperatingSectorType] ?? type;
 }
 
-/** A whole number in [min, max] from a text field, or null. */
 function wholeIn(raw: string, min: number, max: number): number | null {
   if (!/^\d+$/.test(raw)) return null;
   const n = Number(raw);

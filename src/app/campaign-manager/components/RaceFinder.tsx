@@ -10,12 +10,11 @@ import {
   filterRaces,
   finishedYears,
   inStage,
-  raceStanding,
-  sortRaces,
   type CmRace,
   type CmScope,
   type RaceFilter,
-} from "@/lib/campaignManager/rules";
+} from "@/lib/campaignManager/rules/raceIndex";
+import { raceStanding, sortRaces } from "@/lib/campaignManager/rules/standing";
 import { raceTitle, typeLabel } from "../raceLabels";
 import { EYEBROW, MONO_COUNT, chipStyle, ratingChipStyle, segmentStyle, tierShade } from "../ui";
 

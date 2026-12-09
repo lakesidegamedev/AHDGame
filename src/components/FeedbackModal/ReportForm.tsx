@@ -1,7 +1,7 @@
 "use client";
 
 import { Input, Label, Button } from "@/components/ui";
-import type { SuggestionCategory, SuggestionGameSystem } from "@/lib/db/types";
+import type { SuggestionCategory, SuggestionGameSystem } from "@/lib/db/types/suggestion";
 import { inputBase, SUGGESTION_CATEGORY_LABELS, SUGGESTION_GAME_SYSTEM_LABELS } from "./constants";
 import { ScreenshotUploader } from "./ScreenshotUploader";
 

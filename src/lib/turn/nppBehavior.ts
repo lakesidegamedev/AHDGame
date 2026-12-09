@@ -10,12 +10,14 @@
  * All data loaded upfront into shared context for consistency.
  */
 
+import { logger } from "@/lib/observability/logger";
 import { withNppAutonomySnapshot } from "@/lib/nppAutonomy/featureFlag";
 import { withCountryAccessSnapshot } from "@/lib/countryAccess";
 import { substepMarker } from "@/lib/observability/phaseSubsteps";
 import { loadNPPContext } from "./npp/context";
 import { getDb } from "@/lib/mongodb";
 import { processNppMortality } from "@/lib/npp/mortality";
+import { processNppPartySwitches } from "./npp/partySwitching";
 import { processElectionEntry } from "./npp/electionEntry";
 import { processNppEndorsements } from "./npp/endorsements";
 import { processBillVoting } from "./npp/billVoting";
@@ -39,7 +41,7 @@ async function runNppTurn(
   slateResponses: number;
   deaths: number;
 }> {
-  console.log("[Turn] NPP behavior processing started");
+  logger.info("Turn", "NPP behavior processing started");
 
   // Env-gated sub-step timing (SIM_CORP_TIMING=1), matching
   // processCorporationTurn; zero-cost when off.
@@ -69,8 +71,15 @@ async function runNppTurn(
   mark("processNppMortality");
 
   if (mortality.replacements > 0 || mortality.birthYearsAssigned > 0) {
-    console.log(
-      `[Turn] NPP mortality: ${mortality.deaths} deaths, ${mortality.retirements} retirements, ${mortality.replacements} successors seated, ${mortality.birthYearsAssigned} birth years assigned`
+    logger.info(
+      "Turn",
+      `NPP mortality: ${mortality.deaths} deaths, ${mortality.retirements} retirements, ${mortality.replacements} successors seated, ${mortality.birthYearsAssigned} birth years assigned`,
+      {
+        deaths: mortality.deaths,
+        retirements: mortality.retirements,
+        replacements: mortality.replacements,
+        birthYearsAssigned: mortality.birthYearsAssigned,
+      }
     );
   }
 
@@ -81,10 +90,15 @@ async function runNppTurn(
   });
   mark("loadNPPContext");
 
+  await processNppPartySwitches(ctx, options.currentTurn ?? ctx.currentTurn);
+  mark("processNppPartySwitches");
+
   const materialized = await syncPersistentSlateAssignments(ctx);
   mark("syncPersistentSlateAssignments");
-  console.log(
-    `[Turn] Slate persistence sync: ${materialized} races hydrated from prior-cycle assignments`
+  logger.info(
+    "Turn",
+    `Slate persistence sync: ${materialized} races hydrated from prior-cycle assignments`,
+    { materialized }
   );
 
   // Run slate responses BEFORE election entry so accepted rows are ready for
@@ -93,21 +107,25 @@ async function runNppTurn(
   const slateSummary = await processSlateResponses(ctx);
   const slateResponses = slateSummary.accepted + slateSummary.declined;
   mark("processSlateResponses");
-  console.log(
-    `[Turn] NPP slate responses: ${slateSummary.accepted} accepted, ${slateSummary.declined} declined`
+  logger.info(
+    "Turn",
+    `NPP slate responses: ${slateSummary.accepted} accepted, ${slateSummary.declined} declined`,
+    { accepted: slateSummary.accepted, declined: slateSummary.declined }
   );
 
   const entered = await processElectionEntry(ctx);
   mark("processElectionEntry");
-  console.log(`[Turn] NPP election entry: ${entered} NPPs entered primaries`);
+  logger.info("Turn", `NPP election entry: ${entered} NPPs entered primaries`, { entered });
 
   // Endorsements are now manual-only from the player-to-NPP panel. The turn
   // pass only withdraws stale or legacy endorsements so resolved campaigns do
   // not carry support forward into the next race.
   const endorsementSummary = await processNppEndorsements(ctx);
   mark("processNppEndorsements");
-  console.log(
-    `[Turn] NPP endorsements: ${endorsementSummary.withdrawn} withdrawn, ${endorsementSummary.reevaluated} reviewed`
+  logger.info(
+    "Turn",
+    `NPP endorsements: ${endorsementSummary.withdrawn} withdrawn, ${endorsementSummary.reevaluated} reviewed`,
+    { withdrawn: endorsementSummary.withdrawn, reevaluated: endorsementSummary.reevaluated }
   );
 
   const federalVotesCast = await processBillVoting(ctx);
@@ -115,13 +133,18 @@ async function runNppTurn(
   const localVotesCast = await processStateBillVoting(ctx);
   mark("processStateBillVoting");
   const votescast = federalVotesCast + localVotesCast;
-  console.log(
-    `[Turn] NPP bill voting: ${federalVotesCast} federal votes cast, ${localVotesCast} local votes cast`
+  logger.info(
+    "Turn",
+    `NPP bill voting: ${federalVotesCast} federal votes cast, ${localVotesCast} local votes cast`,
+    { federalVotesCast, localVotesCast }
   );
 
   if (timingOn) {
     const total = timings.reduce((s, [, ms]) => s + ms, 0);
-    console.log(`[npp-timing] total=${total}ms ${JSON.stringify(timings)}`);
+    logger.info("npp-timing", `total=${total}ms ${JSON.stringify(timings)}`, {
+      totalMs: total,
+      timings,
+    });
   }
 
   // Kept for backward-compatible turn summaries after congressional

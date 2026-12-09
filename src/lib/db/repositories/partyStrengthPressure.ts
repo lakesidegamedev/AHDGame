@@ -1,5 +1,5 @@
 import type { Collection, Document } from "mongodb";
-import type { PartyStrengthPressure } from "../types";
+import type { PartyStrengthPressure } from "@/lib/db/types/partyStrengthPressure";
 import type { CollectionSource } from "./source";
 
 /**

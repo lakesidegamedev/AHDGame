@@ -3,11 +3,12 @@
  * bank vault. originateLoan checks income, existing instalments in the loan
  * currency, charter eligibility and bank lending capacity before disbursement.
  */
+import { afterCommit, unboundDb, withSessionDb } from "@/lib/db/sessionDb";
 import { ObjectId, type Db } from "mongodb";
 import type { BankLoan } from "@/lib/db/types/bank";
-import type { Character, Corporation } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CorporationHistory } from "@/lib/db/types/corporationHistory";
-import type { IndexFund } from "@/lib/db/types/indexFund";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { isBlockedBorrower, type ResolveFundConstituents } from "@/lib/banking/blacklist";
 import {
@@ -16,7 +17,7 @@ import {
   convertFaceBetweenCurrencies,
   namedLoanPaymentDue,
   remainingLoanTurns,
-} from "@/lib/banking/lendingMath";
+} from "@/lib/banking/rules/lendingMath";
 import {
   loadFxRatesByCurrency,
   resolveCorpLiquidCurrencyCode,
@@ -33,6 +34,8 @@ import { decideBankCommand } from "@/lib/banking/rules/decide";
 import type { BorrowerSnapshot } from "@/lib/banking/rules/boundary";
 import { reviveObjectIds, settleTransition } from "@/lib/banking/settlementJournal";
 import { quoteLoanOrigination } from "@/lib/banking/rules/loanFees";
+import { loadCorporateUnderwritingMetrics } from "@/lib/banking/corporateUnderwritingLoader";
+import { preDebtServiceCorpIncome } from "@/lib/banking/rules/corporateUnderwriting";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
@@ -88,8 +91,11 @@ export type BorrowerFacingLoan = {
   principal: number;
   originationFee?: number;
   outstanding: number;
+  unpaidInterest?: number;
+  arrearsTurns?: number;
   ratePercent: number;
   originatedTurn: number;
+  requestedTurn?: number;
   termTurns: number;
   status: BankLoan["status"];
 };
@@ -124,48 +130,100 @@ export async function averageCorpIncomePerTurn(
   corporationId: ObjectId,
   currentTurn: number
 ): Promise<number> {
+  const byId = await averageCorpIncomePerTurnByIds(db, [corporationId], currentTurn);
+  return byId.get(corporationId.toString()) ?? 0;
+}
+
+/** Batch average per-turn corporate income for multiple corporations in one query. */
+export async function averageCorpIncomePerTurnByIds(
+  db: Db,
+  corporationIds: readonly ObjectId[],
+  currentTurn: number
+): Promise<Map<string, number>> {
+  const result = new Map<string, number>();
+  if (corporationIds.length === 0) return result;
   const windowStart = Math.max(1, currentTurn - CORP_INCOME_AVERAGING_TURNS + 1);
-  const rows = await corporationHistoryCollection<Pick<CorporationHistory, "income">>(db)
+  const rows = await corporationHistoryCollection<
+    Pick<
+      CorporationHistory,
+      | "corporationId"
+      | "income"
+      | "dividendPaidPerTurn"
+      | "settledBondCouponIncome"
+      | "perTurnBondCouponIncome"
+    >
+  >(db)
     .find({
-      corporationId,
+      corporationId: { $in: [...corporationIds] },
       turn: { $gte: windowStart, $lte: currentTurn },
     })
-    .project({ income: 1 })
+    .project({
+      corporationId: 1,
+      income: 1,
+      dividendPaidPerTurn: 1,
+      settledBondCouponIncome: 1,
+      perTurnBondCouponIncome: 1,
+    })
     .toArray();
-  if (rows.length === 0) return 0;
-  let sum = 0;
+  const totals = new Map<string, { sum: number; count: number }>();
   for (const row of rows) {
-    if (typeof row.income === "number" && Number.isFinite(row.income)) sum += row.income;
+    const key =
+      row.corporationId?.toString() ??
+      (corporationIds.length === 1 ? corporationIds[0].toString() : undefined);
+    if (!key) continue;
+    const entry = totals.get(key) ?? { sum: 0, count: 0 };
+    entry.sum += preDebtServiceCorpIncome(row);
+    entry.count += 1;
+    totals.set(key, entry);
   }
-  return Math.max(0, sum / rows.length);
+  for (const id of corporationIds) {
+    const entry = totals.get(id.toString());
+    result.set(id.toString(), entry && entry.count > 0 ? Math.max(0, entry.sum / entry.count) : 0);
+  }
+  return result;
 }
 
 async function committedNamedLoanPaymentPerTurn(
   db: Db,
   borrower: LoanBorrower,
   currentTurn: number,
-  currency: CurrencyCode
+  currency: CurrencyCode,
+  excludeLoanId?: ObjectId
 ): Promise<number> {
+  const filter: Record<string, unknown> = {
+    borrowerType: borrower.type,
+    borrowerId: borrower.id,
+    status: { $in: ["pending", "current", "arrears"] },
+  };
+  if (excludeLoanId) {
+    filter._id = { $ne: excludeLoanId };
+  }
   const loans = await bankLoansCollection<
-    Pick<BankLoan, "outstanding" | "ratePercent" | "originatedTurn" | "termTurns" | "currency">
+    Pick<
+      BankLoan,
+      "outstanding" | "ratePercent" | "originatedTurn" | "termTurns" | "currency" | "status"
+    >
   >(db)
-    .find({
-      borrowerType: borrower.type,
-      borrowerId: borrower.id,
-      status: { $in: ["current", "arrears"] },
+    .find(filter)
+    .project({
+      outstanding: 1,
+      ratePercent: 1,
+      originatedTurn: 1,
+      termTurns: 1,
+      currency: 1,
+      status: 1,
     })
-    .project({ outstanding: 1, ratePercent: 1, originatedTurn: 1, termTurns: 1, currency: 1 })
     .toArray();
   const rates = loans.some((loan) => loan.currency !== currency)
     ? await loadFxRatesByCurrency(db)
     : new Map<CurrencyCode, number>();
   let sum = 0;
   for (const loan of loans) {
-    const payment = namedLoanPaymentDue(
-      loan.outstanding,
-      loan.ratePercent,
-      remainingLoanTurns(loan.originatedTurn, loan.termTurns, currentTurn)
-    );
+    const remaining =
+      loan.status === "pending"
+        ? Math.max(1, loan.termTurns)
+        : remainingLoanTurns(loan.originatedTurn, loan.termTurns, currentTurn);
+    const payment = namedLoanPaymentDue(loan.outstanding, loan.ratePercent, remaining);
     if (
       loan.currency !== currency &&
       (!((rates.get(loan.currency) ?? 0) > 0) || !((rates.get(currency) ?? 0) > 0))
@@ -188,6 +246,17 @@ export async function characterIncomeInLoanCurrency(
   character: Character,
   loanCurrency: CurrencyCode
 ): Promise<number> {
+  const byCurrency = await characterIncomeByLoanCurrencies(db, character, [loanCurrency]);
+  return byCurrency[loanCurrency] ?? 0;
+}
+
+/** Batch-compute character per-turn income across multiple loan currencies with one gameState/FX read. */
+export async function characterIncomeByLoanCurrencies(
+  db: Db,
+  character: Character,
+  loanCurrencies: readonly CurrencyCode[]
+): Promise<Partial<Record<CurrencyCode, number>>> {
+  if (loanCurrencies.length === 0) return {};
   const gameState = await getGameState(db);
   const rates = await loadFxRatesByCurrency(db);
   const rateMap: Partial<Record<CurrencyCode, number>> = {};
@@ -199,13 +268,18 @@ export async function characterIncomeInLoanCurrency(
     gameState ?? undefined
   );
   const home = getHomeCurrency(character, gameState?.preset);
-  return convertFaceBetweenCurrencies(
-    homeFace,
-    home,
-    loanCurrency,
-    rates.get(home) ?? 0,
-    rates.get(loanCurrency) ?? 0
-  );
+  const homeRate = rates.get(home) ?? 0;
+  const out: Partial<Record<CurrencyCode, number>> = {};
+  for (const loanCurrency of loanCurrencies) {
+    out[loanCurrency] = convertFaceBetweenCurrencies(
+      homeFace,
+      home,
+      loanCurrency,
+      homeRate,
+      rates.get(loanCurrency) ?? 0
+    );
+  }
+  return out;
 }
 
 /**
@@ -218,14 +292,16 @@ export async function loadBorrowerSnapshot(
   charter: NonNullable<Corporation["bankCharter"]>,
   currency: CurrencyCode,
   borrower: LoanBorrower,
-  currentTurn: number
-): Promise<{ snapshot: BorrowerSnapshot; name: string } | { error: string }> {
+  currentTurn: number,
+  options: { excludeLoanId?: ObjectId } = {}
+): Promise<{ snapshot: BorrowerSnapshot; name: string; updatedAt?: Date } | { error: string }> {
   const resolveFunds = await buildFundConstituentResolver(db, charter.blacklist?.indexFundIds);
   if (borrower.type === "character") {
     const character = await charactersCollection(db).findOne({ _id: borrower.id });
     if (!character) return { error: "Borrower character not found" };
     return {
       name: character.name ?? "Borrower",
+      updatedAt: character.updatedAt,
       snapshot: {
         type: "character",
         id: borrower.id.toString(),
@@ -234,7 +310,8 @@ export async function loadBorrowerSnapshot(
           db,
           borrower,
           currentTurn,
-          currency
+          currency,
+          options.excludeLoanId
         ),
         blocked: isBlockedBorrower(charter, { characterId: borrower.id.toString() }, resolveFunds),
         currencyMatches: true,
@@ -243,38 +320,44 @@ export async function loadBorrowerSnapshot(
   }
   const corp = await corporationsCollection(db).findOne({ _id: borrower.id });
   if (!corp) return { error: "Borrower corporation not found" };
+  const [incomePerTurn, namedLoanCommitted] = await Promise.all([
+    averageCorpIncomePerTurn(db, borrower.id, currentTurn),
+    committedNamedLoanPaymentPerTurn(db, borrower, currentTurn, currency, options.excludeLoanId),
+  ]);
+  const underwriting = await loadCorporateUnderwritingMetrics(
+    db,
+    corp,
+    currency,
+    currentTurn,
+    incomePerTurn,
+    options.excludeLoanId
+  );
   return {
     name: corp.name ?? "Borrower",
+    updatedAt: corp.updatedAt,
     snapshot: {
       type: "corporation",
       id: borrower.id.toString(),
-      incomePerTurn: await averageCorpIncomePerTurn(db, borrower.id, currentTurn),
-      committedPaymentPerTurn: await committedNamedLoanPaymentPerTurn(
-        db,
-        borrower,
-        currentTurn,
-        currency
-      ),
+      incomePerTurn,
+      committedPaymentPerTurn: namedLoanCommitted + underwriting.otherDebtServicePerTurn,
       blocked: isBlockedBorrower(charter, { corporationId: borrower.id.toString() }, resolveFunds),
       currencyMatches: resolveCorpLiquidCurrencyCode(corp) === currency,
+      ...(corp.creditRatingSnapshot ? { creditRating: corp.creditRatingSnapshot } : {}),
+      equityCap: underwriting.equityCap,
     },
   };
 }
 
-/**
- * Originate a named loan. Auto-approved unless the bank opted into CEO approval,
- * in which case the loan is parked as `pending` with no money moved.
- *
- * The rules boundary decides (capability, term, self-lending, blacklist, currency,
- * the binding cap) and returns one transition: the loan record, the vault debit,
- * the borrower's proceeds and the cached loan total. The journal lands it exactly
- * once; a crash leaves a visible half-applied record rather than a booked loan
- * with no cash behind it.
- *
- * The vault IS debited: caps (cash reserves, lendable headroom) assume the bank
- * funds the loan, so origination credits neither the borrower nor the bank
- * without a matching debit.
- */
+class LoanSettlementRejected extends Error {
+  constructor(
+    message: string,
+    readonly report: (error: string) => OriginateLoanResult
+  ) {
+    super(message);
+  }
+}
+
+/** Admit and settle a named loan against the borrower's aggregate commitments. */
 export async function originateLoan(
   db: Db,
   bankCorporationId: ObjectId,
@@ -282,12 +365,38 @@ export async function originateLoan(
   principal: number,
   termTurns: number
 ): Promise<OriginateLoanResult> {
+  const loanId = new ObjectId();
+  try {
+    return await withSessionDb(db, (transactionDb) =>
+      originateLoanInTransaction(
+        transactionDb,
+        bankCorporationId,
+        borrower,
+        principal,
+        termTurns,
+        loanId
+      )
+    );
+  } catch (error) {
+    if (error instanceof LoanSettlementRejected) return error.report(error.message);
+    throw error;
+  }
+}
+
+async function originateLoanInTransaction(
+  db: Db,
+  bankCorporationId: ObjectId,
+  borrower: LoanBorrower,
+  principal: number,
+  termTurns: number,
+  loanId: ObjectId
+): Promise<OriginateLoanResult> {
   const loaded = await loadBankingSnapshot(db, bankCorporationId);
   if (!loaded) return { ok: false, error: "Bank corporation not found" };
   const { snapshot, corporation: bankCorp } = loaded;
   const turn = snapshot.turn;
 
-  const reject = (error: string): OriginateLoanResult => {
+  const reportRejection = (error: string): OriginateLoanResult => {
     emitBankingAuditEvent(
       {
         kind: "loan.originated",
@@ -300,12 +409,16 @@ export async function originateLoan(
         amount: principal,
         meta: { borrowerType: borrower.type, termTurns },
       },
-      db
+      unboundDb(db)
     );
     return { ok: false, error };
   };
 
-  // The old order of checks, preserved for the messages a player sees.
+  const reject = async (error: string): Promise<OriginateLoanResult> => {
+    await afterCommit(db, () => reportRejection(error));
+    return { ok: false, error };
+  };
+
   if (!snapshot.policy.privateBanking) return reject("Private banking is not enabled");
   if (!Number.isFinite(principal) || principal <= 0) {
     return reject("Principal must be a positive number");
@@ -342,7 +455,6 @@ export async function originateLoan(
     );
   }
 
-  const loanId = new ObjectId();
   const decision = decideBankCommand(
     snapshot,
     {
@@ -356,12 +468,24 @@ export async function originateLoan(
   );
   if (!decision.allowed) return reject(decision.message);
 
+  // Every lender writes the same borrower document before publishing its loan.
+  // A concurrent admission invalidates this snapshot and Mongo retries the decision.
+  const updatedAt = new Date(Math.max(Date.now(), (loadedBorrower.updatedAt?.getTime() ?? 0) + 1));
+  const target = { _id: borrower.id };
+  const update = { $set: { updatedAt } };
+  const locked =
+    borrower.type === "character"
+      ? await charactersCollection(db).updateOne(target, update)
+      : await corporationsCollection(db).updateOne(target, update);
+  if (locked.matchedCount !== 1) return reject("Borrower is no longer available");
+
   const settled = await settleTransition(db, decision.transition);
   if (settled.status === "rejected" || settled.status === "partial" || settled.error) {
-    return reject(
+    throw new LoanSettlementRejected(
       settled.status === "partial" && settled.appliedLegs.length === 0
         ? "Failed to update bank loan book"
-        : (settled.error ?? "Failed to write loan document")
+        : (settled.error ?? "Failed to write loan document"),
+      reportRejection
     );
   }
 
@@ -403,16 +527,18 @@ export async function originateLoan(
     });
   }
 
-  emitBankingAuditEvent(
-    {
-      ...decision.transition.event,
-      turn,
-      outcome: "ok",
-      currency,
-      bankId: bankCorporationId.toString(),
-      settlementId: decision.transition.key,
-    },
-    db
+  await afterCommit(db, () =>
+    emitBankingAuditEvent(
+      {
+        ...decision.transition.event,
+        turn,
+        outcome: "ok",
+        currency,
+        bankId: bankCorporationId.toString(),
+        settlementId: decision.transition.key,
+      },
+      unboundDb(db)
+    )
   );
 
   return {
@@ -446,7 +572,7 @@ export async function listBorrowerFacingLoans(
 
   const loans = await bankLoansCollection(db)
     .find({
-      status: { $in: ["current", "arrears", "defaulted"] },
+      status: { $in: ["pending", "current", "arrears", "defaulted"] },
       $or: borrowerClause,
     })
     .sort({ originatedTurn: -1 })
@@ -483,8 +609,11 @@ export async function listBorrowerFacingLoans(
       principal: loan.principal,
       ...(loan.originationFee === undefined ? {} : { originationFee: loan.originationFee }),
       outstanding: loan.outstanding,
+      ...(loan.unpaidInterest ? { unpaidInterest: loan.unpaidInterest } : {}),
+      ...(loan.arrearsTurns ? { arrearsTurns: loan.arrearsTurns } : {}),
       ratePercent: loan.ratePercent,
       originatedTurn: loan.originatedTurn,
+      ...(loan.requestedTurn === undefined ? {} : { requestedTurn: loan.requestedTurn }),
       termTurns: loan.termTurns,
       status: loan.status,
     };

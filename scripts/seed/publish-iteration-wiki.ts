@@ -19,7 +19,8 @@ import fs from "node:fs";
 import path from "node:path";
 import dotenv from "dotenv";
 import { MongoClient, ObjectId } from "mongodb";
-import { seedWikiPages, WIKI_SEED_PAGES } from "../../src/lib/seeds/wiki";
+import { WIKI_SEED_PAGES } from "../../src/lib/seeds/wiki/pages";
+import { seedWikiPages } from "../../src/lib/seeds/wiki/seeder";
 
 const TARGET_SLUGS = ["beta-1", "beta-2", "iteration-1", "iteration-2"] as const;
 const CLI_SEED_USER_ID = new ObjectId("000000000000000000000000");

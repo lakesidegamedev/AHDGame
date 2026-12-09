@@ -14,7 +14,7 @@
  * this.
  */
 import type { Db } from "@/lib/mongodb";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { getCoalitionsCollection } from "@/lib/db/collections/coalitions";
 import type { CountryId } from "@/lib/constants/countries";
 

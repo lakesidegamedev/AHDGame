@@ -5,8 +5,9 @@ import { fetchJson } from "@/lib/observability/fetchJson";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { SectionLabel } from "@/components/ui";
-import type { MetricCategoryId } from "@/lib/db/types";
+import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 import { ApprovalChart } from "@/components/charts/ApprovalChart";
+import type { TurnSnapshot } from "@/lib/db/types/centralBank";
 import type { ActiveModifier } from "@/lib/utils/approvalModifiers";
 import {
   regionUrl,
@@ -54,6 +55,20 @@ interface ApprovalHistoryPoint {
   turn: number;
   approval: number;
   net: number;
+}
+
+interface ApprovalResponse {
+  history?: ApprovalHistoryPoint[];
+  governmentApproval?: number | null;
+}
+
+interface CentralBankResponse {
+  primeRate: number;
+  currentInflation?: number | null;
+  bankName: string;
+  abbreviation: string;
+  interestRateHistory?: TurnSnapshot[];
+  inflationHistory?: TurnSnapshot[];
 }
 
 interface MetricSummary {
@@ -244,13 +259,11 @@ export default function MetricsPage() {
       const secondaryFetchOpts = () => ({
         signal: AbortSignal.timeout(15_000),
       });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const approvalPromise = fetchJson<any>(approvalApiUrl(country), {
+      const approvalPromise = fetchJson<ApprovalResponse>(approvalApiUrl(country), {
         ...secondaryFetchOpts(),
         feature: "country-metrics-approval",
       }).catch(() => null);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const centralBankPromise = fetchJson<any>(centralBankApiUrl(country), {
+      const centralBankPromise = fetchJson<CentralBankResponse>(centralBankApiUrl(country), {
         ...secondaryFetchOpts(),
         feature: "country-metrics-central-bank",
       }).catch(() => null);

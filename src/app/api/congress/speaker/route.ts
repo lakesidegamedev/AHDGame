@@ -23,7 +23,7 @@ import { buildSpeakerResponse } from "@/lib/congress/speaker/responseBuilder";
 import { handleSpeakerAction } from "@/lib/congress/speaker/actions";
 import { getGameTime } from "@/lib/time/gameTime";
 import { isLeadershipElectionClosed } from "@/lib/congress/leadershipElections";
-import type { SpeakerElection } from "@/lib/db/types";
+import type { SpeakerElection } from "@/lib/db/types/leadership";
 import { speakerElectionsCollection } from "@/lib/db/repositories/speakerElections";
 
 // Re-export types for frontend

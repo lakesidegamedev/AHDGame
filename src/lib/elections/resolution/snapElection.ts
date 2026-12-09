@@ -39,7 +39,7 @@ import {
   getNoConfidenceVotesCollection,
   getPMAppointmentVotesCollection,
 } from "@/lib/db/collections/governmentFormation";
-import { getSeatIdFromElection } from "@/lib/seats";
+import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import {
   resetParliamentaryGovernmentAfterElection,
   unformGovernmentAndVacatePM,
@@ -49,7 +49,7 @@ import { DEFAULT_DURATIONS } from "@/lib/elections/scheduling";
 import { sendCountryGameEvent, DISCORD_COLORS } from "@/lib/discordWebhooks";
 import { cycleAnchorContextFromGameState } from "@/lib/elections/cycleAnchorContext";
 import { byElectionTypesFor } from "@/lib/utils/electionLabels";
-import type { Election, ElectionStatus } from "@/lib/db/types";
+import type { Election, ElectionStatus } from "@/lib/db/types/election";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 import { snapElectionResolutionYear, shouldStartVacancySnap } from "@/lib/turn/rules/snapElection";
 import { japanShugiinRulesForRegion } from "@/lib/countries/jp/rules/shugiinElectoralLaw";

@@ -8,11 +8,9 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import type {
-  StatePartyElection,
-  NationalPartyElection,
-  NationalCommitteeElection,
-} from "@/lib/db/types";
+import type { NationalCommitteeElection } from "@/lib/db/types/nationalCommitteeElection";
+import type { NationalPartyElection } from "@/lib/db/types/nationalPartyElection";
+import type { StatePartyElection } from "@/lib/db/types/statePartyElection";
 import { nationalPartyElectionsCollection } from "@/lib/db/repositories/nationalPartyElections";
 import { statePartyElectionsCollection } from "@/lib/db/repositories/statePartyElections";
 import { nationalCommitteeElectionsCollection } from "@/lib/db/repositories/nationalCommitteeElections";

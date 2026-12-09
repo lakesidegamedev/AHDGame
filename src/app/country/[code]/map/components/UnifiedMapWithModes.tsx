@@ -17,6 +17,7 @@ import { LeanMapLegend } from "./LeanMapLegend";
 import { StateLeanPanel } from "./StateLeanPanel";
 import { useResourceMapData } from "./useResourceMapData";
 import { useFreightDemandData } from "./useFreightDemandData";
+import { registrationCell, useVoterRegistrationData } from "./useVoterRegistrationData";
 import { freightHaulLoadCaption } from "./freightHaulLoadCopy";
 import { COUNTRY_MAP_CONFIGS, type CountryMapConfig, type MapGameTime } from "./countryMapConfigs";
 
@@ -82,18 +83,35 @@ export function UnifiedMapWithModes({
 
   const resourceData = useResourceMapData(mode, config.id, resourceType);
   const freightData = useFreightDemandData(mode, config.id);
+  const registration = useVoterRegistrationData(mode, config.id);
 
   const regionData = useMemo(
     () =>
-      countryConfig.buildRegionData({
-        mode,
-        mapData,
-        leanAxis,
-        resourceData,
-        resourceToggle,
-        freightData,
-      }),
-    [countryConfig, mode, mapData, leanAxis, resourceData, resourceToggle, freightData]
+      mode === "voterRegistration"
+        ? Object.fromEntries(
+            countryConfig.regions.map((region) => [
+              region.id,
+              registrationCell(region.id, registration),
+            ])
+          )
+        : countryConfig.buildRegionData({
+            mode,
+            mapData,
+            leanAxis,
+            resourceData,
+            resourceToggle,
+            freightData,
+          }),
+    [
+      countryConfig,
+      mode,
+      mapData,
+      leanAxis,
+      resourceData,
+      resourceToggle,
+      freightData,
+      registration,
+    ]
   );
 
   const selectRegion = (id: string) => {

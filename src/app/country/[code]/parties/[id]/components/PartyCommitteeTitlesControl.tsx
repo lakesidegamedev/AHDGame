@@ -9,7 +9,7 @@ import {
   MAX_PARTY_LEADERSHIP_TITLE_LENGTH,
 } from "@/lib/parties/partyRoleLabels";
 import { partyApiUrl } from "@/lib/urls";
-import type { CommitteeData } from "./types";
+import type { CommitteeData } from "../../../../../../lib/parties/dto/partyView";
 
 const inputClass =
   "w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body text-foreground placeholder:text-muted/60 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary";

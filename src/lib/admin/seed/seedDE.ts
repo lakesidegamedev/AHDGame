@@ -1,15 +1,13 @@
 import { ObjectId, type Db } from "mongodb";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
-import type {
-  State,
-  PoliticalParty,
-  StateDemographics,
-  StateDemographicTurnout,
-  StatePartyOrg,
-  StateMetrics,
-  NPP,
-  ElectedOfficial,
-} from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { NPP } from "@/lib/db/types/npp";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { LegislationType } from "@/lib/db/types/legislation";
@@ -62,7 +60,7 @@ export async function seedDERegions(
 }
 
 export async function seedDEParties(db: Db, log: (msg: string) => void, preset?: string) {
-  const { deParties } = await import("@/lib/seeds/de/deParties");
+  const { deParties } = await import("@/lib/countries/de/data/deParties");
   const { isPartyValidForPreset, prunePresetMismatchedDefaultParties } =
     await import("@/lib/seeds/ensureDefaultParties");
 
@@ -119,8 +117,8 @@ export async function seedDEDemographics(
   }
 
   const { deRegionDemographics: deRegionDemographicsStatic } =
-    await import("@/lib/seeds/de/deRegionDemographics");
-  const { deDemographicTurnout } = await import("@/lib/seeds/de/deDemographicTurnout");
+    await import("@/lib/countries/de/data/deRegionDemographics");
+  const { deDemographicTurnout } = await import("@/lib/countries/de/data/deDemographicTurnout");
   const { calculateStateLeanForCache } = await import("@/lib/demographics/cachedStateLean");
   const is1991 = preset === "1991-default";
   const { applyEra1991DemographicAdjustments } = is1991
@@ -209,7 +207,8 @@ export async function seedDEStatePartyOrg(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateDEStatePartyOrgs } = await import("@/lib/seeds/de/deStatePartyOrgCalculations");
+  const { calculateDEStatePartyOrgs } =
+    await import("@/lib/countries/de/data/deStatePartyOrgCalculations");
   const orgs = await calculateDEStatePartyOrgs(db, activePreset);
   const now = new Date();
   for (const org of orgs) {
@@ -239,15 +238,15 @@ export async function ensureMissingDEStatePartyOrgRows(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateDEStatePartyOrgs } = await import("@/lib/seeds/de/deStatePartyOrgCalculations");
+  const { calculateDEStatePartyOrgs } =
+    await import("@/lib/countries/de/data/deStatePartyOrgCalculations");
   const now = new Date();
   const orgs = await calculateDEStatePartyOrgs(db, activePreset);
 
   const ids = orgs.map((o) => o._id);
   const existing = await statePartyOrgCollection(db)
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    .find({ _id: { $in: ids as any } } as any)
-    /* eslint-enable @typescript-eslint/no-explicit-any */
+    .find({ _id: { $in: ids } })
+
     .project<{ _id: string }>({ _id: 1 })
     .toArray();
   const existingIds = new Set(existing.map((r) => String(r._id)));
@@ -279,11 +278,11 @@ export async function seedDEStateMetrics(
       _id: { $in: [...ownedRegionIds] as never[] },
     });
   }
-  const { deStateMetrics } = await import("@/lib/seeds/de/deStateMetrics");
-  const { applyEra1991Adjustments } = await import("@/lib/seeds/reference/stateMetrics1991");
+  const { deStateMetrics } = await import("@/lib/countries/de/data/deStateMetrics");
+  const { applyEra1991Adjustments } = await import("@/lib/countries/us/data/usStateMetrics1991");
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
-  const { applyEra1953Adjustments } = await import("@/lib/seeds/reference/stateMetricsEra1953");
+  const { applyEra1953Adjustments } = await import("@/lib/countries/us/data/usStateMetricsEra1953");
   const transformed =
     preset === "1991-default"
       ? deStateMetrics.map(applyEra1991Adjustments)
@@ -318,25 +317,25 @@ export async function seedDEBaselines(
   preset: string
 ) {
   if (reset) {
-    const { deRegions } = await import("@/lib/seeds/de/deRegions");
+    const { deRegions } = await import("@/lib/countries/de/data/deRegions");
     await stateBaselinesCollection<Document>(db).deleteMany({
       _id: { $in: deRegions.map((region) => region._id) as never[] },
     });
   }
-  const { deStateBaselines } = await import("@/lib/seeds/de/deStateBaselines");
+  const { deStateBaselines } = await import("@/lib/countries/de/data/deStateBaselines");
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
   const is1991 = preset === "1991-default";
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1991BaselineAdjustments } = is1991
-    ? await import("@/lib/seeds/reference/stateBaselines1991")
+    ? await import("@/lib/countries/us/data/usStateBaselines1991")
     : { applyEra1991BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   for (const raw of deStateBaselines) {
     const adjusted = is1991
@@ -364,7 +363,7 @@ export async function seedDEGovernmentFormation(
   log: (msg: string) => void,
   preset: string
 ) {
-  const { deGovernmentFormation } = await import("@/lib/seeds/de/deGovernmentFormation");
+  const { deGovernmentFormation } = await import("@/lib/countries/de/data/deGovernmentFormation");
   const now = new Date();
   // 1953 Bundestag had 402 seats (pre-1957 electoral reform expanded it).
   // Majority threshold: 202 (floor(402/2) + 1).
@@ -428,7 +427,7 @@ export async function seedDEBundestag2021(db: Db, reset: boolean, log: (msg: str
     );
   }
 
-  const { DE_BUNDESTAG_2021 } = await import("@/lib/constants/historicalSeats");
+  const { DE_BUNDESTAG_2021 } = await import("@/lib/constants/historicalSeatsTables");
   const { seedFromSeats } = await import("@/lib/npp/seedHistorical");
   const result = await seedFromSeats(db, DE_BUNDESTAG_2021, "winners", {
     presetId: "2019-default",
@@ -484,7 +483,7 @@ export async function seedDEMinisterPresidents2020(
     );
   }
 
-  const { DE_MINISTERPRAESIDENTEN_2020 } = await import("@/lib/constants/historicalSeats");
+  const { DE_MINISTERPRAESIDENTEN_2020 } = await import("@/lib/constants/historicalSeatsTables");
   const { seedFromSeats } = await import("@/lib/npp/seedHistorical");
   const result = await seedFromSeats(db, DE_MINISTERPRAESIDENTEN_2020, "winners", {
     presetId: "2019-default",

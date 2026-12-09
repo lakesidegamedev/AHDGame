@@ -60,14 +60,14 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - uses: actions/cache@v4
         with:
-          path: tsconfig.tsbuildinfo
-          key: typecheck-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.event.workflow_run.head_sha }}
+          path: .cache/typecheck
+          key: typecheck-v2-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json', 'scripts/ci/typecheck.mjs', 'scripts/ci/typecheckPartition.mjs') }}-${{ github.event.workflow_run.head_sha }}
           restore-keys: |
-            typecheck-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-
+            typecheck-v2-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json', 'scripts/ci/typecheck.mjs', 'scripts/ci/typecheckPartition.mjs') }}-
       - name: Typecheck
         run: npm run typecheck
         env:
-          NODE_OPTIONS: --max-old-space-size=12288
+          NODE_OPTIONS: --max-old-space-size=6144
 
   build-cache:
     needs: decide
@@ -78,20 +78,31 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
-      - uses: actions/setup-node@v4
+      - name: Compute Turbopack compiler cache keys
+        id: compiler-cache-keys
+        env:
+          CACHE_PREFIX: ${{ runner.os }}-${{ runner.arch }}-node22-turbopack-v1-${{ hashFiles('package-lock.json', 'package.json', 'next.config.ts', 'tsconfig*.json', 'postcss.config.*') }}-
+          SOURCE_HASH: ${{ hashFiles('src/**', 'content/**', 'messages/**', 'public/**', 'sentry.*.config.ts') }}
+        run: printf 'primary=%s%s\nprefix=%s\n' "$CACHE_PREFIX" "$SOURCE_HASH" "$CACHE_PREFIX" >> "$GITHUB_OUTPUT"
+      - name: Check for an exact Turbopack compiler cache
+        id: compiler-cache-lookup
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        timeout-minutes: 1
         with:
-          node-version: 22
-      - run: npm ci --no-audit --no-fund
+          path: .next/cache/turbopack
+          key: ${{ steps.compiler-cache-keys.outputs.primary }}
+          lookup-only: true
       - name: Restore Turbopack compiler cache
         id: compiler-cache
+        if: steps.compiler-cache-lookup.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v4
         continue-on-error: true
         timeout-minutes: 2
         with:
           path: .next/cache/turbopack
-          key: ${{ runner.os }}-${{ runner.arch }}-node22-turbopack-v1-${{ hashFiles('package-lock.json', 'package.json', 'next.config.ts', 'tsconfig*.json', 'postcss.config.*') }}-${{ hashFiles('src/**', 'content/**', 'messages/**', 'public/**', 'sentry.*.config.ts') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-node22-turbopack-v1-${{ hashFiles('package-lock.json', 'package.json', 'next.config.ts', 'tsconfig*.json', 'postcss.config.*') }}-
+          key: ${{ steps.compiler-cache-keys.outputs.primary }}
+          restore-keys: ${{ steps.compiler-cache-keys.outputs.prefix }}
       - name: Discard an incomplete compiler cache restore
         if: steps.compiler-cache.outcome == 'failure'
         run: |
@@ -101,7 +112,14 @@ jobs:
             mv .next/cache/turbopack "$RUNNER_TEMP/turbopack-discarded-$$"
             rm -rf "$RUNNER_TEMP/turbopack-discarded-$$" || true
           fi
+      - uses: actions/setup-node@v4
+        if: &build-needed steps.compiler-cache-lookup.outputs.cache-hit != 'true' && steps.compiler-cache.outputs.cache-hit != 'true'
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+        if: *build-needed
       - name: Add swap
+        if: *build-needed
         run: |
           sudo swapoff -a || true
           sudo fallocate -l 8G /mnt/build.swap
@@ -109,14 +127,14 @@ jobs:
           sudo mkswap /mnt/build.swap
           sudo swapon /mnt/build.swap
       - name: Next build
-        if: steps.compiler-cache.outputs.cache-hit != 'true'
+        if: *build-needed
         run: npm run verify:build
         env:
           NODE_OPTIONS: --max-old-space-size=6144
           CI: "true"
           NEXT_BUILD_CPUS: "1"
       - name: Save Turbopack compiler cache
-        if: steps.compiler-cache.outputs.cache-hit != 'true'
+        if: *build-needed
         uses: actions/cache/save@v4
         continue-on-error: true
         with:

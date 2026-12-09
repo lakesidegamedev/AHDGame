@@ -1,6 +1,9 @@
 import { ObjectId, type Db } from "mongodb";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
-import type { State, PoliticalParty, StateDemographics, StateMetrics } from "@/lib/db/types";
+import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { PoliticalParty } from "@/lib/db/types/party";
+import type { State } from "@/lib/db/types/state";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
@@ -51,7 +54,7 @@ export async function seedFRRegions(
 }
 
 export async function seedFRParties(db: Db, log: (msg: string) => void, preset?: string) {
-  const { frParties } = await import("@/lib/seeds/fr/frParties");
+  const { frParties } = await import("@/lib/countries/fr/data/frParties");
   const { prunePresetMismatchedDefaultParties, selectPartyRosterForPreset } =
     await import("@/lib/seeds/ensureDefaultParties");
 
@@ -135,7 +138,7 @@ export async function seedFRStateMetrics(
   if (reset) {
     await macroMetricsCollection<Document>(db).deleteMany({ _id: { $in: FR_REGION_IDS } as never });
   }
-  const { frStateMetrics } = await import("@/lib/seeds/fr/frStateMetrics");
+  const { frStateMetrics } = await import("@/lib/countries/fr/data/frStateMetrics");
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
   // 1991 has no income overlay, so the ~1979 base income is replaced
@@ -172,16 +175,16 @@ export async function seedFRBaselines(
       _id: { $in: FR_REGION_IDS } as never,
     });
   }
-  const { frStateBaselines } = await import("@/lib/seeds/fr/frStateBaselines");
+  const { frStateBaselines } = await import("@/lib/countries/fr/data/frStateBaselines");
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   const vintage1991Baseline =
     preset === "1991-default"

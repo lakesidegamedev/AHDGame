@@ -19,7 +19,7 @@ export interface TradeAffinityContext {
   ftaPairs: FtaPairSet;
   /** Country → set of org ids it belongs to (shared org = bloc affinity). */
   blocsByCountry: ReadonlyMap<string, ReadonlySet<string>>;
-  /** All tariffs (filtered per importer inside). */
+  /** Tariffs in force for this trade snapshot. */
   tariffs: readonly Tariff[];
   /** Active trade embargoes. */
   embargoes: readonly TradeEmbargo[];
@@ -190,87 +190,117 @@ export function buildTradeAffinity(ctx: TradeAffinityContext): TradeAffinityFns 
     return curtainedCountries.has(a) !== curtainedCountries.has(b);
   };
 
-  const sharesBloc = (a: string, b: string): boolean => {
-    const ba = blocsByCountry.get(a);
-    const bb = blocsByCountry.get(b);
-    if (!ba || !bb || ba.size === 0 || bb.size === 0) return false;
-    for (const org of ba) if (bb.has(org)) return true;
+  const sharesBloc = (a: ReadonlySet<string> | undefined, b: ReadonlySet<string> | undefined) => {
+    if (!a || !b || b.size === 0) return false;
+    for (const org of a) if (b.has(org)) return true;
     return false;
   };
 
+  const tariffsByCountry = new Map<string, Tariff[]>();
+  for (const tariff of tariffs) {
+    const rows = tariffsByCountry.get(tariff.countryId);
+    if (rows) rows.push(tariff);
+    else tariffsByCountry.set(tariff.countryId, [tariff]);
+  }
+
   const embargoIndex = indexEmbargoes(embargoes);
-  const tariffMultiplierByRoute = new Map<string, number>();
-  const tariffMultiplierFor = (
+  const pairs = new Map<string, ReturnType<typeof resolvePair>>();
+
+  function resolvePair(exporter: CountryId, importer: CountryId, key: string) {
+    const exporterBlocs = blocsByCountry.get(exporter);
+    const importerBlocs = blocsByCountry.get(importer);
+    return {
+      exporterBlocs,
+      importerBlocs,
+      sharedBloc: sharesBloc(exporterBlocs, importerBlocs),
+      ftaCovered: isFtaActive(ftaPairs, exporter, importer),
+      curtained: curtained(exporter, importer),
+      closure: Math.max(blockadeClosure?.get(exporter) ?? 0, blockadeClosure?.get(importer) ?? 0),
+      exportBlocks: embargoIndex.blockExport.get(key),
+      importBlocks: embargoIndex.blockImport.get(flowKey(importer, exporter)),
+      tariffs: tariffsByCountry.get(importer) ?? [],
+      affinities: new Map<CommodityType, number>(),
+      costs: new Map<CommodityType, { multiplier: number; treatyCost: number }>(),
+    };
+  }
+
+  function pairFor(exporter: CountryId, importer: CountryId) {
+    const key = flowKey(exporter, importer);
+    let pair = pairs.get(key);
+    if (!pair) {
+      pair = resolvePair(exporter, importer, key);
+      pairs.set(key, pair);
+    }
+    return pair;
+  }
+
+  function costFor(
+    pair: ReturnType<typeof resolvePair>,
     commodity: CommodityType,
     exporter: CountryId,
     importer: CountryId
-  ): number => {
-    const key = `${commodity}|${exporter}|${importer}`;
-    const cached = tariffMultiplierByRoute.get(key);
-    if (cached !== undefined) return cached;
-    const sectorType = PRIMARY_SECTOR_BY_COMMODITY[commodity];
-    const rate = sectorType
-      ? importerTariffOnFlow(tariffs, ftaPairs, importer, exporter, sectorType)
-      : 0;
-    const multiplier =
-      tariffRateToImportCostMultiplier(rate) *
-      treatyImportCostMultiplier(
+  ) {
+    let cost = pair.costs.get(commodity);
+    if (cost === undefined) {
+      const sectorType = PRIMARY_SECTOR_BY_COMMODITY[commodity];
+      const rate =
+        sectorType && !pair.ftaCovered && pair.tariffs.length
+          ? importerTariffOnFlow(pair.tariffs, ftaPairs, importer, exporter, sectorType)
+          : 0;
+      const treatyCost = treatyImportCostMultiplier(
         commodity,
-        blocsByCountry.get(exporter),
-        blocsByCountry.get(importer),
+        pair.exporterBlocs,
+        pair.importerBlocs,
         activeTreaties
       );
-    tariffMultiplierByRoute.set(key, multiplier);
-    return multiplier;
-  };
+      cost = { multiplier: tariffRateToImportCostMultiplier(rate) * treatyCost, treatyCost };
+      pair.costs.set(commodity, cost);
+    }
+    return cost;
+  }
+
+  function resolveAffinity(
+    pair: ReturnType<typeof resolvePair>,
+    commodity: CommodityType,
+    exporter: CountryId,
+    importer: CountryId
+  ) {
+    if (
+      pair.curtained ||
+      pair.closure >= 1 ||
+      commodityBlocked(pair.exportBlocks, commodity) ||
+      commodityBlocked(pair.importBlocks, commodity)
+    )
+      return 0;
+
+    const { multiplier, treatyCost } = costFor(pair, commodity, exporter, importer);
+    const affinity = computeAffinity({
+      exporter,
+      importer,
+      commodity,
+      ftaCovered: pair.ftaCovered,
+      sharedBloc: pair.sharedBloc,
+      importerTariffRate: multiplier / treatyCost - 1,
+      blocked: false,
+    });
+    const withTreaty =
+      affinity *
+      treatyAffinityMultiplier(commodity, pair.exporterBlocs, pair.importerBlocs, activeTreaties);
+    return pair.closure > 0 ? withTreaty * blockadeAffinityMultiplier(pair.closure) : withTreaty;
+  }
 
   return {
     affinityFor: (commodity, exporter, importer) => {
-      if (curtained(exporter, importer)) return 0;
-      // Export side: this pair's own `source|target` entry. Import side: the
-      // same pair read the other way, because an "import" embargo names the
-      // imposing country as source too.
-      const blocked =
-        commodityBlocked(embargoIndex.blockExport.get(flowKey(exporter, importer)), commodity) ||
-        commodityBlocked(embargoIndex.blockImport.get(flowKey(importer, exporter)), commodity);
-      if (blocked) return 0;
-
-      // A blockade on EITHER end closes the flow: goods have to leave one coast and
-      // arrive at another, and shutting either does it. Take the heavier of the two.
-      const closure = Math.max(
-        blockadeClosure?.get(exporter) ?? 0,
-        blockadeClosure?.get(importer) ?? 0
-      );
-      if (closure >= 1) return 0;
-      const treatyCost = treatyImportCostMultiplier(
-        commodity,
-        blocsByCountry.get(exporter),
-        blocsByCountry.get(importer),
-        activeTreaties
-      );
-      // The tariff drag reads the tariff alone; the treaty waiver is applied separately.
-      const importerTariffRate =
-        tariffMultiplierFor(commodity, exporter, importer) / treatyCost - 1;
-      const affinity = computeAffinity({
-        exporter,
-        importer,
-        commodity,
-        ftaCovered: isFtaActive(ftaPairs, exporter, importer),
-        sharedBloc: sharesBloc(exporter, importer),
-        importerTariffRate,
-        blocked: false,
-      });
-      const withTreaty =
-        affinity *
-        treatyAffinityMultiplier(
-          commodity,
-          blocsByCountry.get(exporter),
-          blocsByCountry.get(importer),
-          activeTreaties
-        );
-      return closure > 0 ? withTreaty * blockadeAffinityMultiplier(closure) : withTreaty;
+      const pair = pairFor(exporter, importer);
+      let affinity = pair.affinities.get(commodity);
+      if (affinity === undefined) {
+        affinity = resolveAffinity(pair, commodity, exporter, importer);
+        pair.affinities.set(commodity, affinity);
+      }
+      return affinity;
     },
-    importCostMultiplierFor: tariffMultiplierFor,
+    importCostMultiplierFor: (commodity, exporter, importer) =>
+      costFor(pairFor(exporter, importer), commodity, exporter, importer).multiplier,
     capUnitsFor: (commodity, exporter, importer) => {
       const exportCap = capFor(embargoIndex.capExport, flowKey(exporter, importer), commodity);
       const importCap = capFor(embargoIndex.capImport, flowKey(importer, exporter), commodity);

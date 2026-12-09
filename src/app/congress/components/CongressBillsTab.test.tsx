@@ -3,8 +3,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("./ProposeBillModal", () => ({
-  ProposeBillModal: (props: { hasActiveBill?: boolean }) => (
-    <div data-testid="propose-modal" data-active-bill={String(Boolean(props.hasActiveBill))} />
+  ProposeBillModal: (props: {
+    hasActiveBill?: boolean;
+    presidentialRequest?: { id: string; title: string; summary: string };
+  }) => (
+    <div
+      data-testid="propose-modal"
+      data-active-bill={String(Boolean(props.hasActiveBill))}
+      data-request={JSON.stringify(props.presidentialRequest ?? null)}
+    />
   ),
 }));
 vi.mock("./NominationCard", () => ({
@@ -46,6 +53,33 @@ describe("CongressBillsTab proposal browsing", () => {
     expect(screen.getByText("Supreme Court nominee")).toBeTruthy();
   });
 
+  it("lists Federal Reserve confirmations alongside cabinet ones", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => ({
+        ok: true,
+        json: async () =>
+          url.includes("fomc-nominations")
+            ? { nominations: [{ id: "3", positionName: "Federal Reserve Chair" }] }
+            : url.includes("cabinet-nominations")
+              ? { nominations: [{ id: "1", positionName: "Secretary of State" }] }
+              : url.includes("scotus-nominations")
+                ? { nominations: [] }
+                : { bills: [] },
+      }))
+    );
+    render(
+      <CongressBillsTab
+        activeTab="senate"
+        canPropose={false}
+        countryId="US"
+        initialStatusFilter="confirmations"
+      />
+    );
+    expect(await screen.findByText("Federal Reserve Chair")).toBeTruthy();
+    expect(screen.getByText("Secretary of State")).toBeTruthy();
+  });
+
   it("lets a seated member open the proposal modal while an active bill blocks submission", async () => {
     vi.stubGlobal(
       "fetch",
@@ -69,6 +103,38 @@ describe("CongressBillsTab proposal browsing", () => {
     await waitFor(() =>
       expect(screen.getByTestId("propose-modal").dataset.activeBill).toBe("true")
     );
+  });
+
+  it("opens the normal introduction modal with the presidential request", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => ({
+        ok: true,
+        json: async () =>
+          url.includes("presidential-bill-requests")
+            ? {
+                requests: [
+                  {
+                    id: "request1",
+                    title: "Clean Water",
+                    summary: "Protect water",
+                    status: "open",
+                    presidentName: "President",
+                    billId: null,
+                  },
+                ],
+              }
+            : { bills: [] },
+      }))
+    );
+    render(<CongressBillsTab activeTab="house" canPropose myChamber="house" countryId="US" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sponsor request" }));
+    const modal = screen.getByTestId("propose-modal");
+    expect(JSON.parse(modal.dataset.request!)).toMatchObject({
+      id: "request1",
+      title: "Clean Water",
+      summary: "Protect water",
+    });
   });
 
   it("keeps the proposal menu unavailable to an ineligible player without an active bill", async () => {

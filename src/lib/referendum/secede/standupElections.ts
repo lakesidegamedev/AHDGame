@@ -1,6 +1,9 @@
 /** Independence opens immediate elections for all new regional mandates, retaining the caretaker FM. */
 import { ObjectId, type Db } from "mongodb";
-import type { Election, State, Seat, GameState } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types/election";
+import type { GameState } from "@/lib/db/types/gameState";
+import type { Seat } from "@/lib/db/types/seat";
+import type { State } from "@/lib/db/types/state";
 import { buildStandupElections } from "./rules/standupElections";
 import type { SecedingCountryId } from "./subRegions";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

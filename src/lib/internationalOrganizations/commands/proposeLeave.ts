@@ -1,10 +1,11 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import { ObjectId, type Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { NATIONAL_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
 import { getOrganizationLegislationCollection } from "@/lib/db/collections";
-import type { Bill } from "@/lib/db/types";
+import type { Bill } from "@/lib/db/types/legislation";
 import {
   getBillProposalAutoFailWarning,
   type BillProposalOriginChamber,
@@ -227,7 +228,7 @@ async function proposeInternationalOrganizationLeaveInTransaction(params: {
 
   const billId = new ObjectId();
   try {
-    await billsCollection(db).insertOne({
+    await insertOpenBill(db, {
       _id: billId,
       countryId,
       stateId: nationalStateId,

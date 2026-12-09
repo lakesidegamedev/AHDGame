@@ -1,13 +1,16 @@
 "use client";
 
+import type { Feature, Geometry } from "geojson";
+import type { Topology, GeometryCollection } from "topojson-specification";
+
 import { useEffect, useMemo, useState } from "react";
 import { SVG_W, SVG_H, WORLD_GEO_URL } from "@/app/world/worldConstants";
 import { isoNumericToCountryId } from "@/lib/constants/countryIso";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { isCountryId } from "@/lib/country/countryIds";
-import { REGION_SHARDS } from "@/lib/maps/regionManifest";
+import { REGION_SHARDS, SOVIET_REPUBLIC_LOOKUP_SHARD } from "@/lib/maps/regionManifest";
 import { computeRegionBlobs } from "@/lib/maps/regionOverlay";
-import { WORLD_OVERLAY_OWNER_FOLD } from "@/lib/maps/germanyGeometry";
+import { WORLD_OVERLAY_OWNER_FOLD } from "@/lib/countries/de/data/germanyGeometry";
 import { VIETNAM_BASE_FEATURE_ID, VIETNAM_GEO_URL } from "@/lib/maps/vietnamGeometry";
 import { HISTORICAL_GEO_URL } from "@/lib/maps/historicalGeometry";
 import type { OrgSummary } from "../orgTypes";
@@ -62,19 +65,33 @@ export function OrgWorldMap({ orgs }: { orgs: OrgSummary[] }) {
         // A shard whose regions don't union cleanly keeps its base polygon, and
         // the East Berlin shard is nation-map only (the BE→BB fold covers Berlin
         // on a world map).
-        const shards = REGION_SHARDS.filter((s) => s.worldOverlay !== false);
-        const [pcMod, ownResp, shardGeos] = await Promise.all([
+        const [pcMod, ownResp] = await Promise.all([
           import("polygon-clipping"),
           fetch("/api/maps/region-ownership", { cache: "no-store" }).then((r) => r.json()),
-          Promise.all(shards.map((s) => fetch(s.url, { cache: "no-store" }).then((r) => r.json()))),
         ]);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const pc: any = (pcMod as any).default ?? pcMod;
+        const ownership = ownResp?.ownership ?? {};
+        const republicsPresent = SOVIET_REPUBLIC_LOOKUP_SHARD.codes.every((id) => ownership[id]);
+        const shards = [
+          ...REGION_SHARDS,
+          ...(republicsPresent ? [SOVIET_REPUBLIC_LOOKUP_SHARD] : []),
+        ].filter((s) => s.worldOverlay !== false);
+        const shardGeos = await Promise.all(
+          shards.map((s) => fetch(s.url, { cache: "no-store" }).then((r) => r.json()))
+        );
+
+        const pcRaw = pcMod.default ?? pcMod;
+        const pc: Parameters<typeof computeRegionBlobs>[3] = {
+          union: (poly, ...rest) =>
+            pcRaw.union(
+              poly as import("polygon-clipping").Polygon,
+              ...(rest as import("polygon-clipping").Polygon[])
+            ),
+        };
         return computeRegionBlobs(
           shards.map((s, i) => ({
             baseCountryIds: s.baseCountryIds,
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            features: (shardGeos[i] as any)?.features ?? [],
+
+            features: shardGeos[i]?.features ?? [],
           })),
           ownResp?.ownership ?? {},
           WORLD_OVERLAY_OWNER_FOLD,
@@ -95,10 +112,11 @@ export function OrgWorldMap({ orgs }: { orgs: OrgSummary[] }) {
         // are computed once, so the map never flashes Russia before the USSR.
         const [resp, overlay] = await Promise.all([fetch(WORLD_GEO_URL), loadOverlay()]);
         if (!resp.ok) throw new Error(`geo ${resp.status}`);
-        const topo = await resp.json();
+        const topo: Topology<{ countries: GeometryCollection<{ name?: string }> }> =
+          await resp.json();
         if (cancelled) return;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const geojson = (topojson as any).feature(topo, topo.objects.countries);
+
+        const geojson = topojson.feature(topo, topo.objects.countries);
 
         // The two Vietnams, same as the /world globe. Latent rather than visible
         // today — neither is in an organisation — but the accession phase can
@@ -129,8 +147,8 @@ export function OrgWorldMap({ orgs }: { orgs: OrgSummary[] }) {
         // last, so a territory added here would sit UNDER its host's blob wherever
         // that host has a region shard (the Saar is one of Germany's Länder; Trieste
         // is inside Italy's macro-regions) and never be seen.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        let histFeatures: any[] = [];
+
+        let histFeatures: Feature<Geometry>[] = [];
         try {
           const histResp = await fetch(HISTORICAL_GEO_URL, { cache: "no-store" });
           if (histResp.ok) {
@@ -179,8 +197,7 @@ export function OrgWorldMap({ orgs }: { orgs: OrgSummary[] }) {
             type: "Feature",
             properties: {},
             geometry: { type: "MultiPolygon", coordinates },
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          } as any);
+          });
           if (!d) continue;
           next.set(key, d);
           owners.set(key, owner);

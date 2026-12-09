@@ -10,31 +10,31 @@ import {
   DE_PUBLIC_CEO_OID,
   DE_PUBLIC_USER_OID,
   DE_PUBLIC_SEQUENTIAL_ID,
-} from "./de/deCorporations";
+} from "@/lib/countries/de/data/deCorporations";
 import {
   IE_PUBLIC_CORPORATION_OID,
   IE_PUBLIC_CEO_OID,
   IE_PUBLIC_USER_OID,
   IE_PUBLIC_SEQUENTIAL_ID,
-} from "./ie/ieCorporations";
+} from "@/lib/countries/ie/data/ieCorporations";
 import {
   BR_PUBLIC_CORPORATION_OID,
   BR_PUBLIC_CEO_OID,
   BR_PUBLIC_USER_OID,
   BR_PUBLIC_SEQUENTIAL_ID,
-} from "./br/brCorporations";
+} from "@/lib/countries/br/data/brCorporations";
 import {
   CN_PUBLIC_CORPORATION_OID,
   CN_PUBLIC_CEO_OID,
   CN_PUBLIC_USER_OID,
   CN_PUBLIC_SEQUENTIAL_ID,
-} from "./cn/cnCorporations";
+} from "@/lib/countries/cn/data/cnCorporations";
 import {
   NG_PUBLIC_CORPORATION_OID,
   NG_PUBLIC_CEO_OID,
   NG_PUBLIC_USER_OID,
   NG_PUBLIC_SEQUENTIAL_ID,
-} from "./ng/ngCorporations";
+} from "@/lib/countries/ng/data/ngCorporations";
 
 // One spec per seeded sovereign issuer. Each country's corporation/CEO/user
 // ObjectIds and reserved sequentialId must be globally unique — a duplicate

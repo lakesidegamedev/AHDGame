@@ -5,7 +5,11 @@ import { PositionBadges } from "@/components/PositionBadges";
 import type { BillDisplay } from "@/lib/legislature/dto/billDisplay";
 import { BillVoteIndicator } from "./BillVoteIndicator";
 import { BillProposalChip } from "./BillProposalChip";
-import { KickerLabel, StatusPill, TheCountRail } from "@/components/legislature/dispatch";
+import {
+  KickerLabel,
+  StatusPill,
+  TheCountRail,
+} from "@/components/legislature/dispatch/primitives";
 import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
 import { useGameClock } from "@/contexts/useGameClock";
@@ -161,19 +165,21 @@ export function BillCard({
       : null
     : votingDeadlinePassed
       ? "Voting closed"
-      : bill.status === "signed"
-        ? "Measure carried"
-        : bill.status === "failed" ||
-            bill.status === "vetoed" ||
-            bill.status === "override_failed" ||
-            bill.status === "withdrawn" ||
-            bill.status === "filibustered"
-          ? "Measure rejected"
-          : cast > 0
-            ? pass
-              ? "Carried in chamber"
-              : "Rejected in chamber"
-            : undefined;
+      : bill.status === "floor_denied"
+        ? "Floor vote declined"
+        : bill.status === "signed"
+          ? "Measure carried"
+          : bill.status === "failed" ||
+              bill.status === "vetoed" ||
+              bill.status === "override_failed" ||
+              bill.status === "withdrawn" ||
+              bill.status === "filibustered"
+            ? "Measure rejected"
+            : cast > 0
+              ? pass
+                ? "Carried in chamber"
+                : "Rejected in chamber"
+              : undefined;
 
   return (
     <div className="grid grid-cols-1 gap-5 p-4 sm:grid-cols-[1fr_180px] sm:gap-8 sm:p-5">

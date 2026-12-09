@@ -1,3 +1,4 @@
+import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 /**
  * POST /api/whitehouse/scotus/nominations/[id]/vote — Senator votes on a SCOTUS nomination
  *
@@ -17,8 +18,6 @@ import { CONGRESS_LIMITS, checkRateLimit, rateLimitResponse } from "@/lib/api/ra
 import { buildEmbeddedVoteTallyUpdate } from "@/lib/votes/embeddedVoteTally";
 import { getGameTime } from "@/lib/time/gameTime";
 import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
-import type { ElectedOfficial } from "@/lib/db/types";
-import type { ScotusNomination } from "@/lib/db/types/scotus";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { scotusNominationsCollection } from "@/lib/db/repositories/scotusNominations";
@@ -75,15 +74,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return errorResponse(409, "Voting has ended");
     }
 
-    const myCharacter = await charactersCollection(db).findOne({
-      userId: new ObjectId(authUser.userId),
-    });
+    const myCharacter = await charactersCollection(db).findOne(
+      { userId: new ObjectId(authUser.userId) },
+      { projection: { _id: 1 } }
+    );
     if (!myCharacter) {
       return errorResponse(400, "No character");
     }
 
     const senatorOfficial = await electedOfficialsCollection(db).findOne({
       characterId: myCharacter._id,
+      ...officialsCountryScope(nomination.countryId ?? "US"),
       officeType: "senate",
     });
     if (!senatorOfficial) {

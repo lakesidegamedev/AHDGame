@@ -8,7 +8,7 @@ import { unifiedSessionIsCurrent } from "@/lib/auth/unifiedSession";
 import { isAuthMigrationFenced } from "@/lib/auth/sourceFence";
 import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
 import { getDb } from "@/lib/mongodb";
-import type { User } from "@/lib/db/types";
+import type { User } from "@/lib/db/types/user";
 import { errorResponse, statusResponse } from "@/lib/api/errors";
 import { usersCollection } from "@/lib/db/repositories/users";
 

@@ -79,6 +79,7 @@ export interface PoliticalMediaOrderRecord {
   escrowBalanceAnchor: number;
   identity: PoliticalMediaOrderIdentity;
   settlementPlan?: PoliticalMediaSettlementPlan;
+  deliveryStatus?: "pending" | "confirmed";
   effectApplied?: boolean;
 }
 
@@ -87,6 +88,7 @@ export interface PoliticalMediaOrderForClearing {
   identity: PoliticalMediaOrderIdentity;
   settlementPlan?: PoliticalMediaSettlementPlan;
   status: PoliticalMediaOrderRecord["status"];
+  deliveryStatus?: PoliticalMediaOrderRecord["deliveryStatus"];
   effectApplied?: boolean;
 }
 
@@ -131,6 +133,7 @@ export interface BuiltSettlementMove {
   sellerLegIndex: number[];
   /** True when a credit target was gone, so the move stops before it and the order stays open. */
   truncated: boolean;
+  refundOnlyTruncation: boolean;
 }
 
 export /** A credit target, as the preflight remembers which ones were not there. */
@@ -329,6 +332,7 @@ function settlementMove(
       : [];
   return {
     truncated: cut >= 0,
+    refundOnlyTruncation: refundAnchor > 0 && cut === intents.length - 1,
     move: {
       key:
         politicalMediaSettlementKey(orderId, plan.plannedTurn) +

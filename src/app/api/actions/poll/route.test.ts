@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import { makeCharacter } from "@/lib/test-utils/factories";
-import type { Character } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types/character";
 import { getDb } from "@/lib/mongodb";
 import { requireHumanSession } from "@/lib/api/requireAuth";
 import { getElectionOpponents } from "@/lib/actions/electionOpponents";
@@ -52,6 +52,7 @@ describe("commissioning a campaign-aware poll", () => {
   let db: ReturnType<typeof createMockDb>;
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 10, isActive: true } as never);
     db = createMockDb();
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
     const character = makeCharacter({
@@ -91,6 +92,14 @@ describe("commissioning a campaign-aware poll", () => {
       cells: [],
       bonusesByCandidate: {},
     });
+  });
+
+  it("refuses a paused world before charging or saving the poll", async () => {
+    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 10, isActive: false } as never);
+    const response = await POST(request());
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "game_paused" });
+    expect(db.collection("characters").updateOne).not.toHaveBeenCalled();
   });
 
   it("persists the shared campaign projection when charging for a poll", async () => {

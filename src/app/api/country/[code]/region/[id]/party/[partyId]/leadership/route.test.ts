@@ -99,7 +99,10 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/leadership", () =
     );
 
     expect(response.status).toBe(200);
-    expect(db.collectionMocks.states!.findOne).toHaveBeenCalledWith({ _id: "MN", countryId: "US" });
+    expect(db.collectionMocks.states!.findOne).toHaveBeenCalledWith(
+      { _id: "MN", countryId: "US" },
+      { projection: { name: 1 } }
+    );
     expect(db.collectionMocks.statePartyOrg!.updateOne).toHaveBeenCalledWith(
       { _id: "MN_7" },
       {

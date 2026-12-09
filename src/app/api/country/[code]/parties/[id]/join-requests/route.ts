@@ -7,7 +7,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, badRequest, forbidden, notFound, errorResponse } from "@/lib/api/errors";
 import { createNotification } from "@/lib/notifications";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
-import type { PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { canActAsChair } from "@/lib/parties/actingChair";
@@ -88,7 +88,10 @@ export async function POST(
         { $pull: { pendingJoinRequests: { characterId: requesterId } }, $set: { updatedAt: now } }
       );
 
-    const requester = await charactersCollection(db).findOne({ _id: requesterId });
+    const requester = await charactersCollection(db).findOne(
+      { _id: requesterId },
+      { projection: { _id: 1, userId: 1, name: 1, countryId: 1, party: 1, homeState: 1 } }
+    );
 
     if (action === "decline") {
       await removeRequest();

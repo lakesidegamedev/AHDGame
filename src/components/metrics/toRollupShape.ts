@@ -1,4 +1,4 @@
-import type { MetricCategoryId, StateMetrics } from "@/lib/db/types";
+import type { MetricCategoryId, StateMetrics } from "@/lib/db/types/stateMetrics";
 
 /**
  * Transform a region's `StateMetrics` into the

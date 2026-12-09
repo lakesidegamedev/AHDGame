@@ -4,7 +4,8 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { logBotApiRequest, requireBotApiAccess } from "@/lib/api/botApiAuth";
 import { checkRateLimit, rateLimitResponse, BOT_READ_LIMITS } from "@/lib/api/rateLimit";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
-import type { Election, ElectionCandidate, PoliticalParty } from "@/lib/db/types";
+import type { Election, ElectionCandidate } from "@/lib/db/types/election";
+import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { electionsCollection } from "@/lib/db/repositories/elections";
@@ -83,6 +84,13 @@ export async function GET(request: Request) {
     const electionCountryIds = [...new Set(elections.map((e) => e.countryId ?? "US"))];
     const parties = await politicalPartiesCollection(db)
       .find({ sequentialId: { $in: partySeqIds }, countryId: { $in: electionCountryIds } })
+      .project<Pick<PoliticalParty, "_id" | "countryId" | "sequentialId" | "name" | "color">>({
+        _id: 1,
+        countryId: 1,
+        sequentialId: 1,
+        name: 1,
+        color: 1,
+      })
       .toArray();
     const partyMap = new Map(parties.map((p) => [`${p.countryId ?? "US"}:${p.sequentialId}`, p]));
 

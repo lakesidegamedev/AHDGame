@@ -10,7 +10,7 @@
  * distribution in force 2000–2014 (300 SMD + 180 PR). `stateSenateSeats` is
  * structural.
  */
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 
 export const jpRegions2007: State[] = [
   {

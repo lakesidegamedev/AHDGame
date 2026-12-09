@@ -65,6 +65,26 @@ describe("loadPriorBondInterest", () => {
     expect(options.hint).toEqual(BOND_HISTORY_INTEREST_INDEX_KEY);
   });
 
+  it("reads the prior cadence snapshot without aggregating history", async () => {
+    const memory = createInMemoryDb();
+    const id = new ObjectId();
+    memory.seed("bondHistory", [
+      {
+        _id: `bond-history:${id}:4`,
+        bondId: id,
+        turn: 4,
+        interestPaidSource: "settlement",
+        totalInterestPaid: 12.5,
+      },
+    ]);
+    const aggregate = vi.spyOn(memory.collection("bondHistory"), "aggregate");
+
+    const rows = await loadPriorBondInterest(memory as unknown as Db, [id], 8, true, 4);
+
+    expect(byId(rows)).toEqual({ [id.toHexString()]: 12.5 });
+    expect(aggregate).not.toHaveBeenCalled();
+  });
+
   it("falls back to the $max pipeline when the index is not installed yet", async () => {
     const { memory, ids } = historyWorld();
     const col = memory.collection("bondHistory");
@@ -113,7 +133,7 @@ describe("loadPriorBondInterest", () => {
 });
 
 describe("snapshotBondHistory", () => {
-  it("writes every live bond snapshot with a stable upsert", async () => {
+  it("writes every live bond snapshot with a stable id", async () => {
     const memory = createInMemoryDb();
     const bond = {
       _id: new ObjectId(),
@@ -125,27 +145,43 @@ describe("snapshotBondHistory", () => {
       marketPrice: 98.5,
     } as unknown as Bond;
     memory.seed("bonds", [{ _id: bond._id, matured: false, marketPrice: bond.marketPrice }]);
-    const bulkWrite = vi.spyOn(memory.collection("bondHistory"), "bulkWrite");
+    const insertMany = vi.spyOn(memory.collection("bondHistory"), "insertMany");
+    const bondRead = vi.spyOn(memory.collection("bonds"), "find");
 
     const written = await snapshotBondHistory({
       db: memory as unknown as Db,
       activeBonds: [bond],
+      priceByBondId: new Map([[bond._id.toString(), 1.03]]),
       fxByCurrency: new Map([["USD", 1]]),
       turn: 7,
       now: new Date(),
     });
 
     expect(written).toBe(1);
-    expect(bulkWrite).toHaveBeenCalledTimes(1);
-    expect(bulkWrite.mock.calls[0]?.[0]).toEqual([
-      expect.objectContaining({
-        updateOne: expect.objectContaining({
-          filter: { bondId: bond._id, turn: 7 },
-          upsert: true,
-        }),
-      }),
+    expect(bondRead).not.toHaveBeenCalled();
+    expect(insertMany).toHaveBeenCalledTimes(1);
+    expect(memory.collection("bondHistory").docs[0].marketPrice).toBe(1.03);
+    expect(insertMany.mock.calls[0]?.[0]).toEqual([
+      expect.objectContaining({ _id: `bond-history:${bond._id}:7` }),
     ]);
   });
+});
+
+it("skips history scans for bonds issued after the prior cadence snapshot", async () => {
+  const memory = createInMemoryDb();
+  const id = new ObjectId();
+  const aggregate = vi.spyOn(memory.collection("bondHistory"), "aggregate");
+  await snapshotBondHistory({
+    db: memory as unknown as Db,
+    activeBonds: [{ _id: id, marketPrice: 1, issuedAtTurn: 6 } as Bond],
+    fxByCurrency: new Map(),
+    turn: 8,
+    cadence: 4,
+    now: new Date(),
+    paidInterestAnchorByBond: new Map([[String(id), 25]]),
+  });
+  expect(aggregate).not.toHaveBeenCalled();
+  expect(memory.collection("bondHistory").docs[0].totalInterestPaid).toBe(25);
 });
 
 it("does not compound the same turn or manufacture interest without a paid claim", async () => {
@@ -157,7 +193,7 @@ it("does not compound the same turn or manufacture interest without a paid claim
   ]);
   const args = {
     db: memory as unknown as Db,
-    activeBonds: [] as Bond[],
+    activeBonds: [{ _id: id, marketPrice: 1, issuedAtTurn: 6 } as Bond],
     fxByCurrency: new Map(),
     turn: 7,
     now: new Date(),
@@ -185,7 +221,7 @@ it("excludes unverified historical contractual estimates from recorded payments"
   memory.seed("bondHistory", [{ bondId: id, turn: 6, totalInterestPaid: 999999 }]);
   await snapshotBondHistory({
     db: memory as unknown as Db,
-    activeBonds: [],
+    activeBonds: [{ _id: id, marketPrice: 1, issuedAtTurn: 6 } as Bond],
     fxByCurrency: new Map(),
     turn: 7,
     now: new Date(),

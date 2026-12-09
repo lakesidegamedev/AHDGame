@@ -8,7 +8,8 @@
  * Treasury debit, same amount per payee, same bond fields, same ledger rows.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { Bond, FederalBudget } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types/bond";
+import type { FederalBudget } from "@/lib/db/types/budget";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { PartialTxEntry } from "@/lib/turn/bondTurnLedger";
@@ -31,7 +32,10 @@ import {
 import type { CountryId } from "@/lib/constants/countries";
 import type { BankSovereignClaim } from "@/lib/db/types/budget";
 import type { SovereignMaturityLiveTargets } from "@/lib/bonds/sovereignMaturityPayoutTargets";
-import type { SovereignMaturityPlan } from "@/lib/bonds/sovereignMaturityWave";
+import type {
+  SovereignMaturityPlan,
+  SovereignMaturityWave,
+} from "@/lib/bonds/sovereignMaturityWave";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -50,6 +54,8 @@ export interface SovereignBondMaturitySettlementInput {
   budgetsWithBankClaims: Set<string>;
   /** Payee existence for the whole maturity wave, so this bond need not read it. */
   liveTargets?: SovereignMaturityLiveTargets;
+  maturityWave?: SovereignMaturityWave;
+  frozenQuote?: NonNullable<Bond["sovereignMaturityClaim"]>;
   /** `sovereignRolloverConsolidationEnabled` for this turn. */
   consolidateRollover?: boolean;
 }
@@ -67,15 +73,24 @@ export async function settleSovereignBondMaturityBond(
   // Lock the bond-owned due quote before creating or paying bank claims.
   // A short Treasury can leave those claims pending across turns, so the
   // holder snapshot must already be immutable during that interval.
-  await freezeFundedSovereignBondMaturityQuote(db, {
-    bond,
-    dueTurn: bond.maturityTurn,
-    currencyCode: bondCcy,
-    treasuryLocalPerAnchor: treasuryValuation.anchorRate,
-    nonBankRepaymentLocal,
-    holderLegs,
-    now,
-  });
+  const frozenQuote =
+    input.frozenQuote ??
+    (await freezeFundedSovereignBondMaturityQuote(db, {
+      bond,
+      dueTurn: bond.maturityTurn,
+      currencyCode: bondCcy,
+      treasuryLocalPerAnchor: treasuryValuation.anchorRate,
+      nonBankRepaymentLocal,
+      holderLegs,
+      now,
+    }));
+  if (!frozenQuote) return null;
+  if (
+    input.frozenQuote &&
+    (frozenQuote.id !== `sovereign-maturity:${bond._id.toHexString()}:${bond.maturityTurn}` ||
+      frozenQuote.dueTurn !== bond.maturityTurn)
+  )
+    throw new Error("Sovereign maturity quote changed after it was frozen");
 
   const newClaims = await addBankMaturityClaims(db, {
     budgetId,
@@ -118,6 +133,7 @@ export async function settleSovereignBondMaturityBond(
         turn,
         now,
         consolidateRollover: input.consolidateRollover,
+        maturityWave: input.maturityWave,
       });
       const paid = await settleBankSovereignClaims(db, refinanced ?? budgetWithClaims!, turn);
       const paidIds = new Set(paid?.paidClaimIds ?? []);
@@ -139,7 +155,9 @@ export async function settleSovereignBondMaturityBond(
     treasuryLocalPerAnchor: treasuryValuation.anchorRate,
     nonBankRepaymentLocal,
     holderLegs,
+    frozenQuote,
     liveTargets: input.liveTargets,
+    maturityWave: input.maturityWave,
     now,
     consolidateRollover: input.consolidateRollover,
   });
@@ -217,6 +235,7 @@ async function fundBankMaturityClaims(
     turn: number;
     now: Date;
     consolidateRollover?: boolean;
+    maturityWave?: SovereignMaturityWave;
   }
 ): Promise<ClaimBudget | null> {
   const { bond, dueClaims, budget, countryId, budgetId, bondCcy, turn, now, consolidateRollover } =
@@ -294,7 +313,11 @@ async function fundBankMaturityClaims(
       countryId,
       budgetId,
       currencyCode: bondCcy,
-      couponRate: await marketSovereignRolloverCoupon(db, countryId as CountryId),
+      couponRate: await marketSovereignRolloverCoupon(
+        db,
+        countryId as CountryId,
+        input.maturityWave
+      ),
       scope: "bank",
       consolidateReplacement: consolidateRollover === true,
       followOn: {

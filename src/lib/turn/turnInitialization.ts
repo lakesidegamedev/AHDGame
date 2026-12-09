@@ -14,6 +14,7 @@ import { turnHasCommittedWrites } from "@/lib/turn/processingLock";
 import { TURN_HOLDER_ID } from "./turnLockHolder";
 
 import { nextScheduledTurnAfter, resolveTurnCronMinute } from "@/lib/cron/turnCronMinute";
+import { logger } from "@/lib/observability/logger";
 
 // ─── Game state helpers ───────────────────────────────────────────────────────
 
@@ -126,10 +127,10 @@ export async function releaseLocalProcessingLock(reason: string): Promise<boolea
       if (abandoned.matchedCount !== 1) return false;
       localTurnLock.held = false;
       invalidateGameStateCache();
-      console.warn(
-        `[Turn System] Abandoned in-flight turn on ${reason} at phase ${live?.processingPhase}. ` +
-          `Lock left held with evidence intact; the next tick will consume the turn rather ` +
-          `than re-running and double-applying it.`
+      logger.warn(
+        "Turn System",
+        "Abandoned in-flight turn with its lock held. The next tick will consume the turn.",
+        { reason, phase: live.processingPhase }
       );
       return true;
     }
@@ -155,10 +156,10 @@ export async function releaseLocalProcessingLock(reason: string): Promise<boolea
     if (released.matchedCount !== 1) return false;
     localTurnLock.held = false;
     invalidateGameStateCache();
-    console.warn(`[Turn System] Released in-flight processing lock on ${reason}.`);
+    logger.warn("Turn System", "Released in-flight processing lock", { reason });
     return true;
   } catch (err) {
-    console.error(`[Turn System] Failed to release processing lock on ${reason}:`, err);
+    logger.warn("Turn System", "Failed to release processing lock", { reason, error: err });
     Sentry.captureException(err, {
       tags: { component: "turnSystem", op: "shutdownLockRelease" },
     });

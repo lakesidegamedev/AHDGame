@@ -89,6 +89,10 @@ war-exhaustion-curve
 
 Joint statements by [International Organizations](/wiki/international-organizations) add or subtract points while they last, a union ban with a crackdown costs 2 points ([Unions](/wiki/unions)), and an unpopular taking costs approval and legitimacy ([Nationalization](/wiki/nationalization)). A map over its fairness ceiling lowers that state's approval by 2 to 5 points ([US House Redistricting & Gerrymandering](/wiki/us-house-redistricting)). Legislators who voted For an enacted bill see approval shift among population groups ([Bills & Legislation](/wiki/bills-legislation)).
 
+### Country announcements
+
+From the Address tab on the Executive page, including the US White House page, the head of government can send a country announcement once every 12 real hours. The message arrives as an in-game notification for player characters in the country. Government approval changes from the head of government's national address follow the separate rule in the table above.
+
 ### The cabinet bill
 
 A cabinet with 2 of 10 seats empty loses 1.5 points. The acting penalty only exists in presidential countries where cabinet picks need confirmation, since parliamentary and one-party governments fill posts directly. An acting secretary still holds the seat, so they do not count as empty. Five acting secretaries cost 2.5 points. Seat rules are in [Cabinet](/wiki/cabinet).

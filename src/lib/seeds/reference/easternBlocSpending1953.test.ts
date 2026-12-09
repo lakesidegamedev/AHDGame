@@ -6,7 +6,7 @@ import { LEGISLATION_COST_CLASS } from "@/lib/era/legislationCostCatalog";
 import { bgLegislationTypes } from "@/lib/seeds/bg/bgLegislation";
 import { csLegislationTypes } from "@/lib/seeds/cs/csLegislation";
 import { huLegislationTypes } from "@/lib/seeds/hu/huLegislation";
-import { plLegislationTypes } from "@/lib/seeds/pl/plLegislation";
+import { plLegislationTypes } from "@/lib/countries/pl/data/plLegislation";
 import { roLegislationTypes } from "@/lib/seeds/ro/roLegislation";
 import { uaLegislationTypes } from "@/lib/seeds/ua/uaLegislation";
 import { blrLegislationTypes } from "@/lib/seeds/blr/blrLegislation";

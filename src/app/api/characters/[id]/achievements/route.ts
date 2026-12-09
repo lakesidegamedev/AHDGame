@@ -36,7 +36,21 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const characterId = new ObjectId(id);
     const db = await getDb();
 
-    const character = await charactersCollection(db).findOne({ _id: characterId });
+    const character = await charactersCollection(db).findOne(
+      { _id: characterId },
+      {
+        projection: {
+          _id: 1,
+          userId: 1,
+          name: 1,
+          createdAt: 1,
+          countryId: 1,
+          highlightedAchievementIds: 1,
+          funds: 1,
+          "currencyBalances.campaign": 1,
+        },
+      }
+    );
     if (!character) {
       return errorResponse(404, "Character not found");
     }

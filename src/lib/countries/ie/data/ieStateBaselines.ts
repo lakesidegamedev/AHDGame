@@ -1,6 +1,6 @@
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import { toStateMetricBaseline } from "@/lib/seeds/shared/stateMetricBaseline";
-import { ieStateMetrics } from "@/lib/seeds/ie/ieStateMetrics";
+import { ieStateMetrics } from "@/lib/countries/ie/data/ieStateMetrics";
 
 /**
  * Ireland planning region metric baselines — the "resting" value each metric

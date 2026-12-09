@@ -9,8 +9,11 @@ import {
   readStateOwnershipConcentration,
   writeStateOwnershipConcentration,
   computeCountryStateOwnershipConcentration,
+  computeStateOwnershipConcentrations,
 } from "./concentration";
 import { SOCI_DANGER_ZONE, CONCENTRATION_MULTIPLIER_MAX } from "./constants";
+
+const mongoDb = (value: unknown): Db => value as Db;
 
 function cursorFrom<T>(rows: T[]) {
   return {
@@ -32,7 +35,7 @@ describe("computeStateOwnershipConcentration", () => {
     ).toBe(0);
   });
 
-  it("is the state share of total revenue, as a 0–100 percentage", () => {
+  it("is the state share of total revenue, as a 0-100 percentage", () => {
     expect(
       computeStateOwnershipConcentration({ stateRevenueAnchor: 250, totalRevenueAnchor: 1000 })
     ).toBe(25);
@@ -169,4 +172,64 @@ describe("computeCountryStateOwnershipConcentration", () => {
     // numerator = CN-owned 200; denominator = 200 + 300 + 500 = 1000 ⇒ 20
     expect(soci).toBe(20);
   });
+});
+
+it("matches the projected fallback when Mongo groups valid revenue per country and corporation", async () => {
+  const aggregateDb = createMockDb();
+  const fallbackDb = createMockDb();
+  const stateCorpId = new ObjectId();
+  const privateCorpId = new ObjectId();
+  const unknownCorpId = new ObjectId();
+  const sectors = [
+    { countryId: "CN", corporationId: stateCorpId, revenue: 10 },
+    { countryId: "CN", corporationId: stateCorpId, revenue: 20 },
+    { countryId: "CN", corporationId: stateCorpId, revenue: -25 },
+    { countryId: "CN", corporationId: stateCorpId, revenue: NaN },
+    { countryId: "CN", corporationId: stateCorpId, revenue: Infinity },
+    { countryId: "CN", corporationId: stateCorpId, revenue: "90" },
+    { countryId: "CN", corporationId: privateCorpId, revenue: 70 },
+    { countryId: "US", corporationId: stateCorpId, revenue: 50 },
+    { countryId: "US", corporationId: unknownCorpId, revenue: 10 },
+  ];
+  const owners = [
+    { _id: stateCorpId, countryOwnerId: "CN", liquidCurrencyCode: "CNY" },
+    { _id: privateCorpId, countryId: "US", liquidCurrencyCode: "USD" },
+  ];
+  for (const fixture of [aggregateDb, fallbackDb])
+    fixture.collection("corporations").find.mockReturnValue(cursorFrom(owners));
+
+  const fallbackSectors = fallbackDb.collection("corporateSectors");
+  Reflect.deleteProperty(fallbackSectors, "aggregate");
+  fallbackSectors.find.mockReturnValue(cursorFrom(sectors));
+  const aggregateSectors = aggregateDb.collection("corporateSectors");
+  aggregateSectors.aggregate.mockReturnValue(
+    cursorFrom([{ countryId: "CN", corporationId: stateCorpId, revenue: 30 }, ...sectors.slice(-3)])
+  );
+  const inputs = [
+    ["CN", "US", "JP"] as const,
+    new Map<CurrencyCode, number>([
+      ["CNY", 2],
+      ["USD", 1],
+    ]),
+  ] as const;
+  const fallback = await computeStateOwnershipConcentrations(mongoDb(fallbackDb), ...inputs);
+  const aggregated = await computeStateOwnershipConcentrations(mongoDb(aggregateDb), ...inputs);
+  expect([...aggregated]).toEqual([...fallback]);
+  expect(aggregated.get("CN")).toBeCloseTo((100 * 15) / 85);
+  expect(aggregated.get("US")).toBe(0);
+  expect(aggregated.get("JP")).toBe(0);
+  expect(aggregateSectors.aggregate).toHaveBeenCalledExactlyOnceWith(
+    expect.arrayContaining([
+      {
+        $group: {
+          _id: { countryId: "$countryId", corporationId: "$corporationId" },
+          revenue: { $sum: "$revenue" },
+        },
+      },
+    ])
+  );
+  expect(aggregateSectors.find).not.toHaveBeenCalled();
+  expect(fallbackSectors.find).toHaveBeenCalledTimes(1);
+  for (const fixture of [aggregateDb, fallbackDb])
+    expect(fixture.collectionMocks.corporations.find).toHaveBeenCalledTimes(1);
 });

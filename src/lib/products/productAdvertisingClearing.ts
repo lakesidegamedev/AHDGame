@@ -445,7 +445,7 @@ export function productAdvertisingClearingTransition(
         ? [
             {
               collection: PRODUCT_ADVERTISING_PAYABLES_COLLECTION,
-              inserts: residuals as unknown as Record<string, unknown>[],
+              inserts: residuals.map((payable) => ({ ...payable })),
               note: "Keep deferred title advertising allocations owed",
             },
           ]
@@ -566,7 +566,8 @@ async function sellerEligibility(
 export async function clearProductAdvertisingPayables(
   db: Db,
   family: ProductAdvertisingFamily,
-  turn: number
+  turn: number,
+  exchangeRatesByCurrency?: ReadonlyMap<CurrencyCode, number>
 ): Promise<ObjectId[]> {
   const journal = bankMoneyMovesCollection<ClearingJournalRecord>(db);
   const payablesCollection = productAdvertisingPayablesCollection<ProductAdvertisingPayable>(db);
@@ -619,11 +620,23 @@ export async function clearProductAdvertisingPayables(
     payableTables,
     new Map(pools.map((pool) => [pool._id, pool.cashLocal])),
     canPay,
-    await loadExchangeRatesMap(db)
+    exchangeRatesByCurrency
+      ? Object.fromEntries(exchangeRatesByCurrency)
+      : await loadExchangeRatesMap(db)
   );
   if (!transition) return [...touched.values()];
   const result = await settleTransition(db, transition);
-  const record = await recordOf(transition.key);
+  const record =
+    result.status === "applied" && result.appliedLegs.length === transition.legs.length
+      ? ({
+          _id: transition.key,
+          status: "applied",
+          legs: transition.legs.map((leg, index) => ({
+            ...leg,
+            applied: result.appliedLegs.includes(index),
+          })),
+        } as ClearingJournalRecord)
+      : await recordOf(transition.key);
   touch(paidSellerIds(record));
   if (result.status === "applied" || record?.status === "applied") {
     const clearedIds = (transition.projections.at(-1)?.inserts ?? []).map((row) => row._id);

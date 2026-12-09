@@ -5,7 +5,7 @@ import {
   turnsToFullRun,
   type RunReportStages,
 } from "./sectorRunReport";
-import type { CorporateSector } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types/corporation";
 
 // Live stages on the world the report was written against (turn 673).
 const LIVE: RunReportStages = {

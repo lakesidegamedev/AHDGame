@@ -16,12 +16,26 @@ export function activeAppointmentVoteFilter(
 ) {
   const bloc =
     eligibility.coalitionId != null
-      ? { coalitionId: eligibility.coalitionId }
-      : { coalitionId: null, nomineePartyId: String(eligibility.qualifyingPartyIds[0]) };
+      ? { coalitionId: eligibility.coalitionId, nominationMode: { $ne: "member" as const } }
+      : {
+          coalitionId: null,
+          nomineePartyId: String(eligibility.qualifyingPartyIds[0]),
+          nominationMode: { $ne: "member" as const },
+        };
   return {
     countryId,
     status: "active" as const,
     office: office === "headOfState" ? ("headOfState" as const) : { $exists: false },
     $or: [bloc, { nominatedByCharacterId: nominatorId }],
+  };
+}
+
+/** Member-filed bids are limited by their filer, independently of party bids. */
+export function activeMemberPmVoteFilter(countryId: CountryId, nominatorId: ObjectId) {
+  return {
+    countryId,
+    status: "active" as const,
+    office: { $exists: false },
+    nominatedByCharacterId: nominatorId,
   };
 }

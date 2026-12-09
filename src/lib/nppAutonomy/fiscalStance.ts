@@ -12,7 +12,7 @@
 import type { NPPPersonality } from "@/lib/db/types/npp";
 import type { GoverningAgendaItem } from "./governingAgenda";
 import { deriveGoverningArchetype, governingArchetypeModifiers } from "./governingArchetype";
-import { internalRepressionFromReformism } from "@/lib/constants/commandEconomy";
+import { internalRepressionFromReformism } from "@/lib/economy/rules/commandEconomy";
 import { getDebtThreshold } from "@/lib/budget/debt";
 import { fiscalDeficitPressure } from "./rules/fiscalDeficitPressure";
 

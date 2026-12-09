@@ -1,3 +1,4 @@
+import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
 /**
  * GET /api/country/[code]/fomc — committee state for the FOMC panel: the board
  * roster, the active meeting (motion + live tally), the per-term rate-change
@@ -9,7 +10,8 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError, notFound } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import { COMMAND_CEILING, scheduledMarketizationLevel } from "@/lib/constants/commandEconomy";
+import { COMMAND_CEILING } from "@/lib/constants/commandEconomyTables";
+import { scheduledMarketizationLevel } from "@/lib/economy/rules/commandEconomy";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getGameState } from "@/lib/gameState";
 import { resolveJurisdiction } from "@/lib/monetaryGovernance/jurisdiction";
@@ -26,7 +28,7 @@ import {
   FOMC_MEETING_INTERVAL_TURNS,
 } from "@/lib/db/types/centralBank";
 import type { NPP } from "@/lib/db/types/npp";
-import type { ElectedOfficial } from "@/lib/db/types";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import {
   majorityThreshold,
   seatedBallots,
@@ -90,7 +92,7 @@ export async function GET(_request: Request, context: RouteContext) {
     const callerCountryId = auth.character.countryId as CountryId;
     const execOffice = COUNTRY_CONFIGS[callerCountryId]?.officeTypes.find((o) => o.isExecutive);
     const callerOffice = auth.character.currentOffice;
-    const canNominate = Boolean(
+    const hasExecutiveOffice = Boolean(
       execOffice &&
       memberCountries.includes(callerCountryId) &&
       callerOffice &&
@@ -100,7 +102,7 @@ export async function GET(_request: Request, context: RouteContext) {
     // Active Senate confirmations for this bank, and whether the viewer is a
     // senator who may vote on them. This is the "Senate confirms and it actually
     // works" surface — player senators cast ballots via the vote route.
-    const [activeNoms, viewerSenator] = await Promise.all([
+    const [activeNoms, viewerSenator, viewerPresident] = await Promise.all([
       fomcNominationsCollection(db)
         .find({ countryId, status: "active" })
         .sort({ proposedAt: 1 })
@@ -110,7 +112,17 @@ export async function GET(_request: Request, context: RouteContext) {
         officeType: "senate",
         countryId,
       }),
+      isFedChairCountry(countryId)
+        ? electedOfficialsCollection(db).findOne({
+            characterId: viewerId,
+            officeType: "president",
+            countryId,
+          })
+        : Promise.resolve(null),
     ]);
+    const canNominate = isFedChairCountry(countryId)
+      ? Boolean(viewerPresident)
+      : hasExecutiveOffice;
     const viewerIsSenator = Boolean(viewerSenator);
     const seatLabelById = new Map(board.map((s) => [s.seatId, s.isChair ? "Chair" : s.seatId]));
     const nominations = activeNoms.map((n) => ({
@@ -129,9 +141,13 @@ export async function GET(_request: Request, context: RouteContext) {
 
     const meeting = bank.activeFomcMeeting ?? null;
     const seatedGovernorCount = seatedCount(board);
+    const chair = board.find((s) => s.isChair) ?? board[0];
+    const seatedChairId = chair && chair.occupantType !== "vacant" ? chair.seatId : null;
     const liveBallots = meeting ? seatedBallots(meeting.ballots, board) : [];
     const votedSeatIds = new Set(liveBallots.map((b) => b.seatId));
-    const tally = meeting ? tallyMeeting(liveBallots, meeting.motion, seatedGovernorCount) : null;
+    const tally = meeting
+      ? tallyMeeting(liveBallots, meeting.motion, seatedGovernorCount, seatedChairId)
+      : null;
 
     // Scheduling + budget context so players can see when sessions happen and
     // where their per-term rate-change budget went (ticket #1184).
@@ -231,7 +247,7 @@ export async function GET(_request: Request, context: RouteContext) {
     };
 
     const history = (bank.fomcMeetingHistory ?? []).slice(-MEETING_HISTORY_LIMIT).map((m) => {
-      const t = tallyMeeting(m.ballots, m.motion, seatedGovernorCount);
+      const t = tallyMeeting(m.ballots, m.motion, seatedGovernorCount, seatedChairId);
       return {
         motion: m.motion,
         proposedDelta: m.proposedDelta,
@@ -281,6 +297,7 @@ export async function GET(_request: Request, context: RouteContext) {
             resolvesOnTurn: meeting.resolvesOnTurn,
             agree: tally?.agree ?? 0,
             disagree: tally?.disagree ?? 0,
+            abstain: tally?.abstain ?? 0,
             needed: tally?.needed ?? 0,
             viewerHasVoted: viewerSeat ? votedSeatIds.has(viewerSeat.seatId) : false,
             viewerCanVote:

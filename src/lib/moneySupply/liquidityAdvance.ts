@@ -3,7 +3,8 @@
  * resumeLiquidityAdvances completes admitted commands after interrupted delivery.
  */
 import { type Db, type Document } from "mongodb";
-import type { CentralBank, MonetaryOperationRecord } from "@/lib/db/types";
+import type { CentralBank } from "@/lib/db/types/centralBank";
+import type { MonetaryOperationRecord } from "@/lib/db/types/moneySupply";
 import type { BankCharter } from "@/lib/db/types/bank";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";

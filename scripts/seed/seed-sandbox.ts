@@ -188,6 +188,7 @@ async function ensureCentralBank(db: Db, countryId: string, defaultPrimeRate: nu
     lobbyingPool: [],
     interestRateHistory: [],
     inflationHistory: [],
+    expectedInflationHistory: [],
     gdpGrowthHistory: [],
     reserveBalance: 0,
     nationalSavingsBalance: 0,

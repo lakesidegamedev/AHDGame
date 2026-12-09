@@ -8,6 +8,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { escapeRegex } from "@/lib/utils/escapeRegex";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
+import type { Corporation } from "@/lib/db/types/corporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 interface RouteParams {
@@ -31,6 +32,9 @@ export async function GET(request: Request, { params }: RouteParams) {
         countryOwnerId: { $exists: false },
         name: { $regex: escapeRegex(q), $options: "i" },
       })
+      .project<
+        Pick<Corporation, "_id" | "name" | "tickerSymbol" | "countryOwnerId" | "ownershipState">
+      >({ _id: 1, name: 1, tickerSymbol: 1, countryOwnerId: 1, ownershipState: 1 })
       .limit(10)
       .toArray();
 

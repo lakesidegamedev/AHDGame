@@ -4,7 +4,8 @@ import { COMMAND_TYPES } from "@/lib/military/config";
 import { forceLoad, overBy, effectiveness, effIntent } from "@/lib/military/calc";
 import type { MilitaryCommand, CommanderRef } from "@/lib/military/types";
 import type { MilitaryUnit } from "@/lib/db/types/militaryUnit";
-import { Badge, Meter } from "../../dossier";
+import { Badge } from "../../dossier/Badge";
+import { Meter } from "../../dossier/Meter";
 
 const EFF_TONE = { success: "up", warn: "warning", error: "down" } as const;
 const EFF_METER = {

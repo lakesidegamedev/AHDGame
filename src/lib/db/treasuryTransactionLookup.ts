@@ -1,5 +1,8 @@
 import type { Db } from "mongodb";
-import type { TreasuryTransaction, TreasuryTransactionCategory } from "@/lib/db/types";
+import type {
+  TreasuryTransaction,
+  TreasuryTransactionCategory,
+} from "@/lib/db/types/treasuryTransaction";
 import type { CountryId } from "@/lib/constants/countries";
 import { treasuryTransactionsCollection } from "@/lib/db/repositories/treasuryTransactions";
 

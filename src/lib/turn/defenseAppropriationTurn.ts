@@ -1,4 +1,5 @@
-import type { Db } from "mongodb";
+import type { AnyBulkWriteOperation, Db } from "mongodb";
+import type { CabinetSetting, FederalBudget } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import { getMilitaryUnitsCollection } from "@/lib/db/collections/militaryUnits";
 import { getCabinetSettingsCollection } from "@/lib/db/collections/cabinetSettings";
@@ -17,8 +18,18 @@ import {
   getDefenseAppropriation,
   applyAppropriationSettlementWithOverdraft,
 } from "@/lib/db/collections/defenseAppropriation";
-import { applyReadinessDrift } from "./militaryForceEffects";
+import { applyReadinessDrift, planReadinessDrift } from "./militaryForceEffects";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+
+interface DefenseAppropriationPreload {
+  settings?: Pick<CabinetSetting, "tierSetting"> | null;
+  budget?: Pick<
+    FederalBudget,
+    "defenseAppropriation" | "treasuryBalance" | "spending" | "baselineSpendingByCategory" | "gdp"
+  > | null;
+  seedRosterUpkeep?: number;
+  readinessOps?: AnyBulkWriteOperation<MilitaryUnit>[];
+}
 
 export class DefenseAppropriationContentionError extends Error {
   readonly retryable = true;
@@ -45,7 +56,10 @@ export async function applyDefenseAppropriation(
   countryId: string,
   turn: number,
   preset: string,
-  knownUnits?: MilitaryUnit[]
+  knownUnits?: MilitaryUnit[],
+  /** What the country's unmet materiel reserve costs its readiness, 0..1. */
+  arsenalSuppression = 0,
+  preloaded?: DefenseAppropriationPreload
 ): Promise<AppropriationSettlement | null> {
   const units =
     knownUnits ??
@@ -58,9 +72,12 @@ export async function applyDefenseAppropriation(
   // Countries with no defence seat have no cabinet setting and fall back to "standard",
   // which is what their force actually runs at.
   const positionId = DEFENSE_POSITION_BY_COUNTRY[countryId as CountryId];
-  const setting = positionId
-    ? await getCabinetSettingsCollection(db).findOne({ _id: `${countryId}_${positionId}` })
-    : null;
+  const setting =
+    preloaded?.settings !== undefined
+      ? preloaded.settings
+      : positionId
+        ? await getCabinetSettingsCollection(db).findOne({ _id: `${countryId}_${positionId}` })
+        : null;
   const tier = setting?.tierSetting ?? "standard";
 
   const { totalUpkeep } = aggregateForce(units, countryId, tier);
@@ -70,7 +87,10 @@ export async function applyDefenseAppropriation(
   let settlement: AppropriationSettlement | null = null;
   let settled = false;
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const budget = await federalBudgetCollection(db).findOne({ countryId });
+    const budget =
+      attempt === 0 && preloaded?.budget !== undefined
+        ? preloaded.budget
+        : await federalBudgetCollection(db).findOne({ countryId });
     if (!budget) return null;
     // An unmigrated budget must be seeded before settling. The seed is idempotent;
     // reload so the CAS includes the persisted pot value.
@@ -84,7 +104,11 @@ export async function applyDefenseAppropriation(
     settlement = settleAppropriation(
       pot.balance,
       accrualPerTurn(line),
-      upkeepPerTurn(totalUpkeep, await resolveSeedRosterUpkeep(db, preset, countryId), line),
+      upkeepPerTurn(
+        totalUpkeep,
+        preloaded?.seedRosterUpkeep ?? (await resolveSeedRosterUpkeep(db, preset, countryId)),
+        line
+      ),
       overdraftFloor(line)
     );
     settled = await applyAppropriationSettlementWithOverdraft(
@@ -102,6 +126,12 @@ export async function applyDefenseAppropriation(
   // Only drift on the run that actually booked the turn. If the guarded write lost to a
   // concurrent turn pass, that pass has already drifted these units and doing it twice would
   // move readiness two steps in one turn.
-  if (settled) await applyReadinessDrift(db, units, settlement.arrearsRatio, tier);
+  if (preloaded?.readinessOps) {
+    const drift = planReadinessDrift(units, settlement.arrearsRatio, tier, arsenalSuppression);
+    preloaded.readinessOps.push(...drift.ops);
+    drift.apply();
+  } else {
+    await applyReadinessDrift(db, units, settlement.arrearsRatio, tier, arsenalSuppression);
+  }
   return settlement;
 }

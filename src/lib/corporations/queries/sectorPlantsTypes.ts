@@ -400,6 +400,8 @@ export interface SectorPlantsSection {
      */
     inventory: {
       stockpileUnsold: boolean;
+      runFullToStockpile?: boolean;
+      hasStorableOutput?: boolean;
       heldUnits: number;
       heldValueAnchor: number;
       byCommodity: { commodity: string; units: number }[];

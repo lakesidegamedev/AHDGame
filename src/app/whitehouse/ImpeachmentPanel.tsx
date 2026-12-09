@@ -33,19 +33,22 @@ interface ImpeachmentDoc {
   myWhippedFromOriginal?: string | null;
 }
 
-type Office = "president" | "governor";
+type Office = "president" | "governor" | "vicePresident" | "cabinet";
 
-interface Props {
+export interface ImpeachmentPanelProps {
   countryId: CountryId;
   /** Office being impeached. Defaults to president for backward compatibility. */
   office?: Office;
   /** President: the sitting president's characterId (used to find the case). */
   targetCharacterId?: string | null;
   targetName?: string | null;
+  targetCabinetMemberId?: string;
+  targetNppId?: string;
   /** Governor: the state whose legislature tries the case. */
   state?: string;
   /** True when the viewer holds the office (hides the "File" affordance). */
   isViewerTarget: boolean;
+  showFiling?: boolean;
 }
 
 const ACTIVE_STAGES: Stage[] = ["house", "senate"];
@@ -62,9 +65,12 @@ export default function ImpeachmentPanel({
   office = "president",
   targetCharacterId,
   targetName,
+  targetCabinetMemberId,
+  targetNppId,
   state,
   isViewerTarget,
-}: Props) {
+  showFiling = true,
+}: ImpeachmentPanelProps) {
   const isGovernor = office === "governor";
   const [active, setActive] = useState<ImpeachmentDoc | null>(null);
   const [filingWindow, setFilingWindow] = useState<{
@@ -80,14 +86,14 @@ export default function ImpeachmentPanel({
   // state + office (the client need not know the sitting governor's id).
   const hasImpeachableTarget =
     getCountryClientConfig(countryId).governmentType === "presidential" &&
-    (isGovernor ? Boolean(state && targetName) : Boolean(targetCharacterId));
+    (isGovernor ? Boolean(state && targetName) : Boolean(targetCharacterId || targetNppId));
 
   const load = useCallback(async () => {
     if (!hasImpeachableTarget) return;
     try {
       const params = isGovernor
         ? `countryId=${countryId}&office=governor&state=${encodeURIComponent(state ?? "")}`
-        : `countryId=${countryId}&targetCharacterId=${targetCharacterId}`;
+        : `countryId=${countryId}&office=${office}${targetCharacterId ? `&targetCharacterId=${targetCharacterId}` : ""}${targetNppId ? `&targetNppId=${targetNppId}` : ""}${targetCabinetMemberId ? `&targetCabinetMemberId=${targetCabinetMemberId}` : ""}`;
       const res = await fetch(`/api/impeachments?${params}`);
       if (res.ok) {
         const data = (await res.json()) as {
@@ -104,7 +110,16 @@ export default function ImpeachmentPanel({
     } finally {
       setLoading(false);
     }
-  }, [countryId, isGovernor, state, targetCharacterId, hasImpeachableTarget]);
+  }, [
+    countryId,
+    isGovernor,
+    office,
+    state,
+    targetCharacterId,
+    targetCabinetMemberId,
+    targetNppId,
+    hasImpeachableTarget,
+  ]);
 
   useEffect(() => {
     void load();
@@ -116,7 +131,7 @@ export default function ImpeachmentPanel({
     try {
       const body = isGovernor
         ? { countryId, office: "governor", state }
-        : { countryId, targetCharacterId };
+        : { countryId, office, targetCharacterId, targetCabinetMemberId, targetNppId };
       const res = await fetch("/api/impeachments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -152,7 +167,7 @@ export default function ImpeachmentPanel({
     }
   };
 
-  if (!hasImpeachableTarget) return null;
+  if (!hasImpeachableTarget || (!active && !showFiling)) return null;
 
   // Hold the quiet strip's line while the case loads, so the page below does
   // not drop when it appears.
@@ -171,7 +186,13 @@ export default function ImpeachmentPanel({
     );
   }
 
-  const officeLabel = isGovernor ? "Governor" : "president";
+  const officeLabel = isGovernor
+    ? "Governor"
+    : office === "vicePresident"
+      ? "vice president"
+      : office === "cabinet"
+        ? "cabinet member"
+        : "president";
   // Governor cases run as a single conviction vote at the "senate" stage.
   const stageChip = active
     ? active.stage === "house"
@@ -240,7 +261,9 @@ export default function ImpeachmentPanel({
     <section className="rounded-xl border border-card-border bg-card p-4 sm:p-5">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
-          <h2 className="text-body font-bold text-foreground">Impeachment</h2>
+          <h2 className="text-body font-bold text-foreground">
+            Impeachment of {targetName ?? active.targetName}
+          </h2>
           <WikiHelpLink screen="impeachment" />
         </div>
         {stageChip && (

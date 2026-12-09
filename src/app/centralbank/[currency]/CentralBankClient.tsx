@@ -1,5 +1,7 @@
 "use client";
 
+import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
+
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { useGameEvents } from "@/hooks/useGameEvents";
 
@@ -7,10 +9,12 @@ import { MonetaryAuthorityNotice } from "./components/MonetaryAuthorityNotice";
 
 import { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import type { InstitutionIdentity } from "@/lib/constants/institutionIdentity";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { useToast } from "@/contexts/ToastContext";
 import { RateCorridor } from "./components/RateCorridor";
 import { formatNativeCurrency } from "./components/centralBankUtils";
 import { EconomicTrendsChart } from "@/components/charts/EconomicTrendsChart";
@@ -25,16 +29,23 @@ import {
   type CurrencyCode,
 } from "@/lib/constants/currencies";
 import { formatCompactNumber } from "@/lib/utils/formatters";
+import { formatPercent } from "@/lib/ui/numbers";
+import { currentMoneyGrowth } from "@/lib/moneySupply/rules/growthSignal";
 import { CentralBankLoadingState } from "./components/CentralBankLoadingState";
-import { InflationBreakdownTooltip } from "./components/InflationBreakdownTooltip";
+import {
+  InflationBreakdownPanel,
+  InflationBreakdownTooltip,
+} from "./components/InflationBreakdownTooltip";
+import { ConsumerExpectationsOutlookPanel } from "./components/ConsumerExpectationsOutlookPanel";
+import { PolicyTargetGuidancePanel } from "./components/PolicyTargetGuidancePanel";
 import { ChairCard } from "./components/ChairCard";
 import { DismissChairPanel } from "./components/DismissChairPanel";
-import { CurrencyRegimePanel } from "./components/CurrencyRegimePanel";
 import { PrimeRateCard } from "./components/PrimeRateCard";
 import { NominationsPanel } from "./components/NominationsPanel";
 import { LobbyingPanel } from "./components/LobbyingPanel";
 import type { BankData } from "./components/centralBankTypes";
 import type { CentralBankMember } from "./components/CentralBankMembersTab";
+import type { AccountsSubTab } from "./components/CentralBankAccountsTab";
 import { CentralBankHeader } from "./components/CentralBankHeader";
 import { CB_TH, CentralBankFigure, CentralBankSection } from "./components/CentralBankSection";
 import { pillClass } from "@/components/ui/selectedState";
@@ -42,34 +53,37 @@ import { pillClass } from "@/components/ui/selectedState";
 export type { CentralBankMember };
 
 type CentralBankTab =
-  | "overview"
-  | "committee"
-  | "members"
-  | "savings"
-  | "loc"
-  | "balance-sheet"
-  | "money-supply"
-  | "intervention"
-  | "reserves"
-  | "insurance"
-  | "admin";
+  "overview" | "committee" | "money-supply" | "fx-balance" | "supervision" | "accounts" | "admin";
 
-const VALID_TABS: CentralBankTab[] = [
-  "overview",
-  "committee",
-  "members",
-  "savings",
-  "loc",
-  "balance-sheet",
-  "money-supply",
-  "intervention",
-  "reserves",
-  "insurance",
-  "admin",
-];
-
-function isValidTab(s: string | null): s is CentralBankTab {
-  return s !== null && (VALID_TABS as string[]).includes(s);
+function resolveTabParam(param: string | null): {
+  tab: CentralBankTab;
+  accountsSub?: AccountsSubTab;
+} {
+  switch (param) {
+    case "committee":
+      return { tab: "committee" };
+    case "money-supply":
+      return { tab: "money-supply" };
+    case "fx-balance":
+    case "balance-sheet":
+    case "intervention":
+      return { tab: "fx-balance" };
+    case "supervision":
+    case "reserves":
+    case "insurance":
+      return { tab: "supervision" };
+    case "accounts":
+    case "savings":
+      return { tab: "accounts", accountsSub: "savings" };
+    case "loc":
+      return { tab: "accounts", accountsSub: "loc" };
+    case "admin":
+      return { tab: "admin" };
+    case "members":
+    case "overview":
+    default:
+      return { tab: "overview" };
+  }
 }
 
 function InfoIcon() {
@@ -140,15 +154,11 @@ const TabFallback = () => (
     <Skeleton className="h-64 w-full rounded-xl" />
   </div>
 );
-const CentralBankSavingsTab = dynamic(
+const CentralBankAccountsTab = dynamic(
   () =>
-    import("./components/CentralBankSavingsTab").then((m) => ({
-      default: m.CentralBankSavingsTab,
+    import("./components/CentralBankAccountsTab").then((m) => ({
+      default: m.CentralBankAccountsTab,
     })),
-  { loading: TabFallback }
-);
-const CentralBankLoanTab = dynamic(
-  () => import("./components/CentralBankLoanTab").then((m) => ({ default: m.CentralBankLoanTab })),
   { loading: TabFallback }
 );
 const CentralBankAdminTab = dynamic(
@@ -156,17 +166,10 @@ const CentralBankAdminTab = dynamic(
     import("./components/CentralBankAdminTab").then((m) => ({ default: m.CentralBankAdminTab })),
   { loading: TabFallback }
 );
-const CentralBankInterventionTab = dynamic(
+const CentralBankFxBalanceTab = dynamic(
   () =>
-    import("./components/CentralBankInterventionTab").then((m) => ({
-      default: m.CentralBankInterventionTab,
-    })),
-  { loading: TabFallback }
-);
-const CentralBankFinancialsTab = dynamic(
-  () =>
-    import("./components/CentralBankFinancialsTab").then((m) => ({
-      default: m.CentralBankFinancialsTab,
+    import("./components/CentralBankFxBalanceTab").then((m) => ({
+      default: m.CentralBankFxBalanceTab,
     })),
   { loading: TabFallback }
 );
@@ -177,28 +180,14 @@ const CentralBankMoneySupplyTab = dynamic(
     })),
   { loading: TabFallback }
 );
-const CentralBankMembersTab = dynamic(
-  () =>
-    import("./components/CentralBankMembersTab").then((m) => ({
-      default: m.CentralBankMembersTab,
-    })),
-  { loading: TabFallback }
-);
 const FomcCommitteeTab = dynamic(
   () => import("./components/FomcCommitteeTab").then((m) => ({ default: m.FomcCommitteeTab })),
   { loading: TabFallback }
 );
-const CentralBankReserveTab = dynamic(
+const CentralBankSupervisionTab = dynamic(
   () =>
-    import("./components/CentralBankReserveTab").then((m) => ({
-      default: m.CentralBankReserveTab,
-    })),
-  { loading: TabFallback }
-);
-const CentralBankInsuranceTab = dynamic(
-  () =>
-    import("./components/CentralBankInsuranceTab").then((m) => ({
-      default: m.CentralBankInsuranceTab,
+    import("./components/CentralBankSupervisionTab").then((m) => ({
+      default: m.CentralBankSupervisionTab,
     })),
   { loading: TabFallback }
 );
@@ -212,6 +201,7 @@ interface Props {
 
 export default function CentralBankClient({ countryId, apiBasePath, members, chrome }: Props) {
   const bankApiBasePath = apiBasePath ?? centralBankApiUrl(countryId);
+  const { showToast } = useToast();
   const {
     currencyCode: viewerHomeCurrency,
     displayCurrencyPreference,
@@ -226,7 +216,19 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const activeTab: CentralBankTab = isValidTab(tabParam) ? tabParam : "overview";
+  const resolvedTab = resolveTabParam(tabParam);
+  const activeTab: CentralBankTab = resolvedTab.tab;
+  const [selectedAccountsSubTab, setSelectedAccountsSubTab] = useState<AccountsSubTab>("savings");
+  const accountsSubTab: AccountsSubTab =
+    tabParam === "savings" || tabParam === "loc"
+      ? (resolvedTab.accountsSub ?? "savings")
+      : selectedAccountsSubTab;
+  const setAccountsSubTab = (next: AccountsSubTab) => {
+    setSelectedAccountsSubTab(next);
+    if (tabParam === "savings" || tabParam === "loc") {
+      setActiveTab("accounts");
+    }
+  };
 
   const setActiveTab = (next: CentralBankTab) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -240,7 +242,9 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
   };
 
   const [resignLoading, setResignLoading] = useState(false);
+  const [confirmingResign, setConfirmingResign] = useState(false);
   const [chairDecisionLoading, setChairDecisionLoading] = useState(false);
+  const [confirmingDecline, setConfirmingDecline] = useState(false);
   const [chairDecisionError, setChairDecisionError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
@@ -265,18 +269,19 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
   useGameEvents(() => void fetchData(), ["turn_complete", "market_tick"]);
 
   const handleResign = async () => {
-    if (!confirm("Are you sure you want to resign as chair? This cannot be undone.")) return;
+    setConfirmingResign(false);
     setResignLoading(true);
     try {
       const res = await fetch(`${bankApiBasePath}/resign`, { method: "POST" });
       if (!res.ok) {
-        const json = await res.json();
-        alert((json as { error?: string }).error || "Failed to resign");
+        const json = await res.json().catch(() => ({}));
+        showToast((json as { error?: string }).error || "Failed to resign", "error");
         return;
       }
+      showToast("Resigned from chair", "success");
       await fetchData();
     } catch {
-      alert("Failed to resign");
+      showToast("Failed to resign", "error");
     } finally {
       setResignLoading(false);
     }
@@ -290,6 +295,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
       const json = await res.json().catch(() => ({}));
       if (!res.ok)
         throw new Error((json as { error?: string }).error || "Could not accept appointment");
+      showToast("Appointment accepted", "success");
       await fetchData();
     } catch (err) {
       setChairDecisionError(err instanceof Error ? err.message : "Unknown error");
@@ -299,12 +305,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
   };
 
   const handleChairDecline = async () => {
-    if (
-      !confirm(
-        "Decline this appointment? Another candidate may be proposed. If none remain eligible, the seat stays vacant."
-      )
-    )
-      return;
+    setConfirmingDecline(false);
     setChairDecisionLoading(true);
     setChairDecisionError(null);
     try {
@@ -312,6 +313,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
       const json = await res.json().catch(() => ({}));
       if (!res.ok)
         throw new Error((json as { error?: string }).error || "Could not decline appointment");
+      showToast("Appointment declined", "success");
       await fetchData();
     } catch (err) {
       setChairDecisionError(err instanceof Error ? err.message : "Unknown error");
@@ -358,8 +360,35 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
     : "-";
 
   const executiveLabel = chrome.executiveLabel;
+  const primeRate = data.primeRate ?? 0;
   const inflation = data.currentInflation ?? 0;
-  const savingsFlow = data.currentSavingsPressure ?? 0;
+  const realRate = primeRate - inflation;
+  const m2Growth = data.moneySupply ? currentMoneyGrowth(data.moneySupply) : null;
+  const isForexActive = FOREX_ACTIVE_CURRENCIES.includes(data.nationalCurrency ?? "USD");
+  const hasFxOrBalance = Boolean(data.balanceSheet || (isForexActive && data.intervention));
+  const hasCommitteeTab = !data.governmentControlled;
+  const committeeLabel = countryHasFeature("usUi", countryId) ? "FOMC" : "Rate committee";
+  const isPolicyChair = (data.isPolicyChair ?? data.isChair) === true;
+  const policyChairLocked = (data.policyChairControlsLocked ?? data.chairControlsLocked) === true;
+  const canEditPolicyTools = data.isAdmin === true || (isPolicyChair && !policyChairLocked);
+  const regimeV2Enabled =
+    data.inflationRegimeV2Enabled === true || data.consumerInflationExpectationsEnabled === true;
+  const consumerExpectationsEnabled = data.consumerInflationExpectationsEnabled === true;
+  const inflationRegimeHint = (() => {
+    const targetText = `Target ${formatPercent(data.targetInflation ?? 2, 2)}`;
+    if (!regimeV2Enabled) return targetText;
+    const regimeTag =
+      data.inflationRegime === "hyperinflation"
+        ? "Hyperinflation"
+        : data.inflationRegime === "high"
+          ? "High CPI"
+          : data.inflationRegime === "elevated"
+            ? "Elevated"
+            : data.inflationRegime === "deflation"
+              ? "Deflation"
+              : "Anchored";
+    return `${targetText} · V2 ${regimeTag}`;
+  })();
 
   return (
     <div className="pb-16">
@@ -370,7 +399,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
         />
 
         {/* Bank-keyed identity (DE/IE share the ECB record via getBankId). */}
-        <div className="mb-8 mt-3">
+        <div className="mb-6 mt-3">
           <CentralBankHeader
             identity={chrome.identity}
             heroImage={
@@ -396,13 +425,28 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                     · Term ends on turn {data.chairTermExpiresAtTurn}
                   </span>
                 )}
-                {data.intervention &&
-                  FOREX_ACTIVE_CURRENCIES.includes(data.nationalCurrency ?? "USD") && (
-                    <span className="text-muted">· FX intervention active</span>
-                  )}
+                {data.intervention && isForexActive && (
+                  <span className="text-muted">· FX intervention active</span>
+                )}
+                {members.length > 1 && (
+                  <span className="text-muted">
+                    · Members:{" "}
+                    {members.map((member, idx) => (
+                      <span key={member.countryId}>
+                        {idx > 0 && ", "}
+                        <Link
+                          href={`/country/${member.countryId.toLowerCase()}`}
+                          className="text-foreground underline-offset-2 hover:underline"
+                        >
+                          {member.name}
+                        </Link>
+                      </span>
+                    ))}
+                  </span>
+                )}
               </>
             }
-            primeRate={`${(data.primeRate ?? 0).toFixed(2)}%`}
+            primeRate={`${primeRate.toFixed(2)}%`}
             figures={
               <>
                 <CentralBankFigure
@@ -410,7 +454,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                     <InfoTooltip
                       trigger={
                         <span className="inline-flex cursor-help items-center gap-1">
-                          Inflation
+                          Inflation (CPI)
                           <InfoIcon />
                         </span>
                       }
@@ -418,16 +462,81 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                     >
                       <InflationBreakdownTooltip
                         breakdown={data.inflationBreakdown}
-                        total={data.inflationBreakdownTotal ?? data.currentInflation ?? 0}
+                        total={data.inflationBreakdownTotal ?? inflation}
                         effectiveRate={data.effectiveRate}
+                        regimeV2Enabled={regimeV2Enabled}
                       />
                     </InfoTooltip>
                   }
                   value={`${inflation.toFixed(2)}%`}
+                  hint={inflationRegimeHint}
                   valueClassName={
-                    inflation > 4
+                    inflation >= 10 || data.inflationRegime === "hyperinflation"
                       ? "text-error"
-                      : inflation > 3
+                      : inflation > 4
+                        ? "text-error"
+                        : inflation > 3
+                          ? "text-warning"
+                          : "text-foreground"
+                  }
+                />
+                <CentralBankFigure
+                  label={
+                    <InfoTooltip
+                      trigger={
+                        <span className="inline-flex cursor-help items-center gap-1">
+                          Real rate
+                          <InfoIcon />
+                        </span>
+                      }
+                      width={260}
+                    >
+                      <p className="text-body-sm leading-relaxed text-muted">
+                        Prime rate ({primeRate.toFixed(2)}%) minus inflation ({inflation.toFixed(2)}
+                        %). Negative real rates stimulate demand and risk overheating; positive real
+                        rates cool inflation.
+                      </p>
+                    </InfoTooltip>
+                  }
+                  value={`${realRate >= 0 ? "+" : ""}${realRate.toFixed(2)}%`}
+                  valueClassName={
+                    realRate < -1 ? "text-error" : realRate < 0 ? "text-warning" : "text-foreground"
+                  }
+                />
+                <CentralBankFigure
+                  label={
+                    <InfoTooltip
+                      trigger={
+                        <span className="inline-flex cursor-help items-center gap-1">
+                          M2 money supply
+                          <InfoIcon />
+                        </span>
+                      }
+                      width={260}
+                    >
+                      <p className="text-body-sm leading-relaxed text-muted">
+                        Broad money supply (M1 spendable cash plus savings, deposits, and market
+                        liquidity). Annualized YoY M2 growth displays once 12 comparable turns have
+                        settled.
+                      </p>
+                    </InfoTooltip>
+                  }
+                  value={
+                    data.moneySupply
+                      ? formatNativeCurrency(data.moneySupply.m2, data.moneySupply.currencyCode)
+                      : "-"
+                  }
+                  hint={
+                    !data.moneySupply
+                      ? undefined
+                      : m2Growth != null
+                        ? `${m2Growth >= 0 ? "+" : ""}${m2Growth.toFixed(2)}% YoY`
+                        : `M1 ${formatNativeCurrency(data.moneySupply.m1, data.moneySupply.currencyCode)}`
+                  }
+                  valueClassName={
+                    m2Growth != null && m2Growth > 10
+                      ? "text-error"
+                      : m2Growth != null && m2Growth > 6
                         ? "text-warning"
                         : "text-foreground"
                   }
@@ -437,65 +546,147 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                     <InfoTooltip
                       trigger={
                         <span className="inline-flex cursor-help items-center gap-1">
-                          Savings flow
+                          GDP growth
+                          <InfoIcon />
+                        </span>
+                      }
+                      width={260}
+                    >
+                      <p className="text-body-sm leading-relaxed text-muted">
+                        Annualized nominal GDP growth ({latestGdp >= 0 ? "+" : ""}
+                        {latestGdp.toFixed(2)}%). Implied real growth after subtracting CPI (
+                        {inflation.toFixed(2)}%) is {latestGdp - inflation >= 0 ? "+" : ""}
+                        {(latestGdp - inflation).toFixed(2)}%.
+                      </p>
+                    </InfoTooltip>
+                  }
+                  value={`${latestGdp >= 0 ? "+" : ""}${latestGdp.toFixed(2)}%`}
+                  valueClassName={latestGdp < 0 ? "text-error" : "text-foreground"}
+                />
+                <CentralBankFigure
+                  label={
+                    <InfoTooltip
+                      trigger={
+                        <span className="inline-flex cursor-help items-center gap-1">
+                          FX &amp; lending reserves
                           <InfoIcon />
                         </span>
                       }
                       width={280}
                     >
-                      <div className="space-y-2">
-                        <p className="font-semibold text-foreground">What is savings flow?</p>
-                        <p className="leading-relaxed text-muted">
-                          Tracks whether households are spending their savings or putting more away,
-                          as net flows over recent turns against total savings. It is not the same
-                          as a national &quot;savings rate&quot; (% of GDP). It is one input to
-                          inflation.
-                        </p>
-                        <ul className="space-y-1 text-muted">
-                          <li>
-                            <span className="font-semibold text-foreground">Positive (+):</span>{" "}
-                            people are pulling money out of savings to spend. Extra demand pushes
-                            prices up.
-                          </li>
-                          <li>
-                            <span className="font-semibold text-foreground">Negative (-):</span>{" "}
-                            people are saving more than they spend. Less demand eases prices
-                            slightly.
-                          </li>
-                          <li>
-                            <span className="font-semibold text-foreground">Near zero:</span>{" "}
-                            spending and saving are roughly balanced.
-                          </li>
-                        </ul>
-                        <p className="leading-relaxed text-muted">
-                          Higher interest rates encourage saving; lower rates encourage spending.
-                          Chairs move the prime rate to nudge this number.
-                        </p>
-                      </div>
+                      <p className="text-body-sm leading-relaxed text-muted">
+                        The central bank&apos;s own reserve portfolio (home lending reserves plus
+                        foreign-currency spread reserves). Separate from Treasury cash and
+                        commercial bank statutory reserves.
+                      </p>
                     </InfoTooltip>
                   }
-                  value={`${savingsFlow >= 0 ? "+" : ""}${savingsFlow.toFixed(2)}%`}
-                  valueClassName={savingsFlow > 0.5 ? "text-error" : "text-foreground"}
+                  value={reserveHeadline}
                 />
-                <div className="col-span-2 sm:col-span-1">
-                  <CentralBankFigure
-                    label="Bank reserves (not Treasury cash)"
-                    value={reserveHeadline}
-                  />
-                </div>
               </>
             }
           />
+
           {data.isChair && data.chairMode !== "npp" && (
-            <div className="mt-3 flex justify-end">
-              <button
-                onClick={handleResign}
-                disabled={resignLoading}
-                className="rounded-md border border-error/40 px-3 py-1.5 text-body-sm font-semibold text-error transition-colors hover:bg-error/10 disabled:opacity-50"
-              >
-                {resignLoading ? "Resigning..." : `Resign as ${data.chairTitle}`}
-              </button>
+            <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+              {!confirmingResign ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmingResign(true)}
+                  disabled={resignLoading}
+                  className="rounded-md border border-error/40 px-3 py-1.5 text-body-sm font-semibold text-error transition-colors hover:bg-error/10 disabled:opacity-50"
+                >
+                  Resign as {data.chairTitle}
+                </button>
+              ) : (
+                <>
+                  <span className="text-body-sm text-muted">Resign permanently?</span>
+                  <button
+                    type="button"
+                    onClick={() => void handleResign()}
+                    disabled={resignLoading}
+                    className="rounded-md border border-error/50 bg-error/10 px-3 py-1.5 text-body-sm font-semibold text-error transition-colors hover:bg-error/20 disabled:opacity-50"
+                  >
+                    {resignLoading ? "Resigning..." : "Confirm resign"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingResign(false)}
+                    disabled={resignLoading}
+                    className="rounded-md border border-card-border px-3 py-1.5 text-body-sm font-medium text-muted hover:text-foreground"
+                  >
+                    Cancel
+                  </button>
+                </>
+              )}
             </div>
+          )}
+        </div>
+
+        {/* Unified notices strip above tabs */}
+        <div className="mb-6 space-y-3">
+          {data.pendingChairRequiresMyResponse && (
+            <div className="rounded-xl border border-primary/35 bg-primary/10 px-4 py-4 sm:px-5">
+              <p className="text-body font-semibold text-foreground">
+                You have been selected as the next {data.chairTitle}
+              </p>
+              <p className="mt-1 text-body-sm text-muted">
+                {isFedChairCountry(countryId)
+                  ? "The Senate confirmed your nomination. Accept to take office or decline so the President can nominate someone else."
+                  : data.chairSelectionPending?.pool === "economic"
+                    ? "You were drawn from the market candidates pool. Accept to take office, or decline to pass to the next wealthiest eligible candidate."
+                    : "You were drawn from the executive nominations pool. Accept to take office, or decline to allow another candidate to be proposed."}
+              </p>
+              {chairDecisionError && (
+                <p className="mt-2 text-body-sm text-error">{chairDecisionError}</p>
+              )}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Button
+                  variant="primary"
+                  onClick={() => void handleChairAccept()}
+                  disabled={chairDecisionLoading}
+                >
+                  {chairDecisionLoading ? "Working..." : "Accept appointment"}
+                </Button>
+                {!confirmingDecline ? (
+                  <Button
+                    variant="ghost"
+                    onClick={() => setConfirmingDecline(true)}
+                    disabled={chairDecisionLoading}
+                  >
+                    Decline
+                  </Button>
+                ) : (
+                  <>
+                    <Button
+                      variant="secondary"
+                      onClick={() => void handleChairDecline()}
+                      disabled={chairDecisionLoading}
+                      className="border-error/40 text-error hover:bg-error/10"
+                    >
+                      Confirm decline
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      onClick={() => setConfirmingDecline(false)}
+                      disabled={chairDecisionLoading}
+                    >
+                      Keep offer
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {isPolicyChair && policyChairLocked && (
+            <div className="rounded-xl border border-warning/35 bg-warning/10 px-4 py-3 text-body-sm text-foreground">
+              Chair policy controls are currently locked by an administrator.
+            </div>
+          )}
+
+          {data.monetaryAuthority && data.monetaryAuthority.countryId !== countryId && (
+            <MonetaryAuthorityNotice name={data.monetaryAuthority.name} />
           )}
         </div>
       </div>
@@ -507,65 +698,39 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
             onClick={() => setActiveTab("overview")}
             label="Overview"
           />
-          {!data.governmentControlled && (
+          {hasCommitteeTab && (
             <TabButton
               active={activeTab === "committee"}
               onClick={() => setActiveTab("committee")}
-              label={countryHasFeature("usUi", countryId) ? "FOMC" : "Rate committee"}
-            />
-          )}
-          <TabButton
-            active={activeTab === "members"}
-            onClick={() => setActiveTab("members")}
-            label="Members"
-          />
-          {FOREX_ACTIVE_CURRENCIES.includes(data.nationalCurrency ?? "USD") && (
-            <TabButton
-              active={activeTab === "savings"}
-              onClick={() => setActiveTab("savings")}
-              label="Savings"
-            />
-          )}
-          {FOREX_ACTIVE_CURRENCIES.includes(data.nationalCurrency ?? "USD") &&
-            data.lineOfCreditEnabled && (
-              <TabButton
-                active={activeTab === "loc"}
-                onClick={() => setActiveTab("loc")}
-                label="Line of credit"
-              />
-            )}
-          {data.balanceSheet && (
-            <TabButton
-              active={activeTab === "balance-sheet"}
-              onClick={() => setActiveTab("balance-sheet")}
-              label="Bank financials"
+              label={committeeLabel}
             />
           )}
           {data.moneySupply && (
             <TabButton
               active={activeTab === "money-supply"}
               onClick={() => setActiveTab("money-supply")}
-              label="Money supply"
+              label="Money & liquidity"
             />
           )}
-          {FOREX_ACTIVE_CURRENCIES.includes(data.nationalCurrency ?? "USD") &&
-            data.intervention && (
-              <TabButton
-                active={activeTab === "intervention"}
-                onClick={() => setActiveTab("intervention")}
-                label="FX intervention"
-              />
-            )}
+          {hasFxOrBalance && (
+            <TabButton
+              active={activeTab === "fx-balance"}
+              onClick={() => setActiveTab("fx-balance")}
+              label="FX & balance sheet"
+            />
+          )}
           <TabButton
-            active={activeTab === "reserves"}
-            onClick={() => setActiveTab("reserves")}
-            label="Reserves"
+            active={activeTab === "supervision"}
+            onClick={() => setActiveTab("supervision")}
+            label="Supervision"
           />
-          <TabButton
-            active={activeTab === "insurance"}
-            onClick={() => setActiveTab("insurance")}
-            label="Insurance"
-          />
+          {isForexActive && (
+            <TabButton
+              active={activeTab === "accounts"}
+              onClick={() => setActiveTab("accounts")}
+              label="My accounts"
+            />
+          )}
           {data.isAdmin && (
             <TabButton
               active={activeTab === "admin"}
@@ -576,135 +741,93 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
         </div>
       </div>
 
-      {activeTab === "committee" && !data.governmentControlled && (
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <FomcCommitteeTab countryId={countryId} />
+      {activeTab === "committee" && hasCommitteeTab && (
+        <div className="mx-auto max-w-7xl px-4 pb-16 sm:px-6">
+          <div className="grid items-start gap-6 lg:grid-cols-12">
+            <div className="min-w-0 lg:col-span-7">
+              <FomcCommitteeTab countryId={countryId} />
+            </div>
+            <div className="min-w-0 lg:col-span-5">
+              <RateCorridor
+                interestRateHistory={data.interestRateHistory}
+                inflationHistory={data.inflationHistory}
+                primeRate={primeRate}
+                currentInflation={inflation}
+                expectedInflation={data.expectedInflation}
+                neutralPrimeRate={data.neutralPrimeRate}
+                isSharedPolicyArea={data.isSharedPolicyArea ?? false}
+              />
+            </div>
+          </div>
         </div>
       )}
 
-      {activeTab === "members" && (
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <CentralBankMembersTab members={members} />
-        </div>
-      )}
-      {activeTab === "savings" && (
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <CentralBankSavingsTab countryId={countryId} />
-        </div>
-      )}
-      {activeTab === "loc" && (
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <CentralBankLoanTab countryId={countryId} />
-        </div>
-      )}
-      {activeTab === "balance-sheet" && data.balanceSheet && (
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <CentralBankFinancialsTab
-            countryId={countryId}
-            balanceSheet={data.balanceSheet}
-            bankFinancials={data.bankFinancials ?? null}
-            isChair={data.isChair === true}
-            isAdmin={data.isAdmin === true}
-            chairControlsLocked={data.chairControlsLocked === true}
-            onChanged={fetchData}
-          />
-        </div>
-      )}
       {activeTab === "money-supply" && data.moneySupply && (
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <CentralBankMoneySupplyTab
             countryId={countryId}
             data={data.moneySupply}
-            canOperate={
-              data.isAdmin === true ||
-              ((data.isPolicyChair ?? data.isChair) === true &&
-                (data.policyChairControlsLocked ?? data.chairControlsLocked) !== true)
-            }
+            policyTools={data.policyTools}
+            primeRate={primeRate}
+            canOperate={canEditPolicyTools}
             onChanged={fetchData}
           />
         </div>
       )}
-      {activeTab === "intervention" && data.intervention && (
-        <div className="mx-auto max-w-7xl space-y-12 px-4 sm:px-6">
-          <CurrencyRegimePanel
-            previewContext={data.intervention.previewContext}
-            currencyCode={data.intervention.currencyCode}
-            maxSpendPerTurn={data.intervention.policy?.maxSpendPerTurn}
-            bankApiBasePath={bankApiBasePath}
-            isChair={(data.isPolicyChair ?? data.isChair) === true}
-            currentTurn={data.currentTurn ?? 0}
-            onChanged={fetchData}
-          />
-          <CentralBankInterventionTab
+
+      {activeTab === "fx-balance" && hasFxOrBalance && (
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <CentralBankFxBalanceTab
             countryId={countryId}
-            data={data.intervention}
-            isChair={(data.isPolicyChair ?? data.isChair) === true}
+            bankApiBasePath={bankApiBasePath}
+            isForexActive={isForexActive}
+            intervention={data.intervention ?? null}
+            balanceSheet={data.balanceSheet ?? null}
+            bankFinancials={data.bankFinancials ?? null}
+            isPolicyChair={isPolicyChair}
+            policyChairLocked={policyChairLocked}
+            isChair={data.isChair === true}
             isAdmin={data.isAdmin === true}
-            chairControlsLocked={
-              (data.policyChairControlsLocked ?? data.chairControlsLocked) === true
-            }
+            chairControlsLocked={data.chairControlsLocked === true}
             currentTurn={data.currentTurn ?? 0}
             onChanged={fetchData}
           />
         </div>
       )}
-      {activeTab === "reserves" && (
+
+      {activeTab === "supervision" && (
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <CentralBankReserveTab currency={COUNTRY_CURRENCY_MAP[countryId]} />
+          <CentralBankSupervisionTab
+            countryId={countryId}
+            currency={COUNTRY_CURRENCY_MAP[countryId]}
+            policyTools={data.policyTools}
+            onChanged={fetchData}
+          />
         </div>
       )}
-      {activeTab === "insurance" && (
+
+      {activeTab === "accounts" && isForexActive && (
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <CentralBankInsuranceTab currency={COUNTRY_CURRENCY_MAP[countryId]} />
+          <CentralBankAccountsTab
+            countryId={countryId}
+            lineOfCreditEnabled={data.lineOfCreditEnabled === true}
+            activeSubTab={accountsSubTab}
+            onSelectSubTab={setAccountsSubTab}
+          />
         </div>
       )}
+
       {activeTab === "admin" && data.isAdmin && (
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <CentralBankAdminTab countryId={countryId} />
+          <CentralBankAdminTab countryId={countryId} onChanged={fetchData} />
         </div>
       )}
 
       {activeTab === "overview" && (
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          {/* Do not gate on chairMode !== "npp": persistPendingProposal leaves
-              chairMode npp on the caretaker, which hid this banner on every
-              live Fed/BoE/etc. offer (ticket #1144). */}
-          {data.pendingChairRequiresMyResponse && (
-            <div className="mb-10 rounded-xl border border-primary/35 bg-primary/10 px-4 py-4 sm:px-5">
-              <p className="text-body font-semibold text-foreground">
-                You have been selected as the next {data.chairTitle}
-              </p>
-              <p className="mt-1 text-body-sm text-muted">
-                {data.chairSelectionPending?.pool === "economic"
-                  ? "You were drawn from the market candidates pool. Accept to take office, or decline to pass to the next wealthiest eligible candidate."
-                  : "You were drawn from the executive nominations pool. Accept to take office, or decline to allow another candidate to be proposed."}
-              </p>
-              {chairDecisionError && (
-                <p className="mt-2 text-body-sm text-error">{chairDecisionError}</p>
-              )}
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button
-                  variant="primary"
-                  onClick={handleChairAccept}
-                  disabled={chairDecisionLoading}
-                >
-                  {chairDecisionLoading ? "Working..." : "Accept appointment"}
-                </Button>
-                <Button
-                  variant="ghost"
-                  onClick={handleChairDecline}
-                  disabled={chairDecisionLoading}
-                >
-                  Decline
-                </Button>
-              </div>
-            </div>
-          )}
-
-          <div className="grid min-w-0 gap-x-12 gap-y-12 lg:grid-cols-3">
-            {/* Aside: who runs the bank, the rate and its controls, and the
-                nominations for the next chair. */}
-            <div className="min-w-0 space-y-10 lg:col-span-1">
+          <div className="grid min-w-0 gap-x-8 gap-y-8 lg:grid-cols-3">
+            {/* Aside: governance leadership, direct rate control (non-committee), and nominations. */}
+            <div className="min-w-0 space-y-8 lg:col-span-1">
               <ChairCard
                 chairTitle={data.chairTitle}
                 chair={data.chair}
@@ -713,7 +836,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                 resolveStreak={data.resolveStreak}
                 chairTermExpiresAtTurn={data.chairTermExpiresAtTurn}
                 currentTurn={data.currentTurn}
-                currentInflation={data.currentInflation}
+                currentInflation={inflation}
                 targetInflation={data.targetInflation}
                 latestGdp={latestGdp}
                 chairSelectionPending={data.chairSelectionPending}
@@ -721,6 +844,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                 countryCode={data.countryId || countryId}
                 chairMode={data.chairMode}
               />
+
               {data.isExecutive && data.chair && data.chairMode !== "npp" && (
                 <DismissChairPanel
                   chairTitle={data.chairTitle}
@@ -729,69 +853,139 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                   onChanged={fetchData}
                 />
               )}
-              {data.monetaryAuthority && data.monetaryAuthority.countryId !== countryId && (
-                <MonetaryAuthorityNotice name={data.monetaryAuthority.name} />
+
+              {data.committeeSeated ? (
+                <CentralBankSection
+                  title="Rate governance"
+                  meta="Prime rate decisions are set by committee vote. Abstentions do not block a motion and the chair breaks ties."
+                  action={
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setActiveTab("committee")}
+                    >
+                      Open {committeeLabel}
+                    </Button>
+                  }
+                >
+                  <PolicyTargetGuidancePanel
+                    countryId={countryId}
+                    targetInflation={data.targetInflation ?? 2}
+                    eraTargetInflation={data.eraTargetInflation}
+                    neutralPrimeRate={data.neutralPrimeRate}
+                    policyTools={data.policyTools}
+                    canEdit={canEditPolicyTools}
+                    onChanged={fetchData}
+                  />
+                </CentralBankSection>
+              ) : (
+                <>
+                  <PrimeRateCard
+                    primeRate={primeRate}
+                    isChair={isPolicyChair}
+                    chairControlsLocked={policyChairLocked}
+                    governmentControlled={data.governmentControlled ?? false}
+                    viewerSetsRate={data.viewerSetsRate ?? false}
+                    committeeSeated={false}
+                    committeeDead={data.committeeDead ?? false}
+                    onOpenCommittee={() => setActiveTab("committee")}
+                    inflationRate={data.rateInflation}
+                    targetInflation={data.rateTargetInflation}
+                    neutralPrimeRate={data.neutralPrimeRate}
+                    lastRateChangeTurn={data.lastRateChangeTurn}
+                    currentTurn={data.currentTurn}
+                    bankApiBasePath={bankApiBasePath}
+                    onChanged={fetchData}
+                    governanceEndpoint={
+                      data.committeeDead
+                        ? `/api/country/${countryId.toLowerCase()}/fomc`
+                        : undefined
+                    }
+                  />
+                  <CentralBankSection
+                    title="Mandate & forward guidance"
+                    meta="Inflation target and official policy stance communicated to markets."
+                  >
+                    <PolicyTargetGuidancePanel
+                      countryId={countryId}
+                      targetInflation={data.targetInflation ?? 2}
+                      eraTargetInflation={data.eraTargetInflation}
+                      neutralPrimeRate={data.neutralPrimeRate}
+                      policyTools={data.policyTools}
+                      canEdit={canEditPolicyTools}
+                      onChanged={fetchData}
+                    />
+                  </CentralBankSection>
+                </>
               )}
-              <PrimeRateCard
-                primeRate={data.primeRate}
-                isChair={data.isPolicyChair ?? data.isChair}
-                chairControlsLocked={
-                  data.policyChairControlsLocked ?? data.chairControlsLocked ?? false
-                }
-                governmentControlled={data.governmentControlled ?? false}
-                viewerSetsRate={data.viewerSetsRate ?? false}
-                committeeSeated={data.committeeSeated ?? false}
-                committeeDead={data.committeeDead ?? false}
-                onOpenCommittee={() => setActiveTab("committee")}
-                inflationRate={data.rateInflation}
-                targetInflation={data.rateTargetInflation}
-                neutralPrimeRate={data.neutralPrimeRate}
-                lastRateChangeTurn={data.lastRateChangeTurn}
-                currentTurn={data.currentTurn}
-                bankApiBasePath={bankApiBasePath}
-                onChanged={fetchData}
-                governanceEndpoint={
-                  data.committeeSeated || data.committeeDead
-                    ? `/api/country/${countryId.toLowerCase()}/fomc`
-                    : undefined
-                }
-              />
-              <NominationsPanel
-                nominations={data.nominations}
-                nominationWindowOpen={data.nominationWindowOpen}
-                isExecutive={data.isExecutive}
-                chairTermExpiresAtTurn={data.chairTermExpiresAtTurn}
-                currentTurn={data.currentTurn}
-                bankApiBasePath={bankApiBasePath}
-                onChanged={fetchData}
-                executiveLabel={executiveLabel}
-              />
+
+              {!isFedChairCountry(countryId) && (
+                <NominationsPanel
+                  nominations={data.nominations}
+                  nominationWindowOpen={data.nominationWindowOpen}
+                  isExecutive={data.isExecutive}
+                  chairTermExpiresAtTurn={data.chairTermExpiresAtTurn}
+                  currentTurn={data.currentTurn}
+                  bankApiBasePath={bankApiBasePath}
+                  onChanged={fetchData}
+                  executiveLabel={executiveLabel}
+                />
+              )}
             </div>
 
-            {/* Main column: the rate against inflation, the longer trends,
-                what each credit rating pays, and the race for the next chair. */}
-            <div className="min-w-0 space-y-12 lg:col-span-2">
-              <RateCorridor
-                interestRateHistory={data.interestRateHistory}
-                inflationHistory={data.inflationHistory}
-                primeRate={data.primeRate ?? 0}
-                currentInflation={data.currentInflation ?? 0}
-                neutralPrimeRate={data.neutralPrimeRate}
-                isSharedPolicyArea={data.isSharedPolicyArea ?? false}
-              />
+            {/* Main column: unified trends chart, visible inflation drivers, credit ladder. */}
+            <div className="min-w-0 space-y-8 lg:col-span-2">
+              {!hasCommitteeTab && (
+                <RateCorridor
+                  interestRateHistory={data.interestRateHistory}
+                  inflationHistory={data.inflationHistory}
+                  primeRate={primeRate}
+                  currentInflation={inflation}
+                  expectedInflation={data.expectedInflation}
+                  neutralPrimeRate={data.neutralPrimeRate}
+                  isSharedPolicyArea={data.isSharedPolicyArea ?? false}
+                />
+              )}
 
               <CentralBankSection title="Economic trends">
                 <EconomicTrendsChart
                   interestRateHistory={data.interestRateHistory}
                   inflationHistory={data.inflationHistory}
+                  expectedInflationHistory={data.expectedInflationHistory}
                   gdpGrowthHistory={data.gdpGrowthHistory}
                   savingsFlowHistory={data.savingsFlowHistory}
+                  forecastTrajectory={data.consumerExpectationsOutlook?.trajectory}
+                  targetInflation={data.targetInflation ?? 2}
+                />
+              </CentralBankSection>
+
+              {data.consumerExpectationsOutlook && (
+                <ConsumerExpectationsOutlookPanel
+                  outlook={data.consumerExpectationsOutlook}
+                  enabled={consumerExpectationsEnabled}
+                />
+              )}
+
+              <CentralBankSection
+                title="Inflation drivers"
+                meta={
+                  regimeV2Enabled
+                    ? "Inflation V2 regime active: physical shortages, unanchoring expectations, and convex monetary/FX pass-through reconciled to current CPI."
+                    : "Signed contribution of every tracked inflation channel, reconciled to the current CPI."
+                }
+              >
+                <InflationBreakdownPanel
+                  breakdown={data.inflationBreakdown}
+                  total={data.inflationBreakdownTotal ?? inflation}
+                  effectiveRate={data.effectiveRate}
+                  regimeV2Enabled={regimeV2Enabled}
                 />
               </CentralBankSection>
 
               <CentralBankSection
                 title="Credit rating scale"
-                meta="What a private borrower with each rating pays over the prime rate. The government borrows on its own debt-ratio ladder, shown on the Budget page."
+                meta="What a private borrower with each rating pays over the prime rate. Sovereign yields follow the debt-ratio ladder on the Budget page."
               >
                 <div className="overflow-x-auto">
                   <table className="w-full text-body">
@@ -811,11 +1005,11 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                     <tbody>
                       {CREDIT_RATINGS.map((rating) => (
                         <tr key={rating} className="border-b border-card-border/60 last:border-0">
-                          <td className="py-2.5 pr-4 font-semibold text-foreground">{rating}</td>
-                          <td className="py-2.5 pr-4 text-right font-mono tabular-nums text-muted">
-                            +{((data.rateScale[rating] ?? 0) - (data.primeRate ?? 0)).toFixed(2)}%
+                          <td className="py-2 pr-4 font-semibold text-foreground">{rating}</td>
+                          <td className="py-2 pr-4 text-right font-mono tabular-nums text-muted">
+                            +{((data.rateScale[rating] ?? 0) - primeRate).toFixed(2)}%
                           </td>
-                          <td className="py-2.5 pr-4 text-right font-mono font-semibold tabular-nums text-foreground">
+                          <td className="py-2 pr-4 text-right font-mono font-semibold tabular-nums text-foreground">
                             {(data.rateScale[rating] ?? 0).toFixed(2)}%
                           </td>
                         </tr>
@@ -825,17 +1019,19 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                 </div>
               </CentralBankSection>
 
-              <LobbyingPanel
-                lobbyingTotals={data.lobbyingTotals}
-                nominations={data.nominations}
-                nationalCurrency={data.nationalCurrency ?? "USD"}
-                userLobbyLiquid={data.userLobbyLiquid ?? 0}
-                userHomeCurrency={data.userHomeCurrency ?? "USD"}
-                userHomeLiquid={data.userHomeLiquid ?? 0}
-                countryId={countryId}
-                bankApiBasePath={bankApiBasePath}
-                onChanged={fetchData}
-              />
+              {!isFedChairCountry(countryId) && (
+                <LobbyingPanel
+                  lobbyingTotals={data.lobbyingTotals}
+                  nominations={data.nominations}
+                  nationalCurrency={data.nationalCurrency ?? "USD"}
+                  userLobbyLiquid={data.userLobbyLiquid ?? 0}
+                  userHomeCurrency={data.userHomeCurrency ?? "USD"}
+                  userHomeLiquid={data.userHomeLiquid ?? 0}
+                  countryId={countryId}
+                  bankApiBasePath={bankApiBasePath}
+                  onChanged={fetchData}
+                />
+              )}
             </div>
           </div>
         </div>

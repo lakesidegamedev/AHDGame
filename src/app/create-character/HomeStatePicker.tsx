@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { State } from "@/lib/db/types";
+import type { State } from "@/lib/db/types/state";
 import { formatPopulation } from "@/lib/utils/formatters";
 import { getDisplayLean, getLeanLabel, getSocialLeanLabel } from "@/lib/utils/demographics";
 import {

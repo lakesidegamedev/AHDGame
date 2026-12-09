@@ -9,7 +9,7 @@ import { viewerRunsCorporation } from "@/lib/corporations/ceoActor";
 import { displayedMarketDepth } from "@/lib/equities/displayedDepth";
 import type { Db } from "mongodb";
 import { loadPoolSellPacing } from "@/lib/equities/blockPacing";
-import type { Corporation } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import {
   indexFundOwnershipFraction,
@@ -50,7 +50,7 @@ import { computeIncomeStatement } from "./corporationDetail/incomeStatement";
 import { loadSubsidiaryContext } from "./corporationDetail/subsidiaryContext";
 import { buildFinancials } from "./corporationDetail/financials";
 import { withoutOwnedTechAdvisory } from "@/lib/corporations/autopilot";
-import { getTreeForType } from "@/lib/constants/techTree";
+import { getTreeForType } from "@/lib/techTree/rules/selectors";
 import {
   lastQualityChangeFromHistory,
   qualityPillarsView,
@@ -67,6 +67,7 @@ import { buildShareholderList, loadShareholderContext } from "./corporationDetai
 import { buildPhysicalPnl } from "./corporationDetail/physicalPnl";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { unplacedIpoShares } from "@/lib/corporations/rules/dividendShares";
+import { nextBoardElectionTurn } from "@/lib/corporations/board/electionSchedule";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
 import { shareListingsCollection } from "@/lib/db/repositories/shareListings";
@@ -433,6 +434,7 @@ export async function loadCorporationDetailView(args: {
       superShareMultiplier: corporation.superShareMultiplier ?? undefined,
       superSharesAdoptedAtTurn: corporation.superSharesAdoptedAtTurn ?? undefined,
       dividendRate: corporation.dividendRate ?? 0,
+      nextBoardElectionTurn: nextBoardElectionTurn(corporation.boardOfDirectors),
       lastDividendChange: corporation.lastDividendChange ?? null,
       lastShareIssuance: corporation.lastShareIssuance ?? null,
       shareBuybackMode: corporation.shareBuybackMode ?? "instant",
@@ -488,6 +490,8 @@ export async function loadCorporationDetailView(args: {
         viewerOwnsCorporation && corporation.autopilot
           ? {
               enabledTurn: corporation.autopilot.enabledTurn,
+              assistant: corporation.autopilotAssistant ?? null,
+              proposals: corporation.autopilot.proposals ?? {},
               budgetChanges: corporation.autopilot.budgetChanges ?? {},
               advisories: withoutOwnedTechAdvisory(
                 corporation.autopilot.advisories ?? [],
