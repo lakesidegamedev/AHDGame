@@ -1,5 +1,8 @@
 "use client";
 
+import type { Feature, FeatureCollection, Polygon, MultiPolygon, MultiLineString } from "geojson";
+import type { Topology, GeometryCollection } from "topojson-specification";
+
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import {
   WORLD_GEO_URL,
@@ -202,13 +205,12 @@ export default function CommodityWorldMapView({
   const sphereRef = useRef<SVGCircleElement>(null);
   const graticuleRef = useRef<SVGPathElement>(null);
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const featuresRef = useRef<any[]>([]);
+  const featuresRef = useRef<Feature<Polygon | MultiPolygon>[]>([]);
   const centroidsRef = useRef<Map<string, [number, number]>>(new Map());
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const graticuleDataRef = useRef<any>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const d3Ref = useRef<any>(null);
+
+  const graticuleDataRef = useRef<MultiLineString | null>(null);
+
+  const d3Ref = useRef<typeof import("d3-geo") | null>(null);
   const eeScaleRef = useRef(148);
 
   const viewModeRef = useRef<"map" | "globe">("map");
@@ -289,7 +291,7 @@ export default function CommodityWorldMapView({
     if (viewModeRef.current === "map") {
       proj = d3
         .geoEqualEarth()
-        .rotate([mapRotateRef.current, 0])
+        .rotate([mapRotateRef.current, 0, 0])
         .scale(eeScaleRef.current * z)
         .translate([TRANSLATE[0] + mapPanRef.current[0], TRANSLATE[1] + mapPanRef.current[1]]);
     } else {
@@ -335,7 +337,7 @@ export default function CommodityWorldMapView({
     if (viewModeRef.current === "map") {
       proj = d3
         .geoEqualEarth()
-        .rotate([mapRotateRef.current, 0])
+        .rotate([mapRotateRef.current, 0, 0])
         .scale(eeScaleRef.current * z)
         .translate([TRANSLATE[0] + mapPanRef.current[0], TRANSLATE[1] + mapPanRef.current[1]]);
     } else {
@@ -380,11 +382,12 @@ export default function CommodityWorldMapView({
       d3Ref.current = d3;
 
       const resp = await fetch(WORLD_GEO_URL);
-      const topo = await resp.json();
+      const topo: Topology<{ countries: GeometryCollection }> = await resp.json();
       if (cancelled) return;
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const geojson = (topojson as any).feature(topo, topo.objects.countries);
+      const geojson = topojson.feature(topo, topo.objects.countries) as FeatureCollection<
+        Polygon | MultiPolygon
+      >;
       featuresRef.current = geojson.features;
 
       const centroids = new Map<string, [number, number]>();
@@ -467,8 +470,7 @@ export default function CommodityWorldMapView({
     const active = new Set(activeIsoKey ? activeIsoKey.split(",") : []);
     if (active.size === 0) return;
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const shapes: any[] = [];
+    const shapes: ReturnType<typeof majorPolygons> = [];
     for (const f of featuresRef.current) {
       if (!active.has(String(f.id))) continue;
       shapes.push(...majorPolygons(f.geometry, (polygon) => d3.geoArea(polygon)));
@@ -482,7 +484,7 @@ export default function CommodityWorldMapView({
     const rotation = -framingLongitude(intervals);
     const baseProj = d3
       .geoEqualEarth()
-      .rotate([rotation, 0])
+      .rotate([rotation, 0, 0])
       .scale(eeScaleRef.current)
       .translate(TRANSLATE);
     const pathGen = d3.geoPath(baseProj);

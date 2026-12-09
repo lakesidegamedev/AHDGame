@@ -76,7 +76,10 @@ export async function POST(request: Request) {
     }
 
     // Verify target exists
-    const target = await charactersCollection(db).findOne({ _id: new ObjectId(targetCharacterId) });
+    const target = await charactersCollection(db).findOne(
+      { _id: new ObjectId(targetCharacterId) },
+      { projection: { _id: 1, userId: 1, name: 1, sequentialId: 1 } }
+    );
     if (!target) throw notFound("Target character not found");
 
     // New characters cannot move money via direct trades for their first 48 turns

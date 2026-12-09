@@ -3,7 +3,7 @@
  * POST /api/admin/leadership-elections — force pass/fail/cancel on elections
  */
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
+import { ObjectId, type Collection } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { parseJsonBody } from "@/lib/api/validate";
@@ -283,43 +283,45 @@ async function handleUSPass(
   const now = new Date();
 
   // Determine collections and election query
-  let nominationsCollection: string;
-  let electionsCollection: string;
+  let nominationsCollection: Collection<Document>;
+  let electionsCollection: Collection<Document>;
   let electionQuery: Record<string, unknown>;
   let nominationRoleFilter: Record<string, unknown> = {};
 
   if (type === "speaker") {
-    nominationsCollection = "speakerNominations";
-    electionsCollection = "speakerElections";
+    nominationsCollection = speakerNominationsCollection<Document>(db);
+    electionsCollection = speakerElectionsCollection<Document>(db);
     electionQuery = { _id: "current" };
   } else if (type === "house_leadership") {
     if (!role) throw new Error("role is required for house_leadership");
-    nominationsCollection = "houseLeadershipNominations";
-    electionsCollection = "houseLeadershipElections";
+    nominationsCollection = houseLeadershipNominationsCollection<Document>(db);
+    electionsCollection = houseLeadershipElectionsCollection<Document>(db);
     electionQuery = { _id: role };
     nominationRoleFilter = { role };
   } else {
     if (!role) throw new Error("role is required for senate_leadership");
-    nominationsCollection = "senateLeadershipNominations";
-    electionsCollection = "senateLeadershipElections";
+    nominationsCollection = senateLeadershipNominationsCollection<Document>(db);
+    electionsCollection = senateLeadershipElectionsCollection<Document>(db);
     electionQuery = { _id: role };
     nominationRoleFilter = { role };
   }
 
   // Find the winning nomination
-  const winner = await db
-    .collection(nominationsCollection)
-    .findOne({ _id: new ObjectId(winnerId), ...nominationRoleFilter });
+  const winner = await nominationsCollection.findOne({
+    _id: new ObjectId(winnerId),
+    ...nominationRoleFilter,
+  });
   if (!winner) {
     return errorResponse(404, "Winner nomination not found");
   }
 
   // Set winner to confirmed, others to failed
-  await db
-    .collection(nominationsCollection)
-    .updateOne({ _id: new ObjectId(winnerId) }, { $set: { status: "confirmed", updatedAt: now } });
+  await nominationsCollection.updateOne(
+    { _id: new ObjectId(winnerId) },
+    { $set: { status: "confirmed", updatedAt: now } }
+  );
 
-  await db.collection(nominationsCollection).updateMany(
+  await nominationsCollection.updateMany(
     {
       _id: { $ne: new ObjectId(winnerId) },
       ...nominationRoleFilter,
@@ -329,9 +331,9 @@ async function handleUSPass(
   );
 
   // Close the election
-  await db
-    .collection(electionsCollection)
-    .updateOne(electionQuery, { $set: { status: "closed", updatedAt: now } });
+  await electionsCollection.updateOne(electionQuery, {
+    $set: { status: "closed", updatedAt: now },
+  });
 
   // Upsert congress leader
   const congressRole = getCongressLeaderRole(type, role);
@@ -370,31 +372,31 @@ async function handleUSFail(
 ) {
   const now = new Date();
 
-  let nominationsCollection: string;
-  let electionsCollection: string;
+  let nominationsCollection: Collection<Document>;
+  let electionsCollection: Collection<Document>;
   let electionQuery: Record<string, unknown>;
   let nominationRoleFilter: Record<string, unknown> = {};
 
   if (type === "speaker") {
-    nominationsCollection = "speakerNominations";
-    electionsCollection = "speakerElections";
+    nominationsCollection = speakerNominationsCollection<Document>(db);
+    electionsCollection = speakerElectionsCollection<Document>(db);
     electionQuery = { _id: "current" };
   } else if (type === "house_leadership") {
     if (!role) throw new Error("role is required for house_leadership");
-    nominationsCollection = "houseLeadershipNominations";
-    electionsCollection = "houseLeadershipElections";
+    nominationsCollection = houseLeadershipNominationsCollection<Document>(db);
+    electionsCollection = houseLeadershipElectionsCollection<Document>(db);
     electionQuery = { _id: role };
     nominationRoleFilter = { role };
   } else {
     if (!role) throw new Error("role is required for senate_leadership");
-    nominationsCollection = "senateLeadershipNominations";
-    electionsCollection = "senateLeadershipElections";
+    nominationsCollection = senateLeadershipNominationsCollection<Document>(db);
+    electionsCollection = senateLeadershipElectionsCollection<Document>(db);
     electionQuery = { _id: role };
     nominationRoleFilter = { role };
   }
 
   // Fail all open nominations
-  await db.collection(nominationsCollection).updateMany(
+  await nominationsCollection.updateMany(
     {
       ...nominationRoleFilter,
       status: { $nin: ["confirmed", "failed", "cancelled"] },
@@ -403,9 +405,9 @@ async function handleUSFail(
   );
 
   // Close election
-  await db
-    .collection(electionsCollection)
-    .updateOne(electionQuery, { $set: { status: "closed", updatedAt: now } });
+  await electionsCollection.updateOne(electionQuery, {
+    $set: { status: "closed", updatedAt: now },
+  });
 
   return NextResponse.json({ message: "Election failed and closed." });
 }
@@ -418,31 +420,31 @@ async function handleUSCancel(
 ) {
   const now = new Date();
 
-  let nominationsCollection: string;
-  let electionsCollection: string;
+  let nominationsCollection: Collection<Document>;
+  let electionsCollection: Collection<Document>;
   let electionQuery: Record<string, unknown>;
   let nominationRoleFilter: Record<string, unknown> = {};
 
   if (type === "speaker") {
-    nominationsCollection = "speakerNominations";
-    electionsCollection = "speakerElections";
+    nominationsCollection = speakerNominationsCollection<Document>(db);
+    electionsCollection = speakerElectionsCollection<Document>(db);
     electionQuery = { _id: "current" };
   } else if (type === "house_leadership") {
     if (!role) throw new Error("role is required for house_leadership");
-    nominationsCollection = "houseLeadershipNominations";
-    electionsCollection = "houseLeadershipElections";
+    nominationsCollection = houseLeadershipNominationsCollection<Document>(db);
+    electionsCollection = houseLeadershipElectionsCollection<Document>(db);
     electionQuery = { _id: role };
     nominationRoleFilter = { role };
   } else {
     if (!role) throw new Error("role is required for senate_leadership");
-    nominationsCollection = "senateLeadershipNominations";
-    electionsCollection = "senateLeadershipElections";
+    nominationsCollection = senateLeadershipNominationsCollection<Document>(db);
+    electionsCollection = senateLeadershipElectionsCollection<Document>(db);
     electionQuery = { _id: role };
     nominationRoleFilter = { role };
   }
 
   // Cancel all open nominations
-  await db.collection(nominationsCollection).updateMany(
+  await nominationsCollection.updateMany(
     {
       ...nominationRoleFilter,
       status: { $nin: ["confirmed", "failed", "cancelled"] },
@@ -451,7 +453,7 @@ async function handleUSCancel(
   );
 
   // Cancel election
-  await db.collection(electionsCollection).updateOne(electionQuery, {
+  await electionsCollection.updateOne(electionQuery, {
     $set: { status: "cancelled", updatedAt: now },
   });
 
@@ -465,7 +467,10 @@ async function handleUKAction(
   electionId: string
 ) {
   const now = new Date();
-  const collection = type === "confidence_vote" ? "confidenceVotes" : "noConfidenceVotes";
+  const collection =
+    type === "confidence_vote"
+      ? confidenceVotesCollection<Document>(db)
+      : noConfidenceVotesCollection<Document>(db);
 
   const statusMap = {
     pass: "passed",
@@ -474,7 +479,7 @@ async function handleUKAction(
   } as const;
 
   const voteOid = new ObjectId(electionId);
-  const result = await db.collection(collection).updateOne(
+  const result = await collection.updateOne(
     { _id: voteOid },
     {
       $set: {

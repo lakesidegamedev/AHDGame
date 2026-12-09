@@ -168,7 +168,7 @@ export async function seedDDDemographics(
   // above already clears them; without this insert they were deleted and
   // never re-seeded, so Combined-tab turnout and GOTV had no
   // `dd_voterGroups` document to read.
-  const { ddDemographicTurnout } = await import("@/lib/seeds/dd/ddDemographicTurnout");
+  const { ddDemographicTurnout } = await import("@/lib/countries/dd/data/ddDemographicTurnout");
   for (const turnout of ddDemographicTurnout) {
     const { _id, ...turnoutData } = turnout;
     await stateDemographicTurnoutCollection(db).updateOne(
@@ -203,7 +203,7 @@ export async function seedDDStateMetrics(
   }
   // Both Cold-War bundles key the same eastern-Länder codes; each era carries
   // its own authored values. Mirror seedDDRegions' selectPresetBundle dispatch.
-  const { ddStateMetrics } = await import("@/lib/seeds/dd/ddStateMetrics");
+  const { ddStateMetrics } = await import("@/lib/countries/dd/data/ddStateMetrics");
   const { ddStateMetrics1953 } = await import("@/lib/seeds/dd/ddStateMetrics1953");
   const { selectPresetBundle } = await import("@/lib/seeds/presetSelector");
   const { writeSplitMetricsBulk } = await import("@/lib/macroMetrics/split");
@@ -290,7 +290,7 @@ export async function seedDDGovernmentFormation(
     log("[DD] skipped government formation (unified era)");
     return;
   }
-  const { ddGovernmentFormation } = await import("@/lib/seeds/dd/ddGovernmentFormation");
+  const { ddGovernmentFormation } = await import("@/lib/countries/dd/data/ddGovernmentFormation");
   const now = new Date();
   const { _id, ...formationData } = ddGovernmentFormation;
   await governmentFormationsCollection(db).updateOne(

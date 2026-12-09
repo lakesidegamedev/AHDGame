@@ -20,6 +20,7 @@
  * orders are never duplicated against an already-active order.
  */
 
+import { logger } from "@/lib/observability/logger";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
@@ -713,11 +714,14 @@ export async function runMinisterialGovernance(
       escalated: record.escalated,
     };
     guardStateDirty = true;
-    console.log(
-      `[nppAutonomy] ${countryId}: reshuffled ${minister.positionId} ` +
-        `(${goalFailed ? `failed ${goalJudgement?.domain} goal, ` : ""}shortfall ${shortfall.toFixed(2)}, tenure ${tenureTurns === null ? "legacy" : `${tenureTurns}t`}, ` +
-        `consecutive ${record.consecutiveReshuffles})`
-    );
+    logger.info("nppAutonomy", "Reshuffled minister", {
+      countryId,
+      positionId: minister.positionId,
+      failedGoal: goalFailed ? goalJudgement?.domain : undefined,
+      shortfall,
+      tenureTurns,
+      consecutiveReshuffles: record.consecutiveReshuffles,
+    });
   }
   ministers = survivors;
 
@@ -749,8 +753,10 @@ export async function runMinisterialGovernance(
       },
     });
     if (guardWrite.matchedCount === 0) {
-      console.warn(
-        `[nppAutonomy] ${countryId}: reshuffle-guard state dropped (government changed mid-turn)`
+      logger.warn(
+        "nppAutonomy",
+        "Reshuffle-guard state dropped after government changed mid-turn",
+        { countryId }
       );
     }
   }
@@ -806,9 +812,11 @@ export async function runMinisterialGovernance(
   }
 
   if (tiersSet > 0 || ordersIssued > 0) {
-    console.log(
-      `[nppAutonomy] ${countryId}: ministerial governance set ${tiersSet} tier(s), issued ${ordersIssued} order(s)`
-    );
+    logger.info("nppAutonomy", "Ministerial governance applied", {
+      countryId,
+      tiersSet,
+      ordersIssued,
+    });
   }
 
   return { ran: true, tiersSet, ordersIssued, reshuffled };
@@ -948,9 +956,12 @@ export async function runCaretakerMinisters(
   }
 
   if (tiersSet > 0 || ordersIssued > 0 || resignations > 0) {
-    console.log(
-      `[nppAutonomy] ${countryId}: caretaker ministers set ${tiersSet} tier(s), issued ${ordersIssued} order(s), resigned ${resignations}`
-    );
+    logger.info("nppAutonomy", "Caretaker minister governance applied", {
+      countryId,
+      tiersSet,
+      ordersIssued,
+      resignations,
+    });
   }
   return { ran: true, tiersSet, ordersIssued, reshuffled: 0 };
 }

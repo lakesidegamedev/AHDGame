@@ -57,10 +57,10 @@ describe("PATCH /api/settings/reelection-preference", () => {
       { _id: userId },
       { projection: { activeCharacterId: 1 } }
     );
-    expect(db.collectionMocks.characters.findOne).toHaveBeenCalledWith({
-      _id: activeCharacterId,
-      userId,
-    });
+    expect(db.collectionMocks.characters.findOne).toHaveBeenCalledWith(
+      { _id: activeCharacterId, userId },
+      { projection: { _id: 1 } }
+    );
     expect(db.collectionMocks.characters.updateOne).toHaveBeenCalledWith(
       { _id: activeCharacterId },
       { $set: { autoRunForReelection: true } }

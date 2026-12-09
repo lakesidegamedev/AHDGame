@@ -210,7 +210,9 @@ export async function POST(request: Request) {
       const characterQuery = userDoc?.activeCharacterId
         ? { _id: userDoc.activeCharacterId, userId: new ObjectId(auth.user.userId) }
         : { userId: new ObjectId(auth.user.userId) };
-      const character = await charactersCollection(db).findOne(characterQuery);
+      const character = await charactersCollection(db).findOne(characterQuery, {
+        projection: { _id: 1, countryId: 1, name: 1 },
+      });
       if (!character) {
         return errorResponse(404, "Character not found");
       }

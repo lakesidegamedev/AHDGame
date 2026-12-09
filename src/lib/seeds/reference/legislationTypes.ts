@@ -5,7 +5,7 @@ import { withEraCosts } from "@/lib/era/legislationCostCatalog";
 import { jpRegionalLevers } from "@/lib/countries/jp/data/jpRegionalLevers";
 import { cnRegionalLevers } from "@/lib/countries/cn/data/cnRegionalLevers";
 import { ieLegislationTypes } from "@/lib/countries/ie/data/ieLegislationTypes";
-import { ngLegislationTypes } from "../ng/ngLegislationTypes";
+import { ngLegislationTypes } from "@/lib/countries/ng/data/ngLegislationTypes";
 import { frLegislationTypes } from "@/lib/countries/fr/data/frLegislationTypes";
 import { itLegislationTypes } from "@/lib/countries/it/data/itLegislationTypes";
 import { esLegislationTypes } from "@/lib/countries/es/data/esLegislationTypes";

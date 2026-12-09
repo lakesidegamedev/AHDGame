@@ -55,7 +55,22 @@ interface PolicyView {
 const SELECT_CLS =
   "h-7 min-w-0 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none disabled:opacity-50";
 
-export default function InternalSupplyPanel({ corpId }: { corpId: string }) {
+export interface InternalSupplyPanelProps {
+  corpId: string;
+  /** Render both policy and flows (default), only the compact policy bar, or only the flows table. */
+  section?: "all" | "policy" | "flows";
+  /** Optional jump from CEO Office policy bar to Operations > Commodities flows. */
+  onOpenFlows?: () => void;
+  /** Optional jump from Operations > Commodities flows back to CEO Office policy. */
+  onOpenPolicy?: () => void;
+}
+
+export default function InternalSupplyPanel({
+  corpId,
+  section = "all",
+  onOpenFlows,
+  onOpenPolicy,
+}: InternalSupplyPanelProps) {
   const t = useTranslations("corporations.internalSupply");
   const [view, setView] = useState<PolicyView | null>(null);
   const [draft, setDraft] = useState(DEFAULT_INTERNAL_SUPPLY_POLICY);
@@ -63,6 +78,10 @@ export default function InternalSupplyPanel({ corpId }: { corpId: string }) {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [reload, setReload] = useState(0);
+  const [rulesOpen, setRulesOpen] = useState(false);
+
+  const showPolicy = section === "all" || section === "policy";
+  const showFlows = section === "all" || section === "flows";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -119,242 +138,259 @@ export default function InternalSupplyPanel({ corpId }: { corpId: string }) {
       (funded && pricing !== (view.policy.transferPricing ?? "free")) ||
       !!draft.ownFirstAcrossStates !== !!view.policy.ownFirstAcrossStates);
 
+  const sectionId = section === "flows" ? "internal-supply-flows" : "ceo-internal-supply";
+  const sectionTitle = section === "flows" ? "Internal supply flows" : t("title");
+  const sectionMeta =
+    section === "flows"
+      ? view?.lastTurn != null
+        ? `turn ${view.lastTurn}`
+        : undefined
+      : t("timing");
+
   return (
     <DenseSection
-      id="ceo-internal-supply"
-      title={t("title")}
-      meta={t("timing")}
+      id={sectionId}
+      title={sectionTitle}
+      meta={sectionMeta}
       actions={
-        view ? (
-          <SmallButton disabled={busy} onClick={() => setReload((n) => n + 1)}>
-            {t("refresh")}
-          </SmallButton>
-        ) : undefined
+        <div className="flex flex-wrap items-center gap-1.5">
+          {showPolicy && view && (
+            <SmallButton aria-expanded={rulesOpen} onClick={() => setRulesOpen((open) => !open)}>
+              {rulesOpen ? "Hide rules" : "Rules"}
+            </SmallButton>
+          )}
+          {section === "policy" && onOpenFlows && (
+            <SmallButton onClick={onOpenFlows}>View flows &rarr;</SmallButton>
+          )}
+          {section === "flows" && onOpenPolicy && (
+            <SmallButton onClick={onOpenPolicy}>Policy &rarr;</SmallButton>
+          )}
+          {view && (
+            <SmallButton disabled={busy} onClick={() => setReload((n) => n + 1)}>
+              {t("refresh")}
+            </SmallButton>
+          )}
+        </div>
       }
     >
-      <p className="py-2 text-body-sm text-muted">{t(funded ? "fundedIntro" : "intro")}</p>
       {!view && !error && (
-        <p className="text-body-sm text-muted" role="status">
+        <p className="py-1 text-body-sm text-muted" role="status">
           {t("loading")}
         </p>
       )}
       {view && (
-        <div className="space-y-4">
-          {!view.available && (
+        <div className={showPolicy && showFlows ? "space-y-4 pt-1" : "space-y-3 pt-1"}>
+          {showPolicy && !view.available && (
             <NoticeStrip tone="info" tag="POLICY">
               {t(view.groupCoordinationActive ? "groupCoordinationActive" : "unavailable")}
             </NoticeStrip>
           )}
-          {view.inherited && (
+          {showPolicy && view.inherited && (
             <NoticeStrip tone="info" tag="INHERITED">
               {t("inherited")}{" "}
               <Link
                 className="underline hover:text-foreground"
-                href={`/corporation/${view.parentId}?tab=ceo`}
+                href={`/corporation/${view.parentId}?tab=ceo#ceo-internal-supply`}
               >
                 {t("parent")}
               </Link>
             </NoticeStrip>
           )}
 
-          {/* Compact ledger policy controls */}
-          <div
-            className={`grid gap-3 py-1 sm:items-end ${
-              funded && pricing === "market"
-                ? "sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
-                : "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
-            }`}
-          >
-            <label className="grid gap-1 text-body-sm text-muted">
-              <span>{t("priority")}</span>
-              <select
-                className={SELECT_CLS}
-                aria-label={t("priority")}
-                disabled={disabled}
-                value={draft.priority}
-                onChange={(e) => {
-                  setDraft({
-                    ...draft,
-                    priority: e.target.value as InternalSupplyPolicy["priority"],
-                  });
-                  setSaved(false);
-                }}
-              >
-                {funded ? (
-                  <>
-                    <option value="own">{t("fundedOwn")}</option>
-                    <option value="market">{t("fundedMarket")}</option>
-                  </>
-                ) : (
-                  <>
-                    <option value="market">{t("market")}</option>
-                    <option value="own">{t("own")}</option>
-                  </>
-                )}
-                <option value="group">{t("group")}</option>
-              </select>
-            </label>
-            {funded && (
-              <label className="grid gap-1 text-body-sm text-muted">
-                <span>{t("transferPricing")}</span>
-                <select
-                  className={SELECT_CLS}
-                  aria-label={t("transferPricing")}
-                  disabled={disabled}
-                  value={pricing}
-                  onChange={(e) => {
-                    setDraft({
-                      ...draft,
-                      transferPricing: e.target.value as InternalSupplyPolicy["transferPricing"],
-                    });
-                    setSaved(false);
-                  }}
-                >
-                  <option value="free">{t("transferFree")}</option>
-                  <option value="cost">{t("transferCost")}</option>
-                  <option value="market">{t("transferMarket")}</option>
-                </select>
-              </label>
-            )}
-            {(!funded || pricing === "market") && (
-              <label className="grid gap-1 text-body-sm text-muted">
-                <span>{t("discount")}</span>
-                <select
-                  className={SELECT_CLS}
-                  aria-label={t("discount")}
-                  disabled={disabled || (!funded && draft.priority === "market")}
-                  value={draft.discount}
-                  onChange={(e) => {
-                    setDraft({ ...draft, discount: Number(e.target.value) });
-                    setSaved(false);
-                  }}
-                >
-                  {[...new Set([0, 0.05, 0.1, 0.15, 0.2, draft.discount])]
-                    .sort((a, b) => a - b)
-                    .map((value) => (
-                      <option key={value} value={value}>
-                        {t("discountValue", { percent: value * 100 })}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            )}
-            <SmallButton tone="primary" disabled={disabled || !changed} onClick={save}>
-              {busy ? t("saving") : t("save")}
-            </SmallButton>
-          </div>
-
-          {!funded && (
-            <label className="flex items-center gap-2 text-body-sm text-foreground">
-              <input
-                type="checkbox"
-                className="h-3.5 w-3.5 accent-primary"
-                disabled={disabled || draft.priority === "market"}
-                checked={draft.ownFirstAcrossStates === true}
-                onChange={(e) => {
-                  setDraft({ ...draft, ownFirstAcrossStates: e.target.checked });
-                  setSaved(false);
-                }}
-              />
-              {t("ownFirstAcrossStates")}
-            </label>
-          )}
-
-          <div className="space-y-1 text-body-sm text-muted">
-            {funded && <p>{t(pricing === "free" ? "freeTransfer" : "pricedTransfer")}</p>}
-            <p>{t(funded ? "fundedPriorityNote" : "ownFirstFreightWarning")}</p>
-          </div>
-
-          {saved && (
-            <p className="text-body-sm text-success" role="status">
-              {t("saved")}
-            </p>
-          )}
-
-          <details className="border-t border-card-border pt-2 text-body-sm text-muted">
-            <summary className="cursor-pointer font-medium text-foreground hover:underline">
-              {t("how")}
-            </summary>
-            <div className="mt-2 space-y-2">
-              <p>{t(funded ? "fundedScope" : "scope")}</p>
-              {!funded && <p>{t("priceNote")}</p>}
-              <p>{t(funded ? "fundedConstraints" : "constraints")}</p>
-            </div>
-          </details>
-
-          {/* Funded commodity flow table + integrated cross-state hauls */}
-          {funded ? (
-            <FundedCommodityFlows
-              lastTurn={view.lastTurn}
-              ownSites={view.ownSites ?? null}
-              ownHauls={view.ownHauls ?? []}
-              ownHaulTurn={view.ownHaulTurn ?? null}
-            />
-          ) : (
-            <div className="space-y-4 border-t border-card-border pt-3">
-              {view.ownHauls && view.ownHauls.length > 0 && (
-                <CrossStateHaulsTable turn={view.ownHaulTurn ?? 0} hauls={view.ownHauls} />
-              )}
-              <div>
-                <p className="mb-2 text-body-sm font-semibold text-foreground">
-                  {view.lastTurn ? t("lastTurn", { turn: view.lastTurn }) : t("waiting")}
-                </p>
-                {view.lastTurn && (
-                  <>
-                    {Object.keys(view.received).length || Object.keys(view.reserved).length ? (
-                      <TableScroll>
-                        <table className="w-full border-collapse text-body-sm">
-                          <caption className="sr-only">{t("deliveries")}</caption>
-                          <thead>
-                            <tr>
-                              <Th>{t("commodity")}</Th>
-                              <Th align="right">{t("received")}</Th>
-                              <Th align="right">{t("reserved")}</Th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {[
-                              ...new Set([
-                                ...Object.keys(view.received),
-                                ...Object.keys(view.reserved),
-                              ]),
-                            ]
-                              .sort()
-                              .map((key) => (
-                                <tr key={key} className="border-b border-card-border/50">
-                                  <Td align="left" numeric={false}>
-                                    <Link
-                                      href={`/commodity/${key}`}
-                                      className="capitalize text-foreground hover:underline"
-                                    >
-                                      {key.replaceAll("_", " ")}
-                                    </Link>
-                                  </Td>
-                                  <Td align="right">{units(view.received[key] ?? 0)}</Td>
-                                  <Td align="right">{units(view.reserved[key] ?? 0)}</Td>
-                                </tr>
-                              ))}
-                          </tbody>
-                        </table>
-                      </TableScroll>
+          {showPolicy && (
+            <>
+              {/* Compact single-row policy controls */}
+              <div className="flex flex-wrap items-end gap-3 py-1">
+                <label className="grid gap-1 text-body-sm text-muted">
+                  <span>{t("priority")}</span>
+                  <select
+                    className={SELECT_CLS}
+                    aria-label={t("priority")}
+                    disabled={disabled}
+                    value={draft.priority}
+                    onChange={(e) => {
+                      setDraft({
+                        ...draft,
+                        priority: e.target.value as InternalSupplyPolicy["priority"],
+                      });
+                      setSaved(false);
+                    }}
+                  >
+                    {funded ? (
+                      <>
+                        <option value="own">{t("fundedOwn")}</option>
+                        <option value="market">{t("fundedMarket")}</option>
+                      </>
                     ) : (
-                      <p className="text-body-sm text-muted">{t("noDeliveries")}</p>
+                      <>
+                        <option value="market">{t("market")}</option>
+                        <option value="own">{t("own")}</option>
+                      </>
                     )}
-                    <p className="mt-2 text-body-sm text-muted">{t("unitsNote")}</p>
-                    {view.discountCostAnchor !== 0 && (
-                      <p className="mt-1 text-body-sm text-muted">
-                        {t(view.discountCostAnchor < 0 ? "netCredit" : "netCharge", {
-                          amount: Math.abs(view.discountCostAnchor).toLocaleString(undefined, {
-                            maximumFractionDigits: 2,
-                          }),
-                        })}
-                      </p>
-                    )}
-                  </>
+                    <option value="group">{t("group")}</option>
+                  </select>
+                </label>
+                {funded && (
+                  <label className="grid gap-1 text-body-sm text-muted">
+                    <span>{t("transferPricing")}</span>
+                    <select
+                      className={SELECT_CLS}
+                      aria-label={t("transferPricing")}
+                      disabled={disabled}
+                      value={pricing}
+                      onChange={(e) => {
+                        setDraft({
+                          ...draft,
+                          transferPricing: e.target
+                            .value as InternalSupplyPolicy["transferPricing"],
+                        });
+                        setSaved(false);
+                      }}
+                    >
+                      <option value="free">{t("transferFree")}</option>
+                      <option value="cost">{t("transferCost")}</option>
+                      <option value="market">{t("transferMarket")}</option>
+                    </select>
+                  </label>
+                )}
+                {(!funded || pricing === "market") && (
+                  <label className="grid gap-1 text-body-sm text-muted">
+                    <span>{t("discount")}</span>
+                    <select
+                      className={SELECT_CLS}
+                      aria-label={t("discount")}
+                      disabled={disabled || (!funded && draft.priority === "market")}
+                      value={draft.discount}
+                      onChange={(e) => {
+                        setDraft({ ...draft, discount: Number(e.target.value) });
+                        setSaved(false);
+                      }}
+                    >
+                      {[...new Set([0, 0.05, 0.1, 0.15, 0.2, draft.discount])]
+                        .sort((a, b) => a - b)
+                        .map((value) => (
+                          <option key={value} value={value}>
+                            {t("discountValue", { percent: value * 100 })}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                )}
+                <SmallButton tone="primary" disabled={disabled || !changed} onClick={save}>
+                  {busy ? t("saving") : t("save")}
+                </SmallButton>
+                {saved && (
+                  <span className="self-center text-body-sm text-success" role="status">
+                    {t("saved")}
+                  </span>
                 )}
               </div>
-            </div>
+
+              {!funded && (
+                <label className="flex items-center gap-2 text-body-sm text-foreground">
+                  <input
+                    type="checkbox"
+                    className="h-3.5 w-3.5 accent-primary"
+                    disabled={disabled || draft.priority === "market"}
+                    checked={draft.ownFirstAcrossStates === true}
+                    onChange={(e) => {
+                      setDraft({ ...draft, ownFirstAcrossStates: e.target.checked });
+                      setSaved(false);
+                    }}
+                  />
+                  {t("ownFirstAcrossStates")}
+                </label>
+              )}
+
+              {rulesOpen && (
+                <div className="space-y-1.5 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-card-elevated/40 px-3 py-2 text-body-sm text-muted">
+                  {funded && <p>{t(pricing === "free" ? "freeTransfer" : "pricedTransfer")}</p>}
+                  <p>{t(funded ? "fundedPriorityNote" : "ownFirstFreightWarning")}</p>
+                  <p>{t(funded ? "fundedScope" : "scope")}</p>
+                  {!funded && <p>{t("priceNote")}</p>}
+                  <p>{t(funded ? "fundedConstraints" : "constraints")}</p>
+                </div>
+              )}
+            </>
           )}
+
+          {/* Funded commodity flow table + integrated cross-state hauls */}
+          {showFlows &&
+            (funded ? (
+              <FundedCommodityFlows
+                lastTurn={view.lastTurn}
+                ownSites={view.ownSites ?? null}
+                ownHauls={view.ownHauls ?? []}
+                ownHaulTurn={view.ownHaulTurn ?? null}
+                separated={showPolicy}
+              />
+            ) : (
+              <div
+                className={showPolicy ? "space-y-4 border-t border-card-border pt-3" : "space-y-4"}
+              >
+                {view.ownHauls && view.ownHauls.length > 0 && (
+                  <CrossStateHaulsTable turn={view.ownHaulTurn ?? 0} hauls={view.ownHauls} />
+                )}
+                <div>
+                  <p className="mb-2 text-body-sm font-semibold text-foreground">
+                    {view.lastTurn ? t("lastTurn", { turn: view.lastTurn }) : t("waiting")}
+                  </p>
+                  {view.lastTurn && (
+                    <>
+                      {Object.keys(view.received).length || Object.keys(view.reserved).length ? (
+                        <TableScroll>
+                          <table className="w-full border-collapse text-body-sm">
+                            <caption className="sr-only">{t("deliveries")}</caption>
+                            <thead>
+                              <tr>
+                                <Th>{t("commodity")}</Th>
+                                <Th align="right">{t("received")}</Th>
+                                <Th align="right">{t("reserved")}</Th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {[
+                                ...new Set([
+                                  ...Object.keys(view.received),
+                                  ...Object.keys(view.reserved),
+                                ]),
+                              ]
+                                .sort()
+                                .map((key) => (
+                                  <tr key={key} className="border-b border-card-border/50">
+                                    <Td align="left" numeric={false}>
+                                      <Link
+                                        href={`/commodity/${key}`}
+                                        className="capitalize text-foreground hover:underline"
+                                      >
+                                        {key.replaceAll("_", " ")}
+                                      </Link>
+                                    </Td>
+                                    <Td align="right">{units(view.received[key] ?? 0)}</Td>
+                                    <Td align="right">{units(view.reserved[key] ?? 0)}</Td>
+                                  </tr>
+                                ))}
+                            </tbody>
+                          </table>
+                        </TableScroll>
+                      ) : (
+                        <p className="text-body-sm text-muted">{t("noDeliveries")}</p>
+                      )}
+                      <p className="mt-2 text-body-sm text-muted">{t("unitsNote")}</p>
+                      {view.discountCostAnchor !== 0 && (
+                        <p className="mt-1 text-body-sm text-muted">
+                          {t(view.discountCostAnchor < 0 ? "netCredit" : "netCharge", {
+                            amount: Math.abs(view.discountCostAnchor).toLocaleString(undefined, {
+                              maximumFractionDigits: 2,
+                            }),
+                          })}
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
         </div>
       )}
       {error && (
@@ -383,11 +419,13 @@ function FundedCommodityFlows({
   ownSites,
   ownHauls,
   ownHaulTurn,
+  separated = true,
 }: {
   lastTurn: number | null;
   ownSites: { turn: number; rows: OwnSiteRow[] } | null;
   ownHauls: OwnHaulRow[];
   ownHaulTurn: number | null;
+  separated?: boolean;
 }) {
   const t = useTranslations("corporations.internalSupply");
   const [filter, setFilter] = useState<FlowFilter>("internal");
@@ -460,7 +498,7 @@ function FundedCommodityFlows({
   ];
 
   return (
-    <div className="space-y-4 border-t border-card-border pt-3">
+    <div className={separated ? "space-y-4 border-t border-card-border pt-3" : "space-y-4"}>
       {(allRows.length > 0 || ownHauls.length > 0) && (
         <FiguresGrid cells={kpis} columns={{ base: 2, md: 2, lg: 2 }} />
       )}

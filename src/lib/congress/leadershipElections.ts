@@ -1,3 +1,5 @@
+import { logger } from "@/lib/observability/logger";
+import type { Document } from "mongodb";
 import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { ObjectId } from "mongodb";
 import type { Db, Filter } from "mongodb";
@@ -121,18 +123,20 @@ async function resolveLeadershipElectionInTransaction(
   type ChamberNomination = SenateLeadershipNomination | HouseLeadershipNomination;
 
   const electionCollection =
-    chamber === "senate" ? "senateLeadershipElections" : "houseLeadershipElections";
+    chamber === "senate" ? senateLeadershipElectionsCollection : houseLeadershipElectionsCollection;
   const nominationCollection =
-    chamber === "senate" ? "senateLeadershipNominations" : "houseLeadershipNominations";
+    chamber === "senate"
+      ? senateLeadershipNominationsCollection
+      : houseLeadershipNominationsCollection;
 
   const nominationFilter = {
     role,
     status: { $in: ["open", "voting"] as const },
   } as Filter<ChamberNomination>;
 
-  const election = await db
-    .collection<SenateLeadershipElection | HouseLeadershipElection>(electionCollection)
-    .findOne({ _id: role });
+  const election = await electionCollection<SenateLeadershipElection | HouseLeadershipElection>(
+    db
+  ).findOne({ _id: role });
 
   if (!election || election.status !== "voting") return false;
   if (!force) {
@@ -142,8 +146,7 @@ async function resolveLeadershipElectionInTransaction(
   }
 
   const now = new Date();
-  const candidacies = await db
-    .collection<ChamberNomination>(nominationCollection)
+  const candidacies = await nominationCollection<ChamberNomination>(db)
     .find(nominationFilter)
     .sort({ votesFor: -1 })
     .toArray();
@@ -152,9 +155,10 @@ async function resolveLeadershipElectionInTransaction(
   if (candidacies.length === 0) {
     await vacateCongressLeadershipRole(db, leaderRole, now);
 
-    await db
-      .collection<SenateLeadershipElection | HouseLeadershipElection>(electionCollection)
-      .updateOne({ _id: role }, { $set: { status: "closed", updatedAt: now } });
+    await electionCollection<SenateLeadershipElection | HouseLeadershipElection>(db).updateOne(
+      { _id: role },
+      { $set: { status: "closed", updatedAt: now } }
+    );
     return true;
   }
 
@@ -173,11 +177,12 @@ async function resolveLeadershipElectionInTransaction(
   );
   const winner = countedCandidacies[0]!.nom;
 
-  await db
-    .collection<ChamberNomination>(nominationCollection)
-    .updateOne({ _id: winner._id }, { $set: { status: "confirmed", updatedAt: now } });
+  await nominationCollection<ChamberNomination>(db).updateOne(
+    { _id: winner._id },
+    { $set: { status: "confirmed", updatedAt: now } }
+  );
 
-  await db.collection<ChamberNomination>(nominationCollection).updateMany(
+  await nominationCollection<ChamberNomination>(db).updateMany(
     {
       role,
       _id: { $ne: winner._id },
@@ -210,16 +215,13 @@ async function resolveLeadershipElectionInTransaction(
       const { markCongressLeadershipHeld } = await import("@/lib/wiki/markCongressLeadership");
       await markCongressLeadershipHeld(unboundDb(db), winner.nomineeId.toString(), now);
     } catch (err) {
-      console.error(
-        JSON.stringify({
-          error: "mark_leadership_failed",
-          operation: "leadership_election_resolution",
-          chamber,
-          role,
-          timestamp: now.toISOString(),
-          details: err instanceof Error ? err.message : "Unknown error",
-        })
-      );
+      logger.error("Turn", "Failed to mark leadership", err, {
+        errorCode: "mark_leadership_failed",
+        operation: "leadership_election_resolution",
+        chamber,
+        role,
+        timestamp: now.toISOString(),
+      });
     }
   });
 
@@ -228,7 +230,7 @@ async function resolveLeadershipElectionInTransaction(
   // announce this result. Only the caller that flips voting→closed posts.
   const claimed = await claimStatusTransition(
     db,
-    electionCollection,
+    chamber === "senate" ? "senateLeadershipElections" : "houseLeadershipElections",
     { _id: role, status: "voting" },
     { $set: { status: "closed", updatedAt: now } }
   );
@@ -292,14 +294,16 @@ async function autoNominateIncumbent(
   if (!isPartyEligible(policy, incumbentParty, ctx)) return;
 
   const nominationCol =
-    officeType === "senate" ? "senateLeadershipNominations" : "houseLeadershipNominations";
+    officeType === "senate"
+      ? senateLeadershipNominationsCollection
+      : houseLeadershipNominationsCollection;
 
   // Idempotent: runs once per resolved seat, so a single general election
   // triggers it multiple times with the same game-clock `now`; a bare insert
   // produced duplicate incumbent nominations. Upsert on the active
   // (role, nominee) so a second call is a no-op. A partial unique index on
   // {role, nomineeId} (status open/voting) is the concurrency backstop.
-  await db.collection(nominationCol).updateOne(
+  await nominationCol<Document>(db).updateOne(
     { role, nomineeId: leader.characterId, status: { $in: ["open", "voting"] } },
     {
       $setOnInsert: {
@@ -360,7 +364,11 @@ async function autoNominateStandingIncumbent(
   // Idempotent: dedup on the active nominee, scoped by `role` for
   // senateLeadershipNominations which shares the collection across roles.
   const roleFilter = nominationCollection === "senateLeadershipNominations" ? { role } : {};
-  await db.collection(nominationCollection).updateOne(
+  await (
+    nominationCollection === "speakerNominations"
+      ? speakerNominationsCollection<Document>(db)
+      : senateLeadershipNominationsCollection<Document>(db)
+  ).updateOne(
     { ...roleFilter, nomineeId: speaker.characterId, status: { $in: ["open", "voting"] } },
     {
       $setOnInsert: {
@@ -513,7 +521,10 @@ export async function triggerLeadershipElectionsAfterChamberVote(
         { upsert: true }
       );
       await autoNominateIncumbent(db, role, leaderRole, "house", policy, ctx, now);
-      console.log(`[Turn] House ${role} leadership election opened (ends ${endsAt.toISOString()})`);
+      logger.info("Turn", "House leadership election opened", {
+        role,
+        endsAt: endsAt.toISOString(),
+      });
     }
 
     // ── Speaker ───────────────────────────────────────────────────────────────
@@ -563,7 +574,7 @@ export async function triggerLeadershipElectionsAfterChamberVote(
         ctx,
         now
       );
-      console.log(`[Turn] Speaker election opened (ends ${endsAt.toISOString()})`);
+      logger.info("Turn", "Speaker election opened", { endsAt: endsAt.toISOString() });
     }
   } else {
     // ── Senate Pro Tempore / Majority / Minority Leader / Whip ────────────────
@@ -630,9 +641,10 @@ export async function triggerLeadershipElectionsAfterChamberVote(
       } else {
         await autoNominateIncumbent(db, role, leaderRole, "senate", policy, ctx, now);
       }
-      console.log(
-        `[Turn] Senate ${role} leadership election opened (ends ${endsAt.toISOString()})`
-      );
+      logger.info("Turn", "Senate leadership election opened", {
+        role,
+        endsAt: endsAt.toISOString(),
+      });
     }
   }
 }
@@ -660,7 +672,7 @@ export async function resolveExpiredLeadershipElections(db: Db): Promise<void> {
     const el = await houseLeadershipElectionsCollection(db).findOne({ _id: role });
     if (el?.status === "voting" && isLeadershipElectionClosed(el, currentTurn, now)) {
       await resolveLeadershipElection(db, role, houseRoleToLeader[role], "house", true);
-      console.log(`[Turn] Auto-resolved house ${role} leadership election`);
+      logger.info("Turn", "Auto-resolved house leadership election", { role });
     }
   }
 
@@ -676,7 +688,7 @@ export async function resolveExpiredLeadershipElections(db: Db): Promise<void> {
     const el = await senateLeadershipElectionsCollection(db).findOne({ _id: role });
     if (el?.status === "voting" && isLeadershipElectionClosed(el, currentTurn, now)) {
       await resolveLeadershipElection(db, role, senateRoleToLeader[role], "senate", true);
-      console.log(`[Turn] Auto-resolved senate ${role} leadership election`);
+      logger.info("Turn", "Auto-resolved senate leadership election", { role });
     }
   }
 
@@ -687,7 +699,7 @@ export async function resolveExpiredLeadershipElections(db: Db): Promise<void> {
       await import("@/lib/congress/speaker/resolveSpeakerElection");
     const partyMap = await getPartyMap(db, "US");
     await resolveSpeakerElection(db, partyMap, true);
-    console.log(`[Turn] Auto-resolved Speaker election`);
+    logger.info("Turn", "Auto-resolved Speaker election");
   }
 
   // Bundestagspräsident (DE) — same auto-resolve pattern. Imported lazily
@@ -703,7 +715,7 @@ export async function resolveExpiredLeadershipElections(db: Db): Promise<void> {
       await import("@/lib/congress/bundestagspraesident/resolveElection");
     const partyMap = await getPartyMap(db, "DE");
     await resolveBundestagspraesidentElection(db, partyMap, true);
-    console.log(`[Turn] Auto-resolved Bundestagspräsident election`);
+    logger.info("Turn", "Auto-resolved Bundestagspräsident election");
   }
 
   // NPC Standing Committee Chairman (CN) — same auto-resolve pattern. Imported
@@ -716,7 +728,7 @@ export async function resolveExpiredLeadershipElections(db: Db): Promise<void> {
     const { resolveNpcscChairElection } = await import("@/lib/congress/npcscChair/resolveElection");
     const partyMap = await getPartyMap(db, "CN");
     await resolveNpcscChairElection(db, partyMap, true);
-    console.log(`[Turn] Auto-resolved NPC Standing Committee Chairman election`);
+    logger.info("Turn", "Auto-resolved NPC Standing Committee Chairman election");
   }
 
   // CPPCC Chairman (CN) — same auto-resolve pattern.
@@ -728,7 +740,7 @@ export async function resolveExpiredLeadershipElections(db: Db): Promise<void> {
     const { resolveCppccChairElection } = await import("@/lib/congress/cppccChair/resolveElection");
     const partyMap = await getPartyMap(db, "CN");
     await resolveCppccChairElection(db, partyMap, true);
-    console.log(`[Turn] Auto-resolved CPPCC Chairman election`);
+    logger.info("Turn", "Auto-resolved CPPCC Chairman election");
   }
 }
 
@@ -843,9 +855,11 @@ export async function vacateLeadershipForLostSeats(db: Db): Promise<number> {
     if (seatedByChamber.get(chamber)?.has(charId)) continue;
     if (!(await chamberHasSeats(chamber))) continue;
 
-    console.log(
-      `[Turn] Vacating ${role}: ${leaderDoc.characterName} no longer holds a ${chamber} seat`
-    );
+    logger.info("Turn", "Vacating leadership role because the leader no longer holds a seat", {
+      role,
+      chamber,
+      characterName: leaderDoc.characterName,
+    });
     lostSeats.push({
       leaderRole: role,
       holderId: leaderDoc.characterId,

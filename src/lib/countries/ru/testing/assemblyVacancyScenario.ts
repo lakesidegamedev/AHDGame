@@ -1,8 +1,6 @@
 import { resolveRussianCouncilRepeat } from "../rules/councilRepeat";
 import { ObjectId } from "mongodb";
 import { russianAssemblySeatingRuntimeScenario } from "./assemblySeatingRuntimeScenario";
-import type { RussianDumaResultRecord } from "../dumaElectionResult";
-import type { RussianCouncilResultRecord } from "../councilElectionResult";
 import {
   resolveRussianDumaCohort,
   resolveRussianDumaRepeatGeneration,
@@ -12,11 +10,7 @@ export function russianAssemblyVacancyScenario(
   kind: "protected-player" | "council-repeat" | "list-transfer"
 ) {
   const fixture = russianAssemblySeatingRuntimeScenario();
-  const { mem, dumaRoot, councilRoot } = fixture;
-  const duma = mem.collection("russianDumaElectionResults")
-    .docs[0] as unknown as RussianDumaResultRecord;
-  const council = mem.collection("russianCouncilElectionResults")
-    .docs[0] as unknown as RussianCouncilResultRecord;
+  const { mem, duma, council, dumaRoot, councilRoot } = fixture;
   const playerId = new ObjectId();
   const character = {
     _id: playerId,

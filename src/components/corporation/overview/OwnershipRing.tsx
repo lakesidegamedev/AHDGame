@@ -9,9 +9,11 @@ import type { DonutSlice } from "../OwnershipDonut";
 export function OwnershipRing({
   slices,
   holderCount,
+  layout = "stack",
 }: {
   slices: DonutSlice[];
   holderCount: number;
+  layout?: "stack" | "row";
 }) {
   const label = `Ownership: ${slices.map((s) => `${s.label} ${s.pct.toFixed(1)}%`).join(", ")}`;
   return (
@@ -19,6 +21,7 @@ export function OwnershipRing({
       label={label}
       centreLabel="Holders"
       centreValue={holderCount.toLocaleString("en-US")}
+      layout={layout}
       segments={slices.map((s) => ({
         key: s.key,
         label: s.label,

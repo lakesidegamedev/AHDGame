@@ -163,7 +163,20 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(400, "The current President cannot be a running mate");
     }
 
-    const runningMateChar = await charactersCollection(db).findOne({ _id: runningMateObjectId });
+    const runningMateChar = await charactersCollection(db).findOne(
+      { _id: runningMateObjectId },
+      {
+        projection: {
+          _id: 1,
+          userId: 1,
+          name: 1,
+          countryId: 1,
+          federationPendingResidenceId: 1,
+          careerHistory: 1,
+          executiveTermsServed: 1,
+        },
+      }
+    );
     if (!runningMateChar) {
       return errorResponse(404, "Running mate character not found");
     }

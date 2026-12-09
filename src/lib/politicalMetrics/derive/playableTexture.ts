@@ -36,7 +36,7 @@ import { states1953 } from "@/lib/seeds/reference/states1953";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { ukStateMetrics } from "@/lib/seeds/uk/ukStateMetrics";
 import { ukRegions1953 } from "@/lib/seeds/uk/ukRegions1953";
-import { ruStateMetrics } from "@/lib/seeds/ru/ruStateMetrics";
+import { ruStateMetrics } from "@/lib/countries/ru/data/ruStateMetrics";
 import { ruRegions1953 } from "@/lib/seeds/ru/ruRegions1953";
 import { ddStateMetrics1953 } from "@/lib/seeds/dd/ddStateMetrics1953";
 import { ddRegions1953 } from "@/lib/seeds/dd/ddRegions1953";

@@ -11,7 +11,7 @@ import { STALE_PER_WORLD_GAME_CONFIG_UNSET, coreGameConfigUpdate } from "./coreG
 import { politicalParties } from "@/lib/seeds/reference/politicalParties";
 import { resolveSeedPartyTier } from "@/lib/seeds/defaultPartyTiers";
 import { generateStatePartyOrg } from "@/lib/seeds/reference/statePartyOrg";
-import { stateBaselines } from "@/lib/seeds/reference/stateBaselines";
+import { stateBaselines } from "@/lib/countries/us/data/usStateBaselines";
 import { legislationTypes } from "@/lib/seeds/reference/legislationTypes";
 import { adminLegislationTypes } from "@/lib/seeds/reference/legislationTypes.admin";
 import { getAchievementDocsForSeed } from "@/lib/seeds/achievements";
@@ -331,12 +331,7 @@ export async function runSeed(
             ? { _id: { $in: usStateIds } }
             : {};
       try {
-        const res = await db
-          .collection(entry.name)
-          // Untyped handles across a heterogeneous list; each filter is validated
-          // by the scope contract test rather than by the collection's generic.
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          .deleteMany(filter as any);
+        const res = await db.collection<{ _id: string | ObjectId }>(entry.name).deleteMany(filter);
         deleted += res.deletedCount ?? 0;
       } catch (error) {
         throw new Error(`RESET cleanup failed while clearing ${entry.name}`, {

@@ -9,9 +9,43 @@ import BulkBuildCapacityDialog, {
 afterEach(cleanup);
 
 const sectors = [
-  { _id: "s1", stateId: "US-AL", stateName: "Alabama", countryId: "US", sectorType: "energy" },
-  { _id: "s2", stateId: "US-CA", stateName: "California", countryId: "US", sectorType: "retail" },
-  { _id: "s3", stateId: "GB-ENG", stateName: "England", countryId: "GB", sectorType: "energy" },
+  {
+    _id: "s1",
+    stateId: "US-AL",
+    stateName: "Alabama",
+    countryId: "US",
+    sectorType: "energy",
+    capacityUnits: 1000,
+    producedUnits: 950,
+    fillRate: 0.95,
+    fillRateBand: "high" as const,
+    profit: 500,
+  },
+  {
+    _id: "s2",
+    stateId: "US-CA",
+    stateName: "California",
+    countryId: "US",
+    sectorType: "retail",
+    capacityUnits: 500,
+    producedUnits: 200,
+    fillRate: 0.5,
+    fillRateBand: "medium" as const,
+    profit: -100,
+  },
+  {
+    _id: "s3",
+    stateId: "GB-ENG",
+    stateName: "England",
+    countryId: "GB",
+    sectorType: "energy",
+    capacityUnits: 1000,
+    producedUnits: 1000,
+    fillRate: 0,
+    fillRateBand: "low" as const,
+    ownSiteShare: 1,
+    profit: 300,
+  },
 ];
 
 function row(sectorId: string, stateId: string, status: BulkBuildRow["status"], cost: number) {
@@ -29,7 +63,7 @@ function row(sectorId: string, stateId: string, status: BulkBuildRow["status"], 
   };
 }
 
-it("previews the filtered sectors, confirms the exact total, then shows the results", async () => {
+it("lets CEO select sectors via filters/checkboxes, quotes exact sectorIds, confirms and builds", async () => {
   const onRequest = vi.fn<BulkBuildRequestFn>(async (body) =>
     body.mode === "preview"
       ? {
@@ -69,31 +103,31 @@ it("previews the filtered sectors, confirms the exact total, then shows the resu
     />
   );
 
-  // All three sectors match by default; narrowing to the US and energy leaves one.
-  expect(screen.getByText("Preview 3 sectors")).toBeTruthy();
+  // Filter to US and toggle Energy chip -> selects Alabama only.
   fireEvent.change(screen.getByLabelText("Country"), { target: { value: "US" } });
-  fireEvent.change(screen.getByLabelText("Sector type"), { target: { value: "energy" } });
+  fireEvent.click(screen.getByRole("button", { name: "Energy (1)" }));
   fireEvent.change(screen.getByLabelText("Facilities per sector"), { target: { value: "2" } });
-  fireEvent.click(screen.getByText("Preview 1 sector"));
+  fireEvent.click(screen.getByRole("button", { name: "Quote 1 sector" }));
 
-  await waitFor(() => expect(screen.getByText("Alabama")).toBeTruthy());
+  await waitFor(() => expect(screen.getByText("Will build")).toBeTruthy());
   expect(onRequest).toHaveBeenLastCalledWith({
-    countryId: "US",
-    sectorType: "energy",
+    countryId: null,
+    sectorType: null,
+    sectorIds: ["s1"],
     rule: { kind: "facilities", count: 2 },
     mode: "preview",
   });
-  expect(screen.getByText("Will build")).toBeTruthy();
   expect(screen.getByText("1 of 1 sectors can be built")).toBeTruthy();
 
-  fireEvent.click(screen.getByText("Build 1 sector"));
+  fireEvent.click(screen.getByRole("button", { name: "Build 1 sector" }));
   expect(screen.getByText("Spend up to $300 building in 1 sector?")).toBeTruthy();
-  fireEvent.click(screen.getByText("Confirm $300"));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm $300" }));
 
   await waitFor(() => expect(screen.getByText("Built 1 of 1 sectors for $300.")).toBeTruthy());
   expect(onRequest).toHaveBeenLastCalledWith({
-    countryId: "US",
-    sectorType: "energy",
+    countryId: null,
+    sectorType: null,
+    sectorIds: ["s1"],
     rule: { kind: "facilities", count: 2 },
     mode: "apply",
     maxTotalLocal: 300,
@@ -102,7 +136,48 @@ it("previews the filtered sectors, confirms the exact total, then shows the resu
   expect(screen.getByText("Built")).toBeTruthy();
 });
 
-it("drops a stale preview when the selection changes and shows server errors", async () => {
+it("auto-quotes pre-selected sectors and supports High run preset including 100% internal sites", async () => {
+  const onRequest = vi.fn<BulkBuildRequestFn>(async () => ({
+    ok: true,
+    data: {
+      mode: "preview",
+      cashLocal: 1000,
+      readyCount: 1,
+      readyCostLocal: 250,
+      cashAfterLocal: 750,
+      rows: [row("s3", "GB-ENG", "ready", 250)],
+    },
+  }));
+  render(
+    <BulkBuildCapacityDialog
+      open
+      onClose={() => {}}
+      sectors={sectors}
+      initialSelectedIds={["s3"]}
+      homeCountry="US"
+      countryLabel={(c) => c}
+      fmt={(n) => `$${n}`}
+      cashLocal={1000}
+      onRequest={onRequest}
+      onApplied={() => {}}
+    />
+  );
+
+  await waitFor(() => expect(onRequest).toHaveBeenCalledTimes(1));
+  expect(onRequest).toHaveBeenCalledWith({
+    countryId: null,
+    sectorType: null,
+    sectorIds: ["s3"],
+    rule: { kind: "facilities", count: 1 },
+    mode: "preview",
+  });
+
+  // High run preset picks both Alabama (95% sold) and England (100% internal).
+  fireEvent.click(screen.getByRole("button", { name: /High run/ }));
+  expect(screen.getByRole("button", { name: "Quote 2 sectors" })).toBeTruthy();
+});
+
+it("drops a stale quote when the selection or rule changes and shows server errors", async () => {
   const onRequest = vi.fn<BulkBuildRequestFn>(async () => ({
     ok: true,
     data: {
@@ -127,20 +202,22 @@ it("drops a stale preview when the selection changes and shows server errors", a
       onApplied={() => {}}
     />
   );
-  fireEvent.click(screen.getByText("Preview 3 sectors"));
+
+  fireEvent.click(screen.getByRole("button", { name: "All visible (3)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Quote 3 sectors" }));
   await waitFor(() => expect(screen.getByText("Not enough cash")).toBeTruthy());
   expect(
-    (screen.getByText("Build 0 sectors") as HTMLButtonElement).closest("button")!.disabled
+    (screen.getByRole("button", { name: "Build 0 sectors" }) as HTMLButtonElement).disabled
   ).toBe(true);
 
-  fireEvent.click(screen.getByLabelText("Percent of current capacity"));
+  fireEvent.click(screen.getByRole("button", { name: "+ % capacity" }));
   fireEvent.change(screen.getByLabelText("Percent of current capacity"), {
     target: { value: "25" },
   });
   expect(screen.queryByText("Not enough cash")).toBeNull();
 
   onRequest.mockResolvedValueOnce({ ok: false, error: "Corporation actions are paused" });
-  fireEvent.click(screen.getByText("Preview 3 sectors"));
+  fireEvent.click(screen.getByRole("button", { name: "Quote 3 sectors" }));
   await waitFor(() => expect(screen.getByText("Corporation actions are paused")).toBeTruthy());
   expect(onRequest).toHaveBeenLastCalledWith(
     expect.objectContaining({ rule: { kind: "percent", percent: 25 } })
@@ -165,6 +242,7 @@ it("warns how much of next turn's run the build would cut before the confirm but
       open
       onClose={() => {}}
       sectors={sectors}
+      initialSelectedIds={["s1"]}
       homeCountry="US"
       countryLabel={(c) => c}
       fmt={(n) => `$${n}`}
@@ -173,7 +251,6 @@ it("warns how much of next turn's run the build would cut before the confirm but
       onApplied={() => {}}
     />
   );
-  fireEvent.click(screen.getByText("Preview 3 sectors"));
   await waitFor(() =>
     expect(
       screen.getByText("After this build your cash is $50; next turn's run would be cut about 26%.")
@@ -198,14 +275,18 @@ it.each(["-5", "1.5", "1e2", "9999"])(
         onApplied={() => {}}
       />
     );
+    fireEvent.click(screen.getByRole("button", { name: "All visible (3)" }));
     const input = screen.getByLabelText("Facilities per sector");
     fireEvent.change(input, { target: { value: raw } });
     expect(input).toHaveProperty("value", raw);
-    expect(screen.getByText("Preview 3 sectors").closest("button")?.disabled).toBe(true);
-    fireEvent.click(screen.getByText("Preview 3 sectors"));
+    expect(
+      (screen.getByRole("button", { name: "Quote 3 sectors" }) as HTMLButtonElement).disabled
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Quote 3 sectors" }));
     expect(onRequest).not.toHaveBeenCalled();
   }
 );
+
 it("shows a forecast reason per sector when the sector has no result to project from", async () => {
   const { rowForecast } = await import("./BulkBuildCapacityDialog");
   expect(rowForecast(null, 100)).toEqual({ kind: "none", reason: "Forecast unavailable" });

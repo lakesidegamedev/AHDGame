@@ -472,7 +472,7 @@ describe("applyEra1991DemographicAdjustments (Gap #2)", () => {
 describe("applyEra1991BaselineAdjustments (Gap #3)", () => {
   it("zeros infrastructure.broadbandAccess on a UK region baseline", async () => {
     const { applyEra1991BaselineAdjustments } = await import("./stateBaselines1991");
-    const { ukStateBaselines } = await import("@/lib/seeds/uk/ukStateBaselines");
+    const { ukStateBaselines } = await import("@/lib/countries/uk/data/ukStateBaselines");
     const lon = ukStateBaselines.find((b) => b._id === "LON");
     if (!lon) throw new Error("LON baseline fixture missing");
     const adj = applyEra1991BaselineAdjustments(lon);
@@ -484,7 +484,7 @@ describe("applyEra1991BaselineAdjustments (Gap #3)", () => {
 
   it("scales economic.medianIncome down on a UK region baseline (1991 nominal)", async () => {
     const { applyEra1991BaselineAdjustments } = await import("./stateBaselines1991");
-    const { ukStateBaselines } = await import("@/lib/seeds/uk/ukStateBaselines");
+    const { ukStateBaselines } = await import("@/lib/countries/uk/data/ukStateBaselines");
     const lon = ukStateBaselines.find((b) => b._id === "LON");
     if (!lon) throw new Error("LON baseline fixture missing");
     const before = (lon.baselines as Record<string, Record<string, number>> | undefined)?.[

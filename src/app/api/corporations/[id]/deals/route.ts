@@ -93,7 +93,10 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (body.action === "propose") {
       const targetQuery = corporationQueryFromParamId(body.targetCorporationId ?? "");
       if (!targetQuery) return errorResponse(400, "Invalid target corporation");
-      const target = await corporationsCollection(db).findOne(targetQuery);
+      // The command reloads the target before checking control and valuation.
+      const target = await corporationsCollection(db).findOne(targetQuery, {
+        projection: { _id: 1, countryOwnerId: 1, ownershipState: 1 },
+      });
       if (!target) return errorResponse(404, "Target corporation not found");
 
       const result = await proposeAcquisitionOffer(db, {

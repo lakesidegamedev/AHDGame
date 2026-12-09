@@ -7,18 +7,40 @@ import { FEDERAL_RESERVE_COUNTRY } from "@/lib/constants/federalReserve";
 
 /** An NPP chair must be active and independent of executive and cabinet office. */
 export async function eligibleFedChairNpp(db: Db, nppId: ObjectId): Promise<boolean> {
-  const npp = await nppsCollection(db).findOne({
-    _id: nppId,
-    countryId: FEDERAL_RESERVE_COUNTRY,
-    retiredAt: null,
-  });
-  if (!npp || isExecutiveOffice(npp.currentOffice)) return false;
-  const [executive, cabinet] = await Promise.all([
-    electedOfficialsCollection(db).findOne(
-      { nppId, officeType: { $in: [...getExecutiveOfficeKeys()] } },
-      { projection: { _id: 1 } }
-    ),
-    cabinetMembersCollection(db).findOne({ nppId }, { projection: { _id: 1 } }),
+  return (await eligibleFedChairNpps(db, [nppId])).has(nppId.toString());
+}
+
+/** Resolve independence for all pending NPP chair nominees in three reads. */
+export async function eligibleFedChairNpps(db: Db, ids: readonly ObjectId[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const [npps, executives, cabinet] = await Promise.all([
+    nppsCollection(db)
+      .find(
+        {
+          _id: { $in: ids },
+          countryId: FEDERAL_RESERVE_COUNTRY,
+          retiredAt: null,
+        },
+        { projection: { currentOffice: 1 } }
+      )
+      .toArray(),
+    electedOfficialsCollection(db)
+      .find(
+        {
+          nppId: { $in: ids },
+          officeType: { $in: [...getExecutiveOfficeKeys()] },
+        },
+        { projection: { nppId: 1 } }
+      )
+      .toArray(),
+    cabinetMembersCollection(db)
+      .find({ nppId: { $in: ids } }, { projection: { nppId: 1 } })
+      .toArray(),
   ]);
-  return !executive && !cabinet;
+  const blocked = new Set([...executives, ...cabinet].map((row) => row.nppId?.toString()));
+  return new Set(
+    npps
+      .filter((npp) => !isExecutiveOffice(npp.currentOffice) && !blocked.has(npp._id.toString()))
+      .map((npp) => npp._id.toString())
+  );
 }

@@ -46,10 +46,10 @@ async function resolveContext(request: Request, code: string, electionId: string
     return { error: errorResponse(404, "Election not found") };
   }
   // The caller's chaired party (leaders author manifestos).
-  const party = await politicalPartiesCollection(db).findOne({
-    countryId,
-    chairId: auth.user.character._id,
-  });
+  const party = await politicalPartiesCollection(db).findOne(
+    { countryId, chairId: auth.user.character._id },
+    { projection: { sequentialId: 1 } }
+  );
 
   return {
     db,

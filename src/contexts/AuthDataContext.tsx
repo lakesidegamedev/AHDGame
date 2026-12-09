@@ -15,18 +15,100 @@ import {
 } from "@/lib/observability/clientPlayerContext";
 import { noteRenderedCharacter, noteServerCharacter } from "@/lib/activeCharacterGuard";
 import type { ReactNode } from "react";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import type { Character } from "@/lib/db/types/character";
+import type { SingleplayerMode } from "@/lib/db/types/gameState";
+import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
+import type { User } from "@/lib/db/types/user";
+import type { DesktopNavigationLayout } from "@/lib/navigation/desktopNavigationLayout";
+import type { MobileNavigationLayout } from "@/lib/navigation/mobileNavigationLayout";
+import type { NavCustomization } from "@/lib/navigation/navCustomization";
+import type { WidgetLayout } from "@/lib/sidebarWidgets/widgetCatalog";
+import type { WatchItem } from "@/lib/sidebarWidgets/watchlist";
+import type { StaffRole } from "@/lib/staff/rules";
 
-// Shape matches the `user` object from GET /api/auth/me — kept loose so consumers
-// can access any field without maintaining a parallel type definition.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AuthMeUser = Record<string, any>;
+type NavCharacter = Pick<Character, "name" | "party" | "countryId"> &
+  Partial<Pick<Character, "homeState" | "autoConvertEnabled">> & {
+    id: string;
+    homeStateName?: string | null;
+    avatarUrl: string | null;
+    profileHeaderImageUrl: string | null;
+    borderKey: string | null;
+    tintColor: string | null;
+    displayCurrencyPreference: Character["displayCurrencyPreference"];
+    needsStatAllocation: boolean;
+    needsWealthTierRepick: boolean;
+  };
+
+type NavImperialCharacter = Pick<
+  NavCharacter,
+  "id" | "name" | "avatarUrl" | "profileHeaderImageUrl" | "borderKey" | "tintColor"
+> &
+  Pick<ImperialCharacter, "countryId" | "displayCurrencyPreference" | "coatOfArmsUrl">;
+
+type AccountUserFields = Partial<
+  Pick<
+    User,
+    | "email"
+    | "theme"
+    | "referralCount"
+    | "discordId"
+    | "discordUsername"
+    | "discordAvatar"
+    | "googleId"
+    | "googleEmail"
+    | "googleName"
+    | "googleAvatar"
+    | "appleId"
+    | "appleEmail"
+  >
+> & {
+  formerUsername?: string | null;
+  hasPassword?: boolean;
+  isImperial?: boolean;
+  patreonExpiresAt?: string | null;
+};
+
+export interface AuthMeUser extends AccountUserFields {
+  id: string;
+  username: string;
+  isAdmin: boolean;
+  isModerator: boolean;
+  isJuniorDev: boolean;
+  staffRole: StaffRole | null;
+  signupDate?: string;
+  singleplayer: boolean;
+  singleplayerMode: SingleplayerMode | null;
+  hasCharacter?: boolean;
+  activeCharacterCount?: number;
+  forexEnabled: boolean;
+  canSeeCampaignManager: boolean;
+  patreonAdPreference: NonNullable<User["patreonAdPreference"]>;
+  statusBarLayout: NonNullable<User["statusBarLayout"]> | null;
+  corpOverviewMode: NonNullable<User["corpOverviewMode"]> | null;
+  enableExperimentalUI: boolean;
+  experimentalFeatures: boolean;
+  desktopNavigationLayout: DesktopNavigationLayout;
+  mobileNavigationLayout: MobileNavigationLayout;
+  widgetLayout: WidgetLayout | null;
+  widgetTrayOpen: boolean;
+  widgetWatchlist: WatchItem[];
+  askDrawerSide: "left" | "right";
+  askDrawerHidden: boolean;
+  navCustomization: NavCustomization;
+  patreonTier: NonNullable<User["patreonTier"]> | null;
+  isPatronActive: boolean;
+  sandboxTesterAccess: boolean;
+  character: NavCharacter | null;
+  imperialCharacter: NavImperialCharacter | null;
+}
 
 export type AuthFetchError = "none" | "rate_limited" | "unavailable" | "network";
 
 export interface ClientNavBootstrap {
   user: AuthMeUser | null;
   hasCharacter: boolean;
-  characterCountryId: string | null;
+  characterCountryId: CountryId | null;
   characterName: string | null;
   unreadCount: number;
   unreadMailCount: number;
@@ -189,8 +271,7 @@ export function AuthDataProvider({
         }
       } else {
         retriesRef.current = 0;
-        const navCharacter = result.payload.user?.character as
-          { id?: string; name?: string } | null | undefined;
+        const navCharacter = result.payload.user?.character;
         noteRenderedCharacter(navCharacter?.id);
         noteServerCharacter(navCharacter?.id, navCharacter?.name);
         setNavData(result.payload);

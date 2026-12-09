@@ -112,11 +112,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     const partySeqIds = Array.from(partySeats.keys()).map(Number).filter(Boolean);
     const parties = await politicalPartiesCollection(db)
       .find({ sequentialId: { $in: partySeqIds }, countryId })
+      .project<Pick<PoliticalParty, "sequentialId" | "name" | "color" | "economicPosition">>({
+        sequentialId: 1,
+        name: 1,
+        color: 1,
+        economicPosition: 1,
+      })
       .toArray();
 
-    const partyMap = new Map<string, PoliticalParty>(
-      parties.map((p) => [String(p.sequentialId), p])
-    );
+    const partyMap = new Map(parties.map((p) => [String(p.sequentialId), p]));
 
     const composition = Array.from(partySeats.entries())
       .map(([partyId, seats]) => {

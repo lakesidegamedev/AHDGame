@@ -3,6 +3,7 @@
 import { largestRemainderAllocate } from "@/lib/redistricting/budget";
 
 import { outputPlacement } from "@/lib/corporations/rules/outputPlacement";
+import { formatSellingTileValue } from "@/lib/corporations/rules/runningSoldReading";
 import {
   listOutputs,
   outputSalesSplit,
@@ -324,15 +325,10 @@ export default function MarketMoneyPanel({
         <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
           <UnitTile
             label="Selling"
-            value={
-              sellingShare != null
-                ? `${fmtPct(sellingShare)} sold${
-                    placement && placement.ownSites > 0
-                      ? `, ${fmtPct(placement.ownSites)} to own sites`
-                      : ""
-                  }`
-                : "n/a"
-            }
+            value={formatSellingTileValue({
+              sold: sellingShare,
+              ownSites: offered > 0 ? ownSite / offered : 0,
+            })}
             tone={placement == null ? "muted" : placement.unsold > 0.5 ? "warning" : "success"}
             help={
               (truth.soldByCommodity.length > 0

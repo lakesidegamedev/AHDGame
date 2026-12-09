@@ -170,8 +170,8 @@ export async function seedUKDemographics(
     await stateDemographicTurnoutCollection<Document>(db).deleteMany({ countryId: "UK" });
   }
   const { default: ukRegionDemographicsStatic } =
-    await import("@/lib/seeds/uk/ukRegionDemographics");
-  const { ukDemographicTurnout } = await import("@/lib/seeds/uk/ukDemographicTurnout");
+    await import("@/lib/countries/uk/data/ukRegionDemographics");
+  const { ukDemographicTurnout } = await import("@/lib/countries/uk/data/ukDemographicTurnout");
   const { calculateStateLeanForCache } = await import("@/lib/demographics/cachedStateLean");
   const is1991 = preset === "1991-default";
   const { ukRegionDemographics1991 } = is1991
@@ -252,7 +252,8 @@ export async function seedUKStatePartyOrg(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateUKStatePartyOrgs } = await import("@/lib/seeds/uk/ukStatePartyOrgCalculations");
+  const { calculateUKStatePartyOrgs } =
+    await import("@/lib/countries/uk/data/ukStatePartyOrgCalculations");
   const now = new Date();
   const orgs = await calculateUKStatePartyOrgs(db, activePreset);
   for (const org of orgs) {
@@ -286,17 +287,16 @@ export async function ensureMissingUKStatePartyOrgRows(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateUKStatePartyOrgs } = await import("@/lib/seeds/uk/ukStatePartyOrgCalculations");
+  const { calculateUKStatePartyOrgs } =
+    await import("@/lib/countries/uk/data/ukStatePartyOrgCalculations");
   const now = new Date();
   const orgs = await calculateUKStatePartyOrgs(db, activePreset);
 
   // ── Insert missing expected rows ──────────────────────────────────────────
   const ids = orgs.map((o) => o._id);
   const existing = await statePartyOrgCollection(db)
-    // _id is a string composite ("REGION_partyId") — cast for the typed filter.
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    .find({ _id: { $in: ids as any } } as any)
-    /* eslint-enable @typescript-eslint/no-explicit-any */
+    .find({ _id: { $in: ids } })
+
     .project<{ _id: string }>({ _id: 1 })
     .toArray();
   const existingIds = new Set(existing.map((r) => String(r._id)));
@@ -346,11 +346,7 @@ export async function seedUKStateMetrics(
   preset?: string
 ) {
   if (reset) {
-    // UK_REGION_IDS is string[] — MongoDB filter $in accepts string[] but the typed collection's
-    // _id infers as ObjectId in the UpdateFilter, requiring a cast here
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    await macroMetricsCollection<Document>(db).deleteMany({ _id: { $in: UK_REGION_IDS as any } });
-    /* eslint-enable @typescript-eslint/no-explicit-any */
+    await macroMetricsCollection(db).deleteMany({ _id: { $in: UK_REGION_IDS } });
   }
 
   // Resolve preset (explicit arg wins, else gameState, else 2019-default).
@@ -411,11 +407,9 @@ export async function seedUKBaselines(
   preset: string
 ) {
   if (reset) {
-    // UK_REGION_IDS is string[] — untyped collection filter requires cast for string _id array
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await stateBaselinesCollection<Document>(db).deleteMany({ _id: { $in: UK_REGION_IDS as any } });
+    await stateBaselinesCollection(db).deleteMany({ _id: { $in: UK_REGION_IDS } });
   }
-  const { ukStateBaselines } = await import("@/lib/seeds/uk/ukStateBaselines");
+  const { ukStateBaselines } = await import("@/lib/countries/uk/data/ukStateBaselines");
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
   const is1991 = preset === "1991-default";
@@ -442,14 +436,8 @@ export async function seedUKBaselines(
     const overlay = getRegionMetricPresets("UK", String(raw._id), preset);
     const baseline = overlay ? applyMetricPresetToBaseline(adjusted, overlay) : adjusted;
     const { _id, ...baselineData } = baseline;
-    // _id is a string region key — untyped collection filter requires cast
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    await stateBaselinesCollection<Document>(db).updateOne(
-      { _id: _id as any },
-      { $set: baselineData },
-      { upsert: true }
-    );
-    /* eslint-enable @typescript-eslint/no-explicit-any */
+
+    await stateBaselinesCollection(db).updateOne({ _id }, { $set: baselineData }, { upsert: true });
   }
   log(`Seeded ${ukStateBaselines.length} UK region baselines (preset: ${preset})`);
 }

@@ -8,8 +8,6 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { getSupporterRequestsCollection } from "@/lib/db/collections/supporterRequests";
 import type { SupporterRequest } from "@/lib/db/types/supporterRequests";
-import type { NPP } from "@/lib/db/types/npp";
-import type { User } from "@/lib/db/types/user";
 import { isPatreonActive } from "@/lib/db/types/patreon";
 import { nameCollidesWithUser, validateProposedName } from "@/lib/supporter/requestValidation";
 import { notifyModeratorsOfSupporterRequest } from "@/lib/supporter/reviewNotifications";
@@ -185,7 +183,10 @@ export async function POST(request: Request) {
       return errorResponse(400, validated.error);
     }
 
-    const npp = await nppsCollection(db).findOne({ _id: new ObjectId(parsed.data.nppId) });
+    const npp = await nppsCollection(db).findOne(
+      { _id: new ObjectId(parsed.data.nppId) },
+      { projection: { _id: 1, countryId: 1, sequentialId: 1, name: 1, retiredAt: 1 } }
+    );
     if (!npp) {
       return errorResponse(404, "Politician not found.");
     }

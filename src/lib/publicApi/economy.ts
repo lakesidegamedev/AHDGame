@@ -1,7 +1,6 @@
 import type { Db, Filter } from "mongodb";
-import type { CentralBank } from "@/lib/db/types/centralBank";
-import type { StockExchangeSnapshot } from "@/lib/db/types/stockExchangeSnapshot";
 import type { Bill } from "@/lib/db/types/legislation";
+import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
@@ -30,6 +29,10 @@ import { stockExchangeSnapshotsCollection } from "@/lib/db/repositories/stockExc
 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
 const HISTORY_CAP = 12;
+
+type ActivityBill = Omit<Bill, "status"> & {
+  status: Bill["status"] | "floor_vote" | "other_chamber" | "enacted" | "passed";
+};
 
 export async function queryCountrySummary(db: Db, country: string) {
   const countryConfig = COUNTRY_CONFIGS[country as CountryId];
@@ -100,8 +103,11 @@ export async function queryCountrySummary(db: Db, country: string) {
     countryId: country,
     name: countryConfig.name,
     governmentType: runtime.governmentType,
-    population: (countryConfig as unknown as Record<string, unknown>).population as
-      number | null | undefined,
+    population:
+      "population" in countryConfig &&
+      (typeof countryConfig.population === "number" || countryConfig.population === null)
+        ? countryConfig.population
+        : undefined,
     currentLeader,
     legislatureComposition,
     lastElectionCycle,
@@ -118,7 +124,7 @@ export async function queryCountryEconomy(db: Db, country: string) {
     centralBanksCollection(db).findOne({ countryId: country } as Filter<CentralBank>),
     exchangeApiKey
       ? stockExchangeSnapshotsCollection(db).findOne({
-          _id: exchangeApiKey as unknown as StockExchangeSnapshot["_id"],
+          _id: exchangeApiKey,
         })
       : Promise.resolve(null),
     federalBudgetCollection(db).findOne(
@@ -232,8 +238,7 @@ export async function queryLegislature(db: Db, country: string) {
   const countryConfig = COUNTRY_CONFIGS[country as CountryId];
   if (!countryConfig) return null;
 
-  const chamberName = (countryConfig as unknown as Record<string, unknown>).legislature as
-    { lowerChamber?: { name?: string } } | undefined;
+  const chamberName = countryConfig.legislature;
   const bgAssembly = countryHasFeature("bgAdmin", country)
     ? await Promise.all([
         getGameStatePreset(db),
@@ -267,19 +272,19 @@ export async function queryLegislature(db: Db, country: string) {
     politicalPartiesCollection(db)
       .find({ countryId: country } as Filter<PoliticalParty>)
       .toArray(),
-    billsCollection(db)
+    billsCollection<ActivityBill>(db)
       .find({
-        countryId: country,
+        countryId: countryConfig.id,
         status: { $in: ["floor_vote", "other_chamber"] },
-      } as unknown as Filter<Bill>)
+      })
       .sort({ proposedAt: -1 })
       .limit(5)
       .toArray(),
-    billsCollection(db)
+    billsCollection<ActivityBill>(db)
       .find({
-        countryId: country,
+        countryId: countryConfig.id,
         status: { $in: ["enacted", "passed"] },
-      } as unknown as Filter<Bill>)
+      })
       .sort({ enactedAt: -1 })
       .limit(5)
       .toArray(),

@@ -5,7 +5,8 @@ import { RetentionMode } from "./policy";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/r2", () => ({ isR2Enabled: vi.fn(() => true) }));
-vi.mock("./archive", () => ({
+vi.mock("./archive", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./archive")>()),
   archiveDocs: vi.fn(
     async (params: { onArchivedBatch?: (rows: Record<string, unknown>[]) => Promise<void> }) => {
       await params.onArchivedBatch?.([{ _id: "archived", turn: 1 }]);
@@ -159,5 +160,32 @@ describe("research telemetry retention", () => {
     col.countDocuments = vi.fn().mockResolvedValue(3);
     const summary = await runRetention({ dryRun: true, collections: ["securityTelemetry"] });
     expect(summary.results[0]).toMatchObject({ cutoff: 1009 - 504, wouldDelete: 3 });
+  });
+});
+
+describe("bounded execution safeguards", () => {
+  it("skips destructive work while a turn is processing", async () => {
+    db.collection("gameState").findOne = vi.fn().mockResolvedValue({
+      currentTurn: 3000,
+      isProcessing: true,
+    });
+    const result = await runRetention({ dryRun: false, collections: ["analyticsRecords"] });
+    expect(result.results[0]).toMatchObject({ skipped: "turn-processing", cutoff: 840 });
+    expect(db.collection("analyticsRecords").countDocuments).not.toHaveBeenCalled();
+    expect(archiveDocs).not.toHaveBeenCalled();
+  });
+
+  it("requires R2 before deleting an eligible batch", async () => {
+    withCurrentTurn(3000);
+    vi.mocked(isR2Enabled).mockReturnValue(false);
+    const col = db.collection("analyticsRecords");
+    col.countDocuments = vi.fn().mockResolvedValue(1);
+    const result = await runRetention({ dryRun: false, collections: ["analyticsRecords"] });
+    expect(result.results[0]).toMatchObject({
+      wouldDelete: 1,
+      error: expect.stringContaining("R2"),
+    });
+    expect(archiveDocs).not.toHaveBeenCalled();
+    expect(col.deleteMany).not.toHaveBeenCalled();
   });
 });

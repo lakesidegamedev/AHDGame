@@ -62,7 +62,29 @@ export async function POST(request: Request) {
     let directingParentId: ObjectId | null = null;
 
     if (typeof corporationId === "string" && corporationId.length > 0) {
-      const resolved = await resolveCorporation(db, corporationId);
+      const resolved = await resolveCorporation(db, corporationId, {
+        _id: 1,
+        userId: 1,
+        ceoId: 1,
+        ceoType: 1,
+        ceoVacant: 1,
+        caretakerCeo: 1,
+        countryOwnerId: 1,
+        subsidiaryFormalizedAtTurn: 1,
+        "shareholders.corporationId": 1,
+        "shareholders.shares": 1,
+        "shareholders.superShares": 1,
+        superShareMultiplier: 1,
+        totalShares: 1,
+        publicFloat: 1,
+        pendingIpoShares: 1,
+        "pendingShareIssuance.issuedUpfront": 1,
+        "pendingShareIssuance.source": 1,
+        "pendingShareIssuance.remainingShares": 1,
+        countryId: 1,
+        headquartersState: 1,
+        "groupManagement.logoUrl": 1,
+      });
       if (!resolved.ok) return resolved.response;
       const authorized = await requireCeoOrDirectingParent(db, resolved.corporation, authUser);
       if (!authorized.ok) return authorized.response;
@@ -71,20 +93,32 @@ export async function POST(request: Request) {
     } else {
       // Legacy callers that send no target: the corporation this character runs.
       const activeId = authUser.activeCharacterId;
-      const found = await corporationsCollection(db).findOne({
-        userId: new ObjectId(authUser.userId),
-        ceoVacant: { $ne: true },
-        ...(activeId && ObjectId.isValid(activeId)
-          ? {
-              $or: [
-                { ceoId: new ObjectId(activeId) },
-                { "caretakerCeo.underlyingCharacterId": new ObjectId(activeId) },
-                { ceoType: "imperial" as const },
-                { ceoId: { $exists: false } },
-              ],
-            }
-          : {}),
-      });
+      const found = await corporationsCollection(db).findOne(
+        {
+          userId: new ObjectId(authUser.userId),
+          ceoVacant: { $ne: true },
+          ...(activeId && ObjectId.isValid(activeId)
+            ? {
+                $or: [
+                  { ceoId: new ObjectId(activeId) },
+                  { "caretakerCeo.underlyingCharacterId": new ObjectId(activeId) },
+                  { ceoType: "imperial" as const },
+                  { ceoId: { $exists: false } },
+                ],
+              }
+            : {}),
+        },
+        {
+          projection: {
+            _id: 1,
+            userId: 1,
+            ceoId: 1,
+            ceoType: 1,
+            ceoVacant: 1,
+            caretakerCeo: 1,
+          },
+        }
+      );
       corporation = found && isCeoActor(found, authUser) ? found : null;
     }
 

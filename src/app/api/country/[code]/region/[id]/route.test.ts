@@ -21,7 +21,10 @@ it.each(["NT", "CA_NT", "nt"])(
       params: Promise.resolve({ code: "ca", id }),
     });
     expect(response.status).toBe(200);
-    expect(db.collection("states").findOne).toHaveBeenCalledWith({ _id: "CA_NT", countryId: "CA" });
+    expect(db.collection("states").findOne).toHaveBeenCalledWith(
+      { _id: "CA_NT", countryId: "CA" },
+      { projection: expect.objectContaining({ _id: 1, countryId: 1, name: 1 }) }
+    );
     expect(await response.json()).toMatchObject({ _id: "CA_NT", countryId: "CA" });
   }
 );
@@ -35,5 +38,8 @@ it("keeps California scoped to the US", async () => {
     params: Promise.resolve({ code: "us", id: "CA" }),
   });
   expect(response.status).toBe(200);
-  expect(db.collection("states").findOne).toHaveBeenCalledWith({ _id: "CA", countryId: "US" });
+  expect(db.collection("states").findOne).toHaveBeenCalledWith(
+    { _id: "CA", countryId: "US" },
+    { projection: expect.objectContaining({ _id: 1, countryId: 1, name: 1 }) }
+  );
 });

@@ -228,7 +228,10 @@ export default function PricingPanel({
 
       <p className="mb-3 text-body-sm text-muted">
         {supplyText("pricingHint")}{" "}
-        <Link className="underline" href={`/corporation/${corporationId}?tab=ceo`}>
+        <Link
+          className="underline"
+          href={`/corporation/${corporationId}?tab=ceo#ceo-internal-supply`}
+        >
           {supplyText("pricingLink")}
         </Link>
       </p>

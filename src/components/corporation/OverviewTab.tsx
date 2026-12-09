@@ -60,6 +60,7 @@ import { CollapsibleSection } from "./ledger/CollapsibleSection";
 import { LedgerTicket } from "./ledger/LedgerTicket";
 import { sectorTypeTones } from "./ledger/sectorTypeTone";
 import { sectorMargin, sectorRevenue, RUNWAY_WARN_TURNS } from "./overviewModel";
+import { yieldFromPayoutPool } from "@/lib/stockExchange/rules/dividendYield";
 import type {
   BalanceSheet,
   BondInfo,
@@ -498,7 +499,7 @@ export default function OverviewTab({
   openVotes: seededOpenVotes,
 }: OverviewTabProps) {
   const money = useCorpMoney(corporation.liquidCurrencyCode, corporation.countryId);
-  const { fmt, fmtSigned } = money;
+  const { fmt, fmtSigned, fmtPrice } = money;
   const fogged = financialFogOfWar != null;
 
   const [fetchedVotes, setFetchedVotes] = useState<OpenVote[]>([]);
@@ -612,6 +613,43 @@ export default function OverviewTab({
         ) : (
           <p className="py-1 text-body-sm text-muted">You hold no shares in this corporation.</p>
         )}
+        {financials?.dividendPerShare && (
+          <div className="mt-3 space-y-1 border-t border-card-border/60 pt-2 text-body-sm text-muted">
+            <div>
+              Dividend per share:{" "}
+              <span className="text-foreground">
+                {fmtPrice(perTurn(financials.dividendPerShare.indicativePerDay))}
+              </span>{" "}
+              per turn at the current rate
+              {(() => {
+                const yieldPct = yieldFromPayoutPool({
+                  payoutPoolPerTurn: perTurn(financials.dividendPerShare.indicativePerDay),
+                  totalShares: financials.dividendPerShare.denominator,
+                  sharePrice: corporation.sharePrice,
+                });
+                if (yieldPct == null || yieldPct <= 0) return null;
+                return <span className="text-muted"> ({(yieldPct * 100).toFixed(2)}% yield)</span>;
+              })()}
+            </div>
+            {financials.dividendPerShare.lastTurnPerDay > 0 && (
+              <div>
+                Last payout:{" "}
+                <span className="text-foreground">
+                  {fmtPrice(perTurn(financials.dividendPerShare.lastTurnPerDay))}
+                </span>{" "}
+                per share
+              </div>
+            )}
+            <div>
+              Next board election:{" "}
+              <span className="text-foreground">
+                {corporation.nextBoardElectionTurn != null
+                  ? `turn T${corporation.nextBoardElectionTurn}`
+                  : "none scheduled"}
+              </span>
+            </div>
+          </div>
+        )}
       </LedgerTicket>
     ) : null;
 
@@ -624,268 +662,302 @@ export default function OverviewTab({
     />
   );
 
+  const votesPanel =
+    openVotes.length > 0 ? (
+      <CollapsibleSection title="Shareholder votes" summary={`${openVotes.length} open`}>
+        <DenseSection
+          title="Open shareholder votes"
+          actions={<SmallButton onClick={() => onTabChange("shares")}>Vote</SmallButton>}
+        >
+          <VoteDocket votes={openVotes} currentTurn={corporation.currentTurn} />
+        </DenseSection>
+      </CollapsibleSection>
+    ) : null;
+
+  const operationsPanel = (
+    <CollapsibleSection
+      title="Operations"
+      summary={
+        physical?.settledSalesShare != null
+          ? `${Math.round(physical.settledSalesShare * 100)}% sold externally`
+          : `Marketing ${formatMarketingStrength(corporation.marketingStrength)}`
+      }
+    >
+      <DenseSection title="Operations" meta="next turn delta">
+        <KVList>
+          <KVRow
+            label="Marketing strength"
+            value={formatMarketingStrength(corporation.marketingStrength)}
+            hint={compactDeltaHint(corporation.marketingStrengthGrowth)}
+            title={strengthTitle(
+              "Marketing strength",
+              corporation.marketingStrengthGrowth,
+              corporation.lastTurnStrengthChange?.marketing
+            )}
+          />
+          <KVRow
+            label="Logistics"
+            value={formatMarketingStrength(corporation.logisticsStrength)}
+            hint={compactDeltaHint(corporation.logisticsStrengthNetChange)}
+            title={strengthTitle(
+              "Logistics",
+              corporation.logisticsStrengthNetChange,
+              corporation.lastTurnStrengthChange?.logistics
+            )}
+          />
+          <KVRow
+            label="R&D score"
+            value={formatMarketingStrength(corporation.rdScore)}
+            hint={compactDeltaHint(corporation.rdScoreNetChange)}
+            title={strengthTitle(
+              "R&D score",
+              corporation.rdScoreNetChange,
+              corporation.lastTurnStrengthChange?.rd
+            )}
+          />
+          {brand && <KVRow label="Brand loyalty" value={brand} mono={false} />}
+          {(corporation.managementOverheadPp ?? 0) > 0 && (
+            <KVRow
+              label="Management overhead"
+              value={`${(corporation.managementOverheadPp ?? 0).toFixed(1)} pts`}
+              title="Margin overhead across the group. Grows with every plant the whole group runs, subsidiaries included."
+            />
+          )}
+          {corporation.averageQuality != null && (
+            <div>
+              <KVRow
+                label={
+                  <span className="inline-flex items-center gap-1.5">
+                    <Link
+                      href="/wiki/output-quality"
+                      className="underline decoration-dotted underline-offset-2 hover:text-foreground"
+                      title="How quality is built from research, inputs, wages and operations"
+                    >
+                      Average quality
+                    </Link>
+                    {hasQualityDetails && (
+                      <button
+                        type="button"
+                        aria-expanded={pillarsOpen}
+                        onClick={() => setPillarsOpen((v) => !v)}
+                        className="rounded border border-card-border px-1 text-body-sm text-muted hover:text-foreground"
+                      >
+                        {pillarsOpen ? "hide" : "pillars"}
+                      </button>
+                    )}
+                  </span>
+                }
+                mark={<Meter pct={corporation.averageQuality} className="w-10" />}
+                value={`${Math.round(corporation.averageQuality)} / 100`}
+              />
+              {pillarsOpen && (
+                <QualityPillarsBreakdown
+                  pillarsView={corporation.averageQualityPillars}
+                  change={corporation.averageQualityChange}
+                />
+              )}
+            </div>
+          )}
+          {physical && (
+            <>
+              <KVRow
+                label="Plants"
+                value={totalPlants.toLocaleString("en-US")}
+                hint={runningShare != null ? `${Math.round(runningShare * 100)}% run` : undefined}
+                title={`${totalPlants.toLocaleString("en-US")} facilities · ${formatUnits(physical.capacityUnits)} ${CAPACITY_UNIT_LABEL}`}
+              />
+              {(() => {
+                const ext = physical.settledSalesShare;
+                const own = physical.ownSiteShare ?? 0;
+                const placed = ext != null ? Math.min(1, ext + own) : null;
+                const hasOwn = ext != null && own > 0.005;
+                const extPct = ext != null ? Math.round(ext * 100) : 0;
+                const ownPct = ext != null ? Math.min(100 - extPct, Math.round(own * 100)) : 0;
+                return (
+                  <KVRow
+                    label={hasOwn ? "Output placed" : "External sales"}
+                    title={[
+                      hasOwn
+                        ? `${Math.round(placed! * 100)}% of offered output placed (${extPct}% sold externally, ${ownPct}% sent to your own sites).`
+                        : "External sales divided by offered units on the last settled turn.",
+                      physical.buildingSectorCount > 0
+                        ? `${physical.buildingSectorCount} sectors building capacity.`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                    mark={
+                      placed != null ? <Meter pct={placed * 100} className="w-10" /> : undefined
+                    }
+                    value={placed != null ? `${Math.round(placed * 100)}%` : "n/a"}
+                    hint={
+                      hasOwn
+                        ? extPct === 0
+                          ? "100% own"
+                          : `${extPct}% sold · ${ownPct}% own`
+                        : undefined
+                    }
+                  />
+                );
+              })()}
+            </>
+          )}
+        </KVList>
+      </DenseSection>
+    </CollapsibleSection>
+  );
+
+  const secondaryCount = (ownershipSlices.length > 0 ? 1 : 0) + (votesPanel ? 1 : 0) + 1;
+  const structureMultiCol = financials != null && secondaryCount === 1;
+  const ownershipLayout = financials != null && secondaryCount >= 3 ? "stack" : "row";
+
+  const ownershipPanel =
+    ownershipSlices.length > 0 ? (
+      <CollapsibleSection title="Ownership" summary={`${holderCount} holders`}>
+        <DenseSection
+          title="Ownership"
+          meta={`${holderCount}`}
+          actions={<SmallButton onClick={() => onTabChange("shares")}>All</SmallButton>}
+        >
+          <OwnershipRing
+            slices={ownershipSlices}
+            holderCount={holderCount}
+            layout={ownershipLayout}
+          />
+        </DenseSection>
+      </CollapsibleSection>
+    ) : null;
+
+  const structurePanel = (
+    <CollapsibleSection title="Structure" summary={corporation.legalStructureLabel ?? undefined}>
+      <DenseSection title="Structure">
+        <KVList className={structureMultiCol ? "grid gap-x-8 sm:grid-cols-2" : undefined}>
+          <KVRow
+            label="Legal form"
+            value={
+              corporation.legalStructureLabel
+                ? corporation.legalStructureTaxLabel
+                  ? `${corporation.legalStructureLabel} (${corporation.legalStructureTaxLabel})`
+                  : corporation.legalStructureLabel
+                : "n/a"
+            }
+            mono={false}
+          />
+          <KVRow label="Headquarters" value={corporation.headquartersStateName} mono={false} />
+          {corporation.parentCorporation && (
+            <KVRow
+              mono={false}
+              label={corporation.isFormalizedSubsidiary ? "Parent" : "Controlling shareholder"}
+              value={
+                <Link
+                  href={`/corporation/${corporation.parentCorporation.sequentialId ?? corporation.parentCorporation._id}`}
+                  className="hover:underline"
+                >
+                  {corporation.parentCorporation.name}
+                </Link>
+              }
+              hint={
+                corporation.isFormalizedSubsidiary
+                  ? `${corporation.parentCorporation.ownershipPct.toFixed(1)}%`
+                  : `${corporation.parentCorporation.ownershipPct.toFixed(1)}% of votes, no management control`
+              }
+            />
+          )}
+          {(corporation.subsidiaries ?? []).map((sub) => (
+            <KVRow
+              key={sub._id}
+              mono={false}
+              label="Subsidiary"
+              value={
+                <Link
+                  href={`/corporation/${sub.sequentialId ?? sub._id}`}
+                  className="hover:underline"
+                >
+                  {sub.name}
+                </Link>
+              }
+              hint={`${sub.ownershipPct.toFixed(1)}%`}
+            />
+          ))}
+          <KVRow label="Founded" value={<GameMonthTime value={corporation.createdAt} />} />
+        </KVList>
+      </DenseSection>
+    </CollapsibleSection>
+  );
+
   return (
     <div className="space-y-6">
-      <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="min-w-0 space-y-6">
-          <TransitionReviewCard corpId={corpId} sectors={sectors} isCeo={isCeo} />
-          {financials && (
-            <DenseSection
-              title="Key statistics"
-              meta={fogged ? "~ estimated from the last quarterly report" : undefined}
-              actions={periodControl}
-            >
-              <KeyStatistics
-                corporation={corporation}
-                financials={financials}
-                basis={basis}
-                netMargin={netMargin}
-                currentGrowthRate={currentGrowthRate}
-                balanceSheet={balanceSheet}
-                bondInfo={bondInfo}
-                bondInfoFailed={bondInfoFailed}
-                onRetryBondInfo={onRetryBondInfo}
-                leverageRating={leverageRating}
-                creditComposite={creditComposite}
-                activeBonds={activeBonds}
-                money={money}
-                periodView={periodView}
-                fogged={fogged}
-                canSeeMarket={canSeeMarket}
-                isCeo={isCeo}
-                onTrade={onTrade && canTrade ? onTrade : undefined}
-                onTabChange={onTabChange}
-                cashAccent={cashAccent}
-              />
-            </DenseSection>
-          )}
-
-          {!financials && (
-            <p className="border-y border-card-border py-2 text-body-sm text-muted">
-              Privately held. Revenue, cash and the books are disclosed to the CEO only.
-            </p>
-          )}
-        </div>
-
-        <aside className="min-w-0 space-y-6">
-          {positionSection}
-
-          {openVotes.length > 0 && (
-            <CollapsibleSection title="Shareholder votes" summary={`${openVotes.length} open`}>
+      {financials ? (
+        <>
+          <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+            <div className="min-w-0 space-y-6">
+              <TransitionReviewCard corpId={corpId} sectors={sectors} isCeo={isCeo} />
               <DenseSection
-                title="Open shareholder votes"
-                actions={<SmallButton onClick={() => onTabChange("shares")}>Vote</SmallButton>}
+                title="Key statistics"
+                meta={fogged ? "~ estimated from the last quarterly report" : undefined}
+                actions={periodControl}
               >
-                <VoteDocket votes={openVotes} currentTurn={corporation.currentTurn} />
+                <KeyStatistics
+                  corporation={corporation}
+                  financials={financials}
+                  basis={basis}
+                  netMargin={netMargin}
+                  currentGrowthRate={currentGrowthRate}
+                  balanceSheet={balanceSheet}
+                  bondInfo={bondInfo}
+                  bondInfoFailed={bondInfoFailed}
+                  onRetryBondInfo={onRetryBondInfo}
+                  leverageRating={leverageRating}
+                  creditComposite={creditComposite}
+                  activeBonds={activeBonds}
+                  money={money}
+                  periodView={periodView}
+                  fogged={fogged}
+                  canSeeMarket={canSeeMarket}
+                  isCeo={isCeo}
+                  onTrade={onTrade && canTrade ? onTrade : undefined}
+                  onTabChange={onTabChange}
+                  cashAccent={cashAccent}
+                />
               </DenseSection>
-            </CollapsibleSection>
-          )}
+            </div>
 
-          <CollapsibleSection
-            title="Operations"
-            summary={
-              physical?.settledSalesShare != null
-                ? `${Math.round(physical.settledSalesShare * 100)}% sold externally`
-                : `Marketing ${formatMarketingStrength(corporation.marketingStrength)}`
+            <aside className="min-w-0 space-y-6">
+              {positionSection}
+              {operationsPanel}
+            </aside>
+          </div>
+
+          <div
+            data-testid="overview-secondary-grid"
+            className={
+              secondaryCount >= 3
+                ? "grid gap-x-8 gap-y-6 md:grid-cols-2 xl:grid-cols-3"
+                : secondaryCount === 2
+                  ? "grid gap-x-8 gap-y-6 md:grid-cols-2"
+                  : undefined
             }
           >
-            <DenseSection title="Operations" meta="next turn delta">
-              <KVList>
-                <KVRow
-                  label="Marketing strength"
-                  value={formatMarketingStrength(corporation.marketingStrength)}
-                  hint={compactDeltaHint(corporation.marketingStrengthGrowth)}
-                  title={strengthTitle(
-                    "Marketing strength",
-                    corporation.marketingStrengthGrowth,
-                    corporation.lastTurnStrengthChange?.marketing
-                  )}
-                />
-                <KVRow
-                  label="Logistics"
-                  value={formatMarketingStrength(corporation.logisticsStrength)}
-                  hint={compactDeltaHint(corporation.logisticsStrengthNetChange)}
-                  title={strengthTitle(
-                    "Logistics",
-                    corporation.logisticsStrengthNetChange,
-                    corporation.lastTurnStrengthChange?.logistics
-                  )}
-                />
-                <KVRow
-                  label="R&D score"
-                  value={formatMarketingStrength(corporation.rdScore)}
-                  hint={compactDeltaHint(corporation.rdScoreNetChange)}
-                  title={strengthTitle(
-                    "R&D score",
-                    corporation.rdScoreNetChange,
-                    corporation.lastTurnStrengthChange?.rd
-                  )}
-                />
-                {brand && <KVRow label="Brand loyalty" value={brand} mono={false} />}
-                {(corporation.managementOverheadPp ?? 0) > 0 && (
-                  <KVRow
-                    label="Management overhead"
-                    value={`${(corporation.managementOverheadPp ?? 0).toFixed(1)} pts`}
-                    title="Margin overhead across the group. Grows with every plant the whole group runs, subsidiaries included."
-                  />
-                )}
-                {corporation.averageQuality != null && (
-                  <div>
-                    <KVRow
-                      label={
-                        <span className="inline-flex items-center gap-1.5">
-                          <Link
-                            href="/wiki/output-quality"
-                            className="underline decoration-dotted underline-offset-2 hover:text-foreground"
-                            title="How quality is built from research, inputs, wages and operations"
-                          >
-                            Average quality
-                          </Link>
-                          {hasQualityDetails && (
-                            <button
-                              type="button"
-                              aria-expanded={pillarsOpen}
-                              onClick={() => setPillarsOpen((v) => !v)}
-                              className="rounded border border-card-border px-1 text-body-sm text-muted hover:text-foreground"
-                            >
-                              {pillarsOpen ? "hide" : "pillars"}
-                            </button>
-                          )}
-                        </span>
-                      }
-                      mark={<Meter pct={corporation.averageQuality} className="w-10" />}
-                      value={`${Math.round(corporation.averageQuality)} / 100`}
-                    />
-                    {pillarsOpen && (
-                      <QualityPillarsBreakdown
-                        pillarsView={corporation.averageQualityPillars}
-                        change={corporation.averageQualityChange}
-                      />
-                    )}
-                  </div>
-                )}
-                {physical && (
-                  <>
-                    <KVRow
-                      label="Plants"
-                      value={totalPlants.toLocaleString("en-US")}
-                      hint={
-                        runningShare != null ? `${Math.round(runningShare * 100)}% run` : undefined
-                      }
-                      title={`${totalPlants.toLocaleString("en-US")} facilities · ${formatUnits(physical.capacityUnits)} ${CAPACITY_UNIT_LABEL}`}
-                    />
-                    <KVRow
-                      label="External sales"
-                      title={[
-                        "External sales divided by offered units on the last settled turn.",
-                        physical.ownSiteShare
-                          ? `${Math.round(physical.ownSiteShare * 100)}% sent to your own sites (internal use, not unsold).`
-                          : null,
-                        physical.buildingSectorCount > 0
-                          ? `${physical.buildingSectorCount} sectors building capacity.`
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                      mark={
-                        physical.settledSalesShare != null ? (
-                          <Meter pct={physical.settledSalesShare * 100} className="w-10" />
-                        ) : undefined
-                      }
-                      value={
-                        physical.settledSalesShare != null
-                          ? `${Math.round(physical.settledSalesShare * 100)}%`
-                          : "n/a"
-                      }
-                      hint={
-                        physical.ownSiteShare
-                          ? `+${Math.round(physical.ownSiteShare * 100)}% own`
-                          : undefined
-                      }
-                    />
-                  </>
-                )}
-              </KVList>
-            </DenseSection>
-          </CollapsibleSection>
-
-          {ownershipSlices.length > 0 && (
-            <CollapsibleSection title="Ownership" summary={`${holderCount} holders`}>
-              <DenseSection
-                title="Ownership"
-                meta={`${holderCount}`}
-                actions={<SmallButton onClick={() => onTabChange("shares")}>All</SmallButton>}
-              >
-                <OwnershipRing slices={ownershipSlices} holderCount={holderCount} />
-              </DenseSection>
-            </CollapsibleSection>
-          )}
-
-          <CollapsibleSection
-            title="Structure"
-            summary={corporation.legalStructureLabel ?? undefined}
-          >
-            <DenseSection title="Structure">
-              <KVList>
-                <KVRow
-                  label="Legal form"
-                  value={
-                    corporation.legalStructureLabel
-                      ? corporation.legalStructureTaxLabel
-                        ? `${corporation.legalStructureLabel} (${corporation.legalStructureTaxLabel})`
-                        : corporation.legalStructureLabel
-                      : "n/a"
-                  }
-                  mono={false}
-                />
-                <KVRow
-                  label="Headquarters"
-                  value={corporation.headquartersStateName}
-                  mono={false}
-                />
-                {corporation.parentCorporation && (
-                  <KVRow
-                    mono={false}
-                    label={
-                      corporation.isFormalizedSubsidiary ? "Parent" : "Controlling shareholder"
-                    }
-                    value={
-                      <Link
-                        href={`/corporation/${corporation.parentCorporation.sequentialId ?? corporation.parentCorporation._id}`}
-                        className="hover:underline"
-                      >
-                        {corporation.parentCorporation.name}
-                      </Link>
-                    }
-                    hint={
-                      corporation.isFormalizedSubsidiary
-                        ? `${corporation.parentCorporation.ownershipPct.toFixed(1)}%`
-                        : `${corporation.parentCorporation.ownershipPct.toFixed(1)}% of votes, no management control`
-                    }
-                  />
-                )}
-                {(corporation.subsidiaries ?? []).map((sub) => (
-                  <KVRow
-                    key={sub._id}
-                    mono={false}
-                    label="Subsidiary"
-                    value={
-                      <Link
-                        href={`/corporation/${sub.sequentialId ?? sub._id}`}
-                        className="hover:underline"
-                      >
-                        {sub.name}
-                      </Link>
-                    }
-                    hint={`${sub.ownershipPct.toFixed(1)}%`}
-                  />
-                ))}
-                <KVRow label="Founded" value={<GameMonthTime value={corporation.createdAt} />} />
-              </KVList>
-            </DenseSection>
-          </CollapsibleSection>
-        </aside>
-      </div>
+            {ownershipPanel}
+            {structurePanel}
+            {votesPanel}
+          </div>
+        </>
+      ) : (
+        <div className="space-y-6">
+          <TransitionReviewCard corpId={corpId} sectors={sectors} isCeo={isCeo} />
+          <p className="border-y border-card-border py-2 text-body-sm text-muted">
+            Privately held. Revenue, cash and the books are disclosed to the CEO only.
+          </p>
+          <div className="grid gap-x-8 gap-y-6 md:grid-cols-2" data-testid="private-overview-grid">
+            {positionSection}
+            {operationsPanel}
+            {ownershipPanel}
+            {structurePanel}
+            {votesPanel}
+          </div>
+        </div>
+      )}
 
       {/* Full-width sectors table avoids desktop sideways scroll and the empty void below the sidebar. */}
       <DenseSection

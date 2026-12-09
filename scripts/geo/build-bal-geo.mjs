@@ -1,5 +1,5 @@
 // Build public/bal-regions.json — the three Baltic republics, matching
-// src/lib/seeds/bal/balRegions1953.ts.
+// src/lib/countries/bal/data/balRegions1953.ts.
 //
 // Single source: geoBoundaries gbOpen ADM0 for EST, LVA and LTU. The republics
 // ARE the regions here, so there is nothing to dissolve: a Baltic player runs

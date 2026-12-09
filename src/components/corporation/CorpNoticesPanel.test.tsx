@@ -223,4 +223,66 @@ describe("CorpNoticesPanel", () => {
     expect(await screen.findByText(/\$25,000,000 bond principal due turn 590/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Dismiss bond repayment notice" })).toBeTruthy();
   });
+
+  it("surfaces open union disputes and offers for the CEO and routes to CEO Office", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/bargaining")) {
+          return {
+            ok: true,
+            json: async () => ({
+              campaigns: [
+                {
+                  campaignId: "c-dispute",
+                  unionName: "All-China Federation of Trade Unions",
+                  status: "dispute",
+                  escalationLevel: "none",
+                  sectorCount: 1,
+                  deadlineTurn: 838,
+                  currentOffer: {
+                    revision: 2,
+                    proposedBy: "union",
+                    wageLevel: 1.25,
+                    agreementDurationTurns: 48,
+                  },
+                  mediation: null,
+                },
+                {
+                  campaignId: "c-offer",
+                  unionName: "UA Zemson",
+                  status: "negotiating",
+                  escalationLevel: "none",
+                  sectorCount: 1,
+                  deadlineTurn: 838,
+                  currentOffer: {
+                    revision: 1,
+                    proposedBy: "union",
+                    wageLevel: 1.1,
+                    agreementDurationTurns: 48,
+                  },
+                  mediation: null,
+                },
+              ],
+            }),
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({ antitrustCase: null, orders: null }),
+        };
+      })
+    );
+
+    const onTabChange = vi.fn();
+    render(<CorpNoticesPanel {...baseProps({ onTabChange })} />);
+
+    expect(await screen.findByText("All-China Federation of Trade Unions")).toBeTruthy();
+    expect(screen.getByText("UA Zemson")).toBeTruthy();
+    expect(screen.getByText("Notices (2)")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Review offer/ }));
+    expect(onTabChange).toHaveBeenCalledWith("ceo");
+  });
 });

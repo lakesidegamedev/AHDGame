@@ -29,7 +29,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const db = await getDb();
 
     const [state, gameState, leanScale] = await Promise.all([
-      statesCollection(db).findOne({ _id: stateId, countryId }),
+      statesCollection(db).findOne(
+        { _id: stateId, countryId },
+        { projection: { name: 1, cachedEconomicLean: 1, cachedSocialLean: 1 } }
+      ),
       getGameStateCollection(db).then((games) =>
         games.findOne(
           { _id: "current" },

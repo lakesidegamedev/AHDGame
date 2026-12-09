@@ -35,9 +35,9 @@ import {
 import {
   NG_REGION_VOTE_SHARES_1953,
   NG_REGION_VOTE_SHARES_1991,
-} from "../ng/ngStatePartyOrgCalculations";
+} from "@/lib/countries/ng/data/ngStatePartyOrgCalculations";
 import { JP_REGION_VOTE_SHARES_1953 } from "@/lib/countries/jp/data/jpStatePartyOrgCalculations";
-import { BR_REGION_VOTE_SHARES_1953 } from "../br/brStatePartyOrgCalculations";
+import { BR_REGION_VOTE_SHARES_1953 } from "@/lib/countries/br/data/brStatePartyOrgCalculations";
 import { DE_LAND_VOTE_SHARES_1953 } from "@/lib/countries/de/data/deLandVoteShares1953";
 
 /**

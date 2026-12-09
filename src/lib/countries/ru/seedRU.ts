@@ -128,7 +128,7 @@ export async function seedRUDemographics(
   // Turnout modifier rows (spec §5.1) — one per region, all modifiers 0.
   // The reset branch above already clears them; this fills the gap where they
   // were deleted but never re-seeded.
-  const { ruDemographicTurnout } = await import("@/lib/seeds/ru/ruDemographicTurnout");
+  const { ruDemographicTurnout } = await import("@/lib/countries/ru/data/ruDemographicTurnout");
   for (const turnout of ruDemographicTurnout) {
     const { _id, ...turnoutData } = turnout;
     await stateDemographicTurnoutCollection<Document>(db).updateOne(
@@ -193,7 +193,7 @@ export async function seedRUStateMetrics(
       purgeRetiredRuRegionDocs(db),
     ]);
   }
-  const { ruStateMetrics } = await import("@/lib/seeds/ru/ruStateMetrics");
+  const { ruStateMetrics } = await import("@/lib/countries/ru/data/ruStateMetrics");
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
   const { writeSplitMetrics } = await import("@/lib/macroMetrics/split");
@@ -226,7 +226,7 @@ export async function seedRUBaselines(
       _id: { $in: RU_REGION_IDS } as never,
     });
   }
-  const { ruStateBaselines } = await import("@/lib/seeds/ru/ruStateBaselines");
+  const { ruStateBaselines } = await import("@/lib/countries/ru/data/ruStateBaselines");
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
   const is1953 = preset === "1953-default";
@@ -271,7 +271,8 @@ export async function seedRUGovernmentFormation(
   log: (msg: string) => void,
   preset: string
 ) {
-  const { buildRuGovernmentFormation } = await import("@/lib/seeds/ru/ruGovernmentFormation");
+  const { buildRuGovernmentFormation } =
+    await import("@/lib/countries/ru/data/ruGovernmentFormation");
   const now = new Date();
   const doc = await buildRuGovernmentFormation(db, now, preset);
   if (!doc) {

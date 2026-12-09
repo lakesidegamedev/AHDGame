@@ -3029,10 +3029,6 @@
       "longBlocks": null,
       "narrativeLines": 2
     },
-    "src/lib/admin/resetGameWorld.ts": {
-      "longBlocks": 3,
-      "narrativeLines": 2
-    },
     "src/lib/admin/seed/backgroundCountrySeeding.test.ts": {
       "longBlocks": null,
       "narrativeLines": 1
@@ -5144,14 +5140,6 @@
     "src/lib/corporations/queries/extractionOpportunities.ts": {
       "longBlocks": 1,
       "narrativeLines": null
-    },
-    "src/lib/corporations/queries/sectorDetail.ts": {
-      "longBlocks": null,
-      "narrativeLines": 1
-    },
-    "src/lib/corporations/queries/sectorDetailCommodities.ts": {
-      "longBlocks": null,
-      "narrativeLines": 1
     },
     "src/lib/corporations/queries/sectorDetailPlants.test.ts": {
       "longBlocks": null,
@@ -12680,10 +12668,6 @@
     "src/lib/turn/onePartyRegionalBudgetShape.test.ts": {
       "longBlocks": 1,
       "narrativeLines": 1
-    },
-    "src/lib/turn/parliamentaryGovernment.ts": {
-      "longBlocks": 6,
-      "narrativeLines": 2
     },
     "src/lib/turn/partyActionGeneration.test.ts": {
       "longBlocks": null,

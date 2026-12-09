@@ -519,6 +519,11 @@ describe("API Performance: Congress Members", () => {
       .filter((o) => o.characterId)
       .map((o) => ({ _id: o.characterId, avatarUrl: null }));
     const npps = officials.filter((o) => o.nppId).map((o) => ({ _id: o.nppId, avatarUrl: null }));
+    const projectCursor = (rows: unknown[]) => {
+      const c = { project: vi.fn(), toArray: vi.fn().mockResolvedValue(rows) };
+      c.project.mockReturnValue(c);
+      return c;
+    };
     vi.mocked(getDb).mockResolvedValue({
       collection: vi.fn().mockImplementation((name: string) => {
         if (name === "electedOfficials")
@@ -528,18 +533,18 @@ describe("API Performance: Congress Members", () => {
             }),
           };
         if (name === "politicalParties")
-          return { find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue(parties) }) };
+          return { find: vi.fn().mockReturnValue(projectCursor(parties)) };
         if (name === "characters")
           return {
-            find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue(chars) }),
+            find: vi.fn().mockReturnValue(projectCursor(chars)),
             findOne: vi.fn().mockResolvedValue(null),
           };
         if (name === "npps")
           return {
-            find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue(npps) }),
+            find: vi.fn().mockReturnValue(projectCursor(npps)),
             findOne: vi.fn().mockResolvedValue(null),
           };
-        return { find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }) };
+        return { find: vi.fn().mockReturnValue(projectCursor([])) };
       }),
     } as never);
   });

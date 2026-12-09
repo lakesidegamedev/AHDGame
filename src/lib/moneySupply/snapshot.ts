@@ -1,4 +1,4 @@
-import type { Db } from "mongodb";
+import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { ZOD_CURRENCY_ENUM, type CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
@@ -403,38 +403,32 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
   ]);
 
   const now = new Date();
-  let written = 0;
-  const priorByCurrency = new Map<CurrencyCode, Promise<{ turn: number; m2: number } | null>>();
-  const loadPrior = (currencyCode: CurrencyCode) => {
-    let pending = priorByCurrency.get(currencyCode);
-    if (!pending) {
-      pending = moneySupplySnapshotsCollection<MoneySupplySnapshot>(db).findOne(
-        {
-          currencyCode,
-          accountingVersion: MONEY_ACCOUNTING_VERSION,
-          turn: { $lte: Math.max(0, turn - 12) },
-        },
-        { sort: { turn: -1 }, projection: { turn: 1, m2: 1 } }
-      );
-      priorByCurrency.set(currencyCode, pending);
-    }
-    return pending;
-  };
-
-  // Writes one moneySupplySnapshot row for a currency, reading whatever this
-  // turn's byCurrency pass already accumulated for it (household/government/
-  // corporate/NPP/party components are keyed by currency and populated above
-  // regardless of central-bank existence — only the write itself was ever
-  // gated on having a bank doc).
-  async function writeSnapshot(
+  const snapshots = moneySupplySnapshotsCollection<MoneySupplySnapshot>(db);
+  const queued: Array<{
+    countryId: CountryId;
+    bankId: string;
+    netMoneyCreatedLifetime: number;
+    overnightRepoBalance: number;
+  }> = [];
+  const queueSnapshot = (
     countryId: CountryId,
     bankId: string,
     netMoneyCreatedLifetime: number,
     overnightRepoBalance: number
-  ): Promise<void> {
+  ) => {
+    queued.push({ countryId, bankId, netMoneyCreatedLifetime, overnightRepoBalance });
+  };
+  // Every currency shares one component total, including countries without a central bank.
+  function buildSnapshot(
+    countryId: CountryId,
+    bankId: string,
+    netMoneyCreatedLifetime: number,
+    overnightRepoBalance: number,
+    priorByCurrency: ReadonlyMap<CurrencyCode, { turn: number; m2: number }>
+  ): MoneySupplySnapshot {
     const currencyCode = currencyFor(countryId);
     const aggregates = aggregatesForCurrency(byCurrency, currencyCode);
-    const prior = await loadPrior(currencyCode);
+    const prior = priorByCurrency.get(currencyCode);
     const doc: MoneySupplySnapshot = {
       _id: `${turn}:${currencyCode}`,
       turn,
@@ -458,28 +452,9 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
       overnightRepoBalance,
       createdAt: now,
     };
-    await moneySupplySnapshotsCollection<MoneySupplySnapshot>(db).replaceOne(
-      { _id: doc._id },
-      doc,
-      { upsert: true }
-    );
-    written++;
+    return doc;
   }
 
-  const writesByCurrency = new Map<CurrencyCode, Array<() => Promise<void>>>();
-  const queueSnapshot = (
-    countryId: CountryId,
-    bankId: string,
-    netMoneyCreatedLifetime: number,
-    overnightRepoBalance: number
-  ) => {
-    const currencyCode = currencyFor(countryId);
-    const queue = writesByCurrency.get(currencyCode) ?? [];
-    queue.push(() =>
-      writeSnapshot(countryId, bankId, netMoneyCreatedLifetime, overnightRepoBalance)
-    );
-    writesByCurrency.set(currencyCode, queue);
-  };
   for (const bank of banks)
     queueSnapshot(
       bank.countryId,
@@ -506,13 +481,38 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     queueSnapshot(countryId, countryId, 0, 0);
   }
 
-  await Promise.all(
-    [...writesByCurrency.values()].map(async (queue) => {
-      for (const write of queue) await write();
-    })
-  );
-
-  return written;
+  if (queued.length === 0) return 0;
+  const priorRows = await snapshots
+    .aggregate<{
+      _id: CurrencyCode;
+      turn: number;
+      m2: number;
+    }>([
+      {
+        $match: {
+          currencyCode: { $in: [...new Set(queued.map((row) => currencyFor(row.countryId)))] },
+          accountingVersion: MONEY_ACCOUNTING_VERSION,
+          turn: { $lte: Math.max(0, turn - 12) },
+        },
+      },
+      { $sort: { currencyCode: 1, turn: -1 } },
+      { $group: { _id: "$currencyCode", turn: { $first: "$turn" }, m2: { $first: "$m2" } } },
+    ])
+    .toArray();
+  const priorByCurrency = new Map(priorRows.map((row) => [row._id, row]));
+  const ops: AnyBulkWriteOperation<MoneySupplySnapshot>[] = queued.map((row) => {
+    const doc = buildSnapshot(
+      row.countryId,
+      row.bankId,
+      row.netMoneyCreatedLifetime,
+      row.overnightRepoBalance,
+      priorByCurrency
+    );
+    return { replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true } };
+  });
+  // Shared-currency banks replace the same row in bank order.
+  await snapshots.bulkWrite(ops, { ordered: true });
+  return queued.length;
 }
 
 /** @internal test helper — empty component row */

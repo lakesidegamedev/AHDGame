@@ -32,7 +32,7 @@ export async function GET(
 
     const db = await getDb();
     const [state, party] = await Promise.all([
-      statesCollection(db).findOne({ _id: id, countryId }),
+      statesCollection(db).findOne({ _id: id, countryId }, { projection: { _id: 1, name: 1 } }),
       findPartyBySequentialId(db, partyId, countryId),
     ]);
 

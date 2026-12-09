@@ -1,5 +1,6 @@
 "use client";
 
+import { isBrowserRequestAbort } from "@/lib/observability/sentryFilters";
 import { captureClientException } from "@/lib/observability/sentryClientLazy";
 
 /** A map request that never answers must fail, not leave the spinner up forever. */
@@ -25,6 +26,7 @@ const reported = new Set<string>();
  * per page session so a retry loop cannot flood the tracker.
  */
 export function reportMapLoadFailure(phase: string, url: string, err: unknown): void {
+  if (isBrowserRequestAbort(err)) return;
   const key = `${phase}|${url}`;
   if (reported.has(key)) return;
   reported.add(key);
@@ -46,11 +48,14 @@ export async function fetchMapJson<T>(
   init?: Omit<RequestInit, "signal">,
   phase = "fetch"
 ): Promise<T> {
+  const timeoutSignal = AbortSignal.timeout(MAP_FETCH_TIMEOUT_MS);
   try {
-    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(MAP_FETCH_TIMEOUT_MS) });
+    const res = await fetch(url, { ...init, signal: timeoutSignal });
     if (!res.ok) throw new MapLoadError(`Map data failed to load (${res.status})`, url, res.status);
     return (await res.json()) as T;
   } catch (err) {
+    // A deadline remains a map failure even if a browser spells it AbortError.
+    if (!timeoutSignal.aborted && isBrowserRequestAbort(err)) throw err;
     const wrapped =
       err instanceof MapLoadError
         ? err

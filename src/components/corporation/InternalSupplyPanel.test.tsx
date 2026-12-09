@@ -64,7 +64,7 @@ it("loads the saved policy, explains physical limits quietly and displays actual
   expect(screen.getByLabelText("Supply priority")).toHaveProperty("value", "market");
   expect(screen.getByText("iron")).toBeTruthy();
   expect(screen.getByText("Net internal discount credit: ₳20 per day.")).toBeTruthy();
-  expect(screen.getByText("How priority and pricing work").closest("details")?.open).toBe(false);
+  expect(screen.getByRole("button", { name: "Rules" }).getAttribute("aria-expanded")).toBe("false");
   expect(screen.getByText("Save policy")).toHaveProperty("disabled", true);
 });
 it("labels the discount as a reduction from market price", async () => {
@@ -184,13 +184,15 @@ it("saves the cross-state opt-in and shows freight separately from discounts", a
   await screen.findByText("Policy saved. New reservations and discounts apply next turn.");
   expect(JSON.parse(fetcher.mock.calls[1][1].body).ownFirstAcrossStates).toBe(true);
 });
-it("hides the discount controls and explains the free transfer on funded worlds", async () => {
+it("hides the discount controls and keeps rules tucked behind a toggle on funded worlds", async () => {
   fetcher.mockResolvedValue({ ok: true, json: async () => ({ ...view, fundedMarket: true }) });
   show();
   // Funded worlds report what own sites were sent, not the legacy reservation.
   await screen.findByText("Sent to your own sites, turn 12");
   expect(screen.queryByLabelText("Internal discount")).toBeNull();
   expect(screen.queryByText("Net internal discount credit: ₳20 per day.")).toBeNull();
+  expect(screen.queryByText(/free transfer/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Rules" }));
   expect(
     screen.getByText(
       "Output sent to your own plants is a free transfer: your plants get it at no cost and this plant books no revenue for it. Any market value shown for it on a sector page is an estimate, not a charge."
@@ -231,6 +233,7 @@ it("in a funded world shows what own sites were sent and describes the real prio
   expect(screen.getByText("200")).toBeTruthy();
   expect(screen.queryByText(/No internal units were reserved/)).toBeNull();
   expect(screen.queryByText(/Ship eligible surplus/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Rules" }));
   expect(screen.getByText(/outside buyers get your output first/)).toBeTruthy();
 });
 it("in a funded world says plainly when nothing went to own sites", async () => {
@@ -283,4 +286,43 @@ it("keeps hauled commodities with zero ownSiteUnits visible under the Cross-stat
   await screen.findByText("Sent to your own sites, turn 20");
   fireEvent.click(screen.getByRole("radio", { name: "Cross-state (1)" }));
   expect(screen.getByRole("link", { name: "steel" })).toBeTruthy();
+});
+
+it("splits compact policy controls from commodity flows via section prop", async () => {
+  fetcher.mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      ...view,
+      fundedMarket: true,
+      lastTurn: 20,
+      ownSites: {
+        turn: 20,
+        rows: [
+          { commodity: "energy", madeUnits: 240, ownSiteUnits: 200, soldUnits: 40, valueAnchor: 9 },
+        ],
+      },
+    }),
+  });
+  const onOpenFlows = vi.fn();
+  const policyView = render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <InternalSupplyPanel corpId="12" section="policy" onOpenFlows={onOpenFlows} />
+    </NextIntlClientProvider>
+  );
+  await screen.findByLabelText("Supply priority");
+  expect(screen.queryByText("Sent to your own sites, turn 20")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /View flows/ }));
+  expect(onOpenFlows).toHaveBeenCalledTimes(1);
+  policyView.unmount();
+
+  const onOpenPolicy = vi.fn();
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <InternalSupplyPanel corpId="12" section="flows" onOpenPolicy={onOpenPolicy} />
+    </NextIntlClientProvider>
+  );
+  await screen.findByText("Sent to your own sites, turn 20");
+  expect(screen.queryByLabelText("Supply priority")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Policy/ }));
+  expect(onOpenPolicy).toHaveBeenCalledTimes(1);
 });

@@ -1,4 +1,4 @@
-import type { Db } from "mongodb";
+import type { Db, UpdateOneModel } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import { getUKPartyConferencesCollection } from "@/lib/db/collections/ukPartyConferences";
@@ -58,8 +58,7 @@ export async function getConference(
  * concurrent turn retries cannot duplicate the row; returns the row either
  * way so the driver is idempotent.
  */
-export async function getOrSeedConference(
-  db: Db,
+export function conferenceSeedOperation(
   countryId: CountryId,
   party: PoliticalParty,
   year: number,
@@ -67,12 +66,12 @@ export async function getOrSeedConference(
   votingClosesTurn: number,
   now: Date,
   currentTurn: number
-): Promise<UKPartyConference> {
+): UpdateOneModel<UKPartyConference> {
   const partySeqId = String(party.sequentialId);
   const _id = conferenceDocId(countryId, partySeqId, year);
-  await getUKPartyConferencesCollection(db).updateOne(
-    { _id },
-    {
+  return {
+    filter: { _id },
+    update: {
       $setOnInsert: {
         _id,
         countryId,
@@ -110,9 +109,32 @@ export async function getOrSeedConference(
         updatedAt: now,
       },
     },
-    { upsert: true }
+    upsert: true,
+  };
+}
+
+export async function getOrSeedConference(
+  db: Db,
+  countryId: CountryId,
+  party: PoliticalParty,
+  year: number,
+  opensAtTurn: number,
+  votingClosesTurn: number,
+  now: Date,
+  currentTurn: number
+): Promise<UKPartyConference> {
+  const { filter, update, upsert } = conferenceSeedOperation(
+    countryId,
+    party,
+    year,
+    opensAtTurn,
+    votingClosesTurn,
+    now,
+    currentTurn
   );
-  const doc = await getUKPartyConferencesCollection(db).findOne({ _id });
+  const collection = getUKPartyConferencesCollection(db);
+  await collection.updateOne(filter, update, { upsert });
+  const doc = await collection.findOne(filter);
   if (!doc) throw new Error("Failed to seed UK party conference state");
   return doc;
 }
