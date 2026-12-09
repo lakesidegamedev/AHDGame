@@ -23,7 +23,7 @@ import { LIMIT_ORDER_SPREAD } from "@/lib/constants/currencies";
 import {
   nonConvertibleCurrencyMessage,
   nonConvertibleTradeCurrency,
-} from "@/lib/constants/commandEconomy";
+} from "@/lib/economy/rules/commandEconomy";
 import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction";
 import { newCharacterTransferBarrierResponse } from "@/lib/api/newCharacterTransferBarrier";
 import type { TradeHistoryEntry } from "@/lib/db/types/tradeHistory";

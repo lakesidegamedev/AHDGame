@@ -15,7 +15,7 @@ import {
   orderSeatCycles,
   summarizeSeatCycle,
   type SeatCycleInput,
-} from "@/lib/campaignManager/rules";
+} from "@/lib/campaignManager/rules/seatHistory";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { electionsCollection } from "@/lib/db/repositories/elections";

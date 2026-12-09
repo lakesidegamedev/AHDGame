@@ -58,7 +58,7 @@ vi.mock("@/lib/telemetry/longHorizon/telemetry", () => ({
 vi.mock("@/lib/metricHistory", () => ({
   snapshotMetricHistory: vi.fn(async () => 0),
 }));
-vi.mock("@/lib/turn/partyOrg", () => ({
+vi.mock("@/lib/turn/partyOrg/reconcileMemberCounts", () => ({
   reconcilePartyMemberCounts: vi.fn(async () => ({ partiesUpdated: 0 })),
 }));
 vi.mock("@/lib/turn/state/topSectorsRecompute", () => ({

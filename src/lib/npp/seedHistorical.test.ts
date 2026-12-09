@@ -12,7 +12,7 @@
 import { SeedContractError } from "@/lib/seeds/contract/seedContractError";
 import { describe, expect, it } from "vitest";
 import { SLUG_TO_NAME, INDEPENDENT_SLUGS, buildOfficeType } from "./seedHistorical";
-import { getPresetSeats, seatGroupsFor } from "@/lib/constants/historicalSeats";
+import { getPresetSeats, seatGroupsFor } from "@/lib/seats/rules/historicalSeats";
 import { politicalParties as usParties } from "@/lib/seeds/reference/politicalParties";
 import { ukParties } from "@/lib/countries/uk/data/ukParties";
 import { jpParties } from "@/lib/countries/jp/data/jpParties";

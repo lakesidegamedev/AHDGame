@@ -8,13 +8,10 @@ import type { Db } from "mongodb";
 import type { CorporationType, OperatingSectorType } from "@/lib/constants/corporations";
 import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import type { GameState } from "@/lib/db/types/gameState";
-import {
-  getSectorTechEffects,
-  getSectorTechEffectsForYear,
-  type LegacyTechContext,
-  type StrategyAvailabilityWorld,
-  type TechCorpView,
-} from "@/lib/constants/techTree";
+import { getSectorTechEffects, getSectorTechEffectsForYear } from "@/lib/techTree/rules/selectors";
+import type { LegacyTechContext } from "@/lib/techTree/rules/legacyTech";
+import type { StrategyAvailabilityWorld } from "@/lib/constants/techTree/strategyAvailability";
+import type { TechCorpView } from "@/lib/constants/techTree/selectorsTables";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import {
   loadLaneBreakthroughResearch,

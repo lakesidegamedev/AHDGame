@@ -31,7 +31,7 @@ vi.mock("@/lib/elections/resolution/electionSpawning", () => ({
   spawnHouseElection: vi.fn().mockResolvedValue(undefined),
   spawnCommonsElection: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/lib/turn/partyOrg", () => ({
+vi.mock("@/lib/turn/partyOrg/presence", () => ({
   updatePartyPresence: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/achievements", () => ({

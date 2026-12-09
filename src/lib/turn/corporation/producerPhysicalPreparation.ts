@@ -43,11 +43,9 @@ import {
 } from "@/lib/extraction/rules/extractionRebalance";
 import { effectiveExtractionSupplyScale } from "@/lib/extraction/rules/extractionCapacityRebase";
 import { RESILIENT_WAGE_SHARE_SURPLUS_CAP } from "@/lib/market/producerMarket/profitabilityRules";
-import {
-  getSectorTechEffectsForYear,
-  NEUTRAL_TECH_EFFECTS,
-  withSunsetPenalty,
-} from "@/lib/constants/techTree";
+import { getSectorTechEffectsForYear } from "@/lib/techTree/rules/selectors";
+import { NEUTRAL_TECH_EFFECTS } from "@/lib/constants/techTree/effects";
+import { withSunsetPenalty } from "@/lib/constants/techTree/sunset";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { withEnergyTransition } from "@/lib/energyTransition/policies";
 import { lawAdjustedLabourFactor, lawWageCostMultiplier } from "@/lib/automationPolicy/policies";

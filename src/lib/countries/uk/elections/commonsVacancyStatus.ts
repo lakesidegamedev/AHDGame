@@ -16,13 +16,13 @@ import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import {
   getUkCommonsVacanciesCollection,
   getUkRecallPetitionsCollection,
-} from "@/lib/db/collections/ukByElection";
+} from "@/lib/countries/uk/db/ukByElection";
 import { RECALL_SIGNATURES_REQUIRED } from "@/lib/countries/uk/elections/commonsRecallRules";
 import {
   SPECIAL_COMMONS_ELECTION_TYPE,
   commonsByElectionGate,
   type CommonsByElectionGate,
-} from "@/lib/turn/commonsByElections";
+} from "@/lib/elections/resolution/commonsByElections";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";

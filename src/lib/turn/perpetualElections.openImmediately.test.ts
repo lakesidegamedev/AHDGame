@@ -17,7 +17,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Election } from "@/lib/db/types";
 import { canonicalTurnsForCycle } from "@/lib/elections/canonicalCycle";
 import { DEFAULT_CYCLE_ANCHOR_CONTEXT } from "@/lib/elections/cycleAnchorContext";
-import { getUKRegionalCouncilCycle1EndTurn } from "@/lib/elections/ukRegionalCouncilStagger";
+import { getUKRegionalCouncilCycle1EndTurn } from "@/lib/countries/uk/elections/regionalCouncilStagger";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/discordWebhooks", () => ({

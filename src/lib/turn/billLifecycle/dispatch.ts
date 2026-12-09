@@ -1,7 +1,7 @@
 import { getDb } from "@/lib/mongodb";
 import { getGameState } from "@/lib/gameState";
 import { runBillLifecycle } from "./engine";
-import { JP_NATIONAL_CONFIG } from "./configs/jp";
+import { JP_NATIONAL_CONFIG } from "../../countries/jp/elections/billLifecycle";
 import { buildConfiguredCountryBillLifecycle } from "./configs/configuredCountry";
 import type { BillLifecycleConfig, BillLifecycleRuntimeContext } from "./types";
 import type { CountryId } from "@/lib/constants/countries";

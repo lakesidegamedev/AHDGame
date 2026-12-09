@@ -4,7 +4,7 @@ import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { Character } from "@/lib/db/types/character";
 import type { NPP } from "@/lib/db/types/npp";
 import type { PoliticalParty } from "@/lib/db/types/party";
-import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/calculate";
+import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/rules/calculate";
 import {
   alignInflationBreakdownToDisplayRate,
   buildCentralBankChairData,

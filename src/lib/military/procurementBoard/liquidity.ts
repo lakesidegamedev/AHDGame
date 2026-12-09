@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import { getExchangeApiKey } from "@/lib/constants/exchangeRegistry";
+import { getExchangeApiKey } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { marketCapHistoryCollection } from "@/lib/db/repositories/marketCapHistory";
 import { moneySupplySnapshotsCollection } from "@/lib/db/repositories/moneySupplySnapshots";

@@ -28,7 +28,7 @@ import {
 } from "@/lib/turn/stockExchangeSnapshot";
 import { snapshotMetricHistory } from "@/lib/metricHistory";
 import { appendMacroTelemetry } from "@/lib/telemetry/longHorizon/telemetry";
-import { reconcilePartyMemberCounts } from "@/lib/turn/partyOrg";
+import { reconcilePartyMemberCounts } from "@/lib/turn/partyOrg/reconcileMemberCounts";
 import { processTopSectorsRecompute } from "@/lib/turn/state/topSectorsRecompute";
 import type { PostLockReportingStep } from "@/simulation/engine/postLockReporting";
 import { getSnapshotCadencePredicate } from "./snapshotCadence";

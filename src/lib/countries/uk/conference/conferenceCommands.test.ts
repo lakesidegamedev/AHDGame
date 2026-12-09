@@ -38,8 +38,8 @@ import {
 import {
   getUKPartyConferencesCollection,
   getUKPartyPlatformsCollection,
-} from "@/lib/db/collections/ukPartyConferences";
-import { getUKPartyLeadershipCollection } from "@/lib/db/collections/ukPartyLeadership";
+} from "@/lib/countries/uk/db/ukPartyConferences";
+import { getUKPartyLeadershipCollection } from "@/lib/countries/uk/db/ukPartyLeadership";
 import { pledgeCatalogFor } from "../manifesto/pledgeCatalog";
 import { ApiError } from "@/lib/api/errors";
 import type { PoliticalParty } from "@/lib/db/types/party";

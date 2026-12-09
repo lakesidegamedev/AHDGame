@@ -4,7 +4,7 @@ import type { MarketCandidate } from "@/lib/turn/npp/marketCandidates";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import {

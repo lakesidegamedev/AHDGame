@@ -16,13 +16,13 @@ import { processSubsidyBudget } from "@/lib/turn/subsidyBudgetTurn";
 import { withAnnualSubsidyCostMapsCache } from "@/lib/subsidies/subsidyBudgetCosts";
 import { processRegionalBudgets } from "@/lib/turn/regionalBudget";
 import { getRegisteredCountryIds } from "@/lib/country/registeredCountries";
-import { processJPRegionalBudgets } from "@/lib/turn/jpRegionalBudget";
+import { processJPRegionalBudgets } from "@/lib/countries/jp/regionalBudget";
 import {
   LAENDER_MODEL_COUNTRIES,
   processLaenderRegionalBudgets,
 } from "@/lib/turn/deRegionalBudget";
-import { processAllOnePartyRegionalBudgets } from "@/lib/turn/cnRegionalBudget";
-import { processRURegionalBudgets } from "@/lib/turn/ruRegionalBudget";
+import { processAllOnePartyRegionalBudgets } from "@/lib/countries/cn/cnRegionalBudget";
+import { processRURegionalBudgets } from "@/lib/countries/ru/ruRegionalBudget";
 import { processPoliticalMetricsDynamics } from "@/lib/turn/politicalMetricsDynamics";
 import { syncAllPartyChairHeadsOfState } from "@/lib/turn/partyChairHeadOfState";
 import { processCrisisTurn } from "@/lib/turn/crisisTurn";

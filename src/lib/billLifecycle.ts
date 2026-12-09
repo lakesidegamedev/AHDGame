@@ -13,7 +13,7 @@
 import { getDb } from "@/lib/mongodb";
 import { getGameState } from "@/lib/gameState";
 import { runBillLifecycle, type BillLifecycleResult } from "@/lib/turn/billLifecycle/engine";
-import { US_NATIONAL_CONFIG } from "@/lib/turn/billLifecycle/configs/us";
+import { US_NATIONAL_CONFIG } from "@/lib/countries/us/elections/billLifecycle";
 import type { BillLifecycleRuntimeContext } from "@/lib/turn/billLifecycle/types";
 
 // Re-exported for external consumers (admin route, unit tests) that import from

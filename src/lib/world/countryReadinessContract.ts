@@ -17,7 +17,7 @@ import {
 import { getReadinessExpectations } from "@/lib/constants/readinessExpectations";
 import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { getPresetMonetaryScope } from "@/lib/monetaryPolicy/presetMonetaryScope";
-import { MARKETIZATION_SCHEDULE } from "@/lib/constants/commandEconomy";
+import { MARKETIZATION_SCHEDULE } from "@/lib/constants/marketizationSchedule";
 import { getNationalBudgetSeedConfigsForPreset } from "@/lib/seeds/reference/budgets";
 import { COUNTRY_BILL_PHASES, COUNTRY_ELECTION_PHASES } from "@/lib/turn/countryPhases";
 import {

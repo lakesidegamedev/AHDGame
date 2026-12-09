@@ -32,7 +32,11 @@ import { buildMarketContext } from "@/lib/market/marketContext";
 import { supportsCostPlusPricing, validCostPlusBasis } from "@/lib/market/costPlusPricing/rules";
 import { resolveCountryPrimeRate } from "@/lib/corporations/sectorGrowthCost";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
-import { getSectorTechEffects, getStrategyAvailability } from "@/lib/constants/techTree";
+import { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
+import {
+  getStrategyAvailability,
+  type StrategyAvailabilityWorld,
+} from "@/lib/constants/techTree/strategyAvailability";
 import { upkeptDominanceShield } from "@/lib/corporations/strengthUpkeep";
 import { loadReachableBooks, bookFor } from "@/lib/trade/queries/loadReachableBooks";
 import { sectorDemandGapUnits } from "@/lib/market/sectorDemandGap";
@@ -77,11 +81,8 @@ import { loadInvestmentBondReference } from "@/lib/corporations/investment/bondR
 import type { Db, Document, WithId } from "mongodb";
 import type { CommodityPriceAttribution } from "@/lib/market/priceAttribution";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import type {
-  LegacyTechContext,
-  StrategyAvailabilityWorld,
-  TechCorpView,
-} from "@/lib/constants/techTree";
+import type { LegacyTechContext } from "@/lib/techTree/rules/legacyTech";
+import type { TechCorpView } from "@/lib/constants/techTree/selectorsTables";
 import type { EffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import type { StateMetricMarginContribution } from "@/lib/corporations/stateMetricMarginTypes";
 import type { OwnershipMarginTerms } from "@/lib/nationalization/ownershipMarginTerms";

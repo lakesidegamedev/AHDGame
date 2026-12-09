@@ -43,8 +43,11 @@ import {
 import { getGameTime } from "@/lib/time/gameTime";
 import { computeParliamentaryGovernmentTally } from "@/lib/congress/governmentVoteBreakdown";
 import { resolveCountryOfficeLayout } from "@/lib/countries/rules/officeLayout";
-import { SNAP_ELECTION_LIMIT, SNAP_ELECTION_COOLDOWN_TURNS } from "@/lib/turn/snapElection";
-import { getConfidenceConsequenceLevel } from "@/lib/turn/rulingPartyPriorities";
+import {
+  SNAP_ELECTION_LIMIT,
+  SNAP_ELECTION_COOLDOWN_TURNS,
+} from "@/lib/elections/resolution/snapElection";
+import { getConfidenceConsequenceLevel } from "@/lib/onePartyState/rulingPartyPriorities";
 import { executiveStatusPayload } from "@/lib/elections/rules/successionFill";
 import { loadExecutiveStatus } from "@/lib/elections/executiveStatus";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";

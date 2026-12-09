@@ -17,7 +17,7 @@ import { COUNTRY_CONFIGS, isParliamentarySystem, type CountryId } from "@/lib/co
 import { FISCAL_YEAR_START_TURN_IN_YEAR, calculateFiscalYear } from "@/lib/budget/fiscalYear";
 import { calculateFederalLawAnnualCosts, normalizeFederalSpending } from "@/lib/budget/spending";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
-import { liveNationalGdpUnits } from "@/lib/budget/gdpDenominator";
+import { liveNationalGdpUnits } from "@/lib/budget/rules/gdpDenominator";
 import { TURNS_PER_YEAR, STARTING_YEAR } from "@/lib/constants/turnTime";
 import { formulaGrants } from "@/lib/seeds/reference/formulaGrants";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";

@@ -4,9 +4,9 @@ import { processStateBillTimers } from "@/lib/turn/billLifecycle/regionalEngine"
 import { processCabinetNominationLifecycle } from "@/lib/cabinetNominationLifecycle";
 import { processFomcNominationLifecycle } from "@/lib/fomcNominationLifecycle";
 import { processScotusTurn } from "@/lib/turn/scotusTurn";
-import { processUkJrSurpriseTurn } from "@/lib/turn/ukJrSurpriseTurn";
-import { processUkLeadershipChallengeTurn } from "@/lib/turn/ukLeadershipChallengeTurn";
-import { processUkPartyConferenceTurn } from "@/lib/turn/ukPartyConferenceTurn";
+import { processUkJrSurpriseTurn } from "@/lib/countries/uk/judicialReviewTurn";
+import { processUkLeadershipChallengeTurn } from "@/lib/countries/uk/ukLeadershipChallengeTurn";
+import { processUkPartyConferenceTurn } from "@/lib/countries/uk/ukPartyConferenceTurn";
 import { processSocialAxisDrift } from "@/lib/turn/socialAxisDrift";
 import { processGovernorAPRegen } from "@/lib/turn/governorAPRegen";
 import { seedOfficeStates } from "@/lib/governorOffice/seedOfficeStates";

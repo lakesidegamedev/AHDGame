@@ -3,7 +3,7 @@ import type { Db } from "mongodb";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import type { CountryId } from "@/lib/constants/countries";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporations";
-import { commandEconomySoeSectors } from "@/lib/constants/commandEconomy";
+import { commandEconomySoeSectors } from "@/lib/economy/rules/commandEconomy";
 import { NPP_CAPITAL_STATES } from "@/lib/admin/spawnNppCorporation";
 import { generateCountryOwnedSeedData } from "./budgets";
 import { getStateResourceCapacity } from "./stateResourceCapacity";

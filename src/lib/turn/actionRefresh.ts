@@ -31,7 +31,7 @@ import {
   JUSTICE_ACTION_BONUS,
   resolveLeadershipActionBonus,
   resolvePositionNiBonus,
-} from "@/lib/actions/positionNiBonus";
+} from "@/lib/actions/positionNiBonus/rules";
 import type { CountryId } from "@/lib/constants/countries";
 
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";

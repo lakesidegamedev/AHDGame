@@ -8,7 +8,8 @@ import type { MarketCapHistory } from "@/lib/db/types/marketCapHistory";
 import type { MarketIndexIntraday } from "@/lib/db/types/marketIndexIntraday";
 import type { MarketCapTick } from "@/lib/db/types/marketCapTick";
 import type { ShareTradeKind } from "@/lib/db/types/shareTradeHistory";
-import { EXCHANGE_API_KEYS, getCountryForExchange } from "@/lib/constants/exchangeRegistry";
+import { EXCHANGE_API_KEYS } from "@/lib/constants/exchangeRegistryTables";
+import { getCountryForExchange } from "@/lib/stockExchange/rules/exchangeRegistry";
 import {
   OPERATING_SECTOR_TYPE_LABELS,
   type OperatingSectorType,

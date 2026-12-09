@@ -6,7 +6,7 @@ import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { getAllCountryAccess } from "@/lib/countryAccess";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
-import { liveNationalGdpUnits, resolveRatioGdp } from "@/lib/budget/gdpDenominator";
+import { liveNationalGdpUnits, resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { statesCollection } from "@/lib/db/repositories/states";

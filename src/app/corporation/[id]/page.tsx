@@ -20,7 +20,7 @@ import { Skeleton } from "@/components/ui";
 import { ErrorRef } from "@/components/ui/ErrorRef";
 import BackButton from "@/components/BackButton";
 import { useToast } from "@/contexts/ToastContext";
-import { getExchangeForCountry } from "@/lib/constants/exchangeRegistry";
+import { getExchangeForCountry } from "@/lib/stockExchange/rules/exchangeRegistry";
 import type { MoneyPeriod } from "@/lib/constants/moneyTimescale";
 
 import { useCorporationPageData } from "./useCorporationPageData";

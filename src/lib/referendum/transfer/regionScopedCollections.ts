@@ -19,7 +19,7 @@
  *       from the new owner orphan it.
  */
 import { ENERGY_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetEnergy";
-import { INFRA_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetInfra";
+import { INFRA_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetInfraTables";
 import type { CountryId } from "@/lib/constants/countries";
 import type { Db } from "mongodb";
 

@@ -5,11 +5,9 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { State } from "@/lib/db/types/state";
-import {
-  buildPartyDisciplineAnalytics,
-  buildPartySlateAnalytics,
-  buildStatePartyOrgAnalytics,
-} from "@/lib/partyAnalytics";
+import { buildPartyDisciplineAnalytics } from "@/lib/partyAnalytics/discipline";
+import { buildPartySlateAnalytics } from "@/lib/partyAnalytics/slate";
+import { buildStatePartyOrgAnalytics } from "@/lib/partyAnalytics/org";
 import { regionPartyUrl } from "@/lib/urls";
 import { statesCollection } from "@/lib/db/repositories/states";
 

@@ -21,7 +21,7 @@ import {
   PRIORITY_REGION_GOVERNOR_ANCHOR_BONUS,
   PRIORITY_REGION_LOCKOUT_TURNS,
   PRIORITY_REGION_MAX_STATES,
-} from "@/lib/turn/politicalStrength/strengthConstants";
+} from "@/lib/politicalStrength/strengthConstants";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import { getRegionalExecutive } from "@/lib/states/regionalExecutive";
 

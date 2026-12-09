@@ -55,7 +55,7 @@ import {
   bandOriginationTargets,
   bandsForProfile,
   getCreditBand,
-} from "@/lib/banking/creditBands";
+} from "@/lib/banking/rules/creditBands";
 
 import type { BankCharter, BankCharterType, BankLoan } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";

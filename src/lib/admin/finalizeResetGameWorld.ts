@@ -23,7 +23,7 @@ import type { StateDemographics } from "@/lib/db/types/demographics";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
-import { getPresetById } from "@/lib/constants/historicalSeats";
+import { getPresetById } from "@/lib/seats/rules/historicalSeats";
 import { loadResetPartySeedCatalog } from "@/lib/admin/resetPartySeedCatalog";
 import { resetSurvivingPartiesToSeed } from "@/lib/admin/resetContract/resetSurvivingParties";
 import { ensureDefaultParties, presetMismatchedPartyNames } from "@/lib/seeds/ensureDefaultParties";

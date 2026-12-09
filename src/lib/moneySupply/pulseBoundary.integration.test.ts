@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { snapshotMoneySupply } from "./snapshot";
-import { MONEY_ACCOUNTING_VERSION } from "./calculate";
+import { MONEY_ACCOUNTING_VERSION } from "./rules/calculate";
 
 /**
  * Snapshot-level proof for the v3 observed-M2 boundary (issue #2021).

@@ -8,7 +8,7 @@ import {
   reserveCurrencyVolatilityMultiplier,
   type CurrencyCode,
 } from "@/lib/constants/currencies";
-import { isCommandEconomy } from "@/lib/constants/commandEconomy";
+import { isCommandEconomy } from "@/lib/economy/rules/commandEconomy";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { STARTING_YEAR } from "@/lib/constants/turnTime";
 import { rankReserveCurrencies } from "@/lib/centralBank/reserveCurrencyRanking";

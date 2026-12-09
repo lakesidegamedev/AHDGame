@@ -39,7 +39,7 @@ import {
   getNoConfidenceVotesCollection,
   getPMAppointmentVotesCollection,
 } from "@/lib/db/collections/governmentFormation";
-import { getSeatIdFromElection } from "@/lib/seats";
+import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import {
   resetParliamentaryGovernmentAfterElection,
   unformGovernmentAndVacatePM,

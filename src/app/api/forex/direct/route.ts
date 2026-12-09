@@ -17,7 +17,7 @@ import { ZOD_ACTIVE_CURRENCY_ENUM, DIRECT_TRADE_EXPIRY_TURNS } from "@/lib/const
 import {
   nonConvertibleCurrencyMessage,
   nonConvertibleTradeCurrency,
-} from "@/lib/constants/commandEconomy";
+} from "@/lib/economy/rules/commandEconomy";
 import { runWithDbSession } from "@/lib/db/sessionDb";
 import { getGameTime } from "@/lib/time/gameTime";
 import {

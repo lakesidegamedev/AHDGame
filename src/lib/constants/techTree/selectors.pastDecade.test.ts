@@ -5,8 +5,8 @@ import {
   getCommittedLane,
   isNodeOpenForResearch,
   isBaselineGrant,
-  type TechCorpView,
-} from "./selectors";
+} from "../../techTree/rules/selectors";
+import type { TechCorpView } from "./selectorsTables";
 import { corpNodeId, sectorNodeId } from "./nodes";
 
 const TYPE = "logistics" as const;

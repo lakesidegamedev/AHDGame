@@ -15,7 +15,7 @@ import { resolveSeedPartyTier } from "@/lib/seeds/defaultPartyTiers";
 import { selectPoliticianImage, weightedRandomEthnicity } from "@/lib/npp/generator";
 import { getMajorPartiesForRegion } from "@/lib/constants/countries";
 import { UK_REGIONAL_COUNCIL_SEATS } from "@/lib/constants";
-import { getSeatIdFromElection } from "@/lib/seats";
+import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import { electionToLarpYear } from "@/lib/utils/formatters";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -920,7 +920,7 @@ export async function seedUKGovernors2020(db: Db, reset: boolean, log: (msg: str
     );
   }
 
-  const { UK_FIRST_MINISTERS_2020 } = await import("@/lib/constants/historicalSeats");
+  const { UK_FIRST_MINISTERS_2020 } = await import("@/lib/constants/historicalSeatsTables");
   const { seedFromSeats } = await import("@/lib/npp/seedHistorical");
   const result = await seedFromSeats(db, UK_FIRST_MINISTERS_2020, "winners", {
     presetId: "2019-default",

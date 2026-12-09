@@ -8,7 +8,7 @@ import {
   LENDING_PROFILES,
   type CreditBandId,
   type LendingProfileId,
-} from "@/lib/banking/creditBands";
+} from "@/lib/banking/rules/creditBands";
 import { MAX_NPC_FLOW_PER_TURN_FRACTION } from "@/lib/banking/rules/loans";
 import type { ConsolePayload, OutlookPayload } from "../types";
 import { partyHref, turnsToHours } from "../lib/helpers";

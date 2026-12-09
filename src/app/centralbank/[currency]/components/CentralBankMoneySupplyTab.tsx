@@ -4,7 +4,7 @@ import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { InlineError } from "@/components/ui/InlineError";
 import { useTranslations } from "next-intl";
 import { currentMoneyGrowth } from "@/lib/moneySupply/rules/growthSignal";
-import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/calculate";
+import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/rules/calculate";
 import { useRef, useState, type FormEvent } from "react";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { Button } from "@/components/ui";

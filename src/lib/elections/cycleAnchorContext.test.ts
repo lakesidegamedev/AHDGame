@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { CANONICAL_REAL_ELECTION_YEARS_BY_PRESET, getCycleAnchors } from "./cycleAnchorContext";
-import { RESET_PRESETS } from "@/lib/constants/historicalSeats";
+import { RESET_PRESETS } from "@/lib/constants/historicalSeatsTables";
 import { SEED_PRESET_IDS, getStartingYearForPreset } from "@/lib/constants/turnTime";
 
 describe("ngGeneral anchor", () => {

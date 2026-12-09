@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import { processUkPartyConferenceTurn } from "./ukPartyConferenceTurn";
+import { processUkPartyConferenceTurn } from "../countries/uk/ukPartyConferenceTurn";
 import { createFakeLeadershipDb } from "@/lib/countries/uk/leadership/leadershipTestDb";
 import { getOrSeedConference } from "@/lib/countries/uk/conference/conferenceStore";
 import {
   getUKPartyConferencesCollection,
   getUKPartyPlatformsCollection,
-} from "@/lib/db/collections/ukPartyConferences";
+} from "@/lib/countries/uk/db/ukPartyConferences";
 import {
   conferenceOpensAtTurn,
   conferenceVotingClosesTurn,
@@ -335,7 +335,7 @@ describe("processUkPartyConferenceTurn", () => {
     const { proposeRulesMotion, voteOnMotion, CONFERENCE_RACE_VOID_REASON } =
       await import("@/lib/countries/uk/conference/conferenceCommands");
     const { getUKPartyLeadershipCollection } =
-      await import("@/lib/db/collections/ukPartyLeadership");
+      await import("@/lib/countries/uk/db/ukPartyLeadership");
     const committeeActor = (id: ObjectId) => ({
       _id: id,
       name: "Committee",

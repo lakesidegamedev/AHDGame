@@ -3,7 +3,7 @@ import { federalSurplus, type SurplusInputs } from "./federalSurplus";
 import { sovereignBondOutstanding, sovereignDebtTerms } from "@/lib/bonds/sovereignPrincipal";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
-import { resolveRatioGdp } from "./gdpDenominator";
+import { resolveRatioGdp } from "./rules/gdpDenominator";
 import { logger } from "@/lib/observability/logger";
 
 /**

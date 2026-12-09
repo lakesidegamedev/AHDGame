@@ -2,7 +2,7 @@ import { getCorporationsCollection } from "@/lib/db/collections/corporations";
 import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
 import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";
 import { getSovereignConfidencePremium } from "@/lib/budget/debt";
-import { resolveRatioGdp } from "@/lib/budget/gdpDenominator";
+import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";

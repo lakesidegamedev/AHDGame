@@ -41,7 +41,7 @@ const GermanyMapPaths = dynamic(
   () => import("@/components/GermanyMapPaths").then((m) => ({ default: m.GermanyMapPaths })),
   { loading: MapFallback, ssr: false }
 );
-import type { PartyMember as PartyRosterMember } from "./types";
+import type { PartyMember as PartyRosterMember } from "../../../../../../lib/parties/dto/partyView";
 import {
   getStateMap,
   getStateMapRenderMode,

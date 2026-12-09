@@ -59,7 +59,7 @@ import {
 import { COUNTRY_CONFIGS as COUNTRY_CFGS_FOR_MOOD } from "@/lib/constants/countries";
 import { computePopularTurnDrift } from "@/lib/turn/popularLegitimacyTurn";
 import { collectEconomicSignalsForCountry } from "@/lib/turn/popularLegitimacyDriverCollectors";
-import { popularLegitimacyBleedIntoParty } from "@/lib/turn/rulingPartyPriorities";
+import { popularLegitimacyBleedIntoParty } from "@/lib/onePartyState/rulingPartyPriorities";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { logger } from "@/lib/observability/logger";
 

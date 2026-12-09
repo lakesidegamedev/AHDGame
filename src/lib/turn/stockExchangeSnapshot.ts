@@ -68,8 +68,8 @@ import type { CountryId } from "@/lib/constants/countries";
 import {
   getExchangeForCountry,
   getExchangeNamesMap,
-  ALL_EXCHANGES,
-} from "@/lib/constants/exchangeRegistry";
+} from "@/lib/stockExchange/rules/exchangeRegistry";
+import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistryTables";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import { sectorEconomicRevenue } from "@/lib/corporations/sectorRevenueBasis";
 import { corpLevelDailyCosts } from "./corpLevelDailyCosts";

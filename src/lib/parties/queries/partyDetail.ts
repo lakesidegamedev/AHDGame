@@ -26,7 +26,7 @@ import {
   PS_INVESTMENT_MAX_TIERS,
   NATIONAL_PASSIVE_PS_PER_TURN,
   nationalCapForCountry,
-} from "@/lib/turn/politicalStrength/strengthConstants";
+} from "@/lib/politicalStrength/strengthConstants";
 import { effectivePsInvestmentBudget } from "@/lib/parties/rules/nppTreasurySpendDown";
 import { getPartyHex } from "@/lib/utils/politics";
 import { isDisplayedPartyPlayer } from "@/lib/parties/rules/displayedPlayers";

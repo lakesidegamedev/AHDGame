@@ -3,7 +3,7 @@ import { ERA_DOMAIN, eraFromYear } from "./era";
 import { getEraBand } from "./metricCatalog";
 import { METRIC_BAND_CURVES } from "./metricBandCurves";
 import { getDecadeForYear, TECH_DECADES } from "@/lib/constants/techTree/decades";
-import { getActiveTechDecadeIds } from "@/lib/constants/techTree/selectors";
+import { getActiveTechDecadeIds } from "@/lib/techTree/rules/selectors";
 import { doctrineEraForYear } from "@/lib/military/doctrineTree";
 import { prospectEraScaling } from "@/lib/constants/prospecting";
 import { pickNextCanonicalCycle } from "@/lib/elections/canonicalCycle";

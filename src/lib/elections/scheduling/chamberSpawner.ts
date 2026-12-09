@@ -7,7 +7,7 @@ import type { State } from "@/lib/db/types/state";
 import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
 import { turnToWallClock } from "@/lib/elections/canonicalCycle";
 import { planNextLowerChamberCycle } from "@/lib/elections/snapShift";
-import { getSeatIdFromElection } from "@/lib/seats";
+import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import { seatsForRegion, type ChamberSpec } from "./chamberSpec";
 import {
   buildCanonicalSpawn,

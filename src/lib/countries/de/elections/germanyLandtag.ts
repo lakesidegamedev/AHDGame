@@ -23,7 +23,7 @@ import { ensureChamberElections } from "@/lib/elections/scheduling/chamberSpawne
 import { DE_LANDTAG_SPEC } from "./chamberSpecs";
 import { pickNextCanonicalCycle, turnToWallClock } from "@/lib/elections/canonicalCycle";
 import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
-import { getSeatIdFromElection } from "@/lib/seats";
+import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import { getLandtagAnchor } from "@/lib/countries/de/data/deLandtag";
 import { electionToLarpYear } from "@/lib/utils/formatters";
 import { allocateViaSainteLague } from "@/lib/elections/resolution/sainteLagueAllocation";

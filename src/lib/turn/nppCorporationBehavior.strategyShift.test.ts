@@ -17,7 +17,7 @@ import {
   strategyPriceScore,
   type CommodityPriceRatioFn,
 } from "./nppCorporationBehavior";
-import { ceoArchetypeModifiers } from "./ceoArchetype";
+import { ceoArchetypeModifiers } from "../npp/ceoArchetype";
 import { SECTOR_STRATEGIES, STRATEGY_COOLDOWN_TURNS } from "@/lib/constants/sectorStrategies";
 import { capacityRescaleRatio } from "@/lib/constants/capacityEconomy";
 import type { CommodityType } from "@/lib/constants/commodities";
