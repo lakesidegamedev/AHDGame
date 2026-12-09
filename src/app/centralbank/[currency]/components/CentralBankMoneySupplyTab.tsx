@@ -535,21 +535,33 @@ export function CentralBankMoneySupplyTab({
                                 setMaturityBucket(bucketKey);
                                 setValue("");
                               }}
-                              className={`rounded-md border px-2.5 py-2 text-left transition-colors ${
+                              className={`border px-3.5 py-2 text-left ${
                                 active
-                                  ? "border-primary bg-primary/10 text-foreground"
-                                  : "border-card-border/80 bg-transparent text-muted hover:border-foreground/30 hover:text-foreground"
-                              }`}
+                                  ? "border-primary"
+                                  : "border-card-border/80 hover:border-foreground/30"
+                              } ${pillClass(active)}`}
                             >
                               <div className="flex items-baseline justify-between gap-1">
-                                <span className="text-body-sm font-semibold text-foreground">
+                                <span
+                                  className={`text-body-sm font-semibold ${
+                                    active ? "text-primary-foreground" : "text-foreground"
+                                  }`}
+                                >
                                   {BUCKET_META[bucketKey].label}
                                 </span>
-                                <span className="font-mono text-body-sm text-muted">
+                                <span
+                                  className={`font-mono text-body-sm ${
+                                    active ? "text-primary-foreground/80" : "text-muted"
+                                  }`}
+                                >
                                   {BUCKET_META[bucketKey].horizon}
                                 </span>
                               </div>
-                              <div className="mt-1 font-mono text-body-sm font-semibold tabular-nums text-foreground">
+                              <div
+                                className={`mt-1 font-mono text-body-sm font-semibold tabular-nums ${
+                                  active ? "text-primary-foreground" : "text-foreground"
+                                }`}
+                              >
                                 {fmt(avail)}
                               </div>
                             </button>

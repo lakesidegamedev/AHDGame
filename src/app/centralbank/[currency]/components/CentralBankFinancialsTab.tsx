@@ -373,7 +373,7 @@ export function CentralBankFinancialsTab({
               onSubmit={submitExchange}
               className="mt-4 space-y-2.5 border-t border-card-border/60 pt-4"
             >
-              <h3 className="text-body-sm font-semibold text-foreground">Exchange FX reserves</h3>
+              <p className="text-body-sm font-semibold text-foreground">Exchange FX reserves</p>
               <div className="grid gap-2 sm:grid-cols-3">
                 <select
                   aria-label="Sell reserve currency"
