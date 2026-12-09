@@ -123,6 +123,9 @@ export const LIVE_WORLD_MANUAL_SEED_INDEXES: Readonly<Record<string, string>> = 
   "ipGeoCache.ipGeoCache_expiresAt_ttl": TTL_REASON,
   "nonAtomicMoneyFlowReceipts.nonAtomicMoneyFlowReceipts_terminal_updatedAt_ttl": TTL_REASON,
   "rateLimitBuckets.rlb_expiresAt_ttl": TTL_REASON,
+  "sentNewsDedup.sentAt_1": "TTL index: the news dedup writer creates this index on running worlds",
+  "sentimentPulses.ttl_createdAt":
+    "TTL index: the market turn creates this index on running worlds",
   "wireEvents.timestamp_1": "TTL index: the wire writer creates this index on running worlds",
 };
 
