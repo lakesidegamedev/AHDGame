@@ -1,6 +1,10 @@
 import { fractionalAlpha } from "@/lib/turn/subhour/stepFraction";
 import { transmissionMultiplier } from "@/lib/centralBank/credibility";
 import { TARIFF_INFLATION_BASELINE } from "@/lib/tariffs/rules/tariffInflationExposure";
+import {
+  computeHouseholdExpectationShift,
+  MIN_INFLATION_V2_EXPECTATIONS,
+} from "./inflationExpectations";
 
 /**
  * Toggleable Inflation & Hyperinflation V2 rules engine (`gameConfig.inflationRegimeV2Enabled`).
@@ -105,6 +109,12 @@ export interface InflationV2Inputs {
   moneyGrowthCoeff?: number;
   centralBankScrutiny?: number;
   stepFraction?: number;
+  /** Enables two-sided adaptive consumer expectations, real-rate stance, and -6% floor. */
+  consumerExpectationsEnabled?: boolean;
+  /** Consumer expected annual CPI (%). Used when consumerExpectationsEnabled is true. */
+  expectedInflation?: number;
+  /** Signed consecutive off-target inflation streak (+ high, - deflation). */
+  offTargetInflationStreak?: number;
 }
 
 export interface InflationV2Breakdown {
@@ -151,9 +161,13 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
   const scrutiny = Math.max(0, Math.min(100, finiteOr(inputs.centralBankScrutiny, 0)));
   const credMult = transmissionMultiplier(scrutiny);
 
-  // Real policy stance relative to realized inflation: negative means the Fed is behind the curve.
-  const realRate = effectiveRate - prevInfl;
-  const inflOvershoot = Math.max(0, prevInfl - target);
+  const expectationsMode = inputs.consumerExpectationsEnabled === true;
+  const expInfl = expectationsMode ? finiteOr(inputs.expectedInflation, prevInfl) : prevInfl;
+  const offTargetStreak = finiteOr(inputs.offTargetInflationStreak, 0);
+  const neutralReal = neutral - target;
+  // Real policy stance: measured against expected CPI when expectations mode is active.
+  const realRate = effectiveRate - expInfl;
+  const inflOvershoot = Math.max(0, (expectationsMode ? expInfl : prevInfl) - target);
 
   // 1. Demand-pull (Phillips curve / output gap)
   const uGap = NAIRU - unemploymentIn;
@@ -172,14 +186,24 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
   }
 
   // 2. Monetary policy (Taylor real-rate anchor + credibility transmission).
-  // Once inflation climbs meaningfully above target, the neutral nominal rate itself rises
-  // with expected inflation; holding nominal rates flat becomes deeply stimulative.
-  const rateGap = neutral - effectiveRate;
-  const monetaryRaw = rateGap >= 0 ? rateGap * MONETARY_COEFF_LOW : rateGap * MONETARY_COEFF_HIGH;
-  // Additional disinflationary bite when the bank pushes nominal rates above CPI (Volcker cure).
-  const volckerBonus =
-    prevInfl > target + 4 && realRate > 0.5 ? -Math.min(14, (realRate - 0.5) * 1.15) : 0;
-  const monetary = monetaryRaw * credMult + volckerBonus;
+  let monetary: number;
+  if (expectationsMode) {
+    const realRateGap = Math.max(-18, Math.min(18, neutralReal - realRate));
+    const rateTransmission = 0.75 + 0.25 * credMult;
+    const monetaryRaw = realRateGap >= 0 ? realRateGap * 0.55 : realRateGap * 0.68;
+    const highInflRamp = Math.max(0, Math.min(1, (prevInfl - (target + 2.0)) / 4.0));
+    const volckerBonus =
+      highInflRamp > 0 && realRate > neutralReal + 0.5
+        ? -Math.min(10, (realRate - neutralReal - 0.5) * 0.85 * highInflRamp * credMult)
+        : 0;
+    monetary = monetaryRaw * rateTransmission + volckerBonus;
+  } else {
+    const rateGap = neutral - effectiveRate;
+    const monetaryRaw = rateGap >= 0 ? rateGap * MONETARY_COEFF_LOW : rateGap * MONETARY_COEFF_HIGH;
+    const volckerBonus =
+      prevInfl > target + 4 && realRate > 0.5 ? -Math.min(14, (realRate - 0.5) * 1.15) : 0;
+    monetary = monetaryRaw * credMult + volckerBonus;
+  }
 
   // 3. Fiscal stance + fiscal monetization amplifier when large deficits meet loose money.
   const deficitPctRaw = -surplusToGdp * 100;
@@ -241,12 +265,7 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
   }
   const moneySupply = Math.max(M2_FLOOR_PP, Math.min(M2_CEILING_PP, rawMoneySupply));
 
-  // 6. Inflation expectations & hyperinflation spiral:
-  // Stays 0 in anchored economies (prev <= target + 3pp and non-negative real rate).
-  // De-anchors into stagflation/runaway (10-45%) when CPI stays elevated with a passive Fed.
-  // True hyperinflation escape velocity (50%+) requires genuine monetary/FX/monetization fuel
-  // (e.g. rapid M2 printing + currency depreciation + large deficit) alongside deeply negative
-  // real rates so supply shocks or deficits alone do not accidentally detonate.
+  // 6. Inflation expectations & hyperinflation / deflation-trap loop.
   const behindCurve = Math.max(0, -realRate);
   const unanchorGap = Math.max(0, prevInfl - (target + 3.0));
   const credibilityDrag = 1 + (scrutiny / 100) * 0.4;
@@ -258,12 +277,37 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
     Math.max(0, excessM2 - 14) * 0.032 + Math.max(0, forexPressure - 0.18) * 1.1;
   const hyperFuel = Math.min(1, monetaryFxFuel + monetizedDeficitFuel);
   let expectations = 0;
-  if (unanchorGap > 0 && realRate < 1.5) {
+  if (expectationsMode) {
+    const expGapUp = Math.max(0, expInfl - target);
+    const expGapDown = Math.max(0, -expInfl);
+    if (expInfl > target + 1.0) {
+      const linearDrift = Math.min(6.0, expGapUp * 0.45 * credibilityDrag);
+      const behindCurveKick = Math.min(2.5, behindCurve * 0.14);
+      const runawayExcess = Math.max(0, prevInfl - 18.0);
+      const spiralSlope =
+        monetaryFxFuel >= 0.35 ? 0.25 + 0.85 * hyperFuel : 0.14 + 0.32 * hyperFuel;
+      const spiralKick =
+        runawayExcess > 0 && realRate < -5.0 && hyperFuel > 0.22
+          ? Math.min(260, runawayExcess * spiralSlope)
+          : 0;
+      const realDampener = realRate > 0 ? Math.max(0.15, 1 - realRate / 4.5) : 1;
+      expectations = (linearDrift + behindCurveKick + spiralKick) * realDampener;
+    } else if (expInfl < -0.25) {
+      const streakBoost = offTargetStreak <= -6 ? 1.2 : 1.0;
+      expectations = -Math.min(3.0, expGapDown * 0.5 * credibilityDrag * streakBoost);
+    }
+    const hhShift = computeHouseholdExpectationShift({
+      expectedInflation: expInfl,
+      targetInflation: target,
+      primeRate: effectiveRate,
+      neutralPrimeRate: neutral,
+    });
+    const durableVelocityPp = Math.max(-1.0, Math.min(1.0, hhShift.durableShift * 2.0));
+    expectations += durableVelocityPp;
+  } else if (unanchorGap > 0 && realRate < 1.5) {
     const linearDrift = Math.min(4.5, unanchorGap * 0.14 * credibilityDrag);
     const behindCurveKick = Math.min(2.5, behindCurve * 0.12);
     const runawayExcess = Math.max(0, prevInfl - 18.0);
-    // Only true monetary/FX printing (monetaryFxFuel >= 0.35) pushes the feedback slope >= 1.0
-    // for self-sustaining 50%+ hyperinflation; deficit-only neglect stays damped in 25-48% runaway.
     const spiralSlope = monetaryFxFuel >= 0.35 ? 0.25 + 0.85 * hyperFuel : 0.14 + 0.32 * hyperFuel;
     const spiralKick =
       runawayExcess > 0 && realRate < -5.0 && hyperFuel > 0.22
@@ -272,7 +316,6 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
     const realDampener = realRate > 0 ? Math.max(0.2, 1 - realRate / 2.0) : 1;
     expectations = (linearDrift + behindCurveKick + spiralKick) * realDampener;
   } else if (prevInfl > target + 4.0 && realRate >= 2.0) {
-    // Credible Volcker tightening pulls expectations down cleanly.
     expectations = -Math.min(8.0, (realRate - 1.5) * 0.4 * credMult);
   }
 
@@ -293,23 +336,24 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
     moneySupply +
     expectations;
 
-  // Mean reversion fades toward 0 once expectations unanchor so hyperinflation is not
-  // artificially dragged back down while policy remains irresponsible.
-  const anchorStrength = Math.max(0, Math.min(1, 1 - unanchorGap / 14));
+  const anchorStrength = expectationsMode
+    ? Math.max(0, Math.min(1, 1 - Math.max(0, Math.abs(expInfl - target) - 1.0) / 5.0))
+    : Math.max(0, Math.min(1, 1 - unanchorGap / 14));
   const effectiveMeanReversion = BASE_MEAN_REVERSION * anchorStrength;
   const smoothedRaw = BASE_INERTIA * prevInfl + (1 - BASE_INERTIA) * rawInflation;
   const meanReversion = effectiveMeanReversion * (target - smoothedRaw);
   const smoothed = smoothedRaw + meanReversion;
 
-  // Dynamic per-turn delta envelope: stays tight (+/- 2.0 pp/turn) in normal worlds,
-  // widens smoothly during high/runaway inflation (up to 18 pp/turn) so hyperinflation
-  // and Volcker disinflation can play out over realistic 15-30 turn arcs.
   const regimeDeltaCap =
     prevInfl >= 30 ? Math.min(25, 4 + prevInfl * 0.16) : prevInfl >= 12 ? 4.0 : 2.0;
 
   const delta = smoothed - prevInfl;
+  const activeStimulus = realRate < 0 || policy > 0.3 || excessM2 > 4;
   const recoveringFromDeepDeflation =
-    prevInfl < target - 4.0 && rawInflation > target - 1 && delta > 0;
+    prevInfl < target - 4.0 &&
+    rawInflation > target - 1 &&
+    delta > 0 &&
+    (!expectationsMode || activeStimulus);
   const maxPositiveDelta = recoveringFromDeepDeflation
     ? Math.max(regimeDeltaCap, target - prevInfl)
     : regimeDeltaCap;
@@ -329,10 +373,10 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
     ? Math.max(-regimeDeltaCap * stepScale, Math.min(maxPositiveDelta * stepScale, stepDelta))
     : Math.max(-regimeDeltaCap, Math.min(maxPositiveDelta, delta));
 
+  const floorRate = expectationsMode ? MIN_INFLATION_V2_EXPECTATIONS : MIN_INFLATION_V2;
   const rate =
-    Math.round(
-      Math.max(MIN_INFLATION_V2, Math.min(MAX_INFLATION_V2, prevInfl + clampedDelta)) * 100
-    ) / 100;
+    Math.round(Math.max(floorRate, Math.min(MAX_INFLATION_V2, prevInfl + clampedDelta)) * 100) /
+    100;
   const inertia = rate - rawInflation;
 
   return {

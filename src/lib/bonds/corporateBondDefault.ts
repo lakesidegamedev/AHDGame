@@ -175,6 +175,7 @@ export function previewRefinanceIssuance(params: {
   currentTurn: number;
   fxByCurrency: ReadonlyMap<CurrencyCode, number>;
   maturityTurns?: BondMaturityTurns;
+  expectedInflation?: number;
 }): {
   creditRating: ReturnType<typeof calculateCreditScore>;
   couponRate: number;
@@ -190,6 +191,7 @@ export function previewRefinanceIssuance(params: {
     currentTurn,
     fxByCurrency,
     maturityTurns,
+    expectedInflation,
   } = params;
 
   const nonDefaultedPool = allNonMaturedBonds.filter((b) => !b.defaulted);
@@ -234,7 +236,12 @@ export function previewRefinanceIssuance(params: {
         }).liquidityScore ?? undefined,
     }
   );
-  const couponRate = getBondCouponRate(primeRate, creditRating.rating, maturityTurns);
+  const couponRate = getBondCouponRate(
+    primeRate,
+    creditRating.rating,
+    maturityTurns,
+    expectedInflation
+  );
 
   return { creditRating, couponRate };
 }

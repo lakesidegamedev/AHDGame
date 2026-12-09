@@ -466,6 +466,14 @@ export function evaluateDemandScaleRampForTurn(input: {
     const householdTurnIncomeAnchor = Math.max(observedHouseholdTurnIncome, expectedPceInflow);
 
     const liveWalletCash = input.liveHouseholdWalletCashAnchorByCountry?.get(countryId);
+    const countryBudget = input.lookups.federalBudgets.find(
+      (b) => String(b.countryId) === countryId
+    );
+    const expectedInflationPct =
+      input.lookups.consumerInflationExpectationsEnabled === true
+        ? (countryBudget?.economicFactors?.expectedInflation ??
+          countryBudget?.economicFactors?.inflationRate)
+        : undefined;
     const telemetry = buildCountryRampTelemetry({
       countryId,
       activeCapacityVaAnchor: activeVa,
@@ -477,6 +485,9 @@ export function evaluateDemandScaleRampForTurn(input: {
       householdWalletCashAnchor: liveWalletCash ?? walletCashByCountry.get(countryId) ?? 0,
       householdTurnIncomeAnchor,
     });
+    if (typeof expectedInflationPct === "number" && Number.isFinite(expectedInflationPct)) {
+      telemetry.expectedInflationPct = expectedInflationPct;
+    }
 
     const decision = stepDemandScaleRamp(
       input.priorStateByCountry?.[countryId],

@@ -506,6 +506,8 @@ export function getResourceAndFinanceStartPhases(
                   fiscalScaleStage: context.config?.fiscalScaleStage,
                   sovereignRolloverConsolidationEnabled:
                     context.config?.sovereignRolloverConsolidationEnabled,
+                  consumerInflationExpectationsEnabled:
+                    context.config?.consumerInflationExpectationsEnabled,
                 }),
               { checkpoint: true }
             )

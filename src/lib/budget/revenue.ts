@@ -1,5 +1,5 @@
 import { initializeIncomeTaxRates, incomeTaxRevenue } from "./rules/incomeTaxTiers";
-import { nominalTaxBaseGrowthPct } from "./rules/nominalGrowth";
+import { DEFLATION_TAX_BASE_FLOOR_PCT, nominalTaxBaseGrowthPct } from "./rules/nominalGrowth";
 /**
  * Federal / state revenue projections.
  *
@@ -890,38 +890,33 @@ function pullTowardGdpShare(
  * Deflation cannot tighten the ceiling below real growth (negative inflation
  * floors at 0), so a deflationary year does not become a base cut.
  */
-function nominalGrowthCeiling(factors: EconomicGrowthFactors): number {
+function nominalGrowthCeiling(factors: EconomicGrowthFactors, allowDeflationDrag = false): number {
   return (
-    nominalTaxBaseGrowthPct(factors.gdpGrowth, factors.inflationRate) + TAX_BASE_GROWTH_PREMIUM_CAP
+    nominalTaxBaseGrowthPct(factors.gdpGrowth, factors.inflationRate, {
+      deflationFloorPct: allowDeflationDrag ? DEFLATION_TAX_BASE_FLOOR_PCT : 0,
+    }) + TAX_BASE_GROWTH_PREMIUM_CAP
   );
 }
 
-/**
- * Grow federal tax bases by an economic-factor set. `perYearDivisor` selects the
- * cadence: 1 = the full annual step (the legacy fiscal-year form), TURNS_PER_YEAR
- * = a single per-turn slice (the fiscalBaseGrowth phase). Corporate profits grow
- * faster than wages to reflect returns to capital > returns to labor.
- *
- * `gravity`, when supplied, pulls each base a small fraction of the way back
- * toward its baseline share of current GDP AFTER the rate-based growth above —
- * see `TAX_BASE_GDP_SHARE_GRAVITY_ANNUAL`. Omitted ⇒ byte-identical to the
- * pre-guardrail behavior (existing callers/tests are unaffected).
- */
 function growFederalBases(
   bases: FederalTaxBases,
   factors: EconomicGrowthFactors,
   perYearDivisor: number,
-  gravity?: TaxBaseGravityContext
+  gravity?: TaxBaseGravityContext,
+  allowDeflationDrag = false
 ): FederalTaxBases {
-  // A base may outrun the GDP it is measured against, but only by this much.
-  // See TAX_BASE_GROWTH_PREMIUM_CAP.
-  const capped = (rate: number) => Math.min(rate, nominalGrowthCeiling(factors));
+  const capped = (rate: number) =>
+    Math.min(rate, nominalGrowthCeiling(factors, allowDeflationDrag));
   const g = (rate: number) => 1 + rate / 100 / perYearDivisor;
-  const gdpGrowthMultiplier = g(factors.gdpGrowth);
+  const nominalGdpRate = allowDeflationDrag
+    ? nominalTaxBaseGrowthPct(factors.gdpGrowth, factors.inflationRate, {
+        deflationFloorPct: DEFLATION_TAX_BASE_FLOOR_PCT,
+      })
+    : factors.gdpGrowth;
+  const gdpGrowthMultiplier = g(nominalGdpRate);
   const wageGrowthMultiplier = g(capped(factors.wageGrowth));
   const tradeGrowthMultiplier = g(capped(factors.tradeGrowth));
-  // Corporate profits grow at GDP + capital premium (r > g).
-  const corporateProfitMultiplier = g(factors.gdpGrowth + CAPITAL_RETURNS_PREMIUM);
+  const corporateProfitMultiplier = g(nominalGdpRate + CAPITAL_RETURNS_PREMIUM);
 
   const grown: FederalTaxBases = {
     // Taxable income grows with wages
@@ -973,9 +968,10 @@ function growFederalBases(
 export function applyGrowthToFederalBases(
   bases: FederalTaxBases,
   factors: EconomicGrowthFactors,
-  gravity?: TaxBaseGravityContext
+  gravity?: TaxBaseGravityContext,
+  allowDeflationDrag = false
 ): FederalTaxBases {
-  return growFederalBases(bases, factors, 1, gravity);
+  return growFederalBases(bases, factors, 1, gravity, allowDeflationDrag);
 }
 
 /** Single per-turn slice (the fiscalBaseGrowth phase). TURNS_PER_YEAR of these
@@ -983,9 +979,10 @@ export function applyGrowthToFederalBases(
 export function applyPerTurnGrowthToFederalBases(
   bases: FederalTaxBases,
   factors: EconomicGrowthFactors,
-  gravity?: TaxBaseGravityContext
+  gravity?: TaxBaseGravityContext,
+  allowDeflationDrag = false
 ): FederalTaxBases {
-  return growFederalBases(bases, factors, TURNS_PER_YEAR, gravity);
+  return growFederalBases(bases, factors, TURNS_PER_YEAR, gravity, allowDeflationDrag);
 }
 
 /**

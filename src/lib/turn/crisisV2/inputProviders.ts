@@ -16,6 +16,8 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
+import { getInflationTarget } from "@/lib/budget/inflation";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
 function averageByCountry(
   stateIdsByCountry: ReadonlyMap<string, readonly string[]>,
@@ -166,6 +168,8 @@ interface BudgetReading {
   debtToGdpRatio: number;
   investorConfidence?: number;
   inflationRate?: number;
+  expectedInflation?: number;
+  targetInflation: number;
   safetyNetSpending: number;
 }
 
@@ -173,7 +177,11 @@ function loadBudgets(ctx: CrisisInputContext): Promise<Map<string, BudgetReading
   return once(ctx, "federalBudget", async () => {
     const readings = new Map<string, BudgetReading>();
     if (ctx.countryIds.size === 0) return readings;
-    const budgets = await getFederalBudgetCollection(ctx.db);
+    const [budgets, gs] = await Promise.all([
+      getFederalBudgetCollection(ctx.db),
+      gameStateCollection(ctx.db).findOne({ _id: "current" }, { projection: { currentYear: 1 } }),
+    ]);
+    const currentYear = gs?.currentYear;
     const docs = await budgets
       .find(
         { countryId: { $in: [...ctx.countryIds] as CountryId[] } },
@@ -185,6 +193,7 @@ function loadBudgets(ctx: CrisisInputContext): Promise<Map<string, BudgetReading
             debtToGdpRatio: 1,
             investorConfidence: 1,
             "economicFactors.inflationRate": 1,
+            "economicFactors.expectedInflation": 1,
             "spending.byCategory.welfare": 1,
             "spending.byCategory.socialSecurity": 1,
           },
@@ -192,8 +201,9 @@ function loadBudgets(ctx: CrisisInputContext): Promise<Map<string, BudgetReading
       )
       .toArray();
     for (const doc of docs) {
+      const cid = String(doc.countryId);
       const byCategory = doc.spending?.byCategory ?? {};
-      readings.set(String(doc.countryId), {
+      readings.set(cid, {
         gdp: resolveRatioGdp(doc),
         debtToGdpRatio: Number(doc.debtToGdpRatio) || 0,
         investorConfidence:
@@ -202,6 +212,11 @@ function loadBudgets(ctx: CrisisInputContext): Promise<Map<string, BudgetReading
           typeof doc.economicFactors?.inflationRate === "number"
             ? doc.economicFactors.inflationRate
             : undefined,
+        expectedInflation:
+          typeof doc.economicFactors?.expectedInflation === "number"
+            ? doc.economicFactors.expectedInflation
+            : undefined,
+        targetInflation: getInflationTarget(cid as CountryId, currentYear),
         safetyNetSpending:
           (Number(byCategory.welfare) || 0) + (Number(byCategory.socialSecurity) || 0),
       });
@@ -227,9 +242,23 @@ function budgetInput(
   };
 }
 
-/** Inflation above or below normal, in points. */
+/** Inflation above normal, in points. Clamped at 0 so deflation never calms unrest or shortages. */
 export const inflationGapProvider = budgetInput("inflationGap", (budget) =>
-  budget.inflationRate === undefined ? undefined : budget.inflationRate - NORMAL_INFLATION_PCT
+  budget.inflationRate === undefined
+    ? undefined
+    : Math.max(0, budget.inflationRate - NORMAL_INFLATION_PCT)
+);
+
+/** Deflation depth below 0% CPI, in points (positive during deflation, 0 otherwise). */
+export const deflationDepthProvider = budgetInput("deflationDepth", (budget) =>
+  budget.inflationRate === undefined ? undefined : Math.max(0, -budget.inflationRate)
+);
+
+/** Inflation excess above the country's policy target, in points. */
+export const inflationExcessProvider = budgetInput("inflationExcess", (budget) =>
+  budget.inflationRate === undefined
+    ? undefined
+    : Math.max(0, budget.inflationRate - budget.targetInflation)
 );
 
 /** Public debt as a share of GDP above or below normal, in points. */
@@ -328,6 +357,62 @@ export const baselineProvider: CrisisInputProvider = {
   },
 };
 
+/** Positive real-rate squeeze during deflation: max(0, prime - expectedInflation - 1.5). */
+export const deflationRealRateGapProvider: CrisisInputProvider = {
+  input: "deflationRealRateGap",
+  async load(ctx) {
+    const result = new Map<string, number>();
+    if (ctx.countryIds.size === 0) return result;
+    const [budgets, banks] = await Promise.all([
+      loadBudgets(ctx),
+      centralBanksCollection(ctx.db)
+        .find(
+          { countryId: { $in: [...ctx.countryIds] as CountryId[] } },
+          { projection: { countryId: 1, primeRate: 1 } }
+        )
+        .toArray(),
+    ]);
+    for (const bank of banks) {
+      const cid = String(bank.countryId);
+      const b = budgets.get(cid);
+      const exp = b?.expectedInflation ?? b?.inflationRate;
+      if (typeof bank.primeRate === "number" && typeof exp === "number" && exp < 0) {
+        result.set(cid, Math.max(0, bank.primeRate - exp - 1.5));
+      } else {
+        result.set(cid, 0);
+      }
+    }
+    return result;
+  },
+};
+
+/** Behind-the-curve real policy gap during high inflation: max(0, expectedInflation - prime). */
+export const negativeRealRateGapProvider: CrisisInputProvider = {
+  input: "negativeRealRateGap",
+  async load(ctx) {
+    const result = new Map<string, number>();
+    if (ctx.countryIds.size === 0) return result;
+    const [budgets, banks] = await Promise.all([
+      loadBudgets(ctx),
+      centralBanksCollection(ctx.db)
+        .find(
+          { countryId: { $in: [...ctx.countryIds] as CountryId[] } },
+          { projection: { countryId: 1, primeRate: 1 } }
+        )
+        .toArray(),
+    ]);
+    for (const bank of banks) {
+      const cid = String(bank.countryId);
+      const b = budgets.get(cid);
+      const exp = b?.expectedInflation ?? b?.inflationRate;
+      if (typeof bank.primeRate === "number" && typeof exp === "number") {
+        result.set(cid, Math.max(0, exp - bank.primeRate));
+      }
+    }
+    return result;
+  },
+};
+
 export const BUILTIN_CRISIS_INPUT_PROVIDERS: readonly CrisisInputProvider[] = [
   unemploymentRateProvider,
   gdpGrowthProvider,
@@ -335,6 +420,10 @@ export const BUILTIN_CRISIS_INPUT_PROVIDERS: readonly CrisisInputProvider[] = [
   unemploymentGapProvider,
   growthGapProvider,
   inflationGapProvider,
+  deflationDepthProvider,
+  inflationExcessProvider,
+  deflationRealRateGapProvider,
+  negativeRealRateGapProvider,
   debtGapProvider,
   bondYieldPressureProvider,
   safetyNetGapProvider,

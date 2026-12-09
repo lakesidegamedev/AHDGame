@@ -63,6 +63,7 @@ import {
 } from "@/lib/elections/engine/economicReferendum";
 import { loadReferendumInputs } from "@/lib/elections/referendumInputs";
 import { loadResponseCredit } from "@/lib/elections/responseCredit";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { getPresidentialConsecutiveTerms } from "@/lib/elections/resolution/presidentialTenureLedger";
 
 import { BASE_APPROVAL } from "@/lib/utils/governmentApproval";
@@ -678,9 +679,13 @@ export async function accumulatePresidentVoteTurn(
       : [];
   let referendum: ReferendumResult | undefined;
   if (referendumScale !== 0 && referendumIncumbentCandidateIds.length > 0) {
-    const [miseryInputs, responseCredit] = await Promise.all([
+    const [miseryInputs, responseCredit, referendumConfig] = await Promise.all([
       loadReferendumInputs(db, electionCountryId),
       loadResponseCredit(db, electionCountryId, turnNumber),
+      gameConfigCollection(db).findOne(
+        { _id: "default" },
+        { projection: { consumerInflationExpectationsEnabled: 1 } }
+      ),
     ]);
     const referendumYear =
       eraYear.year ?? (gsDoc?.preset ? getStartingYearForPreset(gsDoc.preset) : null);
@@ -692,7 +697,11 @@ export async function accumulatePresidentVoteTurn(
             ? MONETARY_BASELINES[electionCountryId]?.targetInflation
             : undefined));
     referendum = computeEconomicReferendum(
-      { ...miseryInputs, inflationTargetPct: eraInflationTarget },
+      {
+        ...miseryInputs,
+        inflationTargetPct: eraInflationTarget,
+        strongerPriceInstability: referendumConfig?.consumerInflationExpectationsEnabled === true,
+      },
       incumbentConsecutiveTerms,
       gsDoc?.preset,
       responseCredit

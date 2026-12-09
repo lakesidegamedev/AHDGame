@@ -503,6 +503,12 @@ export interface GameConfig extends ProducerGameConfig {
    */
   inflationRegimeV2Enabled?: boolean;
   /**
+   * Enables adaptive two-sided consumer inflation/deflation expectations,
+   * intertemporal durable deferral/front-loading, real-rate household spending,
+   * stronger macro price-instability penalties, and emergent inflation/deflation crises.
+   */
+  consumerInflationExpectationsEnabled?: boolean;
+  /**
    * Structural market rework rollout mode (audit t806, "Nothing Wants to
    * Sell"). Graduated, each tier a superset of the previous (see
    *   off         — today's economy, unchanged (default)
