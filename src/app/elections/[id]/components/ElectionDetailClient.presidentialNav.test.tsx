@@ -71,6 +71,10 @@ vi.mock("@/app/political-operations/components/StateOrganizationTab", () => ({
   StateOrganizationTab: () => null,
 }));
 
+vi.mock("@/app/campaign-manager/components/PublicPositions", () => ({
+  PublicPositions: () => null,
+}));
+
 import { ElectionDetailClient } from "./ElectionDetailClient";
 
 const ELECTION_OID = "69b5b04bdf051bb43fc957b7";
