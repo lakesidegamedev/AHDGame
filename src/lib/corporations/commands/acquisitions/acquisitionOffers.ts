@@ -1,4 +1,3 @@
-import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import { controllerTransferBarrierError } from "./controllerTransferBarrier";
 import { referenceValuation, type ReferenceValuation } from "./referenceValuation";
 export {
@@ -17,10 +16,8 @@ import type { MergerReview } from "@/lib/db/types/mergerReview";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import { createNotification } from "@/lib/notifications";
 import { executeAgreedAcquisition } from "./executeAgreedAcquisition";
-import {
-  compensateAcquisitionSettlement,
-  loadAcquisitionSettlement,
-} from "./acquisitionSettlement";
+import { resolveAcquisitionOfferStatus } from "./resolveAcquisitionOfferStatus";
+export { resolveAcquisitionOfferStatus } from "./resolveAcquisitionOfferStatus";
 import { acquisitionsBarredByDivestiture } from "@/lib/corporations/mergerReview/gate";
 import { checkSubsidiaryAcquisition } from "./subsidiaryOutcome";
 import { acquisitionOutcomeOf } from "./rules/subsidiaryOutcome";
@@ -510,52 +507,6 @@ export async function resumeStrandedAcceptedOffers(
     }
   }
   return { resumed, failed };
-}
-
-export async function resolveAcquisitionOfferStatus(
-  db: Db,
-  offer: AcquisitionOffer,
-  status: Extract<AcquisitionOfferStatus, "rejected" | "withdrawn" | "expired">,
-  currentTurn: number
-): Promise<Result> {
-  return withAtomicResult(db, (db) =>
-    resolveAcquisitionOfferStatusInTransaction(db, offer, status, currentTurn)
-  );
-}
-
-async function resolveAcquisitionOfferStatusInTransaction(
-  db: Db,
-  offer: AcquisitionOffer,
-  status: Extract<AcquisitionOfferStatus, "rejected" | "withdrawn" | "expired">,
-  currentTurn: number
-): Promise<Result> {
-  if (offer.status !== "pending")
-    return { ok: false, error: "This offer is no longer open", status: 409 };
-  const claim = await acquisitionOffersCollection<AcquisitionOffer>(db).updateOne(
-    { _id: offer._id, status: "pending" },
-    { $set: { status, resolvedAtTurn: currentTurn, updatedAt: new Date() } }
-  );
-  if (claim.matchedCount === 0)
-    return { ok: false, error: "This offer is no longer open", status: 409 };
-  // A settlement may hold acquirer money while the offer sits pending (a
-  // failed attempt reset the claim for a resumable retry). Withdrawing or
-  // rejecting past it would strand the debit with no executor left to run, so
-  // compensate first: refund exactly the undelivered remainder, close the
-  // record, and release the target claim. Idempotent via the leg stamps.
-  const settlement = await loadAcquisitionSettlement(db, offer._id);
-  if (settlement && settlement.status === "in_progress") {
-    await compensateAcquisitionSettlement(db, settlement, {
-      targetHex: offer.targetCorporationId.toString(),
-      turn: currentTurn,
-      now: new Date(),
-      reason: `offer ${status} while a settlement held funds`,
-    });
-    await corporationsCollection(db).updateOne(
-      { _id: offer.targetCorporationId, acquisitionSettlementId: offer._id },
-      { $unset: { acquisitionSettlementId: "" }, $set: { updatedAt: new Date() } }
-    );
-  }
-  return { ok: true };
 }
 
 export interface DealSummary {

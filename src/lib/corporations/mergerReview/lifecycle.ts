@@ -41,6 +41,7 @@ import { SETTLEMENT_HISTORY_EXCLUDED } from "@/lib/banking/settlementHistory";
 import { acquisitionOffersCollection } from "@/lib/db/repositories/acquisitionOffers";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { mergerReviewsCollection } from "@/lib/db/repositories/mergerReviews";
+import { resolveAcquisitionOfferStatus } from "../commands/acquisitions/resolveAcquisitionOfferStatus";
 
 export type LifecycleResult<T = object> =
   { ok: false; error: string; status: number } | ({ ok: true } & T);
@@ -124,16 +125,18 @@ export async function decideMergerReview(
     return { ok: false, error: "This review has already been decided", status: 409 };
 
   if (decision === "blocked") {
-    // Close any open acquisition offer waiting on this referral so the acquirer
-    // is not stuck behind a stale pending conflict.
-    await acquisitionOffersCollection<AcquisitionOffer>(db).updateMany(
-      {
+    // Route open offers through resolveAcquisitionOfferStatus so any offer
+    // holding an in-progress settlement compensates cleanly before closing.
+    const pendingOffers = await acquisitionOffersCollection<AcquisitionOffer>(db)
+      .find({
         acquirerCorporationId: review.acquirerCorporationId,
         targetCorporationId: review.targetCorporationId,
         status: "pending",
-      },
-      { $set: { status: "rejected", resolvedAtTurn: currentTurn, updatedAt: now } }
-    );
+      })
+      .toArray();
+    for (const offer of pendingOffers) {
+      await resolveAcquisitionOfferStatus(db, offer, "rejected", currentTurn);
+    }
   }
 
   const decided = { ...review, ...set } as MergerReview;
