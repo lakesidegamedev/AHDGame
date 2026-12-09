@@ -5,7 +5,7 @@
 import type { Db } from "mongodb";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { commodityPriceHistoryCollection } from "@/lib/db/repositories/commodityPriceHistory";
-import { loadReachableBooks } from "@/lib/trade/queries/loadReachableBooks";
+import { tradeFlowSnapshotsCollection } from "@/lib/db/repositories/tradeFlowSnapshots";
 import {
   buildCommodityPressureSnapshots,
   COMMODITY_INFLATION_LOOKBACK_TURNS,
@@ -35,7 +35,7 @@ export async function loadCommodityPressureSnapshots(
 ): Promise<CommodityPressureSnapshot[]> {
   const longLookbackTurn = priceTurn - COMMODITY_INFLATION_LOOKBACK_TURNS;
   const shortLookbackTurn = priceTurn - COMMODITY_INFLATION_SHORT_LOOKBACK_TURNS;
-  const [commodityPriceDocs, history, reachableBooks] = await Promise.all([
+  const [commodityPriceDocs, history, tradeSnapshot] = await Promise.all([
     commodityPricesCollection(db)
       .find(
         {},
@@ -61,8 +61,14 @@ export async function loadCommodityPressureSnapshots(
         { projection: { turn: 1, commodity: 1, nationalPrices: 1 } }
       )
       .toArray(),
-    loadReachableBooks(db, priceTurn),
+    // commodityPrices writes turn N's tradeFlowSnapshots synchronously before inflationRecalc;
+    // $lte also preserves the last settled trade book when commodityPrices is paused.
+    tradeFlowSnapshotsCollection(db).findOne(
+      { turn: { $lte: priceTurn }, books: { $exists: true } },
+      { sort: { turn: -1 }, projection: { books: 1 } }
+    ),
   ]);
+  const reachableBooks = tradeSnapshot?.books ?? null;
   const historyAt = (turn: number) => history.filter((row) => row.turn === turn);
   const commodityPriceHistoryDocs = historyAt(priceTurn);
   const priorYearDocs = historyAt(longLookbackTurn);

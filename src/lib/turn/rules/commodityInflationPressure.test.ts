@@ -397,5 +397,67 @@ describe("commodityInflationPressure rules", () => {
       expect(us).toBeGreaterThan(1.0);
       expect(uk).toBeCloseTo(us, 6);
     });
+
+    it("falls back to national balances when legacy trade books omit domesticDemand", () => {
+      // Embargoed self-sufficient country without domesticDemand still receives domestic relief;
+      // embargoed deficit country without domesticDemand still registers the shortage.
+      const embargoSnapshots: CommodityPressureSnapshot[] = [
+        {
+          commodity: "vehicles",
+          globalSupply: 344_562,
+          globalDemand: 210_849,
+          nationalSupply: { JP: 5_000, RU: 101 },
+          nationalDemand: { JP: 4_000, RU: 3_489 },
+          reachableBooks: {
+            JP: { supply: 5_000, imports: 0, exports: 0, blockedSupply: 337_531 },
+            RU: { supply: 101, imports: 0, exports: 0, blockedSupply: 337_531 },
+          },
+          lookbackTurns: 24,
+        },
+      ];
+
+      expect(commodityShortagePressureForCountry(embargoSnapshots, "JP")).toBe(0);
+      expect(commodityShortagePressureForCountry(embargoSnapshots, "RU")).toBeGreaterThan(1.5);
+
+      // Without globalSupply or domesticDemand, falls back to national balance rather than understating.
+      const noGlobalSnapshots: CommodityPressureSnapshot[] = [
+        {
+          commodity: "vehicles",
+          nationalSupply: { RU: 100 },
+          nationalDemand: { RU: 300 },
+          reachableBooks: {
+            RU: { supply: 100, imports: 50, exports: 0, blockedSupply: 0 },
+          },
+          lookbackTurns: 24,
+        },
+      ];
+      expect(commodityShortagePressureForCountry(noGlobalSnapshots, "RU")).toBeGreaterThan(1.5);
+    });
+
+    it("uses globalSupply as the blockedSupplyShare denominator on partially-populated snapshots", () => {
+      // Only UK is present in reachableBooks (supply 14), while world supply is 344,562.
+      // A small 100-unit embargo must measure 100 / 344,562 (~0.03%), not 100 / 14 (100%).
+      const partialSnapshot: CommodityPressureSnapshot[] = [
+        {
+          commodity: "vehicles",
+          globalSupply: 344_562,
+          globalDemand: 210_849,
+          nationalSupply: { UK: 14 },
+          nationalDemand: { UK: 1_870 },
+          reachableBooks: {
+            UK: {
+              supply: 14,
+              domesticDemand: 1_870,
+              imports: 0,
+              exports: 0,
+              blockedSupply: 100,
+            },
+          },
+          lookbackTurns: 24,
+        },
+      ];
+
+      expect(commodityShortagePressureForCountry(partialSnapshot, "UK")).toBe(0);
+    });
   });
 });

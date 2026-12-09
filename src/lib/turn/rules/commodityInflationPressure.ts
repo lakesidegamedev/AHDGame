@@ -48,7 +48,6 @@ export interface CommodityPriceHistoryLike {
 export interface CommodityCountryTradeBook {
   supply: number;
   domesticDemand?: number;
-  demand?: number;
   imports: number;
   exports: number;
   blockedSupply?: number;
@@ -290,34 +289,26 @@ function isFiniteNonNegative(value: unknown): value is number {
 }
 
 function postImportDomesticRatio(book: CommodityCountryTradeBook): number | null {
+  if (!isFiniteNonNegative(book.domesticDemand)) return null;
+  if (book.domesticDemand <= 0) return 0;
   const supply = isFiniteNonNegative(book.supply) ? book.supply : 0;
   const imports = isFiniteNonNegative(book.imports) ? book.imports : 0;
   const exports = isFiniteNonNegative(book.exports) ? book.exports : 0;
-  const domesticDemand = isFiniteNonNegative(book.domesticDemand)
-    ? book.domesticDemand
-    : isFiniteNonNegative(book.demand)
-      ? Math.max(0, book.demand - exports + imports)
-      : null;
-  if (domesticDemand === null) return null;
-  if (domesticDemand <= 0) return 0;
   const available = Math.max(0, supply - exports) + imports;
-  return available > 0 ? domesticDemand / available : SHORTAGE_MAX_RATIO;
+  return available > 0 ? book.domesticDemand / available : SHORTAGE_MAX_RATIO;
 }
 
 function blockedSupplyShare(doc: CommodityPressureSnapshot, blockedSupply: number): number {
+  if (isFinitePositive(doc.globalSupply)) {
+    return Math.min(1, blockedSupply / doc.globalSupply);
+  }
   let bookWorldSupply = 0;
   if (doc.reachableBooks) {
     for (const entry of Object.values(doc.reachableBooks)) {
       if (isFinitePositive(entry.supply)) bookWorldSupply += entry.supply;
     }
   }
-  const basis =
-    bookWorldSupply > 0
-      ? bookWorldSupply
-      : isFinitePositive(doc.globalSupply)
-        ? doc.globalSupply
-        : 0;
-  return basis > 0 ? Math.min(1, blockedSupply / basis) : 0;
+  return bookWorldSupply > 0 ? Math.min(1, blockedSupply / bookWorldSupply) : 0;
 }
 
 /**
@@ -332,21 +323,18 @@ function shortageRatioForCommodity(
 ): number | null {
   const natSupply = doc.nationalSupply?.[countryId];
   const natDemand = doc.nationalDemand?.[countryId];
+  const natRatio =
+    isFinitePositive(natSupply) && isFiniteNonNegative(natDemand)
+      ? natDemand / natSupply
+      : natDemand === 0 && isFiniteNonNegative(natSupply)
+        ? 0
+        : null;
   const hasGlobal = isFinitePositive(doc.globalSupply) && isFiniteNonNegative(doc.globalDemand);
   const rawGlobalRatio = hasGlobal ? doc.globalDemand! / doc.globalSupply! : null;
 
   if (isStateScopedCommodity(doc.commodity as CommodityType)) {
-    let ratio: number | null = null;
-    let hasLocalBalance = false;
-    if (isFinitePositive(natSupply) && isFiniteNonNegative(natDemand)) {
-      ratio = natDemand / natSupply;
-      hasLocalBalance = true;
-    } else if (natDemand === 0 && isFiniteNonNegative(natSupply)) {
-      ratio = 0;
-      hasLocalBalance = true;
-    } else if (rawGlobalRatio !== null) {
-      ratio = rawGlobalRatio;
-    }
+    let ratio: number | null = natRatio ?? rawGlobalRatio;
+    const hasLocalBalance = natRatio !== null;
 
     if (
       isFinitePositive(doc.latentShortageMultiple) &&
@@ -369,19 +357,16 @@ function shortageRatioForCommodity(
       const unblockedShare = Math.max(0, 1 - blockedShare);
       const unblockedGlobalRatio =
         unblockedShare > 1e-6 ? globalRatio / unblockedShare : SHORTAGE_MAX_RATIO;
-      const postImport = postImportDomesticRatio(book);
-      if (postImport !== null) {
-        return Math.max(globalRatio, Math.min(unblockedGlobalRatio, postImport));
+      const domesticCoverage = postImportDomesticRatio(book) ?? natRatio;
+      if (domesticCoverage !== null) {
+        return Math.max(globalRatio, Math.min(unblockedGlobalRatio, domesticCoverage));
       }
       return Math.max(globalRatio, unblockedGlobalRatio);
     }
     return globalRatio;
   }
 
-  let fallbackRatio = book ? postImportDomesticRatio(book) : null;
-  if (fallbackRatio === null && isFinitePositive(natSupply) && isFiniteNonNegative(natDemand)) {
-    fallbackRatio = natDemand / natSupply;
-  }
+  let fallbackRatio = (book ? postImportDomesticRatio(book) : null) ?? natRatio;
   if (
     isFinitePositive(doc.latentShortageMultiple) &&
     doc.latentShortageMultiple > (fallbackRatio ?? 0)
