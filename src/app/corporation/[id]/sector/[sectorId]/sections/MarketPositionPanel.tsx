@@ -168,7 +168,9 @@ export default function MarketPositionPanel({
         })
       : undefined;
 
+  const seenUnserved = new Set<string>();
   const unservedLines = (room?.buildDemand ?? []).flatMap((row) => {
+    if (seenUnserved.has(row.commodity)) return [];
     const sale = supplies.find((x) => x.commodity === row.commodity);
     if (!sale?.settledSales) return [];
     const reason = unservedDemandReason({
@@ -179,7 +181,9 @@ export default function MarketPositionPanel({
       unsold: sale.unsold,
       unservedBy: sale.settledSales.unservedBy,
     });
-    return reason ? [{ commodity: row.commodity, text: UNSERVED_DEMAND_TEXT[reason] }] : [];
+    if (!reason) return [];
+    seenUnserved.add(row.commodity);
+    return [{ commodity: row.commodity, text: UNSERVED_DEMAND_TEXT[reason] }];
   });
 
   const exposure = market.attackExposure;
@@ -192,13 +196,13 @@ export default function MarketPositionPanel({
     <div className="rounded-xl border border-card-border bg-card p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <h2 className="text-heading font-bold text-foreground">
+          <h2 className={`${compact ? "text-body-lg" : "text-heading"} font-bold text-foreground`}>
             {compact
               ? "Market position"
               : `Market position: ${sector.sectorLabel} in ${sector.stateName}`}
           </h2>
           <Tooltip content={marketCurrencyNote}>
-            <span className="cursor-help border-b border-dotted border-muted/50 text-caption text-muted">
+            <span className="cursor-help border-b border-dotted border-muted/50 text-body-sm text-muted">
               ?
             </span>
           </Tooltip>
@@ -337,7 +341,7 @@ export default function MarketPositionPanel({
       {!compact && (
         <div className="grid grid-cols-1 gap-2.5 border-t border-card-border pt-4 sm:grid-cols-3">
           <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 px-3.5 py-2.5">
-            <div className="flex items-center justify-between gap-2 text-caption">
+            <div className="flex items-center justify-between gap-2 text-body-sm">
               <span className="text-muted">Your sector revenue</span>
               <span className="font-semibold tabular-nums text-primary">
                 {formatPercent(Number(market.marketShare))} share
@@ -351,14 +355,14 @@ export default function MarketPositionPanel({
                 ? `${fmtCorpSectorMoney(perTurn(displayedSectorRevenueDaily))}/turn`
                 : "n/a"}
             </p>
-            <p className="text-caption text-muted">
+            <p className="text-body-sm text-muted">
               {market.competitors.length} rivals ({playerRivals.length} players · {nppRivals.length}{" "}
               NPPs)
             </p>
           </div>
 
           <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 px-3.5 py-2.5">
-            <div className="flex items-center gap-1 text-caption">
+            <div className="flex items-center gap-1 text-body-sm">
               <Tooltip content={t("demandEstimate")}>
                 <span className="cursor-help border-b border-dashed border-card-border/70 text-muted">
                   {t("estimatedBuildRoom")}
@@ -375,7 +379,7 @@ export default function MarketPositionPanel({
             >
               {room != null ? resolvedRoomText : "n/a"}
             </p>
-            <p className="text-caption text-muted">
+            <p className="text-body-sm text-muted">
               {(buyersRoomUnits ?? 0) > 0 || readout?.summary === "some-waiting"
                 ? "Unmet buyer demand available"
                 : "Current output covers paid orders"}
@@ -384,7 +388,7 @@ export default function MarketPositionPanel({
 
           {exposure && exposurePct != null ? (
             <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 px-3.5 py-2.5">
-              <div className="flex items-center gap-1 text-caption">
+              <div className="flex items-center gap-1 text-body-sm">
                 <Tooltip content={exposureTooltip}>
                   <span className="cursor-help border-b border-dashed border-card-border/70 text-muted">
                     Takeover risk
@@ -394,15 +398,15 @@ export default function MarketPositionPanel({
               <p className="text-body font-bold tabular-nums text-warning">
                 {exposurePct}% · {fmtUnits(exposure.plantsAtRisk)} {sites}
               </p>
-              <p className="truncate text-caption text-muted">Top rival: {exposure.rivalName}</p>
+              <p className="truncate text-body-sm text-muted">Top rival: {exposure.rivalName}</p>
             </div>
           ) : (
             <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 px-3.5 py-2.5">
-              <span className="block text-caption text-muted">Competitors</span>
+              <span className="block text-body-sm text-muted">Competitors</span>
               <p className="text-body font-bold tabular-nums text-foreground">
                 {market.competitors.length}
               </p>
-              <p className="text-caption text-muted">
+              <p className="text-body-sm text-muted">
                 {playerRivals.length} players · {nppRivals.length} NPPs
               </p>
             </div>

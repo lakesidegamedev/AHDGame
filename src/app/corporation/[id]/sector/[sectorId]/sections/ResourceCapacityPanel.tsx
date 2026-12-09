@@ -177,20 +177,20 @@ export default function ResourceCapacityPanel({
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-body font-semibold text-foreground">{label}</span>
                     {isCapped ? (
-                      <span className="rounded-full bg-error/15 px-2 py-0.5 text-caption font-semibold text-error">
+                      <span className="rounded-full bg-error/15 px-2 py-0.5 text-body-sm font-semibold text-error">
                         Capped
                       </span>
                     ) : isTight ? (
-                      <span className="rounded-full bg-warning/15 px-2 py-0.5 text-caption font-semibold text-warning">
+                      <span className="rounded-full bg-warning/15 px-2 py-0.5 text-body-sm font-semibold text-warning">
                         Tight
                       </span>
                     ) : (
-                      <span className="rounded-full bg-success/15 px-2 py-0.5 text-caption font-semibold text-success">
+                      <span className="rounded-full bg-success/15 px-2 py-0.5 text-body-sm font-semibold text-success">
                         Available
                       </span>
                     )}
                     {usedPct != null && (
-                      <span className="text-caption tabular-nums text-muted">
+                      <span className="text-body-sm tabular-nums text-muted">
                         {formatPercent(usedPct, 0)} used
                       </span>
                     )}
@@ -227,7 +227,7 @@ export default function ResourceCapacityPanel({
                   }`}
                 >
                   <div>
-                    <span className="block text-caption text-muted">
+                    <span className="block text-body-sm text-muted">
                       Capacity ({suffix.slice(1)})
                     </span>
                     <span
@@ -240,7 +240,7 @@ export default function ResourceCapacityPanel({
 
                   {desiredVal != null && (
                     <div>
-                      <span className="block text-caption text-muted">
+                      <span className="block text-body-sm text-muted">
                         State demand ({suffix.slice(1)})
                       </span>
                       <span
@@ -254,7 +254,7 @@ export default function ResourceCapacityPanel({
 
                   {headroomVal != null && (
                     <div>
-                      <span className="block text-caption text-muted">
+                      <span className="block text-body-sm text-muted">
                         {headroomVal < 0
                           ? `Over cap (${suffix.slice(1)})`
                           : `Free headroom (${suffix.slice(1)})`}
@@ -272,7 +272,7 @@ export default function ResourceCapacityPanel({
                 </div>
 
                 {opp && opp.states.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 border-t border-card-border/60 pt-2.5 text-caption">
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-card-border/60 pt-2.5 text-body-sm">
                     <span className="text-muted">Room elsewhere:</span>
                     {opp.states.map((s) => {
                       const freeScaled = scaleMoney(s.headroom, period);
@@ -306,7 +306,7 @@ export default function ResourceCapacityPanel({
             type="button"
             onClick={() => setShowOtherStates((v) => !v)}
             aria-expanded={showOtherStates}
-            className="text-caption font-medium text-muted transition-colors hover:text-foreground"
+            className="text-body-sm font-medium text-muted transition-colors hover:text-foreground"
           >
             {showOtherStates ? "▾" : "▸"} Other resources not found in this state (
             {absentOpportunities.length})
@@ -322,7 +322,7 @@ export default function ResourceCapacityPanel({
                 return (
                   <div
                     key={opp.resource}
-                    className="flex flex-wrap items-center gap-1.5 text-caption"
+                    className="flex flex-wrap items-center gap-1.5 text-body-sm"
                   >
                     <span className="min-w-28 font-medium text-foreground">{label}:</span>
                     {opp.states.map((s) => {
