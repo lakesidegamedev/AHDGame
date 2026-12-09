@@ -75,7 +75,7 @@ async function getCookieDomain(): Promise<string | undefined> {
   }
 
   return (
-    resolveCookieDomainFromBaseUrl(process.env.NEXT_PUBLIC_BASE_URL?.trim()) ??
+    resolveCookieDomainFromBaseUrl(runtimeConfig.publicBaseUrl()?.trim()) ??
     (runtimeConfig.railwayEnvironmentName() || runtimeConfig.vercelEnv() === "production"
       ? CANONICAL_COOKIE_DOMAIN
       : undefined)
@@ -84,8 +84,8 @@ async function getCookieDomain(): Promise<string | undefined> {
 
 export function getJwtSecret(): Uint8Array {
   const secret =
-    process.env.NODE_ENV === "test"
-      ? (authConfig.authSecret() ?? "test-secret-placeholder")
+    runtimeConfig.nodeEnv() === "test"
+      ? authConfig.authSecretForTests()
       : getValidatedEnv().AUTH_SECRET;
 
   return new TextEncoder().encode(secret);
@@ -96,7 +96,7 @@ async function buildCookieOptions(maxAge: number, path = "/") {
 
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: runtimeConfig.nodeEnv() === "production",
     sameSite: "lax" as const,
     maxAge,
     path,

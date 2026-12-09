@@ -37,7 +37,7 @@ function getBucket(): string {
 }
 
 function getPublicUrl(key: string): string {
-  const base = servicesConfig.r2PublicUrl()?.replace(/\/$/, "") ?? "";
+  const base = servicesConfig.r2PublicBaseUrl() ?? "";
   return `${base}/${key}`;
 }
 
@@ -104,7 +104,7 @@ function getExtFromKey(key: string): string {
 /** Delete a single file by its full public URL. */
 export async function deleteFileByUrl(url: string): Promise<void> {
   const client = getClient();
-  const base = servicesConfig.r2PublicUrl()?.replace(/\/$/, "") ?? "";
+  const base = servicesConfig.r2PublicBaseUrl() ?? "";
   if (!base || !url.startsWith(base)) return;
   const key = url.slice(base.length + 1);
   await client.send(new DeleteObjectCommand({ Bucket: getBucket(), Key: key }));

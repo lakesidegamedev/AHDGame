@@ -51,8 +51,9 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 // GET /api/discord-bot/financials — Returns a detailed financial statement for a corporation by name, including income statement, balance sheet, and credit rating.
 // Auth: requireAdminOrApiKey

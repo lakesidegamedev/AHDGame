@@ -14,8 +14,9 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { calculateBondYieldToMaturityPercent } from "@/lib/constants/bonds";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { runtimeConfig } from "@/lib/config/runtime";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 // GET /api/discord-bot/bonds — Lists active (non-matured) corporate bonds, with optional filtering by corporation name.
 // Auth: requireAdminOrApiKey

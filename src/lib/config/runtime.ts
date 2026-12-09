@@ -1,6 +1,14 @@
 /** Deployment identity and feature switches set per environment. */
 
+export const DEFAULT_PUBLIC_BASE_URL = "https://ahousedividedgame.com";
+
+function publicBaseUrl(): string | undefined {
+  return process.env.NEXT_PUBLIC_BASE_URL;
+}
+
 export const runtimeConfig = {
+  publicBaseUrl,
+  publicBaseUrlOrDefault: () => publicBaseUrl() || DEFAULT_PUBLIC_BASE_URL,
   nodeEnv: () => process.env.NODE_ENV,
   railwayEnvironmentName: () => process.env.RAILWAY_ENVIRONMENT_NAME,
   vercelEnv: () => process.env.VERCEL_ENV,

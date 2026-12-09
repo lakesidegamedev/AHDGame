@@ -45,6 +45,7 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 import { unionsCollection } from "@/lib/db/repositories/unions";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { unionOrganizersCollection } from "@/lib/db/repositories/unionOrganizers";
+import { logger } from "@/lib/observability/logger";
 
 export interface UnionsTurnResult {
   unionsProcessed: number;
@@ -166,10 +167,11 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
   );
   const expectedUnionCount = seededCountryIds.length * OPERATING_SECTOR_TYPES.length;
   if (unionCount < expectedUnionCount) {
-    console.warn(
-      `[unionsTurn] the union roster is incomplete (${unionCount}/${expectedUnionCount}), backfilling via seedUnions(reset:false)`
-    );
-    await seedUnions(db, (msg) => console.warn(`[unionsTurn] ${msg}`), preset, false);
+    logger.warn("unionsTurn", "Backfilling incomplete union roster", {
+      unionCount,
+      expectedUnionCount,
+    });
+    await seedUnions(db, (msg) => logger.warn("unionsTurn", msg), preset, false);
   }
 
   // Union strength decay. Unlike dues and pressure this runs for EVERY union,
@@ -243,13 +245,15 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
     throw error;
   });
   if (underground.newlyExposed > 0) {
-    console.warn(`[unionsTurn] exposed ${underground.newlyExposed} underground union(s)`);
+    logger.warn("unionsTurn", "Exposed underground unions", {
+      newlyExposed: underground.newlyExposed,
+    });
   }
   const sectorsAdopted = await adoptUnrepresentedSectors(db);
   if (sectorsAdopted > 0) {
-    console.warn(
-      `[unionsTurn] adopted ${sectorsAdopted} unrepresented sector(s) into their industry's seeded union`
-    );
+    logger.warn("unionsTurn", "Adopted unrepresented sectors into their industry unions", {
+      sectorsAdopted,
+    });
   }
 
   if (owned.length === 0) {
