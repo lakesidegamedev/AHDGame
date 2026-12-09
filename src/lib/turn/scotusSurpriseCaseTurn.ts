@@ -46,6 +46,7 @@ import { generateScotusSurpriseNews } from "@/lib/scotus/scotusNews";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtSeats";
 import { docketCasesCollection } from "@/lib/db/repositories/docketCases";
+import { logger } from "@/lib/observability/logger";
 
 export interface ScotusSurpriseCaseTurnResult {
   /** A new case was filed to the pending docket this turn. */
@@ -124,7 +125,9 @@ async function decidePendingSurpriseCase(
   // Full news/wire post — see scotusNews.ts doc comment (this turn posted
   // nothing before that module existed).
   await generateScotusSurpriseNews(template, decision).catch((err) =>
-    console.error(`[scotusSurpriseCaseTurn] news post failed for ${template.templateKey}:`, err)
+    logger.error("scotusSurpriseCaseTurn", "News post failed", err, {
+      templateKey: template.templateKey,
+    })
   );
 }
 
@@ -139,7 +142,9 @@ async function decideDueSurpriseCases(database: Db, currentTurn: number): Promis
   for (const docketCase of due) {
     const template = SURPRISE_CASE_TEMPLATES.find((t) => t.templateKey === docketCase.caseKey);
     if (!template) {
-      console.error(`[scotusSurpriseCaseTurn] no template for pending case ${docketCase.caseKey}`);
+      logger.error("scotusSurpriseCaseTurn", "No template for pending case", undefined, {
+        caseKey: docketCase.caseKey,
+      });
       continue;
     }
     await decidePendingSurpriseCase(database, docketCase, template, seatedJustices, currentTurn);

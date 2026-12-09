@@ -18,7 +18,7 @@ export function isTrustedNewsImageUrl(url: string): boolean {
     }
     // Cloudflare R2 — custom domain or *.r2.dev
     if (u.protocol === "https:") {
-      const r2PublicUrl = servicesConfig.r2PublicUrl()?.replace(/\/$/, "");
+      const r2PublicUrl = servicesConfig.r2PublicBaseUrl();
       if (r2PublicUrl && url.startsWith(r2PublicUrl + "/")) {
         return true;
       }

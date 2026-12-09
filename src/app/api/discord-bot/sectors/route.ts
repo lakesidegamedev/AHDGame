@@ -27,6 +27,7 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { runtimeConfig } from "@/lib/config/runtime";
 
 const PAGE_SIZE = 10;
 
@@ -194,7 +195,7 @@ export async function GET(request: Request) {
     const start = (clampedPage - 1) * PAGE_SIZE;
     const pageItems = rankedSectors.slice(start, start + PAGE_SIZE);
 
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+    const baseUrl = runtimeConfig.publicBaseUrlOrDefault();
     const sectorResults = pageItems.map(({ sector: s, revenueAnchor, liquidCurrencyCode }) => {
       const corp = corpMap.get(s.corporationId.toString());
       return {

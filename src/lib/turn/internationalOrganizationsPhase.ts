@@ -947,10 +947,9 @@ async function resolveExpiredMembershipProposals(db: Db, currentTurn: number): P
       }
       resolved++;
     } catch (error) {
-      console.error(
-        `[internationalOrganizationsPhase] membership proposal ${proposal._id} failed:`,
-        error
-      );
+      logger.error("internationalOrganizationsPhase", "Membership proposal failed", error, {
+        proposalId: String(proposal._id),
+      });
     }
   }
 
@@ -969,10 +968,9 @@ async function resolveExpiredMembershipProposals(db: Db, currentTurn: number): P
         try {
           await resolveJoinApplication(db, proposal._id, currentTurn);
         } catch (error) {
-          console.error(
-            `[internationalOrganizationsPhase] join application ${proposal._id} failed:`,
-            error
-          );
+          logger.error("internationalOrganizationsPhase", "Join application failed", error, {
+            proposalId: String(proposal._id),
+          });
         }
       }
     );
@@ -1201,10 +1199,9 @@ async function resolveExpiredOrganizationLegislation(
         resolved++;
       }
     } catch (error) {
-      console.error(
-        `[internationalOrganizationsPhase] organization legislation ${item._id} failed:`,
-        error
-      );
+      logger.error("internationalOrganizationsPhase", "Organization legislation failed", error, {
+        legislationId: String(item._id),
+      });
     }
   }
   return resolved;
@@ -1333,10 +1330,9 @@ async function resolveExpiredLeadershipElections(
       }
       resolved++;
     } catch (error) {
-      console.error(
-        `[internationalOrganizationsPhase] leadership election ${election._id} failed:`,
-        error
-      );
+      logger.error("internationalOrganizationsPhase", "Leadership election failed", error, {
+        electionId: String(election._id),
+      });
     }
   }
   return resolved;

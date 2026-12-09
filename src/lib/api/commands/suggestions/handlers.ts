@@ -22,6 +22,7 @@ import { getSuggestionsCollection } from "@/lib/db/collections/suggestions";
 import { resolveSuggestionReporterIdentity } from "@/lib/suggestions/reporterIdentity";
 import { servicesConfig } from "@/lib/config/services";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { runtimeConfig } from "@/lib/config/runtime";
 
 const DISCORD_SYNC_SPACING_MS = 400;
 
@@ -83,10 +84,7 @@ export async function PUT(request: Request) {
         : [];
     const userById = new Map(users.map((u) => [u._id.toString(), u]));
 
-    const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com").replace(
-      /\/$/,
-      ""
-    );
+    const baseUrl = runtimeConfig.publicBaseUrlOrDefault().replace(/\/$/, "");
 
     let posted = 0;
     let failed = 0;
@@ -257,10 +255,7 @@ export async function POST(request: Request) {
       }
     }
 
-    const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com").replace(
-      /\/$/,
-      ""
-    );
+    const baseUrl = runtimeConfig.publicBaseUrlOrDefault().replace(/\/$/, "");
     const suggestionDetailUrl = `${baseUrl}/feedback/${issueNumber}`;
     let reporterDiscordUsername: string | null = null;
     if (userId) {

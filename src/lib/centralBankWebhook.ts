@@ -6,6 +6,7 @@
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { DISCORD_COLORS, type DiscordEmbed } from "@/lib/discordWebhooks";
 import { centralBankUrl } from "@/lib/urls";
+import { runtimeConfig } from "@/lib/config/runtime";
 
 export interface PrimeRateChangeInput {
   countryId: CountryId;
@@ -18,7 +19,7 @@ export interface PrimeRateChangeInput {
   scrutinyApplied?: boolean;
 }
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://ahousedividedgame.com";
+const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
 export function buildPrimeRateChangeEmbed(input: PrimeRateChangeInput): DiscordEmbed {
   const { countryId, previousRate, newRate, changedByName, reason, scrutinyApplied } = input;
