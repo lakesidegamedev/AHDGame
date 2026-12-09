@@ -20,13 +20,12 @@ import {
  * National approval: population-weighted average of all state approvals
  */
 
-import { metricApprovalContribution } from "@/lib/utils/approvalContributionRules";
 import { regionalModifierBreakdown } from "@/lib/country/rules/regionalModifierBreakdown";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
 import type { GovernorAddress } from "@/lib/db/types/governorAddress";
-import type { StateMetrics, MetricCategoryId } from "@/lib/db/types/stateMetrics";
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import { isDuplicateKeyError } from "@/lib/api/errors";
@@ -42,7 +41,6 @@ import {
 import { actingAppointmentsEnabled } from "@/lib/cabinet/actingEligibility";
 import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { resolveCabinetRoster } from "@/lib/cabinet/rosterEra";
-import { getGameStateCollection } from "@/lib/db/collections/gameState";
 
 import { getHeadOfGovernmentReference } from "@/lib/api/headOfGovernmentReference";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
@@ -66,10 +64,7 @@ import {
   applyModifiers,
   type ActiveModifier,
 } from "@/lib/utils/approvalModifiers";
-import { electorateUnitsByRegion } from "@/lib/demographics/electorateWeights";
-import { loadCountryTiers } from "@/lib/country/countryTier";
 import { eraYearContextFromGameState } from "@/lib/era/context";
-import { isMetricActive } from "@/lib/era/metricCatalog";
 import { getActiveNationalAddressModifier } from "@/lib/governorOffice/address/activeAddressModifiers";
 import { getNationalStateId } from "@/lib/policy/nationalStateId";
 import { getActiveOrgStatementModifiersByCountry } from "@/lib/internationalOrganizations/jointStatement";
@@ -78,13 +73,9 @@ import {
   type FairnessGapPreload,
 } from "@/lib/redistricting/fairnessApproval";
 import { computeWarApproval } from "@/lib/military/warApproval";
-import { IS_HIGHER_BETTER } from "@/lib/utils/metricScoring";
-import { axisAffinityFor, type AxisAffinity } from "@/lib/utils/metricAxisAffinity";
 import type { StateDemographicGroup } from "@/lib/db/types/demographics";
 import { appendApprovalTelemetry } from "@/lib/telemetry/longHorizon/telemetry";
 import type { LongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
-// SP4: hybrid political approval for LAW_COUNTRY_IDS. Function-time-only cycle
-// with this module (the provider imports BASE_APPROVAL) - safe by hoisting.
 import {
   isPoliticalApprovalCountry,
   loadPoliticalApprovalBases,
@@ -94,13 +85,32 @@ import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
-import { stateDemographicsCollection } from "@/lib/db/repositories/stateDemographics";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
-import { demographicDefaultsCollection } from "@/lib/db/repositories/demographicDefaults";
 import { governorAddressesCollection } from "@/lib/db/repositories/governorAddresses";
 import type { Document } from "mongodb";
 import { stateApprovalHistoryCollection } from "@/lib/db/repositories/stateApprovalHistory";
+import {
+  BASE_APPROVAL,
+  buildFlatMetrics,
+  computeNationalAveragesFromMetrics,
+  computeStateApprovalBase,
+} from "./governmentApprovalBase";
+import { loadElectorateGroups, weightingFor } from "./governmentApprovalElectorate";
+
+export { IS_HIGHER_BETTER } from "./metricScoring";
+export {
+  APPROVAL_AXIS_WEIGHT_K,
+  APPROVAL_EXCLUDED_METRICS,
+  BASE_APPROVAL,
+  buildFlatMetrics,
+  computeApprovalBaseFromAverages,
+  computeNationalAveragesFromMetrics,
+  computeStateApprovalBase,
+  effectiveMetricWeight,
+  getApprovalExcludedMetrics,
+} from "./governmentApprovalBase";
+export { loadElectorateGroups, weightingFor } from "./governmentApprovalElectorate";
 
 /**
  * The cabinet's own drag on national approval, as modifiers.
@@ -162,111 +172,6 @@ export function buildCabinetApprovalModifiers(
   return mods;
 }
 
-const CATEGORIES: MetricCategoryId[] = [
-  "economic",
-  "education",
-  "healthcare",
-  "infrastructure",
-  "publicSafety",
-  "environment",
-  "social",
-  "governance",
-  "population",
-  "mediaInformation",
-];
-
-// Per-metric "higher is better" direction comes from the metricDefinitions
-// SSOT (via metricScoring), imported above and re-exported here. A second
-// hand-map in this file silently omitted the P2-P6 lower-better metrics and
-// scored them inverted in approval (childPoverty, NHS waits, knife crime,
-// debt, housing pressure). Deriving from the definitions makes omission
-// impossible. (P6d-pre consolidation.)
-export { IS_HIGHER_BETTER };
-
-/**
- * Derived demographic readouts that must NOT contribute a monotonic approval
- * term (design §4.3.1 / §4.7 scoring-channel). They are still surfaced metrics
- * (their UI quality badge in `metricScoring.THRESHOLDS` is unaffected) - only the
- * approval contribution is skipped, because each is an engine-derived stock whose
- * real consequences already reach approval through the economic metrics:
- *   - `sexRatio` - target-band readout; teeth are emergent (socialCohesion).
- *   - `dependencyRatio` - structural readout (aging → fiscal drag via economy).
- *   - `populationGrowth` - pure cohort-flow output; a direct term double-counts
- *     the migration/fertility effect already priced into the economic metrics.
- *   - `medianAge` - pure cohort-flow output; excluding it also NEUTRALIZES the
- *     secular-aging approval drift (every country would otherwise slowly lose
- *     approval purely from the intended aging dynamic). (§4.7 audit-P2.)
- * `migrationRate` is deliberately NOT excluded - it is a policy lever players
- * push (the intended coexistence wedge, like the economic metrics), so it keeps
- * a direct approval term.
- */
-export const APPROVAL_EXCLUDED_METRICS = new Set([
-  "budgetBalance",
-  "debtToGdp",
-  "sexRatio",
-  "dependencyRatio",
-  "populationGrowth",
-  "medianAge",
-  // Realized-flow diagnostic readout (§8.2) - surfaced for UI comparison against
-  // the policy migrationRate input, not an approval term.
-  "realizedMigrationRate",
-  // 2027 world readouts: housing pressure reaches voters through the cost of
-  // living, and the education index through re-employment after automation.
-  "housingPressure",
-  "tertiaryAttainment",
-  // Surfaced supply-side trend (P1c-1) - redundant with the gdpGrowth it drives;
-  // `laborForce` is a raw headcount. Neither is an approval term.
-  "potentialGrowth",
-  "laborForce",
-  // The growth reference Okun and migration measure against (outputTrend.ts):
-  // a diagnostic of gdpGrowth's own history, not a separate outcome.
-  "trendGrowth",
-  // Cyclical sector signal (P1c-2) - an intermediate; the integrated gdpGrowth
-  // carries the approval term.
-  "sectorGrowth",
-  // Dynamic fiscal-growth factors - engine intermediates that compound the tax
-  // base; gdpGrowth + medianIncome already carry the economic-performance signal
-  // into approval, so scoring these too would double-count.
-  "wageGrowth",
-  "tradeGrowth",
-  // Per-state confidence drivers - they feed sector margins (consumer) and HQ
-  // corp valuation (investor), not approval; gdpGrowth/unemployment already carry
-  // the economic-performance signal into approval, so scoring these double-counts.
-  "consumerConfidence",
-  "investorConfidence",
-  // NOTE: the six P6a axis metrics (civilLiberties, nationalPride,
-  // militaryReadiness, stateMediaControl, economicFreedom, regulatoryBurden)
-  // were excluded at birth and are now UN-EXCLUDED at the P6d cutover - they
-  // score approval as electorate-weighted terms (each carries an axis affinity
-  // so it lands on the voters who care). See metricAxisAffinity.ts.
-]);
-
-const ERA_ANACHRONISTIC_METRICS_PRE2000 = new Set([
-  "broadbandAccess",
-  "renewableEnergy",
-  "energyTransitionProgress",
-  "recyclingRate",
-  "carbonEmissions",
-]);
-
-const PRE2000_PRESETS = new Set(["1953-default", "1979-default", "1991-default", "1999-default"]);
-
-export function getApprovalExcludedMetrics(preset: string, year?: number | null): Set<string> {
-  // Flag ON (year set): the era catalog's existence windows are the SSOT for
-  // anachronism - isMetricActive gates each term per country/year - so the
-  // preset-keyed exclusion set is superseded. Deliberate flips owned by the
-  // dry-run: renewableEnergy/recyclingRate become ACTIVE in 1979/1991 worlds
-  // (windows 1974/1972), carbonEmissions in 1991 worlds (window 1990).
-  if (year != null && Number.isFinite(year)) return APPROVAL_EXCLUDED_METRICS;
-  if (PRE2000_PRESETS.has(preset)) {
-    return new Set([...APPROVAL_EXCLUDED_METRICS, ...ERA_ANACHRONISTIC_METRICS_PRE2000]);
-  }
-  return APPROVAL_EXCLUDED_METRICS;
-}
-
-/** Default approval when metrics are missing (used for elections and display). */
-export const BASE_APPROVAL = 50;
-
 /**
  * Common below-neutral public-expectations drag at full strength. The snapshot
  * ramps it up over a new head of government's first turns in office
@@ -280,260 +185,6 @@ export const PUBLIC_EXPECTATIONS_MODIFIER: ActiveModifier = {
   marginEffect: 0,
   source: "metric",
 };
-
-/**
- * P6d - strength of electorate ideology weighting. Each demographic group
- * weights a metric by `1 + k·(econLeanNorm·econAff + socialLeanNorm·socialAff)`
- * (leans normalized to [−1,1]). k=0 reproduces the ideology-blind average
- * exactly. At k=1 a maximally-aligned group double-weights a metric (×2) and a
- * maximally-opposed group ignores it (floored at 0) - a strong, interpretable
- * range that, on a polarized state, opens a ~4pt conservative-vs-progressive
- * approval gap while keeping the shift-vs-baseline within the ±5pt live bound
- * (GATE 2). Phase C: bumped from 1.0 → 1.3 to give polarized electorates more
- * signal separation without breaking the live-shift bound.
- */
-export const APPROVAL_AXIS_WEIGHT_K = 1.3;
-
-/**
- * Population-weighted mean over demographic groups of each group's affinity
- * weight for one metric. Returns 1 (neutral) when k=0, there are no groups, or
- * total population is zero - so the weighting is an identity in the degenerate
- * cases (the k=0 golden master). Per-group weights are floored at 0 so an
- * extreme group can zero-out a metric it is hostile to but never invert it.
- */
-export function effectiveMetricWeight(
-  affinity: AxisAffinity,
-  groups: StateDemographicGroup[],
-  k: number
-): number {
-  if (k === 0 || groups.length === 0) return 1;
-  if (affinity.econ === 0 && affinity.social === 0) return 1; // universal good
-  let popSum = 0;
-  let weighted = 0;
-  for (const g of groups) {
-    const pop = g.population ?? 0;
-    if (pop <= 0) continue;
-    const w = Math.max(
-      0,
-      1 + k * ((g.economicLean / 5) * affinity.econ + (g.socialLean / 5) * affinity.social)
-    );
-    weighted += pop * w;
-    popSum += pop;
-  }
-  return popSum > 0 ? weighted / popSum : 1;
-}
-
-/** Countries whose regions must have census cells, per loaded electorate map. */
-const fullSimCountriesByGroups = new WeakMap<object, ReadonlySet<string>>();
-
-/**
- * P6d - each state's census electorate as voter units for electorate-weighted
- * approval, keyed by `${countryId}:${stateId}` so a cross-country state-ID
- * collision (CN HB / DE HB) never returns the wrong electorate. A background
- * country's state without census cells has no entry and its approval stays
- * unweighted; {@link weightingFor} throws for the same gap in a playable or
- * NPP-run country. Pass a Mongo filter to scope the read (e.g. `{ countryId }`
- * or `{ _id: { $in: stateIds, $nin: [...NATIONAL_SCOPE_IDS] }, countryId }`).
- */
-export async function loadElectorateGroups(
-  db: Db,
-  filter: Record<string, unknown> = {}
-): Promise<Map<string, StateDemographicGroup[]>> {
-  const projection = {
-    _id: 1,
-    countryId: 1,
-    layer1PositionOverrides: 1,
-    layer1TurnoutOverrides: 1,
-  };
-  const [docs, defaultDocs, gameState, tiers] = await Promise.all([
-    stateDemographicsCollection(db).find(filter, { projection }).toArray(),
-    demographicDefaultsCollection(db).find(filter, { projection }).toArray(),
-    getGameStateCollection(db).then((col) =>
-      col.findOne(
-        { _id: "current" },
-        { projection: { preset: 1, currentYear: 1, startingYear: 1 } }
-      )
-    ),
-    loadCountryTiers(db),
-  ]);
-  const groups = electorateUnitsByRegion(
-    docs,
-    new Map(defaultDocs.map((d) => [`${d.countryId}:${d._id}`, d])),
-    { preset: gameState?.preset, ...eraYearContextFromGameState(gameState) }
-  );
-  fullSimCountriesByGroups.set(groups, new Set(tiers.fullSimulationIds));
-  return groups;
-}
-
-/**
- * Build the optional `weighting` arg for a state from a composite-keyed group map.
- * A region with no census is unweighted only in a background country; in a
- * playable or NPP-run country it is missing data and throws.
- */
-export function weightingFor(
-  groupsByState: Map<string, StateDemographicGroup[]>,
-  countryId: string,
-  stateId: string
-): { groups: StateDemographicGroup[] } | undefined {
-  const groups = groupsByState.get(`${countryId}:${stateId}`);
-  if (groups && groups.length > 0) return { groups };
-  if (fullSimCountriesByGroups.get(groupsByState)?.has(countryId)) {
-    throw new Error(`Approval weighting: no census electorate for ${countryId}:${stateId}`);
-  }
-  return undefined;
-}
-
-/**
- * Compute national averages per category/metric from an array of state metrics.
- * Used by calculateStateApproval and by getStateApprovalForElection.
- */
-export function computeNationalAveragesFromMetrics(
-  allMetrics: StateMetrics[]
-): Record<string, Record<string, number>> {
-  const averages: Record<string, Record<string, number>> = {};
-  for (const category of CATEGORIES) {
-    averages[category] = {};
-    if (allMetrics.length === 0) continue;
-    const metricKeys = [
-      ...new Set(allMetrics.flatMap((metrics) => Object.keys((metrics[category] as object) ?? {}))),
-    ];
-    for (const key of metricKeys) {
-      const values = allMetrics
-        .map((m) => (m[category] as Record<string, { value: number }>)?.[key]?.value)
-        .filter((v): v is number => v !== undefined && Number.isFinite(v));
-      if (values.length > 0) {
-        averages[category][key] = values.reduce((a, b) => a + b, 0) / values.length;
-      }
-    }
-  }
-  return averages;
-}
-
-function getMetricValue(
-  metrics: StateMetrics,
-  category: MetricCategoryId,
-  metricId: string
-): number | null {
-  const cat = metrics[category] as Record<string, { value: number }> | undefined;
-  return cat?.[metricId]?.value ?? null;
-}
-
-/** Build a flat category→metric→value map from a StateMetrics document. */
-export function buildFlatMetrics(
-  stateMetrics: StateMetrics
-): Record<string, Record<string, number>> {
-  const flat: Record<string, Record<string, number>> = {};
-  for (const category of CATEGORIES) {
-    const catData = stateMetrics[category] as Record<string, { value: number }> | undefined;
-    if (!catData) continue;
-    flat[category] = {};
-    for (const [k, v] of Object.entries(catData)) {
-      if (v && typeof v === "object" && "value" in v)
-        flat[category][k] = (v as { value: number }).value;
-    }
-  }
-  return flat;
-}
-
-/**
- * Pre-modifier state approval score - pure metric-vs-average comparison (0-100).
- * Use calculateStateApproval for the modifier-adjusted final score.
- */
-export function computeStateApprovalBase(
-  stateMetrics: StateMetrics,
-  nationalAverages: Record<string, Record<string, number>>,
-  weighting?: { groups: StateDemographicGroup[] },
-  // Calculation util, not a seeder: a wrong preset yields a wrong number, it
-  // does not write modern data into a historical world. Preset sits after an
-  // optional param, so making it required needs a signature reorder across
-  // every caller.
-  // eslint-disable-next-line no-restricted-syntax
-  preset: string = "2019-default",
-  /** Live year (null while the era flag is off) - gates inactive-metric terms. */
-  year: number | null = null,
-  directions: Readonly<Record<string, boolean>> = IS_HIGHER_BETTER
-): number {
-  // P6d: when demographic groups are supplied, each metric's contribution is
-  // scaled by how much the state's electorate (its ideological mix) cares about
-  // it. With no groups (or k=0) every weight is 1 → the ideology-blind average.
-  const groups = weighting?.groups;
-  const excluded = getApprovalExcludedMetrics(preset, year);
-  let weightedSum = 0;
-  let weightTotal = 0;
-  for (const category of CATEGORIES) {
-    const catData = stateMetrics[category] as Record<string, { value: number }> | undefined;
-    if (!catData) continue;
-    const avgCat = nationalAverages[category];
-    if (!avgCat) continue;
-    for (const metricId of Object.keys(catData)) {
-      if (excluded.has(metricId)) continue;
-      if (!isMetricActive(metricId, stateMetrics.countryId, year)) continue;
-      const value = getMetricValue(stateMetrics, category, metricId);
-      const avg = avgCat[metricId];
-      if (value == null || avg == null || !Number.isFinite(value) || !Number.isFinite(avg))
-        continue;
-      const higherBetter = directions[metricId] ?? true;
-      // Normalize by |avg| so the deviation's SIGN tracks (value − avg) even when
-      // the national average is negative (e.g. budgetBalance deficits) - a signed
-      // denom would invert a worse deficit into a positive approval term.
-      const denom = Math.abs(avg) < 1e-6 ? 1 : Math.abs(avg);
-      const pctDiff = (value - avg) / denom;
-      const signedDiff = higherBetter ? pctDiff : -pctDiff;
-      const contribution = metricApprovalContribution(signedDiff);
-      const weight = groups
-        ? effectiveMetricWeight(axisAffinityFor(metricId), groups, APPROVAL_AXIS_WEIGHT_K)
-        : 1;
-      weightedSum += contribution * weight;
-      weightTotal += weight;
-    }
-  }
-  if (weightTotal === 0) return BASE_APPROVAL;
-  const adjustment = (weightedSum / weightTotal) * 2.5;
-  return Math.max(0, Math.min(100, Math.round((BASE_APPROVAL + adjustment) * 10) / 10));
-}
-
-/**
- * Pre-modifier national approval - pure metric comparison on flat averages maps (0-100).
- */
-export function computeApprovalBaseFromAverages(
-  values: Record<string, Record<string, number>>,
-  referenceAverages: Record<string, Record<string, number>>,
-  // Calculation util, not a seeder; see the note on computeStateApprovalBase.
-  // Tracked on.
-  // eslint-disable-next-line no-restricted-syntax
-  preset: string = "2019-default",
-  countryId?: string | null,
-  /** Live year (null while the era flag is off) - gates inactive-metric terms. */
-  year: number | null = null
-): number {
-  const excluded = getApprovalExcludedMetrics(preset, year);
-  let sum = 0;
-  let count = 0;
-  for (const category of CATEGORIES) {
-    const catValues = values[category];
-    const catRef = referenceAverages[category];
-    if (!catValues || !catRef) continue;
-    for (const metricId of Object.keys(catValues)) {
-      if (excluded.has(metricId)) continue;
-      if (!isMetricActive(metricId, countryId ?? undefined, year)) continue;
-      const value = catValues[metricId];
-      const avg = catRef[metricId];
-      if (!Number.isFinite(value) || !Number.isFinite(avg)) continue;
-      const higherBetter = IS_HIGHER_BETTER[metricId] ?? true;
-      // Normalize by |avg| so the deviation's SIGN tracks (value − avg) even when
-      // the national average is negative (e.g. budgetBalance deficits) - a signed
-      // denom would invert a worse deficit into a positive approval term.
-      const denom = Math.abs(avg) < 1e-6 ? 1 : Math.abs(avg);
-      const pctDiff = (value - avg) / denom;
-      const signedDiff = higherBetter ? pctDiff : -pctDiff;
-      sum += metricApprovalContribution(signedDiff);
-      count++;
-    }
-  }
-  if (count === 0) return BASE_APPROVAL;
-  const adjustment = (sum / count) * 2.5;
-  return Math.max(0, Math.min(100, Math.round((BASE_APPROVAL + adjustment) * 10) / 10));
-}
 
 /**
  * Compute state government approval from metrics vs national averages.

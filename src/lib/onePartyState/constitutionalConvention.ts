@@ -2,15 +2,15 @@
  * Constitutional convention state machine.
  *
  * Three phases driven by the regime-escalation per-turn loop:
- *   1. `announced` — leader publicly declares the convention. Sets
+ *   1. `announced` - leader publicly declares the convention. Sets
  *      `conventionInProgress: true` (freezes Stage-4 dwell), parks a
  *      48-turn `draftDeadlineTurn`, applies +15 popular / -10 intra.
- *   2. `draft` — locked once `submitConventionDraft` runs. Carries the
+ *   2. `draft` - locked once `submitConventionDraft` runs. Carries the
  *      chosen `targetSystem` (must be in `collapseTargetAllowlist`),
  *      `legacyReservation` (0..35), and `electionDelayTurns` ∈ {12,24,48}.
  *      When `draftDeadlineTurn` elapses, the tick driver advances to
  *      `ratification` automatically.
- *   3. `ratification` — at `draftDeadlineTurn + electionDelayTurns` the
+ *   3. `ratification` - at `draftDeadlineTurn + electionDelayTurns` the
  *      tick driver fires `triggerSystemConversion` with `path: "voluntary"`.
  *      The conversion flips governmentType and parks the snap-election
  *      marker for the election engine.
@@ -26,7 +26,7 @@ import { getRegimeEscalationCollection } from "@/lib/db/collections/regimeEscala
 import { adjustLeaderConfidence } from "@/lib/turn/rulingPartyConfidence";
 import { adjustPopularLegitimacy } from "@/lib/turn/popularLegitimacy";
 import { recordCountryEvent } from "@/lib/turn/history/recordCountryEvent";
-import { ensureInitialEscalationState } from "@/lib/turn/regimeEscalationTurn";
+import { ensureInitialEscalationState } from "@/lib/turn/regimeEscalationState";
 import { triggerSystemConversion } from "./systemConversion";
 import {
   CONVENTION_DRAFT_PHASE_TURNS as DRAFT_PHASE_TURNS,
@@ -47,7 +47,7 @@ const ANNOUNCE_INTRA_COST = -10;
  * Pre-conditions:
  *   - The country has an escalation state row (typically self-healed
  *     on first read by the per-turn driver).
- *   - The country is not already in `collapse` stage — once the regime
+ *   - The country is not already in `collapse` stage - once the regime
  *     is collapsing, the only path out is Stage-4's
  *     `acceptPeacefully` / `resist` decisions or a Stage-4 forced
  *     conversion. Layering a voluntary convention on top would race
@@ -64,7 +64,7 @@ export async function announceConvention(
   if (!cfg) throw new Error(`announceConvention: unknown country ${countryId}`);
 
   const coll = getRegimeEscalationCollection(db);
-  // Self-heal the escalation doc when missing — a fresh game where no
+  // Self-heal the escalation doc when missing - a fresh game where no
   // per-turn driver has run for this country won't have one yet, but
   // we still want the player-initiated announce to work. Same pattern
   // the per-turn driver uses on first tick.
@@ -144,7 +144,7 @@ export interface ConventionDraftInput {
  *     `collapseTargetSystem` accepted as a fallback when the allowlist
  *     is omitted on the config.
  *   - `legacyReservation` must land in 0..35 (design's negotiated range).
- *   - `electionDelayTurns` must be one of 12, 24, 48 — design's
+ *   - `electionDelayTurns` must be one of 12, 24, 48 - design's
  *     UI-exposed picker values.
  */
 export async function submitConventionDraft(
