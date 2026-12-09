@@ -2901,10 +2901,6 @@
       "longBlocks": null,
       "narrativeLines": 1
     },
-    "src/hooks/useAbortableEffectFetch.ts": {
-      "longBlocks": 1,
-      "narrativeLines": null
-    },
     "src/hooks/useConfirmDialog.tsx": {
       "longBlocks": null,
       "narrativeLines": 1

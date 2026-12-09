@@ -130,11 +130,11 @@ export function AskDrawer() {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
-  /* eslint-disable react-hooks/set-state-in-effect -- follow the account preference once it loads */
-  useEffect(() => {
+  const [lastServerSide, setLastServerSide] = useState(serverSide);
+  if (lastServerSide !== serverSide) {
+    setLastServerSide(serverSide);
     setSide(serverSide);
-  }, [serverSide]);
-  /* eslint-enable react-hooks/set-state-in-effect */
+  }
 
   const swapSide = useCallback(() => {
     const next: AskDrawerSide = side === "right" ? "left" : "right";

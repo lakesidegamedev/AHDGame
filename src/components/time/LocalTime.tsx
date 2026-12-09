@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useHydrated } from "@/hooks/useHydrated";
 import { formatRelative, formatStableUtc, type TimeValue } from "@/lib/time/localTime";
 
 function toIso(value: TimeValue): string {
@@ -22,14 +23,9 @@ interface LocalTimeProps {
  * component swaps to the user's local representation.
  */
 export function LocalTime({ value, options, className }: LocalTimeProps) {
-  const [mounted, setMounted] = useState(false);
-  // Detect mount to switch from the deterministic SSR string to the user's local time. Setting
-  // state in this effect is the intended two-pass hydration pattern.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => setMounted(true), []);
-
-  const text = mounted
-    ? new Date(value instanceof Date ? value : new Date(value)).toLocaleString("en-US", options)
+  const hydrated = useHydrated();
+  const text = hydrated
+    ? (value instanceof Date ? value : new Date(value)).toLocaleString("en-US", options)
     : formatStableUtc(value, options);
 
   return (
@@ -51,22 +47,21 @@ interface RelativeTimeProps {
  * component shows the relative phrase and refreshes it once a minute.
  */
 export function RelativeTime({ value, className }: RelativeTimeProps) {
-  const [nowMs, setNowMs] = useState<number | null>(null);
-  // Read the clock only after mount (then once a minute) so SSR stays deterministic. Setting
-  // state in this effect is the intended pattern for syncing to an external system (the clock).
-  /* eslint-disable react-hooks/set-state-in-effect */
-  useEffect(() => {
-    setNowMs(Date.now());
-    const id = setInterval(() => setNowMs(Date.now()), 60_000);
-    return () => clearInterval(id);
-  }, []);
-  /* eslint-enable react-hooks/set-state-in-effect */
-
-  const text = nowMs === null ? formatStableUtc(value) : formatRelative(value, nowMs);
+  const hydrated = useHydrated();
 
   return (
     <time dateTime={toIso(value)} className={className} suppressHydrationWarning>
-      {text}
+      {hydrated ? <RelativeLabel value={value} /> : formatStableUtc(value)}
     </time>
   );
+}
+
+function RelativeLabel({ value }: { value: TimeValue }) {
+  const [nowMs, setNowMs] = useState(Date.now);
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+
+  return formatRelative(value, nowMs);
 }

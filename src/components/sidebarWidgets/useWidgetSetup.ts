@@ -63,25 +63,30 @@ export function useWidgetSetup(): WidgetSetup {
   const roleCheck = useSidebarWidgetData(enabled ? [...SERVER_CHECKED_WIDGETS] : [], {
     poll: false,
   });
-  const audience: WidgetAudience = {
-    hasCorporation: navData?.myCorporationId != null,
-    isStaff: user?.isAdmin === true || user?.isModerator === true,
-    isCandidate: navData?.activeElection != null,
-    isLegislator: roleCheck.data.chamberFloor != null,
-    holdsOffice: roleCheck.data.officeDashboard != null,
-  };
+  const hasCorporation = navData?.myCorporationId != null;
+  const isStaff = user?.isAdmin === true || user?.isModerator === true;
+  const isCandidate = navData?.activeElection != null;
+  const isLegislator = roleCheck.data.chamberFloor != null;
+  const holdsOffice = roleCheck.data.officeDashboard != null;
+  const audience = useMemo<WidgetAudience>(
+    () => ({ hasCorporation, isStaff, isCandidate, isLegislator, holdsOffice }),
+    [hasCorporation, isStaff, isCandidate, isLegislator, holdsOffice]
+  );
   const homeCountry = navData?.characterCountryId ?? null;
   const homeExchange = homeCountry ? getExchangeApiKey(homeCountry) : undefined;
 
   const savedJson = JSON.stringify(effectiveWidgetLayout(user?.widgetLayout, audience));
   const [layout, setLayout] = useState<WidgetLayout>(() => JSON.parse(savedJson));
   const lastSaved = useRef(savedJson);
-  /* eslint-disable react-hooks/set-state-in-effect -- follow the account once it loads */
+  const [previousSavedJson, setPreviousSavedJson] = useState(savedJson);
+  if (previousSavedJson !== savedJson) {
+    setPreviousSavedJson(savedJson);
+    setLayout(JSON.parse(savedJson) as WidgetLayout);
+  }
+
   useEffect(() => {
     lastSaved.current = savedJson;
-    setLayout(JSON.parse(savedJson) as WidgetLayout);
   }, [savedJson]);
-  /* eslint-enable react-hooks/set-state-in-effect */
 
   const options = useMemo<WidgetOption[]>(() => {
     const list: WidgetOption[] = [
@@ -128,18 +133,7 @@ export function useWidgetSetup(): WidgetSetup {
     if (WIDGETS.staffQueues.available(audience))
       list.push({ key: "staffQueues", label: t("names.staffQueues") });
     return list;
-    // audience is derived from the flags below each render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    t,
-    homeExchange,
-    enabledCountries,
-    audience.hasCorporation,
-    audience.isStaff,
-    audience.isCandidate,
-    audience.isLegislator,
-    audience.holdsOffice,
-  ]);
+  }, [t, homeExchange, enabledCountries, audience]);
 
   const menus: WidgetMenu[] = [
     ...(navData?.homeState ? (["state"] as const) : []),

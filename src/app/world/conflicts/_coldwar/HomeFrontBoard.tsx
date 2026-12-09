@@ -13,7 +13,7 @@ import {
 } from "./homefront";
 import type { Side } from "./proxyWar";
 
-const mono = "'IBM Plex Mono',monospace";
+const mono = "var(--font-cold-war-mono, monospace)";
 const headingFont = "var(--font-geist-sans),system-ui,sans-serif";
 
 /** Home Front (West) / Politburo (East) — the domestic politics of foreign policy. */

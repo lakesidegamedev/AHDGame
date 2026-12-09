@@ -5,12 +5,13 @@
 // the auth bootstrap resolves. Listens for cross-tab storage changes so the
 // settings toggle takes effect immediately.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { useLocalStorageValue } from "@/hooks/useLocalStorageValue";
 import { useAuthMe } from "@/contexts/AuthDataContext";
 
 export type StatusBarLayout = "standard" | "corp" | "elections" | "full" | "minimal";
 
-const LAYOUT_KEY = "statusBarLayout";
+export const STATUS_BAR_LAYOUT_KEY = "statusBarLayout";
 const VALID: readonly StatusBarLayout[] = [
   "standard",
   "corp",
@@ -23,16 +24,9 @@ function isStatusBarLayout(value: unknown): value is StatusBarLayout {
   return typeof value === "string" && (VALID as readonly string[]).includes(value);
 }
 
-/** The device's stored layout, or null when this browser has none. */
-function storedLayout(): StatusBarLayout | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const saved = localStorage.getItem(LAYOUT_KEY);
-    return isStatusBarLayout(saved) ? saved : null;
-  } catch {
-    // Storage can be unavailable in hardened or private browser contexts.
-    return null;
-  }
+export function useDeviceStatusBarLayout(): StatusBarLayout | null | undefined {
+  const saved = useLocalStorageValue(STATUS_BAR_LAYOUT_KEY);
+  return saved === undefined || isStatusBarLayout(saved) ? saved : null;
 }
 
 /**
@@ -49,41 +43,34 @@ function storedLayout(): StatusBarLayout | null {
  */
 export function useStatusBarLayout(): { layout: StatusBarLayout; layoutSynced: boolean } {
   const { user: authUser, loading: authLoading } = useAuthMe();
-  const [layout, setLayout] = useState<StatusBarLayout>("standard");
-  const [layoutSynced, setLayoutSynced] = useState(false);
-  const accountAppliedRef = useRef(false);
+  const device = useDeviceStatusBarLayout();
+  const [previousDevice, setPreviousDevice] = useState(device);
+  const [layout, setLayout] = useState(device ?? "standard");
+  const [accountLayout, setAccountLayout] = useState<StatusBarLayout | null | undefined>(undefined);
 
-  /* eslint-disable react-hooks/set-state-in-effect -- reading external state */
-  useEffect(() => {
-    if (layoutSynced) return;
-    const device = storedLayout();
+  if (device !== previousDevice) {
+    setPreviousDevice(device);
     if (device) setLayout(device);
-    setLayoutSynced(true);
-  }, [layoutSynced]);
+  }
+
+  if (device !== undefined && !authLoading && accountLayout === undefined) {
+    const saved = authUser?.statusBarLayout;
+    const validLayout = isStatusBarLayout(saved) ? saved : null;
+    setAccountLayout(validLayout);
+    if (validLayout) setLayout(validLayout);
+  }
 
   useEffect(() => {
-    if (authLoading || accountAppliedRef.current) return;
-    accountAppliedRef.current = true;
-    const serverLayout = authUser?.statusBarLayout;
-    if (isStatusBarLayout(serverLayout)) {
-      setLayout(serverLayout);
-      try {
-        localStorage.setItem(LAYOUT_KEY, serverLayout);
-      } catch {
-        // The account preference still holds for this visit.
-      }
+    if (!accountLayout) return;
+    try {
+      localStorage.setItem(STATUS_BAR_LAYOUT_KEY, accountLayout);
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: STATUS_BAR_LAYOUT_KEY, newValue: accountLayout })
+      );
+    } catch {
+      // Keep the account preference for this visit when storage is unavailable.
     }
-  }, [authLoading, authUser]);
-  /* eslint-enable react-hooks/set-state-in-effect */
+  }, [accountLayout]);
 
-  useEffect(() => {
-    const handler = (e: StorageEvent) => {
-      if (e.key !== LAYOUT_KEY) return;
-      if (isStatusBarLayout(e.newValue)) setLayout(e.newValue);
-    };
-    window.addEventListener("storage", handler);
-    return () => window.removeEventListener("storage", handler);
-  }, []);
-
-  return { layout, layoutSynced };
+  return { layout, layoutSynced: device !== undefined };
 }

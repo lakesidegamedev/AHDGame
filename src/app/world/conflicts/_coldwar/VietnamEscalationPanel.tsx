@@ -4,7 +4,7 @@ import Link from "next/link";
 import { VIETNAM_RUNGS, type VietnamEscalationSummary } from "@/lib/crises/vietnamEscalation";
 import { defconColor } from "./defcon";
 
-const mono = "'IBM Plex Mono',monospace";
+const mono = "var(--font-cold-war-mono, monospace)";
 const headingFont = "var(--font-geist-sans),system-ui,sans-serif";
 
 /**

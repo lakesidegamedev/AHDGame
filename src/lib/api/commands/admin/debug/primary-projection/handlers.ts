@@ -58,13 +58,15 @@ export async function GET(req: Request) {
       status: "active",
     });
     if (!election) {
-      // eslint-disable-next-line local/no-uncoded-error-response -- diagnostic payload answered with 200, not an error response
-      return NextResponse.json({
-        ok: false,
-        error: "no-active-presidential-election",
-        message:
-          "No active US presidential election was found. The debugger requires an active race.",
-      });
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "no-active-presidential-election",
+          message:
+            "No active US presidential election was found. The debugger requires an active race.",
+        },
+        { status: 200 }
+      );
     }
 
     // Resolve party — accept sequentialId or abbreviation

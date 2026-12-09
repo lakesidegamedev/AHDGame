@@ -1,6 +1,6 @@
 import { BLOC, nationActions, type BlocId, type BlocSide, type Nation } from "./blocs";
 
-const mono = "'IBM Plex Mono',monospace";
+const mono = "var(--font-cold-war-mono, monospace)";
 const headingFont = "var(--font-geist-sans),system-ui,sans-serif";
 
 function benefitsFor(bloc: BlocId): { k: string; v: string }[] {

@@ -9,7 +9,8 @@
  * at runtime, or throw an ApiError and let `handleRouteError` answer.
  *
  * Flags `NextResponse.json` / `Response.json` when the first argument is an
- * object literal that has an `error` property, or when the second argument pins
+ * object literal that has an `error` property without an explicit 2xx status,
+ * or when the second argument pins
  * a literal status >= 400 and the body is a spread-free object literal without
  * `code`.
  */
@@ -33,6 +34,19 @@ function pinnedErrorStatus(init) {
     typeof status.value.value === "number" &&
     status.value.value >= 400
   );
+}
+
+function hasExplicitSuccessStatus(init) {
+  if (!init || init.type !== "ObjectExpression") return false;
+  for (const prop of [...init.properties].reverse()) {
+    const name = propName(prop);
+    if (name === null) return false;
+    if (name === "status") {
+      const status = prop.value.type === "Literal" ? prop.value.value : null;
+      return typeof status === "number" && status >= 200 && status < 300;
+    }
+  }
+  return false;
 }
 
 // `x.toJson()`, `errorResponse(...)`-style helpers and `...Envelope` identifiers.
@@ -79,12 +93,13 @@ module.exports = {
           context.report({ node, messageId: "uncoded" });
           return;
         }
+        const init = node.arguments[1];
+        if (hasExplicitSuccessStatus(init)) return;
         const names = body.properties.map(propName);
         if (names.includes("error")) {
           context.report({ node, messageId: "uncoded" });
           return;
         }
-        const init = node.arguments[1];
         if (
           !init ||
           init.type !== "ObjectExpression" ||

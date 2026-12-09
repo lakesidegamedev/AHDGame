@@ -6,9 +6,11 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+import { useLocalStorageValue } from "@/hooks/useLocalStorageValue";
 import {
   BROWSER_PREFERENCES_STORAGE_KEY,
   DEFAULT_BROWSER_PREFERENCES,
@@ -32,33 +34,29 @@ function applyPreferences(preferences: BrowserPreferences) {
 }
 
 export function BrowserPreferencesProvider({ children }: { children: ReactNode }) {
-  const [preferences, setPreferences] = useState<BrowserPreferences>(DEFAULT_BROWSER_PREFERENCES);
+  const stored = useLocalStorageValue(BROWSER_PREFERENCES_STORAGE_KEY);
+  const [local, setLocal] = useState<BrowserPreferences | null>(null);
+  const latestLocal = useRef<BrowserPreferences | null>(null);
+  const preferences = useMemo(() => local ?? parseBrowserPreferences(stored), [local, stored]);
 
-  /* eslint-disable react-hooks/set-state-in-effect -- hydrate device preferences after mount */
   useEffect(() => {
-    const stored = parseBrowserPreferences(
-      window.localStorage.getItem(BROWSER_PREFERENCES_STORAGE_KEY)
-    );
-    setPreferences(stored);
-    applyPreferences(stored);
-  }, []);
-  /* eslint-enable react-hooks/set-state-in-effect */
+    if (stored !== undefined) applyPreferences(preferences);
+  }, [preferences, stored]);
 
   const replacePreferences = useCallback((next: BrowserPreferences) => {
     const safe = parseBrowserPreferences(next);
-    setPreferences(safe);
+    latestLocal.current = safe;
+    setLocal(safe);
     applyPreferences(safe);
     window.localStorage.setItem(BROWSER_PREFERENCES_STORAGE_KEY, JSON.stringify(safe));
   }, []);
 
-  const updatePreferences = useCallback((updates: Partial<BrowserPreferences>) => {
-    setPreferences((current) => {
-      const next = parseBrowserPreferences({ ...current, ...updates });
-      applyPreferences(next);
-      window.localStorage.setItem(BROWSER_PREFERENCES_STORAGE_KEY, JSON.stringify(next));
-      return next;
-    });
-  }, []);
+  const updatePreferences = useCallback(
+    (updates: Partial<BrowserPreferences>) => {
+      replacePreferences({ ...(latestLocal.current ?? preferences), ...updates });
+    },
+    [preferences, replacePreferences]
+  );
 
   const resetPreferences = useCallback(() => {
     replacePreferences(DEFAULT_BROWSER_PREFERENCES);
