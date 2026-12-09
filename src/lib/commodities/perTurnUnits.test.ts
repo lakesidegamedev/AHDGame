@@ -48,6 +48,21 @@ describe("market figures per turn", () => {
       history: [{ supply: book(8800), demand: book(9900) }],
       syntheticDemandSources: [{ units: book(300), receivedUnits: book(250) }],
       demandDriver: { sourceUnits: book(40) },
+      freightNetwork: {
+        turn: 91,
+        states: {
+          CA: {
+            observedLoad: book(150),
+            capacity: book(100),
+            fullCapacityOneHopEstimate: book(80),
+          },
+          NY: {
+            observedLoad: book(25),
+            capacity: book(60),
+            fullCapacityOneHopEstimate: null,
+          },
+        },
+      },
       // Already per turn: company volumes are untouched.
       topProducers: [{ units: 2200 }],
       totalCapacity: 50,
@@ -70,6 +85,14 @@ describe("market figures per turn", () => {
     expect(detail.history).toEqual([{ supply: 8800, demand: 9900 }]);
     expect(detail.syntheticDemandSources).toEqual([{ units: 300, receivedUnits: 250 }]);
     expect(detail.demandDriver).toEqual({ sourceUnits: 40 });
+    expect(detail.freightNetwork).toEqual({
+      turn: 91,
+      states: {
+        CA: { observedLoad: 150, capacity: 100, fullCapacityOneHopEstimate: 80 },
+        NY: { observedLoad: 25, capacity: 60, fullCapacityOneHopEstimate: null },
+      },
+    });
+    expect(detail.freightNetwork?.states.CA.capacity).toBe(detail.stateSupply.CA);
     expect(detail.topProducers).toEqual([{ units: 2200 }]);
     expect(detail.totalCapacity).toBe(50);
     // A company at 2,200 is now about a quarter of the 9,000 world supply, not 1%.

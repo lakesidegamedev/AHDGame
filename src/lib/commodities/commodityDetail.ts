@@ -274,9 +274,16 @@ export async function getCommodityDetailData(
         _id: string;
         producerPriceMaxMove?: number;
         producerScarcityMaxMove?: number;
+        producerMarketLiveFromTurn?: number;
       }>(db).findOne(
         { _id: "default" },
-        { projection: { producerPriceMaxMove: 1, producerScarcityMaxMove: 1 } }
+        {
+          projection: {
+            producerPriceMaxMove: 1,
+            producerScarcityMaxMove: 1,
+            producerMarketLiveFromTurn: 1,
+          },
+        }
       ),
     ]);
     // Country views read the funded country book of the price row's turn when
@@ -290,6 +297,11 @@ export async function getCommodityDetailData(
     const worldMarket = nationalView?.fundedCountryBooks
       ? worldFundedMarket(nationalView.fundedCountryBooks)
       : undefined;
+    const isFundedWorld =
+      Boolean(nationalView?.fundedCountryBooks) ||
+      (typeof priceConfigDoc?.producerMarketLiveFromTurn === "number" &&
+        currentTurn >= priceConfigDoc.producerMarketLiveFromTurn);
+    const freightMode = isFundedWorld ? ("funded" as const) : ("sourcing" as const);
     // Each company's settled part of those books, when the turn recorded it.
     const companyBooks =
       includeHeavy && worldMarket && gameState?.worldEpochId && currentPrice
@@ -743,7 +755,9 @@ export async function getCommodityDetailData(
       nonCorporateDemandShare =
         totalDemand > 0 ? Math.round((nonCorporateDemand / totalDemand) * 1000) / 10 : 0;
 
-      if (commodity === "freight") {
+      // Legacy sourcing-network load is only active outside the funded producer
+      // market; on funded worlds freight clears on the country book shown above.
+      if (commodity === "freight" && freightMode === "sourcing") {
         const corporateOutputByState: Record<string, Record<string, number>> = {};
         const estimateSectors = realizedSectors.flatMap((sector) => {
           if (allowedStateIds && !allowedStateIds.has(sector.stateId)) return [];
@@ -1156,6 +1170,7 @@ export async function getCommodityDetailData(
         : {},
       stateSupply: includeHeavy ? filterCommodityStateMap(currentPrice?.stateSupply ?? {}) : {},
       stateDemand: includeHeavy ? filterCommodityStateMap(currentPrice?.stateDemand ?? {}) : {},
+      ...(commodity === "freight" ? { freightMode } : {}),
       ...(freightNetwork ? { freightNetwork } : {}),
       nationalPrices: includeHeavy ? (currentPrice?.nationalPrices ?? {}) : {},
       nationalSupply: nationalView?.nationalSupply ?? {},

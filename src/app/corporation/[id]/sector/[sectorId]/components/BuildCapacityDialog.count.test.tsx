@@ -374,6 +374,32 @@ describe("build advice lines", () => {
     expect(screen.getByTestId("build-freight-warning").textContent).toContain("will not ship");
   });
 
+  it("does not show the legacy freight cap warning on funded worlds", () => {
+    render(
+      <BuildCapacityDialog
+        open
+        onClose={vi.fn()}
+        plants={plants}
+        stateName="California"
+        freightState={{
+          mode: "funded",
+          turn: 534,
+          stateSupply: 4_508,
+          stateDemand: 1_383,
+          countryId: "US",
+          countrySupply: 47_656,
+          countryDemand: 49_890,
+        }}
+        sectorType="manufacturing"
+        sectorLabel="Manufacturing"
+        submitting={false}
+        errorMessage=""
+        onSubmit={vi.fn()}
+      />
+    );
+    expect(screen.queryByTestId("build-freight-warning")).toBeNull();
+  });
+
   it("points a worker shortage at the wage level", () => {
     renderDialog(vi.fn(), { ...plants, workers: 5 });
     expect(document.body.textContent).toContain("Raising the wage level");

@@ -238,7 +238,12 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
           </div>
         )}
         <DemandDriverBanner demandDriver={data.demandDriver} unit={data.unit} />
-        {data.commodity === "freight" && <FreightMarketExplainer />}
+        {data.commodity === "freight" && (
+          <FreightMarketExplainer
+            funded={data.freightMode === "funded" || Boolean(data.fundedCountryBooks)}
+            modelled={data.nationalBalanceSource === "modelled"}
+          />
+        )}
         <CommodityChart
           history={data.history}
           basePrice={data.basePrice}
@@ -379,6 +384,7 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
             forexEnabled={forexEnabled}
             exchangeRates={exchangeRates}
             unit={data.unit}
+            reconcileFreight={data.commodity === "freight" && data.freightMode === "funded"}
             nationalSupply={
               marketScope.activeCountry
                 ? {

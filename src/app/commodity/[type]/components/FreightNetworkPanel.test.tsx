@@ -33,7 +33,7 @@ describe("FreightNetworkPanel", () => {
     expect(heading.closest("summary")).toBeTruthy();
     if (disclosure) disclosure.open = true;
     expect(screen.getByText(/turn 42/)).toBeTruthy();
-    expect(screen.getAllByText("250 TEU/day")).toHaveLength(2);
+    expect(screen.getAllByText("250 TEU/turn")).toHaveLength(2);
     expect(screen.getByText("Unavailable")).toBeTruthy();
     expect(screen.getByText("Known-state estimate subtotal")).toBeTruthy();
     expect(screen.getByText(/Local sales use no freight; longer routes use more/)).toBeTruthy();
