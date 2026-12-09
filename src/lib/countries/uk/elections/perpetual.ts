@@ -30,6 +30,7 @@ import {
 } from "@/lib/elections/scheduling/shared";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electionsCollection } from "@/lib/db/repositories/elections";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Ensure every UK region has an active/upcoming Commons election.
@@ -120,7 +121,10 @@ export async function ensureUKElections(now: Date, inFlightTurn?: number): Promi
   }
   if (seatHealOps.length > 0) {
     await electionsCollection(db).bulkWrite(seatHealOps);
-    console.log(`[Turn] ensureUKElections: healed ${seatHealOps.length} Commons field(s)`);
+    logger.info("Turn", "Healed Commons fields", {
+      countryId: "UK",
+      healedCount: seatHealOps.length,
+    });
   }
 
   const dur = DEFAULT_DURATIONS.commons.durationHours;
@@ -201,9 +205,10 @@ export async function ensureUKElections(now: Date, inFlightTurn?: number): Promi
 
   if (toActuallyInsert.length > 0) {
     await electionsCollection(db).insertMany(toActuallyInsert.map(withCampaignRules) as Election[]);
-    console.log(
-      `[Turn] ensureUKElections: spawned ${toActuallyInsert.length} missing Commons election(s)`
-    );
+    logger.info("Turn", "Spawned missing Commons elections", {
+      countryId: "UK",
+      electionCount: toActuallyInsert.length,
+    });
 
     // Discord: notify about newly opened UK elections (batched by type)
     sendBatchedElectionAnnouncements(toActuallyInsert, now);
@@ -353,9 +358,10 @@ export async function ensureUKRegionalCouncilElections(
 
   if (toActuallyInsert.length > 0) {
     await electionsCollection(db).insertMany(toActuallyInsert.map(withCampaignRules) as Election[]);
-    console.log(
-      `[Turn] ensureUKRegionalCouncilElections: spawned ${toActuallyInsert.length} missing Regional Council election(s)`
-    );
+    logger.info("Turn", "Spawned missing Regional Council elections", {
+      countryId: "UK",
+      electionCount: toActuallyInsert.length,
+    });
 
     // Discord: notify about newly opened UK elections (batched by type)
     sendBatchedElectionAnnouncements(toActuallyInsert, now);

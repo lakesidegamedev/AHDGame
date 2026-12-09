@@ -47,6 +47,7 @@ import { shareListingsCollection } from "@/lib/db/repositories/shareListings";
 import { shareOffersCollection } from "@/lib/db/repositories/shareOffers";
 import { nonAtomicMoneyFlowReceiptsCollection } from "@/lib/db/repositories/nonAtomicMoneyFlowReceipts";
 import { indexFundTransactionsCollection } from "@/lib/db/repositories/indexFundTransactions";
+import { logger } from "@/lib/observability/logger";
 
 export const SHARE_FILL_FUND_TX_DOMAIN = "share-fill-fund-tx";
 export const SHARE_FILL_HISTORY_DOMAIN = "share-fill-history";
@@ -848,7 +849,7 @@ function captureRecoveryError(err: unknown, key: string): void {
   } catch {
     // Telemetry must never break recovery.
   }
-  console.warn(`[ShareFill] orphan recovery deferred receipt ${key} for a later pass`);
+  logger.warn("ShareFill", "Orphan recovery deferred receipt for a later pass", { key });
 }
 
 /**
@@ -977,12 +978,7 @@ export async function runShareFillRecoveryPass(
       }
     }
     if (summary.recovered > 0 || summary.incomplete > 0) {
-      console.log(
-        `[ShareFill] recovery pass: examined ${summary.examined}, ` +
-          `recovered ${summary.recovered}, already-complete ${summary.alreadyComplete}, ` +
-          `settled-failed ${summary.settledFailed}, left-in-progress ${summary.leftInProgress}, ` +
-          `incomplete ${summary.incomplete}`
-      );
+      logger.info("ShareFill", "Recovery pass completed", { ...summary });
     }
     return summary;
   } catch (err) {

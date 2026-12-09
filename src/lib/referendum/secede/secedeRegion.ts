@@ -40,6 +40,7 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import type { Document } from "mongodb";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import { logger } from "@/lib/observability/logger";
 
 export interface SecedeRegionArgs {
   regionId: string;
@@ -176,7 +177,7 @@ export async function finishSecession(
   );
   await afterCommit(db, async () => {
     await computeNationalMetrics(originalDb).catch((err) =>
-      console.error(`${label} secession national-metrics recompute failed:`, err)
+      logger.error("secedeRegion", "Secession national-metrics recompute failed", err, { label })
     );
   });
   await recordCountryEvent(db, {
@@ -185,12 +186,16 @@ export async function finishSecession(
     eventType: "region_seceded",
     title: `${title} secedes from ${fromCountryId}`,
     details,
-  }).catch((err) => console.error(`${label} secession history (from) failed:`, err));
+  }).catch((err) =>
+    logger.error("secedeRegion", "Source country secession history failed", err, { label })
+  );
   await recordCountryEvent(db, {
     countryId: toCountryId,
     turn: currentTurn,
     eventType: "region_seceded",
     title: `${title} becomes an independent country`,
     details,
-  }).catch((err) => console.error(`${label} secession history (to) failed:`, err));
+  }).catch((err) =>
+    logger.error("secedeRegion", "New country secession history failed", err, { label })
+  );
 }

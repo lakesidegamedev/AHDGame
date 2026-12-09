@@ -25,6 +25,7 @@ import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParti
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";
 import { activityLogCollection } from "@/lib/db/repositories/activityLog";
 import type { Document } from "mongodb";
+import { logger } from "@/lib/observability/logger";
 
 export interface ExecuteSendToMemberArgs {
   db: Db;
@@ -159,17 +160,15 @@ async function executeSendToMemberAtomic(
     await adminLogsCollection(db).insertOne(adminLog);
   } catch (err) {
     if (boundSession(db)) throw err;
-    console.error(
-      JSON.stringify({
-        error: "treasury_send_admin_log_failed",
-        operation: "execute_send_to_member",
-        partyId: partyIdStr,
-        countryId,
-        amount,
-        recipientId: targetCharacter._id.toString(),
-        message: err instanceof Error ? err.message : String(err),
-      })
-    );
+    logger.error("executeSendToMember", "Treasury send admin log failed", err, {
+      error: "treasury_send_admin_log_failed",
+      operation: "execute_send_to_member",
+      partyId: partyIdStr,
+      countryId,
+      amount,
+      recipientId: targetCharacter._id.toString(),
+      message: err instanceof Error ? err.message : String(err),
+    });
   }
 
   await emitPartyCampaignFunds(db, {
@@ -215,17 +214,15 @@ async function executeSendToMemberAtomic(
     });
   } catch (err) {
     if (boundSession(db)) throw err;
-    console.error(
-      JSON.stringify({
-        error: "treasury_send_emit_failed",
-        operation: "execute_send_to_member",
-        partyId: partyIdStr,
-        countryId,
-        amount,
-        recipientId: targetCharacter._id.toString(),
-        message: err instanceof Error ? err.message : String(err),
-      })
-    );
+    logger.error("executeSendToMember", "Treasury send emit failed", err, {
+      error: "treasury_send_emit_failed",
+      operation: "execute_send_to_member",
+      partyId: partyIdStr,
+      countryId,
+      amount,
+      recipientId: targetCharacter._id.toString(),
+      message: err instanceof Error ? err.message : String(err),
+    });
   }
 
   // Fire-and-forget activity log row for the admin activity-tracking view.
@@ -253,17 +250,15 @@ async function executeSendToMemberAtomic(
     });
   } catch (err) {
     if (boundSession(db)) throw err;
-    console.error(
-      JSON.stringify({
-        error: "treasury_send_activity_log_failed",
-        operation: "execute_send_to_member",
-        partyId: partyIdStr,
-        countryId,
-        amount,
-        recipientId: targetCharacter._id.toString(),
-        message: err instanceof Error ? err.message : String(err),
-      })
-    );
+    logger.error("executeSendToMember", "Treasury send activity log failed", err, {
+      error: "treasury_send_activity_log_failed",
+      operation: "execute_send_to_member",
+      partyId: partyIdStr,
+      countryId,
+      amount,
+      recipientId: targetCharacter._id.toString(),
+      message: err instanceof Error ? err.message : String(err),
+    });
   }
 
   return {

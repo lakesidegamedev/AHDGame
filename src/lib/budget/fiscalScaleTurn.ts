@@ -44,6 +44,7 @@ import { producerEconomyAccountsCollection } from "@/lib/db/repositories/produce
 import { producerHouseholdSourceCollection } from "@/lib/db/repositories/producerHouseholdSource";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import type { DemandScaleRampCountryState } from "@/lib/market/producerMarket/rules/demandScaleRamp";
+import { logger } from "@/lib/observability/logger";
 
 type ScaleBudget = Pick<
   FederalBudget,
@@ -193,7 +194,11 @@ export async function measureFiscalScales(
   }
   if (ops.length > 0) await federalBudgetCollection(db).bulkWrite(ops, { ordered: false });
   const logLine = fiscalScaleLogLine(input.turn, input.stage, logged);
-  console.info(logLine);
+  logger.info("fiscalScale", "Measured fiscal scales", {
+    turn: input.turn,
+    stage: input.stage,
+    summary: logLine,
+  });
   return { states, logLine };
 }
 
@@ -302,7 +307,11 @@ export async function collectFiscalTaxes(
         let result = prior ? await resumeMoneyMove(db, move.key) : await applyMoneyMove(db, move);
         if (!prior && result.status === "replayed") result = await resumeMoneyMove(db, move.key);
         if (result.status !== "applied" && result.status !== "replayed") {
-          console.warn(`[fiscalScale] tax ${move.key} ${result.status}: ${result.error ?? ""}`);
+          logger.warn("fiscalScale", "Tax money move failed", {
+            key: move.key,
+            status: result.status,
+            error: result.error,
+          });
           return;
         }
       }
@@ -338,7 +347,7 @@ export async function collectFiscalTaxes(
       })),
       { ordered: false }
     );
-  console.info(`[fiscalScale] t${input.turn} taxes collected/due ${summary.sort().join(" ")}`);
+  logger.info("fiscalScale", "Taxes collected/due", { turn: input.turn, summary: summary.sort() });
   return collected;
 }
 

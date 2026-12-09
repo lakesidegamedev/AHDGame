@@ -57,6 +57,7 @@ import {
   type OperatingSectorType,
 } from "@/lib/constants/corporations";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
+import { logger } from "@/lib/observability/logger";
 
 // Re-exported from billTargetPreview (the shared SSOT) for existing importers.
 export type { NationalizationProvisionDetail };
@@ -377,7 +378,7 @@ export async function resolveBillProvisions(
                 currentTurn
               );
             } catch (err) {
-              console.error("[billEnrichment] nationalization detail failed:", err);
+              logger.error("billEnrichment", "Nationalization detail failed", err);
             }
           }
 
@@ -405,7 +406,7 @@ export async function resolveBillProvisions(
                 nationalizationDetail = { ...nationalizationDetail, actualPayoutLocal: actual };
               }
             } catch (err) {
-              console.error("[billEnrichment] actual payout lookup failed:", err);
+              logger.error("billEnrichment", "Actual payout lookup failed", err);
             }
           }
 

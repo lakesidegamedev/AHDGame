@@ -59,6 +59,7 @@ import { nppsCollection } from "@/lib/db/repositories/npps";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { indexFundSnapshotsCollection } from "@/lib/db/repositories/indexFundSnapshots";
 import { indexFundRedemptionQueueCollection } from "@/lib/db/repositories/indexFundRedemptionQueue";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Queue claims one redemption pass may make, shared by every fund in the pass.
@@ -495,8 +496,14 @@ export async function processQueuedRedemptions(
     };
     if (!fxResult.ok) {
       // Rate unavailable - defer payouts to a later cycle.
-      console.warn(
-        `[indexfund-cron] deferring ${pending.length} queued redemption(s) for ${fund.slug}: FX rate for ${fund.anchorCurrencyCode} unavailable`
+      logger.warn(
+        "indexfund-cron",
+        "Deferring queued redemptions because the FX rate is unavailable",
+        {
+          fundSlug: fund.slug,
+          currencyCode: fund.anchorCurrencyCode,
+          redemptionCount: pending.length,
+        }
       );
       return 0;
     }
@@ -721,8 +728,14 @@ export async function processQueuedRedemptions(
           },
         });
       } else {
-        console.warn(
-          `[indexfund-cron] queued redemption ${pendingEntry._id} for ${fund.slug}: holder ${queuedRedemptionHolderKey(pendingEntry)} no longer exists; its units were not burned at request, so the row stays queued`
+        logger.warn(
+          "indexfund-cron",
+          "Redemption stays queued because the holder is missing and the units were not burned at request",
+          {
+            fundSlug: fund.slug,
+            redemptionId: String(pendingEntry._id),
+            holder: queuedRedemptionHolderKey(pendingEntry),
+          }
         );
       }
       unservedUnits = Math.max(0, unservedUnits - owedUnits);
@@ -942,9 +955,11 @@ export async function processQueuedRedemptions(
       db
     ).bulkWrite(cancellations, { ordered: false });
     if (cancelled.matchedCount > 0)
-      console.warn(
-        `[indexfund-cron] cancelled queued redemptions for ${fund.slug}: ${cancelled.matchedCount} holder_missing claims with units burned at request`
-      );
+      logger.warn("indexfund-cron", "Cancelled queued redemptions with units burned at request", {
+        fundSlug: fund.slug,
+        redemptionCount: cancelled.matchedCount,
+        reason: "holder_missing",
+      });
   }
   return paid;
 }

@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types/indexFund";
+import { logger } from "@/lib/observability/logger";
 import { processQueuedRedemptions } from "./processQueuedRedemptions";
 import { listPendingRedemptions } from "./fundQueries";
 import { loadQueuedRedemptionUnitsByFundId } from "./fundValuation";
@@ -117,7 +118,7 @@ describe("queued redemption with a missing holder", () => {
   });
 
   it("cancels an orphaned row whose units left the fund at request, leaving cash and unit supply alone", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
     const w = world();
     const orphan = entry(w.fundId, new ObjectId());
     w.seedQueue([orphan]);
@@ -135,12 +136,15 @@ describe("queued redemption with a missing holder", () => {
     const fundAfter = await w.db.collection<IndexFund>("indexFunds").findOne({ _id: w.fundId });
     expect(fundAfter!.cashAnchor).toBe(w.fund.cashAnchor);
     expect(fundAfter!.unitSupply).toBe(w.fund.unitSupply);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("cancelled queued redemption"));
-    warn.mockRestore();
+    expect(warn).toHaveBeenCalledWith(
+      "indexfund-cron",
+      "Cancelled queued redemptions with units burned at request",
+      { fundSlug: w.fund.slug, redemptionCount: 1, reason: "holder_missing" }
+    );
   });
 
   it("cancels the orphan and still pays the live holder in the same pass", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(logger, "warn").mockImplementation(() => {});
     const w = world();
     const orphan = entry(w.fundId, new ObjectId());
     const payable = entry(w.fundId, w.liveHolder._id, {
@@ -165,11 +169,10 @@ describe("queued redemption with a missing holder", () => {
       w.fund.cashAnchor,
       6
     );
-    warn.mockRestore();
   });
 
   it("leaves a legacy row with live units queued and warns, so no claim is deleted", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
     const w = world();
     const legacy = entry(w.fundId, new ObjectId(), { unitsBurnedAtRequest: undefined, units: 5 });
     w.seedQueue([legacy]);
@@ -185,12 +188,15 @@ describe("queued redemption with a missing holder", () => {
     expect(fundAfter!.cashAnchor).toBe(w.fund.cashAnchor);
     expect(fundAfter!.unitSupply).toBe(w.fund.unitSupply);
     expect(await listPendingRedemptions(w.db, w.fundId)).toHaveLength(1);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("stays queued"));
-    warn.mockRestore();
+    expect(warn).toHaveBeenCalledWith(
+      "indexfund-cron",
+      expect.stringContaining("stays queued"),
+      expect.objectContaining({ fundSlug: w.fund.slug, redemptionId: legacy._id.toString() })
+    );
   });
 
   it("clears the fund's queued-redemption gate once the orphan is cancelled", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(logger, "warn").mockImplementation(() => {});
     const w = world();
     const orphan = entry(w.fundId, new ObjectId());
     w.seedQueue([orphan]);
@@ -206,6 +212,5 @@ describe("queued redemption with a missing holder", () => {
       (await loadQueuedRedemptionUnitsByFundId(w.db, [w.fundId])).get(w.fundId.toString())
     ).toBeUndefined();
     expect(await listPendingRedemptions(w.db, w.fundId)).toHaveLength(0);
-    warn.mockRestore();
   });
 });

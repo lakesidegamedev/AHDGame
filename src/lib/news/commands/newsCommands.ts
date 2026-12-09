@@ -25,6 +25,7 @@ import type { Document } from "mongodb";
 import { newsReactionsCollection } from "@/lib/db/repositories/newsReactions";
 import { userSubscriptionsCollection } from "@/lib/db/repositories/userSubscriptions";
 import { invalidateNewsFeedCache } from "@/lib/news/queries/newsQueries";
+import { logger } from "@/lib/observability/logger";
 
 interface CreateNewsPostInput {
   userId: string;
@@ -360,7 +361,7 @@ export async function createNewsReply(
     const { checkNewsReplyAchievements } = await import("@/lib/achievements/triggers");
     await checkNewsReplyAchievements(new ObjectId(userId), character._id);
   } catch (error) {
-    console.error("Achievement check failed:", error);
+    logger.error("news", "Achievement check failed", error);
   }
 
   const replyBorders = await fetchBordersByUserIds(db, [new ObjectId(userId)]);
@@ -466,7 +467,7 @@ async function finishNewsPost(
       const { checkNewsPostAchievements } = await import("@/lib/achievements/triggers");
       await checkNewsPostAchievements(new ObjectId(userId), character._id);
     } catch (error) {
-      console.error("Achievement check failed:", error);
+      logger.error("news", "Achievement check failed", error);
     }
     void autoReactFromDiscordLinkedUser(externalDb, userId, resultId, now);
     void sendNewsDiscordWebhook(externalDb, character, post, resultId, now);
@@ -632,7 +633,7 @@ async function notifySubscribers(
       )
     );
   } catch (error) {
-    console.error("[news POST] Failed to notify subscribers:", error);
+    logger.error("news POST", "Failed to notify subscribers", error);
   }
 }
 
