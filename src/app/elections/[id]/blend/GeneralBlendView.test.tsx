@@ -634,6 +634,25 @@ describe("explanations live in tooltips", () => {
 });
 
 describe("a refused endorsement says why", () => {
+  it("gives a guest account and sign-in paths at the endorsement control", () => {
+    render(
+      <GeneralBlendView
+        election={{ ...election(), myCharId: null }}
+        electionId="e1"
+        wire={[]}
+        onRefresh={() => {}}
+      />
+    );
+    const summary = screen.getAllByText("How to endorse")[0];
+    fireEvent.click(summary);
+    const panel = within(summary.closest("details")!);
+    expect(panel.getByText(/character in this country/)).toBeTruthy();
+    expect(panel.getByRole("link", { name: "Create an account" }).getAttribute("href")).toBe(
+      "/register"
+    );
+    expect(panel.getByRole("link", { name: "sign in" }).getAttribute("href")).toBe("/login");
+    expect(screen.queryAllByRole("button", { name: /^Endorse$/ })).toHaveLength(0);
+  });
   it("shows the route's reason instead of doing nothing", async () => {
     vi.stubGlobal(
       "fetch",

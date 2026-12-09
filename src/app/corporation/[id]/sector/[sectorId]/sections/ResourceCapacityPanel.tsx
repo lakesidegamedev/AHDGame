@@ -177,15 +177,15 @@ export default function ResourceCapacityPanel({
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-body font-semibold text-foreground">{label}</span>
                     {isCapped ? (
-                      <span className="rounded-full bg-error/15 px-2 py-0.5 text-body-sm font-semibold text-error">
+                      <span className="rounded-md border border-card-border bg-card-muted/60 px-2 py-0.5 text-body-sm font-medium text-error">
                         Capped
                       </span>
                     ) : isTight ? (
-                      <span className="rounded-full bg-warning/15 px-2 py-0.5 text-body-sm font-semibold text-warning">
+                      <span className="rounded-md border border-card-border bg-card-muted/60 px-2 py-0.5 text-body-sm font-medium text-warning">
                         Tight
                       </span>
                     ) : (
-                      <span className="rounded-full bg-success/15 px-2 py-0.5 text-body-sm font-semibold text-success">
+                      <span className="rounded-md border border-card-border bg-card-muted/60 px-2 py-0.5 text-body-sm font-medium text-muted">
                         Available
                       </span>
                     )}
@@ -209,12 +209,12 @@ export default function ResourceCapacityPanel({
 
                 {usedPct != null && (
                   <div
-                    className="h-1.5 w-full overflow-hidden rounded-full bg-card-muted"
+                    className="h-1 w-full overflow-hidden rounded-full bg-card-muted"
                     aria-hidden="true"
                   >
                     <div
                       className={`h-full rounded-full transition-all ${
-                        isCapped ? "bg-error" : isTight ? "bg-warning" : "bg-success"
+                        isCapped ? "bg-error/75" : isTight ? "bg-warning/75" : "bg-foreground/35"
                       }`}
                       style={{ width: `${barWidth}%` }}
                     />
