@@ -100,6 +100,7 @@ describe("commodityPriceTurn", () => {
       productsEnabled?: boolean;
       worldEpochId?: string;
       producerMarketLiveFromTurn?: number;
+      simTurnPhaseMode?: "full" | "elections-only" | "economy-only" | "macro-only";
     } = {}
   ) {
     const rowsByCollection: Record<string, unknown[]> = {
@@ -136,6 +137,9 @@ describe("commodityPriceTurn", () => {
             productLinesV2Enabled: overrides.productsEnabled === true,
             ...(overrides.producerMarketLiveFromTurn != null
               ? { producerMarketLiveFromTurn: overrides.producerMarketLiveFromTurn }
+              : {}),
+            ...(overrides.simTurnPhaseMode != null
+              ? { simTurnPhaseMode: overrides.simTurnPhaseMode }
               : {}),
           }),
         };
@@ -1074,6 +1078,19 @@ describe("commodityPriceTurn", () => {
         /Funded turn 515 has no settled supply and demand/
       );
       expect(mockBulkWrite).not.toHaveBeenCalled();
+    });
+
+    it("allows macro-only sim profiles to reprice without a corporationTurn claim", async () => {
+      setupMocks({
+        productsEnabled: true,
+        worldEpochId: "epoch-sim",
+        producerMarketLiveFromTurn: 10,
+        simTurnPhaseMode: "macro-only",
+      });
+
+      await expect(processCommodityPriceTurn(515)).resolves.toMatchObject({
+        commoditiesUpdated: expect.any(Number),
+      });
     });
   });
 });

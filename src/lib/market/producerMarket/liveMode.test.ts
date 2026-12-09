@@ -120,10 +120,35 @@ describe("producer path", () => {
       resolveCommodityPriceProducerPath({
         claim: null,
         turn: 515,
-        liveFromTurn: null,
+        liveFromTurn: 100,
         latched: true,
       })
     ).toBe("funded");
+    expect(() =>
+      resolveCommodityPriceProducerPath({
+        claim: null,
+        turn: 515,
+        liveFromTurn: null,
+        latched: true,
+      })
+    ).toThrow(/cannot return to legacy/);
+    expect(() =>
+      resolveCommodityPriceProducerPath({
+        claim: null,
+        turn: 99,
+        liveFromTurn: 100,
+        latched: true,
+      })
+    ).toThrow(/cannot return to legacy/);
+    expect(
+      resolveCommodityPriceProducerPath({
+        claim: null,
+        turn: 515,
+        liveFromTurn: 100,
+        latched: true,
+        allowUnclaimedLegacy: true,
+      })
+    ).toBeNull();
     expect(
       resolveCommodityPriceProducerPath({
         claim: null,
@@ -151,12 +176,20 @@ describe("producer path", () => {
     ).toBe("funded");
 
     memory.seed("producerEconomyTurns", [{ _id: "x", worldEpoch: "w", turn: 514 }]);
-    expect(
-      await readCommodityPriceProducerPath(db, {
+    await expect(
+      readCommodityPriceProducerPath(db, {
         worldEpoch: "w",
         turn: 515,
         liveFromTurn: null,
       })
-    ).toBe("funded");
+    ).rejects.toThrow(/cannot return to legacy/);
+    expect(
+      await readCommodityPriceProducerPath(db, {
+        worldEpoch: "w",
+        turn: 515,
+        liveFromTurn: 100,
+        allowUnclaimedLegacy: true,
+      })
+    ).toBeNull();
   });
 });

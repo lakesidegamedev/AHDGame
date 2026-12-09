@@ -145,16 +145,23 @@ export function resolveCommodityPriceProducerPath(input: {
   turn: number;
   liveFromTurn: unknown;
   latched: boolean;
+  /** Sim-only macro-only profiles skip corporationTurn on purpose and price from macro state. */
+  allowUnclaimedLegacy?: boolean;
 }): ProducerPath | null {
   if (input.claim != null) return input.claim;
-  if (input.latched) return "funded";
-  if (
-    typeof input.liveFromTurn === "number" &&
-    Number.isSafeInteger(input.liveFromTurn) &&
-    input.turn >= input.liveFromTurn
-  ) {
+  if (input.allowUnclaimedLegacy) return null;
+  const configured =
+    typeof input.liveFromTurn === "number" && Number.isSafeInteger(input.liveFromTurn)
+      ? input.liveFromTurn
+      : null;
+  if (input.latched) {
+    if (configured == null || input.turn < configured)
+      throw new Error(
+        "Funded producer market already ran for this world; it cannot return to legacy"
+      );
     return "funded";
   }
+  if (configured != null && input.turn >= configured) return "funded";
   return null;
 }
 
@@ -165,10 +172,12 @@ export async function readCommodityPriceProducerPath(
     worldEpoch: string | null | undefined;
     turn: number;
     liveFromTurn: unknown;
+    allowUnclaimedLegacy?: boolean;
   }
 ): Promise<ProducerPath | null> {
   const claim = await readProducerPathClaim(db, input.worldEpoch, input.turn);
   if (claim != null || !input.worldEpoch) return claim;
+  if (input.allowUnclaimedLegacy) return null;
   const fromConfig = resolveCommodityPriceProducerPath({
     claim: null,
     turn: input.turn,

@@ -198,6 +198,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
         stockCoverCapEnabled: 1,
         producerFundedBookStage: 1,
         producerMarketLiveFromTurn: 1,
+        simTurnPhaseMode: 1,
         canonicalFreightBillingEnabled: 1,
         shortageResponsiveSourcingEnabled: 1,
         freightSettlementRampStartTurn: 1,
@@ -463,6 +464,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
     worldEpoch: presetState?.worldEpochId,
     turn,
     liveFromTurn: ledgerConfig?.producerMarketLiveFromTurn,
+    allowUnclaimedLegacy: ledgerConfig?.simTurnPhaseMode === "macro-only",
   });
   const fundedOutcomeRead = Promise.allSettled([
     producerPathRead.then((path) =>
