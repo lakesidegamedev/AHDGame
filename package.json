@@ -64,6 +64,8 @@
     "typecheck": "node scripts/ci/typecheck.mjs",
     "knip": "knip",
     "knip:production": "knip --production",
+    "knip:ratchet": "npx tsx scripts/architecture/knipRatchet.cli.ts check",
+    "knip:lower": "npx tsx scripts/architecture/knipRatchet.cli.ts lower",
     "verify": "concurrently --kill-others-on-fail -n lint,fmt,tsc,arch -c auto \"npm run lint\" \"npm run format:check\" \"npm run typecheck\" \"npm run architecture:audit\" && npm run test:ci",
     "verify:serial": "npm run lint && npm run format:check && npm run typecheck && npm run architecture:audit && npm run test:ci",
     "test:performance": "vitest run src/app/api/performance",
@@ -99,6 +101,14 @@
     "hygiene:lower": "tsx scripts/architecture/hygieneRatchet.cli.ts lower",
     "archetypes": "tsx scripts/architecture/archetypeRatchet.cli.ts check",
     "archetypes:lower": "tsx scripts/architecture/archetypeRatchet.cli.ts lower",
+    "cycles:ratchet": "tsx scripts/architecture/circularImportRatchet.cli.ts check",
+    "cycles:lower": "tsx scripts/architecture/circularImportRatchet.cli.ts lower",
+    "build-surface:ratchet": "tsx scripts/architecture/buildSurfaceRatchet.cli.ts check",
+    "build-surface:lower": "tsx scripts/architecture/buildSurfaceRatchet.cli.ts lower",
+    "admin-routes:ratchet": "tsx scripts/architecture/unreferencedAdminRoutesRatchet.cli.ts check",
+    "admin-routes:lower": "tsx scripts/architecture/unreferencedAdminRoutesRatchet.cli.ts lower",
+    "duplicates:ratchet": "tsx scripts/architecture/duplicateCodeRatchet.cli.ts check",
+    "duplicates:lower": "tsx scripts/architecture/duplicateCodeRatchet.cli.ts lower",
     "architecture:contracts": "vitest run scripts/architecture src/lib/admin/seed/seedManifest.test.ts src/lib/admin/seed/seedManifestDiscovery.test.ts src/lib/admin/resetGameWorld.test.ts src/lib/admin/bootstrapContract.test.ts src/lib/admin/resetAndBootstrapFailure.test.ts src/lib/admin/seed/indexes/resetRuntimeCoverage.test.ts src/simulation/engine/turnReadProjections.test.ts --maxWorkers=1",
     "build:clean-cache": "node scripts/clear-railway-build-cache.mjs",
     "perf:lighthouse": "node scripts/perf/lighthouse/run.mjs --base=https://ahousedividedgame.com --strategy=mobile",
@@ -224,28 +234,30 @@
   },
   "knip": {
     "entry": [
-      "src/app/**/{page,layout,route,error,loading,not-found,template,opengraph-image,icon,apple-icon}.{ts,tsx}",
-      "src/app/**/sitemap.ts",
-      "src/app/**/manifest.ts",
-      "src/app/**/robots.ts",
-      "src/instrumentation*.ts",
-      "instrumentation.ts",
-      "sentry.*.config.ts",
-      "next.config.ts",
+      "src/app/**/{page,layout,route,error,global-error,loading,not-found,template,default,forbidden,unauthorized,opengraph-image,twitter-image,icon,apple-icon}.{ts,tsx}!",
+      "src/app/**/{sitemap,manifest,robots}.ts!",
+      "src/instrumentation*.ts!",
+      "instrumentation.ts!",
+      "sentry.*.config.ts!",
+      "next.config.ts!",
       "playwright.config.ts",
       "vitest.config.ts",
       "postcss.config.mjs",
       "eslint.config.mjs",
       "commitlint.config.mjs",
-      "scripts/**/*.{ts,mjs,js}",
-      "src/proxy.ts",
-      "src/landing-islands/*.ts",
-      "src/**/*.test.{ts,tsx}",
-      "src/**/__tests__/**/*.{ts,tsx}",
+      "scripts/*/**/*.{ts,mjs,js}",
+      "scripts/!(turn-worker).{ts,mjs,js}",
+      "scripts/turn-worker.ts!",
+      "src/proxy.ts!",
+      "src/i18n/request.ts!",
+      "src/landing-islands/*.ts!",
+      "src/lib/turn/worker/workerEntry.ts!",
+      "src/**/*.{test,spec}.{ts,tsx}",
+      "src/**/{__tests__,__mocks__,__fixtures__,test-utils}/**/*.{ts,tsx}",
       "tests/**/*.{ts,tsx}"
     ],
     "project": [
-      "src/**/*.{ts,tsx}",
+      "src/**/*.{ts,tsx}!",
       "scripts/**/*.{ts,mjs,js}"
     ],
     "ignore": [
@@ -262,13 +274,10 @@
     "ignoreDependencies": [
       "knip",
       "tailwindcss",
-      "@types/*",
       "husky",
       "lint-staged",
       "prettier",
-      "esbuild",
-      "eslint-plugin-*",
-      "eslint-config-*"
+      "tsx"
     ]
   }
 }

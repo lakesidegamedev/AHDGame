@@ -1,0 +1,6 @@
+{
+  "note": "Maximum API routes, pages, and direct static JSON imports above 100 KiB. Lower after removals with npm run build-surface:lower.",
+  "apiRoutes": 1552,
+  "pages": 230,
+  "largeStaticJsonImports": 7
+}
