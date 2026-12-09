@@ -25,7 +25,7 @@ import {
   deriveZweitstimmen,
   type ErststimmeInput,
 } from "@/lib/elections/resolution/ticketSplitCrossover";
-import { buildDEPartySlugToSeqId } from "@/lib/seeds/de/deStatePartyOrgCalculations";
+import { buildDEPartySlugToSeqId } from "@/lib/countries/de/data/deStatePartyOrgCalculations";
 import { getLiveLowerChamberSeats } from "@/lib/legislature/lowerChamberSeats";
 import { captureElectionWon } from "@/lib/analytics/electionAnalytics";
 import { reconcileBundestagHolderOffices } from "./bundestagHolderOffices";

@@ -7,7 +7,7 @@ import {
   type HistoricalSeat,
 } from "./historicalSeats";
 import { seatsForCountry } from "./presetSeatGroups";
-import { states2027 } from "@/lib/seeds/reference/states2027";
+import { states2027 } from "@/lib/countries/us/data/usStates2027";
 import { US_CONGRESS_RESULT_2027 } from "@/lib/countries/us/data/usCongressResult2027";
 import {
   US_GOVERNORS_2027,

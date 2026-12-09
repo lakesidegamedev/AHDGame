@@ -1,6 +1,6 @@
 import type { EraId } from "@/lib/seeds/presetSelector";
 import type { CountryLayer1Model } from "./types";
-import { getUkModel } from "./uk";
+import { getUkModel } from "../../countries/uk/layer1Model";
 import { getScoModel } from "./sco";
 import { getWalModel } from "./wal";
 import { getDeModel } from "@/lib/countries/de/layer1Model";

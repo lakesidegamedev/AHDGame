@@ -58,7 +58,7 @@ export async function seedRUParties(
   // minor-tier AP/PS caps until partyTierTurn self-corrected from Org.
   preset: string
 ) {
-  const { ruParties } = await import("@/lib/seeds/ru/ruParties");
+  const { ruParties } = await import("@/lib/countries/ru/data/ruParties");
   const now = new Date();
   for (const party of ruParties as PartySeed[]) {
     const { seedOrder: _seedOrder, validForPresets: _validForPresets, ...partyData } = party;
@@ -232,10 +232,10 @@ export async function seedRUBaselines(
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   for (const raw of ruStateBaselines) {
     const adjusted = is1953

@@ -1,6 +1,6 @@
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import { toStateMetricBaseline } from "@/lib/seeds/shared/stateMetricBaseline";
-import { brStateMetrics } from "@/lib/seeds/br/brStateMetrics";
+import { brStateMetrics } from "@/lib/countries/br/data/brStateMetrics";
 
 /**
  * Brazil macro-region metric baselines — the "resting" value each metric

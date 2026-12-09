@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { states2027 } from "@/lib/seeds/reference/states2027";
+import { states2027 } from "@/lib/countries/us/data/usStates2027";
 import { SeedContractError } from "@/lib/seeds/contract/seedContractError";
 import { selectStatesBundleForPreset } from "./seedStates";
 

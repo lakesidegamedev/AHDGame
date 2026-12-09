@@ -1,6 +1,6 @@
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import { toStateMetricBaseline } from "@/lib/seeds/shared/stateMetricBaseline";
-import { ngStateMetrics } from "./ngStateMetrics";
+import { ngStateMetrics } from "../../countries/ng/data/ngStateMetrics";
 
 /**
  * Nigeria geopolitical-zone metric baselines — the "resting" value each metric

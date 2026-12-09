@@ -1,4 +1,4 @@
-import { brStateMetrics } from "@/lib/seeds/br/brStateMetrics";
+import { brStateMetrics } from "@/lib/countries/br/data/brStateMetrics";
 import type { PopulationAnchor } from "@/lib/countries/ie/data/iePopulationAnchors";
 
 /** Per-region population pyramid drivers for Brazil, by reset preset. See

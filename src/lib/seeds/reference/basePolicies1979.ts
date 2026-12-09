@@ -12,24 +12,24 @@
  */
 
 import type { CountryPolicyConfig } from "./basePolicies";
-import { states1979 } from "./states1979";
-import { ukRegions1979 } from "@/lib/seeds/uk/ukRegions1979";
-import { deRegions1979 } from "@/lib/seeds/de/deRegions1979";
+import { states1979 } from "../../countries/us/data/usStates1979";
+import { ukRegions1979 } from "@/lib/countries/uk/data/ukRegions1979";
+import { deRegions1979 } from "@/lib/countries/de/data/deRegions1979";
 import { jpRegions1979 } from "@/lib/countries/jp/data/jpRegions1979";
-import { cnRegions1979 } from "@/lib/seeds/cn/cnRegions1979";
+import { cnRegions1979 } from "@/lib/countries/cn/data/cnRegions1979";
 import { brRegions1979 } from "@/lib/countries/br/data/brRegions1979";
-import { ieRegions1979 } from "@/lib/seeds/ie/ieRegions1979";
-import { ngRegions1979 } from "@/lib/seeds/ng/ngRegions1979";
-import { frRegions } from "@/lib/seeds/fr/frRegions";
-import { itRegions } from "@/lib/seeds/it/itRegions";
-import { esRegions } from "@/lib/seeds/es/esRegions";
-import { seRegions } from "@/lib/seeds/se/seRegions";
-import { trRegions } from "@/lib/seeds/tr/trRegions";
-import { grRegions } from "@/lib/seeds/gr/grRegions";
-import { atRegions } from "@/lib/seeds/at/atRegions";
-import { fiRegions } from "@/lib/seeds/fi/fiRegions";
-import { ruRegions } from "@/lib/seeds/ru/ruRegions";
-import { ddRegions } from "@/lib/seeds/dd/ddRegions";
+import { ieRegions1979 } from "@/lib/countries/ie/data/ieRegions1979";
+import { ngRegions1979 } from "@/lib/countries/ng/data/ngRegions1979";
+import { frRegions } from "@/lib/countries/fr/data/frRegions";
+import { itRegions } from "@/lib/countries/it/data/itRegions";
+import { esRegions } from "@/lib/countries/es/data/esRegions";
+import { seRegions } from "@/lib/countries/se/data/seRegions";
+import { trRegions } from "@/lib/countries/tr/data/trRegions";
+import { grRegions } from "@/lib/countries/gr/data/grRegions";
+import { atRegions } from "@/lib/countries/at/data/atRegions";
+import { fiRegions } from "@/lib/countries/fi/data/fiRegions";
+import { ruRegions } from "@/lib/countries/ru/data/ruRegions";
+import { ddRegions } from "@/lib/countries/dd/data/ddRegions";
 
 export const COUNTRY_POLICY_CONFIGS_1979: Record<string, CountryPolicyConfig> = {
   // ═══════════════════════════════════════════════════════════════════════════

@@ -1,7 +1,7 @@
 /**
  * Representative hero images for East Germany's six Länder (Wikimedia Commons
  * via the stable Special:FilePath redirect), keyed by region id
- * (= `states._id`, matching `src/lib/seeds/dd/ddRegions1953.ts` /
+ * (= `states._id`, matching `src/lib/countries/dd/data/ddRegions1953.ts` /
  * `ddRegions.ts` — both Cold-War presets seed the same codes). Era-flexible
  * landmarks that stood through the GDR years.
  */

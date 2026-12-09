@@ -4,12 +4,12 @@ import {
   politicalParties as usParties,
   type PartySeed,
 } from "@/lib/seeds/reference/politicalParties";
-import { ukParties } from "./uk/ukParties";
-import { deParties } from "./de/deParties";
+import { ukParties } from "../countries/uk/data/ukParties";
+import { deParties } from "../countries/de/data/deParties";
 import { jpParties } from "@/lib/countries/jp/data/jpParties";
-import { brParties } from "./br/brParties";
-import { ieParties } from "./ie/ieParties";
-import { cnParties } from "./cn/cnParties";
+import { brParties } from "../countries/br/data/brParties";
+import { ieParties } from "../countries/ie/data/ieParties";
+import { cnParties } from "../countries/cn/data/cnParties";
 import { resolveSeedPartyTier } from "./defaultPartyTiers";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

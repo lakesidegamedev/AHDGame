@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { states1953 } from "@/lib/seeds/reference/states1953";
-import { ukRegions1953 } from "@/lib/seeds/uk/ukRegions1953";
-import { ruRegions1953 } from "@/lib/seeds/ru/ruRegions1953";
-import { ddRegions } from "@/lib/seeds/dd/ddRegions";
-import { ddRegions1953 } from "@/lib/seeds/dd/ddRegions1953";
+import { states1953 } from "@/lib/countries/us/data/usStates1953";
+import { ukRegions1953 } from "@/lib/countries/uk/data/ukRegions1953";
+import { ruRegions1953 } from "@/lib/countries/ru/data/ruRegions1953";
+import { ddRegions } from "@/lib/countries/dd/data/ddRegions";
+import { ddRegions1953 } from "@/lib/countries/dd/data/ddRegions1953";
 import { POLITICAL_METRIC_FAMILIES } from "../families";
 import { POLITICAL_METRIC_COUNTRY_IDS } from "../types";
 import { NATIONAL_BASELINES_1953 } from "./nationalBaselines1953";

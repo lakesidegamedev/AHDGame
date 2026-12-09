@@ -18,22 +18,22 @@ import { sumSeatsHeld } from "@/lib/seeds/proportionalChamberSeats";
 // Real region + party seeds for each econ-tier country — the pure builders are
 // exercised against the ACTUAL seed data so the "seeds >0 NPPs/officials" claim
 // is proven per country, not against a synthetic fixture.
-import { frRegions } from "@/lib/seeds/fr/frRegions";
-import { frParties } from "@/lib/seeds/fr/frParties";
-import { itRegions } from "@/lib/seeds/it/itRegions";
-import { itParties } from "@/lib/seeds/it/itParties";
-import { esRegions } from "@/lib/seeds/es/esRegions";
-import { esParties } from "@/lib/seeds/es/esParties";
-import { seRegions } from "@/lib/seeds/se/seRegions";
-import { seParties } from "@/lib/seeds/se/seParties";
-import { trRegions } from "@/lib/seeds/tr/trRegions";
-import { grRegions } from "@/lib/seeds/gr/grRegions";
-import { grParties } from "@/lib/seeds/gr/grParties";
-import { atRegions } from "@/lib/seeds/at/atRegions";
+import { frRegions } from "@/lib/countries/fr/data/frRegions";
+import { frParties } from "@/lib/countries/fr/data/frParties";
+import { itRegions } from "@/lib/countries/it/data/itRegions";
+import { itParties } from "@/lib/countries/it/data/itParties";
+import { esRegions } from "@/lib/countries/es/data/esRegions";
+import { esParties } from "@/lib/countries/es/data/esParties";
+import { seRegions } from "@/lib/countries/se/data/seRegions";
+import { seParties } from "@/lib/countries/se/data/seParties";
+import { trRegions } from "@/lib/countries/tr/data/trRegions";
+import { grRegions } from "@/lib/countries/gr/data/grRegions";
+import { grParties } from "@/lib/countries/gr/data/grParties";
+import { atRegions } from "@/lib/countries/at/data/atRegions";
 import { atParties } from "@/lib/countries/at/data/atParties";
-import { fiRegions } from "@/lib/seeds/fi/fiRegions";
-import { fiParties } from "@/lib/seeds/fi/fiParties";
-import { trParties } from "@/lib/seeds/tr/trParties";
+import { fiRegions } from "@/lib/countries/fi/data/fiRegions";
+import { fiParties } from "@/lib/countries/fi/data/fiParties";
+import { trParties } from "@/lib/countries/tr/data/trParties";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import type { State } from "@/lib/db/types/state";
 

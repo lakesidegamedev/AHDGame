@@ -1,4 +1,4 @@
 /**
- * Re-export — canonical: `src/lib/seeds/reference/stateMetrics.ts`.
+ * Re-export from `src/lib/countries/us/data/usStateMetrics.ts`.
  */
-export * from "../../src/lib/seeds/reference/stateMetrics";
+export * from "../../src/lib/countries/us/data/usStateMetrics";

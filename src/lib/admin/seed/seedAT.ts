@@ -119,7 +119,7 @@ export async function seedATStateMetrics(
   if (reset) {
     await macroMetricsCollection<Document>(db).deleteMany({ _id: { $in: AT_REGION_IDS } as never });
   }
-  const { atStateMetrics } = await import("@/lib/seeds/at/atStateMetrics");
+  const { atStateMetrics } = await import("@/lib/countries/at/data/atStateMetrics");
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
   // Base bundle is ~1979; 1953 overlay is the only registered AT preset (2019 no-op).
@@ -163,10 +163,10 @@ export async function seedATBaselines(
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   const vintage1991Baseline =
     preset === "1991-default"

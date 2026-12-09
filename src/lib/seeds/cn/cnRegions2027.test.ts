@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { cnRegions2027 } from "./cnRegions2027";
-import { cnRegions2023 } from "./cnRegions2023";
+import { cnRegions2027 } from "../../countries/cn/data/cnRegions2027";
+import { cnRegions2023 } from "../../countries/cn/data/cnRegions2023";
 
 const EXPECTED_IDS = ["DB", "HB", "HD", "HZ", "HN", "XN", "XB"];
 const EXPECTED_NPC_TOTAL = 2_980;

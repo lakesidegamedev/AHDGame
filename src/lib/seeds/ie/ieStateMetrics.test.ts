@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ieStateMetrics } from "./ieStateMetrics";
+import { ieStateMetrics } from "../../countries/ie/data/ieStateMetrics";
 
 const IE_SPECIFIC_FIELDS = {
   economic: ["mncDependency", "gniStarGap", "fdiPipelineStrength", "capDependency"] as const,

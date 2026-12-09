@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ddRegions } from "./ddRegions";
+import { ddRegions } from "../../countries/dd/data/ddRegions";
 import { ddRegionCensusData } from "./ddRegionCensusData";
 import { DD_VOLKSKAMMER_1979 } from "@/lib/constants/historicalSeats";
 import { EAST_DE_REGION_CODES } from "@/lib/countries/de/data/germanyGeometry";

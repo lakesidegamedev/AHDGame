@@ -1,6 +1,6 @@
 import type { EasternBlocSeedConfig } from "@/lib/admin/seed/seedEasternBloc";
-import { csRegions } from "@/lib/seeds/cs/csRegions";
-import { csRegions1953 } from "@/lib/seeds/cs/csRegions1953";
+import { csRegions } from "@/lib/countries/cs/data/csRegions";
+import { csRegions1953 } from "@/lib/countries/cs/data/csRegions1953";
 import { csParties } from "@/lib/countries/cs/data/csParties";
 import {
   makeEasternBlocStateMetrics,

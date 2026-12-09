@@ -27,7 +27,7 @@ import {
 import {
   buildMajorPartyOrgsForState,
   MAJOR_PARTY_ABBR_BY_SEQ_ID,
-} from "@/lib/seeds/reference/statePartyOrg";
+} from "@/lib/countries/us/data/usStatePartyOrg";
 import { politicalParties as SEED_PARTIES } from "@/lib/seeds/reference/politicalParties";
 import { logger } from "@/lib/observability/logger";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";

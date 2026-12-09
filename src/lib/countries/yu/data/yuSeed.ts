@@ -1,6 +1,6 @@
 import type { EasternBlocSeedConfig } from "@/lib/admin/seed/seedEasternBloc";
-import { yuRegions } from "@/lib/seeds/yu/yuRegions";
-import { yuRegions1953 } from "@/lib/seeds/yu/yuRegions1953";
+import { yuRegions } from "@/lib/countries/yu/data/yuRegions";
+import { yuRegions1953 } from "@/lib/countries/yu/data/yuRegions1953";
 import { yuParties } from "@/lib/countries/yu/data/yuParties";
 import {
   makeEasternBlocStateMetrics,

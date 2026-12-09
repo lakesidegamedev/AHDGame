@@ -60,7 +60,7 @@ export async function seedDERegions(
 }
 
 export async function seedDEParties(db: Db, log: (msg: string) => void, preset?: string) {
-  const { deParties } = await import("@/lib/seeds/de/deParties");
+  const { deParties } = await import("@/lib/countries/de/data/deParties");
   const { isPartyValidForPreset, prunePresetMismatchedDefaultParties } =
     await import("@/lib/seeds/ensureDefaultParties");
 
@@ -207,7 +207,8 @@ export async function seedDEStatePartyOrg(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateDEStatePartyOrgs } = await import("@/lib/seeds/de/deStatePartyOrgCalculations");
+  const { calculateDEStatePartyOrgs } =
+    await import("@/lib/countries/de/data/deStatePartyOrgCalculations");
   const orgs = await calculateDEStatePartyOrgs(db, activePreset);
   const now = new Date();
   for (const org of orgs) {
@@ -237,7 +238,8 @@ export async function ensureMissingDEStatePartyOrgRows(
     activePreset = await getGameStatePresetOrDefault(db);
   }
 
-  const { calculateDEStatePartyOrgs } = await import("@/lib/seeds/de/deStatePartyOrgCalculations");
+  const { calculateDEStatePartyOrgs } =
+    await import("@/lib/countries/de/data/deStatePartyOrgCalculations");
   const now = new Date();
   const orgs = await calculateDEStatePartyOrgs(db, activePreset);
 
@@ -276,11 +278,11 @@ export async function seedDEStateMetrics(
       _id: { $in: [...ownedRegionIds] as never[] },
     });
   }
-  const { deStateMetrics } = await import("@/lib/seeds/de/deStateMetrics");
-  const { applyEra1991Adjustments } = await import("@/lib/seeds/reference/stateMetrics1991");
+  const { deStateMetrics } = await import("@/lib/countries/de/data/deStateMetrics");
+  const { applyEra1991Adjustments } = await import("@/lib/countries/us/data/usStateMetrics1991");
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
-  const { applyEra1953Adjustments } = await import("@/lib/seeds/reference/stateMetricsEra1953");
+  const { applyEra1953Adjustments } = await import("@/lib/countries/us/data/usStateMetricsEra1953");
   const transformed =
     preset === "1991-default"
       ? deStateMetrics.map(applyEra1991Adjustments)
@@ -315,25 +317,25 @@ export async function seedDEBaselines(
   preset: string
 ) {
   if (reset) {
-    const { deRegions } = await import("@/lib/seeds/de/deRegions");
+    const { deRegions } = await import("@/lib/countries/de/data/deRegions");
     await stateBaselinesCollection<Document>(db).deleteMany({
       _id: { $in: deRegions.map((region) => region._id) as never[] },
     });
   }
-  const { deStateBaselines } = await import("@/lib/seeds/de/deStateBaselines");
+  const { deStateBaselines } = await import("@/lib/countries/de/data/deStateBaselines");
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
   const is1991 = preset === "1991-default";
   const is1953 = preset === "1953-default";
   const is1979 = preset === "1979-default";
   const { applyEra1991BaselineAdjustments } = is1991
-    ? await import("@/lib/seeds/reference/stateBaselines1991")
+    ? await import("@/lib/countries/us/data/usStateBaselines1991")
     : { applyEra1991BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1953BaselineAdjustments } = is1953
-    ? await import("@/lib/seeds/reference/stateBaselines1953")
+    ? await import("@/lib/countries/us/data/usStateBaselines1953")
     : { applyEra1953BaselineAdjustments: <T>(x: T): T => x };
   const { applyEra1979BaselineAdjustments } = is1979
-    ? await import("@/lib/seeds/reference/stateBaselines1979")
+    ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
   for (const raw of deStateBaselines) {
     const adjusted = is1991

@@ -61,7 +61,7 @@ import { getBgSeedConfig } from "@/lib/countries/bg/data/bgSeed";
 import { getBlrSeedConfig } from "@/lib/countries/blr/data/blrSeed";
 import { getCsSeedConfig } from "@/lib/countries/cs/data/csSeed";
 import { getBalSeedConfig } from "@/lib/countries/bal/data/balSeed";
-import { ddStateMetrics1953 } from "@/lib/seeds/dd/ddStateMetrics1953";
+import { ddStateMetrics1953 } from "@/lib/countries/dd/data/ddStateMetrics1953";
 
 /**
  * FLAT OVERLAY bundles to check.

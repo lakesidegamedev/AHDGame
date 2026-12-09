@@ -21,7 +21,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { getUkModel, ukLayer1Model, ukGroupIds } from "./uk";
+import { getUkModel, ukLayer1Model, ukGroupIds } from "../../countries/uk/layer1Model";
 import { modelRegionLean } from "./modelRegionLean";
 import { getDisplayLean } from "@/lib/utils/demographics";
 import type { EraId } from "@/lib/seeds/presetSelector";

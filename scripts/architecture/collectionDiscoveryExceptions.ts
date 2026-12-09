@@ -92,7 +92,7 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/admin/seed/runCoreSeed.ts",
     owner: "runSeed",
     argument: "entry.name",
-    scopeHash: "e58d77a392105c7d043830caafc2e77365da7b6c868ac86a2964b5686f5623c6",
+    scopeHash: "faa63504b18752da60622e2de3de1a3bf571f59c7acc942c07af9e252174dae4",
     count: 1,
     reason:
       "Reviewed county reseed compatibility: only the literal states update now preserves live population, and the US census lean seeding no longer stores group rows. The reset filter no longer special-cases the retired voter-group category collection. Reviewed rebase and minor-party additions: preset forwarding and preset-filtered party seeding changed; the existing reset entry.name selector, registry, filters and dynamic call count are unchanged. Minor chapters use the existing statePartyOrg getter and lifecycle; no new dynamic collection scope is permitted. Typed db.collection<{ _id: string | ObjectId }>(entry.name) replaces as any with unchanged selector and filter.",

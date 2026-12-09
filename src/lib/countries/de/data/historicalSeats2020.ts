@@ -33,7 +33,7 @@ export const DE_MINISTERPRAESIDENTEN_2020: HistoricalSeat[] = [
 // reset point).
 //
 // Totals match each Land's configured `stateSenateSeats` in
-// `src/lib/seeds/de/deRegions.ts` (which DE uses as the Landtag seat count
+// `src/lib/countries/de/data/deRegions.ts` (which DE uses as the Landtag seat count
 // — there's no separate sub-national upper chamber). Where the chamber
 // size changed since 1990 (most reform happened 1995-2010), 1990 partisan
 // ratios are preserved while absolute counts are scaled to the modern
@@ -62,7 +62,7 @@ export const DE_MINISTERPRAESIDENTEN_2020: HistoricalSeat[] = [
 // matching the 1990 dataset's convention.
 //
 // Totals match each Land's configured `stateSenateSeats` in
-// `src/lib/seeds/de/deRegions.ts`; where chamber sizes changed between
+// `src/lib/countries/de/data/deRegions.ts`; where chamber sizes changed between
 // the election year and current config (e.g. HH 121→123, NI 137→146,
 // HB 84→87), the 2019/2020-era partisan ratios are preserved while
 // absolute counts scale to current size.

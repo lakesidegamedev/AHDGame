@@ -227,7 +227,7 @@ describe("seedEasternBlocCountry party era gating", () => {
   }
 
   it("1953-default upserts only MDP and prunes MSZMP", async () => {
-    const { huParties } = await import("@/lib/seeds/hu/huParties");
+    const { huParties } = await import("@/lib/countries/hu/data/huParties");
     const { PARTY_ROSTERS_2027 } = await import("@/lib/seeds/partyRosters2027");
     const { db, calls, politicalParties } = makePartyAwareDb();
     await seedEasternBlocCountry(db, false, vi.fn(), "1953-default", {
@@ -251,7 +251,7 @@ describe("seedEasternBlocCountry party era gating", () => {
   });
 
   it("1979-default upserts only MSZMP and prunes MDP", async () => {
-    const { huParties } = await import("@/lib/seeds/hu/huParties");
+    const { huParties } = await import("@/lib/countries/hu/data/huParties");
     const { PARTY_ROSTERS_2027 } = await import("@/lib/seeds/partyRosters2027");
     const { db, calls, politicalParties } = makePartyAwareDb();
     await seedEasternBlocCountry(db, false, vi.fn(), "1979-default", {

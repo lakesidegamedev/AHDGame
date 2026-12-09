@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { INITIAL_RATES_1953 } from "@/lib/constants/currencies";
-import { ruRegions1953 } from "@/lib/seeds/ru/ruRegions1953";
+import { ruRegions1953 } from "@/lib/countries/ru/data/ruRegions1953";
 import { computeLawCost, type FiscalBase } from "./costEngine";
 import { getCatalog } from "./catalog";
 import type { LawCountryId } from "./types";
