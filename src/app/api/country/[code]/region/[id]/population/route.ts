@@ -31,7 +31,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const stateId = id;
     const db = await getDb();
 
-    const state = await statesCollection(db).findOne({ _id: stateId, countryId });
+    const state = await statesCollection(db).findOne(
+      { _id: stateId, countryId },
+      { projection: { _id: 1, name: 1, population: 1, houseDistricts: 1 } }
+    );
     if (!state) {
       return errorResponse(404, "State not found");
     }

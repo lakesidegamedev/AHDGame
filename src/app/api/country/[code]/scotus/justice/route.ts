@@ -53,7 +53,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
     const db = await getDb();
     const authUser = await getAuthUser().catch(() => null);
     const myCharacter = authUser
-      ? await charactersCollection(db).findOne({ userId: new ObjectId(authUser.userId) })
+      ? await charactersCollection(db).findOne(
+          { userId: new ObjectId(authUser.userId) },
+          { projection: { _id: 1, actions: 1 } }
+        )
       : null;
 
     const [seat, gameState, upcomingCases] = await Promise.all([
