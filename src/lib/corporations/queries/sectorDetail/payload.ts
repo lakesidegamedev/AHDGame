@@ -244,6 +244,27 @@ export async function buildSectorDetailPayload({
         currentCommodityModifier: mods.commodityModifier,
         currentRealization: priceRealization?.projected ?? null,
       },
+      fundedStrategyBaseline:
+        plants?.pnl && !shouldRedact
+          ? {
+              currentRevenuePerTurn:
+                ((plants.pnl.statement?.revenue ?? plants.pnl.revenueAnchor) *
+                  (sectorAmountInCorpCurrency(1) / sectorAmountAnchor(1))) /
+                24,
+              currentTotalCostPerTurn:
+                (((plants.pnl.statement?.revenue ?? plants.pnl.revenueAnchor) -
+                  (plants.pnl.statement?.profit ?? plants.pnl.profitAnchor)) *
+                  (sectorAmountInCorpCurrency(1) / sectorAmountAnchor(1))) /
+                24,
+              currentInputCostPerTurn:
+                (plants.pnl.inputsAnchor *
+                  (sectorAmountInCorpCurrency(1) / sectorAmountAnchor(1))) /
+                24,
+              sectorCountryId,
+              sectorStateId: sector.stateId,
+              anchorToDisplay: sectorAmountInCorpCurrency(1) / sectorAmountAnchor(1),
+            }
+          : null,
     }),
   };
 

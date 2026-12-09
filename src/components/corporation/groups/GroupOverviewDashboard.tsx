@@ -31,6 +31,10 @@ import {
 import { FiguresGrid, type FigureCell } from "../ledger/FiguresGrid";
 import { NoticeStrip } from "../ledger/NoticeStrip";
 import { groupOverviewHistory } from "@/lib/corporations/groups/rules/overview";
+import {
+  groupMergeBaseTurns,
+  quoteGroupMergeExpedite,
+} from "@/lib/corporations/subsidiaries/rules/restructuring";
 import type { GroupBalanceSheet } from "@/lib/corporations/groups/groupBalanceSheet";
 import type { GroupManagementView } from "./useGroupManagement";
 import type { RestructureModalState } from "./GroupRestructureModals";
@@ -162,9 +166,20 @@ export function GroupOverviewDashboard({
               Math.round(((tr.totalTurns - left) / Math.max(1, tr.totalTurns)) * 100)
             );
             const tag = tr.kind === "merge" ? "MERGING" : "HANDOFF";
+            const canExpediteMerge =
+              tr.kind === "merge" &&
+              left > 0 &&
+              quoteGroupMergeExpedite({
+                startedTurn: tr.startedTurn,
+                currentEndsTurn: tr.endsTurn,
+                baseTurns: tr.baseTurns ?? groupMergeBaseTurns(tr.twoBanks),
+                baseIntegrationFeeAnchor: tr.baseIntegrationFeeAnchor ?? tr.upfrontFeeAnchor,
+                currentTurn: data.currentTurn,
+                existingSchedules: tr.advisorySchedules ?? [],
+              }).canExpedite;
             return (
               <NoticeStrip key={tr.id} tone="warning" tag={tag}>
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span>
                       {tr.kind === "merge" ? (
@@ -183,7 +198,31 @@ export function GroupOverviewDashboard({
                         </>
                       )}
                     </span>
-                    <span className="font-mono font-semibold tabular-nums">{left}t left</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono font-semibold tabular-nums">{left}t left</span>
+                      {tr.kind === "merge" && onOpenModal && left > 0 && (
+                        <>
+                          {canExpediteMerge && (
+                            <SmallButton
+                              disabled={busy}
+                              onClick={() =>
+                                onOpenModal({ kind: "expedite_merge", transitionId: tr.id })
+                              }
+                            >
+                              Speed up
+                            </SmallButton>
+                          )}
+                          <SmallButton
+                            disabled={busy}
+                            onClick={() =>
+                              onOpenModal({ kind: "cancel_merge", transitionId: tr.id })
+                            }
+                          >
+                            Cancel
+                          </SmallButton>
+                        </>
+                      )}
+                    </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-3 font-mono text-body-sm tabular-nums text-muted">
                     <span className="text-warning">{tr.marginPenaltyPts} pts margin</span>
@@ -312,6 +351,9 @@ export function GroupOverviewDashboard({
                   }
                   if ((m.focusPenaltyLeft ?? 0) > 0) {
                     penalties.push(`-10 pts focus (${m.focusPenaltyLeft}t)`);
+                  }
+                  if ((m.mergeCooldownLeft ?? 0) > 0) {
+                    penalties.push(`merge cooldown (${m.mergeCooldownLeft}t)`);
                   }
 
                   return (
@@ -627,7 +669,7 @@ export function GroupOverviewDashboard({
                   <KVRow
                     label="Active advisory spend"
                     value={`${formatAmount(data.activeAdvisoryPerTurnAnchor)}/t`}
-                    hint="80% -> financial services"
+                    hint="Funded financial services demand"
                   />
                 </KVList>
               </div>

@@ -1,23 +1,10 @@
 {
   "note": "Unused production files and dependencies reported by Knip. Lower the baseline after removing dead code with npm run knip:lower.",
   "files": [
-    "src/app/centralbank/[currency]/components/CentralBankInsuranceTab.tsx",
-    "src/app/centralbank/[currency]/components/CentralBankReserveTab.tsx",
     "src/app/country/[code]/executive/cabinet/[positionId]/lib.ts",
-    "src/app/country/[code]/executive/cabinet/[positionId]/office/components/dossier/InfoDot.tsx",
     "src/app/elections/[id]/night/nightTestData.ts",
-    "src/app/world/cold-war-ledger/components/CrisisDesk.tsx",
     "src/app/world/components/MapTooltip.tsx",
-    "src/app/world/conflicts/_coldwar/GlobalConflictsBoard.tsx",
-    "src/app/world/conflicts/_coldwar/GlobalResponseCrisisStrip.tsx",
-    "src/app/world/conflicts/_coldwar/TensionHeader.tsx",
-    "src/app/world/conflicts/_coldwar/VietnamEscalationPanel.tsx",
     "src/app/world/conflicts/_coldwar/routes.ts",
-    "src/app/world/conflicts/_history/HistoricalConflictsSection.tsx",
-    "src/app/world/conflicts/_history/historyView.ts",
-    "src/components/corporation/BondMaturityNotice.tsx",
-    "src/components/corporation/PrivateNotListedNotice.tsx",
-    "src/components/corporation/SwitchToCeoCharacterNotice.tsx",
     "src/components/landing/historicalCrisisShowcase.ts",
     "src/components/navbar/experimentalNavMenus.ts",
     "src/lib/admin/economyReset/apply.ts",
@@ -372,6 +359,6 @@
     "src/lib/world/succession/rules/settlement.ts",
     "src/simulation/industrialRelationsBalance.ts"
   ],
-  "dependencies": ["@types/node-cron", "dotenv"],
-  "dependencyCount": 2
+  "dependencies": ["dotenv"],
+  "dependencyCount": 1
 }

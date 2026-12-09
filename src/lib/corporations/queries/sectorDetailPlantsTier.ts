@@ -29,7 +29,12 @@ import {
 } from "@/lib/corporations/marketShare";
 import { isStrategyBuildSite } from "@/lib/corporations/sectorLocation";
 import { buildMarketContext } from "@/lib/market/marketContext";
-import { supportsCostPlusPricing, validCostPlusBasis } from "@/lib/market/costPlusPricing/rules";
+import {
+  hasFundedCostPlusReceipt,
+  supportsCostPlusPricing,
+  validCostPlusBasis,
+} from "@/lib/market/costPlusPricing/rules";
+import { isStorable } from "@/lib/market/inventory";
 import { resolveCountryPrimeRate } from "@/lib/corporations/sectorGrowthCost";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 import { getSectorTechEffects } from "@/lib/techTree/rules/selectors";
@@ -483,13 +488,18 @@ export async function buildSectorDetailPlantsTier({
       glideMode: governorConfig?.marketGovernorGlideMode,
       glideFloor: governorConfig?.marketGovernorGlideFloor,
     });
+    const isFundedWorld =
+      typeof governorConfig?.producerMarketLiveFromTurn === "number" &&
+      currentTurn >= governorConfig.producerMarketLiveFromTurn;
     if (
       pricing &&
-      governorConfig?.explicitPlantCostsEnabled === true &&
+      (governorConfig?.explicitPlantCostsEnabled === true || isFundedWorld) &&
       supportsCostPlusPricing(sector.sectorType)
     ) {
       pricing.costPlusEnabled = true;
-      pricing.costPlusReady = validCostPlusBasis(sector.costPlusCostBasis);
+      pricing.costPlusReady =
+        validCostPlusBasis(sector.costPlusCostBasis) ||
+        hasFundedCostPlusReceipt(sector.producerSettlement);
       pricing.pricingMode = sector.pricingMode === "costPlus" ? "costPlus" : "market";
     }
     const primeRate = await resolveCountryPrimeRate(db, sectorCountryId);
@@ -960,6 +970,9 @@ export async function buildSectorDetailPlantsTier({
       depositBound:
         sectorType === "extraction" &&
         Object.values(thisSectorMultipliers).some((m) => typeof m === "number" && m < 0.999),
+      hasStorableOutput: Object.entries(effectiveSupply).some(
+        ([commodity, rate]) => (rate ?? 0) > 0 && isStorable(commodity as CommodityType)
+      ),
     });
     plants.buildQuote.runningBillsAnchor = runFlows.bills;
     plants.buildQuote.runRevenueAnchor = runFlows.revenue;

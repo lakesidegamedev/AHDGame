@@ -40,14 +40,13 @@ import { MONEY_MOVE_COLLECTION } from "@/lib/banking/moneyMove";
 import { resumeSettlement, settleTransition } from "@/lib/banking/settlementJournal";
 import type { BankingTransition, TransitionProjection } from "@/lib/banking/rules/boundary";
 import { redemptionEntryStatusAfterPayout } from "./fundRedemptionQueue";
+import { queuedRedemptionHolderKey, type HolderCreditTarget } from "./queuedPayoutHolders";
 import {
   payoutReceiptDocs,
   payoutReceiptIds,
-  queuedRedemptionHolderKey,
-  type ClaimedRedemption,
-  type HolderCreditTarget,
   type QueuedPayoutAuditContext,
-} from "./queuedPayoutSettlement";
+} from "./queuedPayoutReceipts";
+import type { ClaimedRedemption } from "./queuedPayoutSettlement";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { indexFundRedemptionQueueCollection } from "@/lib/db/repositories/indexFundRedemptionQueue";
 

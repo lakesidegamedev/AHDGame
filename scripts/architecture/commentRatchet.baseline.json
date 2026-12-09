@@ -2305,10 +2305,6 @@
       "longBlocks": 1,
       "narrativeLines": null
     },
-    "src/app/world/conflicts/_coldwar/GlobalResponseCrisisStrip.tsx": {
-      "longBlocks": null,
-      "narrativeLines": 1
-    },
     "src/app/world/conflicts/[conflictId]/ConflictRecord.test.tsx": {
       "longBlocks": null,
       "narrativeLines": 3
@@ -2492,10 +2488,6 @@
     "src/components/charters/FoundingCohortPicker.tsx": {
       "longBlocks": null,
       "narrativeLines": 2
-    },
-    "src/components/corporation/BondMaturityNotice.tsx": {
-      "longBlocks": 1,
-      "narrativeLines": null
     },
     "src/components/corporation/bonds/hooks/useBondHistory.ts": {
       "longBlocks": 1,
@@ -4000,10 +3992,6 @@
     "src/lib/bonds/sovereignPrimarySettlement.ts": {
       "longBlocks": null,
       "narrativeLines": 1
-    },
-    "src/lib/bonds/sovereignPrincipal.ts": {
-      "longBlocks": 1,
-      "narrativeLines": null
     },
     "src/lib/bonds/sovereignRolloverBond.ts": {
       "longBlocks": 1,
@@ -8337,10 +8325,6 @@
       "longBlocks": 1,
       "narrativeLines": null
     },
-    "src/lib/indexFunds/queuedPayoutSettlement.ts": {
-      "longBlocks": null,
-      "narrativeLines": 1
-    },
     "src/lib/indexFunds/queuedRedemptionPass.roundTrips.test.ts": {
       "longBlocks": null,
       "narrativeLines": 2
@@ -12049,10 +12033,6 @@
       "longBlocks": 1,
       "narrativeLines": 1
     },
-    "src/lib/turn/corporation/fundedProducerTurn.ts": {
-      "longBlocks": 1,
-      "narrativeLines": 1
-    },
     "src/lib/turn/corporation/index.ts": {
       "longBlocks": null,
       "narrativeLines": 2
@@ -13178,7 +13158,7 @@
       "narrativeLines": 1
     },
     "src/lib/utils/governmentApproval.ts": {
-      "longBlocks": 2,
+      "longBlocks": 1,
       "narrativeLines": 1
     },
     "src/lib/utils/hashSignal.ts": {
