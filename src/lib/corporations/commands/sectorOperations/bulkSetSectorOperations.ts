@@ -278,7 +278,10 @@ export async function bulkSetSectorOperations(request: Request, { params }: Rout
       }
       if (wageLevel !== undefined) set.wageLevel = wageLevel;
       if (clampedPolicy !== undefined) set.productionPolicy = clampedPolicy;
-      if (clampedPosture !== undefined) set.pricingPosture = clampedPosture;
+      if (clampedPosture !== undefined) {
+        set.pricingPosture = clampedPosture;
+        set.pricingMode = "market";
+      }
       return { updateOne: { filter: { _id: s._id }, update: { $set: set } } };
     });
     await corporateSectorsCollection(db).bulkWrite(ops);

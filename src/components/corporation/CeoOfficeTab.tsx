@@ -297,7 +297,7 @@ export default function CeoOfficeTab({
           sectorLever(sectorId, "policy", { productionPolicy })
         }
         onSetPricing={(sectorId, pricingPosture) =>
-          sectorLever(sectorId, "pricing", { pricingPosture })
+          sectorLever(sectorId, "pricing", { pricingPosture, pricingMode: "market" })
         }
         onSetWage={(sectorId, wageLevel) => sectorLever(sectorId, "wage", { wageLevel })}
         onBulkOperations={handleBulkOperations}
