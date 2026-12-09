@@ -120,11 +120,12 @@ export default function RegionalBreakdown({
   activeGroups.sort((a, b) => b.volume - a.volume);
   econGroups.sort((a, b) => b.volume - a.volume);
 
-  const balanceCells = (supply: number, demand: number) => {
-    const displayed = reconcileFreight
-      ? roundFreightBalance(supply, demand)
-      : { supply, demand, balance: supply - demand };
-    const { balance } = displayed;
+  const balanceCells = (supply: number, demand: number, rounded = false) => {
+    const displayed =
+      reconcileFreight && !rounded
+        ? roundFreightBalance(supply, demand)
+        : { supply, demand, balance: supply - demand };
+    const balance = reconcileFreight ? Number(displayed.balance.toFixed(1)) : displayed.balance;
     const format = (value: number) =>
       reconcileFreight
         ? `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })} ${unit}`
@@ -204,7 +205,8 @@ export default function RegionalBreakdown({
           visible,
           stateSupply,
           stateDemand,
-          total: countryTotals?.[country],
+          total: reconcileFreight ? group : countryTotals?.[country],
+          reconcileFreight,
         })
           // For collapsed-then-opened econ countries, the header row already shows the country total.
           .filter((row) => !(indented && row.key === "total"))
@@ -226,7 +228,7 @@ export default function RegionalBreakdown({
                 {row.label}
               </td>
               <td />
-              {balanceCells(row.supply, row.demand)}
+              {balanceCells(row.supply, row.demand, reconcileFreight)}
             </tr>
           ))}
         {(hidden > 0 || isExpanded) && ids.length > REGION_PREVIEW_ROWS && (
@@ -461,31 +463,48 @@ export function regionFooterRows(input: {
   stateSupply: Readonly<Record<string, number>>;
   stateDemand: Readonly<Record<string, number>>;
   total?: { supply: number; demand: number };
+  reconcileFreight?: boolean;
 }): { key: string; label: string; supply: number; demand: number }[] {
   const shown = new Set(input.visible);
   const hidden = input.ids.filter((id) => !shown.has(id));
-  const sumOf = (ids: readonly string[], map: Readonly<Record<string, number>>) =>
-    ids.reduce((n, id) => n + (map[id] ?? 0), 0);
+  const sumOf = (ids: readonly string[], round: boolean) => {
+    const totals = { supply: 0, demand: 0 };
+    for (const id of ids) {
+      const supply = input.stateSupply[id] ?? 0;
+      const demand = input.stateDemand[id] ?? 0;
+      const row = round ? roundFreightBalance(supply, demand) : { supply, demand };
+      totals.supply += row.supply;
+      totals.demand += row.demand;
+    }
+    return totals;
+  };
+  const rounded = input.reconcileFreight === true;
   const rows: { key: string; label: string; supply: number; demand: number }[] = [];
   if (hidden.length > 0)
     rows.push({
       key: "hidden",
       label: `${hidden.length} more regions`,
-      supply: sumOf(hidden, input.stateSupply),
-      demand: sumOf(hidden, input.stateDemand),
+      ...sumOf(hidden, rounded),
     });
   if (!input.total) return rows;
-  const regionSupply = sumOf(input.ids, input.stateSupply);
-  const regionDemand = sumOf(input.ids, input.stateDemand);
-  const wideSupply = input.total.supply - regionSupply;
-  const wideDemand = input.total.demand - regionDemand;
-  if (Math.abs(wideSupply) > 0.005 || Math.abs(wideDemand) > 0.005)
+
+  const total = rounded ? roundFreightBalance(input.total.supply, input.total.demand) : input.total;
+  const regional = sumOf(input.ids, rounded);
+  const wideSupply = total.supply - regional.supply;
+  const wideDemand = total.demand - regional.demand;
+  if (Math.abs(wideSupply) > 0.005 || Math.abs(wideDemand) > 0.005) {
+    const raw = rounded ? sumOf(input.ids, false) : regional;
+    const roundingOnly =
+      rounded &&
+      Math.abs(input.total.supply - raw.supply) <= 0.005 &&
+      Math.abs(input.total.demand - raw.demand) <= 0.005;
     rows.push({
       key: "countryWide",
-      label: "Other national volume",
+      label: roundingOnly ? "Rounding adjustment" : "Other national volume",
       supply: wideSupply,
       demand: wideDemand,
     });
-  rows.push({ key: "total", label: "Country total", ...input.total });
+  }
+  rows.push({ key: "total", label: "Country total", supply: total.supply, demand: total.demand });
   return rows;
 }
