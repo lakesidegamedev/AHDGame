@@ -445,7 +445,7 @@ export function productAdvertisingClearingTransition(
         ? [
             {
               collection: PRODUCT_ADVERTISING_PAYABLES_COLLECTION,
-              inserts: residuals as unknown as Record<string, unknown>[],
+              inserts: residuals.map((payable) => ({ ...payable })),
               note: "Keep deferred title advertising allocations owed",
             },
           ]

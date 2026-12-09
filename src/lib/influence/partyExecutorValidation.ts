@@ -87,8 +87,8 @@ export async function getStatesWithoutPlayers(
   });
   const allStates = await statesCollection(db)
     .find({ countryId })
-    .project({ _id: 1 })
-    .map((s) => s._id as unknown as string)
+    .project<{ _id: string }>({ _id: 1 })
+    .map((s) => s._id)
     .toArray();
   return allStates.filter((s) => !statesWithPlayers.includes(s));
 }

@@ -12,7 +12,7 @@ export function redenominatePublicRegion(state: State, scale: number): Record<st
     "conflictCapacityApplied",
   ];
   for (const field of fields) {
-    const value = getPath(state as unknown as Record<string, unknown>, field);
+    const value = getPath(state, field);
     if (value !== undefined) set[field] = scaleDeep(value, scale);
   }
   if (state.sectorRevenueSnapshots)

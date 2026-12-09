@@ -52,9 +52,10 @@ export async function seedIEParties(db: Db, log: (msg: string) => void, preset?:
 
   let activePreset = preset;
   if (!activePreset) {
-    const gameState = await gameStateCollection<{ preset?: string }>(db).findOne({
-      _id: "current" as unknown as undefined,
-    });
+    const gameState = await gameStateCollection(db).findOne(
+      { _id: "current" },
+      { projection: { preset: 1 } }
+    );
     activePreset = gameState?.preset ?? DEFAULT_SEED_PRESET;
   }
 

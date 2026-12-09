@@ -95,7 +95,6 @@ import { billsCollection } from "@/lib/db/repositories/bills";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
-import type { Document } from "mongodb";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 
 /**
@@ -336,12 +335,8 @@ export async function loadConditionsSignal(
         // process activates them) has only the economic half to scan. The
         // political half of this read is gone with the store it came from, so
         // their weak-domain signal is economic-only rather than partly stale.
-        (
-          macroMetricsCollection<Document>(db) as import("mongodb").Collection<
-            Record<string, unknown>
-          >
-        ).findOne(
-          { _id: nationalDocId } as unknown as import("mongodb").Filter<Record<string, unknown>>,
+        macroMetricsCollection<{ _id: string; economic?: Record<string, unknown> }>(db).findOne(
+          { _id: nationalDocId },
           { projection: { economic: 1 } }
         )
       : Promise.resolve(null),

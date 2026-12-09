@@ -112,7 +112,7 @@ const tariffProvisionSchema = z.object({
   rate: z.number().min(0).max(100),
 });
 
-const subsidyProvisionSchema = z.object({
+export const subsidyProvisionSchema = z.object({
   type: z.literal("subsidy"),
   scopeType: z.enum(["economy_wide", "sector"]),
   targetSectorType: z.string().optional(),
@@ -120,7 +120,7 @@ const subsidyProvisionSchema = z.object({
   domesticOnly: z.boolean(),
 });
 
-const endSubsidyProvisionSchema = z.object({
+export const endSubsidyProvisionSchema = z.object({
   type: z.literal("end_subsidy"),
   scopeType: z.enum(["economy_wide", "sector"]),
   targetSectorType: z.string().optional(),

@@ -12,10 +12,11 @@ import { runtimeConfig } from "@/lib/config/runtime";
 
 const BASE_URL = runtimeConfig.publicBaseUrlOrDefault();
 
+type LeaderboardCharacter = Character & { nationalPoliticalInfluence?: number };
+
 /** Campaign balance with a legacy-`funds` fallback (matches the displayed value). */
 function effectiveFunds(c: Character): number {
-  const char = c as unknown as Record<string, unknown>;
-  return (c.currencyBalances?.campaign as number) ?? (char.funds as number) ?? 0;
+  return c.currencyBalances?.campaign ?? c.funds ?? 0;
 }
 
 const METRIC_SORT: Record<string, Sort> = {
@@ -62,13 +63,13 @@ export async function queryLeaderboard(
   // funds ranking must sort on the normalized value.
   const rateMap = await fetchExchangeRateMap(db);
 
-  let characters: Character[];
+  let characters: LeaderboardCharacter[];
   if (metric === "funds") {
     // Pull all (banned-filtered) candidates and rank by internal-unit funds in
     // JS — a country-less query mixes currencies, so an in-DB sort on raw funds
     // would be meaningless. Consistent with the global leaderboard's full scan.
     const candidates = await charactersCollection(db)
-      .aggregate<Character>([...basePipeline, { $project: { _user: 0, _userDoc: 0 } }])
+      .aggregate<LeaderboardCharacter>([...basePipeline, { $project: { _user: 0, _userDoc: 0 } }])
       .toArray();
 
     characters = candidates
@@ -81,7 +82,7 @@ export async function queryLeaderboard(
       .map((x) => x.c);
   } else {
     characters = await charactersCollection(db)
-      .aggregate<Character>([
+      .aggregate<LeaderboardCharacter>([
         ...basePipeline,
         { $sort: sort },
         { $limit: limitN },
@@ -119,7 +120,6 @@ export async function queryLeaderboard(
 
   const result = characters.map((c, i) => {
     const party = c.party ? partyMap.get(`${c.countryId}:${c.party}`) : undefined;
-    const char = c as unknown as Record<string, unknown>;
     const funds = effectiveFunds(c);
     return {
       rank: i + 1,
@@ -131,10 +131,9 @@ export async function queryLeaderboard(
       position: getOfficeLabel(c.currentOffice),
       politicalInfluence: c.politicalInfluence ?? 0,
       // Normalise: some DB records use nationalInfluence, others nationalPoliticalInfluence
-      nationalInfluence:
-        (char.nationalInfluence as number) ?? (char.nationalPoliticalInfluence as number) ?? 0,
+      nationalInfluence: c.nationalInfluence ?? c.nationalPoliticalInfluence ?? 0,
       favorability: c.favorability ?? 50,
-      actions: (char.actions as number) ?? 0,
+      actions: c.actions ?? 0,
       // `funds` is the raw local-currency balance; `fundsInternal` is the
       // forex-normalized value the funds ranking sorts on; `nativeCurrencyCode`
       // lets clients format `funds` with the right symbol.

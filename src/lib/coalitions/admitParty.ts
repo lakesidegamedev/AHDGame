@@ -1,5 +1,5 @@
 import { withSessionDb } from "@/lib/db/sessionDb";
-import type { Db, UpdateFilter } from "mongodb";
+import type { Db } from "mongodb";
 import type { Coalition } from "@/lib/db/types/coalition";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import { getCoalitionsCollection } from "@/lib/db/collections/coalitions";
@@ -72,9 +72,12 @@ async function admitPartyToCoalitionInTransaction(
   );
   if (seated.matchedCount === 1) return true;
 
-  await coalitions.updateOne({ _id: coalition._id }, {
-    $pull: { members: { partyId: party._id } },
-    $set: { updatedAt: now },
-  } as unknown as UpdateFilter<Coalition>);
+  await coalitions.updateOne(
+    { _id: coalition._id },
+    {
+      $pull: { members: { partyId: party._id } },
+      $set: { updatedAt: now },
+    }
+  );
   return false;
 }
