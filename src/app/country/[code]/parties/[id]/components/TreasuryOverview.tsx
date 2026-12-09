@@ -1,6 +1,6 @@
 import { partyTurnoutTargetLabel } from "@/lib/demographics/partyTurnoutTarget";
 import { NATIONAL_PASSIVE_PS_PER_TURN } from "@/lib/politicalStrength/strengthConstants";
-import type { PartyData } from "./types";
+import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 import { Tooltip, fmt } from "./helpers";
 
 interface TreasuryOverviewProps {

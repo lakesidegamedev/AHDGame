@@ -21,8 +21,8 @@ import { resolvePartyTier } from "@/lib/parties/partyTier";
 import {
   executeStatePartyInfluence,
   getStatePartyInfluenceOptions,
-  INFLUENCE_ACTIONS,
-} from "@/lib/influence";
+} from "@/lib/influence/partyExecutor";
+import { INFLUENCE_ACTIONS } from "@/lib/influence/constants";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { NPP_MANAGEMENT_LIMITS, checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";

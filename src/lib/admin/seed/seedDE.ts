@@ -427,7 +427,7 @@ export async function seedDEBundestag2021(db: Db, reset: boolean, log: (msg: str
     );
   }
 
-  const { DE_BUNDESTAG_2021 } = await import("@/lib/constants/historicalSeats");
+  const { DE_BUNDESTAG_2021 } = await import("@/lib/constants/historicalSeatsTables");
   const { seedFromSeats } = await import("@/lib/npp/seedHistorical");
   const result = await seedFromSeats(db, DE_BUNDESTAG_2021, "winners", {
     presetId: "2019-default",
@@ -483,7 +483,7 @@ export async function seedDEMinisterPresidents2020(
     );
   }
 
-  const { DE_MINISTERPRAESIDENTEN_2020 } = await import("@/lib/constants/historicalSeats");
+  const { DE_MINISTERPRAESIDENTEN_2020 } = await import("@/lib/constants/historicalSeatsTables");
   const { seedFromSeats } = await import("@/lib/npp/seedHistorical");
   const result = await seedFromSeats(db, DE_MINISTERPRAESIDENTEN_2020, "winners", {
     presetId: "2019-default",

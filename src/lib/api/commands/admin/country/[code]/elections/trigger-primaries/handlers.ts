@@ -16,7 +16,8 @@ import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { recordPrimarySnapshots } from "@/lib/turnSystem";
-import { initElectionVoteTally, fetchEnrichedCandidates } from "@/lib/elections/engine";
+import { initElectionVoteTally } from "@/lib/elections/engine/tallyInitialization";
+import { fetchEnrichedCandidates } from "@/lib/elections/engine/candidateEnrichment";
 import { initPresidentVoteTally } from "@/lib/elections/presidential/presidentialElectionEngine";
 import {
   calcPrimaryScore,

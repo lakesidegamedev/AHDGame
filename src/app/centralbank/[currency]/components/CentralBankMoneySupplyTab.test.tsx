@@ -3,7 +3,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/calculate";
+import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/rules/calculate";
 import type { MoneySupplyView } from "./centralBankTypes";
 import messages from "../../../../../messages/en/centralBank.json";
 import { CentralBankMoneySupplyTab } from "./CentralBankMoneySupplyTab";

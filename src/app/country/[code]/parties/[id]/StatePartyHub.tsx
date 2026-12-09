@@ -25,7 +25,7 @@ import {
 } from "@/components/party/partyPageStyles";
 import { getStateLeanLabel } from "@/lib/utils/politics";
 
-import { UK_REGIONS } from "@/lib/constants/uk";
+import { UK_REGIONS } from "@/lib/countries/uk/data/ukRegionDirectory";
 import {
   STATE_PS_CAP_DEFAULT,
   STATE_PASSIVE_PS_PER_TURN,
@@ -41,7 +41,7 @@ import {
   fmt as stateFmt,
 } from "@/app/country/[code]/region/[id]/party/[partyId]/components/helpers";
 import type { MainTab as StateMainTab } from "@/app/country/[code]/region/[id]/party/[partyId]/components/types";
-import type { StatePartyAnalyticsPayload } from "@/lib/partyAnalytics";
+import type { StatePartyAnalyticsPayload } from "@/lib/partyAnalytics/types";
 
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { pillClass } from "@/components/ui/selectedState";

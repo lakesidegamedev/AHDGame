@@ -16,10 +16,10 @@
 
 import type { CountryId } from "./countries";
 import { getUSStateImage } from "../constants";
-import { getUKRegionImage } from "./uk";
-import { getJPRegionImage } from "./japan";
+import { getUKRegionImage } from "../countries/uk/data/ukRegionDirectory";
+import { getJPRegionImage } from "../countries/jp/data/jpRegionDirectory";
 import { getDERegionImage } from "@/lib/countries/de/data/germany";
-import { getCNRegionImage } from "./cn";
+import { getCNRegionImage } from "../countries/cn/data/cn";
 import { getIERegionImage } from "@/lib/countries/ie/data/ireland";
 import { getRURegionImage } from "@/lib/countries/ru/data/ruRegionImages";
 import { getDDRegionImage } from "@/lib/countries/dd/data/ddRegionImages";

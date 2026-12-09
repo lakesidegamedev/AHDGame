@@ -1,7 +1,7 @@
 import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 import { PARTY_SECTION_HEADING_CLASS } from "@/components/party/partyPageStyles";
 import { getCommitteeMemberTitle, getNationalCommitteeName } from "@/lib/parties/partyRoleLabels";
-import type { CommitteeData, PartyData } from "./types";
+import type { CommitteeData, PartyData } from "../../../../../../lib/parties/dto/partyView";
 
 export function NationalPartyCommitteeRoster({
   countryId,

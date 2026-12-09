@@ -3,7 +3,7 @@ import type { CorporationType, OperatingSectorType } from "@/lib/constants/corpo
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { CommodityDominanceSector } from "@/lib/corporations/rules/commodityDominance";
 import type { Corporation, CorporateSector, SectorBuildOrder } from "@/lib/db/types";
-import type { CeoArchetypeModifiers } from "@/lib/turn/ceoArchetype";
+import type { CeoArchetypeModifiers } from "@/lib/npp/ceoArchetype";
 import type { NppStrategyState } from "./corpStrategy";
 import type { NppMarketEntryDiagnostic } from "./entryDiagnostics";
 import type { FrontierEntryTurnState } from "./frontierEntryCandidate";

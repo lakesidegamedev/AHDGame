@@ -5,7 +5,7 @@ import {
   frontierPurchaseCount,
   isFrontierOpen,
   type FrontierProgrammeKind,
-} from "@/lib/constants/techTree";
+} from "@/lib/constants/techTree/frontier";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 export type BuyFrontierProgrammeResult =

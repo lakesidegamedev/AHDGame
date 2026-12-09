@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import type { InboxItem } from "@/lib/inbox";
+import type { InboxItem } from "@/lib/inbox/inboxItem";
 import type { MailMessage } from "@/lib/inbox/mailThreads";
 import { Avatar } from "./Avatar";
 import { Button } from "@/components/ui/Button";

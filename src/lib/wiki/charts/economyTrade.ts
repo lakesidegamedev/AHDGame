@@ -1,4 +1,8 @@
-import { COMMAND_CEILING, DUAL_TRACK_CEILING, MARKET_LEVEL } from "@/lib/constants/commandEconomy";
+import {
+  COMMAND_CEILING,
+  DUAL_TRACK_CEILING,
+  MARKET_LEVEL,
+} from "@/lib/constants/commandEconomyTables";
 import { MARKETIZATION_SCHEDULE } from "@/lib/constants/marketizationSchedule";
 import { TRADE_EMBARGO_EXPORT_LOSS_SHARE } from "@/lib/trade/constants";
 import { range, round } from "./economyHelpers";

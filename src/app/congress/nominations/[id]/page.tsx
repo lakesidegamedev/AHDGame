@@ -13,7 +13,7 @@ import { NominationVotingDeadline } from "./components/NominationVotingDeadline"
 import { GameMonthTime } from "@/components/time/GameMonthTime";
 import { VoteTallyTable } from "@/app/congress/bills/[id]/components/VoteTallyTable";
 import { VoteListTable } from "@/app/congress/bills/[id]/components/VoteListTable";
-import type { VoteByParty } from "@/app/congress/bills/[id]/types";
+import type { VoteByParty } from "@/lib/legislature/dto/billDetail";
 import type { CabinetNominationVoter } from "@/lib/congress/governmentVoteBreakdown";
 
 import type { CountryId } from "@/lib/constants/countriesCore";

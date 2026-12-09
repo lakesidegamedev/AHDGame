@@ -43,7 +43,7 @@ import {
   getEffectiveStrategyRates,
   plannedEconomyMediaSupplyFactor,
 } from "@/lib/constants/sectorStrategies";
-import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy } from "@/lib/economy/rules/commandEconomy";
 import { freshMilitaryDiversion } from "@/lib/military/arsenal";
 import { applyExtractionResourceCapacityToSupply } from "@/lib/corporations/extractionResourceSupply";
 import { plantUtilizationForInputs } from "@/lib/corporations/rules/energyProductivityRamp";

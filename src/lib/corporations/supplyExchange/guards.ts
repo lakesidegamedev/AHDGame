@@ -4,7 +4,7 @@ import type { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api/errors";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import { isCurtained } from "@/lib/constants/commandEconomy";
+import { isCurtained } from "@/lib/economy/rules/commandEconomy";
 import { COUNTRY_ORDER } from "@/lib/constants/countries";
 import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commodities";
 import type { CountryId } from "@/lib/constants/countries";

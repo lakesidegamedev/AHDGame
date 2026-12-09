@@ -9,7 +9,7 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import {
   PS_INVESTMENT_MAX_TIERS,
   psInvestmentRate,
-} from "@/lib/turn/politicalStrength/strengthConstants";
+} from "@/lib/politicalStrength/strengthConstants";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 

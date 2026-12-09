@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import type { EstateView } from "../../useCabinetOffice";
-import { FUNDING_LEVELS, TIER_LABELS, getEstateArchetype } from "@/lib/constants/cabinetEstates";
+import { FUNDING_LEVELS, TIER_LABELS } from "@/lib/constants/cabinetEstatesTables";
+import { getEstateArchetype } from "@/lib/cabinet/rules/estates";
 import { Stat, EstateIcon, ConfirmDialog, fmtMoneyM } from "./estatesUi";
 // The tab above these cards carries the explanation; a note on every card would
 // only repeat it. The lock still reaches here so the card's own buttons disable.

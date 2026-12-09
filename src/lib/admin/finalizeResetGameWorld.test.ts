@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { finalizeResetGameWorld } from "@/lib/admin/finalizeResetGameWorld";
 import type { ResetGameWorldResult } from "@/lib/admin/resetGameWorld";
-import { getPresetById } from "@/lib/constants/historicalSeats";
+import { getPresetById } from "@/lib/seats/rules/historicalSeats";
 import { jpRegions1991 } from "@/lib/countries/jp/data/jpRegions1991";
 import { censusCachedStateLean } from "@/lib/demographics/cachedStateLean";
 import type { CensusGroupView } from "@/lib/db/types/demographics";
@@ -18,7 +18,7 @@ import type { CensusGroupView } from "@/lib/db/types/demographics";
  * bootstrap, since every one of them needs a fully-seeded world to operate on.
  */
 
-vi.mock("@/lib/constants/historicalSeats", () => ({
+vi.mock("@/lib/seats/rules/historicalSeats", () => ({
   getPresetById: vi.fn().mockReturnValue({ deleteDefaultParties: true }),
 }));
 

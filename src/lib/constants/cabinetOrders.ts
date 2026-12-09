@@ -7,7 +7,7 @@ import type { MinisterialOrderConfig } from "./cabinetMechanicsTypes";
 import { DE_MINISTERIAL_ORDERS } from "@/lib/countries/de/cabinet/deCabinetOrders";
 import { IE_MINISTERIAL_ORDERS } from "@/lib/countries/ie/cabinet/ieCabinetOrders";
 import { JP_MINISTERIAL_ORDERS } from "@/lib/countries/jp/cabinet/orders";
-import { UK_MINISTERIAL_ORDERS } from "./ukCabinetOrders";
+import { UK_MINISTERIAL_ORDERS } from "../countries/uk/cabinet/orders";
 import { US_MINISTERIAL_ORDERS } from "@/lib/countries/us/cabinet/orders";
 import { CN_MINISTERIAL_ORDERS } from "@/lib/countries/cn/cabinet/cnCabinetOrders";
 import { RU_MINISTERIAL_ORDERS } from "@/lib/countries/ru/cabinet/ruCabinetOrders";

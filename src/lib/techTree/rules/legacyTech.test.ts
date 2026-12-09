@@ -9,9 +9,13 @@ import {
   TECH_METHOD_OUTPUT_CAP,
   TECH_PLANT_OUTPUT_CAP,
   TECH_SHIELD_CAP,
-  TECH_TREE,
-  aggregateTechEffectLayers,
-  aggregateTechEffects,
+  scaleEffect,
+  type AggregatedTechEffects,
+  type TechEffect,
+} from "@/lib/constants/techTree/effects";
+import { TECH_TREE, type TechTreeNode } from "@/lib/constants/techTree/nodes";
+import { aggregateTechEffectLayers, aggregateTechEffects } from "@/lib/techTree/rules/effectLayers";
+import {
   autoGrantedNodeIds,
   getActiveTechDecadeIds,
   getAggregatedTechEffects,
@@ -20,11 +24,7 @@ import {
   getSectorTechEffectsForYear,
   getUnlockedNodes,
   getUnlockedStrategyIds,
-  scaleEffect,
-  type AggregatedTechEffects,
-  type TechEffect,
-  type TechTreeNode,
-} from "@/lib/constants/techTree";
+} from "@/lib/techTree/rules/selectors";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import {
   isPreStartDecade,

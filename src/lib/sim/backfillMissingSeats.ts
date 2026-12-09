@@ -3,7 +3,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
 import { seedFromSeats } from "@/lib/npp/seedHistorical";
-import type { HistoricalSeat } from "@/lib/constants/historicalSeats";
+import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
 import type { GameState } from "@/lib/db/types/gameState";
 import type { State } from "@/lib/db/types/state";
 import {

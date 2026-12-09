@@ -20,7 +20,7 @@ import type { PoliticalParty } from "@/lib/db/types/party";
 import { projectPrimaryByState } from "@/lib/primaryProjection";
 import { loadCampaignProjectionContext } from "@/lib/campaignTargeting/audience";
 import { loadRegionalBonusMaps } from "@/lib/primaryRegionalBonusLoader";
-import { fetchEnrichedCandidates } from "@/lib/elections/engine";
+import { fetchEnrichedCandidates } from "@/lib/elections/engine/candidateEnrichment";
 import { summarizePrimaryProjection } from "@/lib/elections/presidentialPrimaryDisplay";
 import {
   resolvePartyFamily,

@@ -9,7 +9,7 @@ import type {
   CoalitionPriorityItem,
   CoalitionPriorityStatus,
   CoalitionPriorityVote,
-} from "../coalitionTypes";
+} from "../../../../../lib/coalitions/types";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 interface CoalitionPrioritiesPanelProps {

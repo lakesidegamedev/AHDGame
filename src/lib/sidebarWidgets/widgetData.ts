@@ -3,7 +3,7 @@ import { loadFxRatesRecord } from "@/lib/currency/corporationCapital";
 import { ObjectId, type Db } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
-import { EXCHANGE_API_KEYS } from "@/lib/constants/exchangeRegistry";
+import { EXCHANGE_API_KEYS } from "@/lib/constants/exchangeRegistryTables";
 import { getAltClustersCollection } from "@/lib/db/collections";
 import type { StockExchangeSnapshot } from "@/lib/db/types/stockExchangeSnapshot";
 import { parseWidgetKey, TICKER_HOME_SCOPE } from "./widgetCatalog";

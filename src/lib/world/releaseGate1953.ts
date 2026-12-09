@@ -30,15 +30,18 @@ import {
   listAll1953MacroCountries,
   type MacroCountryState,
 } from "@/lib/world/macro";
-import { assert1953CoverageComplete, getWorldCoverageDiagnostics } from "@/lib/world/registry";
+import {
+  assert1953CoverageComplete,
+  getWorldCoverageDiagnostics,
+} from "@/lib/world/registry/coverageDiagnostics";
 import {
   assertValidSphereMembership,
-  computeSphereFlows,
-  DEFAULT_SPHERE_BOUNDS,
   membershipFromManifestEntry,
-  processSphereSponsorTick,
-  type SphereMembership,
-} from "@/lib/world/spheres";
+} from "@/lib/world/spheres/relationships";
+import { computeSphereFlows } from "@/lib/world/spheres/flows";
+import { DEFAULT_SPHERE_BOUNDS } from "@/lib/world/spheres/bounds";
+import { processSphereSponsorTick } from "@/lib/world/spheres/sponsor";
+import type { SphereMembership } from "@/lib/world/spheres/types";
 import { build1953Tier1ReadinessMatrix } from "@/lib/world/tier1ReadinessMatrix1953";
 import {
   DECOLONIZATION_ROSTER_RULE_IDS,

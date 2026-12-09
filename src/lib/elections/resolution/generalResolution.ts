@@ -173,7 +173,8 @@ export async function resolveOneGeneralElection(
     // method — `pr_sainteLague` is unique to the DE Landtag — before any other
     // logic runs.
     if (electionMethod === "pr_sainteLague") {
-      const { resolveDELandtagElection } = await import("./germanyLandtag");
+      const { resolveDELandtagElection } =
+        await import("../../countries/de/elections/germanyLandtag");
       if (!tally?.finalized) {
         await resolveDELandtagElection(db, election, now, currentTurn);
       }

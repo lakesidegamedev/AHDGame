@@ -29,7 +29,7 @@ vi.mock("@/lib/discordWebhooks", () => ({
 vi.mock("@/lib/cabinetTransition", () => ({
   clearCabinetOnTransition: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/lib/countries/uk/confidence/resetConfidenceGauge", () => ({
+vi.mock("@/lib/countries/uk/confidence/confidenceGaugeStore", () => ({
   resetConfidenceGauge: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -40,8 +40,8 @@ vi.mock("@/lib/utils/politics", () => ({
   getPartyHex: vi.fn().mockReturnValue("#8B5CF6"),
 }));
 
-vi.mock("./ukGovernmentFormation", async (importOriginal) => {
-  const orig = await importOriginal<typeof import("./ukGovernmentFormation")>();
+vi.mock("../countries/uk/governmentFormation", async (importOriginal) => {
+  const orig = await importOriginal<typeof import("../countries/uk/governmentFormation")>();
   return {
     ...orig,
     updateGovernmentSeats: vi.fn().mockResolvedValue(undefined),
@@ -55,7 +55,7 @@ const mockUkGovCabinetCooldowns = {
   deleteMany: vi.fn().mockResolvedValue({ deletedCount: 0 }),
 };
 
-vi.mock("@/lib/db/collections/ukGovernment", () => ({
+vi.mock("@/lib/countries/uk/db/government", () => ({
   getUKCabinetCooldownsCollection: vi.fn().mockReturnValue(mockUkGovCabinetCooldowns),
 }));
 
@@ -207,7 +207,7 @@ describe("autoAyeNPPsForAppointment", () => {
       ])
     );
 
-    const { autoAyeNPPsForAppointment } = await import("./ukGovernment");
+    const { autoAyeNPPsForAppointment } = await import("../countries/uk/government");
     await autoAyeNPPsForAppointment(db as unknown as import("mongodb").Db, voteId);
 
     expect(mockPMAppointmentVotes.updateOne).toHaveBeenCalledWith(
@@ -271,7 +271,7 @@ describe("autoAyeNPPsForAppointment", () => {
       ])
     );
 
-    const { autoAyeNPPsForAppointment } = await import("./ukGovernment");
+    const { autoAyeNPPsForAppointment } = await import("../countries/uk/government");
     await autoAyeNPPsForAppointment(db as unknown as import("mongodb").Db, voteId);
 
     // Both coalition NPPs should have been ayes, opposition skipped
@@ -327,7 +327,7 @@ describe("autoAyeNPPsForAppointment", () => {
       ])
     );
 
-    const { autoAyeNPPsForAppointment } = await import("./ukGovernment");
+    const { autoAyeNPPsForAppointment } = await import("../countries/uk/government");
     await autoAyeNPPsForAppointment(db as unknown as import("mongodb").Db, voteId);
 
     expect(mockPMAppointmentVotes.updateOne).toHaveBeenCalledWith(
@@ -417,7 +417,7 @@ describe("resolvePMAppointmentVote", () => {
       updateMany: vi.fn().mockResolvedValue({ modifiedCount: 0 }),
     } as unknown as (typeof db.collectionMocks)[string];
 
-    const { resolvePMAppointmentVote } = await import("./ukGovernment");
+    const { resolvePMAppointmentVote } = await import("../countries/uk/government");
     await resolvePMAppointmentVote(voteId, NOW);
 
     // Vote should be atomically marked passed via findOneAndUpdate (claim)
@@ -463,7 +463,7 @@ describe("resolvePMAppointmentVote", () => {
       activeVoteId: voteId,
     });
 
-    const { resolvePMAppointmentVote } = await import("./ukGovernment");
+    const { resolvePMAppointmentVote } = await import("../countries/uk/government");
     await resolvePMAppointmentVote(voteId, NOW);
 
     // Vote should be atomically marked failed via findOneAndUpdate (claim)
@@ -539,7 +539,7 @@ describe("resolveNoConfidenceVote (new formation system)", () => {
       updateMany: vi.fn().mockResolvedValue({ modifiedCount: 0 }),
     } as unknown as (typeof db.collectionMocks)[string];
 
-    const { resolveNoConfidenceVote } = await import("./ukGovernment");
+    const { resolveNoConfidenceVote } = await import("../countries/uk/government");
     await resolveNoConfidenceVote(voteId, NOW);
 
     // Vote should be atomically marked passed via findOneAndUpdate (claim)
@@ -576,7 +576,7 @@ describe("resolveNoConfidenceVote (new formation system)", () => {
       pmCharacterId: vote.targetPmCharacterId,
     });
 
-    const { resolveNoConfidenceVote } = await import("./ukGovernment");
+    const { resolveNoConfidenceVote } = await import("../countries/uk/government");
     await resolveNoConfidenceVote(voteId, NOW);
 
     // Vote should be atomically marked failed via findOneAndUpdate (claim)
@@ -611,7 +611,7 @@ describe("processNPPAutoAye", () => {
   });
 
   it("only runs when turn % 4 === 0", async () => {
-    const { processNPPAutoAye } = await import("./ukGovernment");
+    const { processNPPAutoAye } = await import("../countries/uk/government");
 
     // Turn 3: should NOT run (3 % 4 !== 0)
     await processNPPAutoAye(NOW, 3);
@@ -626,7 +626,7 @@ describe("processNPPAutoAye", () => {
   it("does nothing when no active appointment vote exists", async () => {
     mockPMAppointmentVotes.find.mockReturnValue(makeCursor([]));
 
-    const { processNPPAutoAye } = await import("./ukGovernment");
+    const { processNPPAutoAye } = await import("../countries/uk/government");
     await processNPPAutoAye(NOW, 4);
 
     // No NPP votes should be recorded (no active votes to auto-aye)

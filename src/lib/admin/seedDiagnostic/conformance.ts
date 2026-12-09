@@ -21,11 +21,11 @@ import { buildCountryReadinessReport } from "@/lib/admin/countryReadinessReport"
 import { getRuntimeCollectionNames } from "@/lib/admin/seed/seedManifest";
 import { normalizeMaintenanceMode } from "@/lib/maintenanceStatus";
 import { getNationalBudgetSeedConfigsForPreset } from "@/lib/seeds/reference/budgets";
+import { COMMAND_CEILING } from "@/lib/constants/commandEconomyTables";
 import {
-  COMMAND_CEILING,
   commandEconomySoeSectors,
   scheduledMarketizationLevel,
-} from "@/lib/constants/commandEconomy";
+} from "@/lib/economy/rules/commandEconomy";
 import { sectorRevenueDistribution } from "./rules/sectorDistribution";
 import { openingSizeDeviations } from "./rules/openingSize";
 import { DEFAULT_STRATEGIC_SECTORS } from "@/lib/seeds/reference/strategicSectors";

@@ -21,7 +21,7 @@ import {
   quoteWindowForCorp,
   repayDiscountWindow,
 } from "@/lib/banking/discountWindowCommands";
-import { DISCOUNT_WINDOW_STIGMA, discountWindowStigma } from "@/lib/banking/discountWindow";
+import { DISCOUNT_WINDOW_STIGMA, discountWindowStigma } from "@/lib/banking/rules/discountWindow";
 
 interface RouteParams {
   params: Promise<{ id: string }>;

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { loadUsPoliticalStateIds } from "@/lib/elections/usPoliticalHome";
+import { loadUsPoliticalStateIds } from "@/lib/countries/us/politicalHome";
 import { loadMapMetrics } from "@/lib/map/metricsService";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 

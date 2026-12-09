@@ -31,9 +31,9 @@ import { describe, it, expect } from "vitest";
 import {
   US_HOUSE_1953,
   US_SENATE_1953,
-  getPresetSeats,
   type HistoricalSeat,
-} from "@/lib/constants/historicalSeats";
+} from "@/lib/constants/historicalSeatsTables";
+import { getPresetSeats } from "@/lib/seats/rules/historicalSeats";
 import { HOUSE_SEATS_1953, SENATE_CLASSES_BY_STATE } from "@/lib/constants/states";
 import { shouldSeedHistoricalOfficials } from "@/lib/admin/seed/historicalSeedGate";
 

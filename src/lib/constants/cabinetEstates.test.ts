@@ -6,15 +6,17 @@ import {
   ESTATE_PORTFOLIO_BY_COUNTRY,
   FUNDING_LEVELS,
   TIER_MULTIPLIER,
+  PORTFOLIO_BUDGET_CATEGORY,
+} from "./cabinetEstatesTables";
+import {
   resolveEstatePortfolio,
   isAbroadSited,
-  PORTFOLIO_BUDGET_CATEGORY,
   getPortfolioCatalog,
   getEstateArchetype,
   computeEffectiveOutput,
   computeEffectiveUpkeep,
   aggregateEstates,
-} from "./cabinetEstates";
+} from "../cabinet/rules/estates";
 import type { CabinetEstate } from "@/lib/db/types/cabinetEstate";
 
 const validPaths = new Set(

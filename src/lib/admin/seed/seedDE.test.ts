@@ -6,7 +6,7 @@ vi.mock("@/lib/npp/seedHistorical", () => ({
   seedFromSeats: vi.fn().mockResolvedValue({ nppsCreated: 16, officialsCreated: 16 }),
 }));
 
-vi.mock("@/lib/constants/historicalSeats", () => ({
+vi.mock("@/lib/constants/historicalSeatsTables", () => ({
   DE_BUNDESTAG_2021: [{ state: "BW", officeType: "bundestag", party: "de_spd", seatsHeld: 7 }],
   DE_MINISTERPRAESIDENTEN_2020: [
     { state: "BW", officeType: "ministerPresident", party: "de_greens" },

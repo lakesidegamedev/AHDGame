@@ -15,7 +15,7 @@ import {
   STATE_PASSIVE_PS_PER_TURN,
   PS_INVESTMENT_MAX_TIERS,
   psInvestmentRate,
-} from "./politicalStrength/strengthConstants";
+} from "../politicalStrength/strengthConstants";
 import {
   effectivePsInvestmentBudget,
   nppTreasuryReserve,

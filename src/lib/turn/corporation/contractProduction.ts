@@ -1,4 +1,4 @@
-import { demandThrottleFactor } from "./demandThrottle";
+import { demandThrottleFactor } from "./rules/demandThrottle";
 import { computeSectorOutputUnits } from "./sectorOutputUnits";
 
 interface ContractProductionArgs {

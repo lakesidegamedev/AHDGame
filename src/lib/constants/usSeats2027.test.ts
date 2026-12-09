@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { getPresetSeats } from "../seats/rules/historicalSeats";
 import {
-  getPresetSeats,
   US_EXECUTIVE_2027,
   US_GOVERNORS_2020,
   US_STATE_SENATE_2020,
   type HistoricalSeat,
-} from "./historicalSeats";
+} from "./historicalSeatsTables";
 import { seatsForCountry } from "./presetSeatGroups";
 import { states2027 } from "@/lib/countries/us/data/usStates2027";
 import { US_CONGRESS_RESULT_2027 } from "@/lib/countries/us/data/usCongressResult2027";

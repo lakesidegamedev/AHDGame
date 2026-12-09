@@ -10,7 +10,7 @@ import { sendCountryGameEvent, DISCORD_COLORS, type DiscordEmbed } from "@/lib/d
 import { recordCountryEvent } from "@/lib/turn/history/recordCountryEvent";
 import { getGameStateCollection } from "@/lib/db/collections";
 import { isNppContingentId } from "@/lib/elections/resolution/contingentPersonIds";
-import type { ContingentElectionResult } from "@/lib/elections/resolution/contingentElection";
+import type { ContingentElectionResult } from "@/lib/elections/contingentElection";
 import { logger } from "@/lib/observability/logger";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

@@ -24,7 +24,7 @@ import {
   type AutomationPolicy,
 } from "@/lib/automationPolicy/rules";
 import { productionProductivityMultiplier } from "@/lib/corporations/rules/productionProductivity";
-import type { AggregatedTechEffects } from "@/lib/constants/techTree";
+import type { AggregatedTechEffects } from "@/lib/constants/techTree/effects";
 
 interface StrategyMarketData {
   rates: EffectiveStrategyRates;

@@ -7,7 +7,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { getPresetSeats, US_EXECUTIVE_2027 } from "@/lib/constants/historicalSeats";
+import { getPresetSeats } from "@/lib/seats/rules/historicalSeats";
+import { US_EXECUTIVE_2027 } from "@/lib/constants/historicalSeatsTables";
 import { getHistoricalRosterEntry, isRosteredPreset, rosterKey } from "./historicalRosters";
 
 describe("historicalRosters key scheme", () => {

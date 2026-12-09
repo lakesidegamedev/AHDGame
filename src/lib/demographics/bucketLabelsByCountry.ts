@@ -25,8 +25,6 @@ import { BAL_BUCKET_LABELS } from "@/lib/countries/bal/data/balBucketLabels";
 import { BG_BUCKET_LABELS } from "@/lib/countries/bg/data/bgBucketLabels";
 import { UKR_BUCKET_LABELS } from "@/lib/countries/ukr/data/ukrBucketLabels";
 import { BLR_BUCKET_LABELS } from "@/lib/countries/blr/data/blrBucketLabels";
-import { SCO_BUCKET_LABELS } from "@/lib/countries/sco/data/scoBucketLabels";
-import { WAL_BUCKET_LABELS } from "@/lib/countries/wal/data/walBucketLabels";
 import { CA_BUCKET_LABELS } from "@/lib/countries/ca/data/caBucketLabels";
 /**
  * Player-facing bucket names, in each country's own language.
@@ -80,8 +78,8 @@ export const COUNTRY_BUCKET_LABELS: Record<string, CountryBucketLabels> = {
   BG: BG_BUCKET_LABELS,
   UKR: UKR_BUCKET_LABELS,
   BLR: BLR_BUCKET_LABELS,
-  SCO: SCO_BUCKET_LABELS,
-  WAL: WAL_BUCKET_LABELS,
+  SCO: UK_BUCKET_LABELS,
+  WAL: UK_BUCKET_LABELS,
   CA: CA_BUCKET_LABELS,
   QC: CA_BUCKET_LABELS, // Quebec keeps Canada's electorate and terms
   AB: CA_BUCKET_LABELS, // Alberta keeps Canada's electorate and terms

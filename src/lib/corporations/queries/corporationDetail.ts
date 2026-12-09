@@ -50,7 +50,7 @@ import { computeIncomeStatement } from "./corporationDetail/incomeStatement";
 import { loadSubsidiaryContext } from "./corporationDetail/subsidiaryContext";
 import { buildFinancials } from "./corporationDetail/financials";
 import { withoutOwnedTechAdvisory } from "@/lib/corporations/autopilot";
-import { getTreeForType } from "@/lib/constants/techTree";
+import { getTreeForType } from "@/lib/techTree/rules/selectors";
 import {
   lastQualityChangeFromHistory,
   qualityPillarsView,

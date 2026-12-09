@@ -12,11 +12,11 @@
  * only need names should import from here.
  */
 import type { CountryId } from "./countries";
-import { UK_CABINET_POSITIONS } from "./ukCabinet";
+import { UK_CABINET_POSITIONS } from "../countries/uk/cabinet/positions";
 import { JP_CABINET_POSITIONS } from "@/lib/countries/jp/cabinet/positions";
 import { IE_CABINET_POSITIONS } from "@/lib/countries/ie/cabinet/ieCabinet";
 import { DE_CABINET_POSITIONS } from "@/lib/countries/de/cabinet/deCabinet";
-import { CN_CABINET_POSITIONS } from "./cnCabinet";
+import { CN_CABINET_POSITIONS } from "../countries/cn/cabinet/cnCabinet";
 import { NG_CABINET_POSITIONS } from "@/lib/countries/ng/cabinet/ngCabinet";
 import { RU_CABINET_POSITIONS } from "@/lib/countries/ru/cabinet/ruCabinet";
 import { DD_CABINET_POSITIONS } from "@/lib/countries/dd/cabinet/ddCabinet";
@@ -28,7 +28,7 @@ import {
 } from "./easternBlocCabinet";
 import { SCO_CABINET_POSITIONS } from "./scoCabinet";
 import { WAL_CABINET_POSITIONS } from "./walCabinet";
-import { CABINET_POSITIONS } from "./cabinet";
+import { CABINET_POSITIONS } from "../countries/us/cabinet/positions";
 import { ECON_COUNTRY_CABINET_POSITIONS } from "./econCountryCabinet";
 import { CA_CABINET_POSITIONS } from "@/lib/countries/ca/cabinet/positions";
 import { QC_CABINET_SEATS } from "@/lib/countries/qc/data/qcCabinet";

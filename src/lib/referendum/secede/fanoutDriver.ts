@@ -10,7 +10,7 @@ import { BSON, ObjectId } from "mongodb";
 import { splitExtractionFields } from "./rules/extraction";
 import { splitRegionalFinance } from "./rules/regionalFinance";
 import { ENERGY_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetEnergy";
-import { INFRA_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetInfra";
+import { INFRA_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetInfraTables";
 import type { Db } from "mongodb";
 import type { State } from "@/lib/db/types/state";
 import type { RegionCollectionName } from "../transfer/regionScopedCollections";

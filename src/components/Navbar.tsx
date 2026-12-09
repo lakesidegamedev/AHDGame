@@ -62,7 +62,7 @@ import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import { useCountryContext } from "@/hooks/useCountryContext";
 import { useActiveCharters } from "@/hooks/useActiveCharters";
 import { useActiveReferendumCampaign } from "@/hooks/useActiveReferendumCampaign";
-import { UK_NATIONS, UK_REGIONS } from "@/lib/constants/uk";
+import { UK_NATIONS, UK_REGIONS } from "@/lib/countries/uk/data/ukRegionDirectory";
 import { ImperialMark } from "./navbar/ImperialMark";
 import { viewerIsSingleplayerOwner } from "@/components/navbar/staffNavItems";
 import { Wordmark } from "@/components/Wordmark";

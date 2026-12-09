@@ -67,7 +67,7 @@ import {
   buildOwnFreightCapacity,
   buildOwnMarketSupply,
   buildOwnRoutes,
-} from "@/lib/logistics/ownRoutes";
+} from "@/lib/logistics/rules/ownRoutes";
 import { stateHops } from "@/lib/logistics/stateDistance";
 import { ownRouteIdentity, resolveSupplyPolicies } from "@/lib/market/internalSupply/rules";
 import { persistTurnOutputs } from "@/lib/turn/commodity/persistence";

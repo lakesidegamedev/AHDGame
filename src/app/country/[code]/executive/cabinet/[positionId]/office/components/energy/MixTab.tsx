@@ -2,7 +2,7 @@
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import type { EnergySummaryView } from "../../useCabinetOffice";
-import { SectionCard } from "../dossier";
+import { SectionCard } from "../dossier/SectionCard";
 import { AggTile, fmtCapacity } from "./energyUi";
 import { MixBar } from "./MixBar";
 

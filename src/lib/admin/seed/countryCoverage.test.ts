@@ -9,6 +9,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { COUNTRY_BILL_PHASES } from "@/lib/turn/countryPhases";
 
 describe("country coverage: state baselines", () => {
   it("US: stateBaselines seed is non-empty", async () => {
@@ -361,8 +362,7 @@ describe("country coverage: DD (East Germany) seed surfaces", () => {
 // getLowerChamberOfficeType("DD") = "volkskammerDeputy", so the SED tallied 0 seats
 // and no General Secretary could be appointed. Plus the cabinet (placeholder → real).
 describe("country wiring: DD (East Germany) is a fully playable one-party state", () => {
-  it("DD is registered for the one-party bill lifecycle", async () => {
-    const { COUNTRY_BILL_PHASES } = await import("@/lib/turn/countryPhases");
+  it("DD is registered for the one-party bill lifecycle", () => {
     expect(COUNTRY_BILL_PHASES.DD).toBeDefined();
     expect(COUNTRY_BILL_PHASES.DD?.phaseName).toBe("ddBillLifecycle");
   });
@@ -370,7 +370,7 @@ describe("country wiring: DD (East Germany) is a fully playable one-party state"
   it("DD Volkskammer seed office type matches the government-formation tally office type", async () => {
     const { getLowerChamberOfficeType } = await import("@/lib/legislature/chamberOfficeType");
     const { DD_VOLKSKAMMER_1953, DD_VOLKSKAMMER_1979 } =
-      await import("@/lib/constants/historicalSeats");
+      await import("@/lib/constants/historicalSeatsTables");
     const lowerOffice = getLowerChamberOfficeType("DD");
     expect(lowerOffice).toBe("volkskammerDeputy");
     const seats = [...DD_VOLKSKAMMER_1953, ...DD_VOLKSKAMMER_1979];

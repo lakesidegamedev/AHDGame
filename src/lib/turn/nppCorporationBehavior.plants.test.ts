@@ -18,7 +18,7 @@ import {
   type CommodityPriceRatioFn,
   type NppPlantsContext,
 } from "./nppCorporationBehavior";
-import { ceoArchetypeModifiers } from "./ceoArchetype";
+import { ceoArchetypeModifiers } from "../npp/ceoArchetype";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 import {
   CAPACITY_ANCHOR_YEAR,

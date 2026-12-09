@@ -11,7 +11,7 @@ import type { CommodityDetail } from "../types";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_DISPLAY_LABELS } from "@/lib/constants/countryDisplayLabels";
 import { useRegisteredCountries } from "@/contexts/RegisteredCountriesContext";
-import { isStateRegister } from "@/lib/constants/exchangeRegistry";
+import { isStateRegister } from "@/lib/stockExchange/rules/exchangeRegistry";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
   formatCommodityPrice,

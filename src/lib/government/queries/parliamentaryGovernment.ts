@@ -24,7 +24,7 @@ import type {
   VacancyView,
 } from "@/lib/government/dto/governmentView";
 import { isFilledOfficial } from "@/lib/governors/senateVacancy";
-import { US_SENATE_2020 } from "@/lib/constants/historicalSeats";
+import { US_SENATE_2020 } from "@/lib/constants/historicalSeatsTables";
 import type { CountryId } from "@/lib/constants/countries";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";

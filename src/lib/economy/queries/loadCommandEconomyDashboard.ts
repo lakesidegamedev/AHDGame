@@ -12,11 +12,8 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { commandEconomyOffices } from "@/lib/constants/commandEconomyOffices";
-import {
-  isPlannedEconomy,
-  scheduledMarketizationLevel,
-  NPP_DEFAULT_INTERNAL_REPRESSION,
-} from "@/lib/constants/commandEconomy";
+import { isPlannedEconomy, scheduledMarketizationLevel } from "@/lib/economy/rules/commandEconomy";
+import { NPP_DEFAULT_INTERNAL_REPRESSION } from "@/lib/constants/commandEconomyTables";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { GameState } from "@/lib/db/types/gameState";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";

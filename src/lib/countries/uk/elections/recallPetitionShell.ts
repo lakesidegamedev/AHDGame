@@ -12,7 +12,7 @@ import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
 import type { Character } from "@/lib/db/types/character";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
-import { getUkRecallPetitionsCollection } from "@/lib/db/collections/ukByElection";
+import { getUkRecallPetitionsCollection } from "@/lib/countries/uk/db/ukByElection";
 import type {
   RecallPetitionStatus,
   RecallTrigger,

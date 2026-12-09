@@ -9,8 +9,8 @@ import {
   RECAP_GRACE_TURNS,
   assessCapital,
   capitalShortfall,
-  type BankBorrowings,
-} from "@/lib/banking/capitalAdequacy";
+} from "@/lib/banking/rules/capitalAdequacy";
+import type { BankBorrowings } from "@/lib/banking/rules/balanceSheet";
 import type { ShowToast } from "../types";
 import { turnsToHours } from "../lib/helpers";
 import { SmallButton } from "@/components/corporation/dense/DenseKit";

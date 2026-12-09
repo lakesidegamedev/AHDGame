@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { ddRegions } from "../../countries/dd/data/ddRegions";
 import { ddRegionCensusData } from "./ddRegionCensusData";
-import { DD_VOLKSKAMMER_1979 } from "@/lib/constants/historicalSeats";
+import { DD_VOLKSKAMMER_1979 } from "@/lib/constants/historicalSeatsTables";
 import { EAST_DE_REGION_CODES } from "@/lib/countries/de/data/germanyGeometry";
 
 const VOLKSKAMMER_TOTAL = 500;

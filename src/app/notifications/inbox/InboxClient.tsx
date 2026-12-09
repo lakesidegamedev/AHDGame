@@ -16,7 +16,7 @@ import { NotifDetail } from "./NotifDetail";
 import { MailThreadView } from "./MailThreadView";
 import { InboxEmpty } from "./InboxEmpty";
 import { PriorityLane } from "./PriorityLane";
-import type { InboxItem } from "@/lib/inbox";
+import type { InboxItem } from "@/lib/inbox/inboxItem";
 import { useOptionalAuthMe } from "@/contexts/AuthDataContext";
 import { bulkMarkRead } from "./bulkMarkRead";
 import { defaultInboxSegment } from "@/lib/inbox/badgeLabel";

@@ -26,7 +26,7 @@ import {
 } from "@/lib/stockExchange/listingEligibility";
 import { currentMoneyGrowth } from "@/lib/moneySupply/rules/growthSignal";
 import { countLowSaleSectors } from "@/lib/economy/lowSaleSectors";
-import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/calculate";
+import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/rules/calculate";
 import {
   ECONOMIC_VITAL_SIGNS_WINDOW_TURNS,
   finite,

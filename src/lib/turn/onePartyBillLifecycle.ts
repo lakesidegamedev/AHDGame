@@ -25,7 +25,10 @@ import {
   type CountryConfig,
   type CountryId,
 } from "@/lib/constants/countries";
-import type { PurgeEvent } from "@/lib/turn/rulingPartyPriorities";
+import {
+  type PurgeEvent,
+  DEFAULT_POLICY_AXIS_EFFECTS,
+} from "@/lib/onePartyState/rulingPartyPriorities";
 
 import { processRulingPartyConfidenceTurn } from "@/lib/turn/rulingPartyConfidenceTurn";
 import { ensureLeaderStateExists } from "@/lib/turn/rulingPartyConfidence";
@@ -44,7 +47,6 @@ import {
 } from "@/lib/turn/popularLegitimacyDriverCollectors";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getCountryLeaderStatesCollection } from "@/lib/db/collections/countryLeaderState";
-import { DEFAULT_POLICY_AXIS_EFFECTS } from "@/lib/turn/rulingPartyPriorities";
 import { INITIAL_POPULAR_LEGITIMACY } from "@/lib/turn/popularLegitimacy";
 import { getCountryState } from "@/lib/countryState";
 import { getCountryStateCollection } from "@/lib/db/collections/countryState";
@@ -400,7 +402,7 @@ export const processCNBillLifecycle = (now: Date, context?: BillLifecycleRuntime
   processOnePartyBillLifecycleForCountry("CN", now, context);
 
 /** Compatibility export; the Russian shell selects its active constitution. */
-export { processRUBillLifecycle } from "./ruBillLifecycle";
+export { processRUBillLifecycle } from "../countries/ru/billLifecycle";
 
 /**
  * DD registry binding - the GDR Volkskammer one-party lifecycle (unicameral,

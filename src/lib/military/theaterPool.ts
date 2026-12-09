@@ -1,5 +1,5 @@
 import type { MilitaryUnit } from "@/lib/db/types/militaryUnit";
-import { computeEffectivePower } from "@/lib/constants/militaryCore";
+import { computeEffectivePower } from "@/lib/military/rules/unitModel";
 import { computeCard, navalReach } from "@/lib/military/combat";
 
 /**

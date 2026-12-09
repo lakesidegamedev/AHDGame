@@ -8,7 +8,7 @@ import {
   CONFIDENCE_CONSEQUENCE_DESCRIPTIONS,
   type PurgeEvent,
   type TurnDriftResult,
-} from "@/lib/turn/rulingPartyPriorities";
+} from "@/lib/onePartyState/rulingPartyPriorities";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
 

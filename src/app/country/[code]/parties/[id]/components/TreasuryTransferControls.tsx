@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Input } from "@/components/ui";
-import type { PartyData, PartyMember } from "./types";
+import type { PartyData, PartyMember } from "../../../../../../lib/parties/dto/partyView";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
-import { getNationalPartyTransferTargets } from "@/lib/constants/transferTargets";
+import { getNationalPartyTransferTargets } from "@/lib/countries/ie/data/transferTargets";
 import type { TreasuryAction } from "./treasuryReducer";
 import { fmt } from "./helpers";
 import { partyApiUrl } from "@/lib/urls";

@@ -21,7 +21,7 @@ import {
   resolveDefaultCycleEndTurn,
   type CycleAnchorCandidate,
 } from "@/lib/elections/defaultCycleAnchor";
-import { loadUsPoliticalStateIds } from "@/lib/elections/usPoliticalHome";
+import { loadUsPoliticalStateIds } from "@/lib/countries/us/politicalHome";
 import { TERRITORY_ADMISSIONS } from "@/lib/elections/statehoodAdmission";
 import { buildMajorPartyOrgsForState } from "@/lib/countries/us/data/usStatePartyOrg";
 import { insertManyIgnoringDuplicateKey } from "@/lib/elections/duplicateKey";
