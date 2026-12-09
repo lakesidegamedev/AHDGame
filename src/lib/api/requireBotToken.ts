@@ -20,8 +20,8 @@ export function requireBotToken(
     const secret = servicesConfig.andyUnbanToken() ?? "";
     const token = request.headers.get("authorization") ?? "";
     return (
-      /^[0-9a-f]{64}$/.test(secret) &&
-      /^Bearer [0-9a-f]{64}$/.test(token) &&
+      secret.length === 64 &&
+      Buffer.from(secret, "hex").toString("hex") === secret &&
       timingSafeCompare(token, `Bearer ${secret}`)
     );
   }
