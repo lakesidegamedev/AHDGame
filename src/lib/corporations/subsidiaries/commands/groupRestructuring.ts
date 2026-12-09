@@ -33,6 +33,7 @@ import { allocateShareholderPool } from "@/lib/bonds/corporateBondDefault";
 import { bankConsolidationConflict } from "@/lib/banking/rules/bankCharterConsolidation";
 import {
   anchorToCorpLiquidCapital,
+  corpLiquidCapitalToAnchor,
   getCorpFxRate,
   loadFxRatesByCurrency,
   resolveCorpLiquidCurrencyCode,
@@ -112,18 +113,7 @@ async function chargeRestructuringFee(
     meta,
     guardedTransition,
   } = input;
-  const scheduleDoc =
-    split.advisoryPerTurnAnchor > 0
-      ? {
-          id: scheduleId,
-          countryId: parent.countryId,
-          startTurn: startTurn + 1,
-          endTurn: startTurn + Math.max(1, durationTurns),
-          perTurnAnchor: split.advisoryPerTurnAnchor,
-          source,
-        }
-      : null;
-
+  const safeTurns = Math.max(1, durationTurns);
   if (!(split.totalFeeAnchor > 0)) {
     if (guardedTransition) {
       const pushRes = await corporationsCollection(db).updateOne(
@@ -158,12 +148,32 @@ async function chargeRestructuringFee(
   const fxRate = await getCorpFxRate(db, parent);
   const currency = resolveCorpLiquidCurrencyCode(parent) ?? "USD";
   const totalLocal = Math.round(anchorToCorpLiquidCapital(split.totalFeeAnchor, parent, fxRate));
-  const regulatoryLocal = Math.round(
-    anchorToCorpLiquidCapital(split.regulatoryAnchor, parent, fxRate)
+  const regulatoryLocal = Math.min(
+    totalLocal,
+    Math.max(0, Math.round(anchorToCorpLiquidCapital(split.regulatoryAnchor, parent, fxRate)))
   );
   if (!Number.isSafeInteger(totalLocal) || totalLocal <= 0) {
     return fail("Fee conversion unavailable.", 409);
   }
+
+  // Derive funded advisory spend from actual debited local units minus regulatory fee
+  // so FX rounding never creates drift between parent cash and producer demand.
+  const advisoryLocal = Math.max(0, totalLocal - regulatoryLocal);
+  const fundedAdvisoryAnchor = corpLiquidCapitalToAnchor(advisoryLocal, parent, fxRate);
+  const fundedRegulatoryAnchor = corpLiquidCapitalToAnchor(regulatoryLocal, parent, fxRate);
+  const fundedAdvisoryPerTurnAnchor =
+    fundedAdvisoryAnchor > 0 ? fundedAdvisoryAnchor / safeTurns : 0;
+  const scheduleDoc =
+    fundedAdvisoryPerTurnAnchor > 0
+      ? {
+          id: scheduleId,
+          countryId: parent.countryId,
+          startTurn: startTurn + 1,
+          endTurn: startTurn + safeTurns,
+          perTurnAnchor: fundedAdvisoryPerTurnAnchor,
+          source,
+        }
+      : null;
 
   const debit = await atomicallyDebitCorpLiquidCapital(db, parent._id, totalLocal);
   if (!debit.ok) {
@@ -171,8 +181,12 @@ async function chargeRestructuringFee(
   }
 
   if (guardedTransition) {
+    const pushedTransition = {
+      ...guardedTransition.transition,
+      advisoryPerTurnAnchor: fundedAdvisoryPerTurnAnchor,
+    };
     const pushFields: Record<string, unknown> = {
-      pendingGroupTransitions: guardedTransition.transition,
+      pendingGroupTransitions: pushedTransition,
     };
     if (scheduleDoc) pushFields.groupAdvisorySchedules = scheduleDoc;
     const pushRes = await corporationsCollection(db).updateOne(
@@ -249,8 +263,8 @@ async function chargeRestructuringFee(
     counterpartyName: `${parent.countryId} restructuring & advisory`,
     meta: {
       kind: `group_${source}_fee`,
-      advisoryAnchor: split.advisoryAnchor,
-      regulatoryAnchor: split.regulatoryAnchor,
+      advisoryAnchor: fundedAdvisoryAnchor,
+      regulatoryAnchor: fundedRegulatoryAnchor,
       ...meta,
     },
   });

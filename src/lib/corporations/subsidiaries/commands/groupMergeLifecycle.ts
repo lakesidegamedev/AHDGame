@@ -12,6 +12,7 @@ import type { Corporation } from "@/lib/db/types";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
 import {
   anchorToCorpLiquidCapital,
+  corpLiquidCapitalToAnchor,
   getCorpFxRate,
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
@@ -223,9 +224,15 @@ export async function expediteGroupMerge(
     return fail("The parent lacks funds to pay the extra financial services fee.");
   }
 
+  // Reconcile the funded advisory schedule to the exact local cash debited so
+  // FX rounding never leaves funded advisory spend above or below cash paid.
+  const fundedExtraAnchor = corpLiquidCapitalToAnchor(extraLocal, parent, fxRate);
+  const fundedRemainingAdvisoryAnchor = quote.unspentAdvisoryAnchor + fundedExtraAnchor;
+  const fundedPerTurnAnchor = fundedRemainingAdvisoryAnchor / quote.remainingTurnsAfter;
+
   const corps = corporationsCollection(db);
-  const nextSpeedupFeeAnchor = (tr.speedupFeeAnchor ?? 0) + quote.extraAdvisoryAnchor;
-  const nextUpfrontFeeAnchor = tr.upfrontFeeAnchor + quote.extraAdvisoryAnchor;
+  const nextSpeedupFeeAnchor = (tr.speedupFeeAnchor ?? 0) + fundedExtraAnchor;
+  const nextUpfrontFeeAnchor = tr.upfrontFeeAnchor + fundedExtraAnchor;
 
   // Guard on `endsTurn` so concurrent expedite or cancel requests cannot double-charge.
   const updateRes = await corps.updateOne(
@@ -243,7 +250,7 @@ export async function expediteGroupMerge(
         "pendingGroupTransitions.$.baseIntegrationFeeAnchor": baseIntegrationFeeAnchor,
         "pendingGroupTransitions.$.speedupFeeAnchor": nextSpeedupFeeAnchor,
         "pendingGroupTransitions.$.upfrontFeeAnchor": nextUpfrontFeeAnchor,
-        "pendingGroupTransitions.$.advisoryPerTurnAnchor": quote.newPerTurnAnchor,
+        "pendingGroupTransitions.$.advisoryPerTurnAnchor": fundedPerTurnAnchor,
         updatedAt: now,
       },
     }
@@ -259,7 +266,7 @@ export async function expediteGroupMerge(
     { _id: parent._id },
     { $pull: { groupAdvisorySchedules: { id: transitionId } }, $set: { updatedAt: now } }
   );
-  if (quote.newPerTurnAnchor > 0) {
+  if (fundedPerTurnAnchor > 0) {
     await corps.updateOne(
       { _id: parent._id },
       {
@@ -269,7 +276,7 @@ export async function expediteGroupMerge(
             countryId: parent.countryId,
             startTurn: turn + 1,
             endTurn: quote.nextEndsTurn,
-            perTurnAnchor: quote.newPerTurnAnchor,
+            perTurnAnchor: fundedPerTurnAnchor,
             source: "merge",
           },
         },
@@ -308,7 +315,7 @@ export async function expediteGroupMerge(
       previousEndsTurn: tr.endsTurn,
       newEndsTurn: quote.nextEndsTurn,
       turnsSaved: quote.turnsSaved,
-      advisoryAnchor: quote.extraAdvisoryAnchor,
+      advisoryAnchor: fundedExtraAnchor,
       regulatoryAnchor: 0,
     },
   });
@@ -318,8 +325,8 @@ export async function expediteGroupMerge(
     endsTurn: quote.nextEndsTurn,
     totalTurns: quote.nextTotalTurns,
     turnsSaved: quote.turnsSaved,
-    extraAdvisoryAnchor: quote.extraAdvisoryAnchor,
+    extraAdvisoryAnchor: fundedExtraAnchor,
     extraLocal,
-    advisoryPerTurnAnchor: quote.newPerTurnAnchor,
+    advisoryPerTurnAnchor: fundedPerTurnAnchor,
   };
 }

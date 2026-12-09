@@ -779,4 +779,64 @@ describe("subsidiary group restructuring & unformalized visibility", () => {
     expect(merged.isPrivate).toBe(false);
     expect(merged.tickerSymbol).toBe("PCB");
   });
+
+  it("reconciles funded advisory schedules to the exact debited local cash under non-unit FX", async () => {
+    // Use an exotic FX rate where integer local rounding shifts anchor value if not reconciled.
+    const fxRate = 0.000137;
+    await memory
+      .collection("exchangeRates")
+      .insertOne({ _id: "EXX", currencyCode: "EXX", rate: fxRate });
+    await memory
+      .collection("corporations")
+      .updateOne(
+        { _id: parentId },
+        { $set: { liquidCurrencyCode: "EXX", liquidCapital: 500_000_000 } }
+      );
+
+    const start = await startGroupMerge(db, {
+      parent: await loadCorp(parentId),
+      fromCorpId: jpmId.toString(),
+      toCorpId: parentId.toString(),
+      dealMode: "cash",
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(start.ok).toBe(true);
+    if (!start.ok) return;
+
+    const parentAfterStart = await loadCorp(parentId);
+    const startDebitedLocal = 500_000_000 - parentAfterStart.liquidCapital;
+    const startSchedule = parentAfterStart.groupAdvisorySchedules![0]!;
+    const startTr = parentAfterStart.pendingGroupTransitions![0]!;
+    expect(startTr.kind).toBe("merge");
+    if (startTr.kind !== "merge") return;
+    const regLocal = Math.round(startTr.baseIntegrationFeeAnchor! * 0.2 * fxRate);
+    expect(startSchedule.perTurnAnchor * 24).toBeCloseTo(
+      (startDebitedLocal - regLocal) / fxRate,
+      6
+    );
+
+    const boost = await expediteGroupMerge(db, {
+      parent: parentAfterStart,
+      transitionId: start.transitionId,
+      targetTotalTurns: 18,
+      actor: { userId: userId.toString() },
+      turn: 482,
+      now,
+    });
+    expect(boost.ok).toBe(true);
+    if (!boost.ok) return;
+
+    const parentAfterBoost = await loadCorp(parentId);
+    const boostDebitedLocal = parentAfterStart.liquidCapital - parentAfterBoost.liquidCapital;
+    expect(boostDebitedLocal).toBe(boost.extraLocal);
+    // Funded speedup anchor and repacked schedule match the exact local debit converted to anchor.
+    expect(boost.extraAdvisoryAnchor).toBeCloseTo(boostDebitedLocal / fxRate, 6);
+    const boostedSchedule = parentAfterBoost.groupAdvisorySchedules![0]!;
+    expect(boostedSchedule.perTurnAnchor * 18).toBeCloseTo(
+      Math.round(startSchedule.perTurnAnchor * 24) + boostDebitedLocal / fxRate,
+      4
+    );
+  });
 });
