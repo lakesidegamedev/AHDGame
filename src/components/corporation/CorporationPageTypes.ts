@@ -565,6 +565,8 @@ export interface CorpHistoryPoint {
   incomePreDividends?: number;
   /** Dividends distributed this turn. Optional — older snapshots lack it. */
   dividendPaidPerTurn?: number;
+  /** Shares outstanding at the snapshot, the divisor for a per-share figure. */
+  totalShares?: number;
   /** Federal + state combined tax paid this turn (₳/turn). */
   corporateTaxPaid?: number;
   /** Federal corporate tax paid this turn, summed across countries (₳/turn). */
