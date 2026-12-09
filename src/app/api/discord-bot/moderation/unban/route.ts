@@ -21,10 +21,6 @@ const unbanRequest = z
   })
   .strict();
 
-function exactName(value: string) {
-  return new RegExp(`^${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
-}
-
 // POST /api/discord-bot/moderation/unban — Lift bans requested by a linked moderator in Discord.
 // Auth: requireBotToken with the andy-unban scope and a current moderator account.
 // Errors: 400, 403
@@ -64,9 +60,20 @@ export async function POST(request: Request) {
 
     const results = [];
     for (const target of new Set(targets)) {
-      const name = exactName(target);
       const characters = await charactersCollection(db)
-        .find({ name }, { projection: { _id: 1, userId: 1 } })
+        .find(
+          { name: target },
+          {
+            projection: { _id: 1, userId: 1 },
+            collation: {
+              locale: "en",
+              strength: 2,
+              alternate: "shifted",
+              maxVariable: "punct",
+              normalization: true,
+            },
+          }
+        )
         .toArray();
       const matches = await users
         .find(
