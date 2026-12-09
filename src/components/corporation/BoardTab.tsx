@@ -1364,11 +1364,11 @@ export default function BoardTab({
         <DenseSection title="CEO Compensation Review" help={boardHelp("ceoPay")} meta="Say on Pay">
           <div className="space-y-3">
             <p className="text-body text-muted">
-              Board-recommended CEO salary:{" "}
+              Board-recommended CEO salary per day:{" "}
               <span className="font-medium text-foreground">
                 {formatCount(boardData.ceoCompensationRecommendation)}
               </span>
-              . Current:{" "}
+              . Current salary per day:{" "}
               <span className="font-medium text-foreground">
                 {formatCount(boardData.ceoCompensation)}
               </span>
